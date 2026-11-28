@@ -36,7 +36,7 @@ jobs:
 
       # dotnet format loads the solution through its own MSBuildWorkspace in the Debug configuration, and
       # resolves the source generators (ProjectReference, OutputItemType="Analyzer") from their Debug output.
-      # The build above is Release only, so without this the workspace has no generator, SnmpConfigurationSection
+      # The build above is Release only, so without this the workspace has no generator, FathomConfigurationSection
       # is never emitted, and format fails on CS0246 for a solution that compiled cleanly a step earlier.
       - name: Build the source generators for the format workspace
         run: |
