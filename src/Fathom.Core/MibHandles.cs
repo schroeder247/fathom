@@ -19,6 +19,9 @@ namespace Fathom;
 /// <param name="DisplayHint">Its DISPLAY-HINT, when it has one.</param>
 public abstract record MibObject(string Name, Oid Oid, string Module, SmiType? Syntax, string? Units = null, string? DisplayHint = null)
 {
+    /// <summary>What a request names to read it: a scalar's one instance, anything else its subtree.</summary>
+    internal virtual SnmpObjectReference Request => new(Name, Oid);
+
     /// <inheritdoc/>
     public override string ToString() => $"{Module}::{Name} ({Oid})";
 }
@@ -39,6 +42,8 @@ public sealed record MibScalar<T>(string Name, Oid Oid, string Module, SmiType? 
 {
     /// <summary>The one instance a scalar has: its OID with <c>.0</c> (RFC 2578 §7.7).</summary>
     public Oid<T> Instance => new(Oid.Append(0));
+
+    internal override SnmpObjectReference Request => this;
 
     /// <summary>A scalar in a plan names its instance — the one thing a GET can read.</summary>
     /// <param name="scalar">The scalar.</param>
@@ -112,8 +117,17 @@ public sealed record MibTable<TRow>(string Name, Oid Oid, string Module, Oid Ent
     : MibObject(Name, Oid, Module, null)
     where TRow : IMibRow<TRow>
 {
-    /// <summary>The columns an agent can answer, in arc order.</summary>
-    public IReadOnlyList<SnmpObjectReference> Columns => TRow.Columns;
+    /// <summary>The columns an agent can answer, in arc order: the metadata a row is bound from and served as.</summary>
+    public IReadOnlyList<MibObject> Columns { get; init; } = [];
+
+    /// <summary>
+    /// The INDEX clause (RFC 2578 §7.7) — or, for a row that AUGMENTS another, the augmented row's (§7.8): what the
+    /// arcs after a column's OID encode, part by part.
+    /// </summary>
+    public IReadOnlyList<MibIndexPart> Index { get; init; } = [];
+
+    /// <summary>Whether the clause's last part is <c>IMPLIED</c>: encoded with no length prefix.</summary>
+    public bool Implied { get; init; }
 
     /// <summary>A table in a plan names its subtree: the walk that shapes into rows.</summary>
     /// <param name="table">The table.</param>
@@ -139,8 +153,8 @@ public sealed record MibGroup<TGroup>(string Name, Oid Oid, string Module)
     : MibObject(Name, Oid, Module, null)
     where TGroup : IMibGroup<TGroup>
 {
-    /// <summary>The scalar instances one GET of this group asks for.</summary>
-    public IReadOnlyList<SnmpObjectReference> Objects => TGroup.Objects;
+    /// <summary>The scalars of the group an agent can answer, in arc order.</summary>
+    public IReadOnlyList<MibObject> Objects { get; init; } = [];
 
     /// <summary>A group in a plan names its subtree.</summary>
     /// <param name="group">The group.</param>
@@ -154,11 +168,23 @@ public sealed record MibGroup<TGroup>(string Name, Oid Oid, string Module)
     public SnmpObjectReference ToSnmpObjectReference() => this;
 }
 
+/// <summary>
+/// One part of an INDEX clause (RFC 2578 §7.7): the object it names and the syntax that decides its encoding —
+/// an integer is one arc, a variable-length string or OID is length-prefixed, a fixed-size string is not.
+/// </summary>
+/// <param name="Name">The object the clause names; a column of this table or, for an AUGMENTS row or a shared index, another's.</param>
+/// <param name="Syntax">Its base syntax.</param>
+/// <param name="FixedLength">A fixed-size <c>OCTET STRING</c>'s octet count; zero when variable.</param>
+public sealed record MibIndexPart(string Name, SmiType Syntax, int FixedLength = 0);
+
 /// <summary>An information module, by name and identity — what <c>sysORTable</c> reports a device implementing.</summary>
 /// <param name="Name">The module's name, e.g. <c>IF-MIB</c>.</param>
 /// <param name="Identity">Its MODULE-IDENTITY OID, when it declares one; what a <c>sysORID</c> names.</param>
 public sealed record MibModuleReference(string Name, Oid? Identity)
 {
+    /// <summary>The scalars the module defines that an agent can answer: what its snapshot's one GET asks for.</summary>
+    public IReadOnlyList<MibObject> Scalars { get; init; } = [];
+
     /// <inheritdoc/>
     public override string ToString() => Name;
 }

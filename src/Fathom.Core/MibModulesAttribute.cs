@@ -19,4 +19,15 @@ public sealed class MibModulesAttribute : Attribute
 {
     /// <summary>The namespace the compiled modules are emitted in; the assembly's root namespace when not given.</summary>
     public string? Namespace { get; init; }
+
+    /// <summary>
+    /// The modules to compile, by name, comma-separated, <c>*</c> matching any run of characters: <c>"CISCO-*"</c>, <c>"IF-MIB"</c>.
+    /// Every module the files hold when not given. The other files are still read, so what a compiled module
+    /// imports from them is placed; they are only not emitted as classes.
+    /// </summary>
+    /// <remarks>
+    /// The whole public corpus does not fit one assembly: its descriptors alone exceed the 16 MB string heap
+    /// ECMA-335 allows (II.24.2.4), so a corpus that size is compiled as several assemblies, each including its part.
+    /// </remarks>
+    public string? Include { get; init; }
 }

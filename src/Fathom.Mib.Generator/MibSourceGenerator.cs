@@ -127,31 +127,47 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             AttributeData? asked = compilation.Assembly.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Fathom.MibModulesAttribute");
             if (asked is null) return null;
             string? named = asked.NamedArguments.FirstOrDefault(n => n.Key == "Namespace").Value.Value as string;
-            return named ?? compilation.AssemblyName ?? string.Empty;
+            string? include = asked.NamedArguments.FirstOrDefault(n => n.Key == "Include").Value.Value as string;
+            return (named ?? compilation.AssemblyName ?? string.Empty) + "\n" + (include ?? "*");
         });
 
         context.RegisterSourceOutput(moduleHooks.Collect().Combine(raw.Collect()).Combine(compileAll), static (production, all3) =>
         {
-            ((ImmutableArray<MibModuleEmitter.ModuleHook> declared, ImmutableArray<ImmutableArray<SmiRawDefinition>> parsed), string? directory) = all3;
+            ((ImmutableArray<MibModuleEmitter.ModuleHook> declared, ImmutableArray<ImmutableArray<SmiRawDefinition>> parsed), string? asked) = all3;
+            string? directory = asked?.Split('\n')[0];
+            string include = asked?.Split('\n')[1] ?? "*";
 
             // The modules the directory holds that no class declares, when the assembly asked for the directory.
             List<MibModuleEmitter.ModuleHook> hooks = [.. declared];
             if (directory is not null)
             {
                 var taken = new HashSet<string>(declared.Select(static hook => hook.Module), StringComparer.Ordinal);
+                // Two modules may differ only in case or punctuation (AH-TRAP-MIB, Ah-Trap-MIB) and so want one class
+                // name; the later in sorted order takes a numbered one, which is stable while the directory is.
+                // Case-insensitively: CISCO-VSIMASTER-MIB and CISCO-VSI-MASTER-MIB are CiscoVsimasterMib and CiscoVsiMasterMib,
+                // two legal classes, but the compiler compares generated file names ignoring case.
+                var names = new HashSet<string>(declared.Select(static hook => $"{hook.Namespace}.{hook.Name}"), StringComparer.OrdinalIgnoreCase);
                 foreach (string module in parsed.SelectMany(static file => file).Select(static d => d.Module).Distinct(StringComparer.Ordinal).OrderBy(static m => m, StringComparer.Ordinal))
-                    if (taken.Add(module))
-                        hooks.Add(new MibModuleEmitter.ModuleHook(directory, MibModuleEmitter.ClassOf(module), module, Declare: true));
+                {
+                    if (!MibModuleEmitter.Matches(module, include) || !taken.Add(module)) continue;
+                    string name = MibModuleEmitter.ClassOf(module);
+                    for (int n = 2; !names.Add($"{directory}.{name}"); n++) name = MibModuleEmitter.ClassOf(module) + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    hooks.Add(new MibModuleEmitter.ModuleHook(directory, name, module, Declare: true));
+                }
             }
 
             if (hooks.Count == 0) return;
 
             ImmutableArray<MibModuleEmitter.Entry> shipped = MibModuleEmitter.Shipped;
             List<MibModuleEmitter.Entry> all = [.. MibModuleEmitter.Placed(parsed.SelectMany(static module => module), shipped), .. shipped];
+            var corpus = new MibModuleEmitter.CorpusIndex(all);                // indexed once, not once per module
             foreach (MibModuleEmitter.ModuleHook hook in hooks)
+            {
+                production.CancellationToken.ThrowIfCancellationRequested();
                 production.AddSource(
                     $"{(hook.Namespace.Length == 0 ? "" : hook.Namespace + ".")}{hook.Name}.MibModule.g.cs",
-                    SourceText.From(MibModuleEmitter.Fill(hook, all), Encoding.UTF8));
+                    SourceText.From(MibModuleEmitter.Fill(hook, corpus), Encoding.UTF8));
+            }
         });
 
         // Rows, the same way: a record the author declared, filled with the table's columns.

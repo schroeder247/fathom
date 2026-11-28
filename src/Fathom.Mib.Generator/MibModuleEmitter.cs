@@ -88,22 +88,25 @@ internal static class MibModuleEmitter
             known.TryAdd(name, oid);
 
         List<SmiRawDefinition> pending = [.. parsed];
-        // Fixed point: each pass places what is anchored on something already placed.
-        bool progressed = true;
+        // Fixed point: each pass places what is anchored on something already placed. Each pass builds the
+        // list of what is still pending rather than removing from it: RemoveAt on a corpus of hundreds of
+        // thousands shifts the tail on every placement, which made placing a large directory quadratic.
         var placed = new List<(SmiRawDefinition Raw, string Oid)>();
-        while (progressed && pending.Count > 0)
+        while (pending.Count > 0)
         {
-            progressed = false;
+            var still = new List<SmiRawDefinition>();
             for (int i = pending.Count - 1; i >= 0; i--)
             {
                 SmiRawDefinition raw = pending[i];
-                if (!known.TryGetValue(raw.Anchor, out string? anchor)) continue;
+                if (!known.TryGetValue(raw.Anchor, out string? anchor)) { still.Add(raw); continue; }
                 string oid = raw.SubIds.Count == 0 ? anchor : anchor + "." + string.Join(".", raw.SubIds.Select(s => s.ToString(CultureInfo.InvariantCulture)));
                 known[raw.Name] = oid;
                 placed.Add((raw, oid));
-                pending.RemoveAt(i);
-                progressed = true;
             }
+
+            if (still.Count == pending.Count) break;                  // nothing placed this pass: the rest anchor on nothing known
+            still.Reverse();                                         // keep the order the passes walk it in
+            pending = still;
         }
 
         // A column is a scalar registered under a row: the parser calls every syntax-bearing object a scalar
@@ -121,7 +124,8 @@ internal static class MibModuleEmitter
             };
             string syntax = raw.Syntax ?? string.Empty;
             string enums = string.Join(",", SmiParser.NamedNumbers(syntax).Select(n => $"{n.Value.ToString(CultureInfo.InvariantCulture)}={n.Name}"));
-            string tc = raw.SyntaxTypeName is { } name && !IsBaseSyntax(name) ? name : string.Empty;
+            // A convention is one descriptor; anything else the parser kept there is not one.
+            string tc = raw.SyntaxTypeName is { } name && !IsBaseSyntax(name) && IsDescriptor(name) ? name : string.Empty;
             yield return new Entry(raw.Name, oid, raw.Module, kind, syntax, tc, enums, Access(raw.Access), raw.Units ?? string.Empty, string.Empty, raw.Index ?? string.Empty, raw.Augments ?? string.Empty);
         }
 
@@ -135,6 +139,9 @@ internal static class MibModuleEmitter
         };
     }
 
+    private static bool IsDescriptor(string name)
+        => name.Length > 0 && char.IsLetter(name[0]) && name.All(c => c < 128 && (char.IsLetterOrDigit(c) || c == '-'));
+
     private static bool IsBaseSyntax(string name)
         => name is "INTEGER" or "Integer32" or "OCTET" or "OBJECT" or "BITS" or "Counter32" or "Counter64" or "Counter" or "Gauge32" or "Gauge"
             or "Unsigned32" or "TimeTicks" or "IpAddress" or "Opaque" or "NULL";
@@ -142,11 +149,43 @@ internal static class MibModuleEmitter
     // ── emission ───────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>Fill one declared class with its module.</summary>
-    internal static string Fill(ModuleHook hook, IReadOnlyList<Entry> all)
+    internal static string Fill(ModuleHook hook, IReadOnlyList<Entry> all) => Fill(hook, new CorpusIndex(all));
+
+    /// <summary>
+    /// <b>The corpus, indexed once for every module filled from it.</b> Filling a module needs that module's
+    /// entries and every column by name (an INDEX may name another table's column). Scanning the whole corpus
+    /// for each module made a directory of thousands quadratic -- 7,465 modules scanned some hundreds of
+    /// thousands of entries three times each, splitting a string per entry per pass -- so the slices are
+    /// built once here and every module takes its own.
+    /// </summary>
+    internal sealed class CorpusIndex
     {
-        Dictionary<string, Entry> byOid = [];
-        foreach (Entry entry in all) byOid.TryAdd(entry.Oid, entry);
-        List<Entry> mine = [.. all.Where(e => e.In(hook.Module)).GroupBy(e => e.Oid, StringComparer.Ordinal).Select(g => g.First()).OrderBy(e => e.Oid, OidOrder.Instance)];
+        public CorpusIndex(IReadOnlyList<Entry> all)
+        {
+            foreach (Entry entry in all)
+            {
+                foreach (string module in entry.Modules.Split(','))
+                {
+                    string name = module.Trim();
+                    if (!ByModule.TryGetValue(name, out List<Entry>? entries)) ByModule[name] = entries = [];
+                    entries.Add(entry);
+                }
+
+                if (entry.IsColumn || entry.IsRow) Columns.TryAdd(entry.Name, entry);
+            }
+        }
+
+        /// <summary>Every entry, by each module that registers it.</summary>
+        public Dictionary<string, List<Entry>> ByModule { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Every column and row, by name; the first the corpus lists wins.</summary>
+        public Dictionary<string, Entry> Columns { get; } = new(StringComparer.Ordinal);
+    }
+
+    /// <summary>Fill one declared class with its module, from a corpus indexed once.</summary>
+    internal static string Fill(ModuleHook hook, CorpusIndex corpus)
+    {
+        List<Entry> mine = [.. (corpus.ByModule.TryGetValue(hook.Module, out List<Entry>? own) ? own : []).GroupBy(e => e.Oid, StringComparer.Ordinal).Select(g => g.First()).OrderBy(e => e.Oid, OidOrder.Instance)];
 
         var text = new StringBuilder();
         text.AppendLine("// <auto-generated/>");
@@ -176,57 +215,59 @@ internal static class MibModuleEmitter
             return text.ToString();
         }
 
-        var taken = new HashSet<string>(StringComparer.Ordinal) { hook.Name, "Module" };
+        var taken = new HashSet<string>(StringComparer.Ordinal) { hook.Name, "Module", "Snapshot" };
         Entry? identity = mine.Where(e => e.IsIdentity).Select(e => (Entry?)e).FirstOrDefault();
-        text.AppendLine($"{inner}/// <summary>The module: what a device's <c>sysORTable</c> names when it implements it.</summary>");
-        text.AppendLine($"{inner}public static global::Fathom.MibModuleReference Module {{ get; }} = new(\"{hook.Module}\", {(identity is { } id ? OidExpr(id.Oid) : "null")});");
-        text.AppendLine();
 
         // Enums first, so a property can name one. A textual convention with named numbers is one enum, named
         // after the convention and shared by every column that uses it; an INTEGER enumerated in place is the
         // object's own, named after the object.
         var enumOf = new Dictionary<string, string>(StringComparer.Ordinal);   // object name -> enum type name
+        var conventionEnum = new Dictionary<string, string>(StringComparer.Ordinal);   // convention -> enum type name
         foreach (Entry e in mine.Where(e => (e.IsScalar || e.IsColumn) && e.Enums.Length > 0 && ClrOf(e) is null && (Starts(e.Syntax, "INTEGER") || Starts(e.Syntax, "Integer"))))
         {
-            string wanted = e.Tc.Length > 0 ? Pascal(e.Tc) : Pascal(e.Name) + "Value";
-            if (e.Tc.Length > 0 && enumOf.ContainsValue(wanted)) { enumOf[e.Name] = wanted; continue; }
-            string name = Unique(wanted, taken);
+            if (e.Tc.Length > 0 && conventionEnum.TryGetValue(e.Tc, out string? shared)) { enumOf[e.Name] = shared; continue; }
+            string name = Unique(e.Tc.Length > 0 ? Pascal(e.Tc) : Pascal(e.Name) + "Value", taken);
             enumOf[e.Name] = name;
-            text.AppendLine($"{inner}/// <summary>What {(e.Tc.Length > 0 ? $"a <c>{e.Tc}</c>" : $"<c>{e.Name}</c>")} can be ({hook.Module}).</summary>");
+            if (e.Tc.Length > 0) conventionEnum[e.Tc] = name;
+            text.AppendLine($"{inner}/// <summary>What {(e.Tc.Length > 0 ? $"a <c>{e.Tc}</c>" : $"<c>{Doc(e.Name)}</c>")} can be ({Doc(hook.Module)}).</summary>");
             text.AppendLine($"{inner}{GeneratedCode}");
-            text.AppendLine($"{inner}public enum {name}");
+            // INTEGER is 32 bits (RFC 2578 §7.1.1), but vendor modules enumerate past it; such an enum is a long.
+            bool wide = Members(e.Enums).Any(m => m.Value is > int.MaxValue or < int.MinValue);
+            text.AppendLine($"{inner}public enum {name}{(wide ? " : long" : "")}");
             text.AppendLine($"{inner}{{");
             foreach ((string label, long value, string member) in Members(e.Enums))
             {
-                text.AppendLine($"{inner}    /// <summary>The module's <c>{label}({value})</c>.</summary>");
+                text.AppendLine($"{inner}    /// <summary><c>{Doc(label)}({value})</c>.</summary>");
                 text.AppendLine($"{inner}    {member} = {value},");
             }
             text.AppendLine($"{inner}}}");
             text.AppendLine();
         }
 
-        // Scalars, flat.
+        // Scalars, flat: a handle each.
         var propertyOf = new Dictionary<string, string>(StringComparer.Ordinal);   // object name -> property name
         foreach (Entry e in mine.Where(e => e.IsScalar))
         {
             string property = Unique(Pascal(e.Name), taken);
             propertyOf[e.Name] = property;
-            text.AppendLine($"{inner}/// <summary><c>{e.Name}</c> — {Readable(e.Syntax, e.Tc)} ({hook.Module}){Units(e)}.</summary>");
+            text.AppendLine($"{inner}/// <summary><c>{Doc(e.Name)}</c> — {Readable(e.Syntax, e.Tc)}{Units(e)}.</summary>");
             text.AppendLine($"{inner}public static global::Fathom.MibScalar<{TypeOf(e, enumOf)}> {property} {{ get; }} = new(\"{e.Name}\", {OidExpr(e.Oid)}, \"{hook.Module}\", {SyntaxExpr(e)}, {Str(e.Units)}, {Str(e.Hint)});");
-            text.AppendLine();
         }
+        text.AppendLine();
 
         // Every column and row the corpus knows, by name: an INDEX may name a column of another table, and an
         // AUGMENTS row borrows another row's clause, so a key is resolved against all of them.
-        var columnsByName = new Dictionary<string, Entry>(StringComparer.Ordinal);
-        foreach (Entry e in mine.Where(e => e.IsColumn || e.IsRow)) columnsByName[e.Name] = e;
-        foreach (Entry e in all.Where(e => e.IsColumn || e.IsRow)) columnsByName.TryAdd(e.Name, e);
+        // This module's own first, then the corpus's: the same name in two modules means this one's here.
+        var ownColumns = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        foreach (Entry e in mine.Where(e => e.IsColumn || e.IsRow)) ownColumns[e.Name] = e;
+        bool Column(string name, out Entry found) => ownColumns.TryGetValue(name, out found) || corpus.Columns.TryGetValue(name, out found);
 
         // What the module's Snapshot holds of each table: its property, its row type, and -- when the INDEX can
-        // be a dictionary key (every part a value-equal type) -- the key's type and how a row's values make it.
-        var snapshotTables = new List<(string Property, string RowType, string? KeyType, string? KeyOf)>();
+        // be a dictionary key (every part a value-equal type) -- the key's type.
+        var snapshotTables = new List<(string Property, string RowType, string? KeyType)>();
 
-        // Tables: the handle, the columns flat, and the row record beneath.
+        // Tables: the columns' handles, the table's (which carries the metadata a row is bound from), and the
+        // row's shape -- properties and nothing else.
         foreach (Entry table in mine.Where(e => e.IsTable))
         {
             Entry? row = mine.Where(e => e.IsRow && e.Parent == table.Oid).Select(e => (Entry?)e).FirstOrDefault();
@@ -237,9 +278,6 @@ internal static class MibModuleEmitter
             string tableProperty = Unique(Pascal(table.Name), taken);
             string rowType = Unique(Pascal(row.Value.Name), taken);
             propertyOf[table.Name] = tableProperty;
-            text.AppendLine($"{inner}/// <summary><c>{table.Name}</c> — a conceptual table of <see cref=\"{rowType}\"/> ({hook.Module}).</summary>");
-            text.AppendLine($"{inner}public static global::Fathom.MibTable<{rowType}> {tableProperty} {{ get; }} = new(\"{table.Name}\", {OidExpr(table.Oid)}, \"{hook.Module}\", {OidExpr(row.Value.Oid)});");
-            text.AppendLine();
 
             var columnProperty = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (Entry c in columns)
@@ -247,121 +285,67 @@ internal static class MibModuleEmitter
                 string property = Unique(Pascal(c.Name), taken);
                 columnProperty[c.Name] = property;
                 propertyOf[c.Name] = property;
-                text.AppendLine($"{inner}/// <summary><c>{c.Name}</c> — {Readable(c.Syntax, c.Tc)}, a column of <c>{table.Name}</c> ({hook.Module}){Units(c)}.</summary>");
+                text.AppendLine($"{inner}/// <summary><c>{Doc(c.Name)}</c> — {Readable(c.Syntax, c.Tc)}, a column of <c>{Doc(table.Name)}</c>{Units(c)}.</summary>");
                 text.AppendLine($"{inner}public static global::Fathom.MibColumn<{rowType}, {TypeOf(c, enumOf)}> {property} {{ get; }} = new(\"{c.Name}\", {OidExpr(c.Oid)}, \"{hook.Module}\", {SyntaxExpr(c)}, {Str(c.Units)}, {Str(c.Hint)});");
             }
+
+            // The INDEX: the row's own clause or -- for a row that AUGMENTS another -- the augmented row's (RFC 2578
+            // §7.8: the two share it). Its parts are columns wherever the corpus defines them: ifRcvAddressTable is
+            // indexed by ifIndex, a column of ifTable. Every part must resolve to a column with a known syntax --
+            // §7.7's encoding depends on it -- or the table has no INDEX the build can use, rather than a guessed one.
+            (string[] keyNames, bool implied) = IndexClause(row.Value);
+            if (keyNames.Length == 0 && row.Value.Augments.Length > 0 && Column(row.Value.Augments, out Entry augmented))
+                (keyNames, implied) = IndexClause(augmented);
+            Entry[] keyed = [.. keyNames.Select(n => Column(n, out Entry c) ? c : default).Where(c => c.Name is not null && SyntaxExpr(c) != "null")];
+            bool indexed = keyed.Length == keyNames.Length && keyed.Length > 0;
+            string parts = indexed ? string.Join(", ", keyed.Select(c => $"new(\"{c.Name}\", {SyntaxExpr(c)}, {FixedLength(c).ToString(CultureInfo.InvariantCulture)})")) : "";
+
+            text.AppendLine($"{inner}/// <summary><c>{Doc(table.Name)}</c> — a conceptual table of <see cref=\"{rowType}\"/>.</summary>");
+            text.AppendLine($"{inner}public static global::Fathom.MibTable<{rowType}> {tableProperty} {{ get; }} = new(\"{table.Name}\", {OidExpr(table.Oid)}, \"{hook.Module}\", {OidExpr(row.Value.Oid)})");
+            text.AppendLine($"{inner}{{");
+            text.AppendLine($"{inner}    Columns = [{string.Join(", ", columns.Where(c => c.Accessible).Select(c => columnProperty[c.Name]))}],");
+            if (indexed) text.AppendLine($"{inner}    Index = [{parts}],");
+            if (indexed && implied) text.AppendLine($"{inner}    Implied = true,");
+            text.AppendLine($"{inner}}};");
             text.AppendLine();
 
-            // The row: instance properties named as the columns are, so `row.IfDescr` reads beside `IfMib.IfDescr`.
-            var members = new HashSet<string>(StringComparer.Ordinal) { rowType, "Index", "Key", "Table", "Definition", "Columns", "Bind", "ToVarbinds", "Equals", "GetHashCode", "ToString" };
+            var members = new HashSet<string>(StringComparer.Ordinal) { rowType, "Index", "Key", "KeyOf", "Table", "Definition", "Columns", "Bind", "ToVarbinds", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
             var memberOf = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (Entry c in columns) memberOf[c.Name] = Unique(Pascal(c.Name), members);
 
-            text.AppendLine($"{inner}/// <summary>One row of <c>{table.Name}</c> ({hook.Module}). Bound from a walk; served back as its cells.</summary>");
+            text.AppendLine($"{inner}/// <summary>One row of <c>{Doc(table.Name)}</c>.</summary>");
             text.AppendLine($"{inner}{GeneratedCode}");
-            text.AppendLine($"{inner}public sealed partial record {rowType} : global::Fathom.IMibRow<{rowType}>");
+            text.AppendLine($"{inner}public sealed partial record {rowType} : global::Fathom.MibRow<{rowType}>");
             text.AppendLine($"{inner}{{");
-            text.AppendLine($"{inner}    /// <summary>The table these rows come from.</summary>");
-            text.AppendLine($"{inner}    public static string Table => \"{table.Name}\";");
-            text.AppendLine($"{inner}    /// <summary>The table, as the build knows it.</summary>");
+            text.AppendLine($"{inner}    /// <summary>The table these rows are of.</summary>");
             text.AppendLine($"{inner}    public static global::Fathom.MibTable<{rowType}> Definition => {hook.Name}.{tableProperty};");
-            text.AppendLine($"{inner}    /// <summary>The columns an agent can answer, in arc order.</summary>");
-            text.AppendLine($"{inner}    public static global::System.Collections.Generic.IReadOnlyList<global::Fathom.SnmpObjectReference> Columns {{ get; }} = [{string.Join(", ", columns.Where(c => c.Accessible).Select(c => $"{hook.Name}.{columnProperty[c.Name]}"))}];");
-            text.AppendLine($"{inner}    /// <summary>The row's INDEX: the arcs after the column that identify it.</summary>");
-            text.AppendLine($"{inner}    public global::Fathom.Snmp.Oid Index {{ get; init; }} = global::Fathom.Snmp.Oid.Create(global::System.ReadOnlySpan<uint>.Empty);");
+            text.AppendLine($"{inner}    /// <summary>Printed from the plan, not a literal per property: see <c>PrintCells</c>.</summary>");
+            text.AppendLine($"{inner}    protected override bool PrintMembers(global::System.Text.StringBuilder builder) => PrintCells(builder);");
             foreach (Entry c in columns)
             {
-                text.AppendLine($"{inner}    /// <summary><c>{c.Name}</c> — {Readable(c.Syntax, c.Tc)}{(c.Accessible ? "" : "; part of the INDEX, not answered as a column")}.</summary>");
+                text.AppendLine($"{inner}    /// <summary><c>{Doc(c.Name)}</c> — {Readable(c.Syntax, c.Tc)}{(c.Accessible ? "" : "; part of the INDEX")}.</summary>");
+                if (Descriptor(memberOf[c.Name]) != c.Name) text.AppendLine($"{inner}    [global::Fathom.MibName(\"{c.Name}\")]");
                 text.AppendLine($"{inner}    public {Nullable(TypeOf(c, enumOf))} {memberOf[c.Name]} {{ get; init; }}");
             }
-            text.AppendLine();
-            text.AppendLine($"{inner}    /// <summary>Bind one row. A column the agent did not report takes its type's default.</summary>");
-            text.AppendLine($"{inner}    /// <param name=\"row\">The row.</param>");
-            text.AppendLine($"{inner}    public static {rowType} Bind(global::Fathom.SnmpRow row)");
-            text.AppendLine($"{inner}    {{");
-            text.AppendLine($"{inner}        global::System.ArgumentNullException.ThrowIfNull(row);");
-            text.AppendLine($"{inner}        {rowType} bound = new()");
-            text.AppendLine($"{inner}        {{");
-            text.AppendLine($"{inner}            Index = row.Index,");
-            foreach (Entry c in columns)
-                text.AppendLine($"{inner}            {memberOf[c.Name]} = global::Fathom.MibValues.Read<{TypeOf(c, enumOf)}>(row, \"{c.Name}\"),");
-            text.AppendLine($"{inner}        }};");
 
-            // RFC 2578 §7.7: the INDEX columns are not-accessible, so the agent answers nothing for them and
-            // the values live in the row's trailing arcs instead. Decode them back onto the row -- without
-            // this a row cannot say what it is, and ipAddressTable yields rows with no address (B1).
-            (string[] indexNames, bool implied) = IndexClause(row.Value);   // the clause is on the ROW, not the table
-            Entry[] indexed = [.. indexNames.Select(n => columns.FirstOrDefault(c => string.Equals(c.Name, n, StringComparison.Ordinal))).Where(c => c.Name is not null && SyntaxExpr(c) != "null")];
-            if (indexed.Length == indexNames.Length && indexed.Length > 0)
-            {
-                string kinds = string.Join(", ", indexed.Select(c => SyntaxExpr(c)));
-                string fixedLengths = string.Join(", ", indexed.Select(c => FixedLength(c).ToString(CultureInfo.InvariantCulture)));
-                text.AppendLine($"{inner}        global::Fathom.Snmp.SnmpValue?[] parts = global::Fathom.MibValues.SplitIndex(row.Index, [{kinds}], implied: {(implied ? "true" : "false")}, fixedLengths: [{fixedLengths}]);");
-                text.AppendLine($"{inner}        return bound with");
-                text.AppendLine($"{inner}        {{");
-                for (int i = 0; i < indexed.Length; i++)
-                    text.AppendLine($"{inner}            {memberOf[indexed[i].Name]} = parts[{i}] is {{ }} p{i} ? p{i}.As<{TypeOf(indexed[i], enumOf)}>() : bound.{memberOf[indexed[i].Name]},");
-                text.AppendLine($"{inner}        }};");
-            }
-            else
-            {
-                text.AppendLine($"{inner}        return bound;");
-            }
-            text.AppendLine($"{inner}    }}");
-            text.AppendLine();
-            // The inverse of Bind's decode: the row an operator means, named by its INDEX values -- typed and named
-            // as the clause names them -- and encoded into the arcs §7.7 says they occupy. Emitted only when every
-            // entry of the clause is a column of this table; an AUGMENTS row is indexed by another table's.
-            // The clause is the row's own, or -- for a row that AUGMENTS another -- the augmented row's (RFC 2578
-            // §7.8: the two share an INDEX). Its entries are columns wherever the corpus defines them: ifRcvAddressTable
-            // is indexed by ifIndex, a column of ifTable, and that is still a typed int.
-            (string[] keyNames, bool keyImplied) = IndexClause(row.Value);
-            if (keyNames.Length == 0 && row.Value.Augments.Length > 0 && columnsByName.TryGetValue(row.Value.Augments, out Entry augmented))
-                (keyNames, keyImplied) = IndexClause(augmented);
-            // Every entry must resolve to a column with a known syntax: §7.7's encoding depends on it, so a clause
-            // naming something the corpus cannot type yields no key at all rather than a guessed one.
-            Entry[] keyed = [.. keyNames.Select(n => columnsByName.TryGetValue(n, out Entry c) ? c : default).Where(c => c.Name is not null && SyntaxExpr(c) != "null")];
+            // The row an operator means, named by its INDEX values -- typed and named as the clause names them.
             string KeyName(Entry c) => memberOf.TryGetValue(c.Name, out string? own) ? own : Pascal(c.Name);
-            if (keyed.Length == keyNames.Length && keyed.Length > 0)
+            if (indexed)
             {
-                string parameters = string.Join(", ", keyed.Select(c => $"{TypeOf(c, enumOf)} {Camel(KeyName(c))}"));
-                string values = string.Join(", ", keyed.Select(c => $"global::Fathom.MibValues.Write({Camel(KeyName(c))}, {SyntaxExpr(c)})"));
-                string fixedKey = string.Join(", ", keyed.Select(c => FixedLength(c).ToString(CultureInfo.InvariantCulture)));
-                text.AppendLine($"{inner}    /// <summary>The row of <c>{table.Name}</c> these INDEX values name (RFC 2578 §7.7): <c>{string.Join(", ", keyNames)}</c>.</summary>");
-                foreach (Entry c in keyed)
-                    text.AppendLine($"{inner}    /// <param name=\"{Camel(KeyName(c)).TrimStart('@')}\"><c>{c.Name}</c> — {Readable(c.Syntax, c.Tc)}.</param>");
-                text.AppendLine($"{inner}    public static global::Fathom.MibRowKey<{rowType}> Key({parameters})");
-                text.AppendLine($"{inner}        => new(global::Fathom.MibValues.JoinIndex([{values}], implied: {(keyImplied ? "true" : "false")}, fixedLengths: [{fixedKey}]));");
-                text.AppendLine();
+                var parameters = new HashSet<string>(StringComparer.Ordinal);
+                string[] names = [.. keyed.Select(c => Unique(Camel(KeyName(c)), parameters))];
+                text.AppendLine($"{inner}    /// <summary>The row these INDEX values name: <c>{Doc(string.Join(", ", keyNames))}</c>.</summary>");
+                text.AppendLine($"{inner}    public static global::Fathom.MibRowKey<{rowType}> Key({string.Join(", ", keyed.Select((c, i) => $"{TypeOf(c, enumOf)} {names[i]}"))}) => KeyOf({string.Join(", ", names)});");
             }
 
-            // A byte[] compares by reference, so an INDEX with one in it cannot key a dictionary: that table is a list.
-            // The key is decoded from the row's own arcs, so it is the same for every table, AUGMENTS or not.
-            bool keyable = keyed.Length == keyNames.Length && keyed.Length > 0 && keyed.All(c => TypeOf(c, enumOf) != "byte[]");
-            if (keyable)
-            {
-                string kinds = string.Join(", ", keyed.Select(SyntaxExpr));
-                string sizes = string.Join(", ", keyed.Select(c => FixedLength(c).ToString(CultureInfo.InvariantCulture)));
-                string split = $"global::Fathom.MibValues.SplitIndex(row.Index, [{kinds}], implied: {(keyImplied ? "true" : "false")}, fixedLengths: [{sizes}])";
-                string Part(Entry c, int i) => $"(parts[{i}] is {{ }} p{i} ? p{i}.As<{TypeOf(c, enumOf)}>() : default!)";
-                snapshotTables.Add((tableProperty, rowType,
-                    keyed.Length == 1 ? TypeOf(keyed[0], enumOf) : "(" + string.Join(", ", keyed.Select(c => $"{TypeOf(c, enumOf)} {KeyName(c)}")) + ")",
-                    $"{{ global::Fathom.Snmp.SnmpValue?[] parts = {split}; return " + (keyed.Length == 1 ? Part(keyed[0], 0) : "(" + string.Join(", ", keyed.Select(Part)) + ")") + "; }"));
-            }
-            else
-            {
-                snapshotTables.Add((tableProperty, rowType, null, null));
-            }
-
-            text.AppendLine($"{inner}    /// <summary>The cells this row stands for, as varbinds.</summary>");
-            text.AppendLine($"{inner}    public global::System.Collections.Generic.IEnumerable<global::Fathom.Snmp.Varbind> ToVarbinds()");
-            text.AppendLine($"{inner}    {{");
-            foreach (Entry c in columns.Where(c => c.Accessible))
-                text.AppendLine($"{inner}        if (global::Fathom.MibValues.Write({memberOf[c.Name]}, {SyntaxExpr(c)}) is {{ }} {Camel(memberOf[c.Name])}) yield return new(global::Fathom.MibValues.Cell({hook.Name}.{columnProperty[c.Name]}.Oid, Index), {Camel(memberOf[c.Name])});");
-            text.AppendLine($"{inner}        yield break;");
-            text.AppendLine($"{inner}    }}");
             text.AppendLine($"{inner}}}");
             text.AppendLine();
+
+            // A byte[] compares by reference, and a ValueTuple past seven parts nests: such a table is a list.
+            bool keyable = indexed && keyed.Length <= 7 && keyed.All(c => TypeOf(c, enumOf) != "byte[]");
+            snapshotTables.Add((tableProperty, rowType, !keyable ? null
+                : keyed.Length == 1 ? TypeOf(keyed[0], enumOf)
+                : "(" + string.Join(", ", keyed.Select(c => TypeOf(c, enumOf))) + ")"));
         }
 
         // Groups: a plain node with scalars directly beneath it is a set of scalars read together.
@@ -371,47 +355,20 @@ internal static class MibModuleEmitter
             if (scalars.Count == 0) continue;
             string groupProperty = Unique(Pascal(node.Name), taken);
             string groupType = Unique(Pascal(node.Name) + "Group", taken);
-            text.AppendLine($"{inner}/// <summary><c>{node.Name}</c> — the scalars beneath it, read together as one <see cref=\"{groupType}\"/> ({hook.Module}).</summary>");
-            text.AppendLine($"{inner}public static global::Fathom.MibGroup<{groupType}> {groupProperty} {{ get; }} = new(\"{node.Name}\", {OidExpr(node.Oid)}, \"{hook.Module}\");");
+            text.AppendLine($"{inner}/// <summary><c>{Doc(node.Name)}</c> — the scalars beneath it, read together as one <see cref=\"{groupType}\"/>.</summary>");
+            text.AppendLine($"{inner}public static global::Fathom.MibGroup<{groupType}> {groupProperty} {{ get; }} = new(\"{node.Name}\", {OidExpr(node.Oid)}, \"{hook.Module}\") {{ Objects = [{string.Join(", ", scalars.Where(s => s.Accessible).Select(s => propertyOf[s.Name]))}] }};");
             text.AppendLine();
 
-            var members = new HashSet<string>(StringComparer.Ordinal) { groupType, "Definition", "Objects", "Bind", "ToVarbinds", "Equals", "GetHashCode", "ToString" };
-            var memberOf = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (Entry s in scalars) memberOf[s.Name] = Unique(Pascal(s.Name), members);
-
-            text.AppendLine($"{inner}/// <summary>The scalars of <c>{node.Name}</c> ({hook.Module}), as one GET fills them.</summary>");
+            var members = new HashSet<string>(StringComparer.Ordinal) { groupType, "Definition", "Objects", "Bind", "ToVarbinds", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
+            text.AppendLine($"{inner}/// <summary>The scalars of <c>{Doc(node.Name)}</c>, as one GET fills them.</summary>");
             text.AppendLine($"{inner}{GeneratedCode}");
-            text.AppendLine($"{inner}public sealed partial record {groupType} : global::Fathom.IMibGroup<{groupType}>");
+            text.AppendLine($"{inner}public sealed partial record {groupType} : global::Fathom.MibGroupRecord<{groupType}>");
             text.AppendLine($"{inner}{{");
-            text.AppendLine($"{inner}    /// <summary>The group, as the build knows it.</summary>");
+            text.AppendLine($"{inner}    /// <summary>The group this is the shape of.</summary>");
             text.AppendLine($"{inner}    public static global::Fathom.MibGroup<{groupType}> Definition => {hook.Name}.{groupProperty};");
-            text.AppendLine($"{inner}    /// <summary>The scalar instances one GET asks for.</summary>");
-            text.AppendLine($"{inner}    public static global::System.Collections.Generic.IReadOnlyList<global::Fathom.SnmpObjectReference> Objects {{ get; }} = [{string.Join(", ", scalars.Where(s => s.Accessible).Select(s => $"{hook.Name}.{propertyOf[s.Name]}"))}];");
-            foreach (Entry s in scalars)
-            {
-                text.AppendLine($"{inner}    /// <summary><c>{s.Name}</c> — {Readable(s.Syntax, s.Tc)}.</summary>");
-                text.AppendLine($"{inner}    public {Nullable(TypeOf(s, enumOf))} {memberOf[s.Name]} {{ get; init; }}");
-            }
-            text.AppendLine();
-            text.AppendLine($"{inner}    /// <summary>Bind the group from what a GET returned. A scalar the agent did not answer takes its type's default.</summary>");
-            text.AppendLine($"{inner}    /// <param name=\"values\">The set.</param>");
-            text.AppendLine($"{inner}    public static {groupType} Bind(global::Fathom.SnmpVariableSet values)");
-            text.AppendLine($"{inner}    {{");
-            text.AppendLine($"{inner}        global::System.ArgumentNullException.ThrowIfNull(values);");
-            text.AppendLine($"{inner}        return new()");
-            text.AppendLine($"{inner}        {{");
-            foreach (Entry s in scalars)
-                text.AppendLine($"{inner}            {memberOf[s.Name]} = global::Fathom.MibValues.Read<{TypeOf(s, enumOf)}>(values, {hook.Name}.{propertyOf[s.Name]}.Oid),");
-            text.AppendLine($"{inner}        }};");
-            text.AppendLine($"{inner}    }}");
-            text.AppendLine();
-            text.AppendLine($"{inner}    /// <summary>The scalars this group stands for, as varbinds.</summary>");
-            text.AppendLine($"{inner}    public global::System.Collections.Generic.IEnumerable<global::Fathom.Snmp.Varbind> ToVarbinds()");
-            text.AppendLine($"{inner}    {{");
-            foreach (Entry s in scalars.Where(s => s.Accessible))
-                text.AppendLine($"{inner}        if (global::Fathom.MibValues.Write({memberOf[s.Name]}, {SyntaxExpr(s)}) is {{ }} {Camel(memberOf[s.Name])}) yield return new({hook.Name}.{propertyOf[s.Name]}.Instance.ToOid(), {Camel(memberOf[s.Name])});");
-            text.AppendLine($"{inner}        yield break;");
-            text.AppendLine($"{inner}    }}");
+            text.AppendLine($"{inner}    /// <summary>Printed from the plan, not a literal per property: see <c>PrintCells</c>.</summary>");
+            text.AppendLine($"{inner}    protected override bool PrintMembers(global::System.Text.StringBuilder builder) => PrintCells(builder);");
+            foreach (Entry s in scalars) Property(s, Unique(Pascal(s.Name), members));
             text.AppendLine($"{inner}}}");
             text.AppendLine();
         }
@@ -419,62 +376,43 @@ internal static class MibModuleEmitter
         // The module, compiled into an object: every scalar a property, every table a dictionary keyed by its
         // typed INDEX. One explicit SnapshotAsync fills it; from there it is plain objects.
         {
-            List<Entry> scalars = [.. mine.Where(e => e.IsScalar)];
-            var members = new HashSet<string>(StringComparer.Ordinal) { "Snapshot", "Definition", "Scalars", "Tables", "Bind", "Equals", "GetHashCode", "ToString" };
-            var memberOf = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (Entry scalar in scalars) memberOf[scalar.Name] = Unique(propertyOf[scalar.Name], members);
-            var tableMember = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach ((string property, _, _, _) in snapshotTables) tableMember[property] = Unique(property, members);
-
-            text.AppendLine($"{inner}/// <summary>");
-            text.AppendLine($"{inner}/// <b>{hook.Module}, as one device holds it</b>: every scalar a property, every table a dictionary keyed by its typed INDEX.");
-            text.AppendLine($"{inner}/// One <c>SnapshotAsync&lt;{hook.Name}.Snapshot&gt;()</c> fills it — a GET for the scalars, a walk per table.");
-            text.AppendLine($"{inner}/// </summary>");
+            var members = new HashSet<string>(StringComparer.Ordinal) { "Snapshot", "Definition", "Scalars", "Tables", "Bind", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
+            text.AppendLine($"{inner}/// <summary><b>{Doc(hook.Module)}, as one device holds it</b>: every scalar a property, every table a dictionary keyed by its typed INDEX.</summary>");
             text.AppendLine($"{inner}{GeneratedCode}");
-            text.AppendLine($"{inner}public sealed partial record Snapshot : global::Fathom.IMibSnapshot<Snapshot>");
+            text.AppendLine($"{inner}public sealed partial record Snapshot : global::Fathom.MibSnapshot<Snapshot>");
             text.AppendLine($"{inner}{{");
-            text.AppendLine($"{inner}    /// <summary>The module.</summary>");
+            text.AppendLine($"{inner}    /// <summary>The module this is the shape of.</summary>");
             text.AppendLine($"{inner}    public static global::Fathom.MibModuleReference Definition => {hook.Name}.Module;");
-            text.AppendLine($"{inner}    /// <summary>The scalar instances one GET asks for.</summary>");
-            text.AppendLine($"{inner}    public static global::System.Collections.Generic.IReadOnlyList<global::Fathom.SnmpObjectReference> Scalars {{ get; }} = [{string.Join(", ", scalars.Where(e => e.Accessible).Select(e => $"{hook.Name}.{propertyOf[e.Name]}"))}];");
-            text.AppendLine($"{inner}    /// <summary>The tables a snapshot walks.</summary>");
-            text.AppendLine($"{inner}    public static global::System.Collections.Generic.IReadOnlyList<global::Fathom.SnmpObjectReference> Tables {{ get; }} = [{string.Join(", ", snapshotTables.Select(t => $"{hook.Name}.{t.Property}"))}];");
-            foreach (Entry scalar in scalars)
+            text.AppendLine($"{inner}    /// <summary>Printed from the plan, not a literal per property: see <c>PrintCells</c>.</summary>");
+            text.AppendLine($"{inner}    protected override bool PrintMembers(global::System.Text.StringBuilder builder) => PrintCells(builder);");
+            foreach (Entry scalar in mine.Where(e => e.IsScalar)) Property(scalar, Unique(propertyOf[scalar.Name], members));
+            foreach ((string property, string rowType, string? keyType) in snapshotTables)
             {
-                text.AppendLine($"{inner}    /// <summary><c>{scalar.Name}</c> — {Readable(scalar.Syntax, scalar.Tc)}.</summary>");
-                text.AppendLine($"{inner}    public {Nullable(TypeOf(scalar, enumOf))} {memberOf[scalar.Name]} {{ get; init; }}");
-            }
-            foreach ((string property, string rowType, string? keyType, _) in snapshotTables)
-            {
+                string member = Unique(property, members);
                 text.AppendLine($"{inner}    /// <summary>The rows of <see cref=\"{hook.Name}.{property}\"/>{(keyType is null ? ", in walk order" : ", by INDEX")}.</summary>");
                 text.AppendLine(keyType is null
-                    ? $"{inner}    public global::System.Collections.Generic.IReadOnlyList<{rowType}> {tableMember[property]} {{ get; init; }} = [];"
-                    : $"{inner}    public global::System.Collections.Generic.IReadOnlyDictionary<{keyType}, {rowType}> {tableMember[property]} {{ get; init; }} = new global::System.Collections.Generic.Dictionary<{keyType}, {rowType}>();");
+                    ? $"{inner}    public global::System.Collections.Generic.IReadOnlyList<{rowType}> {member} {{ get; init; }} = new global::Fathom.MibTableRows<{rowType}>();"
+                    : $"{inner}    public global::System.Collections.Generic.IReadOnlyDictionary<{keyType}, {rowType}> {member} {{ get; init; }} = new global::Fathom.MibTableRows<{keyType}, {rowType}>();");
             }
-            text.AppendLine();
-            text.AppendLine($"{inner}    /// <summary>Build the snapshot from the GET and the walks. A scalar not answered takes its type's default; a table not walked is empty.</summary>");
-            text.AppendLine($"{inner}    /// <param name=\"scalars\">The scalars, as a set.</param>");
-            text.AppendLine($"{inner}    /// <param name=\"walked\">Every sample the table walks returned.</param>");
-            text.AppendLine($"{inner}    public static Snapshot Bind(global::Fathom.SnmpVariableSet scalars, global::System.Collections.Generic.IReadOnlyList<global::Fathom.SnmpVariableSample> walked)");
-            text.AppendLine($"{inner}    {{");
-            text.AppendLine($"{inner}        global::System.ArgumentNullException.ThrowIfNull(scalars);");
-            text.AppendLine($"{inner}        global::System.ArgumentNullException.ThrowIfNull(walked);");
-            text.AppendLine($"{inner}        return new()");
-            text.AppendLine($"{inner}        {{");
-            foreach (Entry scalar in scalars)
-                text.AppendLine($"{inner}            {memberOf[scalar.Name]} = global::Fathom.MibValues.Read<{TypeOf(scalar, enumOf)}>(scalars, {hook.Name}.{propertyOf[scalar.Name]}.Oid),");
-            foreach ((string property, string rowType, string? keyType, string? keyOf) in snapshotTables)
-                text.AppendLine(keyType is null
-                    ? $"{inner}            {tableMember[property]} = global::Fathom.SnmpTypedObjects.Shape({hook.Name}.{property}, walked),"
-                    : $"{inner}            {tableMember[property]} = global::Fathom.MibValues.Keyed(global::Fathom.SnmpTypedObjects.Shape({hook.Name}.{property}, walked), static row => {keyOf}),");
-            text.AppendLine($"{inner}        }};");
-            text.AppendLine($"{inner}    }}");
             text.AppendLine($"{inner}}}");
+            text.AppendLine();
         }
+
+        // Last, so the handles it lists are initialised before it.
+        text.AppendLine($"{inner}/// <summary>The module: what a device's <c>sysORTable</c> names when it implements it.</summary>");
+        text.AppendLine($"{inner}public static global::Fathom.MibModuleReference Module {{ get; }} = new(\"{hook.Module}\", {(identity is { } id ? OidExpr(id.Oid) : "null")}) {{ Scalars = [{string.Join(", ", mine.Where(e => e.IsScalar && e.Accessible).Select(e => propertyOf[e.Name]))}] }};");
 
         text.AppendLine($"{pad}}}");
         if (hook.Namespace.Length > 0) text.AppendLine("}");
         return text.ToString();
+
+        // One property of a shape: its summary, its [MibName] when the convention does not round-trip, its type.
+        void Property(Entry e, string member)
+        {
+            text.AppendLine($"{inner}    /// <summary><c>{Doc(e.Name)}</c> — {Readable(e.Syntax, e.Tc)}.</summary>");
+            if (Descriptor(member) != e.Name) text.AppendLine($"{inner}    [global::Fathom.MibName(\"{e.Name}\")]");
+            text.AppendLine($"{inner}    public {Nullable(TypeOf(e, enumOf))} {member} {{ get; init; }}");
+        }
     }
 
     // ── the type a syntax and its convention mean ──────────────────────────────────────────────────
@@ -532,17 +470,42 @@ internal static class MibModuleEmitter
     private static string Nullable(string clr)
         => clr is "string" or "byte[]" || clr.EndsWith("IPAddress", StringComparison.Ordinal) || clr.EndsWith("PhysicalAddress", StringComparison.Ordinal) ? clr + "?" : clr;
 
-    private static string OidExpr(string oid) => $"global::Fathom.Snmp.Oid.Parse(\"{oid}\")";
+    /// <summary>
+    /// An OID as its arcs, not its text: a <c>uint</c> collection expression is static data, where a string literal
+    /// is the assembly's user-string heap -- which a large corpus of OIDs alone overflows (16 MB, ECMA-335 II.24.2.4).
+    /// </summary>
+    private static string OidExpr(string oid) => $"global::Fathom.Snmp.Oid.Create([{oid.Replace(".", ", ")}])";
 
-    private static string Str(string? s) => s is { Length: > 0 } ? $"\"{s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\"" : "null";
+    /// <summary>Whether a module name matches an <c>Include</c> pattern: comma-separated, <c>*</c> any run of characters.</summary>
+    internal static bool Matches(string module, string patterns)
+        => patterns.Split(',').Any(p => Glob(module, 0, p.Trim(), 0));
 
-    private static string Units(Entry e) => e.Units.Length > 0 ? $", in {e.Units}" : string.Empty;
+    private static bool Glob(string text, int t, string pattern, int p)
+    {
+        while (p < pattern.Length)
+        {
+            if (pattern[p] == '*')
+            {
+                for (int k = t; k <= text.Length; k++) if (Glob(text, k, pattern, p + 1)) return true;
+                return false;
+            }
+            if (t >= text.Length || char.ToUpperInvariant(text[t]) != char.ToUpperInvariant(pattern[p])) return false;
+            t++; p++;
+        }
+        return t == text.Length;
+    }
+
+    private static string Str(string? s) => s is { Length: > 0 }
+        ? $"\"{string.Join(" ", s.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\""
+        : "null";
+
+    private static string Units(Entry e) => e.Units.Length > 0 ? $", in {Doc(e.Units)}" : string.Empty;
 
     private static string Readable(string syntax, string tc)
     {
         string flat = syntax.Length == 0 ? "no syntax" : string.Join(" ", syntax.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
         if (flat.Length > 48) flat = string.Concat(flat.AsSpan(0, 47), "…");
-        return tc.Length > 0 && !flat.StartsWith(tc, StringComparison.Ordinal) ? $"{tc} ({flat})" : flat;
+        return Doc(tc.Length > 0 && !flat.StartsWith(tc, StringComparison.Ordinal) ? $"{tc} ({flat})" : flat);
     }
 
     private static IEnumerable<(string Label, long Value, string Member)> Members(string enums)
@@ -568,18 +531,33 @@ internal static class MibModuleEmitter
         return name;
     }
 
+    /// <summary>
+    /// A descriptor as a C# identifier: <c>ifDescr</c> is <c>IfDescr</c>. Anything that is not a letter or digit
+    /// separates words, so vendor text with dots, slashes or spaces still names something; a leading digit is
+    /// prefixed. A name whose first letter lowered is not the descriptor carries <c>[MibName]</c>.
+    /// </summary>
     private static string Pascal(string name)
     {
         var text = new StringBuilder(name.Length);
         bool upper = true;
         foreach (char c in name)
         {
-            if (c == '-' || c == '_' || c == ' ') { upper = true; continue; }
+            if (!char.IsLetterOrDigit(c) || c > 127) { upper = true; continue; }
             text.Append(upper ? char.ToUpperInvariant(c) : c);
             upper = false;
         }
-        return text.Length == 0 ? "_" : text.ToString();
+        if (text.Length == 0) return "_";
+        if (char.IsDigit(text[0])) text.Insert(0, '_');
+        return text.ToString();
     }
+
+    /// <summary>The descriptor a member name stands for by convention -- the inverse Fathom's binder applies.</summary>
+    private static string Descriptor(string member) => char.ToLowerInvariant(member[0]) + member[1..];
+
+    /// <summary>Text for a doc comment: one line, XML-escaped.</summary>
+    private static string Doc(string text)
+        => string.Join(" ", text.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+            .Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
 
     private static string Camel(string pascal) => "@" + char.ToLowerInvariant(pascal[0]) + pascal[1..];
 
@@ -587,7 +565,7 @@ internal static class MibModuleEmitter
     internal static string ClassOf(string module)
     {
         string name = Pascal(module.ToLowerInvariant());
-        return name.Length > 0 && char.IsDigit(name[0]) ? "Mib" + name : name;
+        return name[0] == '_' ? "Mib" + name[1..] : name;
     }
 
     /// <summary>
