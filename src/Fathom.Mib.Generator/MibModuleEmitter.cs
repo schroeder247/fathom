@@ -300,8 +300,15 @@ internal static class MibModuleEmitter
             bool indexed = keyed.Length == keyNames.Length && keyed.Length > 0;
             string parts = indexed ? string.Join(", ", keyed.Select(c => $"new(\"{c.Name}\", {SyntaxExpr(c)}, {FixedLength(c).ToString(CultureInfo.InvariantCulture)})")) : "";
 
-            text.AppendLine($"{inner}/// <summary><c>{Doc(table.Name)}</c> — a conceptual table of <see cref=\"{rowType}\"/>.</summary>");
-            text.AppendLine($"{inner}public static global::Fathom.MibTable<{rowType}> {tableProperty} {{ get; }} = new(\"{table.Name}\", {OidExpr(table.Oid)}, \"{hook.Module}\", {OidExpr(row.Value.Oid)})");
+            // A byte[] compares by reference, and a ValueTuple past seven parts nests: such a table is a list.
+            bool keyable = indexed && keyed.Length <= 7 && keyed.All(c => TypeOf(c, enumOf) != "byte[]");
+            string? keyType = !keyable ? null
+                : keyed.Length == 1 ? TypeOf(keyed[0], enumOf)
+                : "(" + string.Join(", ", keyed.Select(c => TypeOf(c, enumOf))) + ")";
+            string handle = keyType is null ? $"global::Fathom.MibTable<{rowType}>" : $"global::Fathom.MibTable<{rowType}, {keyType}>";
+
+            text.AppendLine($"{inner}/// <summary><c>{Doc(table.Name)}</c> — a conceptual table of <see cref=\"{rowType}\"/>{(keyType is null ? ", read as a list in index order" : ", read as its rows by INDEX")}.</summary>");
+            text.AppendLine($"{inner}public static {handle} {tableProperty} {{ get; }} = new(\"{table.Name}\", {OidExpr(table.Oid)}, \"{hook.Module}\", {OidExpr(row.Value.Oid)})");
             text.AppendLine($"{inner}{{");
             text.AppendLine($"{inner}    Columns = [{string.Join(", ", columns.Where(c => c.Accessible).Select(c => columnProperty[c.Name]))}],");
             if (indexed) text.AppendLine($"{inner}    Index = [{parts}],");
@@ -341,11 +348,7 @@ internal static class MibModuleEmitter
             text.AppendLine($"{inner}}}");
             text.AppendLine();
 
-            // A byte[] compares by reference, and a ValueTuple past seven parts nests: such a table is a list.
-            bool keyable = indexed && keyed.Length <= 7 && keyed.All(c => TypeOf(c, enumOf) != "byte[]");
-            snapshotTables.Add((tableProperty, rowType, !keyable ? null
-                : keyed.Length == 1 ? TypeOf(keyed[0], enumOf)
-                : "(" + string.Join(", ", keyed.Select(c => TypeOf(c, enumOf))) + ")"));
+            snapshotTables.Add((tableProperty, rowType, keyType));
         }
 
         // Groups: a plain node with scalars directly beneath it is a set of scalars read together.

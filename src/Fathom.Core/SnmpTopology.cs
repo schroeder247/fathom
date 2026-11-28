@@ -70,12 +70,11 @@ public static class SnmpTopology
         ArgumentNullException.ThrowIfNull(device);
         string target = device is ISnmpTargetNode node ? node.Target.Name : "device";
 
-        IReadOnlyList<LldpMib.LldpRemEntry> remote = await device.TableAsync(LldpMib.LldpRemTable, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<LldpMib.LldpRemEntry> remote = [.. (await device.TableAsync(LldpMib.LldpRemTable, cancellationToken).ConfigureAwait(false)).Values];
         if (remote.Count == 0) return [];
-        IReadOnlyList<LldpMib.LldpLocPortEntry> local = await device.TableAsync(LldpMib.LldpLocPortTable, cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<int, LldpMib.LldpLocPortEntry> ports = await device.TableAsync(LldpMib.LldpLocPortTable, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<LldpMib.LldpRemManAddrEntry> addresses = await device.TableAsync(LldpMib.LldpRemManAddrTable, cancellationToken).ConfigureAwait(false);
 
-        Dictionary<int, LldpMib.LldpLocPortEntry> ports = local.Where(p => p.Index.Length > 0).ToDictionary(p => (int)p.Index[0]);
         var managed = new Dictionary<(uint Port, uint Index), List<IPAddress>>();
         foreach (LldpMib.LldpRemManAddrEntry row in addresses)
         {

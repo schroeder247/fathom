@@ -117,7 +117,7 @@ internal static class SnmpArp
     public static IReadOnlyList<PSObject> Entries(ISnmpQueryable device, CancellationToken cancellationToken)
     {
         List<PSObject> entries = [];
-        foreach (IpMib.IpNetToPhysicalEntry row in device.TableAsync(IpMib.IpNetToPhysicalTable, cancellationToken).AsTask().GetAwaiter().GetResult())
+        foreach (IpMib.IpNetToPhysicalEntry row in device.TableAsync(IpMib.IpNetToPhysicalTable, cancellationToken).AsTask().GetAwaiter().GetResult().Values)
         {
             // INDEX { ipNetToPhysicalIfIndex, ipNetToPhysicalNetAddressType, ipNetToPhysicalNetAddress }: the
             // address is length-prefixed in the arcs, its family in the type before it.

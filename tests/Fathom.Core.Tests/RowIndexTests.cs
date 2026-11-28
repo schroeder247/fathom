@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Net.NetworkInformation;
 using Fathom.Mibs;
 using Fathom.Snmp;
 using Xunit;
@@ -53,10 +54,11 @@ public class RowIndexTests
         await using ISnmpListener agent = OneAddress().Serve();
         await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
 
-        IReadOnlyList<IpMib.IpAddressEntry> rows =
+        IReadOnlyDictionary<(IpMib.InetAddressType, System.Net.IPAddress), IpMib.IpAddressEntry> rows =
             await context.Environments["lab"].Targets["core-1"].TableAsync(IpMib.IpAddressTable);
 
-        IpMib.IpAddressEntry row = Assert.Single(rows);
+        IpMib.IpAddressEntry row = Assert.Single(rows).Value;
+        Assert.Same(row, rows[(IpMib.InetAddressType.Ipv4, System.Net.IPAddress.Parse("10.0.0.1"))]);   // keyed by the INDEX, typed
         Assert.Equal(3, row.IpAddressIfIndex);                                  // an accessible column: already works
         Assert.Equal(IpMib.InetAddressType.Ipv4, row.IpAddressAddrType);        // first index component
         Assert.Equal(System.Net.IPAddress.Parse("10.0.0.1"), row.IpAddressAddr);  // the INDEX, decoded -- and typed as what InetAddress means
@@ -81,11 +83,11 @@ public class RowIndexTests
         await using ISnmpListener agent = two.Serve();
         await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
 
-        IReadOnlyList<IpMib.IpAddressEntry> rows =
+        IReadOnlyDictionary<(IpMib.InetAddressType, System.Net.IPAddress), IpMib.IpAddressEntry> rows =
             await context.Environments["lab"].Targets["core-1"].TableAsync(IpMib.IpAddressTable);
 
         Assert.Equal(2, rows.Count);
-        Assert.Equal(2, rows.Select(r => r.IpAddressAddr).Distinct().Count());
+        Assert.Equal(2, rows.Values.Select(r => r.IpAddressAddr).Distinct().Count());
     }
 
     /// <summary>
@@ -197,9 +199,9 @@ public class RowIndexTests
         ], SnmpMib.Default).Serve();
         await using FathomContext context = FathomContext.From(Reaching("sw-1", agent.EndPoint));
 
-        IReadOnlyList<BridgeMib.Dot1dTpFdbEntry> rows = await context.Environments["lab"].Targets["sw-1"].TableAsync(BridgeMib.Dot1dTpFdbTable);
+        IReadOnlyDictionary<PhysicalAddress, BridgeMib.Dot1dTpFdbEntry> rows = await context.Environments["lab"].Targets["sw-1"].TableAsync(BridgeMib.Dot1dTpFdbTable);
 
-        BridgeMib.Dot1dTpFdbEntry learned = Assert.Single(rows);
+        BridgeMib.Dot1dTpFdbEntry learned = rows[mac];
         Assert.Equal(mac, learned.Dot1dTpFdbAddress);
         Assert.Equal(12, learned.Dot1dTpFdbPort);
     }

@@ -243,7 +243,9 @@ public abstract record MibSnapshot<[DynamicallyAccessedMembers(MibPlan.Members)]
 
 /// <summary>
 /// <b>A table's rows by their typed INDEX</b> — <c>ifMib.IfTable[3]</c>, <c>ipMib.IpNetToPhysicalTable[(1, InetAddressType.Ipv4, address)]</c>.
-/// A snapshot's table property starts as an empty one of these; binding a walk makes a full one.
+/// What a keyed table's read answers and what a snapshot's table property holds: the same collection either way.
+/// Enumeration is in index order (RFC 2578 §7.7's arcs, which is OID order), held by an
+/// <see cref="OrderedDictionary{TKey, TValue}"/> rather than by the accident of insertion.
 /// </summary>
 /// <typeparam name="TKey">The INDEX: one part's CLR type, or a tuple of them in the clause's order.</typeparam>
 /// <typeparam name="TRow">The row type.</typeparam>
@@ -252,12 +254,12 @@ public sealed class MibTableRows<[DynamicallyAccessedMembers(DynamicallyAccessed
     where TKey : notnull
     where TRow : IMibRow<TRow>
 {
-    private readonly Dictionary<TKey, TRow> _rows;
+    private readonly OrderedDictionary<TKey, TRow> _rows;
 
     /// <summary>No rows: what a snapshot's table is before it is read.</summary>
     public MibTableRows() => _rows = [];
 
-    private MibTableRows(Dictionary<TKey, TRow> rows) => _rows = rows;
+    private MibTableRows(OrderedDictionary<TKey, TRow> rows) => _rows = rows;
 
     /// <inheritdoc/>
     public TRow this[TKey key] => _rows[key];
@@ -284,13 +286,17 @@ public sealed class MibTableRows<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    object IMibTableRows.Bind(IReadOnlyList<SnmpVariableSample> walked)
+    object IMibTableRows.Bind(IReadOnlyList<SnmpVariableSample> walked) => From(walked);
+
+    /// <summary>A walk shaped into rows and keyed by each row's decoded INDEX, in index order. A key repeated (a malformed walk) keeps the last row.</summary>
+    /// <param name="walked">What the agent returned.</param>
+    internal static MibTableRows<TKey, TRow> From(IEnumerable<SnmpVariableSample> walked)
     {
         MibTable<TRow> table = TRow.Definition;
         SmiType[] kinds = [.. table.Index.Select(p => p.Syntax)];
         int[] fixedLengths = [.. table.Index.Select(p => p.FixedLength)];
         Func<SnmpValue?[], TKey> key = KeyReader(typeof(TKey));
-        var rows = new Dictionary<TKey, TRow>();
+        var rows = new OrderedDictionary<TKey, TRow>();
         foreach (TRow row in SnmpTypedObjects.Shape(table, walked))
             rows[key(MibValues.SplitIndex(row.Index, kinds, table.Implied, fixedLengths))] = row;
         return new MibTableRows<TKey, TRow>(rows);

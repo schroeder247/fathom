@@ -76,11 +76,11 @@ public sealed class ScopeTypedReadTests
         await using var _2 = agents[1];
         using FathomContext __ = context;
 
-        IReadOnlyDictionary<string, IReadOnlyList<IfMib.IfEntry>> interfaces = await context.Environments["lab"]["dallas"].TableAsync(IfMib.IfTable);
+        IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> interfaces = await context.Environments["lab"]["dallas"].TableAsync(IfMib.IfTable);
 
         Assert.Equal(2, interfaces["core-1"].Count);
         Assert.Equal(3, interfaces["core-2"].Count);                                            // never merged by index
-        Assert.Equal(["eth1"], interfaces["core-2"].Where(port => port.IfOperStatus == IfMib.IfOperStatusValue.Up).Select(port => port.IfDescr));
+        Assert.Equal(["eth1"], interfaces["core-2"].Values.Where(port => port.IfOperStatus == IfMib.IfOperStatusValue.Up).Select(port => port.IfDescr));
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class ScopeTypedReadTests
         using FathomContext __ = context;
 
         string name = await context.Environments.Targets["core-1"].GetValueAsync(SnmpV2Mib.SysName);
-        IReadOnlyList<IfMib.IfEntry> rows = await context.Environments["lab"]["dallas"]["core-2"].TableAsync(IfMib.IfTable);
+        IReadOnlyDictionary<int, IfMib.IfEntry> rows = await context.Environments["lab"]["dallas"]["core-2"].TableAsync(IfMib.IfTable);
 
         Assert.Equal("core-1", name);
         Assert.Equal(3, rows.Count);

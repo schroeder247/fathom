@@ -15,15 +15,21 @@ using Fathom.Mibs;
 
 string name                     = await device.GetValueAsync(SnmpV2Mib.SysName);              // MibScalar<string>
 SnmpV2Mib.SystemGroup system    = await device.GetValueAsync(SnmpV2Mib.System);               // one GET, one record
-IReadOnlyList<IfMib.IfEntry> if = await device.TableAsync(IfMib.IfTable);                // rows, bound
+IReadOnlyDictionary<int, IfMib.IfEntry> ports = await device.TableAsync(IfMib.IfTable);  // rows, keyed by ifIndex
 IfMib.IfEntry port              = await device.RowAsync(IfMib.IfEntry.Key(ifIndex: 3));                  // one row, by its INDEX
 PhysicalAddress mac             = await device.GetValueAsync(IfMib.IfPhysAddress, IfMib.IfEntry.Key(3));   // one cell
 
-var down = if.Where(p => p.IfOperStatus == IfMib.IfOperStatusValue.Down);                // LINQ over records
+string uplink = ports[3].IfDescr;                                                         // a row by its INDEX
+var down = ports.Values.Where(p => p.IfOperStatus == IfMib.IfOperStatusValue.Down);       // LINQ over records
 
 await foreach (SnmpRowSample<IfMib.IfEntry> tick in scope.Observe(IfMib.IfTable, TimeSpan.FromMinutes(1)))
     Console.WriteLine($"{tick.Target} {tick.Row.IfDescr} {tick.Row.IfOperStatus}");
 ```
+
+**A table is its rows by their INDEX.** A table handle carries the INDEX's type — `IfMib.IfTable` is a
+`MibTable<IfEntry, int>` — so its read is an `IReadOnlyDictionary<int, IfMib.IfEntry>`, the same collection the
+module's `Snapshot` holds for it, enumerated in index order. A table whose INDEX has no value-equal type (raw
+octets) is a `MibTable<TRow>`, and its read is an `IReadOnlyList<TRow>` in index order, as its snapshot's is.
 
 **A row is named by its INDEX, typed.** Every row record carries a `Key(...)` the generator writes from the
 table's INDEX clause: its parameters are the index columns, named and typed as the MIB declares them, and it
@@ -45,7 +51,7 @@ environment, a site, the root — the same verbs answer **one per target**, keye
 
 ```csharp
 IReadOnlyDictionary<string, string> names = await context.Environments["lab"]["dallas"].GetValueAsync(SnmpV2Mib.SysName);
-IReadOnlyDictionary<string, IReadOnlyList<IfMib.IfEntry>> ports = await site.TableAsync(IfMib.IfTable);
+IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> ports = await site.TableAsync(IfMib.IfTable);
 ```
 
 A scope is read once, every target at once, and the answers are grouped by the target each came from —
@@ -104,7 +110,8 @@ named numbers come from the module's own text, the same way a runtime import rea
 | --- | --- | --- |
 | `MibScalar<T>` | a GET; one value; one item | its instance (`sysName.0`) |
 | `MibColumn<TRow, T>` | one cell per row; one item prototype | the whole column, walked |
-| `MibTable<TRow>` | a walk; rows; a discovery rule | its subtree |
+| `MibTable<TRow, TKey>` | a walk; rows keyed by the typed INDEX; a discovery rule | its subtree |
+| `MibTable<TRow>` | a walk; rows in index order, for an INDEX that cannot key a dictionary | its subtree |
 | `MibGroup<TGroup>` | scalars read together | its subtree |
 
 Every handle converts to an `SnmpObjectReference`, so it goes wherever a name went: a watch's objects, a

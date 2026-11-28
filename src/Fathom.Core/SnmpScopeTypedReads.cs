@@ -7,7 +7,7 @@ namespace Fathom;
 /// <summary>
 /// <b>The typed reads, across a scope: one typed answer per target, by name.</b>
 /// <c>await site.GetValueAsync(SnmpV2Mib.SysName)</c> is every target's name; <c>await site.TableAsync(IfMib.IfTable)</c>
-/// every target's interfaces, as rows.
+/// every target's interfaces, as rows keyed by their typed INDEX.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -102,6 +102,24 @@ public static class SnmpScopeTypedReads
             scope,
             scope.WalkAsync(table, cancellationToken),
             samples => (true, SnmpTypedObjects.Shape(table, samples)));
+    }
+
+    /// <summary>A keyed table from every target in the scope, each the rows by their typed INDEX: <c>(await site.TableAsync(IfMib.IfTable))["core-1"][3]</c>.</summary>
+    /// <typeparam name="TRow">The row type.</typeparam>
+    /// <typeparam name="TKey">The INDEX, typed.</typeparam>
+    /// <param name="scope">The scope.</param>
+    /// <param name="table">The table.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
+    public static ValueTask<IReadOnlyDictionary<string, IReadOnlyDictionary<TKey, TRow>>> TableAsync<TRow, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TKey>(this ISnmpScope scope, MibTable<TRow, TKey> table, CancellationToken cancellationToken = default)
+        where TRow : IMibRow<TRow>
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(table);
+        return PerTargetAsync(
+            scope,
+            scope.WalkAsync(table, cancellationToken),
+            samples => (true, SnmpTypedObjects.Keyed(table, samples)));
     }
 
     /// <summary>One row from every target in the scope, by INDEX; a target with no such row has no entry.</summary>
@@ -200,6 +218,17 @@ public static class SnmpScopeTypedReads
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     public static ValueTask<IReadOnlyList<TRow>> TableAsync<TRow>(this ISnmpTargetNode target, MibTable<TRow> table, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
+        => ((ISnmpQueryable)target).TableAsync(table, cancellationToken);
+
+    /// <summary>A keyed table from this target, its rows by their typed INDEX.</summary>
+    /// <typeparam name="TRow">The row type.</typeparam>
+    /// <typeparam name="TKey">The INDEX, typed.</typeparam>
+    /// <param name="target">The target.</param>
+    /// <param name="table">The table.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    public static ValueTask<IReadOnlyDictionary<TKey, TRow>> TableAsync<TRow, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TKey>(this ISnmpTargetNode target, MibTable<TRow, TKey> table, CancellationToken cancellationToken = default)
+        where TRow : IMibRow<TRow>
+        where TKey : notnull
         => ((ISnmpQueryable)target).TableAsync(table, cancellationToken);
 
     /// <summary>One row from this target, by INDEX.</summary>

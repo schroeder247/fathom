@@ -55,8 +55,8 @@ and says the same thing in C#. `ifTable` is `IfMib.IfTable`, its rows are `IfMib
 ```csharp
 using Fathom.Mibs;
 
-IReadOnlyList<IfMib.IfEntry> rows = await channel.TableAsync(IfMib.IfTable);
-foreach (IfMib.IfEntry row in rows)
+IReadOnlyDictionary<int, IfMib.IfEntry> rows = await channel.TableAsync(IfMib.IfTable);   // keyed by ifIndex
+foreach (IfMib.IfEntry row in rows.Values)
     Console.WriteLine($"{row.IfDescr}: {row.IfInOctets} octets in, {row.IfOperStatus}");
 ```
 

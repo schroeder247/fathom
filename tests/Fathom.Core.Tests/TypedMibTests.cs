@@ -41,6 +41,59 @@ public sealed class TypedMibTests
     }
 
     /// <summary>
+    /// <b>A table's read is the collection its module's snapshot holds</b>: the handle carries the INDEX's type,
+    /// so the rows come back keyed by it — one collection type for both — and a table whose INDEX cannot key a
+    /// dictionary (raw octets) stays a list, in both places alike.
+    /// </summary>
+    [Fact]
+    public void A_keyed_table_s_handle_carries_its_index_type()
+    {
+        Assert.IsType<MibTable<IfMib.IfEntry, int>>(IfMib.IfTable);
+        Assert.IsType<MibTable<IpMib.IpNetToPhysicalEntry, (int, IpMib.InetAddressType, System.Net.IPAddress)>>(IpMib.IpNetToPhysicalTable);
+        Assert.IsNotType<MibTable<LldpMib.LldpRemManAddrEntry, int>>(LldpMib.LldpRemManAddrTable);
+        Assert.Equal(typeof(IReadOnlyDictionary<int, IfMib.IfEntry>), typeof(IfMib.Snapshot).GetProperty(nameof(IfMib.Snapshot.IfTable))!.PropertyType);
+        Assert.Equal(typeof(IReadOnlyList<LldpMib.LldpRemManAddrEntry>), typeof(LldpMib.Snapshot).GetProperty(nameof(LldpMib.Snapshot.LldpRemManAddrTable))!.PropertyType);
+    }
+
+    /// <summary>
+    /// <b>Iteration is index order, held by the collection</b>: cells arriving out of order (a merged read, a
+    /// replayed stream) still key and enumerate as RFC 2578 §7.7 orders the INDEX — 2 before 10, never as text.
+    /// </summary>
+    [Fact]
+    public void Keyed_rows_enumerate_in_index_order_whatever_order_the_cells_arrived_in()
+    {
+        SnmpVariableSample Cell(uint index, string description)
+            => new(new SnmpObjectReference("ifDescr", IfMib.IfDescr.Oid.Append(index)), SnmpValue.OctetString(System.Text.Encoding.ASCII.GetBytes(description)), DateTimeOffset.UnixEpoch);
+
+        IReadOnlyDictionary<int, IfMib.IfEntry> rows = SnmpTypedObjects.Keyed(IfMib.IfTable, [Cell(10, "ten"), Cell(2, "two"), Cell(1, "one")]);
+
+        Assert.Equal([1, 2, 10], rows.Keys);
+        Assert.Equal(["one", "two", "ten"], rows.Values.Select(row => row.IfDescr));
+        Assert.Equal("ten", rows[10].IfDescr);
+    }
+
+    /// <summary>A keyed read and a snapshot of the same device agree, key for key.</summary>
+    [Fact]
+    public async Task A_keyed_table_read_and_the_module_snapshot_agree()
+    {
+        IfMib.IfEntry[] ports =
+        [
+            new() { Index = Oid.Parse("7"), IfIndex = 7, IfDescr = "Gi1/0/7" },
+            new() { Index = Oid.Parse("12"), IfIndex = 12, IfDescr = "Gi1/0/12" },
+        ];
+        await using ISnmpListener agent = SnmpVariableSet.From(ports).Serve();
+        await using FathomContext context = FathomContext.From(Reaching("sw-1", agent.EndPoint));
+        ISnmpTargetNode device = context.Environments["lab"].Targets["sw-1"];
+
+        IReadOnlyDictionary<int, IfMib.IfEntry> table = await device.TableAsync(IfMib.IfTable);
+        IfMib.Snapshot snapshot = await device.SnapshotAsync<IfMib.Snapshot>();
+
+        Assert.Equal(snapshot.IfTable.Keys, table.Keys);
+        Assert.Equal(snapshot.IfTable[12], table[12]);
+        Assert.Equal(snapshot.IfTable.GetType(), table.GetType());
+    }
+
+    /// <summary>
     /// <b>The record that was bound from a device stands in for one.</b> Rows served as an agent read back as
     /// the same rows: every column through its textual convention — a MAC, an enum, a counter — and its INDEX.
     /// </summary>
@@ -56,10 +109,11 @@ public sealed class TypedMibTests
         await using FathomContext context = FathomContext.From(Reaching("sw-1", agent.EndPoint));
         ISnmpTargetNode device = context.Environments["lab"].Targets["sw-1"];
 
-        IReadOnlyList<IfMib.IfEntry> read = await device.TableAsync(IfMib.IfTable);
+        IReadOnlyDictionary<int, IfMib.IfEntry> read = await device.TableAsync(IfMib.IfTable);
 
-        Assert.Equal(ports, read);
-        Assert.Equal(IfMib.IfOperStatusValue.Down, read.Single(p => p.IfDescr == "Gi1/0/2").IfOperStatus);
+        Assert.Equal(ports, read.Values);
+        Assert.Equal([1, 2], read.Keys);                                                                   // keyed by ifIndex, in index order
+        Assert.Equal(IfMib.IfOperStatusValue.Down, read[2].IfOperStatus);
         Assert.Equal(PhysicalAddress.Parse("AA-BB-CC-DD-EE-01"), await device.GetValueAsync(IfMib.IfPhysAddress, Oid.Parse("1")));   // one cell, typed
         Assert.Equal(ports[1], await device.RowAsync(IfMib.IfTable, Oid.Parse("2")));                                          // one row, typed
         SnmpProtocolException missing = await Assert.ThrowsAsync<SnmpProtocolException>(async () => await device.RowAsync(IfMib.IfTable, Oid.Parse("9")));

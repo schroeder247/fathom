@@ -105,15 +105,17 @@ public sealed record MibColumn<TRow, T>(string Name, Oid Oid, string Module, Smi
 }
 
 /// <summary>
-/// <b>A conceptual table: rows, walked with GETBULK.</b> <c>await device.TableAsync(IfMib.IfTable)</c> is a
-/// list of <typeparamref name="TRow"/>; a watch that names it is a walk; an exporter emits a discovery rule.
+/// <b>A conceptual table: rows, walked with GETBULK.</b> A table whose INDEX can key a dictionary is a
+/// <see cref="MibTable{TRow, TKey}"/>, and <c>await device.TableAsync(IfMib.IfTable)</c> is its rows by that key;
+/// one whose INDEX cannot (a part compares by reference) is this, and its read is a list in index order. A watch
+/// that names either is a walk; an exporter emits a discovery rule.
 /// </summary>
 /// <typeparam name="TRow">The generated row type.</typeparam>
 /// <param name="Name">The table's descriptor.</param>
 /// <param name="Oid">Where it is registered.</param>
 /// <param name="Module">The module that defines it.</param>
 /// <param name="Entry">Where its conceptual row is registered — the columns' parent.</param>
-public sealed record MibTable<TRow>(string Name, Oid Oid, string Module, Oid Entry)
+public record MibTable<TRow>(string Name, Oid Oid, string Module, Oid Entry)
     : MibObject(Name, Oid, Module, null)
     where TRow : IMibRow<TRow>
 {
@@ -140,6 +142,23 @@ public sealed record MibTable<TRow>(string Name, Oid Oid, string Module, Oid Ent
     /// <summary>This table as an object reference.</summary>
     public SnmpObjectReference ToSnmpObjectReference() => this;
 }
+
+/// <summary>
+/// <b>A conceptual table keyed by its typed INDEX</b> (RFC 2578 §7.7): <c>IfMib.IfTable</c> is a
+/// <c>MibTable&lt;IfEntry, int&gt;</c>, so <c>await device.TableAsync(IfMib.IfTable)</c> is an
+/// <see cref="IReadOnlyDictionary{TKey, TValue}"/> of <c>int</c> to <c>IfEntry</c> — the same collection a module
+/// snapshot's <c>IfTable</c> is — iterated in index order.
+/// </summary>
+/// <typeparam name="TRow">The generated row type.</typeparam>
+/// <typeparam name="TKey">The INDEX: one part's CLR type, or a tuple of them in the clause's order.</typeparam>
+/// <param name="Name">The table's descriptor.</param>
+/// <param name="Oid">Where it is registered.</param>
+/// <param name="Module">The module that defines it.</param>
+/// <param name="Entry">Where its conceptual row is registered — the columns' parent.</param>
+public sealed record MibTable<TRow, TKey>(string Name, Oid Oid, string Module, Oid Entry)
+    : MibTable<TRow>(Name, Oid, Module, Entry)
+    where TRow : IMibRow<TRow>
+    where TKey : notnull;
 
 /// <summary>
 /// <b>A group of scalars read together.</b> <c>system</c> is eight scalars one GET fills;

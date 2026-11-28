@@ -67,7 +67,43 @@ public static class SnmpTypedObjects
         return TGroup.Bind(SnmpVariableSet.From(samples));
     }
 
-    /// <summary>Walk a table and bind every row to the type the build made of it.</summary>
+    /// <summary>
+    /// <b>Walk a table and key its rows by their typed INDEX</b>: <c>(await device.TableAsync(IfMib.IfTable))[3].IfDescr</c>.
+    /// The same collection a module snapshot's table is, in index order.
+    /// </summary>
+    /// <typeparam name="TRow">The row type.</typeparam>
+    /// <typeparam name="TKey">The INDEX, typed as the table's definition declares it.</typeparam>
+    /// <param name="source">What to read.</param>
+    /// <param name="table">The table.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    public static async ValueTask<IReadOnlyDictionary<TKey, TRow>> TableAsync<TRow, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TKey>(this ISnmpQueryable source, MibTable<TRow, TKey> table, CancellationToken cancellationToken = default)
+        where TRow : IMibRow<TRow>
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(table);
+        var samples = new List<SnmpVariableSample>();
+        await foreach (SnmpVariableSample sample in source.WalkAsync(table, cancellationToken).ConfigureAwait(false))
+            samples.Add(sample);
+        SnmpSingleTarget.Ensure(samples, nameof(TableAsync));
+        return Keyed(table, samples);
+    }
+
+    /// <summary>A walk shaped into typed rows keyed by their INDEX, in index order — what a keyed table's read answers.</summary>
+    /// <typeparam name="TRow">The row type.</typeparam>
+    /// <typeparam name="TKey">The INDEX, typed.</typeparam>
+    /// <param name="table">The table.</param>
+    /// <param name="walk">What the agent returned.</param>
+    public static IReadOnlyDictionary<TKey, TRow> Keyed<TRow, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TKey>(MibTable<TRow, TKey> table, IEnumerable<SnmpVariableSample> walk)
+        where TRow : IMibRow<TRow>
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(walk);
+        return MibTableRows<TKey, TRow>.From(walk);
+    }
+
+    /// <summary>Walk a table whose INDEX cannot key a dictionary, and bind every row, in index order.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <param name="source">What to read.</param>
     /// <param name="table">The table.</param>
@@ -216,7 +252,7 @@ public static class SnmpTypedObjects
             yield return row.Bind<TRow>(table, index, null);
     }
 
-    /// <summary>A walk shaped into typed rows, by the columns the row type declares — no corpus needed.</summary>
+    /// <summary>A walk shaped into typed rows, by the columns the row type declares, in index order — no corpus needed.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <param name="table">The table.</param>
     /// <param name="walk">What the agent returned.</param>
@@ -243,6 +279,8 @@ public static class SnmpTypedObjects
             cells[name] = sample.Value;
         }
 
+        // Index order (RFC 2578 §7.7 encodes the INDEX so that OID order is index order), whatever order the cells arrived in.
+        order.Sort();
         return [.. order.Select(index => TRow.Bind(new SnmpRow(table.Name, index, rows[index])))];
     }
 
