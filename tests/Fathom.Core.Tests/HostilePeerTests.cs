@@ -1,0 +1,280 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Buffers;
+using System.Net;
+using Fathom.Snmp;
+using Xunit;
+
+namespace Fathom.Core.Tests;
+
+/// <summary>
+/// <b>What happens when the peer does not behave.</b> Every other fake agent in this suite answers
+/// correctly, which is what a cooperating device does — and it is why a whole class of defect survived a
+/// green suite: nothing ever asked what the manager does with a reply that is well-formed and <i>wrong</i>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A conformant answer is not the interesting case. RFC 3416 §4.2.1 requires a GET response to carry one
+/// binding per requested object, in order, which means the manager is entitled to <b>check</b> — and if it
+/// does not, a peer can hand back any value for any object and nothing downstream can tell. Under v1 and
+/// v2c there is no authentication at all, so "the peer" includes anyone on the path.
+/// </para>
+/// <para>
+/// These are deliberately adversarial. Each one is a lie a real device tells (a short reply past the end of
+/// a table, a v1 agent ending a walk) or a lie an attacker tells (a substituted binding), and each asserts
+/// the manager refuses it or terminates rather than believing it or spinning.
+/// </para>
+/// </remarks>
+public sealed class HostilePeerTests
+{
+    private static readonly BerSnmpCodec Codec = new();
+
+    private static SnmpTarget Target(SnmpVersion version = SnmpVersion.V2c) => new()
+    {
+        Name = "core-1",
+        EndPoint = new IPEndPoint(IPAddress.Loopback, 161),
+        Community = "public",
+        Version = version,
+        Timeout = TimeSpan.FromSeconds(2),
+    };
+
+    /// <summary>
+    /// A peer that answers however the test tells it to, including badly. Unlike the cooperative fakes, it
+    /// does not stamp the request id back on for you, so a test can forge that too.
+    /// </summary>
+    /// <remarks>
+    /// It refuses to be asked more than <paramref name="patience"/> times. A manager that cannot decide a
+    /// walk is over would otherwise hang the suite instead of failing it, and a hang reads as infrastructure
+    /// trouble rather than as the defect it is.
+    /// </remarks>
+    private sealed class Liar(Func<Pdu, Pdu> answer, int patience = 8) : ISnmpExchange
+    {
+        public int Exchanges { get; private set; }
+
+        public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
+            ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, CancellationToken ct)
+        {
+            if (++Exchanges > patience)
+                throw new InvalidOperationException(
+                    $"the manager asked {Exchanges} times without deciding it was done; a peer that never " +
+                    "advances the walk must end it, not re-ask (RFC 3416 §4.2.3)");
+
+            SnmpMessage question = Codec.Parse(request);
+            var buffer = new ArrayBufferWriter<byte>();
+            Codec.Encode(new SnmpMessage
+            {
+                Version = question.Version,
+                Community = question.Community,
+                Pdu = answer(question.Pdu) with { Type = PduType.Response, RequestId = requestId },
+            }, buffer);
+            return ValueTask.FromResult(buffer.WrittenMemory);
+        }
+
+        public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken ct = default)
+            => ValueTask.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private static async Task<List<SnmpVariableSample>> DrainAsync(IAsyncEnumerable<SnmpVariableSample> samples)
+    {
+        var read = new List<SnmpVariableSample>();
+        await foreach (SnmpVariableSample sample in samples) read.Add(sample);
+        return read;
+    }
+
+    // ── a walk that cannot be talked into running for ever ─────────────────────────────────────────
+
+    /// <summary>
+    /// <b>An empty reply ends the walk.</b> RFC 3416 §4.2.3 lets a responder return fewer bindings than
+    /// max-repetitions asked for, down to none, so a reply with an empty variable-binding list is a legal
+    /// answer and not merely a broken one. It is also the one answer that advances nothing.
+    /// </summary>
+    /// <remarks>
+    /// The walk's three ends — an exception value, an OID outside the subtree, an OID that did not increase
+    /// — are all read off a binding. With no bindings to read, none of them can fire, so a loop that tests
+    /// them only per binding re-sends the identical request at full speed for ever. That is a flood aimed at
+    /// the device by its own manager, and it is uncancellable except by the caller's token.
+    /// </remarks>
+    [Fact]
+    public async Task A_reply_with_no_variable_bindings_ends_the_walk_rather_than_asking_again()
+    {
+        var peer = new Liar(_ => new Pdu { Type = PduType.Response, Varbinds = [] });
+        var channel = new SnmpChannel(Target(), peer, Codec);
+
+        List<SnmpVariableSample> read = await DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1"))));
+
+        Assert.Empty(read);
+        Assert.Equal(1, peer.Exchanges);
+    }
+
+    /// <summary>
+    /// <b>A peer that never advances ends the walk.</b> RFC 3416 §4.2.3: the OIDs a responder returns must
+    /// increase, and a manager that does not check is at the mercy of one that does not. A device answering
+    /// the same binding for ever — a firmware bug as often as a lie — turns the manager's own walk into an
+    /// unbounded flood aimed at it, and the enumeration never completes.
+    /// </summary>
+    /// <remarks>
+    /// This is the rule the <see cref="Liar"/>'s patience message has always named and no test has ever
+    /// stated. Found by mutation: neutering the non-increasing check left the whole suite green.
+    /// </remarks>
+    [Fact]
+    public async Task A_peer_that_answers_the_same_oid_for_ever_ends_the_walk()
+    {
+        Oid stuck = Oid.Parse("1.3.6.1.2.1.1.1.0");
+        var peer = new Liar(_ => new Pdu
+        {
+            Type = PduType.Response,
+            Varbinds = [new Varbind(stuck, SnmpValue.OctetString("same again"u8.ToArray()))],
+        });
+        var channel = new SnmpChannel(Target(), peer, Codec);
+
+        List<SnmpVariableSample> read = await DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1"))));
+
+        Assert.Single(read);                    // the first answer is legitimate; the repeat is not
+        // Two, and two is right: the manager cannot know the peer is stuck until it has asked again and been
+        // given the same OID back. What matters is that there is a second and not a third -- the guard fires
+        // on the repeat rather than the walk running until something else stops it.
+        Assert.Equal(2, peer.Exchanges);
+    }
+
+    /// <summary>
+    /// <b>And a peer that walks backwards ends it too.</b> Strictly decreasing OIDs would re-traverse ground
+    /// the walk has already covered, so the rule is that the OID must <i>increase</i>, not merely differ.
+    /// </summary>
+    [Fact]
+    public async Task A_peer_that_walks_backwards_ends_the_walk()
+    {
+        Oid[] downhill = [Oid.Parse("1.3.6.1.2.1.1.5.0"), Oid.Parse("1.3.6.1.2.1.1.3.0"), Oid.Parse("1.3.6.1.2.1.1.1.0")];
+        int step = 0;
+        var peer = new Liar(_ => new Pdu
+        {
+            Type = PduType.Response,
+            Varbinds = [new Varbind(downhill[Math.Min(step++, downhill.Length - 1)], SnmpValue.Integer(1))],
+        });
+        var channel = new SnmpChannel(Target(), peer, Codec);
+
+        List<SnmpVariableSample> read = await DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1"))));
+
+        Assert.Single(read);
+        Assert.Equal(Oid.Parse("1.3.6.1.2.1.1.5.0"), read[0].Object.Oid);
+    }
+
+    /// <summary>The same, on the v1 path, where the step is a GETNEXT rather than a GETBULK.</summary>
+    [Fact]
+    public async Task A_v1_reply_with_no_variable_bindings_ends_the_walk()
+    {
+        var peer = new Liar(_ => new Pdu { Type = PduType.Response, Varbinds = [] });
+        var channel = new SnmpChannel(Target(SnmpVersion.V1), peer, Codec);
+
+        Assert.Empty(await DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1")))));
+        Assert.Equal(1, peer.Exchanges);
+    }
+
+    /// <summary>
+    /// <b>A v1 agent ends its walk by refusing.</b> RFC 1157 §4.1.3: a GETNEXT for which there is no
+    /// lexicographic successor is answered <c>noSuchName(2)</c>. That is the normal, conformant end of every
+    /// v1 walk, so it must terminate the enumeration rather than escape as an error.
+    /// </summary>
+    [Fact]
+    public async Task A_v1_walk_ends_on_the_noSuchName_that_marks_the_end_of_the_mib()
+    {
+        Oid one = Oid.Parse("1.3.6.1.2.1.1.1.0");
+        var peer = new Liar(request => request.Varbinds[0].Oid < one
+            ? new Pdu { Type = PduType.Response, Varbinds = [new Varbind(one, SnmpValue.OctetString("a device"u8.ToArray()))] }
+            : new Pdu { Type = PduType.Response, ErrorStatus = SnmpErrorStatus.NoSuchName, ErrorIndex = 1, Varbinds = request.Varbinds });
+
+        var channel = new SnmpChannel(Target(SnmpVersion.V1), peer, Codec);
+
+        List<SnmpVariableSample> read = await DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1"))));
+
+        Assert.Single(read);
+        Assert.Equal(one, read[0].Object.Oid);
+    }
+
+    /// <summary>A real error is still an error: a v1 agent's genErr must not be mistaken for the end.</summary>
+    [Fact]
+    public async Task A_v1_walk_still_raises_an_error_that_is_not_the_end_of_the_mib()
+    {
+        var peer = new Liar(request => new Pdu { Type = PduType.Response, ErrorStatus = SnmpErrorStatus.GenErr, ErrorIndex = 1, Varbinds = request.Varbinds });
+        var channel = new SnmpChannel(Target(SnmpVersion.V1), peer, Codec);
+
+        await Assert.ThrowsAsync<SnmpErrorException>(
+            async () => await DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1")))));
+    }
+
+    /// <summary>And a v2c agent's noSuchName is not an ending — v2c ends a walk with endOfMibView.</summary>
+    [Fact]
+    public async Task A_v2c_walk_does_not_treat_noSuchName_as_the_end()
+    {
+        var peer = new Liar(request => new Pdu { Type = PduType.Response, ErrorStatus = SnmpErrorStatus.NoSuchName, ErrorIndex = 1, Varbinds = request.Varbinds });
+        var channel = new SnmpChannel(Target(), peer, Codec);
+
+        await Assert.ThrowsAsync<SnmpErrorException>(
+            async () => await DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1")))));
+    }
+
+    // ── a read that answers a different question ───────────────────────────────────────────────────
+
+    /// <summary>
+    /// <b>A substituted binding is refused.</b> RFC 3416 §4.2.1: the response carries a binding for each
+    /// binding of the request, in order. A peer that answers <c>sysName.0</c> when asked for
+    /// <c>sysDescr.0</c> is not answering the question, and a caller reading positionally would report one
+    /// object's value as another's — the failure that cannot be noticed downstream.
+    /// </summary>
+    [Fact]
+    public async Task A_reply_naming_an_object_nobody_asked_for_is_refused()
+    {
+        Oid asked = Oid.Parse("1.3.6.1.2.1.1.1.0");      // sysDescr.0
+        Oid substituted = Oid.Parse("1.3.6.1.2.1.1.5.0"); // sysName.0
+        var peer = new Liar(_ => new Pdu { Type = PduType.Response, Varbinds = [new Varbind(substituted, SnmpValue.OctetString("not what you asked"u8.ToArray()))] });
+        var channel = new SnmpChannel(Target(), peer, Codec);
+
+        SnmpProtocolException refused = await Assert.ThrowsAsync<SnmpProtocolException>(
+            async () => await DrainAsync(channel.GetAsync([new SnmpObjectReference("sysDescr.0", asked)])));
+
+        Assert.Contains(substituted.ToString(), refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A short answer is refused too: two objects asked, one binding returned.</summary>
+    [Fact]
+    public async Task A_reply_with_fewer_bindings_than_the_request_is_refused()
+    {
+        Oid first = Oid.Parse("1.3.6.1.2.1.1.1.0");
+        Oid second = Oid.Parse("1.3.6.1.2.1.1.5.0");
+        var peer = new Liar(request => new Pdu { Type = PduType.Response, Varbinds = [request.Varbinds[0]] });
+        var channel = new SnmpChannel(Target(), peer, Codec);
+
+        await Assert.ThrowsAsync<SnmpProtocolException>(async () => await DrainAsync(
+            channel.GetAsync([new SnmpObjectReference("sysDescr.0", first), new SnmpObjectReference("sysName.0", second)])));
+    }
+
+    /// <summary>A SET is checked the same way; the object written back must be the object written.</summary>
+    [Fact]
+    public async Task A_set_answered_for_a_different_object_is_refused()
+    {
+        Oid asked = Oid.Parse("1.3.6.1.2.1.1.5.0");
+        var peer = new Liar(_ => new Pdu { Type = PduType.Response, Varbinds = [new Varbind(Oid.Parse("1.3.6.1.2.1.1.6.0"), SnmpValue.OctetString("elsewhere"u8.ToArray()))] });
+        var channel = new SnmpChannel(Target(), peer, Codec);
+
+        await Assert.ThrowsAsync<SnmpProtocolException>(async () => await DrainAsync(
+            channel.SetAsync([new Varbind(asked, SnmpValue.OctetString("here"u8.ToArray()))])));
+    }
+
+    /// <summary>
+    /// And the honest peer still works. A check that refuses everything would pass every test above and be
+    /// useless, so the correspondence rule is pinned from both sides.
+    /// </summary>
+    [Fact]
+    public async Task A_reply_that_answers_the_question_is_accepted()
+    {
+        Oid asked = Oid.Parse("1.3.6.1.2.1.1.1.0");
+        var peer = new Liar(request => new Pdu { Type = PduType.Response, Varbinds = [new Varbind(request.Varbinds[0].Oid, SnmpValue.OctetString("a device"u8.ToArray()))] });
+        var channel = new SnmpChannel(Target(), peer, Codec);
+
+        List<SnmpVariableSample> read = await DrainAsync(channel.GetAsync([new SnmpObjectReference("sysDescr.0", asked)]));
+
+        Assert.Single(read);
+        Assert.Equal(asked, read[0].Object.Oid);
+    }
+}

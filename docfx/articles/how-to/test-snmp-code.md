@@ -1,0 +1,129 @@
+# Test SNMP code
+
+A test needs a device, a clock and a wire it controls. Fathom gives all three without a mock framework: an
+agent served on loopback is a real device, `TimeProvider` is the clock, and `ISnmpExchange` is the wire.
+
+## Prerequisites
+
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `factory`, `mib`, plus
+`using Microsoft.Extensions.Time.Testing;` for `FakeTimeProvider`.
+
+- **Minimum:** an `SnmpVariableSet`, `values.Serve()` and one channel.
+- **Fits into:** a context over several served agents, and the podman lab for an independent
+  implementation — see [Verify a template in Zabbix](verify-in-zabbix.md).
+
+## 1. Serve a fixture on loopback
+
+```csharp
+SnmpVariableSet values = SnmpVariableSet.From(
+    [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("fixture-1"u8.ToArray()))], mib);
+await using ISnmpListener device = values.Serve();                           // loopback, any free port
+
+ISnmpChannel channel = factory.Create(new SnmpTarget { Name = "fixture", EndPoint = device.EndPoint, Community = "public" });
+Assert.Equal("fixture-1", (await channel.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+```
+
+The bytes cross a real socket, so the codec, the correlation and the timeout are all under test. A context
+over a served address is the whole tree under test:
+
+```csharp
+using FathomContext context = FathomContext.From(new FathomConfiguration()
+    .Environment("test", test => test.Target("fixture", $"127.0.0.1:{device.EndPoint.Port}", t => t.WithCommunity("public"))));
+```
+
+## 2. Fake the channel
+
+A node takes any `ISnmpQueryable`, so a class that yields samples is a device that never touches a socket:
+
+```csharp
+private sealed class Wire : ISnmpQueryable
+{
+    public async IAsyncEnumerable<SnmpVariableSample> GetAsync(IReadOnlyList<SnmpObjectReference> objects, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        foreach (SnmpObjectReference o in objects)
+        {
+            await Task.Yield();
+            yield return new SnmpVariableSample(o, SnmpValue.Integer(1), DateTimeOffset.UnixEpoch);
+        }
+    }
+
+    public IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken ct = default) => GetAsync([root], ct);
+}
+
+await using var node = new SnmpTargetNode(new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161") }, new Wire());
+```
+
+An `SnmpTwin` is the same thing with state: write samples into it and it answers them, as a channel or
+served — the [Cookbook](../cookbook.md), recipe 23.
+
+## 3. Control time
+
+Every cadence runs on the `TimeProvider` the node was given. Advance a `FakeTimeProvider` and a tick
+happens now:
+
+```csharp
+var clock = new FakeTimeProvider();
+await using var node = new SnmpTargetNode(target, new Wire(), clock: clock);
+await using SnmpMonitor monitor = node.Observe(new SnmpPollPlan(["sysName.0"], TimeSpan.FromSeconds(5)));
+
+clock.Advance(TimeSpan.FromSeconds(5));
+SnmpVariableSample first = await monitor.FirstAsync();
+```
+
+In a container, register the clock before `AddSnmp()`: `services.AddSingleton<TimeProvider>(clock)`. The
+retransmit, the breaker's break and the deadline run on the same clock — `tests/Fathom.Core.Tests/ResilienceTests.cs`.
+
+## 4. Control the wire
+
+`ISnmpExchange` is the socket: bytes in, bytes out. An exchange that stays silent a set number of times is
+a flaky device, and the resilience pipeline is tested against it without a timeout ever elapsing:
+
+```csharp
+private sealed class Silent(int failures) : ISnmpExchange
+{
+    private int _remaining = failures;
+
+    public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => Interlocked.Decrement(ref _remaining) >= 0
+            ? throw new SnmpUnreachableException($"'{target}' did not answer")
+            : ValueTask.FromResult<ReadOnlyMemory<byte>>(new byte[] { 0x30, 0x00 });
+
+    public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+```
+
+Registered before `AddSnmp()`, `services.AddSingleton<ISnmpExchange>(new Silent(2))` puts it under every
+channel the container mints. `FixedRequestIdSource(first: 1)` numbers requests predictably when a test
+asserts on encoded bytes.
+
+## 5. Measure
+
+`MetricCollector<T>` from the framework's metrics testing package reads any instrument the SDK publishes:
+
+```csharp
+IMeterFactory meters = services.GetRequiredService<IMeterFactory>();
+using var ticks = new MetricCollector<long>(meters, SnmpMetrics.MeterName, "fathom.poll.ticks");
+```
+
+`tests/Fathom.Core.Tests/MetricsTests.cs` is the whole pattern.
+
+## 6. Use net-snmp as the oracle
+
+The lab facts in `tests/Fathom.Integration.Tests` run against net-snmp agents in podman containers: a
+served set walked by `snmpwalk`, and a real agent read by Fathom, so the serializer is audited against an
+independent implementation rather than against itself. `bash tests/Fathom.Integration.Tests/lab/run-lab.sh`
+runs them; without the lab they skip.
+
+## The shape of a good Fathom test
+
+- **One device per fact**, served on port 0, disposed with `await using`.
+- **Assert on the model**: a sample's `Object.Name` and `Value`, a status record, a collected measurement.
+- **No sleeps**: advance a `FakeTimeProvider`, or await the stream.
+- **The real socket for the wire, a fake exchange for the faults.**
+
+## Next steps
+
+- [Troubleshoot](troubleshoot.md)
+- [Verify a template in Zabbix](verify-in-zabbix.md)

@@ -1,0 +1,405 @@
+---
+external help file: Fathom.PowerShell.dll-Help.xml
+Module Name: Fathom
+online version:
+schema: 2.0.0
+---
+<!-- examples: run against samples/Lab by DocumentationExampleTests -->
+
+# Get-SnmpValue
+
+## SYNOPSIS
+
+Read one or more objects from a device in one GET, by MIB name or by OID — or their successors, in one GETNEXT or one GETBULK.
+
+## SYNTAX
+
+```
+Get-SnmpValue [-Target] <Object> [-Object] <String[]> [-Next] [-NonRepeaters <Int32>] [-MaxRepetitions <Int32>]
+ [-ThrottleLimit <Int32>] [-Community <String>] [-Timeout <TimeSpan>] [-Version <SnmpVersion>] [-User <String>]
+ [<CommonParameters>]
+```
+
+## DESCRIPTION
+
+Get-SnmpValue sends one GetRequest carrying every object named by -Object and emits one SnmpVariableSample per object in the reply — several objects cost one round trip, not one each. A name resolves against the context's MIB when the cmdlet runs: `sysName.0`, `IF-MIB::ifInOctets.3`, or a dotted OID. Names tab-complete.
+
+Each sample is the SDK's own: Object (the name and OID), Value (the typed SnmpValue), At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). Cast Value to the CLR type you want — `[string]$_.Value`, `[long]$_.Value`, `[timespan]$_.Value` for TimeTicks — or compare it as text with -like. On screen and in Export-Csv, Value reads the way the object's MIB defines it — the same rule Get-SnmpTable and the CLI follow: an enumeration by its label (`up`), an OID by its name (`hrStorageRam`), and an OCTET STRING by its textual convention's DISPLAY-HINT (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`); the cast still reaches the typed value. A v2 exception in the reply (noSuchObject, noSuchInstance) is a value that renders by name, not a failure.
+
+With -Next the read is one GetNextRequest, `snmpgetnext`: each object's lexicographic successor, whether or not the object itself exists. With -NonRepeaters or -MaxRepetitions it is one GetBulkRequest, `snmpbulkget -Cn -Cr`: the first -NonRepeaters objects are answered once and each of the rest up to -MaxRepetitions times, row by row; v1 has no GETBULK and refuses it. These are parameters of the read rather than cmdlets of their own because each is one read of the same objects, differing only in which instances answer.
+
+Several targets piped in are read side by side, at most -ThrottleLimit at once, and each sample says which target it came from. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
+
+## EXAMPLES
+
+### EXAMPLE 1
+
+```powershell
+Get-SnmpValue -Target core-1 -Object sysName.0
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+```
+
+One object from core-1, a target the lab's configuration names, printed in the sample's default view of Target, Object and Value.
+
+### EXAMPLE 2
+
+```powershell
+Get-SnmpValue -Target core-1 -Object sysName.0, sysDescr.0, sysUpTime.0, sysContact.0, sysLocation.0
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+core-1             sysDescr.0                   Fathom lab switch
+core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysContact.0                 noc@example.net
+core-1             sysLocation.0                dc-a, rack 4
+```
+
+Five objects in one GET; `sysUpTime.0` prints as `sysUpTimeInstance` because DISMAN-EVENT-MIB defines a node at exactly that OID and the MIB names an object by the deepest node it knows.
+
+### EXAMPLE 3
+
+```powershell
+$uptime = Get-SnmpValue -Target core-1 -Object sysUpTime.0
+([timespan]$uptime.Value).TotalHours
+$octets = Get-SnmpValue -Target core-1 -Object ifInOctets.1
+[long]$octets.Value / 1MB
+$location = Get-SnmpValue -Target core-1 -Object sysLocation.0
+([string]$location.Value).Split(', ')[1]
+```
+
+```Output
+76.085
+5
+rack 4
+```
+
+Each Value cast to the CLR type it holds: TimeTicks to `[timespan]`, a Counter32 to `[long]`, an OCTET STRING to `[string]`.
+
+### EXAMPLE 4
+
+```powershell
+(Get-FathomContext).Environments | Get-SnmpValue -Object sysName.0, sysLocation.0 | Sort-Object -Property Target -Stable
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+core-1             sysLocation.0                dc-a, rack 4
+core-2             sysName.0                    core-2
+core-2             sysLocation.0                dc-a, rack 5
+```
+
+Every target of the context's tree piped in and read side by side, sorted by the Target each sample carries.
+
+### EXAMPLE 5
+
+```powershell
+Get-SnmpValue -Target core-1 -Object sysName.0 | Format-List
+```
+
+```Output
+Object : sysName.0
+Oid    : 1.3.6.1.2.1.1.5.0
+Value  : core-1
+Type   : OctetString
+At     : 11/28/2026 01:20:25 +00:00
+Target : core-1
+Scope  :
+Syntax : DisplayString
+```
+
+One sample as a list: its OID, its SMI type, when it was read and the textual convention its definition names; Scope is empty because Get-SnmpValue stamps a sample with its Target only.
+
+### EXAMPLE 6
+
+```powershell
+Get-SnmpValue -Target 127.0.0.1:1162 -Object sysName.0
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+127.0.0.1:1162    sysName.0                    core-2
+```
+
+An address given inline is read with a target built on the spot (v2c, community public), and the sample's Target is the address.
+
+### EXAMPLE 7
+
+```powershell
+$missing = Get-SnmpValue -Target core-1 -Object ifDescr.9
+$missing
+$missing.Value.IsException
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             ifDescr.9                    noSuchInstance
+True
+```
+
+An instance the agent does not hold is a value, `noSuchInstance`, not an error, and `IsException` says so.
+
+### EXAMPLE 8
+
+```powershell
+try { Get-SnmpValue -Target 127.0.0.1:1 -Object sysName.0 -Timeout 1 -ErrorAction Stop }
+catch { $_.Exception.Message }
+```
+
+```Output
+'127.0.0.1:1' did not answer within 3s (3 attempts of 1s)
+```
+
+Nothing listens on port 1, so with `-ErrorAction Stop` the read throws, and the message names the address and the timeout.
+
+### EXAMPLE 9
+
+```powershell
+$hosts = @'
+Name,Address
+core-1,127.0.0.1:1161
+dark-1,127.0.0.1:1
+'@ | ConvertFrom-Csv
+$hosts | Get-SnmpValue -Object sysName.0 -Timeout 1 -ErrorAction SilentlyContinue -ErrorVariable failed
+$failed | ForEach-Object { '{0}: {1}' -f $_.TargetObject, $_.Exception.Message }
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+dark-1: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)
+```
+
+A spreadsheet of hosts (`Import-Csv hosts.csv` reads the same rows from a file): each row is read by its Address and named by its Name, and the dark host is one error naming it while core-1 answers.
+
+### EXAMPLE 10
+
+```powershell
+Get-SnmpValue -Target core-1 -Object sysDescr.0, ifDescr -Next
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysObjectID.0                linux
+core-1             ifDescr.1                    Gi1/0/1
+```
+
+One GETNEXT: the successor of `sysDescr.0`, and the first instance of the `ifDescr` column, as `snmpgetnext` prints them.
+
+### EXAMPLE 11
+
+```powershell
+Get-SnmpValue -Target core-1 -Object sysUpTime, ifDescr, ifOperStatus -NonRepeaters 1 -MaxRepetitions 2
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysUpTimeInstance            3.04:05:06
+core-1             ifDescr.1                    Gi1/0/1
+core-1             ifOperStatus.1               up
+core-1             ifDescr.2                    Gi1/0/2
+core-1             ifOperStatus.2               down
+```
+
+One GETBULK: `sysUpTime` once, then two rows of `ifDescr` and `ifOperStatus` interleaved, as `snmpbulkget -Cn1 -Cr2` prints them.
+
+## PARAMETERS
+
+### -Target
+The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+
+```yaml
+Type: Object
+Parameter Sets: (All)
+Aliases: ComputerName, Address, Name
+
+Required: True
+Position: 0
+Default value: None
+Accept pipeline input: True (ByPropertyName, ByValue)
+Accept wildcard characters: False
+```
+
+### -Object
+What to read: `sysDescr.0`, `IF-MIB::ifInOctets.3`, or a dotted OID; several travel in one PDU, as many as fit 1472 bytes, and more are asked in further PDUs and come back in the order given. Names tab-complete from the context's MIB.
+
+```yaml
+Type: String[]
+Parameter Sets: (All)
+Aliases: Oid
+
+Required: True
+Position: 1
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Next
+Read each object's successor with one GETNEXT, as `snmpgetnext` does, rather than the object with a GET. Not together with -NonRepeaters or -MaxRepetitions.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -NonRepeaters
+GETBULK's non-repeaters (`snmpbulkget -Cn`): how many of the leading objects are answered once. Giving it, or -MaxRepetitions, makes the read one GETBULK; 0 when not given.
+
+```yaml
+Type: Int32
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: 0
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -MaxRepetitions
+GETBULK's max-repetitions (`snmpbulkget -Cr`): how many successors each remaining object is answered with. Giving it, or -NonRepeaters, makes the read one GETBULK; 10 when not given, as Net-SNMP's.
+
+```yaml
+Type: Int32
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: 10
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Community
+The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this call.
+
+```yaml
+Type: String
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: public
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Timeout
+How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.
+
+```yaml
+Type: TimeSpan
+Parameter Sets: (All)
+Aliases: TimeoutSeconds
+
+Required: False
+Position: Named
+Default value: 00:00:05
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Version
+The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.
+
+```yaml
+Type: SnmpVersion
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -User
+For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
+
+```yaml
+Type: String
+Parameter Sets: (All)
+Aliases: UserName
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -ThrottleLimit
+How many targets to read at once when several are piped in: 1 to 1024, 32 when not given. One target is streamed straight to the pipeline; two or more are read side by side, and each answer says which target it came from.
+
+```yaml
+Type: Int32
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: 32
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### CommonParameters
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+
+## INPUTS
+
+### System.String
+A target's name or address.
+
+### Fathom.Snmp.SnmpTarget
+A target.
+
+### Fathom.ISnmpTargetNode
+A target node of the context's tree.
+
+### Fathom.SnmpNeighbor
+A neighbour heard over LLDP, from Get-SnmpNeighbor.
+
+### System.Management.Automation.PSObject
+A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Timeout, Version and User columns bind to those parameters.
+
+## OUTPUTS
+
+### Fathom.SnmpVariableSample
+One per object read.
+
+## RELATED LINKS
+
+[Invoke-SnmpWalk](Invoke-SnmpWalk.md)
+
+[Get-SnmpTable](Get-SnmpTable.md)
+
+[Set-SnmpValue](Set-SnmpValue.md)
+
+[about_Fathom](about_Fathom.md)

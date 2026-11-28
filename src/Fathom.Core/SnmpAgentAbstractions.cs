@@ -1,0 +1,93 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Net;
+
+using Fathom.Snmp;
+
+namespace Fathom;
+
+
+/// <summary>
+/// The request's security and dispatch facts — RFC 3412's <c>processPdu</c> tuple, minus ceremony: <b>who</b>
+/// is asking (the principal), under which <b>model</b> and <b>level</b>, against which <b>context</b>, and how
+/// large the response may be. The message-processing tier (listener for v1/v2c, the USM engine for v3)
+/// establishes it; the agent and its decorators (VACM keys access on model + principal) consume it.
+/// </summary>
+public sealed record SnmpRequestContext
+{
+    /// <summary>The security model: 1 = v1 community, 2 = v2c community, 3 = USM.</summary>
+    public required int SecurityModel { get; init; }
+    /// <summary>The principal: the community string (v1/v2c) or the USM user name (v3).</summary>
+    public required string SecurityName { get; init; }
+    /// <summary>The level the request was actually secured at.</summary>
+    public SnmpSecurityLevel SecurityLevel { get; init; }
+    /// <summary>The context name from the scoped PDU (v3), or the empty default context (v1/v2c).</summary>
+    public string ContextName { get; init; } = string.Empty;
+
+    /// <summary>Where the request came from; <see langword="null"/> when the transport did not say.</summary>
+    public System.Net.IPEndPoint? Source { get; init; }
+    /// <summary>
+    /// The largest datagram RFC 3417 §3 recommends a UDP responder assume when the request does not say —
+    /// v1 and v2c carry no <c>msgMaxSize</c>, so this is the budget they get. Stated once, here, because a
+    /// responder and its transport disagreeing about the bound is not a bound.
+    /// </summary>
+    public const int RecommendedMaxResponseSize = 1472;
+
+    /// <summary>The largest response the requester can accept (v3 msgMaxSize; <see cref="RecommendedMaxResponseSize"/> for v1/v2c UDP).</summary>
+    public int MaxResponseSize { get; init; } = RecommendedMaxResponseSize;
+
+    /// <summary>
+    /// The caller's resolved read view, or <see langword="null"/> for everything-visible. RFC 3415 places access
+    /// control <i>inside</i> the management operation: a GETNEXT/GETBULK traversal must <b>skip</b> objects
+    /// outside the view and continue to the next accessible one — masking after the fact would terminate walks
+    /// at the first excluded subtree. An access-control decorator (VACM) narrows the context with this predicate;
+    /// the responder's successor function honors it.
+    /// </summary>
+    public Func<Oid, bool>? ReadView { get; init; }
+
+    /// <summary>
+    /// The caller's resolved write view, when an access-control layer above (VACM) granted one — RFC 3415's
+    /// <c>vacmAccessWriteViewName</c>, resolved. <see langword="null"/> means <b>no layer granted writes</b>, not
+    /// "everything is writable": the responder then grants a SET only on its own words (an
+    /// <c>SnmpAgent</c>'s write community), so a principal vetted for reading is never thereby allowed to write.
+    /// </summary>
+    public Func<Oid, bool>? WriteView { get; init; }
+
+    /// <summary>
+    /// Whether an upstream component has already vetted <see cref="SecurityName"/> against its own principal
+    /// table, so a responder below it must not re-check the principal against a narrower list of its own.
+    /// <para>
+    /// v3 has always worked this way — USM vets the principal before the request reaches a responder, which is
+    /// why a responder skips its community check for security model 3. RFC 3415's com2sec mapping is the same
+    /// arrangement for the community models: VACM maps <b>many</b> communities to groups, and a single-community
+    /// gate underneath would discard every principal but one, making the mapping unreachable. A component that
+    /// sets this has accepted the principal; one that has not mapped it drops the request instead
+    /// (<c>VacmAgent</c> does exactly that), so this widens nothing on its own.
+    /// </para>
+    /// </summary>
+    public bool PrincipalVetted { get; init; }
+}
+
+/// <summary>
+/// The server-side handler — the "app" of an SNMP agent, the mirror of <see cref="ISnmpChannel"/> on the
+/// client. Given a decoded request message and its <see cref="SnmpRequestContext"/> it returns the response
+/// message, or <see langword="null"/> to drop it (answer nothing, as a real agent does for a bad community).
+/// Implement this to serve your own state; the built-in <c>SnmpAgent</c> serves a <c>SnmpVariableSet</c>. A listener
+/// hosts it and owns the wire.
+/// </summary>
+public interface ISnmpAgent
+{
+    /// <summary>Handle a decoded request; return the response, or <see langword="null"/> to send nothing.</summary>
+    /// <param name="request">The decoded request message.</param>
+    /// <param name="context">The request's security and dispatch facts (principal, model, level, context, size budget).</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Hosts an <see cref="ISnmpAgent"/> on a transport — the server-side substrate, the mirror of <c>ISnmpExchange</c>.</summary>
+public interface ISnmpListener : IDisposable, IAsyncDisposable
+{
+    /// <summary>The bound endpoint (with the resolved port).</summary>
+    IPEndPoint EndPoint { get; }
+}
+

@@ -1,0 +1,46 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+
+CONTRIBUTORS: read docs/CONVENTIONS.md before adding code — it is the binding design contract
+(investigate built-ins before hand-rolling · design around the protocol · decorators + DI · handlers vs events).
+
+This file is evaluated BEFORE each project body, so nothing here may depend on a property a project sets
+(OutputType, IsTestProject, IsRoslynComponent). Those conditions live in Directory.Build.targets.
+-->
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Pre-1.0 (versions start at 0.1.0). The package-validation baseline arrives with the first
+         stable tag; until then nothing here is a shipped surface. -->
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <!-- The alpha line: every package, the CLI and the module carry 0.1.0-alpha.N until 0.1.0 ships; the git tag is
+         v$(VersionPrefix)-$(VersionSuffix). Bump the number here and in Fathom.psd1's Prerelease for each alpha. -->
+    <VersionSuffix>alpha.5</VersionSuffix>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <!-- General IX.7 / XII.4: the whole CA + IDE catalogue, style included, every rule an error. A category
+         severity reaches only default-enabled rules, so the ids the philosophy names stay listed in
+         .editorconfig. Pin this to a version (e.g. 10.0-all) at the next SDK bump so the rule set cannot
+         move under a build. -->
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
+    <!-- Compiler ids that default to warnings and must not: nullable flow, undocumented public members,
+         async-iterator cancellation (CS8424-8426), switch exhaustiveness (CS8509/8524/8846/8655/8847),
+         trim and AOT analysis. -->
+    <WarningsAsErrors>$(WarningsAsErrors);nullable;CS1591;CS8424;CS8425;CS8426;CS8509;CS8524;CS8846;CS8655;CS8847;IL2026;IL3050;IL2125</WarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- IntelliSense XML + compiler cref validation — without it, rename fallout in <see cref> rots silently.
+         It also enables IDE0005 (unnecessary usings) in the build. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Binding is generated, never reflected. Inert in a project that does not reference the Binder package. -->
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <!-- The wire codec is Span/stackalloc-heavy; allow it where it earns real zero-copy wins. -->
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+</Project>

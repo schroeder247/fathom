@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- A binary module ships through its manifest (Fathom.psd1) and a module feed, not as a NuGet library package. -->
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Fathom.PowerShell</RootNamespace>
+    <AssemblyName>Fathom.PowerShell</AssemblyName>
+    <Description>The Fathom PowerShell surface — binary cmdlets over the SNMP SDK.</Description>
+    <!-- A binary module is loaded by Import-Module, not by an application with its own deps.json, so every
+         package assembly it needs must sit beside the DLL — that is what makes `Import-Module` work straight
+         from the build folder. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <!-- A binary module is loaded into the PowerShell host by reflection (cmdlet discovery, parameter binding);
+         it is never published AOT, so the analyser has nothing true to say about it. -->
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fathom.Core/Fathom.Core.csproj" />
+    <ProjectReference Include="../Fathom.Templates/Fathom.Templates.csproj" />
+    <!-- Reference-only contract; the host supplies the runtime. -->
+    <PackageReference Include="PowerShellStandard.Library" Version="5.1.1" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.11" />
+    <PackageReference Include="YamlDotNet" Version="16.2.1" />
+    <!-- Import-FathomConfiguration reads the same YAML the CLI's plan flag reads, through the same provider. -->
+    <Compile Include="../Fathom.Cli/YamlConfiguration.cs" Link="YamlConfiguration.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Fathom.psd1" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fathom.format.ps1xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fathom.types.ps1xml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- What Get-Help reads, compiled from docfx/powershell by tools/build-help.ps1 (platyPS); HelpTests keeps it current. -->
+    <None Update="en-US/Fathom.PowerShell.dll-Help.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="en-US/about_Fathom.help.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fathom.PowerShell.Tests" />
+  </ItemGroup>
+</Project>

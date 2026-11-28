@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The lab: real net-snmp agents and a real Zabbix, in the user's rootless podman network. Every fact here
+    is opt-in (FATHOM_LAB=1, inside the lab's network namespace: lab/run-lab.sh) and skips, not passes,
+    anywhere else, so the suite stays green on a laptop and honest on the workstation that has the lab. A
+    skipped fact does not count toward the platform's minimum-expected-tests, so the pin lives in run-lab.sh,
+    where every fact runs; and a run in which every fact skipped is "zero tests" to the platform (exit code 8),
+    which is the expected outcome anywhere but the lab.
+  -->
+  <PropertyGroup>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fathom.Core/Fathom.Core.csproj" />
+    <ProjectReference Include="../../src/Fathom.Templates/Fathom.Templates.csproj" />
+    <ProjectReference Include="../../src/Fathom.Ldap/Fathom.Ldap.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.11" />
+    <PackageReference Include="YamlDotNet" Version="16.2.1" />
+  </ItemGroup>
+</Project>

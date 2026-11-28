@@ -1,0 +1,144 @@
+-- An excerpt of RFC1213-MIB (MIB-II, RFC 1213 sections 6.1 and 6.4): two objects of the system group,
+-- and the interfaces table with five of its twenty-two columns. Two branches on purpose -- a module with
+-- only one would have no tree to show, because a level every object shares is not a level. Every definition kept is the RFC's own -- its SYNTAX, ACCESS, INDEX and
+-- registration clauses are unaltered; only the line wrapping is ours, and the columns left out are
+-- simply absent from IfEntry.
+--
+-- It is here as a fixture for the compile-time generator: the module IS the type declaration, so this
+-- file is what Fathom.Mibs.IfRow and Fathom.Mibs.IfOperStatus are generated from. It is deliberately
+-- SMIv1 -- ACCESS rather than MAX-ACCESS, Counter and Gauge without their widths -- because the parser
+-- has to read the MIBs that exist, not only the ones written since 1999.
+
+RFC1213-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+        mgmt, NetworkAddress, IpAddress, Counter, Gauge, TimeTicks
+                FROM RFC1155-SMI
+        OBJECT-TYPE
+                FROM RFC-1212;
+
+mib-2       OBJECT IDENTIFIER ::= { mgmt 1 }
+
+system      OBJECT IDENTIFIER ::= { mib-2 1 }
+
+interfaces  OBJECT IDENTIFIER ::= { mib-2 2 }
+
+-- textual conventions
+
+DisplayString ::=
+    OCTET STRING
+
+-- the System group
+
+sysDescr OBJECT-TYPE
+    SYNTAX  DisplayString (SIZE (0..255))
+    ACCESS  read-only
+    STATUS  mandatory
+    DESCRIPTION
+            "A textual description of the entity.  This value should
+            include the full name and version identification of the
+            system's hardware type, software operating-system, and
+            networking software."
+    ::= { system 1 }
+
+sysName OBJECT-TYPE
+    SYNTAX  DisplayString (SIZE (0..255))
+    ACCESS  read-write
+    STATUS  mandatory
+    DESCRIPTION
+            "An administratively-assigned name for this managed node."
+    ::= { system 5 }
+
+-- the Interfaces table
+
+ifTable OBJECT-TYPE
+    SYNTAX  SEQUENCE OF IfEntry
+    ACCESS  not-accessible
+    STATUS  mandatory
+    DESCRIPTION
+            "A list of interface entries.  The number of entries is
+            given by the value of ifNumber."
+    ::= { interfaces 2 }
+
+ifEntry OBJECT-TYPE
+    SYNTAX  IfEntry
+    ACCESS  not-accessible
+    STATUS  mandatory
+    DESCRIPTION
+            "An interface entry containing objects at the subnetwork
+            layer and below for a particular interface."
+    INDEX   { ifIndex }
+    ::= { ifTable 1 }
+
+IfEntry ::=
+    SEQUENCE {
+        ifIndex
+            INTEGER,
+        ifDescr
+            DisplayString,
+        ifSpeed
+            Gauge,
+        ifOperStatus
+            INTEGER,
+        ifInOctets
+            Counter
+    }
+
+ifIndex OBJECT-TYPE
+    SYNTAX  INTEGER
+    ACCESS  read-only
+    STATUS  mandatory
+    DESCRIPTION
+            "A unique value for each interface.  Its value ranges
+            between 1 and the value of ifNumber.  The value for each
+            interface must remain constant at least from one re-
+            initialization of the entity's network management system
+            to the next re-initialization."
+    ::= { ifEntry 1 }
+
+ifDescr OBJECT-TYPE
+    SYNTAX  DisplayString (SIZE (0..255))
+    ACCESS  read-only
+    STATUS  mandatory
+    DESCRIPTION
+            "A textual string containing information about the
+            interface.  This string should include the name of the
+            manufacturer, the product name and the version of the
+            hardware interface."
+    ::= { ifEntry 2 }
+
+ifSpeed OBJECT-TYPE
+    SYNTAX  Gauge
+    ACCESS  read-only
+    STATUS  mandatory
+    DESCRIPTION
+            "An estimate of the interface's current bandwidth in bits
+            per second.  For interfaces which do not vary in bandwidth
+            or for those where no accurate estimation can be made, this
+            object should contain the nominal bandwidth."
+    ::= { ifEntry 5 }
+
+ifOperStatus OBJECT-TYPE
+    SYNTAX  INTEGER {
+                up(1),       -- ready to pass packets
+                down(2),
+                testing(3)   -- in some test mode
+            }
+    ACCESS  read-only
+    STATUS  mandatory
+    DESCRIPTION
+            "The current operational state of the interface.  The
+            testing(3) state indicates that no operational packets
+            can be passed."
+    ::= { ifEntry 8 }
+
+ifInOctets OBJECT-TYPE
+    SYNTAX  Counter
+    ACCESS  read-only
+    STATUS  mandatory
+    DESCRIPTION
+            "The total number of octets received on the interface,
+            including framing characters."
+    ::= { ifEntry 10 }
+
+END

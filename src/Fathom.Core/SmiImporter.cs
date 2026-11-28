@@ -1,0 +1,303 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Microsoft.Extensions.FileSystemGlobbing;
+using Fathom.Snmp;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Fathom;
+
+/// <summary>
+/// Resolves parsed <see cref="SmiRawDefinition"/>s into <see cref="MibNode"/>s: it walks each
+/// definition's parent chain to an absolute OID, using the other definitions in the same import and the
+/// already-loaded base corpus as the symbol table, plus the well-known roots. A fixpoint loop handles
+/// forward and cross-module references (a MIB may name a parent defined later or in another file).
+/// </summary>
+public static class SmiImporter
+{
+    /// <summary>
+    /// Parse and resolve MIB text against an optional base provider. Each text is split into its information
+    /// modules on every <c>DEFINITIONS ::= BEGIN … END</c> block (RFC 2578 §3 — a file may hold several) and
+    /// each module is named from its own header; the pair's name is the <i>source</i> (a file name), used in
+    /// diagnostics and as the module name only for a headerless fragment. The result reads as the resolved
+    /// nodes and as its <see cref="MibImportResult.Modules"/>.
+    /// </summary>
+    /// <param name="sources">The (source-name, text) pairs to import.</param>
+    /// <param name="baseProvider">An already-loaded corpus to resolve cross-module anchors against.</param>
+    /// <param name="logger">An optional logger for import diagnostics; omit for no logging.</param>
+    /// <param name="diagnostics">An optional sink for parse/resolve problems (the same ones the result carries); pass a list to inspect what was skipped or unresolved.</param>
+    // CA1031: one malformed module must not abort the corpus; the failure is a diagnostic AND a log line (2003).
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types",
+        Justification = "One malformed module must not abort a corpus import: the failure is reported to the diagnostics sink and logged (event 2003), and every other module still resolves.")]
+    public static MibImportResult Import(IEnumerable<(string Source, string Text)> sources, SnmpMib? baseProvider = null, ILogger? logger = null, ICollection<SmiDiagnostic>? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        logger ??= NullLogger.Instance;
+        var collected = new List<SmiDiagnostic>();
+        var raws = new List<SmiRawDefinition>();
+        var imports = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var conventions = new Dictionary<string, SmiTextualConvention>(StringComparer.Ordinal);
+        int moduleCount = 0;
+        foreach ((string source, string text) in sources)
+        {
+            try
+            {
+                foreach (SmiParsedModule module in SmiParser.ParseModules(text, source, collected))
+                {
+                    moduleCount++;
+                    raws.AddRange(module.Definitions);
+                    // First definition of a name wins, as for objects: a corpus with two DisplayStrings has
+                    // one of them, deterministically, rather than whichever module was read last.
+                    foreach (SmiTextualConvention convention in module.TextualConventions)
+                        conventions.TryAdd(convention.Name, convention);
+                    if (module.Imports.Count > 0) imports[module.Name] = module.Imports;
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.ModuleParseFailed(source, ex);
+                collected.Add(new SmiDiagnostic(SmiSeverity.Error, source, $"parse failed: {ex.GetType().Name}: {ex.Message}"));
+            }
+        }
+        IReadOnlyList<MibNode> nodes = Resolve(raws, baseProvider, logger, collected, conventions);
+        logger.ModulesImported(moduleCount, nodes.Count);
+        if (diagnostics is not null) foreach (SmiDiagnostic d in collected) diagnostics.Add(d);
+        return new MibImportResult(nodes, collected, imports);
+    }
+
+    /// <summary>Resolve already-parsed definitions to OIDs.</summary>
+    /// <param name="definitions">The parsed definitions to resolve.</param>
+    /// <param name="baseProvider">An already-loaded corpus to resolve cross-module anchors against.</param>
+    /// <param name="logger">An optional logger; unresolved definitions are logged as warnings.</param>
+    /// <param name="diagnostics">An optional sink; each definition whose anchor never resolves is reported here.</param>
+    /// <param name="conventions">The textual conventions in scope, so a SYNTAX clause naming one resolves.</param>
+    public static IReadOnlyList<MibNode> Resolve(IReadOnlyList<SmiRawDefinition> definitions, SnmpMib? baseProvider = null, ILogger? logger = null, ICollection<SmiDiagnostic>? diagnostics = null, IReadOnlyDictionary<string, SmiTextualConvention>? conventions = null)
+    {
+        conventions ??= System.Collections.Frozen.FrozenDictionary<string, SmiTextualConvention>.Empty;
+        ArgumentNullException.ThrowIfNull(definitions);
+        logger ??= NullLogger.Instance;
+        var resolvedOid = new Dictionary<string, Oid>(StringComparer.Ordinal);
+        var resolvedKind = new Dictionary<string, MibNodeKind>(StringComparer.Ordinal);
+        // The anchors every module may take for granted. They come from the base MIB when there is one --
+        // the corpus already defines iso, org, dod, internet, mgmt, mib-2, enterprises -- so an importer and
+        // a name lookup can never disagree about where "enterprises" is.
+        foreach (MibNode root in SnmpMib.WellKnownRoots) resolvedOid[root.Name] = root.Oid;
+
+        // Fixpoint: keep resolving until no definition's OID newly resolves.
+        bool progress = true;
+        while (progress)
+        {
+            progress = false;
+            foreach (SmiRawDefinition d in definitions)
+            {
+                if (resolvedOid.ContainsKey(d.Name)) continue;
+
+                Oid oid;
+                if (d.Anchor.Length == 0)
+                {
+                    if (d.SubIds.Count < 2) continue; // not a valid absolute OID
+                    oid = new Oid(d.SubIds.ToArray());
+                }
+                else
+                {
+                    if (!TryAnchor(d.Anchor, resolvedOid, baseProvider, out Oid anchor)) continue;
+                    oid = [.. anchor.Arcs, .. d.SubIds];   // one allocation via the CollectionBuilder (vs O(k²) Append)
+                }
+
+                resolvedOid[d.Name] = oid;
+                resolvedKind[d.Name] = d.Kind;
+                progress = true;
+            }
+        }
+
+        var nodes = new Dictionary<string, MibNode>(StringComparer.Ordinal);
+        var reportedUnresolved = new HashSet<string>(StringComparer.Ordinal);   // one diagnostic per name, however many duplicates
+        foreach (SmiRawDefinition d in definitions)
+        {
+            if (!resolvedOid.TryGetValue(d.Name, out Oid oid))
+            {
+                if (logger.IsEnabled(LogLevel.Warning)) logger.DefinitionUnresolved(d.Name, d.Module, d.Anchor);
+                if (diagnostics is not null && reportedUnresolved.Add(d.Name))
+                    diagnostics.Add(new SmiDiagnostic(SmiSeverity.Warning, d.Module,
+                        $"unresolved OID: anchor '{d.Anchor}' is not defined in this import or the base corpus", d.Name));
+                continue;
+            }
+            // First definition of a name wins — and its OID was resolved from its own anchor, so keep its
+            // kind/syntax too rather than letting a later duplicate pair a different module's metadata with
+            // this OID.
+            MibNodeKind kind = d.Kind;
+            // A scalar whose parent is a row is really a column.
+            if (kind == MibNodeKind.Scalar && resolvedKind.TryGetValue(d.Anchor, out MibNodeKind parentKind) && parentKind == MibNodeKind.Row)
+                kind = MibNodeKind.Column;
+            // The SYNTAX clause reduced to the base type it is. An object type that will not reduce is a
+            // fact worth saying out loud: it means the module names a convention nothing in this import (or
+            // the base corpus) defines, and every consumer downstream -- a SET's encoding, a template's
+            // value type, a display hint -- silently loses its type. That used to be silent.
+            (SmiType? syntax, string? hint, string? labelled) = Reduce(d.Syntax ?? d.SyntaxTypeName, conventions);
+            if (syntax is null && kind is MibNodeKind.Scalar or MibNodeKind.Column && d.SyntaxTypeName is { Length: > 0 } named)
+                diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, d.Module,
+                    $"SYNTAX '{named}' is neither a base type of RFC 2578 §7.1 nor a TEXTUAL-CONVENTION this "
+                    + "import defines, so the object has no type: import the module that defines it", d.Name));
+
+            nodes.TryAdd(d.Name, new MibNode   // TryAdd IS first-definition-wins
+            {
+                Name = d.Name,
+                Oid = oid,
+                Module = d.Module,
+                Kind = kind,
+                Syntax = syntax,
+                SyntaxName = d.SyntaxTypeName,
+                Access = d.Access,
+                DisplayHint = hint,
+                Units = d.Units,
+                Description = d.Description,
+                Enumeration = SmiParser.NamedNumbers(labelled),
+                Index = MibIndex.ParseIndex(d.Index),
+                Augments = d.Augments,
+            });
+        }
+        return nodes.Values.ToList();
+    }
+
+    /// <summary>
+    /// Reduce a SYNTAX clause to the base type it ultimately is, following textual conventions, and pick up
+    /// the display hint of the nearest one that carries a hint.
+    /// </summary>
+    /// <remarks>
+    /// RFC 2578 §7.1: <i>"A textual convention is a newly-defined type defined as a sub-type of a base
+    /// type."</i> So a convention always reduces, and the reduction always terminates in the closed
+    /// <c>ObjectSyntax</c> CHOICE — a MIB never invents a type, it only names, constrains and arranges the
+    /// ones the RFC already fixed. The step limit is therefore not a guess about depth but a guard against a
+    /// malformed corpus in which two conventions define each other.
+    /// </remarks>
+    private static (SmiType? Syntax, string? DisplayHint, string? Labelled) Reduce(
+        string? syntax, IReadOnlyDictionary<string, SmiTextualConvention> conventions)
+    {
+        string? hint = null;
+        // The nearest clause that labels its numbers: the object's own `INTEGER { up(1) … }`, or the
+        // convention's it names -- `SYNTAX IpAddressOriginTC` carries the convention's labels (M9).
+        string? labelled = null;
+        for (int step = 0; step < MaxConventionDepth && !string.IsNullOrWhiteSpace(syntax); step++)
+        {
+            if (labelled is null && SmiParser.NamedNumbers(syntax).Count > 0) labelled = syntax;
+            if (MibIndex.ParseSyntax(syntax) is { } baseType) return (baseType, hint, labelled);
+
+            // The declared type name is the clause's head token: `DisplayString (SIZE (0..255))` is a
+            // DisplayString, constrained. Constraints narrow a type; they never change which type it is.
+            string head = Head(syntax);
+            if (!conventions.TryGetValue(head, out SmiTextualConvention? convention)) return (null, hint, labelled);
+
+            hint ??= convention.DisplayHint;   // the nearest hint wins; a refinement may restate its base's
+            syntax = convention.Syntax;
+        }
+
+        return (null, hint, labelled);
+    }
+
+    // Two conventions that define each other would otherwise loop; the deepest real chain in the standard
+    // corpus is three (InterfaceIndexOrZero -> InterfaceIndex -> Integer32).
+    private const int MaxConventionDepth = 16;
+
+    // Cached rather than rebuilt per call (CA1870): the set is fixed, and this runs once per object in a
+    // corpus that can be tens of thousands of them.
+    private static readonly System.Buffers.SearchValues<char> HeadEnd = System.Buffers.SearchValues.Create(" \t\r\n({");
+
+    private static string Head(string syntax)
+    {
+        ReadOnlySpan<char> text = syntax.AsSpan().TrimStart();
+        int end = text.IndexOfAny(HeadEnd);
+        return (end < 0 ? text : text[..end]).ToString();
+    }
+
+    private static bool TryAnchor(string anchorName, Dictionary<string, Oid> resolved, SnmpMib? baseProvider, out Oid anchor)
+    {
+        if (resolved.TryGetValue(anchorName, out anchor)) return true;
+        if (baseProvider is not null && baseProvider.TryResolve(anchorName, out anchor)) return true;
+        anchor = default;
+        return false;
+    }
+}
+
+/// <summary>Loads and imports MIB text files from a directory (the vendor-MIB "MIBDIRS" model). A file holds one module or several — each is named from its own header, never from the file.</summary>
+public static class MibDirectoryLoader
+{
+    /// <summary>
+    /// The files a directory word names. A plain directory is every file beneath it; a word with a wildcard
+    /// (<c>mibs/cisco/**</c>, <c>mibs/**/*-MIB</c>, <c>vendors/*/</c>) is a glob, matched by the framework's
+    /// matcher from the last plain segment before the wildcard.
+    /// </summary>
+    /// <param name="directory">The directory, or the glob.</param>
+    public static IEnumerable<string> Files(string directory)
+    {
+        (string root, string? pattern) = Split(directory);
+        if (pattern is null) return Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories);
+
+        var matcher = new Microsoft.Extensions.FileSystemGlobbing.Matcher(StringComparison.OrdinalIgnoreCase);
+        matcher.AddInclude(pattern);
+        return matcher.GetResultsInFullPath(root);
+    }
+
+    /// <summary>A directory word split into the plain root to walk and the glob beneath it; no glob for a plain directory.</summary>
+    /// <param name="directory">The directory, or the glob.</param>
+    public static (string Root, string? Pattern) Split(string directory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        string normalized = directory.Replace('\\', '/');
+        int wildcard = normalized.IndexOfAny(['*', '?']);
+        if (wildcard < 0) return (directory, null);
+
+        int cut = normalized.LastIndexOf('/', wildcard);
+        string root = cut < 0 ? Directory.GetCurrentDirectory() : normalized[..cut];
+        string pattern = cut < 0 ? normalized : normalized[(cut + 1)..];
+        if (pattern.EndsWith('/')) pattern += "**";                                         // "cisco/" means everything beneath
+        return (root, pattern);
+    }
+
+    /// <summary>Read every MIB file in <paramref name="directory"/>, split each into its modules, and resolve them together.</summary>
+    /// <param name="directory">The directory to scan (recursively) for MIB module files.</param>
+    /// <param name="baseProvider">An already-loaded corpus to resolve cross-module anchors against.</param>
+    /// <param name="logger">An optional logger for load/import diagnostics; omit for no logging.</param>
+    public static IReadOnlyList<MibNode> Load(string directory, SnmpMib? baseProvider = null, ILogger? logger = null)
+        => LoadWithDiagnostics(directory, baseProvider, logger).Nodes;
+
+    /// <summary>
+    /// Read and resolve every MIB file in <paramref name="directory"/>, returning the resolved nodes together
+    /// with a <see cref="SmiDiagnostic"/> for every module that could not be read, definition that could not be
+    /// parsed, and reference that could not be resolved — so a caller can see exactly what a real-world corpus
+    /// left on the floor rather than discovering silent gaps later.
+    /// </summary>
+    /// <param name="directory">The directory to scan (recursively) for MIB module files, or a glob beneath one (<c>vendor/**/*.mib</c>).</param>
+    /// <param name="baseProvider">An already-loaded corpus to resolve cross-module anchors against.</param>
+    /// <param name="logger">An optional logger for load/import diagnostics; omit for no logging.</param>
+    public static MibImportResult LoadWithDiagnostics(string directory, SnmpMib? baseProvider = null, ILogger? logger = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(directory);
+        // A glob's directory is its plain root: `vendor/**` is there when `vendor` is (M7 -- the whole word
+        // was asked for as a directory, so every documented glob was refused as missing).
+        if (!Directory.Exists(Split(directory).Root))
+            throw new DirectoryNotFoundException($"Mibs:Directories: '{directory}' names no directory ('{Path.GetFullPath(Split(directory).Root)}' does not exist)");
+        logger ??= NullLogger.Instance;
+        logger.DirectoryLoading(directory);
+
+        var diagnostics = new List<SmiDiagnostic>();
+        var sources = new List<(string, string)>();
+        // The documented contract is a directory of MIB modules (.mib/.txt, plus the common .my/.smi
+        // spellings) — reading EVERY file turned a .git object or a README into import diagnostics for
+        // files nobody meant to import.
+        foreach (string file in Files(directory)
+                     .Where(static f => Path.GetExtension(f).ToLowerInvariant() is ".mib" or ".txt" or ".my" or ".smi" or ""))
+        {
+            string source = Path.GetFileNameWithoutExtension(file);   // names the fragment only when the text has no header
+            try { sources.Add((source, File.ReadAllText(file))); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)   // what ReadAllText throws for a file it cannot open
+            {
+                logger.ModuleFileUnreadable(file, ex);
+                diagnostics.Add(new SmiDiagnostic(SmiSeverity.Error, source, $"could not read '{file}': {ex.Message}"));
+            }
+        }
+
+        // The import appends its own diagnostics to the list that already holds the unreadable files.
+        MibImportResult imported = SmiImporter.Import(sources, baseProvider, logger, diagnostics);
+        return imported with { Diagnostics = diagnostics };
+    }
+}

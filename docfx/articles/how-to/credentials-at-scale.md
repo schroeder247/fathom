@@ -1,0 +1,92 @@
+# Manage credentials at scale
+
+A community string or a v3 passphrase is written once, in one place, and named everywhere else. The place is
+the configuration's `Security:` section for a manager, and an `IUsmUserStore` for an agent's engine; both keep
+secrets out of source, out of logs and out of the environment block.
+
+## Prerequisites
+
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `values`.
+
+- **Minimum:** an `IUsmUserStore` handed to `new UsmEngine(engineId, store)`.
+- **Fits into:** the configuration's `Security: Users:` (which is itself a store, §2), the service's key-per-file
+  secrets, and systemd credentials — see [Run as a service](run-as-a-service.md#3-secrets-as-files).
+
+## 1. Say a community once
+
+A community is a reach word, and reach cascades: the environment says it once, a scope narrows it, and the
+exception says its own — the nearest word wins:
+
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Scopes:
+        dc-a:
+          Targets:
+            - { Name: core-1, Address: 10.0.0.1, Community: ops }
+            - { Name: core-2, Address: 10.0.0.2, Community: ops }
+            - { Name: legacy-1, Address: 10.0.0.9, Community: public }
+```
+
+`SnmpTarget.Community` is a `ProtectedSecret`: it compares and reveals on request, and renders as
+`***` everywhere else, so a target that ends up in a log line does not carry its community with it.
+
+## 2. Source v3 users from a store
+
+`IUsmUserStore` is one method, `GetUsers()`, and five implementations ship:
+
+| Store | Made by | Reads from |
+| --- | --- | --- |
+| inline | `UsmUsers.Inline(b => b.AddUser("ops", u => u.WithAuth(...).WithPriv(...)))` | code |
+| the configuration | `SnmpGraphUsmUserStore` | `Security: Users:`, live under reload |
+| a directory | `UsmUsers.FromDirectory("/etc/fathom/users", prefix: "usm.")` | one file per user |
+| systemd credentials | `UsmUsers.FromSystemdCredentials()` | `$CREDENTIALS_DIRECTORY`, decrypted for this unit only |
+| the kernel keyring | `UsmUsers.FromKeyring()` | Linux keyrings, never on disk |
+
+A directory store reads `usm.<name>` files in a small key-value form:
+
+```text
+# /etc/fathom/users/usm.ops
+auth=HmacSha256
+authPassword=auth-pass-1234
+priv=Aes128
+privPassword=priv-pass-1234
+```
+
+```csharp
+IUsmUserStore users = UsmUsers.FromDirectory("/etc/fathom/users", prefix: "usm.").WithCache(TimeSpan.FromMinutes(5));
+await using var listener = new UdpSnmpListener(new SnmpAgent(values), bind, usm: new UsmEngine(engineId, users));
+```
+
+`WithCache(ttl)` is the decorator that makes a store that reads files or a keyring cheap to ask on every
+request: it re-reads after the TTL, so a rotated file is picked up without a restart.
+
+## 3. Rotate without a restart
+
+For a manager, the configuration is the store: change a passphrase in the file the host watches, and the
+environment composes itself again with the new user; channels minted after that carry it. For an agent, a
+cached directory or keyring store re-reads on its TTL. Neither path restarts a socket.
+
+## 4. Write your own store
+
+```csharp
+public sealed class VaultUsmUserStore(VaultClient vault) : IUsmUserStore
+{
+    public IReadOnlyDictionary<string, UsmUser> GetUsers() => vault.Read("snmp/users")
+        .ToDictionary(entry => entry.Name, entry => UsmUsers.Define(entry.Name, u => u.WithAuth(entry.Auth, entry.AuthPassword).WithPriv(entry.Priv, entry.PrivPassword)));
+}
+```
+
+Wrap it in `.WithCache(...)` and it is as cheap as the built-in ones.
+
+## 5. Know what is never persisted
+
+Localized keys are derived in memory from the passphrase and the engine id and are never written anywhere.
+The `[Secret]` classification on every passphrase and community property, and the framework's redaction, are
+what keep them out of the log, including at Trace — see [Troubleshoot](troubleshoot.md#2-turn-on-the-log).
+
+## Next steps
+
+- [Use SNMPv3](snmpv3.md)
+- [Run as a service](run-as-a-service.md)

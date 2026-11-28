@@ -1,0 +1,19 @@
+# A systemd unit for the Service sample. Type=notify: the host tells systemd when the tree is composed and
+# the polls are running (READY=1), and when it is stopping; WatchdogSec keeps a hung process from looking
+# alive. LoadCredential drops a secret where AddKeyPerFile reads it as Fathom__Environments__site__Scopes__lab__Targets__0__Community.
+[Unit]
+Description=Fathom SNMP service (sample)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+WatchdogSec=30
+ExecStart=/opt/fathom-service/Service
+WorkingDirectory=/opt/fathom-service
+Restart=on-failure
+LoadCredential=Fathom__Environments__site__Scopes__lab__Targets__0__Community:/etc/fathom/community
+Environment=DOTNET_gcServer=0
+
+[Install]
+WantedBy=multi-user.target

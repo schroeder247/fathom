@@ -1,0 +1,232 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# Analyzer policy. EnableNETAnalyzers is on with TreatWarningsAsErrors, but AnalysisMode defaults to a
+# subset — most of the Framework Design Guidelines rules ship OFF. The rules promoted here are the ones an
+# adversarial pass found real defects with; leaving them at their defaults is how those defects got in.
+root = true
+
+[*.cs]
+# --- promoted to errors: each one caught a real bug in this repository ---
+
+# A disposable field that is never disposed. Found DisposeAsync leaking a CancellationTokenSource per
+# connection while the synchronous Dispose freed it — and `await using` is the pattern the docs use.
+dotnet_diagnostic.CA2213.severity = error
+
+# `await` without ConfigureAwait in library code. Found every `await using` in the durable store configuring
+# its CALL but not its DisposeAsync, so disposal resumed on the caller's synchronization context.
+dotnet_diagnostic.CA2007.severity = error
+
+# The three constructors every exception type is expected to have. Found two of five missing them, which is
+# the kind of asymmetry a caller only discovers when wrapping one.
+dotnet_diagnostic.CA1032.severity = error
+
+# Dispose(bool)/SuppressFinalize correctness, and a disposable created but not disposed on some path. The
+# five ownership transfers (a factory handing a channel to the scope that disposes it) carry a written
+# SuppressMessage at the site, which is why CA2000 can be an error rather than a warning.
+dotnet_diagnostic.CA1816.severity = error
+dotnet_diagnostic.CA2000.severity = error
+
+# Random where the type's contract is unpredictability. Found the request-id source — whose own doc says
+# the randomness exists so an off-path attacker cannot forge a v1/v2c response — seeding from
+# Random.Shared, and the privacy-salt counter likewise. Crypto-seeding cost one call at construction.
+# The one legitimate Random left (file-lock retry jitter) carries a suppression saying why.
+dotnet_diagnostic.CA5394.severity = error
+
+# Logging that bypasses the [LoggerMessage] catalogs. Found eight call sites — including the trap-storm
+# drop path — parsing templates and boxing per event beside catalogs built to prevent exactly that.
+dotnet_diagnostic.CA1848.severity = error
+# An expensive argument built before the level check. Found a hex-encoded engine-id string constructed
+# per dropped datagram for a Debug message.
+dotnet_diagnostic.CA1873.severity = error
+
+# CancellationTokenSource.Cancel() inside async code runs continuations inline on the canceller's stack.
+# Found two DisposeAsync paths doing it; CancelAsync is the .NET 8 idiom.
+dotnet_diagnostic.CA1849.severity = error
+
+# A struct with Equals but no ==/!= answers the same question two ways. Found ObjectRef — after the same
+# audit had already fixed Oid<T> for the identical gap.
+dotnet_diagnostic.CA2231.severity = error
+
+# Interface-typed returns from private helpers force virtual dispatch on per-request paths. Found the
+# null-binding builders every GET goes through. (The one deliberate interface return, the agent builder's
+# registration funnel, carries a suppression: the interface IS the fluent seam.)
+dotnet_diagnostic.CA1859.severity = error
+dotnet_diagnostic.CA2263.severity = error
+
+# --- the general document's set (the general philosophy's IX.7, applied in docs/PHILOSOPHY-APPLIED.md), at error. AnalysisLevel is latest-all,
+#     so most of these are already enabled; listing them pins the severity when the SDK's default moves. ---
+
+# guards (VII.1): throw helpers, every public argument validated. `?? throw` in expression position is the
+# other sanctioned form; ThrowIfNull is recognised as a validation method.
+dotnet_diagnostic.CA1510.severity = error
+dotnet_diagnostic.CA1511.severity = error
+dotnet_diagnostic.CA1512.severity = error
+dotnet_diagnostic.CA1513.severity = error
+dotnet_diagnostic.CA2264.severity = error
+dotnet_diagnostic.CA1062.severity = error
+dotnet_code_quality.CA1062.null_check_validation_methods = ThrowIfNull
+
+# catching (VII.2): no catch (Exception); `throw;` not `throw ex;`
+dotnet_diagnostic.CA1031.severity = error
+dotnet_code_quality.CA1031.disallowed_symbol_names = T:System.Exception|T:System.SystemException
+dotnet_diagnostic.CA2200.severity = error
+
+# async (V.1, V.4): ConfigureAwait applies to libraries; every token is forwarded
+dotnet_code_quality.CA2007.output_kind = DynamicallyLinkedLibrary
+dotnet_diagnostic.CA2016.severity = error
+
+# logging (VIII.1): source-generated, structured, lazy; ids unique per class (the cross-assembly check is a test)
+dotnet_diagnostic.CA2254.severity = error
+dotnet_diagnostic.CA2017.severity = error
+dotnet_diagnostic.CA2023.severity = error
+dotnet_diagnostic.CA1727.severity = error
+dotnet_diagnostic.SYSLIB1006.severity = error
+dotnet_diagnostic.SYSLIB1014.severity = error
+dotnet_diagnostic.SYSLIB1015.severity = error
+dotnet_diagnostic.SYSLIB1212.severity = error
+dotnet_diagnostic.SYSLIB1213.severity = error
+
+# shape (III.2, VI.2, V.2): no List<T>/arrays on the public surface, generic collection interfaces, properties
+# where the FDG say properties, no events, no reserved suffixes. The shape rules already default to the public
+# surface; a global `api_surface = public` is deliberately NOT set — it would also point CA1859 and CA1822 at
+# public members, where a factory returning its interface and an instance method are the contract, not a cost.
+dotnet_diagnostic.CA1002.severity = error
+dotnet_diagnostic.CA1819.severity = error
+dotnet_diagnostic.CA1010.severity = error
+dotnet_diagnostic.CA1024.severity = error
+dotnet_diagnostic.CA1721.severity = error
+dotnet_diagnostic.CA1725.severity = error
+dotnet_diagnostic.CA1003.severity = error
+dotnet_diagnostic.CA1030.severity = error
+dotnet_diagnostic.CA1711.severity = error
+dotnet_diagnostic.CA1715.severity = error
+# CA1710 stays a suggestion: general VI.1a rule 2 — SnmpMib, SnmpVariableSet, Vacm, Pdu, Oid are named for what
+# they ARE (the JsonObject/HttpHeaders precedent) even though they implement a collection.
+dotnet_diagnostic.CA1710.severity = suggestion
+# CA1043 (indexers take integers or strings): the Collection Audit (docs/PHILOSOPHY.md §1) indexes by the
+# natural key — `set[oid]`, `table[index]` — and Oid IS this domain's string. Off.
+dotnet_diagnostic.CA1043.severity = none
+# CA1720 (identifier contains a type name): INTEGER, OBJECT IDENTIFIER and "managed object" are SNMP's own
+# words (RFC 2578); SnmpValue.Integer and SnmpVariableSample.Object are the domain vocabulary. Off.
+dotnet_diagnostic.CA1720.severity = none
+# CA1812 (internal class never instantiated): the container instantiates them, through
+# TryAddSingleton<TService, TImplementation>(), which the analyser cannot see. Off.
+dotnet_diagnostic.CA1812.severity = none
+# CA1000 (no static members on generic types) predates static abstract interface members: IParsable<TSelf>,
+# ISpanParsable<TSelf> and the generic-math interfaces the general document mandates (XII.1) ARE static members
+# on the generic type that implements them (INumber<T>.Parse is the BCL's own example). Off, repository-wide.
+dotnet_diagnostic.CA1000.severity = none
+dotnet_diagnostic.CA1852.severity = error
+dotnet_diagnostic.CA2260.severity = error
+dotnet_diagnostic.CA2211.severity = error
+
+# dispose (V.4)
+dotnet_diagnostic.CA1001.severity = error
+
+# culture and comparison explicit (VI.2)
+dotnet_diagnostic.CA1304.severity = error
+dotnet_diagnostic.CA1305.severity = error
+dotnet_diagnostic.CA1310.severity = error
+dotnet_diagnostic.CA1311.severity = error
+dotnet_diagnostic.CA1307.severity = warning
+
+# perf hygiene
+dotnet_diagnostic.CA1861.severity = error
+dotnet_diagnostic.CA1868.severity = error
+
+# style, enforced in the build (EnforceCodeStyleInBuild; IDE0005 needs GenerateDocumentationFile)
+dotnet_diagnostic.IDE0005.severity = error
+# IDE0330: a lock field is a System.Threading.Lock, not an object. Its default severity is *suggestion* -- a
+# build message -- so EnforceCodeStyleInBuild + TreatWarningsAsErrors do not catch it, and thirteen fields sat
+# on Monitor unnoticed (J10/H33). Raising it here is the whole enforcement; the rule then lives in the
+# compiler rather than in a test.
+dotnet_diagnostic.IDE0330.severity = error
+dotnet_diagnostic.IDE1006.severity = error
+dotnet_naming_rule.async_methods_end_in_async.symbols  = async_methods
+dotnet_naming_rule.async_methods_end_in_async.style    = async_suffix
+dotnet_naming_rule.async_methods_end_in_async.severity = error
+dotnet_naming_symbols.async_methods.applicable_kinds   = method
+dotnet_naming_symbols.async_methods.required_modifiers = async
+dotnet_naming_style.async_suffix.capitalization        = pascal_case
+dotnet_naming_style.async_suffix.required_suffix       = Async
+
+[src/Fathom.Asn/**.cs]
+# The wire tier's enums are RFC constants stored as the octet they encode (AsnClass = the identifier's class
+# bits, PduType = the tag octet, SnmpVersion = the msgVersion integer): byte-sized by definition, with no
+# fabricated zero member, and flag-shaped only when the RFC's bit layout is.
+dotnet_diagnostic.CA1028.severity = none
+dotnet_diagnostic.CA1027.severity = none
+dotnet_diagnostic.CA1008.severity = none
+
+[src/Fathom.Wire/**.cs]
+# Same reason as Fathom.Asn: PduType, SnmpVersion, SmiType, AuthProtocol, PrivProtocol and KeyringScope are
+# RFC (or keyctl(2)) constants, stored as the value the wire or the kernel carries.
+dotnet_diagnostic.CA1028.severity = none
+dotnet_diagnostic.CA1027.severity = none
+dotnet_diagnostic.CA1008.severity = none
+
+[tests/**/*.cs]
+# Test code is the caller, not the library: capturing the test runner's context is fine, and xunit disposes
+# fixtures itself. Keeping these off here is what lets them stay errors where they matter.
+dotnet_diagnostic.CA2007.severity = none
+# A test creates disposables it disposes ON PURPOSE (idempotence pins, shutdown-order tests) or hands to a
+# fixture xunit tears down, so ownership rules read every one of them wrong.
+dotnet_diagnostic.CA2000.severity = none
+dotnet_diagnostic.CA2213.severity = none
+# Tests log casually, return what reads best, and pass what they mean to: hot-path, inline-continuation and
+# argument-guard rules are library rules. (CA5394 is deliberately NOT here: no test rolls dice, and an
+# exemption that matches no code is the hand-maintained list the philosophy forbids.)
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1849.severity = none
+dotnet_diagnostic.CA1062.severity = none
+# Scenario_expected names, public-by-xunit classes, inline expected arrays, instance test methods.
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.IDE1006.severity = none
+dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_code_quality.CA1822.api_surface = private, internal
+# The USM test vectors exercise HMAC-MD5-96, HMAC-SHA-96 and CBC-DES against BCL oracles because RFC 3414
+# defines them; the library's own two DES sites carry the suppression with that citation.
+dotnet_diagnostic.CA5350.severity = none
+dotnet_diagnostic.CA5351.severity = none
+# xUnit1051 (pass TestContext.Current.CancellationToken): a hung test is bounded by the runner's --timeout
+# today; threading the test token through the ~120 awaiting call sites is done with the sleep-to-observable
+# sweep, where every one of those awaits is rewritten anyway. Until then a
+# suggestion, so the IDE shows it and the build does not.
+dotnet_diagnostic.xUnit1051.severity = suggestion
+
+[samples/**/*.cs]
+# A sample reads like the README: interpolated console lines, top-level awaits, no ConfigureAwait ceremony.
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1303.severity = none
+dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CA1062.severity = none
+
+# The two EXECUTABLES. Same reasoning as tests and tools, one rung up: an application is the caller, not
+# the library. CA1873 exists to stop a library allocating for a message the host may have disabled — but a
+# host composes what it logs from the objects it is already holding, and the honest answer to "this argument
+# might be wasted" in an app is that the app decides its own levels. Guarding these would be worse than the
+# waste: see Serve(), where resolving a listener IS binding its socket, so a level check would make serving
+# agents depend on the log level. The library rules stay errors where they matter, which is the library.
+[src/Fathom.Service/**.cs]
+dotnet_diagnostic.CA1873.severity = none
+
+[src/Fathom.Cli/**.cs]
+dotnet_diagnostic.CA1873.severity = none
+
+[tools/**/*.cs]
+# Tools are run by a person (some under a debugger): TimeProvider.System and
+# fixed delays are what a human stepping it needs. Same exemptions as tests, same reason.
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA2000.severity = none
+dotnet_diagnostic.CA2213.severity = none
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1849.severity = none
+dotnet_diagnostic.CA1062.severity = none
+dotnet_diagnostic.CA1515.severity = none

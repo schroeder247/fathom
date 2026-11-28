@@ -1,0 +1,250 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+
+using Microsoft.Extensions.Logging;
+
+namespace Fathom;
+
+/// <summary>
+/// <b>The data plane: the integration point, and where processing begins.</b> Everything from the
+/// environment down is acquisition — a stateless pipe that, told to observe, yields
+/// <see cref="SnmpVariableSample"/>s named, typed and stamped. Everything done <i>with</i> the data starts
+/// here. The plane owns the one poll the configuration's <c>watch</c> section declares (or any observation it is
+/// given) and multiplexes it: a cmdlet, a store, a detector and an exporter all enumerate this same instance,
+/// each on its own bounded channel, and the tree is read once.
+/// </summary>
+/// <remarks>
+/// It is the stream (<see cref="IAsyncEnumerable{T}"/> — the subscription is the enumeration; there is no
+/// callback list), the live state (<see cref="Current"/>), and the time axis (<see cref="Windows"/>). A
+/// detector is a <c>Select</c> over it with a predictor — ML.NET's <c>PredictionEngine.Predict</c> is that
+/// delegate, and needs nothing here. Disposing the plane ends the poll; DI does that with the container.
+/// </remarks>
+public sealed class SnmpDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsyncDisposable
+{
+    private readonly SnmpMonitor _monitor;
+    private readonly List<(CancellationTokenSource Stop, Task Reading)> _readers = [];
+
+    /// <summary>A plane over one observation: what <paramref name="source"/> yields for <paramref name="plan"/>, polled from now on.</summary>
+    /// <param name="source">The environment — or any node; the plane does not care how deep.</param>
+    /// <param name="plan">What to poll, and how often by default; the tree's levels have their word.</param>
+    public SnmpDataPlane(ISnmpPollable source, SnmpPollPlan plan)
+        : this((source ?? throw new ArgumentNullException(nameof(source))).Observe(plan ?? throw new ArgumentNullException(nameof(plan))))
+    {
+    }
+
+    /// <summary>A plane over one observation of several sources — environments, scopes, anything pollable — merged.</summary>
+    /// <param name="plan">What to poll.</param>
+    /// <param name="sources">What to observe.</param>
+    public static SnmpDataPlane Over(SnmpPollPlan plan, params IEnumerable<ISnmpPollable> sources)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(sources);
+        return new SnmpDataPlane(SnmpMonitor.Merge(sources.Select(source => source.Observe(plan))));
+    }
+
+    /// <summary>A plane over a poll already running.</summary>
+    /// <param name="monitor">The observation.</param>
+    public SnmpDataPlane(SnmpMonitor monitor) => _monitor = monitor ?? throw new ArgumentNullException(nameof(monitor));
+
+    /// <summary>
+    /// The plane over the configuration's watches: one live leaf per watch, each observing its plan at the root over
+    /// the targets it is in force at, merged. A watch the configuration gains later is started beneath every reader
+    /// already attached (<see cref="RewatchAsync"/>); one it loses is stopped.
+    /// </summary>
+    /// <param name="root">The tree.</param>
+    /// <param name="watches">The watches, read.</param>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "the plane owns the monitor and disposes it")]
+    public static SnmpDataPlane Watching(SnmpEnvironments root, IReadOnlyList<SnmpWatch> watches)
+        => new(SnmpMonitor.Live(Watched(root, watches)));
+
+    /// <summary>The watches as they stand now: a changed one restarts, an unchanged one keeps its poll, every reader stays.</summary>
+    /// <param name="root">The tree.</param>
+    /// <param name="watches">The watches, read again.</param>
+    /// <param name="cancellationToken">Stops the replacement before it starts.</param>
+    public ValueTask<(int Added, int Removed, int Kept)> RewatchAsync(SnmpEnvironments root, IReadOnlyList<SnmpWatch> watches, CancellationToken cancellationToken = default)
+    {
+        // Checked before, not during: a replacement retires its leaves to the end, so a reader is never left
+        // with a leaf half stopped.
+        cancellationToken.ThrowIfCancellationRequested();
+        return _monitor.ReplaceAsync(Watched(root, watches));
+    }
+
+    // Keyed by the watch's name and its plan, so a watch whose words changed is a different leaf; the identity
+    // is the root, which does not change under a reload -- the routes beneath it do, and the root re-routes them.
+    private static IEnumerable<SnmpLiveChild> Watched(SnmpEnvironments root, IReadOnlyList<SnmpWatch> watches)
+        => watches.Select(watch => new SnmpLiveChild(
+            $"{watch.Name}|{watch.Plan.Signature}",
+            root,
+            () => root.Observe(watch.Plan, route => SnmpEnvironments.InForce(route, watch.Name))));
+
+    private IDisposable? _following;
+
+    /// <summary>What the plane follows — its subscription to the configuration — ended when the plane is.</summary>
+    /// <param name="following">The subscription.</param>
+    internal void Following(IDisposable? following) => _following = following;
+
+    /// <summary>
+    /// A plane over any stream of samples — a replay from a store, a recording, a test's array — so windows,
+    /// predicates and serving work over history exactly as they do live.
+    /// </summary>
+    /// <param name="samples">The stream.</param>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "the plane owns the monitor and disposes it")]
+    public static SnmpDataPlane Over(IAsyncEnumerable<SnmpVariableSample> samples)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        return new SnmpDataPlane(SnmpMonitor.Over(samples));
+    }
+
+    /// <summary>
+    /// Serve what the plane sees: one twin per target, each on its own socket, fed for as long as the plane
+    /// runs. Managers read the twins; each device still sees the one poll.
+    /// </summary>
+    /// <param name="bind">Where a target's twin listens, by target name; any free loopback port when <see langword="null"/>.</param>
+    /// <param name="community">The community every twin answers; anyone when <see langword="null"/>.</param>
+    /// <param name="mib">The names the twins answer in.</param>
+    public SnmpServedTwins Serve(Func<string, System.Net.IPEndPoint>? bind = null, string? community = null, SnmpMib? mib = null)
+        => SnmpServe.Serve(this, bind, community, mib);
+
+    /// <summary>The most recent sample of every object polled — live state, accurate whether or not anyone is reading.</summary>
+    public IEnumerable<SnmpVariableSample> Current => _monitor.Current;
+
+    /// <summary>How many polls run beneath — one per (target, cadence), whatever the number of consumers.</summary>
+    public int Leaves => _monitor.Leaves;
+
+    /// <summary>How many consumers are enumerating right now.</summary>
+    public int Readers => _monitor.Readers;
+
+    // Where(string) and Select(string) used to live here, which made a text query a property of a WATCH.
+    // But a watch is only a read repeated on an interval, so the same words belong to any stream of samples:
+    // they are extensions on IAsyncEnumerable<SnmpVariableSample> now (SnmpSampleQueries), which a one-time
+    // read, a walk, a table and replayed history all are -- and which this type keeps by being one.
+    /// <summary>
+    /// Rules on the data: when a sample says this, log that. The plane reads itself once for all of them and
+    /// each rule that matches logs its message with the sample's full provenance, under
+    /// <paramref name="logger"/>'s category — <c>Fathom.Rules.{environment}</c> for the hosted plane.
+    /// A rule is a <c>Where</c> and one structured event, not an engine; disposing the result stops them.
+    /// </summary>
+    /// <param name="logger">Where matches go.</param>
+    /// <param name="rules">The rules.</param>
+    public IDisposable Log(ILogger logger, params IEnumerable<SnmpLogRule> rules)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(rules);
+        var tap = new SnmpLogTap(logger, [.. rules]);
+        var stop = new CancellationTokenSource();
+        Task reading = Task.Run(async () =>
+        {
+            try { await tap.WriteAsync(this, stop.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { /* the rules were stopped */ }
+        });
+        lock (_readers) _readers.Add((stop, reading));
+        return new Reading(stop);
+    }
+
+    /// <summary>
+    /// <b>The observed policies, applied.</b> The plane reads itself once for them: every sample goes to the
+    /// device it came from, which judges it against the observed policies armed there; when one takes effect
+    /// or is released the root routes its polls again, and the readers already attached see the device at its
+    /// new cadence, with its new watches, or not at all. Disposing the result stops it.
+    /// </summary>
+    /// <param name="root">The tree the samples came from.</param>
+    /// <param name="clock">The clock a policy's hold is measured on; the system clock by default.</param>
+    /// <param name="audit">Where an activation, a release and an audit are said; silent when <see langword="null"/>.</param>
+    public IDisposable Enforce(SnmpEnvironments root, TimeProvider? clock = null, ILogger? audit = null)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        var stop = new CancellationTokenSource();
+        var tap = new SnmpPolicyTap(root, clock ?? TimeProvider.System, audit, stop.Token);
+        Task reading = Task.Run(async () =>
+        {
+            try { await tap.WriteAsync(this, stop.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { /* the plane was stopped */ }
+        });
+        lock (_readers) _readers.Add((stop, reading));
+        return new Reading(stop);
+    }
+
+    // One sample to the device it came from; a change in what is in force there re-routes the tree. A denial
+    // is lifted by time alone -- the device is not polled while it holds -- so one is followed by a timer.
+    private sealed class SnmpPolicyTap(SnmpEnvironments root, TimeProvider clock, ILogger? audit, CancellationToken stopped) : ISnmpSampleSink
+    {
+        public async ValueTask WriteAsync(SnmpVariableSample sample, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(sample);
+            if (sample.Environment is null || sample.Target is null) return;
+            if (!root.TryGetValue(sample.Environment, out SnmpEnvironment? environment)) return;
+            if (!environment.TryGet(sample.Target, out ISnmpTargetNode? node) || node is not SnmpTargetNode target) return;
+            bool changed = target.Observed(sample, clock, audit);
+            if (changed) await root.RerouteAsync(cancellationToken).ConfigureAwait(false);
+            // A denial in force is lifted by time alone, so a timer follows it; a later match extends the
+            // hold, and the timer, when it fires, re-arms itself for what is left rather than giving up.
+            if (changed && target.Denied) Lift(target);
+        }
+
+        private void Lift(SnmpTargetNode target)
+        {
+            // Measured from the match, not from now: the sample was judged when it arrived, and this runs
+            // after the re-route, however long that took -- the hold is the policy's word, not the plane's lag.
+            if (target.DeniedUntil() is not { } until) return;
+            ITimer? timer = null;
+            timer = clock.CreateTimer(_ =>
+            {
+                if (stopped.IsCancellationRequested) return;
+                if (target.Expired(clock, audit))
+                {
+                    root.RerouteAsync().AsTask().ContinueWith(static _ => { }, TaskScheduler.Default);
+                    return;
+                }
+
+                // Matched again since: the hold moved. Wait out the rest of it.
+                if (target.DeniedUntil() is { } later) timer?.Change(Remaining(later), Timeout.InfiniteTimeSpan);
+            }, null, Remaining(until), Timeout.InfiniteTimeSpan);
+            stopped.Register(timer.Dispose);
+        }
+
+        private TimeSpan Remaining(DateTimeOffset until)
+        {
+            TimeSpan due = until - clock.GetUtcNow();
+            return due < TimeSpan.Zero ? TimeSpan.Zero : due;
+        }
+    }
+
+    private sealed class Reading(CancellationTokenSource stop) : IDisposable
+    {
+        public void Dispose() => stop.Cancel();
+    }
+
+    /// <summary>The stream cut into windows of <paramref name="width"/> by the samples' own clock; see <see cref="SnmpVariableSampleStreams.Windows"/>.</summary>
+    /// <param name="width">How wide a window is.</param>
+    public IAsyncEnumerable<SnmpVariableSampleBatch> Windows(TimeSpan width) => _monitor.Windows(width);
+
+    /// <summary>What the polls beneath the plane know about themselves right now, folded (<see cref="SnmpMonitor.Status"/>).</summary>
+    public SnmpPollStatus Status => _monitor.Status;
+
+    /// <summary>Read the firehose. Every reader gets the whole stream from the moment it attaches.</summary>
+    /// <param name="cancellationToken">Stops this reader; the poll is unaffected.</param>
+    public IAsyncEnumerator<SnmpVariableSample> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        => _monitor.GetAsyncEnumerator(cancellationToken);
+
+    private int _disposed;
+
+    /// <summary>End the poll and complete every reader, the rules included. Once: the host stops the plane, then the container disposes it.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _following?.Dispose();
+        (CancellationTokenSource Stop, Task Reading)[] rules;
+        lock (_readers) rules = [.. _readers];
+        foreach ((CancellationTokenSource stop, Task reading) in rules)
+        {
+            await stop.CancelAsync().ConfigureAwait(false);
+            try { await reading.ConfigureAwait(false); } catch (OperationCanceledException) { /* stopped */ }
+            stop.Dispose();
+        }
+
+        await _monitor.DisposeAsync().ConfigureAwait(false);
+    }
+
+}

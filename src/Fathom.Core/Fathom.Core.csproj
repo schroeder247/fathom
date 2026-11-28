@@ -1,0 +1,80 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The SDK core: the composite, and the leaves that reach the wire beneath it. The composition algebra was
+    built and proved first, alone, which is the whole reason for the rebuild — everything since arrives as an
+    implementation of an interface defined here, never as a change to the shape.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Core</AssemblyName>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <!-- Binding the options graph reflectively is not AOT- or trim-safe; the framework's configuration
+         binding generator (switched on for every project in Directory.Build.props) emits the binding code
+         at compile time, so the keys stay derived from the properties AND the assembly stays trimmable. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Async LINQ is the BCL's own: System.Linq.AsyncEnumerable is in the box on .NET 10. The N-way merge a
+         container needs is System.Threading.Channels — one channel, one writer per child (SnmpContainer.Gather)
+         or one channel per reader attached to every leaf poll (SnmpMonitor). No Ix, no Rx. -->
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
+    <!-- Not only the abstractions: a logging POLICY declared in the configuration becomes LoggerFilterRules, and
+         LoggerFilterOptions lives in the implementation package. Providers stay the host's choice. -->
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.11" />
+    <!-- The context is a host over a configuration manager: HostApplicationBuilder is the framework's own
+         composition root (configuration, options, logging, lifetime), and what the configuration declares runs
+         as its hosted service. An application that already has a host calls AddSnmp() on it instead. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.11" />
+    <!-- Resilience is Polly, through Microsoft's package: one pipeline per target at the exchange, built from
+         the configuration's words: retransmit (RFC 3413's loop as the framework's retry: the same bytes, the same
+         request id), circuit breaker, deadline; with Polly's telemetry on the host's logging and meter. -->
+    <PackageReference Include="Microsoft.Extensions.Resilience" Version="10.9.0" />
+    <!-- Discovered targets: a scope may name a service instead of listing targets, resolved through the
+         framework's providers (configuration, the Services: section; DNS SRV; a bare hostname) and followed
+         as they change. -->
+    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Dns" Version="10.9.0" />
+    <!-- Mibs:Directories may be globs (cisco/**, **/*.mib): the framework's matcher, not a hand-rolled one. -->
+    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.11" />
+    <!-- One health check, registered when the SDK is added: are the targets answering, are the polls ticking. -->
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.11" />
+    <!-- A bounded engine cache: USM engine state expires when a target has not been spoken to for a while. -->
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.11" />
+    <!-- Redaction of what the taxonomy marks Secret, registered by AddSnmp so a host that enables redaction has it. -->
+    <PackageReference Include="Microsoft.Extensions.Compliance.Redaction" Version="10.9.0" />
+    <!-- [LogProperties]: a target logged as structured state, redacted by classification. -->
+    <PackageReference Include="Microsoft.Extensions.Telemetry.Abstractions" Version="10.9.0" />
+    <!-- The configuration's Buffer words become rules on the host's global log buffer (GlobalLogBufferingOptions lives here). -->
+    <PackageReference Include="Microsoft.Extensions.Telemetry" Version="10.9.0" />
+    <!-- The in-flight bound. Polly v8 deleted its v7 bulkhead in favour of this package — "the new
+         counterpart to bulkhead is ConcurrencyLimiter" — so a hand-written SemaphoreSlim here would be a
+         reimplementation of something the framework already owns, and one that cannot be resized safely. -->
+    <PackageReference Include="System.Threading.RateLimiting" Version="10.0.11" />
+    <!-- The one third-party package in the core, by decision (the maintainer, 2026-09-07): the data plane is the
+         integration hub, and a string predicate handed to it by a cmdlet, an HTTP query string or an alert
+         rule must be parsed once, here, not in every presentation layer. The BCL has no string-to-expression
+         parser; Roslyn scripting (Microsoft.CodeAnalysis.CSharp.Scripting) was rejected as arbitrary code
+         execution and a compiler in-process. Reaches only SnmpDataPlane.Where(string). -->
+    <PackageReference Include="System.Linq.Dynamic.Core" Version="1.7.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fathom.Wire/Fathom.Wire.csproj" />
+    <!-- The one declaration rule (CONVENTIONS §2a): an options type carrying [OptionsSection] IS a section
+         of the graph, and the root's section properties plus the section enum are emitted from those
+         attributes. Nothing lists the sections, so nothing can be forgotten from a list. -->
+    <ProjectReference Include="../Fathom.Configuration.Generator/Fathom.Configuration.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- The standard modules as types (StandardMibs.cs): the same generator a consumer uses on a vendor module,
+         run here over the shipped corpus, so IF-MIB, LLDP-MIB and the rest are C# before anyone asks. -->
+    <ProjectReference Include="../Fathom.Mib.Generator/Fathom.Mib.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The standard RFC corpus, parsed offline into a flat index. Embedded so that `sysDescr` resolves with
+         no files to deploy and no runtime SMI parser to fail on a malformed vendor module. -->
+    <EmbeddedResource Include="Resources/mib-index.tsv" />
+  </ItemGroup>
+</Project>

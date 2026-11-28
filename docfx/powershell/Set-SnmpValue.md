@@ -1,0 +1,308 @@
+---
+external help file: Fathom.PowerShell.dll-Help.xml
+Module Name: Fathom
+online version:
+schema: 2.0.0
+---
+<!-- examples: run against samples/Lab by DocumentationExampleTests -->
+
+# Set-SnmpValue
+
+## SYNOPSIS
+
+Write one object, typed by its MIB syntax, with -WhatIf and -Confirm.
+
+## SYNTAX
+
+```
+Set-SnmpValue [-Target] <Object> [-Object] <String> [-Value] <String> [-Community <String>]
+ [-Timeout <TimeSpan>] [-Version <SnmpVersion>] [-User <String>] [-WhatIf] [-Confirm] [<CommonParameters>]
+```
+
+## DESCRIPTION
+
+Set-SnmpValue sends one SetRequest for the object -Object names, carrying -Value converted to the base type of the object's MIB syntax — an INTEGER for `ifAdminStatus.1`, an OCTET STRING for `sysLocation.0`, a Counter32, Gauge32, TimeTicks, IpAddress or OBJECT IDENTIFIER from its text — and emits the sample the agent answered with, which is the value as it now stands. An enumerated INTEGER takes its label (`down`) or its number (`2`), an OBJECT IDENTIFIER a name the MIB resolves (`hrStorageRam`) or its dotted form, and an empty string clears a DisplayString: text the object cannot take is refused before anything is sent — for an enumeration, naming the labels it can — and that ends the command. An object the MIB does not give a syntax for is written as an OCTET STRING of the text.
+
+A write changes a production device, so it asks first, even when `$ConfirmPreference` has not been lowered: the cmdlet's impact is High. -WhatIf describes the write instead of doing it; -Confirm:$false does it without asking. Targets piped in are written one after another, each asked about in turn.
+
+An agent that refuses a write answers an error-status, which arrives as the SDK's SnmpErrorException naming it (notWritable, wrongType, …) — a non-terminating error, like a target that does not answer. The examples below change the lab's core-1 and core-2 for the rest of this page, in the order they appear. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
+
+## EXAMPLES
+
+### EXAMPLE 1
+
+```powershell
+Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 6' -WhatIf
+Get-SnmpValue -Target core-1 -Object sysLocation.0
+```
+
+```Output
+What if: Performing the operation "Set SNMP value" on target "core-1 sysLocation.0".
+
+Target             Object                       Value
+------             ------                       -----
+core-1             sysLocation.0                dc-a, rack 4
+```
+
+The rehearsal: -WhatIf describes the write on the host instead of sending it, so the read that follows still finds rack 4.
+
+### EXAMPLE 2
+
+```powershell
+Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 6' -Confirm:$false
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysLocation.0                dc-a, rack 6
+```
+
+The write itself: the sample is the agent's answer, the value as it now stands on core-1.
+
+### EXAMPLE 3
+
+```powershell
+$written = Set-SnmpValue -Target core-1 -Object ifAdminStatus.2 -Value 2 -Confirm:$false
+$written.Value.Type
+[long]$written.Value
+Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property Index, ifDescr, ifAdminStatus, ifOperStatus
+```
+
+```Output
+Integer
+2
+
+Index ifDescr ifAdminStatus ifOperStatus
+----- ------- ------------- ------------
+1     Gi1/0/1 up            up
+2     Gi1/0/2 down          down
+```
+
+The text `2` travelled as an INTEGER because the MIB says ifAdminStatus is one, and the table now shows core-1's second port administratively down.
+
+### EXAMPLE 4
+
+```powershell
+(Get-FathomContext).Environments | Set-SnmpValue -Object sysContact.0 -Value 'netops@example.net' -Confirm:$false | Sort-Object -Property Target
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysContact.0                 netops@example.net
+core-2             sysContact.0                 netops@example.net
+```
+
+Every target of the context's tree piped in, each written in turn, the answers sorted by the Target each sample carries.
+
+### EXAMPLE 5
+
+```powershell
+Set-SnmpValue -Target core-1 -Object sysDescr.0 -Value 'renamed' -Confirm:$false -ErrorVariable refused -ErrorAction SilentlyContinue
+$refused.Exception.GetType().Name
+$refused.CategoryInfo.Category
+$refused.Exception.Message
+```
+
+```Output
+SnmpErrorException
+InvalidOperation
+agent returned error-status 17 (notWritable) at index 1
+```
+
+sysDescr is read-only, so the agent answers notWritable: a non-terminating SnmpErrorException in the InvalidOperation category, which the error variable keeps.
+
+### EXAMPLE 6
+
+```powershell
+try { Set-SnmpValue -Target core-1 -Object ifAdminStatus.1 -Value sideways -Confirm:$false }
+catch { $_.Exception.Message }
+```
+
+```Output
+'sideways' is not a value of ifAdminStatus: give one of up(1), down(2), testing(3)
+```
+
+An enumerated INTEGER takes its label (`down`) or its number (`2`); a word its enumeration does not name is refused before anything is sent, and the message lists the labels it does.
+
+### EXAMPLE 7
+
+```powershell
+Set-SnmpValue -Target 127.0.0.1:1 -Object sysName.0 -Value 'core-9' -Timeout 1 -Confirm:$false -ErrorVariable failed -ErrorAction SilentlyContinue
+'{0}: {1}' -f $failed.TargetObject, $failed.Exception.Message
+```
+
+```Output
+127.0.0.1:1: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)
+```
+
+Nothing listens on port 1: one non-terminating error whose TargetObject is the address and whose message names the timeout.
+
+## PARAMETERS
+
+### -Target
+The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+
+```yaml
+Type: Object
+Parameter Sets: (All)
+Aliases: ComputerName, Address, Name
+
+Required: True
+Position: 0
+Default value: None
+Accept pipeline input: True (ByPropertyName, ByValue)
+Accept wildcard characters: False
+```
+
+### -Object
+What to write: a name with its instance (`sysLocation.0`, `ifAdminStatus.1`) or a dotted OID. Tab-completes from the context's MIB.
+
+```yaml
+Type: String
+Parameter Sets: (All)
+Aliases: Oid
+
+Required: True
+Position: 1
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Value
+The value to write, as text, read the way the object's MIB reads it: an enumerated INTEGER's label (`down`) or number (`2`), an OBJECT IDENTIFIER's name or dotted form, otherwise converted to the base type of the object's MIB syntax. The empty string is a value: it clears a DisplayString.
+
+```yaml
+Type: String
+Parameter Sets: (All)
+Aliases:
+
+Required: True
+Position: 2
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Community
+The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this call. A write usually needs a community the agent permits to write.
+
+```yaml
+Type: String
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: public
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Timeout
+How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.
+
+```yaml
+Type: TimeSpan
+Parameter Sets: (All)
+Aliases: TimeoutSeconds
+
+Required: False
+Position: Named
+Default value: 00:00:05
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Version
+The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.
+
+```yaml
+Type: SnmpVersion
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -User
+For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
+
+```yaml
+Type: String
+Parameter Sets: (All)
+Aliases: UserName
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -WhatIf
+Describe the write (`What if: Performing the operation "Set SNMP value" on target "core-1 sysLocation.0".`) instead of doing it.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases: wi
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Confirm
+Ask before writing. The cmdlet's impact is High, so it asks even without -Confirm unless `$ConfirmPreference` is None; `-Confirm:$false` writes without asking, which is what a script (and every example above) says.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases: cf
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### CommonParameters
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+
+## INPUTS
+
+### System.String
+A target's name or address.
+
+### Fathom.Snmp.SnmpTarget
+A target.
+
+### Fathom.ISnmpTargetNode
+A target node of the context's tree.
+
+### Fathom.SnmpNeighbor
+A neighbour heard over LLDP, from Get-SnmpNeighbor.
+
+### System.Management.Automation.PSObject
+A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Timeout, Version and User columns bind to those parameters.
+
+## OUTPUTS
+
+### Fathom.SnmpVariableSample
+The value as the agent now holds it.
+
+## RELATED LINKS
+
+[Get-SnmpValue](Get-SnmpValue.md)
+
+[about_Fathom](about_Fathom.md)

@@ -1,0 +1,264 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections;
+using System.Collections.Frozen;
+using Fathom.Snmp;
+
+namespace Fathom;
+
+/// <summary>
+/// One row of a conceptual table: the index that identifies it, and its columns by name.
+/// </summary>
+/// <remarks>
+/// The wire has no rows. It has a walk of leaves whose OIDs happen to share a prefix, and the shaping into
+/// rows is the MIB doing the one job only it can do — saying which arc is the column and which arcs are the
+/// index. A caller then says <c>row["ifDescr"]</c> instead of counting arcs and hoping the vendor numbered
+/// them the way the RFC did.
+/// </remarks>
+public sealed class SnmpRow : IReadOnlyDictionary<string, SnmpValue>
+{
+    private readonly FrozenDictionary<string, SnmpValue> _columns;
+
+    internal SnmpRow(string table, Oid index, IDictionary<string, SnmpValue> columns)
+    {
+        Table = table;
+        Index = index;
+        _columns = columns.ToFrozenDictionary(StringComparer.Ordinal);
+    }
+
+    /// <summary>Which table this row belongs to.</summary>
+    public string Table { get; }
+
+    /// <summary>
+    /// The row's INDEX — the arcs after the column, which identify it among its siblings.
+    /// </summary>
+    /// <remarks>
+    /// An OID rather than an int, because an index is not always one integer: an address table is keyed by
+    /// an address, and a compound INDEX is several values concatenated. Keeping the arcs is the only shape
+    /// that is true for all of them.
+    /// </remarks>
+    public Oid Index { get; }
+
+    /// <summary>How many columns the agent reported for this row.</summary>
+    public int Count => _columns.Count;
+
+    /// <summary>The value of a column.</summary>
+    /// <param name="column">The column's descriptor, e.g. <c>ifDescr</c>.</param>
+    public SnmpValue this[string column] => _columns[column];
+
+    /// <summary>The value of a column as <typeparamref name="T"/>.</summary>
+    /// <typeparam name="T">What to read it as.</typeparam>
+    /// <param name="column">The column's descriptor.</param>
+    public T Get<T>(string column) => _columns[column].As<T>();
+
+    /// <inheritdoc/>
+    public IEnumerable<string> Keys => _columns.Keys;
+
+    /// <inheritdoc/>
+    public IEnumerable<SnmpValue> Values => _columns.Values;
+
+    /// <inheritdoc/>
+    public bool ContainsKey(string key) => _columns.ContainsKey(key);
+
+    /// <inheritdoc/>
+    public bool TryGetValue(string key, out SnmpValue value) => _columns.TryGetValue(key, out value);
+
+    /// <inheritdoc/>
+    public IEnumerator<KeyValuePair<string, SnmpValue>> GetEnumerator() => _columns.GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <inheritdoc/>
+    public override string ToString() => $"{Table}[{Index}] ({Count} column(s))";
+}
+
+/// <summary>
+/// A conceptual table as the collection of rows it is: enumerable, indexed by position or by the index the
+/// agent gave each row, and queried with LINQ like everything else.
+/// </summary>
+public sealed class SnmpTable : IReadOnlyList<SnmpRow>
+{
+    private readonly SnmpRow[] _rows;
+    private readonly FrozenDictionary<Oid, SnmpRow> _byIndex;
+
+    internal SnmpTable(string name, SnmpRow[] rows)
+    {
+        Name = name;
+        _rows = rows;
+        _byIndex = rows.ToFrozenDictionary(row => row.Index);
+    }
+
+    /// <summary>The table's descriptor, e.g. <c>ifTable</c>.</summary>
+    public string Name { get; }
+
+    /// <summary>How many rows the agent reported.</summary>
+    public int Count => _rows.Length;
+
+    /// <summary>The row at <paramref name="position"/>, in the order the walk returned them.</summary>
+    /// <param name="position">The position.</param>
+    public SnmpRow this[int position] => _rows[position];
+
+    /// <summary>The row with a given INDEX.</summary>
+    /// <param name="index">The row's index.</param>
+    public SnmpRow this[Oid index] =>
+        _byIndex.TryGetValue(index, out SnmpRow? row)
+            ? row
+            : throw new KeyNotFoundException($"'{Name}' has no row indexed {index}");
+
+    /// <summary>The row with a given INDEX, if the agent reported one.</summary>
+    /// <param name="index">The row's index.</param>
+    /// <param name="row">What was found.</param>
+    public bool TryGetRow(Oid index, out SnmpRow? row) => _byIndex.TryGetValue(index, out row);
+
+    /// <summary>These rows as <typeparamref name="TRow"/>.</summary>
+    /// <typeparam name="TRow">A type that knows how to bind itself from a row.</typeparam>
+    public IReadOnlyList<TRow> As<TRow>() where TRow : IMibRowBound<TRow> => [.. _rows.Select(TRow.Bind)];
+
+    /// <inheritdoc/>
+    public IEnumerator<SnmpRow> GetEnumerator() => ((IEnumerable<SnmpRow>)_rows).GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <inheritdoc/>
+    public override string ToString() => $"{Name} ({Count} row(s))";
+
+    /// <summary>
+    /// <b>The table <paramref name="table"/> names</b> — by descriptor (<c>ifTable</c>, <c>IF-MIB::ifTable</c>) or
+    /// by OID (<c>1.3.6.1.2.1.2.2</c>), as <c>snmptable</c> takes either — refusing anything that is not one.
+    /// </summary>
+    /// <remarks>
+    /// A scalar or a column walked as a table shaped nothing and came back as an empty table: a quiet success
+    /// that reads like a device with nothing to say (L4). The MIB knows what the name is, so it is asked before
+    /// a datagram goes out.
+    /// </remarks>
+    /// <param name="mib">Where it is defined.</param>
+    /// <param name="table">The descriptor or OID.</param>
+    /// <exception cref="SnmpUnknownObjectException">No loaded MIB defines it, or what it defines is not a table.</exception>
+    internal static MibNode Definition(SnmpMib mib, string table)
+    {
+        MibNode? definition = Oid.TryParse(table, out Oid oid)
+            ? mib.Find(oid) is { } found && found.Oid.Equals(oid) ? found : null
+            : mib.Find(table);
+        if (definition is null)
+            throw new SnmpUnknownObjectException(table, $"no loaded MIB defines a table named '{table}'");
+        if (definition.Kind is not MibNodeKind.Table)
+            throw new SnmpUnknownObjectException(table,
+                $"'{table}' is not a table: the MIB defines {definition.Name} as a {definition.Kind.ToString().ToLowerInvariant()}"
+                + (definition.Kind is MibNodeKind.Scalar ? $"; read it as {definition.Name}.0" : string.Empty));
+        return definition;
+    }
+
+    /// <summary>
+    /// Shape a walk into rows. The MIB says where the entry is, which arc names the column and which arcs
+    /// are the index; everything else is a group-by.
+    /// </summary>
+    /// <param name="mib">How the OIDs are named.</param>
+    /// <param name="table">The table's descriptor.</param>
+    /// <param name="walk">What the agent returned.</param>
+    public static SnmpTable Shape(SnmpMib mib, string table, IEnumerable<SnmpVariableSample> walk)
+    {
+        ArgumentNullException.ThrowIfNull(mib);
+        ArgumentNullException.ThrowIfNull(walk);
+
+        MibNode definition = Definition(mib, table);
+        table = definition.Name;
+
+        // The row is the Row-kind child, or table.1 by the SMI's own convention when a corpus did not
+        // record the kind.
+        MibNode? row = mib.Subtree(definition.Oid).FirstOrDefault(node => node.Kind is MibNodeKind.Row);
+        Oid entry = row?.Oid ?? definition.Oid.Append(1);
+
+        return new SnmpTable(
+            table,
+            [
+                // GroupBy's contract -- first-appearance key order, in-order group elements -- is exactly
+                // the invariant a table shape needs, so the rows come back in the order the walk found them
+                // and the cells within a row in the order the agent sent them.
+                .. walk
+                    .Select(sample => sample.Object.Oid)
+                    .Zip(walk.Select(sample => sample.Value))
+                    .Where(cell => cell.First.StartsWith(entry) && cell.First.Length > entry.Length)
+                    .Select(cell =>
+                    {
+                        Oid column = entry.Append(cell.First[entry.Length]);
+                        return (
+                            Name: mib.Find(column) is { } named && named.Oid.Equals(column)
+                                ? named.Name
+                                : cell.First[entry.Length].ToString(System.Globalization.CultureInfo.InvariantCulture),
+                            Index: cell.First.Suffix(column),
+                            Value: cell.Second);
+                    })
+                    .GroupBy(cell => cell.Index)
+                    .Select(cells =>
+                    {
+                        var columns = new Dictionary<string, SnmpValue>(StringComparer.Ordinal);
+                        foreach ((string name, _, object? value) in cells)
+                            columns[name] = value as SnmpValue? ?? SnmpValue.From(value, null);
+
+                        return new SnmpRow(table, cells.Key, columns);
+                    }),
+            ]);
+    }
+}
+
+/// <summary>
+/// A type that knows how to build itself from a table row, and which table it comes from.
+/// </summary>
+/// <remarks>
+/// Static abstracts rather than an attribute or a registry: the binding is a fact about the type, so the
+/// type states it, and a call site that names the type has already named the table. A generator emits these
+/// from a MIB module; a hand-written one is four lines.
+/// </remarks>
+/// <typeparam name="TRow">The row type itself.</typeparam>
+public interface IMibRowBound<out TRow>
+{
+    /// <summary>The table this row comes from.</summary>
+    static abstract string Table { get; }
+
+    /// <summary>Build one of these from a row.</summary>
+    /// <param name="row">The row.</param>
+    static abstract TRow Bind(SnmpRow row);
+}
+
+/// <summary>Reading a conceptual table off anything queryable.</summary>
+public static class SnmpTables
+{
+    /// <summary>Walk a table and shape what comes back into rows.</summary>
+    /// <param name="source">What to read — a channel, a branch, a target.</param>
+    /// <param name="table">The table's descriptor, e.g. <c>ifTable</c>.</param>
+    /// <param name="mib">How the OIDs are named; the standard corpus by default.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    public static async ValueTask<SnmpTable> TableAsync(
+        this ISnmpQueryable source,
+        string table,
+        SnmpMib? mib = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(table);
+        mib ??= SnmpMib.Default;
+
+        // Resolved before the walk, so a table nothing defines -- or a name that is not a table -- fails here
+        // rather than as an empty result that reads like a device with nothing to say.
+        SnmpObjectReference root = SnmpTable.Definition(mib, table);
+
+        var samples = new List<SnmpVariableSample>();
+        await foreach (SnmpVariableSample sample in source.WalkAsync(root, cancellationToken).ConfigureAwait(false))
+            samples.Add(sample);
+
+        SnmpSingleTarget.Ensure(samples, nameof(TableAsync));
+        return SnmpTable.Shape(mib, table, samples);
+    }
+
+    /// <summary>Walk the table <typeparamref name="TRow"/> comes from, and bind each row to it.</summary>
+    /// <typeparam name="TRow">A type that knows its table and how to bind itself.</typeparam>
+    /// <param name="source">What to read.</param>
+    /// <param name="mib">How the OIDs are named; the standard corpus by default.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    public static async ValueTask<IReadOnlyList<TRow>> TableAsync<TRow>(
+        this ISnmpQueryable source,
+        SnmpMib? mib = null,
+        CancellationToken cancellationToken = default)
+        where TRow : IMibRowBound<TRow>
+        => (await source.TableAsync(TRow.Table, mib, cancellationToken).ConfigureAwait(false)).As<TRow>();
+}

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Templates are a consumer-facing tier over the SDK, not part of it: exporting what a device implements to
+    Zabbix or Prometheus is a thing you do WITH Fathom. Keeping it a separate package is what keeps a YAML
+    serializer out of the core's dependency graph.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Templates</AssemblyName>
+    <!-- Both exporters serialise Dictionary<string, object> graphs through YamlDotNet's reflection serializer,
+         which is not AOT-compatible (IL3050). The recorded gap (docs/PHILOSOPHY-APPLIED.md §7.1):
+         typed models, JSON for Zabbix, YamlDotNet's static serializer for
+         Prometheus. This opt-out is deleted by that work. -->
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fathom.Core/Fathom.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Quoting and escaping are grammar. A StringBuilder emitting YAML is fine until a template is named
+         with an apostrophe, and then it is silently invalid. -->
+    <PackageReference Include="YamlDotNet" Version="16.2.1" />
+    <!-- A stable, persistable, non-cryptographic hash for template ids (general XII.2). -->
+    <PackageReference Include="System.IO.Hashing" Version="10.0.11" />
+  </ItemGroup>
+</Project>

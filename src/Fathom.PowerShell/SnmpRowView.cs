@@ -1,0 +1,90 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections.ObjectModel;
+using System.Management.Automation;
+using Fathom.Snmp;
+
+namespace Fathom.PowerShell;
+
+/// <summary>
+/// <b>A table row as the shell wants it: an object with a property per column.</b>
+/// </summary>
+/// <remarks>
+/// <para>
+/// <see cref="SnmpRow"/> is a dictionary, which is right for C# and wrong for a prompt: PowerShell gives a
+/// dictionary no column properties, so <c>Where-Object ifOperStatus -eq up</c> matched nothing,
+/// <c>Format-Table</c> printed key/value pairs and <c>Export-Csv</c> wrote <c>Keys</c> and <c>Values</c>.
+/// The module owns the shell's view (applied §5.9t), so the row is reshaped here, once.
+/// </para>
+/// <para>
+/// Each cell is the value an operator compares against: an enumerated INTEGER by its label (<c>up</c>, not
+/// <c>1</c>), numbers as numbers so <c>Sort-Object</c> sorts them, TimeTicks as a <see cref="TimeSpan"/>,
+/// and everything else as its MIB DISPLAY-HINT renders it (a MAC as <c>00:1a:2b:…</c>). A cell the agent
+/// says is absent is <see langword="null"/>.
+/// </para>
+/// </remarks>
+internal static class SnmpRowView
+{
+    /// <summary>The type name the format file and <c>Get-Member</c> know the view by.</summary>
+    public const string TypeName = "Fathom.SnmpTableRow";
+
+    /// <summary>
+    /// The cells shown by default beside the target and index. Two, so the default view is four properties
+    /// and PowerShell prints a table rather than a list; the rest are a <c>Select-Object *</c> or a
+    /// <c>Format-Table</c> naming them away.
+    /// </summary>
+    private const int DefaultColumns = 2;
+
+    /// <summary>Reshape <paramref name="row"/> into a shell object.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="target">The device it came from.</param>
+    /// <param name="mib">How its columns are described.</param>
+    /// <param name="indexing">The table's INDEX column names (<see cref="Indexing"/>), worked out once per table.</param>
+    public static PSObject From(SnmpRow row, string target, SnmpMib mib, IReadOnlySet<string> indexing)
+    {
+        var view = new PSObject();
+        view.Properties.Add(new PSNoteProperty("Target", target));
+        view.Properties.Add(new PSNoteProperty("Index", row.Index.ToString()));
+
+        // The INDEX columns (ifIndex) restate Index, so the default view spends its two cells on something else.
+        var shown = new List<string> { "Target", "Index" };
+        foreach ((string column, SnmpValue value) in row)
+        {
+            if (view.Properties[column] is not null) continue;                 // a column named like ours keeps ours
+            view.Properties.Add(new PSNoteProperty(column, Plain(value, mib.Find(column), mib)));
+            if (shown.Count < DefaultColumns + 2 && !indexing.Contains(column)) shown.Add(column);
+        }
+
+        view.Properties.Add(new PSNoteProperty("Table", row.Table));
+        view.Members.Add(new PSMemberSet("PSStandardMembers",
+            [new PSPropertySet("DefaultDisplayPropertySet", new Collection<string>(shown))]));
+        view.TypeNames.Insert(0, $"{TypeName}#{row.Table}");
+        view.TypeNames.Insert(1, TypeName);
+        return view;
+    }
+
+    /// <summary>The names in the table's INDEX clause, from its row's definition.</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="mib">Where it is defined.</param>
+    public static IReadOnlySet<string> Indexing(string table, SnmpMib mib)
+        => new HashSet<string>(
+            mib.Find(table) is { } definition
+            && mib.Subtree(definition.Oid).FirstOrDefault(node => node.Kind is MibNodeKind.Row) is { } entry
+                ? entry.Index.Select(index => index.Name)
+                : [],
+            StringComparer.Ordinal);
+
+    /// <summary>One cell, as the value an operator compares and sorts by.</summary>
+    /// <param name="value">What the agent answered.</param>
+    /// <param name="column">The column's definition, when the MIB has one.</param>
+    /// <param name="mib">The MIB, whose one rendering rule (<see cref="SnmpMib.Format(SnmpValue, MibNode?)"/>) gives every text cell.</param>
+    internal static object? Plain(SnmpValue value, MibNode? column, SnmpMib mib) => value.Type switch
+    {
+        _ when value.IsException => null,
+        SmiType.Integer when column?.Enumeration.Any(named => named.Value == value.AsInt64()) is true => mib.Format(value, column),
+        SmiType.Integer when string.IsNullOrEmpty(column?.DisplayHint) => value.AsInt64(),
+        SmiType.Counter32 or SmiType.Gauge32 or SmiType.Counter64 => value.AsUInt64(),
+        SmiType.TimeTicks => TimeSpan.FromMilliseconds(value.AsUInt64() * 10),
+        _ => mib.Format(value, column),
+    };
+}

@@ -1,0 +1,158 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Globalization;
+using System.Text;
+
+namespace Fathom.Snmp;
+
+/// <summary>
+/// Renders SNMP values per a MIB object's DISPLAY-HINT (RFC 2579 §3.1) — the "how do I show this" the MIB
+/// carries. An OCTET STRING hint like <c>1x:</c> renders bytes as <c>AA:BB:CC</c>, <c>255a</c> as ASCII
+/// text, <c>2d.</c> as dotted decimals; an INTEGER hint like <c>d-2</c> renders a scaled decimal, <c>x</c>
+/// as hex. This is what makes a MacAddress show as hex and a DisplayString as text.
+/// </summary>
+public static class DisplayHint
+{
+    private readonly record struct OctetSpec(int Count, char Format, char Separator);
+
+    // A 64-bit integer has at most 20 digits, so a "d-N" past this is asking for a string of zeros sized by
+    // whatever number a MIB file happened to contain. Beyond it the hint is not usable and the plain decimal
+    // rendering is what a caller gets.
+    private const int MaxScale = 64;
+
+    /// <summary>Render an INTEGER per an integer DISPLAY-HINT (<c>d</c>, <c>d-N</c>, <c>x</c>, <c>o</c>, <c>b</c>).</summary>
+    public static string FormatInteger(string? hint, long value)
+    {
+        if (string.IsNullOrEmpty(hint)) return value.ToString(CultureInfo.InvariantCulture);
+        switch (hint[0])
+        {
+            case 'x': return value.ToString("X", CultureInfo.InvariantCulture);
+            case 'o': return Convert.ToString(value, 8);
+            case 'b': return Convert.ToString(value, 2);
+            case 'd':
+                if (hint.Length > 2 && hint[1] == '-' && int.TryParse(hint[2..], CultureInfo.InvariantCulture, out int places)
+                    && places is > 0 and <= MaxScale)
+                    return Scaled(value, places);
+                return value.ToString(CultureInfo.InvariantCulture);
+            default: return value.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    // RFC 2579 "d-N" puts an implied decimal point N places from the right. Done on the DIGITS rather than by
+    // dividing: value / (decimal)Math.Pow(10, places) threw OverflowException for any N past decimal's range
+    // (d-30 upwards), and went through a double — which is not exact for a long — well before that.
+    private static string Scaled(long value, int places)
+    {
+        string digits = Math.Abs((decimal)value).ToString(CultureInfo.InvariantCulture);   // via decimal: long.MinValue has no positive long
+        if (digits.Length <= places) digits = digits.PadLeft(places + 1, '0');
+        return string.Concat(value < 0 ? "-" : string.Empty, digits.AsSpan(0, digits.Length - places), ".", digits.AsSpan(digits.Length - places));
+    }
+
+    /// <summary>Render an OCTET STRING per an octet DISPLAY-HINT (repeating octet-spec: count, format, separator).</summary>
+    public static string FormatOctets(string? hint, ReadOnlySpan<byte> bytes)
+    {
+        List<OctetSpec> specs = ParseSpecs(hint);
+        if (specs.Count == 0) return Utf8Text(bytes); // no hint → text
+
+        var sb = new StringBuilder();
+        int pos = 0, index = 0;
+
+        // RFC 2579 §3.1 writes the separator *after* the group it belongs to, so the character between two
+        // groups is the one declared by the group on its LEFT. Carrying that group rather than indexing back
+        // to it is the whole fix: the loop asked `specs[index].Separator` -- the separator of the group about
+        // to be written -- which is right only while every spec declares the same one. `1x:` does, which is
+        // why MAC addresses rendered correctly and this survived; `1d-1d` gave `12` for `1-2`, and DateAndTime
+        // scattered its punctuation one group late.
+        OctetSpec? previous = null;
+        while (pos < bytes.Length)
+        {
+            OctetSpec spec = specs[index];
+            int count = Math.Min(spec.Count, bytes.Length - pos);
+            if (previous is { Separator: not '\0' } left) sb.Append(left.Separator);
+            AppendGroup(sb, spec.Format, bytes.Slice(pos, count));
+            pos += count;
+            previous = spec;
+            index = index + 1 < specs.Count ? index + 1 : specs.Count - 1; // last spec repeats (e.g. 1x:)
+        }
+        return sb.ToString();
+    }
+
+    private static void AppendGroup(StringBuilder sb, char format, ReadOnlySpan<byte> group)
+    {
+        switch (format)
+        {
+            case 'x':
+                sb.Append(Convert.ToHexString(group));   // uppercase, two chars per byte — identical to the old per-byte loop
+                break;
+            case 'd':
+                sb.Append(DecodeUnsigned(group).ToString(CultureInfo.InvariantCulture));
+                break;
+            case 'o':
+                sb.Append(Convert.ToString((long)DecodeUnsigned(group), 8));
+                break;
+            case 'a':
+                sb.Append(Utf8Text(group));
+                break;
+            case 't':
+                // RFC 2579's "t" format is explicitly UTF-8, which is what SnmpText.Value is — so 'a' and
+                // 't' now differ only in what the MIB DECLARED, not in what this method does with the
+                // octets. They were separate encodings before, which is how the same bytes rendered two
+                // ways depending on a hint the device does not control.
+                sb.Append(SnmpText.Value.GetString(group));
+                break;
+            default:
+                sb.Append(Utf8Text(group));
+                break;
+        }
+    }
+
+    // A DISPLAY-HINT is data: it comes from whatever MIB file an operator imported, and this renderer is the
+    // only thing standing between that file and a formatted value. So a hint it cannot trust is treated as no
+    // hint at all — the object renders exactly as one that declared none. Half-applying a broken hint would be
+    // a third behaviour nobody could predict, and the two ways the old parser went wrong were worse than
+    // either: a repeat count of zero left FormatOctets unable to advance and it span forever, and a count too
+    // large for Int32 threw OverflowException out of a method whose job is to render a string.
+    private static List<OctetSpec> ParseSpecs(string? hint)
+    {
+        var specs = new List<OctetSpec>();
+        if (string.IsNullOrEmpty(hint)) return specs;
+        int i = 0;
+        while (i < hint.Length)
+        {
+            if (hint[i] == '*') i++; // dynamic repeat count (length from an octet) — treated as a plain group
+            int start = i;
+            while (i < hint.Length && char.IsDigit(hint[i])) i++;
+            int count = 1;
+            if (i > start && (!int.TryParse(hint[start..i], CultureInfo.InvariantCulture, out count) || count <= 0))
+                return NoHint(specs);   // RFC 2579 §3.1: the repeat count is a decimal number GREATER THAN ZERO
+            if (i >= hint.Length) break;
+            char format = hint[i++];
+            if (format is not ('d' or 'x' or 'o' or 'a' or 't')) return NoHint(specs);   // RFC 2579 names five display formats; any other letter is not a hint
+            char separator = '\0';
+            if (i < hint.Length && !char.IsLetterOrDigit(hint[i]) && hint[i] != '*') separator = hint[i++];
+            if (i < hint.Length && !char.IsLetterOrDigit(hint[i]) && hint[i] != '*') i++; // repeat-terminator (skip)
+            specs.Add(new OctetSpec(count, format, separator));
+        }
+        return specs;
+    }
+
+    /// <summary>Whether <paramref name="hint"/> is an octet DISPLAY-HINT this renderer can apply.</summary>
+    internal static bool IsOctetHint(string? hint) => ParseSpecs(hint).Count > 0;
+
+    private static List<OctetSpec> NoHint(List<OctetSpec> specs)
+    {
+        specs.Clear();
+        return specs;
+    }
+
+    private static ulong DecodeUnsigned(ReadOnlySpan<byte> bytes)
+    {
+        ulong value = 0;
+        foreach (byte b in bytes) value = (value << 8) | b;
+        return value;
+    }
+
+    // RFC 2579's "a" format says the octets are ASCII. SnmpText.Value is UTF-8, a superset, so conforming
+    // data renders identically and the device that put an umlaut in an ifAlias renders as itself.
+    private static string Utf8Text(ReadOnlySpan<byte> bytes) => SnmpText.Value.GetString(bytes);
+}

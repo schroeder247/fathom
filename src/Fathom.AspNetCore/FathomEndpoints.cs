@@ -1,0 +1,212 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Text.Json;
+using Fathom.Snmp;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace Fathom;
+
+/// <summary>
+/// <b>The context over HTTP.</b> <c>app.MapFathom()</c> mounts, where the configuration's <c>Api</c> section says:
+/// the control plane — <c>GET /configuration</c>, <c>PUT /configuration/{key}</c> when writable, the tree under
+/// <c>/environments</c> and <c>/targets</c> with reads through it, <c>POST /identify</c>, <c>POST /explore</c> — and
+/// the data plane, <c>GET /plane</c>, one stream of server-sent events filtered in the plane's grammar. Every
+/// route is a read of the tree or a write to the configuration; nothing here has logic the SDK does not.
+/// </summary>
+/// <remarks>
+/// <b>Secure by default, composed the native way.</b> The routes that send SNMP to a device or write the
+/// configuration — <c>/targets/{name}/get</c>, <c>/targets/{name}/table/{table}</c>, <c>POST /identify</c>,
+/// <c>POST /explore</c>, <c>PUT /configuration</c> — carry <c>RequireAuthorization</c>: the configuration's
+/// <c>Api: { AuthorizationPolicy }</c>, or the host's default policy. A plan for a loopback lab says
+/// <c>Api: { AllowAnonymous: true }</c> to serve them to anyone. The reads of state the context already holds
+/// (the redacted configuration, the tree, the plane) are left to the host: <c>MapFathom</c> returns the group, so
+/// <c>app.MapFathom().RequireAuthorization("…")</c> covers every route, as any endpoint group does.
+/// </remarks>
+public static class FathomEndpoints
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Mount the context's routes.</summary>
+    /// <param name="endpoints">The route builder — the application.</param>
+    /// <param name="path">Where to mount; the configuration's <c>Api: { Path }</c>, or <c>/snmp</c>, when <see langword="null"/>.</param>
+    public static RouteGroupBuilder MapFathom(this IEndpointRouteBuilder endpoints, string? path = null)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        SnmpApiOptions api = endpoints.ServiceProvider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Api ?? new SnmpApiOptions();
+        if (!api.AllowAnonymous && endpoints.ServiceProvider.GetService<IAuthorizationPolicyProvider>() is null)
+            throw new InvalidOperationException(
+                "MapFathom's routes that send SNMP or write the configuration (a read through a target, a table, identify, explore, PUT /configuration) require authorization, "
+                + "and this host has none: add builder.Services.AddAuthentication(...) and builder.Services.AddAuthorization() (naming a policy in Api: { AuthorizationPolicy }), "
+                + "or say Api: { AllowAnonymous: true } to serve them to anyone, as a loopback lab may");
+        RouteGroupBuilder group = endpoints.MapGroup(path ?? api.Path);
+        // The routes that cause traffic or write: one group-less convention, so each is authorized the same way.
+        RouteHandlerBuilder Operating(RouteHandlerBuilder route) => api.AllowAnonymous
+            ? route
+            : api.AuthorizationPolicy is { Length: > 0 } policy ? route.RequireAuthorization(policy) : route.RequireAuthorization();
+
+        // ── the control plane: the configuration ────────────────────────────────────────────────────────
+        group.MapGet("/configuration", (IOptionsMonitor<FathomConfiguration> options) => Results.Json(FathomConfiguration.ToRedactedDictionary(options.CurrentValue), Json));
+        Operating(group.MapPut("/configuration/{**key}", (string key, JsonElement value, IOptionsMonitor<FathomConfiguration> options, IServiceProvider services) =>
+        {
+            if (options.CurrentValue.Api?.Writable != true) return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
+            if (services.GetService<FathomContextAccessor>()?.Context is not { } context) return Results.Problem("this host has no writable configuration: compose it with FathomContext.From to write over HTTP", statusCode: StatusCodes.Status409Conflict);
+            try { context.Set(key.Replace('/', ':'), Plain(value)); }
+            catch (InvalidOperationException refused) { return Results.Problem(refused.Message, statusCode: StatusCodes.Status400BadRequest); }
+            return Results.NoContent();
+        }));
+
+        // ── the control plane: the tree ────────────────────────────────────────────────────────────
+        group.MapGet("/environments", (SnmpEnvironments root) => Results.Json(root.Scopes.OfType<SnmpEnvironment>().Select(e => new EnvironmentView(e.Name, e.Targets.Count, [.. e.Scopes.Select(s => s.Name)])), Json));
+        group.MapGet("/environments/{environment}/targets", (string environment, SnmpEnvironments root)
+            => root.TryGetValue(environment, out SnmpEnvironment? found) ? Results.Json(found.Targets.Select(node => node.Target).Select(View), Json) : Results.NotFound());
+        group.MapGet("/targets", (SnmpEnvironments root) => Results.Json(root.Targets.Select(node => node.Target).Select(View), Json));
+        group.MapGet("/targets/{name}", (string name, SnmpEnvironments root)
+            => root.TryGet(name, out ISnmpTargetNode? node) ? Results.Json(View(node.Target), Json) : Results.NotFound());
+        Operating(group.MapGet("/targets/{name}/get", async (string name, string objects, SnmpEnvironments root, CancellationToken cancellationToken) =>
+        {
+            if (!root.TryGet(name, out ISnmpTargetNode? node)) return Results.NotFound();
+            SnmpObjectReference[] asked;
+            // A name no loaded MIB defines is the request's mistake, in its query: 400, naming it, before anything is sent.
+            try { asked = [.. objects.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(name => root.Mib.Resolve(name))]; }
+            catch (SnmpUnknownObjectException unknown) { return Results.Problem(unknown.Message, statusCode: StatusCodes.Status400BadRequest, title: "Unknown object"); }
+            List<SampleView> read = [];
+            await foreach (SnmpVariableSample sample in node.GetAsync(asked, cancellationToken).ConfigureAwait(false)) read.Add(View(Placed(sample, node), root.Mib));
+            return Results.Json(read, Json);
+        }));
+        Operating(group.MapGet("/targets/{name}/table/{table}", async (string name, string table, SnmpEnvironments root, CancellationToken cancellationToken) =>
+        {
+            if (!root.TryGet(name, out ISnmpTargetNode? node)) return Results.NotFound();
+            SnmpTable rows;
+            // The table is the resource the path names: one the MIB does not define is not found, said as a problem naming it.
+            try { rows = await node.TableAsync(table, root.Mib, cancellationToken).ConfigureAwait(false); }
+            catch (SnmpUnknownObjectException unknown) { return Results.Problem(unknown.Message, statusCode: StatusCodes.Status404NotFound, title: "Unknown table"); }
+            return Results.Json(rows.Select(row => new RowView(row.Index.ToString(), row.ToDictionary(cell => cell.Key, cell => cell.Value.ToString()))), Json);
+        }));
+        Operating(group.MapPost("/identify", async (SnmpEnvironments root, CancellationToken cancellationToken) => Results.Json(new { identified = await root.IdentifyAsync(cancellationToken).ConfigureAwait(false) }, Json)));
+        Operating(group.MapPost("/explore", async (int? hops, SnmpEnvironments root, CancellationToken cancellationToken) => Results.Json(new { targets = await root.ExploreAsync(hops ?? 1, cancellationToken).ConfigureAwait(false) }, Json)));
+
+        // ── the data plane: one stream ─────────────────────────────────────────────────────────────
+        group.MapGet("/plane/status", (IOptionsMonitor<FathomConfiguration> options, IServiceProvider services)
+            => options.CurrentValue.Api?.Plane != false && Plane(services) is { } plane ? Results.Json(plane.Status, Json) : Results.NotFound());
+        group.MapGet("/plane", async (HttpContext http, string? where, IOptionsMonitor<FathomConfiguration> options, SnmpEnvironments root, IServiceProvider services, CancellationToken cancellationToken) =>
+        {
+            if (options.CurrentValue.Api?.Plane == false) { http.Response.StatusCode = StatusCodes.Status404NotFound; return; }
+            if (Plane(services) is not { } plane) { http.Response.StatusCode = StatusCodes.Status404NotFound; return; }
+            IAsyncEnumerable<SnmpVariableSample> samples;
+            try { samples = string.IsNullOrWhiteSpace(where) ? plane : plane.Where(where); }
+            catch (ArgumentException refused)
+            {
+                http.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await http.Response.WriteAsync(refused.Message, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            http.Response.ContentType = "text/event-stream";
+            http.Response.Headers.CacheControl = "no-cache";
+            await http.Response.StartAsync(cancellationToken).ConfigureAwait(false);
+            // A comment first, so the headers and an open stream reach the client before the first tick does --
+            // a proxy, a browser and a test server all wait for bytes, not for a started response.
+            await http.Response.WriteAsync(": connected\n\n", cancellationToken).ConfigureAwait(false);
+            await http.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await foreach (SnmpVariableSample sample in samples.WithCancellation(cancellationToken).ConfigureAwait(false))
+                {
+                    await http.Response.WriteAsync($"data: {JsonSerializer.Serialize(View(sample, root.Mib), Json)}\n\n", cancellationToken).ConfigureAwait(false);
+                    await http.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // the client went away
+            }
+        });
+
+        return group;
+    }
+
+    // A read through the node itself is stamped by the node alone; the levels above it are its path, so the
+    // sample says where it came from as a read through the root would have.
+    private static SnmpVariableSample Placed(SnmpVariableSample sample, ISnmpTargetNode node)
+    {
+        if (node is not SnmpTargetNode composed) return sample;
+        string[] path = composed.Path.Split('.');
+        return sample with
+        {
+            Environment = sample.Environment ?? (path.Length > 1 ? path[0] : null),
+            Scope = sample.Scope ?? (path.Length > 2 ? path[^2] : null),                       // the nearest scope, as the tree stamps it
+        };
+    }
+
+    // The plane refuses to exist for a configuration that watches nothing; over HTTP that is a 404, not a fault.
+    private static SnmpDataPlane? Plane(IServiceProvider services)
+    {
+        try { return services.GetService<SnmpDataPlane>(); }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    private static TargetView View(SnmpTarget target) => new(
+        target.Name,
+        SnmpAddress.Describe(target.EndPoint),
+        target.Version.ToString(),
+        target.Tags,
+        target.Identity is { } who ? new IdentityView(who.ObjectId.ToString(), who.Model, who.Vendor, who.Enterprise, [.. who.Modules]) : null);
+
+    private static SampleView View(SnmpVariableSample sample, SnmpMib mib)
+        => new(sample.Environment, sample.Scope, sample.Target, mib.Describe(sample.Object.Oid), sample.Object.Oid.ToString(), sample.Value.Type.ToString(), sample.Value.ToString(sample.Definition?.DisplayHint), sample.At);
+
+    private static object? Plain(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Null or JsonValueKind.Undefined => null,
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.Number => value.TryGetInt64(out long whole) ? whole : value.GetDouble(),
+        JsonValueKind.Array => value.EnumerateArray().Select(Plain).ToList(),
+        JsonValueKind.Object => value.EnumerateObject().ToDictionary(p => p.Name, p => Plain(p.Value), StringComparer.OrdinalIgnoreCase),
+        _ => value.GetRawText(),
+    };
+}
+
+/// <summary>An environment, as the API shows it.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Targets">How many devices it holds.</param>
+/// <param name="Scopes">Its scopes' names.</param>
+public sealed record EnvironmentView(string Name, int Targets, IReadOnlyList<string> Scopes);
+
+/// <summary>A device, as the API shows it: never its credential.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Address">Where it is.</param>
+/// <param name="Version">Which SNMP it speaks.</param>
+/// <param name="Tags">Its labels.</param>
+/// <param name="Identity">What it said it is, once asked.</param>
+public sealed record TargetView(string Name, string Address, string Version, IReadOnlyDictionary<string, string> Tags, IdentityView? Identity);
+
+/// <summary>What a device said it is.</summary>
+/// <param name="ObjectId">Its sysObjectID.</param>
+/// <param name="Model">What that names.</param>
+/// <param name="Vendor">The enterprise, by name.</param>
+/// <param name="Enterprise">The enterprise number.</param>
+/// <param name="Modules">The modules it implements.</param>
+public sealed record IdentityView(string ObjectId, string Model, string? Vendor, uint? Enterprise, IReadOnlyList<string> Modules);
+
+/// <summary>A sample, as the API shows it.</summary>
+/// <param name="Environment">Where it came from.</param>
+/// <param name="Scope">Where it came from.</param>
+/// <param name="Target">The device.</param>
+/// <param name="Object">The object, named.</param>
+/// <param name="Oid">The object's OID.</param>
+/// <param name="Type">Its SMI type.</param>
+/// <param name="Value">Its value, rendered through the display hint.</param>
+/// <param name="At">When.</param>
+public sealed record SampleView(string? Environment, string? Scope, string? Target, string Object, string Oid, string Type, string Value, DateTimeOffset At);
+
+/// <summary>A table row, as the API shows it.</summary>
+/// <param name="Index">The row's INDEX.</param>
+/// <param name="Columns">Its cells, by column.</param>
+public sealed record RowView(string Index, IReadOnlyDictionary<string, string> Columns);

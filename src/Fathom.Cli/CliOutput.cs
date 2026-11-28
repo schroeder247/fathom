@@ -1,0 +1,186 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Buffers;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+
+namespace Fathom.Cli;
+
+/// <summary>How a command's records are written.</summary>
+internal enum CliOutputFormat
+{
+    /// <summary>The command's own lines: <c>name = value</c> for a read, as the MIB renders the value.</summary>
+    Text,
+
+    /// <summary>Aligned columns with a header.</summary>
+    Table,
+
+    /// <summary>One JSON array, an object a record, keyed by the columns.</summary>
+    Json,
+
+    /// <summary>Comma-separated values with a header line (RFC 4180 quoting).</summary>
+    Csv,
+}
+
+/// <summary>
+/// One thing a command found -- a sample, a row, a probe -- as its line of text and as the values of the
+/// command's columns, so every format writes the same record.
+/// </summary>
+/// <param name="Text">The record as a line of text; the values tab-joined when <see langword="null"/>.</param>
+/// <param name="Values">One value per column, in the columns' order.</param>
+internal sealed record CliRecord(string? Text, params object?[] Values);
+
+/// <summary>
+/// <b>Writes a command's records in the format asked for.</b> A record is written as it arrives where the
+/// format allows it (text, JSON, CSV), so a walk prints row one while row two is in flight; a format that needs
+/// every record first (aligned columns) writes when it is disposed. JSON is the BCL's own
+/// <see cref="Utf8JsonWriter"/>, one object a record; CSV has no writer in the BCL, and RFC 4180's one rule —
+/// quote a field holding a comma, a quote or a line break, doubling its quotes — is the dozen lines below.
+/// </summary>
+internal abstract class CliRecordWriter : IAsyncDisposable
+{
+    /// <summary>The writer for <paramref name="format"/>.</summary>
+    /// <param name="format">The format.</param>
+    /// <param name="output">Where it writes.</param>
+    /// <param name="columns">The command's columns, in order.</param>
+    /// <param name="textHeader">Whether text starts with the columns, tab-joined (a table's rows are lines of cells).</param>
+    public static CliRecordWriter Create(CliOutputFormat format, TextWriter output, IReadOnlyList<string> columns, bool textHeader = false) => format switch
+    {
+        CliOutputFormat.Text => new TextWriterOfRecords(output, columns, textHeader),
+        CliOutputFormat.Table => new AlignedWriter(output, columns),
+        CliOutputFormat.Json => new JsonWriterOfRecords(output, columns),
+        CliOutputFormat.Csv => new CsvWriter(output, columns),
+        _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+    };
+
+    /// <summary>Write one record.</summary>
+    /// <param name="record">The record.</param>
+    public abstract Task WriteAsync(CliRecord record);
+
+    /// <summary>A line only text carries -- a <c># core-1</c> heading over a target's table -- which every other format carries as a column.</summary>
+    /// <param name="line">The line.</param>
+    public virtual Task CommentAsync(string line) => Task.CompletedTask;
+
+    /// <inheritdoc/>
+    public virtual ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    /// <summary>A value as text: invariant, so a number reads the same on every machine.</summary>
+    /// <param name="value">The value.</param>
+    protected static string Text(object? value) => value switch
+    {
+        null => string.Empty,
+        bool flag => flag ? "true" : "false",
+        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? string.Empty,
+    };
+
+    private sealed class TextWriterOfRecords(TextWriter output, IReadOnlyList<string> columns, bool header) : CliRecordWriter
+    {
+        private bool _headed = !header;
+
+        public override async Task WriteAsync(CliRecord record)
+        {
+            if (!_headed)
+            {
+                _headed = true;
+                await output.WriteLineAsync(string.Join('\t', columns)).ConfigureAwait(false);
+            }
+
+            await output.WriteLineAsync(record.Text ?? string.Join('\t', record.Values.Select(Text))).ConfigureAwait(false);
+        }
+
+        public override Task CommentAsync(string line) => output.WriteLineAsync(line);
+    }
+
+    private sealed class AlignedWriter(TextWriter output, IReadOnlyList<string> columns) : CliRecordWriter
+    {
+        private readonly List<string[]> _rows = [];
+
+        public override Task WriteAsync(CliRecord record)
+        {
+            _rows.Add([.. record.Values.Select(Text)]);
+            return Task.CompletedTask;
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            int[] widths = [.. columns.Select((column, i) => _rows.Select(row => row[i].Length).Append(column.Length).Max())];
+            await WriteRowAsync([.. columns]).ConfigureAwait(false);
+            foreach (string[] row in _rows) await WriteRowAsync(row).ConfigureAwait(false);
+
+            await base.DisposeAsync().ConfigureAwait(false);
+
+            Task WriteRowAsync(string[] cells) => output.WriteLineAsync(
+                string.Join("  ", cells.Select((cell, i) => i == cells.Length - 1 ? cell : cell.PadRight(widths[i]))).TrimEnd());
+        }
+    }
+
+    private sealed class JsonWriterOfRecords(TextWriter output, IReadOnlyList<string> columns) : CliRecordWriter
+    {
+        private readonly ArrayBufferWriter<byte> _buffer = new();
+        private bool _started;
+
+        public override async Task WriteAsync(CliRecord record)
+        {
+            _buffer.ResetWrittenCount();
+            using (var json = new Utf8JsonWriter(_buffer))
+            {
+                json.WriteStartObject();
+                for (int i = 0; i < columns.Count; i++)
+                {
+                    json.WritePropertyName(columns[i]);
+                    switch (record.Values[i])
+                    {
+                        case null: json.WriteNullValue(); break;
+                        case bool flag: json.WriteBooleanValue(flag); break;
+                        case long number: json.WriteNumberValue(number); break;
+                        case ulong number: json.WriteNumberValue(number); break;
+                        case int number: json.WriteNumberValue(number); break;
+                        case double number: json.WriteNumberValue(number); break;
+                        case var other: json.WriteStringValue(Text(other)); break;
+                    }
+                }
+
+                json.WriteEndObject();
+            }
+
+            await output.WriteAsync(_started ? ",\n" : "[\n").ConfigureAwait(false);
+            _started = true;
+            await output.WriteAsync(Encoding.UTF8.GetString(_buffer.WrittenSpan)).ConfigureAwait(false);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await output.WriteLineAsync(_started ? "\n]" : "[]").ConfigureAwait(false);
+            await base.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private sealed class CsvWriter(TextWriter output, IReadOnlyList<string> columns) : CliRecordWriter
+    {
+        private bool _headed;
+
+        public override async Task WriteAsync(CliRecord record)
+        {
+            await HeadAsync().ConfigureAwait(false);
+            await output.WriteLineAsync(string.Join(',', record.Values.Select(value => Field(Text(value))))).ConfigureAwait(false);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await HeadAsync().ConfigureAwait(false);                // a CSV of no rows is still its header
+            await base.DisposeAsync().ConfigureAwait(false);
+        }
+
+        private async Task HeadAsync()
+        {
+            if (_headed) return;
+            _headed = true;
+            await output.WriteLineAsync(string.Join(',', columns.Select(Field))).ConfigureAwait(false);
+        }
+
+        private static string Field(string text)
+            => text.AsSpan().IndexOfAny(",\"\r\n") < 0 ? text : $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+    }
+}

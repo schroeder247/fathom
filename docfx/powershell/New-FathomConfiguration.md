@@ -1,0 +1,179 @@
+---
+external help file: Fathom.PowerShell.dll-Help.xml
+Module Name: Fathom
+online version:
+schema: 2.0.0
+---
+<!-- examples: run against samples/Lab by DocumentationExampleTests -->
+
+# New-FathomConfiguration
+
+## SYNOPSIS
+
+Start a configuration: an empty one, or one made from a hashtable, a context or another configuration.
+
+## SYNTAX
+
+```
+New-FathomConfiguration [[-Properties] <IConfiguration>] [<CommonParameters>]
+```
+
+## DESCRIPTION
+
+New-FathomConfiguration emits a FathomConfiguration — the configuration, the same object a YAML or JSON file binds to and the SDK's fluent chain writes. It is the head of a builder pipeline: Add-SnmpEnvironment, Add-SnmpScope, Add-SnmpWatch, Add-SnmpPolicy and Add-SnmpSink each take the configuration from the pipeline, write their part of it and hand it on, and Add-SnmpTarget writes devices into it from rows. At the end of the pipeline the configuration goes to Set-FathomContext -Properties to become the runspace's context, or to Export-FathomConfiguration to become a file.
+
+With no -Properties the configuration is empty. With -Properties it starts from what it is given: a hashtable in the configuration's shape (`@{ Environments = @{ lab = @{ ... } } }`), the current context (`Get-FathomContext | New-FathomConfiguration`, the context's configuration as a writable copy), or another FathomConfiguration. Whatever the form, it passes through the one flattening every configuration goes through and is bound afresh, so the result is always a new object: writing it never changes the context or the configuration it came from. A section that holds no words is dropped on the way, so an environment declared with no words and no scopes does not survive the copy.
+
+The lab the examples below run against is described in about_Fathom.
+
+## EXAMPLES
+
+### EXAMPLE 1
+```powershell
+New-FathomConfiguration
+```
+
+```Output
+Exchange     :
+Logging      :
+Security     :
+Mibs         :
+Identify     :
+Policies     : {}
+Environments : {}
+Channels     : {}
+Receivers    : {}
+Agents       : {}
+Watches      : {}
+Sinks        : {}
+Api          :
+```
+
+An empty configuration: every section the configuration has, none of them written yet.
+
+### EXAMPLE 2
+```powershell
+$configuration = Get-FathomContext | New-FathomConfiguration
+$configuration.Environments['lab'].Scopes['dc-a'].Targets | Format-Table Name, Address
+```
+
+```Output
+Name   Address
+----   -------
+core-1 127.0.0.1:1161
+core-2 127.0.0.1:1162
+```
+
+The context's own configuration, as a copy to write: the lab's two switches under the scope `dc-a`.
+
+### EXAMPLE 3
+```powershell
+$properties = @{
+    Environments = @{
+        lab = @{
+            Community = 'public'
+            Scopes    = @{ 'dc-a' = @{ Targets = @(@{ Name = 'core-1'; Address = '127.0.0.1:1161' }) } }
+        }
+    }
+}
+$configuration = New-FathomConfiguration -Properties $properties
+$configuration | Export-FathomConfiguration -Path ./lab.yaml
+Get-Content -Path ./lab.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Community: '***'
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+```
+
+A hashtable in the configuration's shape, bound and written to a file; Export-FathomConfiguration writes the community as `***` unless it is given -IncludeSecret.
+
+### EXAMPLE 4
+```powershell
+$configuration = New-FathomConfiguration |
+    Add-SnmpEnvironment -Name lab -Community public -Timeout 2s |
+    Add-SnmpScope -Environment lab -Path dc-a |
+    Add-SnmpWatch -Name system -Objects sysName.0, sysUpTime.0 -Interval 30s
+'core-1,127.0.0.1:1161', 'core-2,127.0.0.1:1162' |
+    ConvertFrom-Csv -Header Name, Address |
+    Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Watches system |
+    Out-Null
+Set-FathomContext -Properties $configuration
+Get-SnmpValue -Target core-2 -Object sysName.0, sysLocation.0 | Format-Table Target, Object, Value
+```
+
+```Output
+Target Object        Value
+------ ------        -----
+core-2 sysName.0     core-2
+core-2 sysLocation.0 dc-a, rack 5
+```
+
+The whole builder: an environment, a scope, a Watches entry and two targets written down the pipeline, made the context, and read by name.
+
+## PARAMETERS
+
+### -Properties
+What the configuration starts from: a hashtable in the configuration's shape (the keys of a `Fathom:` section — `Environments`, `Watches`, `Policies`, `Sinks` and the rest), a FathomContext (`Get-FathomContext`), a FathomConfiguration, or any IConfiguration. A duration written with its unit inside the hashtable (`Interval = '30s'`) binds as that duration. When not given, the configuration is empty.
+
+```yaml
+Type: IConfiguration
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: 0
+Default value: None
+Accept pipeline input: True (ByValue)
+Accept wildcard characters: False
+```
+
+### CommonParameters
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+
+## INPUTS
+
+### System.Collections.Hashtable
+A configuration in the configuration's shape.
+
+### Fathom.FathomContext
+The context, whose configuration is copied.
+
+### Fathom.FathomConfiguration
+A configuration, copied.
+
+## OUTPUTS
+
+### Fathom.FathomConfiguration
+The configuration, ready for the Add- cmdlets, Set-FathomContext -Properties or Export-FathomConfiguration.
+
+## NOTES
+
+The configuration holds credentials as they were written. Export-FathomConfiguration writes them as `***` unless it is given -IncludeSecret; Set-FathomContext -Properties takes them as they are.
+
+## RELATED LINKS
+
+[Add-SnmpEnvironment](Add-SnmpEnvironment.md)
+
+[Add-SnmpScope](Add-SnmpScope.md)
+
+[Add-SnmpTarget](Add-SnmpTarget.md)
+
+[Add-SnmpWatch](Add-SnmpWatch.md)
+
+[Add-SnmpPolicy](Add-SnmpPolicy.md)
+
+[Add-SnmpSink](Add-SnmpSink.md)
+
+[Set-FathomContext](Set-FathomContext.md)
+
+[Get-FathomContext](Get-FathomContext.md)
+
+[about_Fathom](about_Fathom.md)

@@ -1,0 +1,170 @@
+---
+external help file: Fathom.PowerShell.dll-Help.xml
+Module Name: Fathom
+online version:
+schema: 2.0.0
+---
+<!-- examples: run against samples/Lab by DocumentationExampleTests -->
+
+# Watch-SnmpValue
+
+## SYNOPSIS
+
+The context's plane, live: every sample its watches produce, until stopped.
+
+## SYNTAX
+
+```
+Watch-SnmpValue [[-Where] <String>] [-First <Int32>] [<CommonParameters>]
+```
+
+## DESCRIPTION
+
+Watch-SnmpValue reads the context's plane: the one observation the configuration's `Watches:` section declares, started with the context and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the watches say.
+
+-Where filters the samples in the plane's own grammar, a predicate over the sample (`Target == "core-1"`, `Object.Name == "ifOperStatus.2"`, `Value.ToInt64() == 2`), compiled once and applied before a sample reaches the pipeline.
+
+While it waits for the next sample, Watch-SnmpValue writes what the context logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the configuration's Logging section filters out is not written; about_Fathom (WHAT THE CONTEXT LOGS) has the whole mapping.
+
+A context that watches nothing has no plane, and Watch-SnmpValue says so. Give it a watch first: `Set-FathomContext -Watches @{ ... }`, Add-SnmpWatch on a configuration, or `Watches:` in the file.
+
+The lab the examples below run against is described in about_Fathom.
+
+## EXAMPLES
+
+### EXAMPLE 1
+```powershell
+Set-FathomContext -Watches @{ system = @{ Objects = @('sysName.0'); Interval = '1s' } }
+Watch-SnmpValue -First 2 | Sort-Object -Property Target
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+core-2             sysName.0                    core-2
+```
+
+A watch written into the lab's context, then the first two samples the plane produces, one from each switch (sorted, since which arrives first varies).
+
+### EXAMPLE 2
+```powershell
+Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.1', 'ifOperStatus.2'); Interval = '1s' } }
+Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, @{ Name = 'Status'; Expression = { [int]$_.Value } }
+```
+
+```Output
+Target Object         Status
+------ ------         ------
+core-1 ifOperStatus.2      2
+```
+
+Only the samples that match: a port whose ifOperStatus is 2 (down), cast to an integer.
+
+### EXAMPLE 3
+```powershell
+(Get-FathomContext).Options.Watches.Keys
+Watch-SnmpValue -Where 'Target == "core-2" && Object.Name == "ifOperStatus.2"' -First 1 | ForEach-Object -Process { '{0} {1} is {2}' -f $_.Target, $_.Object.Name, [int]$_.Value }
+```
+
+```Output
+ports
+core-2 ifOperStatus.2 is 1
+```
+
+Writing `-Watches` in place replaced the section, so the context now watches `ports` alone; the predicate picks one object on one switch, and the value is cast to read as a number.
+
+### EXAMPLE 4
+```powershell
+$rule = @{ When = 'Object.Name == "ifOperStatus.2" && Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port 2 is down' }
+Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.2'); Interval = '1s'; Rules = @($rule) } }
+$samples = Watch-SnmpValue -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
+$fired[0].Message
+```
+
+```Output
+port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-11-28T01:21:03.0073840+00:00
+```
+
+A rule on the watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.
+
+### EXAMPLE 5
+```powershell
+Watch-SnmpValue -Where 'Name == "core-1"' -First 1
+```
+
+```Output
+Watch-SnmpValue: 'Name == "core-1"' is not a predicate over a sample: No property or field 'Name' exists in type 'SnmpVariableSample' (Parameter 'predicate')
+```
+
+A predicate that does not compile over a sample is refused before anything is read, naming what it could not find.
+
+### EXAMPLE 6
+```powershell
+Set-FathomContext -Path ./samples/Lab/lab.yaml
+Watch-SnmpValue -First 1
+```
+
+```Output
+Watch-SnmpValue: the context watches nothing: give it a watch (Add-SnmpWatch, or Watches: in the configuration) before watching its values
+```
+
+The lab's configuration declares no watches, so its context has no plane to read.
+
+## PARAMETERS
+
+### -Where
+Which samples to emit, as a predicate over the sample in the plane's grammar: its members (`Target`, `Scope`, `Environment`, `Object.Name`, `Value`, `At`) and the value's own methods (`Value.ToInt64()`), joined with `&&` and `||`. Every sample when not given.
+
+```yaml
+Type: String
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: 0
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -First
+Stop after this many samples. When not given, the cmdlet emits samples until it is stopped.
+
+```yaml
+Type: Int32
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### CommonParameters
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+
+## INPUTS
+
+### None
+
+## OUTPUTS
+
+### Fathom.SnmpVariableSample
+One sample per object per poll, as the plane produces it.
+
+## NOTES
+
+The plane is hot: a reader sees the samples produced after it attaches, not the ones before. The latest sample of every object is on the plane itself, `(Get-FathomContext).Plane.Current`, and what the polls know about themselves is `(Get-FathomContext).Status`.
+
+## RELATED LINKS
+
+[Set-FathomContext](Set-FathomContext.md)
+
+[Get-FathomContext](Get-FathomContext.md)
+
+[Get-SnmpValue](Get-SnmpValue.md)
+
+[about_Fathom](about_Fathom.md)

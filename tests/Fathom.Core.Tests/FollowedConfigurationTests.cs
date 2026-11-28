@@ -1,0 +1,111 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
+using Xunit;
+
+namespace Fathom.Core.Tests;
+
+/// <summary>
+/// <b>A followed configuration keeps its last good self live (M8).</b> A context built over a live configuration -- a
+/// followed file -- takes each saved change only when the configuration would then validate. A bad edit
+/// (<c>Interval: banana</c>) leaves the last good configuration running, says what is wrong naming the key, and
+/// the next good save is taken. A configuration that goes empty -- its file deleted, unreadable, or without a
+/// <c>Fathom</c> root -- is a lost configuration, not an order to drop every target: the last good one stays.
+/// </summary>
+/// <remarks>
+/// The configuration here is a dictionary held by its own provider, edited and then reloaded with the framework's
+/// own <c>Reload()</c>: the path a saved file takes, without a file watcher's timing in the test.
+/// </remarks>
+public sealed class FollowedConfigurationTests
+{
+    private static Dictionary<string, object?> Lab(object interval) => new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Environments"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["lab"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Interval"] = interval,
+                ["Targets"] = new List<object?> { new Dictionary<string, object?> { ["Name"] = "core-1", ["Address"] = "10.0.0.1" } },
+            },
+        },
+    };
+
+    private sealed class Followed : IAsyncDisposable
+    {
+        public required Dictionary<string, object?> File { get; init; }
+        public required IConfigurationRoot Root { get; init; }
+        public required FathomContext Context { get; init; }
+        public required FakeLogCollector Log { get; init; }
+
+        public void Save(Dictionary<string, object?>? configuration)
+        {
+            File.Clear();
+            if (configuration is not null) File["Fathom"] = configuration;
+            Root.Reload();
+        }
+
+        public async ValueTask DisposeAsync() => await Context.DisposeAsync();
+    }
+
+    private static Followed Follow(Dictionary<string, object?> configuration)
+    {
+        var file = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["Fathom"] = configuration };
+        IConfigurationRoot root = new ConfigurationBuilder().Add(new FathomConfigurationSource(file)).Build();
+        FathomContext context = FathomContext.From(root.GetSection("Fathom"), services => services.AddLogging(logging => logging.AddFakeLogging()));
+        return new Followed { File = file, Root = root, Context = context, Log = context.Services.GetRequiredService<FakeLogCollector>() };
+    }
+
+    [Fact]
+    public async Task An_invalid_edit_keeps_the_last_good_configuration_live_and_says_which_key()
+    {
+        await using Followed followed = Follow(Lab("00:00:05"));
+
+        followed.Save(Lab("banana"));
+
+        Assert.Equal(TimeSpan.FromSeconds(5), followed.Context.Options.Environments["lab"].Interval);   // the last good configuration
+        Assert.Equal("core-1", followed.Context.Environments.Targets["core-1"].Target.Name);
+        Assert.Contains("Environments:lab:Interval", followed.Context.ConfigurationError?.Message, StringComparison.Ordinal);
+        FakeLogRecord said = Assert.Single(followed.Log.GetSnapshot(), record => record.Id.Id == 1027);
+        Assert.Equal(LogLevel.Warning, said.Level);
+        Assert.Contains("Environments:lab:Interval", said.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_good_save_after_a_bad_one_is_taken_and_the_error_clears()
+    {
+        await using Followed followed = Follow(Lab("00:00:05"));
+        followed.Save(Lab("banana"));
+
+        followed.Save(Lab("00:00:07"));
+
+        Assert.Equal(TimeSpan.FromSeconds(7), followed.Context.Options.Environments["lab"].Interval);
+        Assert.Null(followed.Context.ConfigurationError);
+        Assert.Contains(followed.Log.GetSnapshot(), record => record.Id.Id == 1028);
+    }
+
+    [Fact]
+    public async Task A_configuration_that_goes_empty_keeps_its_targets_and_says_so()
+    {
+        await using Followed followed = Follow(Lab("00:00:05"));
+
+        followed.Save(null);                                                                         // the file deleted: its provider reloads to nothing
+
+        Assert.Equal("core-1", followed.Context.Environments.Targets["core-1"].Target.Name);
+        Assert.NotNull(followed.Context.ConfigurationError);
+        Assert.Contains(followed.Log.GetSnapshot(), record => record.Id.Id == 1027);
+    }
+
+    [Fact]
+    public async Task A_valid_edit_is_taken_as_before()
+    {
+        await using Followed followed = Follow(Lab("00:00:05"));
+
+        followed.Save(Lab("00:00:09"));
+
+        Assert.Equal(TimeSpan.FromSeconds(9), followed.Context.Options.Environments["lab"].Interval);
+        Assert.Null(followed.Context.ConfigurationError);
+    }
+}

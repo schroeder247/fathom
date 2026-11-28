@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+
+How the SDK's own types look at a prompt. The module owns this and the SDK knows nothing about it: a view is
+a fact about a shell, not about SNMP.
+
+Without it the default view lists every public property of every object, so one sample prints its whole MIB
+definition across four lines and a table of them is unreadable. That is why a page that shows output has to
+say `| Format-Table Object, Value` — the formatter is doing work the module should have done once, here.
+-->
+<Configuration>
+  <ViewDefinitions>
+
+    <!-- A sample: what a read, a walk and the plane all emit, so this is the view an operator sees most. -->
+    <View>
+      <Name>Fathom.SnmpVariableSample</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpVariableSample</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Target</Label><Width>18</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Object</Label><Width>28</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Value</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
+              <!-- The object's own name, not the reference's ToString: `sysName.0`, never the OID. -->
+              <TableColumnItem><ScriptBlock>$_.Object.Name</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Value</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- The same sample asked for one at a time: the provenance and the definition are worth seeing then. -->
+    <View>
+      <Name>Fathom.SnmpVariableSample.List</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpVariableSample</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem><Label>Object</Label><ScriptBlock>$_.Object.Name</ScriptBlock></ListItem>
+              <ListItem><Label>Oid</Label><ScriptBlock>$_.Object.Oid.ToString()</ScriptBlock></ListItem>
+              <ListItem><PropertyName>Value</PropertyName></ListItem>
+              <ListItem><Label>Type</Label><ScriptBlock>$_.Value.Type</ScriptBlock></ListItem>
+              <ListItem><PropertyName>At</PropertyName></ListItem>
+              <ListItem><PropertyName>Target</PropertyName></ListItem>
+              <ListItem><Label>Scope</Label><ScriptBlock>if ($_.Environment) { "$($_.Environment)/$($_.Scope)" } else { $_.Scope }</ScriptBlock></ListItem>
+              <ListItem><Label>Syntax</Label><ScriptBlock>$_.Definition.SyntaxName ?? $_.Definition.Syntax</ScriptBlock></ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+
+    <!-- Is it there, and is it an agent? Two questions, so two columns, and the reason when the answer is no. -->
+    <View>
+      <Name>Fathom.SnmpTargetProbe</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpTargetProbe</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Target</Label><Width>18</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Reachable</Label><Width>10</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Answers</Label><Width>8</Width></TableColumnHeader>
+          <TableColumnHeader><Label>RoundTrip</Label><Width>10</Width></TableColumnHeader>
+          <TableColumnHeader><Label>SysName</Label><Width>20</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Error</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Reachable</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Answers</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.RoundTrip) { '{0:0}ms' -f $_.RoundTrip.TotalMilliseconds }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>SysName</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Error</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- A target: where and how to reach one device. The community never prints; it is sealed by the SDK. -->
+    <View>
+      <Name>Fathom.Snmp.SnmpTarget</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.Snmp.SnmpTarget</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Name</Label><Width>18</Width></TableColumnHeader>
+          <TableColumnHeader><Label>EndPoint</Label><Width>24</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Version</Label><Width>8</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Timeout</Label><Width>9</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Retries</Label><Width>8</Width></TableColumnHeader>
+          <TableColumnHeader><Label>User</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>EndPoint</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Version</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>'{0:0.##}s' -f $_.Timeout.TotalSeconds</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Retries</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$_.User.UserName</ScriptBlock></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- What the MIB says about an object. -->
+    <View>
+      <Name>Fathom.MibNode</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.MibNode</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Name</Label><Width>26</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Oid</Label><Width>26</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Kind</Label><Width>10</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Syntax</Label><Width>16</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Access</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <!-- An Oid enumerates its sub-identifiers, so a column of one renders as {1, 3, 6, 1...}. -->
+              <TableColumnItem><ScriptBlock>$_.Oid.ToString()</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Kind</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$_.SyntaxName ?? $_.Syntax</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Access</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- The same node asked for one at a time (Format-List): its whole definition, the DESCRIPTION last because it is prose. -->
+    <View>
+      <Name>Fathom.MibNode.List</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.MibNode</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem><PropertyName>Name</PropertyName></ListItem>
+              <ListItem><Label>Oid</Label><ScriptBlock>$_.Oid.ToString()</ScriptBlock></ListItem>
+              <ListItem><PropertyName>Module</PropertyName></ListItem>
+              <ListItem><PropertyName>Kind</PropertyName></ListItem>
+              <ListItem><Label>Syntax</Label><ScriptBlock>$_.SyntaxName ?? $_.Syntax</ScriptBlock></ListItem>
+              <ListItem><PropertyName>Access</PropertyName></ListItem>
+              <ListItem><PropertyName>Units</PropertyName></ListItem>
+              <ListItem><PropertyName>DisplayHint</PropertyName></ListItem>
+              <ListItem><Label>Enumeration</Label><ScriptBlock>($_.Enumeration | ForEach-Object { '{0}({1})' -f $_.Name, $_.Value }) -join ', '</ScriptBlock></ListItem>
+              <ListItem><PropertyName>Description</PropertyName></ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+
+    <!-- A trap or an inform, as it arrived. -->
+    <View>
+      <Name>Fathom.SnmpNotification</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpNotification</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Kind</Label><Width>12</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Source</Label><Width>22</Width></TableColumnHeader>
+          <TableColumnHeader><Label>TrapOid</Label><Width>26</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Uptime</Label><Width>14</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Varbinds</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Kind</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Source</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$_.TrapOid.ToString()</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Uptime</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Count</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+  </ViewDefinitions>
+</Configuration>

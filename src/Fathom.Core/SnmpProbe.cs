@@ -1,0 +1,95 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Net;
+using System.Net.NetworkInformation;
+using Fathom.Snmp;
+
+namespace Fathom;
+
+/// <summary>
+/// What a probe of a target found: whether the host answers a ping, whether the agent answers SNMP, and
+/// what it said about itself.
+/// </summary>
+/// <param name="Target">The target's name.</param>
+/// <param name="EndPoint">The address it was probed at.</param>
+/// <param name="Reachable">Whether the host answered an ICMP echo; <see langword="false"/> too where ICMP could not be sent.</param>
+/// <param name="PingRoundTrip">The echo's round trip, when it answered.</param>
+/// <param name="Answers">Whether the agent answered a read of <c>sysName.0</c> and <c>sysUpTime.0</c>.</param>
+/// <param name="RoundTrip">How long that read took, when it answered.</param>
+/// <param name="SysName">What the agent calls itself.</param>
+/// <param name="UpTime">How long the agent has been up.</param>
+/// <param name="Error">Why it did not answer, when it did not.</param>
+public sealed record SnmpTargetProbe(
+    string Target,
+    IPEndPoint EndPoint,
+    bool Reachable,
+    TimeSpan? PingRoundTrip,
+    bool Answers,
+    TimeSpan? RoundTrip,
+    string? SysName,
+    TimeSpan? UpTime,
+    string? Error);
+
+/// <summary>
+/// <b>Is it there, and is it an agent?</b> The first two questions about a device, answered the framework's
+/// way: <see cref="Ping"/> for the host, then one read through the container's channel factory for the agent,
+/// so the probe speaks exactly as the tree would — same resolution, same words, same substrate.
+/// </summary>
+public static class SnmpProbe
+{
+    private static readonly Oid SysName = Oid.Parse("1.3.6.1.2.1.1.5.0");
+    private static readonly Oid SysUpTime = Oid.Parse("1.3.6.1.2.1.1.3.0");
+
+    /// <summary>Probe a target.</summary>
+    /// <param name="target">Which; a name resolves as the tree would resolve it.</param>
+    /// <param name="channels">The container's factory, so the read is the tree's kind of read.</param>
+    /// <param name="clock">The clock the round trip is measured on; the system clock by default.</param>
+    /// <param name="cancellationToken">Ends the probe.</param>
+    public static async Task<SnmpTargetProbe> ProbeAsync(SnmpTarget target, ISnmpChannelFactory channels, TimeProvider? clock = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(channels);
+        clock ??= TimeProvider.System;
+
+        ISnmpChannel channel = channels.Create(target);
+        await using (channel.ConfigureAwait(false))
+        {
+            return await ProbeAsync(target, channel, clock, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<SnmpTargetProbe> ProbeAsync(SnmpTarget target, ISnmpChannel channel, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        IPEndPoint endPoint = channel.Target.ResolvedEndPoint;
+
+        bool reachable = false;
+        TimeSpan? pingRoundTrip = null;
+        try
+        {
+            using var ping = new Ping();
+            PingReply reply = await ping.SendPingAsync(endPoint.Address, target.Timeout, cancellationToken: cancellationToken).ConfigureAwait(false);
+            reachable = reply.Status == IPStatus.Success;
+            if (reachable) pingRoundTrip = TimeSpan.FromMilliseconds(reply.RoundtripTime);
+        }
+        catch (PingException)
+        {
+            // No ICMP from here -- a container without the capability, a host that forbids it. The SNMP answer decides.
+        }
+
+        long started = clock.GetTimestamp();
+        try
+        {
+            SnmpVariableSet read = await channel.ReadAsync([SysName.ToString(), SysUpTime.ToString()], cancellationToken: cancellationToken).ConfigureAwait(false);
+            TimeSpan roundTrip = clock.GetElapsedTime(started);
+            return new SnmpTargetProbe(
+                target.Name, endPoint, reachable, pingRoundTrip, Answers: true, roundTrip,
+                read.TryGet(SysName.ToString(), out string? name) ? name : null,
+                read.TryGet(SysUpTime.ToString(), out TimeSpan up) ? up : null,
+                Error: null);
+        }
+        catch (SnmpException failure)
+        {
+            return new SnmpTargetProbe(target.Name, endPoint, reachable, pingRoundTrip, Answers: false, RoundTrip: null, SysName: null, UpTime: null, failure.Message);
+        }
+    }
+}

@@ -1,0 +1,249 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections;
+using System.Collections.Concurrent;
+using System.Collections.Immutable;
+using System.Net;
+using System.Runtime.CompilerServices;
+using Fathom.Snmp;
+
+namespace Fathom;
+
+/// <summary>
+/// <b>A twin: the latest sample of every object it has been fed, answering as the device would.</b> It is a
+/// sink — push a stream into it — and it is a channel — ask it, walk it, set it — so it stands wherever a
+/// device stands. Fed by the plane and served, it is the proxy: managers read the twin, the device sees one
+/// poll. Fed from history and served, it is a simulator. Placed as a target's channel inside an environment,
+/// it is the network replayed in-process, with no socket at all.
+/// </summary>
+/// <remarks>
+/// It holds no history and runs no loop: what it knows is the last sample per object, which is the same fold
+/// as a poll's <c>Latest</c> and the plane's <c>Current</c>. A missing object answers with the SNMP exception
+/// value, the way a device does; a walk is its state in OID order; a set writes into its state, so a served
+/// twin is writable. Names resolve against its MIB, and every sample it keeps is deserialized by it.
+/// </remarks>
+public sealed class SnmpTwin : ISnmpSampleSink, ISnmpChannel, IReadOnlyCollection<SnmpVariableSample>
+{
+    private readonly ConcurrentDictionary<Oid, SnmpVariableSample> _latest = new();
+
+    // The same keys, sorted, so what a device is asked for is a search rather than a scan: GETNEXT binary
+    // searches this, and enumeration walks it. Rebuilt only when the key SET changes, which for a twin is a
+    // handful of times at the start and never again -- a poll rewriting the same objects does not touch it.
+    private ImmutableArray<Oid> _ordered = [];
+    private readonly TimeProvider _clock;
+
+    /// <summary>A twin of <paramref name="target"/>, empty until it is fed.</summary>
+    /// <param name="target">Whose twin it is: the name it answers as, and where it is reached.</param>
+    /// <param name="mib">The names it can be asked in; the standard corpus when <see langword="null"/>.</param>
+    /// <param name="clock">The clock a set or a missing object is stamped with.</param>
+    public SnmpTwin(SnmpTarget target, SnmpMib? mib = null, TimeProvider? clock = null)
+    {
+        Target = target ?? throw new ArgumentNullException(nameof(target));
+        Mib = mib ?? SnmpMib.Default;
+        _clock = clock ?? TimeProvider.System;
+    }
+
+    /// <summary>A twin seeded from a value set — a captured device, ready to serve.</summary>
+    /// <param name="values">What it holds to begin with.</param>
+    /// <param name="target">Whose twin it is; the set's target, or a nameless loopback one, when <see langword="null"/>.</param>
+    /// <param name="clock">The clock a set or a missing object is stamped with.</param>
+    public static SnmpTwin From(SnmpVariableSet values, SnmpTarget? target = null, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var twin = new SnmpTwin(
+            target ?? values.Target ?? new SnmpTarget { Name = "twin", EndPoint = new IPEndPoint(IPAddress.Loopback, 0) },
+            values.Mib,
+            clock);
+        DateTimeOffset at = twin._clock.GetUtcNow();
+        foreach (KeyValuePair<Oid, SnmpValue> entry in values) twin.Write(new SnmpVariableSample(entry.Key, entry.Value, at));
+        return twin;
+    }
+
+    /// <inheritdoc/>
+    public SnmpTarget Target { get; }
+
+    /// <summary>The names it answers in.</summary>
+    public SnmpMib Mib { get; }
+
+    /// <summary>How many objects it holds.</summary>
+    public int Count => _latest.Count;
+
+    /// <summary>What it holds, as a value set — a snapshot, frozen at the call.</summary>
+    public SnmpVariableSet Values => SnmpVariableSet.From(this, Mib, Target);
+
+    /// <inheritdoc/>
+    public ValueTask WriteAsync(SnmpVariableSample sample, CancellationToken cancellationToken = default)
+    {
+        Write(sample);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Keep this sample as the latest of its object.</summary>
+    internal void Write(SnmpVariableSample sample)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+        SnmpVariableSample kept = sample.Deserialized(Mib);
+        Oid oid = kept.Object.Oid;
+        // A new object changes the shape of the twin; a new value for one it already holds does not.
+        if (_latest.TryAdd(oid, kept)) Order(oid);
+        else _latest[oid] = kept;
+    }
+
+    // The key set grew. Splice the new key into the sorted array where it belongs -- O(n) on a copy, paid
+    // once per object ever seen, against O(log n) on every read for the rest of the twin's life.
+    private void Order(Oid oid)
+    {
+        ImmutableArray<Oid> ordered, updated;
+        do
+        {
+            ordered = _ordered;
+            int at = ordered.BinarySearch(oid);
+            if (at >= 0) return;                                                   // another writer got there first
+            updated = ordered.Insert(~at, oid);
+        }
+        while (!ImmutableInterlocked.InterlockedCompareExchange(ref _ordered, updated, ordered).Equals(ordered));
+    }
+
+    /// <summary>The latest sample of that object, if it holds one.</summary>
+    internal bool TryGet(Oid oid, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SnmpVariableSample? sample)
+        => _latest.TryGetValue(oid, out sample);
+
+    /// <summary>
+    /// The object after <paramref name="after"/> in OID order that <paramref name="visible"/> admits, or
+    /// <see langword="null"/> when the walk has run off the end of the twin.
+    /// </summary>
+    /// <remarks>
+    /// Absence is <see langword="null"/>, never a varbind carrying <c>endOfMibView</c>. The exception value is
+    /// a <em>protocol</em> answer and only the verb knows whether one belongs there — GETNEXT mints one,
+    /// GETBULK stops (RFC 3416 §4.2.3). Returning it from here made the two indistinguishable, so a repeater
+    /// walked past the end of the MIB re-appending the same marker.
+    /// </remarks>
+    internal Varbind? Successor(Oid after, Func<Oid, bool>? visible)
+    {
+        // Where `after` sits, or would sit: either way the next object is the one at that index onwards. A
+        // walk of n objects therefore costs n binary searches, not n scans of the whole twin.
+        ImmutableArray<Oid> ordered = _ordered;
+        int at = ordered.BinarySearch(after);
+        for (int i = at >= 0 ? at + 1 : ~at; i < ordered.Length; i++)
+        {
+            Oid candidate = ordered[i];
+            if (visible is not null && !visible(candidate)) continue;              // out of view: step over it, RFC 3415 §3.2
+            if (_latest.TryGetValue(candidate, out SnmpVariableSample? sample)) return new Varbind(candidate, sample.Value);
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc/>
+    public async IAsyncEnumerable<SnmpVariableSample> GetAsync(
+        IReadOnlyList<SnmpObjectReference> objects, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(objects);
+        foreach (SnmpObjectReference asked in Mib.Resolve(objects))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.CompletedTask.ConfigureAwait(false);
+            yield return _latest.TryGetValue(asked.Oid, out SnmpVariableSample? held)
+                ? held
+                : new SnmpVariableSample(asked, SnmpValue.Exception(SmiType.NoSuchObject), _clock.GetUtcNow());
+        }
+    }
+
+    /// <inheritdoc/>
+    public async IAsyncEnumerable<SnmpVariableSample> WalkAsync(
+        SnmpObjectReference root, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        SnmpObjectReference prefix = Mib.Resolve(root);
+        foreach (SnmpVariableSample sample in this.Where(sample => prefix.Covers(sample.Object)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.CompletedTask.ConfigureAwait(false);
+            yield return sample;
+        }
+    }
+
+    /// <inheritdoc/>
+    public async IAsyncEnumerable<SnmpVariableSample> SetAsync(
+        IReadOnlyList<Varbind> values, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        DateTimeOffset at = _clock.GetUtcNow();
+        foreach (Varbind write in values)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.CompletedTask.ConfigureAwait(false);
+            await WriteAsync(new SnmpVariableSample(write.Oid, write.Value, at) { Target = Target.Name }, cancellationToken).ConfigureAwait(false);
+            yield return _latest[write.Oid];
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Each object's successor among what the twin holds; past the last, <c>endOfMibView</c>, as an agent answers.</remarks>
+    public IAsyncEnumerable<SnmpVariableSample> GetNextAsync(
+        IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(objects);
+        return GetBulkAsync(objects, objects.Count, 0, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>RFC 3416 §4.2.3 over what the twin holds: the non-repeaters once, the rest row by row.</remarks>
+    public IAsyncEnumerable<SnmpVariableSample> GetBulkAsync(
+        IReadOnlyList<SnmpObjectReference> objects, int nonRepeaters, int maxRepetitions, CancellationToken cancellationToken = default)
+    {
+        SnmpChannel.RequireBulk(objects, nonRepeaters, maxRepetitions);
+        return SuccessorsAsync([.. Mib.Resolve(objects).Select(o => o.Oid)], Math.Min(nonRepeaters, objects.Count), maxRepetitions, cancellationToken);
+    }
+
+    private async IAsyncEnumerable<SnmpVariableSample> SuccessorsAsync(
+        Oid[] asked, int nonRepeaters, int maxRepetitions, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        DateTimeOffset at = _clock.GetUtcNow();
+        SnmpVariableSample Next(ref Oid cursor)
+        {
+            if (Successor(cursor, null) is { } found)
+            {
+                cursor = found.Oid;
+                return _latest[found.Oid];
+            }
+
+            return new SnmpVariableSample(cursor, SnmpValue.Exception(SmiType.EndOfMibView), at) { Target = Target.Name };
+        }
+
+        for (int i = 0; i < nonRepeaters; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.CompletedTask.ConfigureAwait(false);
+            yield return Next(ref asked[i]);
+        }
+
+        // A row in which every object has run off the end is the last (RFC 3416 §4.2.3 lets an agent stop there).
+        bool ended = false;
+        for (int row = 0; row < maxRepetitions && !ended; row++)
+        {
+            ended = true;
+            for (int i = nonRepeaters; i < asked.Length; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                SnmpVariableSample next = Next(ref asked[i]);
+                ended &= next.Value.IsException;
+                yield return next;
+            }
+        }
+    }
+
+    /// <summary>
+    /// What it holds, in OID order — a walk of the sorted keys, never a sort. A collection interface promises
+    /// cheap enumeration, and a twin that sorted on every read would be promising what it does not do.
+    /// </summary>
+    public IEnumerator<SnmpVariableSample> GetEnumerator()
+    {
+        foreach (Oid oid in _ordered)
+            if (_latest.TryGetValue(oid, out SnmpVariableSample? sample)) yield return sample;
+    }
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <summary>Nothing to release: a twin owns no socket and runs no loop.</summary>
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}

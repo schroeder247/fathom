@@ -1,0 +1,37 @@
+# The context is the access point; beneath it, each environment IS a tree: environment -> scopes -> targets ->
+# variables, one address space and how it is reached. Every level may say how its devices are reached
+# (Community, User, Timeout, Retries) and how often they poll by default (Interval, Stagger); the deepest level
+# that speaks has the last word, and a level that says nothing costs nothing.
+Fathom:
+  Environments:
+    lab:
+      Interval: 00:00:10        # the environment's word: poll every ten seconds unless a level below says otherwise
+      Stagger: 00:00:04         # spread the scopes' first ticks across four seconds, so they never fire together
+      Timeout: 00:00:02
+      Retries: 1
+
+      Scopes:
+        dc-a:
+          Interval: 00:00:05    # this data centre polls twice as fast as the environment default
+          Stagger: 00:00:02     # and spreads its own targets across two seconds
+          Variables:            # what every target in dc-a watches, unless the target says otherwise
+            - OidPrefix: system
+            - OidPrefix: ifTable
+              Interval: 00:00:02          # interface counters faster still — the deepest word wins
+          Targets:
+            - Name: core-1
+              Address: 127.0.0.1:16161
+              Community: public
+            - Name: core-2
+              Address: 127.0.0.1:16162
+              Community: public
+              Channel:
+                Timeout: 00:00:01         # a conversation fact, not a polling one: this target answers fast or not at all
+
+        dc-b:                   # says nothing: inherits the environment's ten seconds
+          Targets:
+            - Name: edge-1
+              Address: 127.0.0.1:16163
+              Community: public
+              Variables:
+                - OidPrefix: system       # edge-1 watches only its system group

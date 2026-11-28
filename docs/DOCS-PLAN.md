@@ -1,0 +1,301 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+-->
+# The documentation: information architecture and style contract
+
+This is the binding contract for every page under `docfx/` and for the repository README. It was written
+on 2026-09-03 after a page-by-page review found the same four defects on most pages: identifiers used
+without being defined (`mib`, `env`, `factory`, `watcher`), whole test methods shown as examples, sections
+ordered by audience rather than by what a reader must already know, and the same block repeated on three
+or four pages. The goals, in order: **ease of learning**, **completeness**, **one clear vocabulary**.
+
+The shape follows Microsoft Learn's SDK documentation (Overview → Get started → Tutorials → Concepts →
+How-to guides → Reference → Samples) and the Azure SDK for .NET conventions for test-verified snippets.
+
+## 1. The site map
+
+```
+docfx/
+  index.md                              landing: what Fathom is, one 10-line example, where to go
+  articles/
+    toc.yml
+    overview.md                         the three surfaces (SDK / PowerShell / CLI), the packages, the vocabulary table
+    get-started/
+      install.md                        prerequisites, packages, sibling repo, Import-Module, the CLI tool
+      quickstart.md                     C#: read a device in five minutes, no hardware (a served SnmpVariableSet), with output
+      quickstart-powershell.md          PowerShell: start the lab → Set-FathomContext → Get-SnmpValue, with output
+      quickstart-cli.md                 CLI: fathom get / walk / table, with output
+    tutorial/                           "Build a monitored environment" — ONE running example, each step builds on the last
+      index.md                          what you will build, the steps, the running example (a lab of served devices)
+      01-read-one-value.md              Oid · Varbind · SnmpValue · SnmpTarget · ISnmpChannel · GetAsync · batching
+      02-read-by-name.md                IMibProvider (this is `mib`) · MibChannel · SnapshotAsync · SnmpVariableSet
+      03-walk-and-tables.md             WalkAsync · Table · typed rows (Fathom.Mibs) · LINQ over a variable set
+      04-the-environment.md             AddSnmpTarget · AddSnmpEnvironment · SnmpEnvironment · ISnmpTargetScope · SnmpVariableSetCollection · Where · Scopes
+      05-watch.md                       Watch · Poll · await foreach · ToObservable · SnmpVariableSample · Batches · env.Samples
+      06-serve-and-proxy.md             SnmpVariableSet.Serve · a proxy · watcher.Serve(mib) → SnmpProxyCollection
+      07-export-a-template.md           Zabbix / Prometheus from a variable set; verified against a real Zabbix
+      08-configure-from-a-file.md       YAML → the same environment · fathom-service
+      09-keep-history.md                the EF store: spool, history, retention
+    concepts/
+      components.md                     every component, usable ALONE at the smallest level, then composed — with a diagram per step
+      model.md                          the vocabulary; a value is f(target, oid, time); the three axes
+      where-a-fact-is-said.md           cardinality decides the source; the tree vs policies; branches union; selection is not assignment
+      mib-and-names.md                  what `mib` is, where it comes from, the null-default rule, env.Mibs
+      channels-and-decorators.md        handlers vs observers; the decorator ordering rule; policies
+      watching.md                       poll groups, samples and batches, Current/GetHistory, lifetime, sysUpTimeInstance, first-match indexer
+      streams-and-queries.md            a stream is IAsyncEnumerable; pull and push as equals; hot; back-pressure; streaming vs non-streaming operators
+      composition.md                    by hand and through DI: the same graph two ways
+      security.md                       v1/v2c communities, v3 USM, VACM, engine identity — the concepts only
+    how-to/                             one task per page, no theory, links to concepts
+      compose-a-request.md
+      walk-and-tables.md
+      write-safely.md
+      snmpv3.md
+      traps-and-informs.md
+      access-control.md
+      credentials-at-scale.md
+      resilience.md
+      scale-and-buffering.md
+      durability.md
+      serve-an-agent.md
+      run-as-a-service.md               the generic host as a service: systemd, Windows, KeyPerFile secrets, Buffer, health
+      scale-an-environment.md                tens of thousands of targets: discovered services over rows, the substrate's words, the numbers
+      typed-mibs.md                     generated types + authoring + compiling a .mib module (one page)
+      handlers-and-decorators.md
+      extend-fathom.md
+      test-snmp-code.md
+      dataflow.md
+      troubleshoot.md
+      cli.md                            every verb of the fathom CLI, options, install
+    powershell/
+      index.md                          the numbered path
+      00-install-and-lab-agent.md       build · Import-Module · start the lab · read it back
+      01-read-a-device.md
+      02-walks-and-tables.md
+      03-targets-and-sessions.md
+      04-write-safely.md
+      05-snmpv3.md
+      06-traps.md
+      07-explore-the-mib.md
+      08-export-a-template.md
+      09-config-files.md
+      10-watch-continuously.md
+      11-compare-and-test.md
+      12-build-a-configuration.md
+      13-explore-the-drive.md
+      cookbook.md                       recipes, one task each, run against the lab
+    reference/
+      fluent-surface.md                 the chain tables (was sdk/index.md)
+      config-file.md                    the YAML schema, every key, types, env-var indirection
+      errors.md
+      diagnostics.md
+      rfc-conformance.md                (generated from docs/)
+      architecture.md                   (generated from docs/) — build log/backlog moved to roadmap.md
+      roadmap.md
+      conventions.md                    (generated from docs/) — for contributors
+      coverage.md                       (generated from docs/)
+      feature-catalog.md                every feature → the page that teaches it
+    cookbook.md                         recipes; first rungs first; every recipe a usage-only snippet
+  powershell/                           platyPS cmdlet pages (unchanged location)
+  api/                                  generated
+```
+
+Old folders `admin/`, `enterprise/`, `sdk/`, `developer/` are retired; their content moves into
+`tutorial/`, `concepts/`, `how-to/` and `reference/`. Nothing is lost; duplicates are merged.
+
+## 2. The vocabulary — one word per concept, and the word is the type's
+
+Every name is **an SNMP RFC concept expressed in the best C# vocabulary**: the noun comes from the RFCs
+(variable, variable binding, object type, module, target, agent, notification, view), the role from .NET
+(`Context`, `Environment`, `Scope`, `Node`, `Set`, `Collection`, `Sample`, `Batch`, `Monitor`, `Plane`,
+`Plan`, `Status`, `Sender`, `Receiver`, `Probe`). The docs use the type's noun, never a synonym, so a reader
+who learns a word on a page finds it in IntelliSense, and a reader who finds a type in IntelliSense finds its
+word on a page. This table is the result of the naming research, as it stands on the composite architecture (rewritten 2026-09-08).
+
+| Word | Type | RFC half | .NET half | Meaning |
+| --- | --- | --- | --- | --- |
+| **context** | `FathomContext` | — | `Context` (`DbContext`, `HttpContext`) | the absolute root: a configuration in any form (`From(options)`, `From(IConfiguration)`, `From(IDictionary)`), realised as an embedded host — the environment, the plane, the named channels, receivers, agents, senders, the MIB, the status, and the configuration itself; a PowerShell runspace has exactly one (`Get-FathomContext`, `Set-FathomContext`); an application with its own container uses `AddSnmp()` instead |
+| **configuration** / **options graph** | `FathomConfiguration` | — | `Options` (`IOptions<T>`), `IConfiguration` | **the** configuration: one graph that everything in the SDK lines up with — the fluent verbs write it (`FathomConfigurationExtensions`), the PowerShell builders write it (`New-FathomConfiguration`, `Add-SnmpTarget -Configuration`), the CLI reads it (`--config fathom.yaml`), and a file binds it (the `Fathom:` section of any .NET configuration, so YAML, JSON, environment variables and KeyPerFile layer into one); any part of it may be said in any of those forms. Read by one composition root and followed live (`IOptionsMonitor`); What is in force, and where each value came from, is `context.GetEffectiveConfiguration()` and, for one target,
+`context.GetEffectiveSettings(name)` — `Get-FathomConfiguration -Effective` / `-Target`, `fathom config show`. Its static members are its own operations — `FathomConfiguration.Section` (`"Fathom"`), `Bind`, `ToJson`, `ToRedactedJson`; read by one composition root and followed live (`IOptionsMonitor`); the sections are named by their keys (`Environments:`, `Policies:`, `Watches:`, `Sinks:`, `Channels:`, `Receivers:`, `Agents:`, `Security:`, `Mibs:`, `Identify:`, `Exchange:`, `Logging:`, `Api:`) |
+| **environment** | `SnmpEnvironment` (`ISnmpEnvironment`) | — | `Environment` | one address space beneath the root (`SnmpEnvironments`, `context.Environments` — every environment as one scope), holding the scopes and targets the configuration declares under `Environments:<name>`; `env["core-1"]` (a target by name), `env.Scopes["dc-a"]`, `env.Targets`, `env.Where(...)`; it follows its configuration, discovery and the corpus, composing again what changed |
+| **scope** | `ISnmpScope` (`SnmpScope`) | — | `Scope` (`IServiceScope`) | a named group of targets and the words every target beneath inherits; a scope may `Discover` its targets instead of listing them. Scopes may nest, but nesting is grouping, never the way to give a class of device a shared fact — that is a **policy**. Say *a scope holds*, never *a scope decides what is true of* |
+| **policy** | `SnmpPolicyOptions` (`policies:`) | — | — | the configuration's **second axis**: `When` selects targets by predicate (name, tag, network `In(...)`), wherever the tree put them; `Observed` and `Holds` condition it on what the samples say; the `Effect` (`Modify`, `Append`, `Deny`, `Audit`) states what holds — `Set` the connection facts, `Add` tags, watches and branches, `Log` a message. Applied over the target the tree settled, the nearest assignment last, so a policy **overrides** the row. Use it for any fact that cuts across the nesting. Never call a scope's inherited words "the scope's policy" — the words cascade, the policy selects |
+| **node** | `ISnmpNode` (`SnmpContainer`) | — | `Node` | anything in the tree: environment, scope, target node, variable branch — every node answers `ISnmpQueryable` (`GetAsync`, `WalkAsync`) and `ISnmpPollable` (`Observe`), holds its `Configuration` section and its `PollOverrides`, and stamps samples with its tier |
+| **target node** | `ISnmpTargetNode` (`SnmpTargetNode`) | management target (RFC 3413 §2) | `Node` | one device in the tree: its `Target`, its `Variables` (the branches), its `Circuit` (the breaker's state); its branches share one channel, so what is due at one cadence is one PDU |
+| **target** | `SnmpTarget` | management target (RFC 3413 §2) | — | where and how to reach one device: endpoint (a literal or a name, resolved through discovery), version, community or USM user, and its wire words `Timeout`, `Retries`, `Breaker`, `Deadline`, `InFlight`, `Rate`; a value record — the same words are the same target |
+| **branches union** | `SnmpEnvironmentComposition.Branches` | — | — | every level's `Variables` are ADDED to the levels above; a prefix named twice is one branch taking the nearest level's words. Say *added to*, *unioned*; never *replaces*, *overrides* or *wins whole* for branches — that language belongs to the scalar words |
+| **variable branch** | `ISnmpVariableScope` (`SnmpVariableScope`) | object type subtree (RFC 2578) | `Scope` | the leaf of the tree: what a target watches beneath one OID prefix (`system`, `ifTable`), with its own cadence and wire words; `Refine` is its last word on a plan |
+| **channel** | `ISnmpChannel` (`SnmpChannel`, `V3SnmpChannel`) | command generator (RFC 3411 §3.1.3) | `Channel` (gRPC `Channel`) | a client bound to one target: `GetAsync`, `WalkAsync`, `SetAsync`, `ReadAsync(names)`; minted by `ISnmpChannelFactory` (`Create(target)`, `Create("profile")`), deserialising through the MIB, decorated by `SnmpChannelDecorator` |
+| **channel profile** | `SnmpChannelProfileOptions` (`Channels:`) | — | keyed service | a named way to reach a device, minted on demand and never polled; also `[FromKeyedServices("name")] ISnmpChannel` |
+| **exchange** | `ISnmpExchange` (`UdpSnmpExchange`, `ResilientSnmpExchange`) | transport mapping (RFC 3417) | — | one request, one reply: the shared socket set (dual-mode IPv6, demultiplexed by request id), and, above it, the target's resilience pipeline; sized by `Exchange:` |
+| **PDU** | `Pdu` | PDU (RFC 3416) | — | one request or reply, a list of varbinds |
+| **varbind** | `Varbind` | variable binding (RFC 3416 §2.1) | — | one (OID, value) pair, the wire pair |
+| **object identifier** / OID | `Oid` | OBJECT IDENTIFIER (RFC 2578) | `Oid` | the dotted name of one object; `Oid.Parse("1.3.6.1.2.1.1.5.0")` |
+| **value** | `SnmpValue` | ObjectSyntax (RFC 2578) | `Value` | a typed SMI value; `As<T>()` converts |
+| **the MIB** (`mib`) | `SnmpMib` (`SnmpMibSource`) | MIB modules (RFC 2578 §3) | — | the corpus: names ↔ OIDs ↔ types. `SnmpMib.Default` is the embedded standard set; `Mibs:` adds directories (globs, followed) and modules; `mib.Reference(name)`, `mib.Resolve`, `mib.Describe(oid)`; an immutable value, re-folded when its files change |
+| **module** / **node** / **subtree** | `MibModule`, `MibNode`, `MibSubtree` | information module, node, subtree | — | one `DEFINITIONS ::= BEGIN … END`; one labeled node (`Kind`, `Syntax`, `Access`); every node beneath a prefix |
+| **object reference** | `SnmpObjectReference` | object (RFC 2578) | `Reference` | "which object": a name or an OID, resolved by the MIB on the way in |
+| **variable set** | `SnmpVariableSet` | variable (RFC 3416 §2.1) | `Set` | one device's variables, keyed by OID and typed by the MIB: what `ReadAsync` and `SnapshotAsync` return, what an agent serves (`Serve`), what you diff (`SnmpVariableDiff`) and export |
+| **table** / **row** | `SnmpTable`, `SnmpRow` | conceptual table / row (RFC 2578 §7.1.12) | `Table`/`Row` | `SnmpTable.Shape(mib, "ifTable", walk)`, `TableAsync`; a row is its index and its columns; a typed row binds itself (`IMibRowBound<T>`) |
+| **sample** | `SnmpVariableSample` | variable (RFC 3416 §2.1) | `Sample` | one measurement of one object at a moment, stamped with the environment, scope and target it came from |
+| **monitor** | `SnmpMonitor` | — | `Monitor` | what `Observe(plan)` hands back at any depth: a live merge of every poll beneath, an `IAsyncEnumerable<SnmpVariableSample>` for as many readers as attach, with `Current` (the latest sample of every object), `Status` (the polls' own counters, folded), `Windows(width)` |
+| **plan** | `SnmpPollPlan` (`SnmpPollOverrides`) | — | `Plan` | **what** to poll and how often, as data: objects, interval, timeout, retries, stagger, offset; refined by every level it passes; a node's `PollOverrides` is its word on a plan |
+| **plane** | `SnmpDataPlane` | — | `Plane` | the one observation the configuration's `Watches:` declare, started with the host and shared by every consumer: `Where(string)`, `Select(string)`, `Windows`, `Serve`, `Status` |
+| **status** | `SnmpPollStatus` | — | `Status` | what the polls know about themselves, folded up the tree: polls, answering, broken, ticks, failures, last tick, last failure — `monitor.Status`, `plane.Status`, `context.Status` |
+| **stream** | `IAsyncEnumerable<SnmpVariableSample>` | — | `IAsyncEnumerable<T>` | anything that arrives over time; pull with `await foreach`, query with async LINQ, `Windows` for the time axis; hot |
+| **batch** | `SnmpVariableSampleBatch` | — | `Batch` | what arrived together in one window |
+| **discovery** | `SnmpDiscovery` (`Discover:`) | — | service discovery | where a scope's targets come from when it does not list them: the `Services:` section, DNS SRV, a host name, a network in CIDR notation (a sweep); followed live |
+| **agent** / **listener** | `ISnmpAgent` (`SnmpAgent`, `VacmAgent`, `SnmpNetworkCommunities`), `ISnmpListener` (`UdpSnmpListener`) | command responder (RFC 3411 §3.1.3.2) | `Host` | the server side: an agent answers from a variable set; a listener binds it to a socket, one socket per address; `set.Serve()`, `Agents:` in the configuration with `AddSnmpAgent` supplying the state |
+| **twin** | `SnmpTwin`, `SnmpServedTwins` | proxy forwarder (RFC 3413 §3.5) | — | a served variable set that follows its target; `plane.Serve(mib)` is one twin per target |
+| **notification** | `SnmpNotification` | notification (RFC 3413 §3.3) | — | a trap or inform, sent or received as one type |
+| **sender** / **receiver** | `ISnmpNotificationSender`, `ISnmpNotificationReceiver` (`UdpSnmpNotificationReceiver`) | originator / receiver (RFC 3411 §3.1.3) | `Sender`/`Receiver` | `SnmpNotifications.Trap(oid, sender).SendAsync()`, `Inform(...)` acknowledged or `false`; the receiver is a multi-consumer stream of notifications and acknowledges informs |
+| **view** / **VACM** | `Vacm`, `VacmView`, `VacmAgent` | MIB view, group, access (RFC 3415) | — | what a group may read, write and be notified of |
+| **probe** | `SnmpProbe`, `SnmpTargetProbe` | — | `Probe` | is it there, and is it an agent: a ping, then one read; `Test-SnmpTarget` |
+| **circuit** | `ISnmpCircuit`, `SnmpCircuit` | — | circuit breaker | the breaker's state on a wire, readable at any time: closed, open, half-open, isolated, none |
+| **template** | `ISnmpTemplateExporter`, `ZabbixTemplateExporter`, `PrometheusTemplateExporter` | — | `Exporter` | a monitoring definition for another system, exported from a variable set or a plan |
+| **store** | `SnmpSampleStore`, `SnmpStoreDbContext` | — | `Store`, `DbContext` | the durable store of samples and notifications on EF Core |
+
+Retired words, never in prose: *fleet*, *landscape*, *inventory*, *world*, *device set*, *roster*, *datum*,
+*collector*, *poller*, *scheduler*, *fan-out*, *fold* (say merge), *snapshot* as the noun for an
+`SnmpVariableSet` (the verb `SnapshotAsync` stays), *the catalog* and *the MIB provider* (say the MIB),
+*document* for the configuration (it is **the configuration**; a JSON document, a YAML document and this document keep the word), *plan* for the whole file (a **plan** is only an `SnmpPollPlan`, what to poll, built from each `Watches:` entry at run time), *watcher* and *watch* as the type or verb (the type is the **monitor** and the verb is **observe**; `Watches:` is
+the configuration's section, and *watching* the practice), *listener* for the notification receiver (the agent's
+`UdpSnmpListener` keeps its word), *notifier* (say sender), *session* (the runspace is the session; the root
+is the context), *transport* (say exchange). The CLI's commands are `get`, `walk`, `table`, `set`, `probe`, `describe`, `resolve`,
+`export`, and — with a configuration (`--config fathom.yaml`) — `identify`, `neighbors`, `links`, `watch`, `config show`,
+`config validate`; each mirrors
+a cmdlet (`get` is `Get-SnmpValue`, `probe` is `Test-SnmpTarget`, `describe` is `Get-SnmpMibNode`, `config show` is `Get-FathomConfiguration`), and its options
+are long words (`--community`, `--snmp-version`, `--timeout`, `--output`), never Net-SNMP's letters.
+
+One verb per action in teaching pages: a read by name = `ReadAsync`; a snapshot = `SnapshotAsync`; a wide read
+= `env.GetAsync`; a poll = `Observe(plan)`; the configuration's poll = the plane; a trap = `SnmpNotifications.Trap`.
+
+Variable names in every example, always the same: `mib` (an `SnmpMib`), `target`, `channel`, `factory`
+(`ISnmpChannelFactory`), `services` (an `IServiceCollection` until built; `provider` once built), `configuration` (a `FathomConfiguration`; `$configuration` in PowerShell), `context`
+(an `FathomContext`), `env` (the environment), `scope`, `node`, `plan`, `monitor`, `plane`, `sample`, `set` (an
+`SnmpVariableSet`), `table`, `agent`, `listener`, `receiver`, `sender`, `notification`, `status`.
+
+## 3. Rules for every page
+
+1. **Every identifier is defined on the page** — in the example, in a "Setup" block at the top, or by a
+   link to the page that defines it. A reader who lands from search must be able to compile the block.
+   The standard Setup block:
+
+   ```csharp
+   using Fathom;
+   using Fathom.Snmp;
+
+   using FathomContext context = FathomContext.From(new FathomConfiguration()
+       .Environment("lab", env => env.Target("core-1", "10.0.0.1", t => t.WithCommunity("public"))));
+   ISnmpChannelFactory factory = context.Channels;
+   SnmpMib mib = context.Mib;
+   SnmpTarget target = context.Environments.Targets["core-1"].Target;
+   ```
+
+2. **Simplest first.** The first example on a page is the shortest thing that works. Options, DI and
+   production shape come after, each in its own section, each building on the one before.
+3. **One concept per example.** Do not combine operations unless the earlier one was already shown.
+4. **Show the output.** Every example that prints or returns something is followed by an `Output`
+   fence (```` ```text ````) with what the reader will see. PowerShell pages: an `Output` block under
+   every example.
+5. **Tutorials teach, how-tos do, concepts explain, reference lists.** No theory in a tutorial step (link to
+   the concept); no narrative history ("this used to…") anywhere — that goes to CHANGELOG.
+6. **Each block lives once.** If two pages need the same code, one has it and the other links to it.
+7. **Names from §2 only.** Never "environment", "fleet", "landscape", "device set", "the catalog", "scope" for
+   the whole environment; never `mib` for a `MibChannel`.
+8. **Prerequisites and Next steps** sections on every tutorial and how-to page.
+9. **A rule the docs state is a rule the code makes structural.** Where a page tells a reader an invariant
+   ("one name is one agent", "a target declared twice is one target", "the verb must be an approved
+   PowerShell verb"), the page names the *type* that holds it — the set, the dictionary, the enumeration
+   constant — rather than describing a check. This is [CONVENTIONS §3a](../docs/CONVENTIONS.md), and the
+   docs need the same discipline for the same reason: prose a reader has to remember is prose that goes
+   stale, while "`agents:` is a map, so the name is the key" is something they can see in their own file.
+   `reference/config-file.md` states the list-vs-map rule once and every section inherits it.
+
+## 4. Examples are test-verified, not tests
+
+Every non-trivial C# example is a `#region` in a test file, expanded into the page by
+`tools/expand-snippets.py` and locked by `tests/Fathom.Docs.Tests`. The region is the **usage**, not the
+test:
+
+```csharp
+[Fact]
+public async Task Read_one_value()
+{
+    using SnmpAgentHost agent = Lab.Router();                 // arrange: outside the region
+    var target = new SnmpTarget { EndPoint = agent.EndPoint, Community = "public" };
+
+    #region read-one-value
+    ISnmpChannel channel = factory.Create(target);
+    Varbind name = await channel.GetAsync(Oid.Parse("1.3.6.1.2.1.1.5.0"));
+    Console.WriteLine(name.Value.As<string>());               // prints: lab-router
+    #endregion
+
+    Assert.Equal("lab-router", name.Value.As<string>());      // assert: outside the region
+}
+```
+
+Rules, enforced by `DocumentationTests.A_snippet_is_usage_not_a_test`:
+
+- A region never contains `[Fact]`, `[Theory]`, `Assert.`, a method signature, or a test fixture name.
+- Setup that the page's Setup block covers (`factory`, `mib`, `target`) stays outside the region.
+- What the example prints is a `// prints:` comment inside the region (the test asserts the same value
+  outside it), so the page can show output without a fabricated block.
+- Tutorial steps live in `tests/Fathom.Mib.Tests/Tutorial/StepNN_*.cs`, one class per step, regions named
+  `tutorial-NN-*`. Quickstarts in `QuickstartTests.cs`. Recipes keep their current files.
+- Region names are kebab-case and unique across the repository.
+
+Test-only helpers (`Str(...)`, `Rig(...)`, `_rig.Target(...)`) must not appear inside a region; use the
+public API or hoist the helper call above the region into a named variable.
+
+## 5. PowerShell pages
+
+- The learning path is numbered and needs no hardware: step 00 starts the lab (`dotnet run --project samples/Lab`,
+  two switches on loopback, defined once in `samples/Lab/LabDevices.cs`) and points the session at it
+  (`Set-FathomContext -Path ./samples/Lab/lab.yaml`). Every PowerShell page — the guide, its quickstart, the
+  cookbook, `about_Fathom` and every cmdlet page — runs against that lab.
+- **PowerShell examples are run, not trusted.** A page that carries
+  `<!-- examples: run against samples/Lab by DocumentationExampleTests -->` has every ```` ```powershell ````
+  block run in order against the lab by `tests/Fathom.PowerShell.Tests/DocumentationExampleTests.cs`, and
+  the ```` ```Output ```` block under it compared with what it printed. Outputs are generated, never typed:
+  `FATHOM_DOCS_WRITE=1` (with `FATHOM_DOCS_PAGE=<file>.md` for one page) writes them; review the diff. The
+  same test enforces the rules below over each block's syntax tree. A block the test cannot take (installing
+  the module) carries `<!-- not run: why -->` on the line above it. The test fails if a PowerShell page
+  stops opting in.
+- **The cmdlet pages are the module's Get-Help.** `./tools/build-help.ps1` compiles them with platyPS
+  (`Microsoft.PowerShell.PlatyPS` 1.0.3) into `src/Fathom.PowerShell/en-US/Fathom.PowerShell.dll-Help.xml`,
+  and `about_Fathom.md` into `about_Fathom.help.txt`; both ship with the module. Run it after editing a page:
+  `HelpTests` fails while the shipped help says something the pages no longer do.
+- Every example is followed by its output.
+- Cmdlet reference pages (platyPS): Example 1 is the simplest call; shared prose ("which targets", "errors",
+  "without -Session") lives once in `about_Fathom` and each cmdlet page links to it in one sentence;
+  parameter descriptions are specific to the cmdlet (a receiver's `-Port` is where it binds).
+- Full parameter names, no aliases, no positional parameters, no backtick continuations; splat long calls.
+- The read cmdlets emit the SDK's own `SnmpVariableSample`; a page that shows a value shows how to cast it
+  (`[string]$_.Value`, `[long]$_.Value`, `[timespan]$_.Value`).
+
+## 6. Components: each usable alone, then composed — and drawn
+
+The reader must be able to SEE the components and use each one at the smallest level before composing it.
+`concepts/components.md` is the page for that, and every concept and tutorial page follows its rule:
+
+1. **Alone first.** For each component — `Oid`/`Varbind`/`SnmpValue`, `SnmpTarget`, `ISnmpChannel`,
+   `MibChannel` + the MIB provider, `SnmpVariableSet`, `ISnmpTargetScope`/`SnmpEnvironment`, the watcher,
+   the agent host, the proxy, the exporters, the store — show the smallest complete use with nothing else (a
+   single channel created by hand: `new SnmpTarget{…}` + `factory.Create(target)`, no environment, no DI),
+   then what it composes INTO (channels grouped into a scope; a scope watched into a watcher; a watcher
+   served into proxies…).
+2. **One diagram per composition step**, as a ```` ```mermaid ```` fence (rendered by GitHub and by DocFX's
+   modern template): boxes are components, arrows are the verb that composes them (`Create`, `Where`,
+   `Watch`, `Serve`, `As`), so the diagram reads as code. Keep them small (≤ 8 nodes) and left-to-right.
+3. **Independent and together.** Each how-to page states which component it needs at minimum and which
+   larger composition it fits, linking the components page anchor.
+
+## 7. Maintaining this
+
+- `docfx/articles/toc.yml` is the map; `reference/feature-catalog.md` is the completeness ledger — every
+  public entry verb and every cmdlet appears in it with the page that teaches it (`tools/docs-audit.py`).
+- `tests/Fathom.Docs.Tests` fails on: a snippet that drifted from its region, a region that is a test, a
+  dead link, a TOC entry with no page, a page with no TOC entry, a YAML example in flow style.
+- `tools/build-docs.ps1 -Check` is the CI form.

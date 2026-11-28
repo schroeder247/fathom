@@ -1,0 +1,95 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections;
+using System.Globalization;
+using System.Management.Automation;
+using Microsoft.Extensions.Configuration;
+
+namespace Fathom.PowerShell;
+
+/// <summary>
+/// Bind an interval the way an operator writes one. PowerShell converts a bare number to a
+/// <see cref="TimeSpan"/> of <em>ticks</em> (<c>[timespan]30</c> is 3 microseconds) and a bare string to
+/// <em>days</em> (<c>[timespan]'30'</c> is 30 days), so <c>-Interval 30</c> without a transform means
+/// something no one intends. This makes the unqualified number <b>seconds</b> and accepts the suffixed forms
+/// — <c>500ms</c>, <c>30s</c>, <c>5m</c>, <c>1h</c> — as well as a literal <c>00:00:30</c> and a real <see cref="TimeSpan"/>.
+/// A conversion the shell gets wrong by default is fixed at binding, not in a doc note (PHILOSOPHY-APPLIED §4).
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
+public sealed class IntervalTransformationAttribute : ArgumentTransformationAttribute
+{
+    /// <inheritdoc/>
+    public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
+    {
+        object value = inputData is PSObject wrapped ? wrapped.BaseObject : inputData;
+        return value switch
+        {
+            TimeSpan span => span,
+            string text => Parse(text),
+            // Every numeric type at once (int, long, double, decimal…) — a count of seconds, which is how a
+            // poll interval is spoken. Ordered after string, which is itself IConvertible.
+            IConvertible number and not bool => TimeSpan.FromSeconds(Convert.ToDouble(number, CultureInfo.InvariantCulture)),
+            _ => value,                                       // let the binder reject anything else against TimeSpan
+        };
+    }
+
+    /// <summary>
+    /// A duration an operator wrote with its unit — <c>30s</c>, <c>5m</c>, <c>1h</c>, <c>1d</c> — as the text the
+    /// binder reads, or <see langword="null"/> for anything else. Only the suffixed forms: a bare number under
+    /// a nested key could be a count as easily as a duration, and the binder's own <c>00:00:30</c> is already right.
+    /// </summary>
+    /// <param name="text">The value as written.</param>
+    internal static string? Suffixed(string text)
+        => text.Length >= 2 && char.IsDigit(text[0]) && text[^1] is 's' or 'm' or 'h' or 'd' ? SnmpDuration.Normalized(text) : null;   // `500ms` ends in `s` too
+
+    // A bare number is seconds -- the one form a configuration does not take, because there a number is as likely a
+    // count -- and every written unit is the SDK's own rule (SnmpDuration), so the shell and a configuration agree
+    // on what `500ms` and `5m` mean.
+    private static TimeSpan Parse(string text)
+    {
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
+            return TimeSpan.FromSeconds(seconds);
+        return SnmpDuration.TryParse(text)
+            ?? throw new ArgumentTransformationMetadataException($"'{text}' is not an interval: expected 30, 500ms, 30s, 5m, 1h or 00:00:30");
+    }
+}
+
+/// <summary>
+/// Bind a configuration in whatever form the shell holds it. A hashtable — the form PowerShell writes — becomes
+/// the framework's own configuration through the one flattening every form goes through
+/// (<see cref="FathomConfiguration.ToConfiguration"/>); a <see cref="FathomContext"/> already <i>is</i> one, so
+/// <c>Get-FathomContext | Set-FathomContext -Interval 30s</c> builds on the current configuration. Values the shell
+/// wrapped in <see cref="PSObject"/> are unwrapped on the way, so the SDK only ever sees plain values.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
+public sealed class ConfigurationTransformationAttribute : ArgumentTransformationAttribute
+{
+    /// <inheritdoc/>
+    public override object Transform(EngineIntrinsics engineIntrinsics, object inputData) => Plain(inputData) switch
+    {
+        IConfiguration configuration => configuration,
+        FathomConfiguration built => FathomConfiguration.ToConfiguration((IDictionary)FathomConfiguration.ToDictionary(built)),   // the builder's own object
+        IDictionary hashtable => FathomConfiguration.ToConfiguration(hashtable),
+        _ => inputData,                                        // let the binder reject it against IConfiguration
+    };
+
+    /// <summary>The value with every <see cref="PSObject"/> wrapper removed, at every depth.</summary>
+    internal static object? Plain(object? value) => value switch
+    {
+        PSObject wrapped => Plain(wrapped.BaseObject),
+        // A duration written with its unit, wherever in the configuration it sits: `Interval = '30s'` under an
+        // environment binds as thirty seconds, not as the thirty days the binder would read a bare "30" as.
+        string text => IntervalTransformationAttribute.Suffixed(text) ?? text,
+        IDictionary dictionary => Copy(dictionary),
+        IEnumerable items => items.Cast<object?>().Select(Plain).ToList(),
+        _ => value,
+    };
+
+    private static Dictionary<string, object?> Copy(IDictionary dictionary)
+    {
+        var plain = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry entry in dictionary)
+            plain[Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? string.Empty] = Plain(entry.Value);
+        return plain;
+    }
+}

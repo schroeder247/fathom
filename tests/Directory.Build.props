@@ -1,0 +1,50 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+-->
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)..'))" />
+  <PropertyGroup>
+    <!-- Test classes are public-by-xunit and deliberately undocumented (CS1591); test names are
+         Scenario_expected sentences (CA1707). Everything else the analyzers say about a test is still an
+         error — a test is code. -->
+    <NoWarn>$(NoWarn);CS1591;CA1707</NoWarn>
+    <!-- The xunit analyzers that catch a test which CANNOT FAIL are errors here, not hidden suggestions.
+         xUnit2001 ships Hidden by default and is the only thing standing between a suite and
+         `Assert.Equals(a, b)`, which xunit's own rule page says "does not assert that two objects are equal";
+         xUnit2020 catches asserting a constant. A mutation audit of this suite found ten production changes
+         that no test noticed, so an assertion that cannot fail is treated as what it is: a broken test.
+         https://xunit.net/xunit.analyzers/rules/xUnit2001 -->
+    <WarningsAsErrors>$(WarningsAsErrors);xUnit2001;xUnit2020;xUnit1012;xUnit1026</WarningsAsErrors>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- A Microsoft.Testing.Platform test project IS an executable: run it directly to run the tests. -->
+    <OutputType>Exe</OutputType>
+    <!-- GenerateDocumentationFile stays on (inherited): it is what enables IDE0005 in the build and validates
+         every <see cref> in a test's remarks; CS1591 above is the one thing it would demand of a test class. -->
+    <RollForward>Major</RollForward>
+    <!-- Microsoft.Testing.Platform (general XII.4): the test project is an executable, and an empty run is a
+         failure rather than a green tick. `dotnet test` runs it in MTP mode through global.json. Each project
+         pins the minimum-expected-tests option to its own case count in its csproj, so a deleted test is a deliberate
+         edit, never a silent shrink. -->
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --zero-tests-policy strict</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- xunit v3 is the MTP-native xunit; the VS adapter stays for IDE discovery only. Versions verified
+         against nuget.org on 2026-09-06. -->
+    <PackageReference Include="xunit.v3" Version="4.0.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0" />
+    <!-- Coverage on the MTP runner (the `coverage` switch of `dotnet test`), generated output excluded so nobody hunts
+         tests that should not exist. -->
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.11.0" />
+    <!-- CI publishes a TRX report per module (the report-trx switch of the test executable). -->
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.4.0" />
+    <!-- The clock a node polls by, so a test drives the cadence instead of waiting for it. -->
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.9.0" />
+    <!-- FakeLogger/FakeLogCollector: every failure path asserts its event id (general VIII.3). -->
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" Version="10.9.0" />
+    <!-- FakeRedactor: classified data is asserted redacted before the sink (general VIII.1). -->
+    <PackageReference Include="Microsoft.Extensions.Compliance.Testing" Version="10.9.0" />
+  </ItemGroup>
+</Project>

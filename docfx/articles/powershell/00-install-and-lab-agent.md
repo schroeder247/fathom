@@ -1,0 +1,148 @@
+<!-- examples: run against samples/Lab by DocumentationExampleTests -->
+# 0. Install and start the lab
+
+You will build the module, import it, start the lab — two SNMP **agents** on your own machine — point the
+session at it, and read your first value. Every later step of the path reads, writes, probes or configures
+this lab, so leave it running.
+
+> [!WARNING]
+> Fathom is open-source software ([Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/)), provided as is,
+> without warranty; use it at your own risk. Run these steps against the lab, not a production device.
+
+## Prerequisites
+
+- PowerShell 7.6 or later (the first release on .NET 10, which the module is built for) and the .NET 10 SDK.
+- The repository cloned — see [Install](../get-started/install.md).
+- Two terminals, both at the repository root: one for the lab, one for PowerShell.
+
+## Build
+
+```bash
+dotnet build ./src/Fathom.PowerShell/Fathom.PowerShell.csproj
+```
+
+The build output folder carries every assembly the module needs, so the module imports straight from it.
+
+## Import the module
+
+In PowerShell:
+
+<!-- not run: the build already imported the module into the runspace the examples run in -->
+```powershell
+Import-Module -Name ./src/Fathom.PowerShell/bin/Debug/net10.0/Fathom.psd1
+```
+
+The module's cmdlets:
+
+```powershell
+Get-Command -Module Fathom | Sort-Object -Property Name | Select-Object -ExpandProperty Name
+```
+
+```Output
+Add-SnmpEnvironment
+Add-SnmpPolicy
+Add-SnmpScope
+Add-SnmpSink
+Add-SnmpTarget
+Add-SnmpWatch
+ConvertTo-SnmpUsmKey
+Export-FathomConfiguration
+Export-SnmpTemplate
+Find-SnmpDevice
+Get-FathomConfiguration
+Get-FathomContext
+Get-SnmpArpEntry
+Get-SnmpIdentity
+Get-SnmpLink
+Get-SnmpMibNode
+Get-SnmpNeighbor
+Get-SnmpTable
+Get-SnmpValue
+Import-FathomConfiguration
+Import-SnmpMib
+Invoke-SnmpWalk
+New-FathomConfiguration
+Resolve-SnmpName
+Set-FathomContext
+Set-SnmpIdentify
+Set-SnmpValue
+Test-SnmpTarget
+Watch-SnmpValue
+```
+
+Twenty-nine cmdlets. Most carry the `Snmp` noun; the ones that write or read the session's configuration carry
+`Fathom`. [about_Fathom](../../powershell/about_Fathom.md#the-cmdlets) groups them by task. The module also
+adds the `Fathom:` drive of [step 13](13-explore-the-drive.md).
+
+## Start the lab
+
+In the other terminal:
+
+```bash
+dotnet run --project samples/Lab
+```
+
+The lab serves two switches on loopback until Ctrl+C: **core-1** on `127.0.0.1:1161` and **core-2** on
+`127.0.0.1:1162`, community `public`. Each answers SNMPv2-MIB, IF-MIB, LLDP-MIB and IP-MIB, says over LLDP
+that its first port is cabled to the other, and holds one ARP entry. The values are fixed, so a read prints
+the same thing every time. Ports 1161 and 1162 rather than 161, because 161 needs privileges.
+
+## Point the session at the lab
+
+The session's **context** is the configuration it reads by: which devices exist, what they are called and how to
+reach them. `samples/Lab/lab.yaml` names the two switches in the environment `lab`, scope `dc-a`:
+
+```powershell
+Set-FathomContext -Path ./samples/Lab/lab.yaml
+(Get-FathomContext).Environments.Targets | Select-Object -Property Name
+```
+
+```Output
+Name
+----
+core-1
+core-2
+```
+
+## Read it back
+
+```powershell
+Get-SnmpValue -Target core-1 -Object sysName.0
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+```
+
+Zero hardware, one round trip: a real GET over UDP, answered by the lab. The row is the SDK's own
+**sample** (`SnmpVariableSample`); its `Value` is a typed `SnmpValue`, not text to parse.
+
+## Is it there?
+
+```powershell
+Test-SnmpTarget -Target core-2 | Format-List -Property Target, EndPoint, Reachable, Answers, SysName, UpTime
+```
+
+```Output
+Target    : core-2
+EndPoint  : 127.0.0.1:1162
+Reachable : True
+Answers   : True
+SysName   : core-2
+UpTime    : 3.04:05:06
+```
+
+A ping, then one read: the **probe** says the host is reachable, the agent answers, what it calls itself
+and how long it has been up.
+
+## When you are done with the whole path
+
+Press Ctrl+C in the lab's terminal. Not yet, though — the next steps use it.
+
+## Next steps
+
+- [1. Read a device](01-read-a-device.md)
+- Reference: [Get-SnmpValue](../../powershell/Get-SnmpValue.md) · [Test-SnmpTarget](../../powershell/Test-SnmpTarget.md) · [Set-FathomContext](../../powershell/Set-FathomContext.md)
+- What the lab is made of, in C#: `samples/Lab/LabDevices.cs`, and [Serve an agent](../how-to/serve-an-agent.md)

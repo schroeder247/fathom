@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+
+Members the shell adds to the SDK's own types. The module owns this and the SDK knows nothing about it.
+
+An Oid is a list of its arcs (IReadOnlyList<uint>), which is what makes $oid[0], $oid[-1], $oid.Count and
+foreach work. The same list is why PowerShell writes "$oid" and [string]$oid as `1 3 6 1 ...`: the shell
+joins anything enumerable before it asks the object, and neither a ToString member here nor a .NET
+TypeConverter changes that (both were tried). So the dotted text is a member a script can name, Text,
+the word a sample's rendered value has; and every view writes the OID that way.
+-->
+<Types>
+  <Type>
+    <Name>Fathom.Snmp.Oid</Name>
+    <Members>
+      <ScriptProperty>
+        <Name>Text</Name>
+        <GetScriptBlock>$this.ToString()</GetScriptBlock>
+      </ScriptProperty>
+    </Members>
+  </Type>
+</Types>

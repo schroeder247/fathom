@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- [LibraryImport] emits source-generated marshalling, which is unsafe by construction. It is the
+         AOT-safe form of P/Invoke (no runtime IL stub), and it is what the kernel keyring needs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <!--
+    The RFC on the wire: OIDs, SMI values, varbinds, PDUs and the BER codec that reads and writes them.
+    Carried across unchanged because none of it is a shape decision — an OID is an OID, a PDU is RFC 3416's
+    PDU, and this encoding was interop-tested against net-snmp and stepped under a debugger. The rebuild
+    replaces what sits ABOVE this: a channel that returned a materialised list rather than a stream.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Wire</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fathom.Asn/Fathom.Asn.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A community string is a credential, and the platform has a vocabulary for that. [Secret] is a
+         DataClassificationAttribute, so a classified value is redacted by the logging stack rather than by
+         anything of ours remembering to. This is the fix for a real disclosure: SnmpTarget.Community used to
+         print in the clear through a synthesized record ToString. -->
+    <PackageReference Include="Microsoft.Extensions.Compliance.Abstractions" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
+    <!-- [LogProperties]/[LogPropertyIgnore]: this assembly already declares the [Secret] classifications and
+         already logs, so this is the sibling that lets the two meet: a target logged as structured state has
+         its credentials erased by the registered redactor instead of relying on nobody ever logging one. -->
+    <PackageReference Include="Microsoft.Extensions.Telemetry.Abstractions" Version="10.9.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The pooled writer is an encoding helper, not API: the core encodes through it, and a consumer has
+         no reason to see it. InternalsVisibleTo rather than making it public keeps the surface honest. -->
+    <InternalsVisibleTo Include="Fathom.Core" />
+    <InternalsVisibleTo Include="Fathom.Wire.Tests" />
+  </ItemGroup>
+</Project>

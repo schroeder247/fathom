@@ -1,0 +1,509 @@
+dn: ou=Fathom,dc=acme,dc=local
+objectClass: organizationalUnit
+ou: Fathom
+
+dn: ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: organizationalUnit
+ou: acme
+description: acme-ro
+
+dn: ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: organizationalUnit
+ou: east
+
+dn: ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: organizationalUnit
+ou: dc-a
+
+dn: ou=globex,ou=Fathom,dc=acme,dc=local
+objectClass: organizationalUnit
+ou: globex
+description: globex-ro
+
+dn: cn=core-01,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-01
+ipHostNumber: 10.40.0.1
+l: role=core
+l: site=dc-a
+
+dn: cn=core-02,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-02
+ipHostNumber: 10.40.0.2
+l: role=core
+l: site=dc-a
+
+dn: cn=core-03,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-03
+ipHostNumber: 10.40.0.3
+l: role=core
+l: site=dc-a
+
+dn: cn=core-04,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-04
+ipHostNumber: 10.40.0.4
+l: role=core
+l: site=dc-a
+
+dn: cn=core-05,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-05
+ipHostNumber: 10.40.0.5
+l: role=core
+l: site=dc-a
+
+dn: cn=core-06,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-06
+ipHostNumber: 10.40.0.6
+l: role=core
+l: site=dc-a
+
+dn: cn=core-07,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-07
+ipHostNumber: 10.40.0.7
+l: role=core
+l: site=dc-a
+
+dn: cn=core-08,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-08
+ipHostNumber: 10.40.0.8
+l: role=core
+l: site=dc-a
+
+dn: cn=core-09,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-09
+ipHostNumber: 10.40.0.9
+l: role=core
+l: site=dc-a
+
+dn: cn=core-10,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-10
+ipHostNumber: 10.40.0.10
+l: role=core
+l: site=dc-a
+
+dn: cn=core-11,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-11
+ipHostNumber: 10.40.0.11
+l: role=core
+l: site=dc-a
+
+dn: cn=core-12,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-12
+ipHostNumber: 10.40.0.12
+l: role=core
+l: site=dc-a
+
+dn: cn=core-13,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-13
+ipHostNumber: 10.40.0.13
+l: role=core
+l: site=dc-a
+
+dn: cn=core-14,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-14
+ipHostNumber: 10.40.0.14
+l: role=core
+l: site=dc-a
+
+dn: cn=core-15,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-15
+ipHostNumber: 10.40.0.15
+l: role=core
+l: site=dc-a
+
+dn: cn=core-16,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-16
+ipHostNumber: 10.40.0.16
+l: role=core
+l: site=dc-a
+
+dn: cn=core-17,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-17
+ipHostNumber: 10.40.0.17
+l: role=core
+l: site=dc-a
+
+dn: cn=core-18,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-18
+ipHostNumber: 10.40.0.18
+l: role=core
+l: site=dc-a
+
+dn: cn=core-19,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-19
+ipHostNumber: 10.40.0.19
+l: role=core
+l: site=dc-a
+
+dn: cn=core-20,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-20
+ipHostNumber: 10.40.0.20
+l: role=core
+l: site=dc-a
+
+dn: cn=core-21,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-21
+ipHostNumber: 10.40.0.21
+l: role=core
+l: site=dc-a
+
+dn: cn=core-22,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-22
+ipHostNumber: 10.40.0.22
+l: role=core
+l: site=dc-a
+
+dn: cn=core-23,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-23
+ipHostNumber: 10.40.0.23
+l: role=core
+l: site=dc-a
+
+dn: cn=core-24,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-24
+ipHostNumber: 10.40.0.24
+l: role=core
+l: site=dc-a
+
+dn: cn=core-25,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-25
+ipHostNumber: 10.40.0.25
+l: role=core
+l: site=dc-a
+
+dn: cn=core-26,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-26
+ipHostNumber: 10.40.0.26
+l: role=core
+l: site=dc-a
+
+dn: cn=core-27,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-27
+ipHostNumber: 10.40.0.27
+l: role=core
+l: site=dc-a
+
+dn: cn=core-28,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-28
+ipHostNumber: 10.40.0.28
+l: role=core
+l: site=dc-a
+
+dn: cn=core-29,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-29
+ipHostNumber: 10.40.0.29
+l: role=core
+l: site=dc-a
+
+dn: cn=core-30,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-30
+ipHostNumber: 10.40.0.30
+l: role=core
+l: site=dc-a
+
+dn: cn=core-31,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-31
+ipHostNumber: 10.40.0.31
+l: role=core
+l: site=dc-a
+
+dn: cn=core-32,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-32
+ipHostNumber: 10.40.0.32
+l: role=core
+l: site=dc-a
+
+dn: cn=core-33,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-33
+ipHostNumber: 10.40.0.33
+l: role=core
+l: site=dc-a
+
+dn: cn=core-34,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-34
+ipHostNumber: 10.40.0.34
+l: role=core
+l: site=dc-a
+
+dn: cn=core-35,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-35
+ipHostNumber: 10.40.0.35
+l: role=core
+l: site=dc-a
+
+dn: cn=core-36,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-36
+ipHostNumber: 10.40.0.36
+l: role=core
+l: site=dc-a
+
+dn: cn=core-37,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-37
+ipHostNumber: 10.40.0.37
+l: role=core
+l: site=dc-a
+
+dn: cn=core-38,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-38
+ipHostNumber: 10.40.0.38
+l: role=core
+l: site=dc-a
+
+dn: cn=core-39,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-39
+ipHostNumber: 10.40.0.39
+l: role=core
+l: site=dc-a
+
+dn: cn=core-40,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-40
+ipHostNumber: 10.40.0.40
+l: role=core
+l: site=dc-a
+
+dn: cn=core-41,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-41
+ipHostNumber: 10.40.0.41
+l: role=core
+l: site=dc-a
+
+dn: cn=core-42,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-42
+ipHostNumber: 10.40.0.42
+l: role=core
+l: site=dc-a
+
+dn: cn=core-43,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-43
+ipHostNumber: 10.40.0.43
+l: role=core
+l: site=dc-a
+
+dn: cn=core-44,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-44
+ipHostNumber: 10.40.0.44
+l: role=core
+l: site=dc-a
+
+dn: cn=core-45,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-45
+ipHostNumber: 10.40.0.45
+l: role=core
+l: site=dc-a
+
+dn: cn=core-46,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-46
+ipHostNumber: 10.40.0.46
+l: role=core
+l: site=dc-a
+
+dn: cn=core-47,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-47
+ipHostNumber: 10.40.0.47
+l: role=core
+l: site=dc-a
+
+dn: cn=core-48,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-48
+ipHostNumber: 10.40.0.48
+l: role=core
+l: site=dc-a
+
+dn: cn=core-49,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-49
+ipHostNumber: 10.40.0.49
+l: role=core
+l: site=dc-a
+
+dn: cn=core-50,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-50
+ipHostNumber: 10.40.0.50
+l: role=core
+l: site=dc-a
+
+dn: cn=core-51,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-51
+ipHostNumber: 10.40.0.51
+l: role=core
+l: site=dc-a
+
+dn: cn=core-52,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-52
+ipHostNumber: 10.40.0.52
+l: role=core
+l: site=dc-a
+
+dn: cn=core-53,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-53
+ipHostNumber: 10.40.0.53
+l: role=core
+l: site=dc-a
+
+dn: cn=core-54,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-54
+ipHostNumber: 10.40.0.54
+l: role=core
+l: site=dc-a
+
+dn: cn=core-55,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-55
+ipHostNumber: 10.40.0.55
+l: role=core
+l: site=dc-a
+
+dn: cn=core-56,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-56
+ipHostNumber: 10.40.0.56
+l: role=core
+l: site=dc-a
+
+dn: cn=core-57,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-57
+ipHostNumber: 10.40.0.57
+l: role=core
+l: site=dc-a
+
+dn: cn=core-58,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-58
+ipHostNumber: 10.40.0.58
+l: role=core
+l: site=dc-a
+
+dn: cn=core-59,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-59
+ipHostNumber: 10.40.0.59
+l: role=core
+l: site=dc-a
+
+dn: cn=core-60,ou=dc-a,ou=east,ou=acme,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: core-60
+ipHostNumber: 10.40.0.60
+l: role=core
+l: site=dc-a
+
+dn: cn=rtr-1,ou=globex,ou=Fathom,dc=acme,dc=local
+objectClass: ipHost
+objectClass: device
+cn: rtr-1
+ipHostNumber: 10.50.0.1
+description: rtr-ro
+

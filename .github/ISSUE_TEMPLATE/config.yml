@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/schroeder247/fathom/blob/main/SECURITY.md
+    about: Never in a public issue — report privately through "Report a vulnerability", as SECURITY.md describes.
+  - name: Documentation
+    url: https://schroeder247.github.io/fathom/
+    about: Guides, tutorials, the cmdlet and API reference, and troubleshooting.

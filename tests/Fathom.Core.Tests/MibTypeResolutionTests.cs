@@ -1,0 +1,207 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
+using Xunit;
+
+namespace Fathom.Core.Tests;
+
+/// <summary>
+/// <b>A MIB never invents a type.</b> RFC 2578 §7.1 closes the set of value types in the
+/// <c>ObjectSyntax</c> CHOICE and then says what everything else is: <i>"The data structure must be one of
+/// the following: a base type, the BITS construct, or a textual convention… A textual convention is a
+/// newly-defined type defined as a sub-type of a base type."</i>
+/// </summary>
+/// <remarks>
+/// <para>
+/// So a module only ever <b>names</b> those types, <b>constrains</b> them, and <b>arranges</b> them into a
+/// tree and into tables. That is what makes the two halves of this SDK the shapes they are: the wire half is
+/// a closed set of C# types because the RFC closed it, and the MIB half must <i>resolve</i> rather than
+/// enumerate because the RFC deliberately left naming open. The reduction always terminates.
+/// </para>
+/// <para>
+/// It was not being done. A SYNTAX clause naming a convention resolved to nothing, so 456 objects in the
+/// standard corpus lost the base type they are — and with it the encoding of a SET, the value type of an
+/// exported template, and the display hint. Silently: the import reported no problem at all.
+/// </para>
+/// </remarks>
+public sealed class MibTypeResolutionTests
+{
+    /// <summary>
+    /// One module exercising every shape the resolver has to handle: a convention over a base type, a
+    /// convention over a convention, a UNITS clause, and a convention nothing defines.
+    /// </summary>
+    private const string AcmeMib = """
+        ACME-TC-MIB DEFINITIONS ::= BEGIN
+
+        AcmeString ::= TEXTUAL-CONVENTION
+            DISPLAY-HINT "255a"
+            STATUS       current
+            DESCRIPTION  "Text, with a hint. The word SYNTAX appears here on purpose."
+            SYNTAX       OCTET STRING (SIZE (0..255))
+
+        AcmeIndex ::= TEXTUAL-CONVENTION
+            DISPLAY-HINT "d"
+            STATUS       current
+            DESCRIPTION  "A one-based index."
+            SYNTAX       Integer32 (1..2147483647)
+
+        AcmeIndexOrZero ::= TEXTUAL-CONVENTION
+            STATUS       current
+            DESCRIPTION  "The same, or zero -- and it carries no hint of its own."
+            SYNTAX       AcmeIndex
+
+        acmeName OBJECT-TYPE
+            SYNTAX      AcmeString
+            MAX-ACCESS  read-only
+            STATUS      current
+            DESCRIPTION "A name."
+            ::= { enterprises 32473 1 }
+
+        acmeSpeed OBJECT-TYPE
+            SYNTAX      Gauge32
+            UNITS       "bits per second"
+            MAX-ACCESS  read-only
+            STATUS      current
+            DESCRIPTION "A rate."
+            ::= { enterprises 32473 2 }
+
+        acmePort OBJECT-TYPE
+            SYNTAX      AcmeIndexOrZero
+            MAX-ACCESS  read-only
+            STATUS      current
+            DESCRIPTION "An index, two conventions deep."
+            ::= { enterprises 32473 3 }
+
+        acmeMystery OBJECT-TYPE
+            SYNTAX      NeverDefinedAnywhere
+            MAX-ACCESS  read-only
+            STATUS      current
+            DESCRIPTION "A convention nothing in this import defines."
+            ::= { enterprises 32473 4 }
+
+        END
+        """;
+
+    private static MibImportResult Import() => SmiImporter.Import([("ACME-TC-MIB", AcmeMib)], SnmpMib.Default);
+
+    private static MibNode Node(string name) => Assert.Single(Import().Nodes, n => n.Name == name);
+
+    // ── a convention reduces to the base type it is ────────────────────────────────────────────────
+
+    /// <summary>A convention over a base type resolves to that base type, and brings its hint with it.</summary>
+    [Fact]
+    public void A_textual_convention_resolves_to_the_base_type_it_is()
+    {
+        MibNode name = Node("acmeName");
+
+        Assert.Equal(SmiType.OctetString, name.Syntax);
+        Assert.Equal("AcmeString", name.SyntaxName);   // the claim about meaning is kept; the base type erases it
+        Assert.Equal("255a", name.DisplayHint);
+    }
+
+    /// <summary>
+    /// A convention defined over another convention resolves through it, and inherits the hint of the
+    /// nearest one that carries a hint — <c>AcmeIndexOrZero</c> declares none, so <c>AcmeIndex</c>'s stands.
+    /// </summary>
+    [Fact]
+    public void A_convention_over_a_convention_resolves_through_it()
+    {
+        MibNode port = Node("acmePort");
+
+        Assert.Equal(SmiType.Integer, port.Syntax);
+        Assert.Equal("AcmeIndexOrZero", port.SyntaxName);
+        Assert.Equal("d", port.DisplayHint);
+    }
+
+    /// <summary>A UNITS clause (RFC 2578 §7.5) reaches the object; it is what makes an exported graph labelled.</summary>
+    [Fact]
+    public void A_units_clause_reaches_the_object()
+    {
+        MibNode speed = Node("acmeSpeed");
+
+        Assert.Equal(SmiType.Gauge32, speed.Syntax);
+        Assert.Equal("bits per second", speed.Units);
+    }
+
+    // ── and when it cannot, it says why ────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <b>An object whose type will not reduce is reported, by name.</b> The RFC guarantees the reduction is
+    /// possible, so failing it means the module names something this import has never seen — and every
+    /// consumer downstream silently loses the type. Saying so is the difference between a corpus you can
+    /// trust and one that merely does not complain.
+    /// </summary>
+    [Fact]
+    public void An_object_whose_type_will_not_reduce_is_reported()
+    {
+        MibImportResult imported = Import();
+
+        SmiDiagnostic problem = Assert.Single(imported.Diagnostics, d => d.Symbol == "acmeMystery");
+        Assert.Equal(SmiSeverity.Warning, problem.Severity);
+        Assert.Contains("NeverDefinedAnywhere", problem.Message, StringComparison.Ordinal);
+        Assert.Contains("RFC 2578", problem.Message, StringComparison.Ordinal);
+
+        Assert.Null(Node("acmeMystery").Syntax);
+    }
+
+    /// <summary>The objects that do resolve are not held back by the one that does not.</summary>
+    [Fact]
+    public void One_unresolvable_object_does_not_cost_the_others_their_types()
+        => Assert.Equal(3, Import().Nodes.Count(n => n.Name.StartsWith("acme", StringComparison.Ordinal) && n.Syntax is not null));
+
+    // ── the law the merge has to keep ──────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <b>Folding a module in may correct a fact and may not erase one.</b> This is the invariant, not an
+    /// example: <see cref="SnmpMib.With"/> used to shadow a node whole, so an importer that knew less
+    /// replaced one that knew more — importing the standard modules over the shipped corpus dropped 247
+    /// display hints, and did it by itself, because following the MIB directories is on by default.
+    /// </summary>
+    [Fact]
+    public void Folding_a_module_in_never_takes_a_fact_away()
+    {
+        MibNode known = new()
+        {
+            Name = "acmeName",
+            Oid = SnmpMib.Default.Resolve("enterprises").Oid.Append(32473).Append(1),
+            Module = "ACME-TC-MIB",
+            Kind = MibNodeKind.Scalar,
+            Syntax = SmiType.OctetString,
+            DisplayHint = "255a",
+            Units = "widgets",
+            Access = SmiAccess.ReadOnly,
+        };
+
+        // the same object, described by a source that never learned its units
+        MibNode saysLess = known with { Units = null, DisplayHint = null, Module = "ACME-REVISED-MIB" };
+
+        MibNode folded = Assert.Single(SnmpMib.Default.With([known]).With([saysLess]), n => n.Name == "acmeName");
+
+        Assert.Equal("ACME-REVISED-MIB,ACME-TC-MIB", folded.Module);   // it spoke, so it is named first -- and the module it adds to keeps its name (M9)
+        Assert.Equal("widgets", folded.Units);             // it said nothing, so it takes nothing away
+        Assert.Equal("255a", folded.DisplayHint);
+        Assert.Equal(SmiType.OctetString, folded.Syntax);
+    }
+
+    /// <summary>
+    /// The same law over the whole shipped corpus, which is where it was broken: importing modules that
+    /// describe objects the corpus already knows must never leave fewer of them typed, hinted or united.
+    /// </summary>
+    [Fact]
+    public void Importing_over_the_corpus_never_leaves_it_knowing_less()
+    {
+        SnmpMib before = SnmpMib.Default;
+        SnmpMib after = before.With(Import());
+
+        foreach ((string field, Func<MibNode, string> read) in new (string, Func<MibNode, string>)[]
+                 {
+                     ("Syntax", n => n.Syntax?.ToString() ?? ""),
+                     ("DisplayHint", n => n.DisplayHint ?? ""),
+                     ("Units", n => n.Units ?? ""),
+                 })
+        {
+            int lost = before.Count(n => read(n).Length > 0 && (after.Find(n.Oid) is not { } folded || read(folded).Length == 0));
+            Assert.True(lost == 0, $"importing dropped {field} from {lost} object(s) that already had it");
+        }
+    }
+}

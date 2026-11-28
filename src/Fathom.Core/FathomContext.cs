@@ -1,0 +1,413 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Fathom;
+
+/// <summary>
+/// <b>The absolute root: a configuration, realised — as a host over a configuration manager.</b> Hand it the
+/// configuration in any of its forms — the options graph a fluent chain built, a configuration section a YAML or
+/// JSON file bound, a dictionary a PowerShell hashtable is — and it holds everything the configuration describes,
+/// composed: the <see cref="Environments"/>, the <see cref="Plane"/> the <c>watches</c> section declares, the
+/// named <see cref="Channels"/>, <see cref="Receivers"/> and <see cref="Agents"/>, the <see cref="Mib"/>. A
+/// shell session's current context is one of these; an application that already has a host calls
+/// <c>AddSnmp()</c> on it and its own configuration is the configuration — the host <i>is</i> the context there.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>The context is the configuration, and it is the host.</b> It implements
+/// <see cref="IConfigurationManager"/> — the framework's live, mutable configuration root, the one a host
+/// builder exposes as <c>Configuration</c> — so it reads like any configuration
+/// (<c>context["Watches:system:Interval"]</c>), carries the reload token, and takes new sources while running:
+/// <c>context.AddJsonFile(path, reloadOnChange: true)</c> layers a file over the configuration, live, and every
+/// part of the SDK bound to it follows. Its top layer is a <see cref="FathomConfigurationSource"/>, the configuration's
+/// own provider, so <see cref="Set(string, object?)"/> writes a key — a value, or a whole section as a
+/// dictionary — validates the configuration as it would then stand, and announces the change. Over a configuration
+/// that is a tree the write replaces that section; over a live source (a followed file) it layers by name,
+/// and a list — whose items have no names to layer by — is the writing layer's whole. It implements
+/// <see cref="IHost"/> — <see cref="Services"/>, <see cref="StartAsync"/>, <see cref="StopAsync"/> — so what
+/// the configuration declares runs with it: starting the context starts the plane, binds the agents and opens
+/// the receivers; stopping it stops them, gracefully, within the host's shutdown timeout.
+/// </para>
+/// <para>
+/// It is built empty: no <c>appsettings.json</c>, no environment variables, no console logging, and no
+/// console lifetime — but with log redaction enabled, so a provider added through <c>services</c> receives every
+/// <c>[Secret]</c>-classified value erased. A context is embedded in a process that owns its own signals, a shell or a test or an
+/// application host, and must not answer Ctrl+C for it. Validation happens before anything starts: a typo
+/// in the configuration stops it here, with the path to the typo.
+/// </para>
+/// </remarks>
+public sealed partial class FathomContext : IHost, IConfigurationManager, IAsyncDisposable
+{
+    private readonly ConfigurationManager _configuration;
+    private readonly IHost _host;
+    private readonly FathomConfigurationProvider _writable;
+    private readonly System.Threading.Lock _commit = new();
+    private int _started;
+
+    private readonly FathomLayeredProvider? _base;
+
+    private FathomContext(ConfigurationManager configuration, IHost host, FathomConfigurationProvider writable, FathomLayeredProvider? layered)
+    {
+        _configuration = configuration;
+        _host = host;
+        _writable = writable;
+        _base = layered;
+    }
+
+    /// <summary>The context a configuration describes.</summary>
+    /// <param name="configuration">
+    /// The configuration, as an <see cref="IConfiguration"/> — a file's <c>Fathom</c> section, bound; a configuration
+    /// root that holds a <c>Fathom</c> section (read as that section, its providers kept so every effective key can
+    /// name its source: <see cref="GetEffectiveConfiguration"/>); or another context, to build on.
+    /// </param>
+    /// <param name="services">What else the host should hold — logging providers, most often.</param>
+    public static FathomContext From(IConfiguration configuration, Action<IServiceCollection>? services = null)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        // A root holding a Fathom section -- a host's own configuration, a file with its environment variables --
+        // is read as that section. Never ambiguous: Fathom is not a key of the graph, so a root that says it was
+        // refused as a typo before. The root is kept for one reason: its providers are what name a key's source.
+        IConfigurationRoot? origin = null;
+        if (configuration is IConfigurationRoot root && root.GetSection(FathomConfiguration.Section) is { } fathom && fathom.Exists()
+            && root.Providers.All(provider => provider is not FathomConfigurationProvider))
+        {
+            origin = root;
+            configuration = fathom;
+        }
+
+        // A configuration that is a tree -- a hashtable, an options graph, a parsed dictionary -- is the context's
+        // own: held as its writable tree, so a section written replaces that section. Layered as a base, the
+        // framework would merge the write into it key by key, and a list's keys are its indices: a user written
+        // over two would take the first one's keys and leave the second.
+        if (configuration is IConfigurationRoot { Providers: var providers } && providers.ToList() is [FathomConfigurationProvider tree])
+            return From((System.Collections.IDictionary)tree.Snapshot()!, services);
+
+        var manager = new ConfigurationManager();
+        // A live configuration -- a followed file, another context -- is the base; the context's own writable layer
+        // sits over it, so a write shadows the base's key and a save to the file still reaches the tree. Layered
+        // through FathomLayeredSource rather than AddConfiguration so a list the layer writes is the layer's
+        // whole: the base's items at that key are hidden, never merged with the written ones by position.
+        var writable = new FathomConfigurationSource();
+        manager.Sources.Add(new FathomLayeredSource(configuration, writable));
+        manager.Sources.Add(writable);
+        FathomContext context = Realise(manager, services);
+        context._origin = origin;
+        return context;
+    }
+
+    /// <summary>The context a configuration describes.</summary>
+    /// <param name="configuration">The configuration, as the options graph a fluent chain built.</param>
+    /// <param name="services">What else the host should hold.</param>
+    public static FathomContext From(FathomConfiguration configuration, Action<IServiceCollection>? services = null)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        // A dictionary holds what a file could hold, and a lambda is not that. Refused here, by name, because
+        // the alternative is a condition that vanished in the round trip and a policy that selected nothing.
+        if (Uncarried(configuration) is { } lost)
+            throw new InvalidOperationException(
+                $"{lost}: this condition is a lambda, which a configuration cannot carry -- FathomContext.From reads the "
+                + "graph as a configuration. Write it as text (When: \"Tag(\"role\") == \"core\"\"), or compose through "
+                + "services.AddSnmp(...), which holds the graph itself and keeps the lambda.");
+
+        // Through its dictionary, so a fluent configuration takes the one path a file takes -- binder, validator and all.
+        return From((System.Collections.IDictionary)FathomConfiguration.ToDictionary(configuration), services);
+    }
+
+    /// <summary>The first policy or watch whose condition only code can hold; <see langword="null"/> when none.</summary>
+    private static string? Uncarried(FathomConfiguration configuration)
+    {
+        foreach ((string name, SnmpPolicyOptions policy) in configuration.Policies)
+        {
+            if (policy.Condition is not null) return $"Fathom:Policies:{name}:When";
+            if (policy.ObservedCondition is not null) return $"Fathom:Policies:{name}:Observed";
+        }
+
+        foreach ((string name, SnmpWatchOptions watch) in configuration.Watches)
+            if (watch.Rule is not null) return $"Fathom:Watches:{name}:Where";
+        return null;
+    }
+
+    /// <summary>The context a configuration describes.</summary>
+    /// <param name="configuration">The configuration, as a dictionary — a PowerShell hashtable, a parsed file. Held live: a write to the context writes this tree.</param>
+    /// <param name="services">What else the host should hold.</param>
+    public static FathomContext From(System.Collections.IDictionary configuration, Action<IServiceCollection>? services = null)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var manager = new ConfigurationManager();
+        manager.Sources.Add(new FathomConfigurationSource(configuration));
+        return Realise(manager, services);
+    }
+
+    private static FathomContext Realise(ConfigurationManager configuration, Action<IServiceCollection>? services)
+    {
+        FathomConfiguration.Bind(configuration);                                           // validated first: a typo stops here
+
+        // Empty, deliberately: no appsettings, no environment, no console logging, no console lifetime.
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            Configuration = configuration,
+            DisableDefaults = true,
+        });
+        builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true }));
+        builder.Services.AddSingleton<IHostLifetime, EmbeddedLifetime>();               // the process owns its signals, not this context
+        var accessor = new FathomContextAccessor();
+        builder.Services.AddSingleton(accessor);                                          // the context, reachable from inside its own container once it exists
+        services?.Invoke(builder.Services);
+        builder.Services.AddSnmp(configuration).AddSnmpNotificationSender();
+        // The context IS the host here, so it decides what the library may not: whatever provider the caller
+        // adds -- a shell's streams, a console -- receives every [Secret]-classified value erased (AddSnmp
+        // registers the redactor; a host enables it). An application host that calls AddSnmp decides for itself.
+        builder.Logging.EnableRedaction();
+
+        var context = new FathomContext(
+            configuration,
+            builder.Build(),
+            ((IConfigurationRoot)configuration).Providers.OfType<FathomConfigurationProvider>().Last(),
+            ((IConfigurationRoot)configuration).Providers.OfType<FathomLayeredProvider>().LastOrDefault());
+        accessor.Context = context;
+
+        // A followed configuration's refused change is said where the host logs, naming the key (M8).
+        if (context._base is { } followed)
+        {
+            ILogger logger = context._host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Fathom.Configuration");
+            followed.Reported = refusal =>
+            {
+                if (refusal is null) SnmpLog.ConfigurationChangeTaken(logger);
+                else SnmpLog.ConfigurationChangeRefused(logger, refusal.Message);
+            };
+        }
+
+        return context;
+    }
+
+    // ── the configuration, written ──────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Write a key of the configuration — a value, or a whole section as a dictionary or list — validated as the
+    /// configuration would then stand, then announced: everything bound to the context re-binds. A
+    /// <see langword="null"/> removes the key. A refused write throws naming what is wrong and changes nothing.
+    /// </summary>
+    /// <param name="key">The key, sections joined by <c>:</c>: <c>Environments:lab:Interval</c>, <c>Watches:system:Objects</c>, <c>Environments:lab:Scopes:dc-a:Targets:0:Community</c>.</param>
+    /// <param name="value">What to write.</param>
+    public void Set(string key, object? value) => Set(new Dictionary<string, object?> { [key] = value });
+
+    /// <summary>Write several keys as one change: validated together, announced once.</summary>
+    /// <param name="keys">The keys and what to write at each.</param>
+    public void Set(System.Collections.IDictionary keys)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        lock (_commit)
+        {
+            object? before = _writable.Snapshot();
+            try
+            {
+                foreach (System.Collections.DictionaryEntry entry in keys)
+                {
+                    string key = Convert.ToString(entry.Key, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+                    // Into one item of a base's list: the layer takes that list as it stands first, so it owns it
+                    // whole and the one key changes in place -- no item is lost, and none mixes with another.
+                    if (_base is { } layered) layered.Adopt(key, _writable);
+                    _writable.Write(key, entry.Value);
+                }
+                FathomConfiguration.Bind(_configuration);                                  // the whole configuration, as it would stand
+            }
+            catch
+            {
+                _writable.Restore(before);                                               // a refused write changes nothing
+                throw;
+            }
+
+            _writable.Announce();                                                        // the root's token, then every IOptionsMonitor
+        }
+    }
+
+    // ── what the configuration made ─────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Why the followed configuration's latest change was not taken — a saved file that does not validate, or one
+    /// that went empty — while the last good configuration stays live; <see langword="null"/> while the configuration is
+    /// the source's own. The same reason is logged as a warning (event 1027), naming the key.
+    /// </summary>
+    public Exception? ConfigurationError => _base?.Refused;
+
+    /// <summary>
+    /// The configuration, bound and validated, as it stands now — re-bound after every change — as a reader may see
+    /// it: every <c>[Secret]</c> value (a community, a v3 passphrase or key) rendered by the host's redactor for
+    /// <see cref="Snmp.FathomTaxonomy.Secret"/>, <c>***</c> by default, so a view or a serialisation of it never
+    /// carries one (M12). The channels, the USM keys and the tree are composed from the configuration itself; handed
+    /// to <see cref="FathomConfiguration.ToDictionary"/> — an export with its secrets, a configuration piped into a
+    /// new context — this view is read as the configuration it views. Code that needs the credentials themselves
+    /// takes the host's <c>IOptionsMonitor&lt;FathomConfiguration&gt;</c>, deliberately.
+    /// </summary>
+    public FathomConfiguration Options
+    {
+        get
+        {
+            FathomConfiguration configuration = Configuration;
+            (FathomConfiguration Of, FathomConfiguration View)? seen = _view;
+            if (seen is { } cached && ReferenceEquals(cached.Of, configuration)) return cached.View;
+            FathomConfiguration view = FathomConfiguration.ToRedactedView(configuration, Redactor);
+            _view = (configuration, view);
+            return view;
+        }
+    }
+
+    // The configuration itself, credentials and all: what composition binds.
+    private FathomConfiguration Configuration => _host.Services.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue;
+
+    // The redacted view of the latest configuration, made once per change.
+    private (FathomConfiguration Of, FathomConfiguration View)? _view;
+
+    // The host's redactor for a secret: the classification decides, and the host's registration renders.
+    private Microsoft.Extensions.Compliance.Redaction.Redactor? Redactor
+        => _host.Services.GetService<Microsoft.Extensions.Compliance.Redaction.IRedactorProvider>()?.GetRedactor(Snmp.FathomTaxonomy.Secret);
+
+    /// <summary>
+    /// The tree the configuration describes — the environments, indexed by name: <c>Environments["lab"]</c>, then a
+    /// site, then a target. <c>Environments.Targets["core-1"]</c> finds a target wherever it is.
+    /// </summary>
+    public SnmpEnvironments Environments => _host.Services.GetRequiredService<SnmpEnvironments>();
+
+
+    /// <summary>The data plane over the configuration's watches, or <see langword="null"/> when it watches nothing.</summary>
+    public SnmpDataPlane? Plane => FathomHostedConfiguration.Watches(Configuration) ? _host.Services.GetRequiredService<SnmpDataPlane>() : null;
+
+    /// <summary>
+    /// The state of everything the context polls, folded up from every poll beneath the plane: how many are
+    /// running and answering, ticks and failures, the latest tick and the latest failure. Nothing when the
+    /// configuration watches nothing. The same numbers leave through the host's meter; this is where a caller
+    /// reads them without one.
+    /// </summary>
+    public SnmpPollStatus Status => Plane?.Status ?? SnmpPollStatus.None;
+
+    /// <summary>The named channel profiles, minted on demand — also keyed services: <c>[FromKeyedServices("uplink")] ISnmpChannel</c>.</summary>
+    public ISnmpChannelFactory Channels => _host.Services.GetRequiredService<ISnmpChannelFactory>();
+
+    /// <summary>The named receivers, opened on demand — also keyed services, and opened when the context starts.</summary>
+    public ISnmpNotificationReceiverFactory Receivers => _host.Services.GetRequiredService<ISnmpNotificationReceiverFactory>();
+
+    /// <summary>The named agents, bound on demand — also keyed services, and bound when the context starts.</summary>
+    public ISnmpAgentHostFactory Agents => _host.Services.GetRequiredService<ISnmpAgentHostFactory>();
+
+    /// <summary>Senders, one per manager a notification goes to.</summary>
+    public ISnmpNotificationSenderFactory Senders => _host.Services.GetRequiredService<ISnmpNotificationSenderFactory>();
+
+    /// <summary>The names the context answers in.</summary>
+    public SnmpMib Mib => _host.Services.GetRequiredService<SnmpMib>();
+
+    /// <summary>The host's services, for anything the properties above do not name.</summary>
+    public IServiceProvider Services => _host.Services;
+
+    /// <summary>The configuration as it stands, as a dictionary — what a shell hands back as a hashtable — its secrets withheld as <see cref="Options"/> withholds them.</summary>
+    public IReadOnlyDictionary<string, object?> ToDictionary()
+        => Redactor is { } redactor ? FathomConfiguration.ToRedactedDictionary(Configuration, redactor) : FathomConfiguration.ToRedactedDictionary(Configuration);
+
+    // ── the host ───────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Start what the configuration declares: the plane, the agents, the receivers. Idempotent.</summary>
+    /// <param name="cancellationToken">Aborts the start.</param>
+    public Task StartAsync(CancellationToken cancellationToken = default)
+        => Interlocked.Exchange(ref _started, 1) == 0 ? StartingAsync(cancellationToken) : Task.CompletedTask;
+
+    // A host that failed before it resolved its hosted services cannot be stopped -- its StopAsync throws an
+    // ArgumentNullException of its own, which used to replace the reason the start failed (M7). So a failed
+    // start is not a started context: whatever did start is stopped here, quietly, and the caller gets the
+    // start's own exception.
+    private async Task StartingAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _host.StartAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            Volatile.Write(ref _started, 0);
+#pragma warning disable CA1031 // the start's exception is the one the caller is owed; a stop that cannot run has nothing to add
+            try { await _host.StopAsync(CancellationToken.None).ConfigureAwait(false); }
+            catch { }
+#pragma warning restore CA1031
+            throw;
+        }
+    }
+
+    /// <summary>Stop what was started, gracefully, within the host's shutdown timeout.</summary>
+    /// <param name="cancellationToken">Ends the grace.</param>
+    public Task StopAsync(CancellationToken cancellationToken = default)
+        => Interlocked.Exchange(ref _started, 0) == 1 ? _host.StopAsync(cancellationToken) : Task.CompletedTask;
+
+    // ── the configuration, as the framework reads and builds one ────────────────────────────────────────
+
+    /// <summary>A key of the configuration, by its path: <c>context["Watch:Interval"]</c>. Setting it is <see cref="Set(string, object?)"/>.</summary>
+    /// <param name="key">The key, sections joined by <c>:</c>.</param>
+    /// <remarks>A key that reads a <c>[Secret]</c> value gives it as <see cref="Options"/> does; <see cref="GetSection"/> is the configuration's own face, for a binder.</remarks>
+    public string? this[string key]
+    {
+        get => _configuration[key] is { } value && FathomConfiguration.IsSecretKey(key) ? FathomConfiguration.Mask(value, Redactor) : _configuration[key];
+        set => Set(key, value);
+    }
+
+    /// <summary>A section of the configuration: <c>context.GetSection("Scopes")</c>.</summary>
+    /// <param name="key">The section's key.</param>
+    public IConfigurationSection GetSection(string key) => _configuration.GetSection(key);
+
+    /// <summary>The configuration's top-level sections.</summary>
+    public IEnumerable<IConfigurationSection> GetChildren() => _configuration.GetChildren();
+
+    /// <summary>Raised when the configuration changes — a write, a source added, a file on disk saved.</summary>
+    public Microsoft.Extensions.Primitives.IChangeToken GetReloadToken() => ((IConfiguration)_configuration).GetReloadToken();
+
+    /// <summary>
+    /// The configuration's sources, live: add one and it is loaded and layered at once, everything bound to the
+    /// context following. The framework's own memory source comes first, then the configuration the context was
+    /// built from; the last is the writable layer <see cref="Set(string, object?)"/> writes.
+    /// </summary>
+    public IList<IConfigurationSource> Sources => _configuration.Sources;
+
+    IDictionary<string, object> IConfigurationBuilder.Properties => ((IConfigurationBuilder)_configuration).Properties;
+
+    IConfigurationBuilder IConfigurationBuilder.Add(IConfigurationSource source)
+    {
+        ((IConfigurationBuilder)_configuration).Add(source);
+        return this;
+    }
+
+    IConfigurationRoot IConfigurationBuilder.Build() => _configuration;
+
+    /// <summary>Stop what was started and end every poll, close every socket, release the configuration's sources.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync().ConfigureAwait(false);
+        if (_host is IAsyncDisposable disposable) await disposable.DisposeAsync().ConfigureAwait(false);
+        else _host.Dispose();
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    // A context is embedded: a shell, a test or an application host owns the process's signals. The host's
+    // default lifetime would hook Ctrl+C and SIGTERM for every context; this one hooks nothing.
+    private sealed class EmbeddedLifetime : IHostLifetime
+    {
+        public Task WaitForStartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// The context a container belongs to, from inside that container — what an HTTP endpoint mounted in it uses
+/// to write the configuration. <see langword="null"/> in a host that composed the SDK with <c>AddSnmp</c> and has no
+/// writable configuration of its own.
+/// </summary>
+public sealed class FathomContextAccessor
+{
+    /// <summary>The context, once it exists.</summary>
+    public FathomContext? Context { get; internal set; }
+}

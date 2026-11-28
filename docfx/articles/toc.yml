@@ -1,0 +1,164 @@
+- name: Overview
+  href: overview.md
+- name: Get started
+  items:
+    - name: Install
+      href: get-started/install.md
+    - name: "Quickstart: C#"
+      href: get-started/quickstart.md
+    - name: "Quickstart: PowerShell"
+      href: get-started/quickstart-powershell.md
+    - name: "Quickstart: the CLI"
+      href: get-started/quickstart-cli.md
+- name: "Tutorial: build a monitored environment"
+  items:
+    - name: What you will build
+      href: tutorial/index.md
+    - name: 1. Read one value
+      href: tutorial/01-read-one-value.md
+    - name: 2. Read by name
+      href: tutorial/02-read-by-name.md
+    - name: 3. Walk a subtree and read a table
+      href: tutorial/03-walk-and-tables.md
+    - name: 4. The environment
+      href: tutorial/04-the-environment.md
+    - name: 5. Watch the environment
+      href: tutorial/05-watch.md
+    - name: 6. Serve and proxy
+      href: tutorial/06-serve-and-proxy.md
+    - name: 7. Export a template
+      href: tutorial/07-export-a-template.md
+    - name: 8. Configure from a file
+      href: tutorial/08-configure-from-a-file.md
+    - name: 9. Keep history
+      href: tutorial/09-keep-history.md
+- name: Concepts
+  items:
+    - name: Components and how they compose
+      href: concepts/components.md
+    - name: The model
+      href: concepts/model.md
+    - name: Where a fact is said
+      href: concepts/where-a-fact-is-said.md
+    - name: The MIB provider and names
+      href: concepts/mib-and-names.md
+    - name: Channels, handlers and decorators
+      href: concepts/channels-and-decorators.md
+    - name: How watching works
+      href: concepts/watching.md
+    - name: Streams and queries
+      href: concepts/streams-and-queries.md
+    - name: Composition
+      href: concepts/composition.md
+    - name: Security
+      href: concepts/security.md
+- name: How-to guides
+  items:
+    - name: Compose a request
+      href: how-to/compose-a-request.md
+    - name: Walk a subtree and read tables
+      href: how-to/walk-and-tables.md
+    - name: Write safely
+      href: how-to/write-safely.md
+    - name: Use SNMPv3
+      href: how-to/snmpv3.md
+    - name: Send and receive traps and informs
+      href: how-to/traps-and-informs.md
+    - name: Control access (VACM)
+      href: how-to/access-control.md
+    - name: Manage credentials at scale
+      href: how-to/credentials-at-scale.md
+    - name: Add resilience
+      href: how-to/resilience.md
+    - name: Scale, buffer and back-pressure
+      href: how-to/scale-and-buffering.md
+    - name: Keep a durable store
+      href: how-to/durability.md
+    - name: Serve an agent
+      href: how-to/serve-an-agent.md
+    - name: Run as a service
+      href: how-to/run-as-a-service.md
+    - name: Serve the context over HTTP
+      href: how-to/serve-over-http.md
+    - name: Scale an environment
+      href: how-to/scale-an-environment.md
+    - name: Use and author typed MIBs
+      href: how-to/typed-mibs.md
+    - name: Write handlers and decorators
+      href: how-to/handlers-and-decorators.md
+    - name: Extend Fathom
+      href: how-to/extend-fathom.md
+    - name: Test SNMP code
+      href: how-to/test-snmp-code.md
+    - name: Build a Dataflow graph
+      href: how-to/dataflow.md
+    - name: Verify a template in Zabbix
+      href: how-to/verify-in-zabbix.md
+    - name: Troubleshoot
+      href: how-to/troubleshoot.md
+    - name: Use the CLI
+      href: how-to/cli.md
+- name: PowerShell
+  items:
+    - name: Fathom for PowerShell
+      href: powershell/index.md
+    - name: PowerShell cookbook
+      href: powershell/cookbook.md
+    - name: 0. Install and start a lab agent
+      href: powershell/00-install-and-lab-agent.md
+    - name: 1. Read a device
+      href: powershell/01-read-a-device.md
+    - name: 2. Walk and read tables
+      href: powershell/02-walks-and-tables.md
+    - name: 3. Targets and sessions
+      href: powershell/03-targets-and-sessions.md
+    - name: 4. Write safely
+      href: powershell/04-write-safely.md
+    - name: 5. SNMPv3
+      href: powershell/05-snmpv3.md
+    - name: 6. Traps and informs
+      href: powershell/06-traps.md
+    - name: 7. Explore the MIB
+      href: powershell/07-explore-the-mib.md
+    - name: 8. Export a template
+      href: powershell/08-export-a-template.md
+    - name: 9. Configuration files
+      href: powershell/09-config-files.md
+    - name: 10. Watch continuously
+      href: powershell/10-watch-continuously.md
+    - name: 11. Compare and test
+      href: powershell/11-compare-and-test.md
+    - name: 12. Build a configuration in the shell
+      href: powershell/12-build-a-configuration.md
+    - name: 13. Explore the drive
+      href: powershell/13-explore-the-drive.md
+- name: Cookbook
+  href: cookbook.md
+- name: Reference
+  items:
+    - name: The fluent surface
+      href: reference/fluent-surface.md
+    - name: Feature catalog
+      href: reference/feature-catalog.md
+    - name: The configuration file
+      href: reference/config-file.md
+    - name: MIBs as types
+      href: reference/mibs-as-types.md
+    - name: Analysis and sinks
+      href: reference/analysis.md
+    - name: The estate, from a directory
+      href: reference/directory.md
+    - name: Errors and exceptions
+      href: reference/errors.md
+    - name: Diagnostics and log events
+      href: reference/diagnostics.md
+    - name: RFC conformance
+      href: reference/rfc-conformance.md
+    - name: Architecture
+      href: reference/architecture.md
+    - name: Roadmap
+      href: reference/roadmap.md
+    - name: Design conventions
+      href: reference/conventions.md
+    - name: Coverage
+      href: reference/coverage.md

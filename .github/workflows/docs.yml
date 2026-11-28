@@ -1,0 +1,92 @@
+# Documentation that only builds on an author's laptop is documentation nobody can trust to be current.
+# This job builds the DocFX site the same way CI builds the solution, and publishes it to GitHub Pages.
+#
+# Three things about this docset that decide the shape of this file:
+#
+#  * `docfx metadata` does a design-time MSBuild of the six projects listed in docfx/docfx.json, so this
+#    job needs everything a compile needs: the .NET SDK global.json pins, and a `dotnet restore` before
+#    docfx runs.
+#  * The cmdlet reference under docfx/powershell/ is platyPS markdown, committed to the repository. DocFX
+#    lifts its YAML front matter into page metadata and removes the node, so it never reaches the HTML —
+#    there is nothing to strip and nothing to generate here.
+#  * No `--warningsAsErrors`. platyPS RELATED LINKS sections point at sibling cmdlets that are not part of
+#    this docset (`[New-TimeSpan](New-TimeSpan.md)`), which DocFX reports as InvalidFileLink warnings.
+#
+# One thing this workflow cannot do for you: Settings -> Pages -> Build and deployment -> Source must be
+# set to "GitHub Actions" by hand. Enabling it needs a token wider than GITHUB_TOKEN, so no step here can.
+# There is no actions/configure-pages step: DocFX emits relative asset paths, so a project site at
+# https://<owner>.github.io/<repo>/ needs no base URL injected — the same reason DocFX's own CI omits it.
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time, and never cancel one that is already publishing.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Fathom
+        uses: actions/checkout@v5
+        with:
+          path: fathom
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          # The same SDK ci.yml builds with: global.json pins the 10.0 feature band, the libraries target net10.0.
+          global-json-file: fathom/global.json
+
+      # docfx's MSBuildWorkspace load fails without a restore, even for projects with no NuGet references.
+      - name: Restore
+        working-directory: fathom
+        run: dotnet restore Fathom.slnx
+
+      - name: Install DocFX
+        run: |
+          dotnet tool install -g docfx --version 2.78.5
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      # `docfx` is metadata + build: the .NET API reference from the projects, then the guides, the task
+      # pages and the platyPS cmdlet reference.
+      - name: Build the site
+        working-directory: fathom
+        run: docfx docfx/docfx.json
+
+      # Pages is served from Actions, so Jekyll never runs — but the marker costs nothing and keeps the
+      # site correct if the source is ever switched back to a branch.
+      - name: Mark the site as not Jekyll
+        run: touch fathom/docfx/_site/.nojekyll
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: fathom/docfx/_site
+
+  # A pull request builds the site but does not publish it: the build proves DocFX still renders the
+  # docset. This job passes DocFX no --warningsAsErrors (see the header).
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read      # read the artifact the build job uploaded
+      pages: write       # create the deployment
+      id-token: write    # mint the OIDC token that proves which ref it came from
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

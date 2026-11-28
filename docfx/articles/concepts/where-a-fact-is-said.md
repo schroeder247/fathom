@@ -1,0 +1,185 @@
+# Where a fact is said
+
+A manager asks four questions about a device, and the whole of Fathom's configuration is their answer:
+
+- **How do I reach it?** An address, a version, a credential, a timeout.
+- **What do I collect from it, and how often?** Objects, and a cadence.
+- **What must be true of it, whatever its row says?** A credential a class of device must use; a cadence a
+  class of device must keep; a device that must not be polled at all.
+- **Which devices does this operation touch?** One, some, all of them.
+
+They are genuinely independent, and every network monitoring product that has lasted keeps them apart:
+PRTG's tree and its sensors, Zabbix's host groups and its templates, Icinga's zones and its `apply` rules,
+Azure Monitor's resource hierarchy, its data collection rules and its policy assignments. Fathom's configuration
+has the same three layers under one root, and this page is about which layer a fact lives in, and why the
+answer is never in doubt.
+
+## The rule the protocol already states
+
+SNMP settled this, and it settled it twice in one table. `SNMP-PROXY-MIB` carries two objects for choosing
+where to forward a message: `snmpProxySingleTargetOut`, a scalar, *"only used when selection of a single
+target is required"*, and `snmpProxyMultipleTargetOut`, a tag, *"only used when selection of multiple targets
+is required"*. Same row, two objects, chosen by whether the answer must be singular. `SNMP-TARGET-MIB` does
+the same across two columns of a target's row: credentials arrive through `snmpTargetAddrParams`, a single
+name pointing at one parameter set; grouping arrives through `snmpTargetAddrTagList`, a list.
+
+> **A fact whose answer must be singular gets exactly one source. A fact whose answer is a union gets as many
+> sources as care to speak.**
+
+In C# the type says which is which: a scalar property is single-sourced, a collection composes.
+
+## The three layers
+
+| Layer | Answers | Precedence |
+| --- | --- | --- |
+| `Environments` — the tree | how a device is reached: address space, credential, version, timeouts; and the cadence a watch falls back to | the nearest level wins |
+| `Watches` — the ask | what to collect, how often | the watch's own cadence wins over the tree's |
+| `Policies` — enforcement | what must hold, whatever the row said | over both, root first, the nearest assignment last |
+
+They are strictly ordered, and each answers a different question, so no two of them can produce two values
+for one word. That is the whole of it: **the tree gives reach, a watch gives the ask, a policy enforces.**
+
+## The tree says where a device is, and how it is reached
+
+An [environment](../reference/config-file.md#environments) is an address space: a customer, a VRF, a site
+behind its own management network. Two environments may both hold `10.0.0.1`; a device's identity is its
+environment, its address and its credential. A [scope](../reference/config-file.md#scopes) is a place
+inside one where the same reach applies — a region, a site, a wiring closet — and it nests because reach
+nests. A target sits in exactly one place, which is what makes "how do I reach this device" have exactly one
+answer:
+
+```yaml
+Fathom:
+  Environments:
+    acme:
+      Timeout: 00:00:05
+      Scopes:
+        hq:
+          Community: hq-ro             # everyone here answers to this ...
+          Timeout: 00:00:02            # ... in two seconds
+          Targets:
+            - { Name: core-1, Address: 10.40.1.1 }
+            - { Name: core-2, Address: 10.40.1.2, Channel: { Timeout: 00:00:00.5 } }
+```
+
+The nearest level that speaks has the last word, so core-1 takes two seconds from `hq` and core-2 takes
+half a second from its own row. This is CSS, and it is unambiguous only because there is one path from the
+root to each target. What the tree never does is *select*: a scope holds the devices in it, it does not
+describe them by rule. Selecting is what the other two layers do.
+
+## A watch says what to collect
+
+A [watch](../reference/config-file.md#watches) is a data collection rule: objects, a cadence, rules on the
+data. Declared once by name, it is in force wherever it is **assigned** — `Watches: [core-ifs]` on an
+environment, a scope or a target — wherever its own `Where` selects, and everywhere when neither is said.
+
+```yaml
+Fathom:
+  Watches:
+    system:   { Interval: 00:05:00, Objects: [sysUpTime.0, sysName.0] }        # assigned nowhere: everywhere
+    core-ifs: { Interval: 00:00:30, Objects: [ifTable], Where: Tag("role") == "core" }
+  Environments:
+    acme:
+      Scopes:
+        hq:
+          Watches: [wan-latency]                                                 # associated here, in the path
+```
+
+**Its cadence is the item's.** A watch that names an `Interval` polls at it wherever it is in force; the
+tree's `Interval` words are the default for a watch that names none — exactly as a device's polling interval
+is the default for a sensor that has no word of its own.
+
+## A policy says what must hold
+
+A [policy](../reference/config-file.md#policies) is a condition and an effect: *if the device is this, then
+this must hold*. Azure Policy's shape, in SNMP vocabulary. A **definition** is declared once at the root; an
+**assignment** is a word at a node in the path — `Policies: [v3-for-core]` on an environment, a scope, a
+target or a branch — and a definition assigned nowhere is in force everywhere.
+
+```yaml
+Fathom:
+  Policies:
+    v3-for-core:  { When: Tag("role") == "core",   Effect: Modify, Set: { User: ops } }
+    cisco-detail: { When: Tag("vendor") == "cisco", Effect: Append, Add: { Watches: [cisco-cpu] } }
+    no-v1:        { When: Version == "V1",          Effect: Deny }
+  Environments:
+    acme:
+      Policies: [no-v1]
+      Scopes:
+        hq:
+          Policies: [v3-for-core]
+          Targets:
+            - { Name: lab-1, Address: 10.40.9.1, Exempt: [no-v1] }
+```
+
+The condition is over the device — its name, its address (`In("10.0.0.0/8")`), its labels
+(`Tag("role")`), its version. The effects are Azure's: **Modify** a word (credential, version, wire words,
+cadence), **Append** labels, watches or branches, **Deny** the device, **Audit** a match. A policy applies
+over whatever the tree settled and whatever the watch asked, root first, so the nearest assignment speaks
+last; a node beneath an assignment may `Exempt` itself.
+
+A policy may also react to what a device *reports*. `Observed` is a condition over a sample —
+`Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2` — and a policy that states one is armed at the
+devices its `When` selects and applied by the data plane: from the sample that matches, the device is polled
+at the policy's cadence, with its watches, or not at all, until a later sample of the same object does not
+match and `Holds` has passed. The device that reported it changes; its neighbours do not. This is the
+Polly shape at the device rather than the wire: the fact is still stated once, at the root, and the plane
+carries it to where it was seen.
+
+## A device says what it is
+
+Before anything is walked, a device describes itself (RFC 3418): `sysObjectID` names the product and
+`sysORTable` lists the modules the agent implements. `root.IdentifyAsync()` asks every device once, composes
+the tree again with the answer on each target, and from then on a condition reads it as a fact the device
+stated rather than a label an operator typed:
+
+```yaml
+Policies:
+  lldp-detail:  { When: Implements("LLDP-MIB"),                       Effect: Append, Add: { Watches: [neighbours] } }
+  cisco-memory: { When: Identity != null && Identity.Enterprise == 9, Effect: Append, Add: { Watches: [cisco-memory] } }
+```
+
+`Implements`, `Vendor` and `Model` are members of the target, so they sit in the same grammar as `Tag` and
+`In`. Zabbix's "link a template by `sysObjectID`" is an ordinary `Append` here.
+
+## Topology is a query
+
+An environment is an address space; what devices report about each other is a view over typed tables
+([MIBs as types](../reference/mibs-as-types.md)), called at whatever scope is the blast radius:
+
+```csharp
+IReadOnlyList<SnmpNeighbor> heard = await acme["core-1"].NeighborsAsync();   // who is on each port, and how they are reached
+IReadOnlyList<SnmpLink> links     = await acme.LinksAsync();                 // every device's neighbours, joined to the devices of the scope
+int devices                       = await root.ExploreAsync(hops: 2);        // follow the cables: neighbours become targets
+```
+
+No node holds the topology and nothing manages it: `LinksAsync` is LLDP-MIB's remote table joined to the
+chassis ids the scope's own devices claim, and `ExploreAsync` is `Discover: lldp://seed` fed by the same read.
+
+## Branches union
+
+"Which objects does this device have" is a set-valued question, so it follows the other half of the rule. A
+level **adds** the branches it names to the ones the levels above name, a prefix named at more than one
+level stays one branch and takes the nearest level's cadence, and a union cannot express subtraction. A
+branch a device does not implement answers `noSuchObject` and costs one exchange.
+
+## Selection is not assignment
+
+`env["core-1"]`, `env.Scopes["dc-a"]` and `env.Where(t => t.Tag("role") == "core")` all produce a set of
+targets to operate on. The depth you call at is the blast radius, and a narrowed view shares the very same
+target nodes — it owns none of them, so disposing it disposes nothing, and narrowing never doubles a poll
+rate. But none of these *state* anything. They choose what a read, a walk or an observation touches, and
+then they are gone. A watch or a policy is the opposite: it states a fact where it is assigned and leaves.
+
+## What follows from all of this
+
+- A device's reach has one answer, so two connection profiles for one device is not a hard case; it is a
+  second device (a second credential against one agent is a second conversation, the way `community@vlan`
+  is on a real switch).
+- Nesting carries reach and nothing else. Cadence by role, credentials by vendor, a device that must not be
+  polled — each has a layer, and it is never the tree.
+- Composability is unlimited exactly where it is safe. Any selection crosses any plan at any node, and the
+  facts that could conflict have one source each.
+
+Next: [Composition](composition.md) for how the configuration becomes the tree, and
+[Configuration file](../reference/config-file.md) for every key.

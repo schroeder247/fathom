@@ -1,0 +1,54 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# A tag v<version> publishes a GitHub release of exactly what tools/release.ps1 builds: the PowerShell module,
+# the CLI for each platform, the NuGet packages and SHA256SUMS.txt. A tag with a pre-release part
+# (v0.1.0-alpha.2) is published as a pre-release. The tag must match Directory.Build.props, so a release can
+# never carry a version the code does not.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write    # create the release and upload its files
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: The tag is the version the code carries
+        shell: pwsh
+        run: |
+          $version = (dotnet msbuild src/Fathom.Core/Fathom.Core.csproj -getProperty:Version).Trim()
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "tag $env:GITHUB_REF_NAME does not match the code's version $version" }
+
+      - name: Build
+        run: dotnet build Fathom.slnx --configuration Release -warnaserror
+
+      - name: Test
+        run: dotnet test --solution Fathom.slnx --configuration Release --no-build
+
+      - name: Format
+        run: dotnet format Fathom.slnx --verify-no-changes --no-restore
+
+      - name: Build the release
+        shell: pwsh
+        run: ./tools/release.ps1 -Output artifacts/release
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $arguments = @('release', 'create', $env:GITHUB_REF_NAME, '--title', "Fathom $($env:GITHUB_REF_NAME.TrimStart('v'))", '--notes-file', 'CHANGELOG.md')
+          if ($env:GITHUB_REF_NAME -match '-') { $arguments += '--prerelease' }
+          $arguments += Get-ChildItem -File -Recurse artifacts/release | ForEach-Object FullName
+          gh @arguments

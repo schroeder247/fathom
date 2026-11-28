@@ -1,0 +1,194 @@
+# Send and receive traps and informs
+
+A trap is fire-and-forget; an inform is acknowledged, and sent again until it is. Fathom receives both on one
+stream, sends both through one builder, and acknowledges an inform it receives before handing it on.
+
+## Prerequisites
+
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, plus
+`using System.Net;`. Binding UDP/162 needs elevation on most systems; the examples bind loopback port `0`
+(any free port) so they run anywhere.
+
+- **Minimum:** `new UdpSnmpNotificationReceiver(bind)` to receive; a sender from
+  `ISnmpNotificationSenderFactory` to send.
+- **Fits into:** the configuration's `Receivers:` section and `context.Receivers.Create(name)` (§2), and a
+  hosted service's `await foreach` — see [Run as a service](run-as-a-service.md).
+
+## 1. Send a trap and receive it
+
+The receiver is an `IAsyncEnumerable<SnmpNotification>`; the sender is minted for the manager to tell.
+
+```csharp
+await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
+ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
+    .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
+
+Oid linkDown = Oid.Parse("1.3.6.1.6.3.1.1.5.3");
+await SnmpNotifications.Trap(linkDown, sender)
+    .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))         // ifIndex.7
+    .SendAsync();
+
+await foreach (SnmpNotification trap in receiver)
+{
+    Console.WriteLine($"{context.Mib.Describe(trap.TrapOid)} from {trap.Source}: {string.Join(", ", trap.Varbinds.Select(v => $"{context.Mib.Describe(v.Oid)} = {v.Value}"))}");
+    break;
+}
+```
+
+Output:
+
+```text
+linkDown from 127.0.0.1:58491: ifIndex.7 = 7
+```
+
+`SnmpNotifications.Trap(oid)` without a sender builds an `SnmpNotification` to send later, through any
+sender, with `.Build()` or `.SendAsync(sender)`. `WithUptime`, `WithCommunity` and `WithVersion` set the
+three things a notification carries beyond its varbinds; the defaults are the process's uptime (how long
+this process has been running when the notification is built — `SnmpNotifications.ProcessUptime`), the
+sender target's community, and v2c. `WithUptime(TimeSpan.Zero)` sends zero, if that is what you mean.
+
+## 2. Declare the receiver in the configuration
+
+`Receivers:` is a map: the name is the key, and one name is one socket.
+
+```yaml
+Fathom:
+  Receivers:
+    traps:
+      Bind: 0.0.0.0:162
+      Buffer: 1000
+      WhenFull: DropOldest
+```
+
+```csharp
+await using ISnmpNotificationReceiver traps = context.Receivers.Create("traps");
+await foreach (SnmpNotification notification in traps)
+    Console.WriteLine($"{notification.Kind} {context.Mib.Describe(notification.TrapOid)} from {notification.Source}");
+```
+
+In code the same words are `.Receiver("traps", r => r.WithBind("0.0.0.0:162").WithBuffer(1000, BoundedChannelFullMode.DropOldest))`
+on the configuration, or `AddSnmp(snmp => snmp.Receivers.Add("traps", …))` on a service collection. The
+receiver is also a keyed singleton: `GetRequiredKeyedService<ISnmpNotificationReceiver>("traps")`.
+A receiver owns its socket, so one name is one listener; when the configuration changes a receiver's words in
+place (a new `Bind`, buffer or engine ID, through `Set-FathomContext -Receivers` or a saved file), the next
+`Receivers.Create("traps")` closes the old socket — its reader's stream ends — and opens the one the words now
+describe. Closing a reader is always safe, even with a `MoveNextAsync` still waiting (a reader that timed out).
+
+## 3. Consume the stream
+
+A received notification is an `SnmpNotification`: `Kind` (`PduType.TrapV2` or `PduType.InformRequest`),
+`TrapOid`, `Uptime`, `Varbinds`, `Source`, `Version`, `Community`, `ReceivedAt`, and `IsInform`. `Uptime`
+and `TrapOid` are the preamble RFC 3416 §4.2.6 puts in the first two bindings, by position; a `sysUpTime.0` or
+`snmpTrapOID.0` later in the list is the sender's payload and stays in `Varbinds`. It is also
+`IReadOnlyList<Varbind>`, so a reaction is async LINQ:
+
+```csharp
+await foreach (SnmpNotification down in traps.Where(n => n.TrapOid == linkDown))
+{
+    int ifIndex = down.Varbinds[0].Value.As<int>();
+    Console.WriteLine($"port {ifIndex} on {down.Source} went down at {down.ReceivedAt:HH:mm:ss}");
+}
+```
+
+A v1 trap arrives on the same stream, translated as RFC 3584 §3.1 says: its generic and specific trap
+numbers become a `TrapOid`, and its agent address and uptime come with it. The community it arrived with is
+`Community`, a secret that every view shows as `***`; the `snmpTrapCommunity.0` varbind RFC 3584 appends is
+in the payload too, but it carries `***` rather than the community, so printing or exporting the varbinds
+never shows the credential.
+
+## 4. Send an inform and know it arrived
+
+```csharp
+bool acknowledged = await SnmpNotifications.Inform(linkDown, sender)
+    .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))
+    .SendAsync();
+
+Console.WriteLine(acknowledged ? "the manager has it" : "the manager never answered");
+```
+
+An inform is sent with the target's `Timeout` and re-sent `Retries` times, and `false` is the answer when
+no acknowledgement came, with event 1501 saying so. A receiver acknowledges every inform it decodes before it
+yields it (event 1503).
+
+## 5. Tell every manager at once
+
+```csharp
+SnmpNotificationSenderCollection managers = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
+    .CreateSenders([primary, secondary]);
+
+IReadOnlyList<(SnmpTarget Target, bool Ok)> results = await SnmpNotifications.Inform(linkDown).SendAsync(managers);
+foreach ((SnmpTarget manager, bool ok) in results)
+    Console.WriteLine($"{manager.Name}: {(ok ? "acknowledged" : "silent")}");
+```
+
+## 6. Send and receive under SNMPv3
+
+`V3SnmpNotificationSender` is the v3 sender: a user and the sender's own engine identity, with the
+authoritative engine being the sender (RFC 3413 §3.2). The builder is the same.
+
+```csharp
+ISnmpNotificationSender secure = new V3SnmpNotificationSender(exchange, ids, salt, identity, new SnmpTarget
+{
+    Name = "manager",
+    EndPoint = managerEndPoint,
+    Version = SnmpVersion.V3,
+    User = user,
+});
+await SnmpNotifications.Trap(linkDown, secure).SendAsync();
+```
+
+A `UsmEngine` beside the receiver makes it receive v3 too, the way one beside a listener makes an agent
+serve it. Its users are who may notify; its engine identity is the one an inform is addressed to:
+
+```csharp
+IUsmUserStore users = UsmUsers.Inline(u => u
+    .AddUser("ops", x => x.WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234").WithPriv(PrivProtocol.Aes128, "priv-pass-1234")));
+var usm = new UsmEngine(SnmpEngineIdentity.FromFile("/var/lib/fathom/receiver.state", enterpriseNumber: 32473), users);
+
+await using var v3 = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Any, 162), usm: usm);
+```
+
+RFC 3412 decides whose engine each notification is under:
+
+- **A trap is under its sender's engine.** The receiver derives the user's keys for whatever engine ID the
+  trap names, so a trap from any device that knows the user is received — net-snmp's `snmptrapd` needs a
+  `createUser -e <engineID>` per sending engine for the same thing. A trap older than what the receiver has
+  learned of that sender's clock is a replay and is refused.
+- **An inform is under the receiver's engine.** The sender discovers it (the receiver answers with its engine
+  id, boots and time), sends the inform under keys localized to it, and gets a v3 Response under the same
+  user and level as the acknowledgement.
+
+A notification arrives at `Version = V3` with no `Community`. One that USM refuses — an unknown user, a wrong
+passphrase, a level the user is not provisioned for, a trap below the user's level, a stale clock, a payload
+that does not decrypt — is not delivered: it is counted in `usm.Stats` (the RFC 3414 `usmStats` counters) and
+logged as event 1506 naming the reason. A refused inform gets the RFC's Report where one is owed, so
+net-snmp's `snmpinform` says "Authentication failure" rather than timing out; an inform below its user's level
+gets no answer.
+
+From the configuration, a receiver receives v3 under the users of the `Security:` section — the same store an agent
+serves — with no other word. Its engine identity is `EngineId` (hex) or `EngineIdFile` on the receiver; with
+neither, one is minted for the process, which is enough for traps and means inform senders re-discover after
+a restart:
+
+```yaml
+Fathom:
+  Security:
+    Users:
+      - { Name: ops, Auth: HmacSha256, AuthPassword: auth-pass-1234, Priv: Aes128, PrivPassword: priv-pass-1234 }
+  Receivers:
+    traps:
+      Bind: 0.0.0.0:162
+      EngineIdFile: /var/lib/fathom/receiver.state
+```
+
+## 7. Bound the stream
+
+A receiver never blocks the socket: notifications are parked in a `Channel<T>` between the socket and the
+reader, and `SnmpStreamPolicy` says how big it is and what happens when it is full — see
+[Scale, buffer and back-pressure](scale-and-buffering.md#1-choose-a-stream-policy).
+
+## Next steps
+
+- [Scale, buffer and back-pressure](scale-and-buffering.md)
+- [Use SNMPv3](snmpv3.md)
+- [Run as a service](run-as-a-service.md)

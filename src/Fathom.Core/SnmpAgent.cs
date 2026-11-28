@@ -1,0 +1,387 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections.Frozen;
+using Fathom.Snmp;
+
+namespace Fathom;
+
+/// <summary>
+/// <b>An agent serving a variable set.</b> Serving is reading backwards: the same four verbs a channel asks,
+/// answered from a set of variables — so a device captured with a snapshot can be served straight back,
+/// which is what makes simulation and proxying possible without a second model of anything.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The RFC's dialect differences are the agent's to know, not a caller's. A missing object is
+/// <c>noSuchObject</c> per varbind at v2c and a request-wide <c>noSuchName</c> at v1, because v1 has no
+/// exception values; a GETNEXT past the end is <c>endOfMibView</c>; a write to an object the set does not
+/// hold is <c>notWritable</c> rather than a silent create.
+/// </para>
+/// <para>
+/// <b>A wrong community gets no answer at all.</b> Replying — even with an error — confirms the port is an
+/// agent and turns a guess into a probe, which is why a real agent stays silent and this one does too.
+/// </para>
+/// <para>
+/// <b>Reading and writing are granted separately</b>, as net-snmp's <c>rocommunity</c> and <c>rwcommunity</c>
+/// are. The community answers reads (anyone, when it is <see langword="null"/>); only the write community — or
+/// a write view an access-control layer above granted (<see cref="SnmpRequestContext.WriteView"/>) — may SET.
+/// With neither, a SET is refused as a principal with no write view is: <c>authorizationError(16)</c>, index 0
+/// (RFC 3415 §3.2 <c>noSuchView</c>, answered per RFC 3413 §3.2(5)); a v1 peer hears <c>noSuchName(2)</c>
+/// naming the binding (RFC 3584 §4.4, RFC 1157 §4.1.5). A USM principal (security model 3) arrives already
+/// vetted by the engine, at the level its user was provisioned for, and may read; it may write only when it is
+/// one of the write users — net-snmp's <c>rouser</c> is the default and <c>rwuser</c> the grant.
+/// </para>
+/// </remarks>
+public sealed class SnmpAgent : ISnmpAgent
+{
+    private readonly SnmpTwin _twin;
+    private readonly string? _community;
+    private readonly string? _writeCommunity;
+    private readonly FrozenSet<string> _writeUsers;
+
+    /// <summary>An agent answering from a twin — the sink whose state is the latest sample per object.</summary>
+    /// <param name="twin">What it serves; fed by whatever feeds it, before and after the socket opens.</param>
+    /// <param name="community">The community it answers reads from; anyone when <see langword="null"/>.</param>
+    /// <param name="writeCommunity">
+    /// The community whose SET it applies — net-snmp's <c>rwcommunity</c>, which may also read. No community
+    /// writes when <see langword="null"/>: a lab that wants writes names its community here as well.
+    /// </param>
+    /// <param name="writeUsers">
+    /// The USM users whose SET it applies — net-snmp's <c>rwuser</c>. Every other user the engine serves
+    /// reads and is refused a write; no user writes when <see langword="null"/>.
+    /// </param>
+    public SnmpAgent(SnmpTwin twin, string? community = null, string? writeCommunity = null, IEnumerable<string>? writeUsers = null)
+    {
+        _twin = twin ?? throw new ArgumentNullException(nameof(twin));
+        _community = community;
+        _writeCommunity = writeCommunity;
+        // A user name is a key (RFC 3414 §2.4: compared octet for octet), so the grant is a set keyed ordinally.
+        _writeUsers = writeUsers?.ToFrozenSet(StringComparer.Ordinal) ?? FrozenSet<string>.Empty;
+    }
+
+    /// <summary>An agent answering from a value set: a captured device served as a simulator.</summary>
+    /// <param name="values">What it serves to begin with; a set on it changes what it serves after.</param>
+    /// <param name="community">The community it answers reads from; anyone when <see langword="null"/>.</param>
+    /// <param name="writeCommunity">
+    /// The community whose SET it applies, which may also read; no community writes when <see langword="null"/>.
+    /// </param>
+    /// <param name="writeUsers">The USM users whose SET it applies; no user writes when <see langword="null"/>.</param>
+    public SnmpAgent(SnmpVariableSet values, string? community = null, string? writeCommunity = null, IEnumerable<string>? writeUsers = null)
+        : this(SnmpTwin.From(values ?? throw new ArgumentNullException(nameof(values))), community, writeCommunity, writeUsers)
+    {
+    }
+
+    /// <summary>The twin it answers from.</summary>
+    public SnmpTwin Twin => _twin;
+
+    /// <summary>What the agent currently holds — the served state as it now stands.</summary>
+    public SnmpVariableSet Values => _twin.Values;
+
+    /// <inheritdoc/>
+    public ValueTask<SnmpMessage?> HandleAsync(
+        SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        // Silence, not an error. See the remarks: an error would confirm what a scanner is guessing at.
+        if (!Accepts(context)) return ValueTask.FromResult<SnmpMessage?>(null);
+
+        // One read view, composed once, honoured by every verb. See InView: the version is a property of
+        // what the requester can see, not a parameter three verbs have to remember to take.
+        SnmpRequestContext seen = context with { ReadView = InView(request.Version, context.ReadView) };
+
+        Pdu answer = request.Pdu.Type switch
+        {
+            PduType.GetRequest => Get(request.Pdu, request.Version, seen),
+            PduType.GetNextRequest => Next(request.Pdu, seen),
+
+            // RFC 3416 defines GETBULK for v2c and later; RFC 1157 has no such PDU, so a v1 peer sending one
+            // is not speaking v1. Refused here because the dispatcher is where the version lives. `genErr`
+            // rather than silence: the sender is a peer that got its own version wrong, not a prober, and an
+            // answer is what tells it so.
+            PduType.GetBulkRequest => request.Version == SnmpVersion.V1
+                ? request.Pdu with { ErrorStatus = (int)SnmpErrorStatus.GenErr, ErrorIndex = 0 }
+                : Bulk(request.Pdu, seen),
+            PduType.SetRequest => Set(request.Pdu, context),
+
+            // A response or a report arriving at an agent is not a request. Dropping is the RFC's own
+            // answer, and answering would make two agents pointed at each other into a packet loop.
+            _ => null!,
+        };
+
+        return ValueTask.FromResult<SnmpMessage?>(
+            answer is null ? null : request with { Pdu = ForVersion(answer, request.Version, request.Pdu) with { Type = PduType.Response } });
+    }
+
+    /// <summary>
+    /// Whether this principal may be answered. A USM request arrives already vetted — the engine checked it
+    /// before the scoped PDU was ever readable — and RFC 3415's com2sec mapping means an access-control
+    /// decorator above may also have accepted a community this agent has never heard of.
+    /// </summary>
+    private bool Accepts(SnmpRequestContext context)
+        => _community is null
+        || context.SecurityModel == 3
+        || context.PrincipalVetted
+        || string.Equals(context.SecurityName, _community, StringComparison.Ordinal)
+        || IsWriteCommunity(context);   // rwcommunity implies read
+
+    /// <summary>Whether a community-model request carries this agent's write community.</summary>
+    private bool IsWriteCommunity(SnmpRequestContext context)
+        => _writeCommunity is not null
+        && context.SecurityModel is 1 or 2
+        && string.Equals(context.SecurityName, _writeCommunity, StringComparison.Ordinal);
+
+    /// <summary>Whether a USM request's principal is one of this agent's write users.</summary>
+    private bool IsWriteUser(SnmpRequestContext context)
+        => context.SecurityModel == 3 && _writeUsers.Contains(context.SecurityName);
+
+    /// <summary>
+    /// <b>What this requester may write</b> — the write half of <see cref="InView"/>. A write view granted
+    /// above (VACM) decides when there is one; otherwise the agent's own words do: the write community, or a
+    /// write user. Being vetted by the engine is not among them: it says a user may be answered, as a read
+    /// community does, and every user once wrote because of it (H1, at v3). <see langword="null"/> is no
+    /// write view at all, and is refused whole.
+    /// <see cref="SnmpRequestContext.PrincipalVetted"/> is deliberately absent: it says a principal may be
+    /// answered, which the configuration's read <c>Community</c> also sets, and reading is not writing (H1).
+    /// </summary>
+    private Func<Oid, bool>? WritableFor(SnmpRequestContext context)
+        => context.WriteView
+        ?? (IsWriteUser(context) || IsWriteCommunity(context) ? static _ => true : null);
+
+    /// <summary>
+    /// <b>The answer said in a vocabulary the requester has</b> — the counterpart of <see cref="InView"/>, at
+    /// the other end of the verb.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// RFC 1157 has six error statuses and no exception values. The responder reasons in RFC 3416's nineteen
+    /// and three, because that is the protocol it implements; folding on the way out is what keeps a v1 peer
+    /// from receiving words it has no definition for. Doing it here — once, at the boundary — is why no verb
+    /// carries a version: <see cref="InView"/> narrows what the requester can see going in, this narrows what
+    /// it is told coming out, and the middle is version-free.
+    /// </para>
+    /// <para>
+    /// A v2 exception value has no v1 spelling at all, so the whole response becomes <c>noSuchName(2)</c>
+    /// naming the offending binding, with the request's own varbinds echoed — RFC 3584 §4.1.2.3, and the
+    /// behaviour RFC 1157 §4.1.3 describes for a variable that cannot be returned.
+    /// </para>
+    /// </remarks>
+    /// <param name="answer">The responder's answer, in v2 vocabulary.</param>
+    /// <param name="version">The requester's version.</param>
+    /// <param name="asked">The request, whose varbinds a v1 error response echoes.</param>
+    private static Pdu ForVersion(Pdu answer, SnmpVersion version, Pdu asked)
+    {
+        if (version != SnmpVersion.V1) return answer;
+
+        // A refusal no single binding caused (authorizationError, index 0) has no v1 spelling: RFC 1157 §4.1.5
+        // answers a SET the community may not make with noSuchName naming the binding, so it names the first.
+        if (answer.ErrorStatus == SnmpErrorStatus.AuthorizationError && answer.ErrorIndex == 0 && answer.Varbinds.Count > 0)
+            return answer with { ErrorStatus = SnmpErrorStatus.NoSuchName, ErrorIndex = 1 };
+
+        int offending = -1;
+        for (int i = 0; i < answer.Varbinds.Count && offending < 0; i++)
+            if (answer.Varbinds[i].Value.Type is SmiType.EndOfMibView or SmiType.NoSuchObject or SmiType.NoSuchInstance)
+                offending = i;
+
+        return offending >= 0
+            ? answer with
+            {
+                ErrorStatus = SnmpErrorStatus.NoSuchName,
+                ErrorIndex = offending + 1,
+                Varbinds = asked.Varbinds,
+            }
+            : answer with { ErrorStatus = SnmpErrorStatus.ToVersion1(answer.ErrorStatus) };
+    }
+
+    /// <summary>
+    /// <b>What this requester may see</b> — the conjunction of the access-control view it arrived with, the
+    /// MIB's own <c>MAX-ACCESS</c>, and what its protocol version can represent.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Composing the three into the one predicate the traversal already consults is what makes GET, GETNEXT,
+    /// GETBULK and walk inherit all three with no new branch — and RFC 3415 §3.2's rule that a traversal
+    /// <em>steps over</em> an invisible object rather than stopping at it then applies to all three reasons
+    /// for invisibility, not just to VACM.
+    /// </para>
+    /// <list type="bullet">
+    /// <item><b>VACM</b> — whatever an access-control decorator resolved, or everything when there is none.</item>
+    /// <item><b>Accessible</b> — RFC 2578 §7.3: a <c>not-accessible</c> object (an INDEX column, typically)
+    /// is not readable. It was readable here, so a walk handed out index columns as if they were data. The
+    /// <c>IsObjectType</c> guard is load-bearing: <see cref="SnmpMib.Find(Oid)"/> resolves to the nearest
+    /// node <em>above</em> an unknown OID, and a structural branch reports <c>NotAccessible</c> by default —
+    /// without it, every unregistered OID in the tree would be hidden rather than reported absent.</item>
+    /// <item><b>Representable</b> — RFC 3584 §4.2.2.1: a <c>Counter64</c> instance is invisible to a v1
+    /// requester, because v1 has no tag for it. Skipping is what the coexistence RFC requires; emitting the
+    /// v2 tag to a v1 peer is what the codec was doing.</item>
+    /// </list>
+    /// </remarks>
+    /// <param name="version">The requester's protocol version.</param>
+    /// <param name="vacm">The access-control view the request arrived with, or <see langword="null"/> for all.</param>
+    private Func<Oid, bool> InView(SnmpVersion version, Func<Oid, bool>? vacm) => oid =>
+        (vacm?.Invoke(oid) ?? true)
+        && _twin.Mib.Find(oid) is not { IsObjectType: true, Access: SmiAccess.NotAccessible }
+        && (version != SnmpVersion.V1 || !IsCounter64(oid));
+
+    /// <summary>Whether the instance held at <paramref name="oid"/> is a Counter64 — invisible to v1 (RFC 3584 §4.2.2.1).</summary>
+    private bool IsCounter64(Oid oid)
+        => _twin.TryGet(oid, out SnmpVariableSample? held) && held.Value.Type == SmiType.Counter64;
+
+    private Pdu Get(Pdu request, SnmpVersion version, SnmpRequestContext context)
+    {
+        var answers = new SnmpAnswerBuilder(context.MaxResponseSize);
+
+        for (int i = 0; i < request.Varbinds.Count; i++)
+        {
+            Oid asked = request.Varbinds[i].Oid;
+
+            if (Visible(asked, context) && _twin.TryGet(asked, out SnmpVariableSample? held))
+            {
+                answers.TryAdd(new Varbind(asked, held.Value));
+                continue;
+            }
+
+            // v1 has no exception values (RFC 3416 §4.2.1), so the whole request fails at this index.
+            if (version == SnmpVersion.V1)
+                return request with { ErrorStatus = 2, ErrorIndex = i + 1, Varbinds = request.Varbinds };
+
+            // RFC 3416 §4.2.1 distinguishes the two and the MIB is what tells them apart: an object the MIB
+            // defines, for which the twin holds no instance, is `noSuchInstance`; anything else is
+            // `noSuchObject`. Answering the latter for both told a manager that a supported table was absent.
+            //
+            // Invisibility resolves to `noSuchObject` rather than `noSuchInstance`, and deliberately: an
+            // object outside the view must be indistinguishable from one that does not exist, or the reply
+            // confirms the existence of what access control is there to conceal.
+            answers.TryAdd(new Varbind(asked, SnmpValue.Exception(
+                Visible(asked, context) && _twin.Mib.Find(asked) is { IsObjectType: true }
+                    ? SmiType.NoSuchInstance
+                    : SmiType.NoSuchObject)));
+        }
+
+        // GET answers all or nothing: RFC 3416 §4.2.1 says a response too large to send is `tooBig` with an
+        // empty varbind list, not a truncated one -- the manager asked for specific objects and a short
+        // answer would silently look like the rest do not exist.
+        return answers.Overflowed
+            ? request with { ErrorStatus = 1, ErrorIndex = 0, Varbinds = [] }
+            : request with { ErrorStatus = 0, ErrorIndex = 0, Varbinds = [.. answers.ToVarbinds()] };
+    }
+
+    private Pdu Next(Pdu request, SnmpRequestContext context)
+    {
+        var answers = new SnmpAnswerBuilder(context.MaxResponseSize);
+
+        // GETNEXT answers every varbind, so exhaustion is reported in the slot the caller asked about --
+        // RFC 3416 §4.2.2: the response has one varbind per request varbind, marked endOfMibView.
+        foreach (Varbind asked in request.Varbinds)
+            answers.TryAdd(Successor(asked.Oid, context) ?? EndOfMibView(asked.Oid));
+
+        // Like GET, and for the same reason: one varbind per request varbind or none at all.
+        return answers.Overflowed
+            ? request with { ErrorStatus = 1, ErrorIndex = 0, Varbinds = [] }
+            : request with { ErrorStatus = 0, ErrorIndex = 0, Varbinds = [.. answers.ToVarbinds()] };
+    }
+
+    /// <summary>
+    /// GETBULK (RFC 3416 §4.2.3): the first <c>non-repeaters</c> varbinds get one successor each, and the
+    /// rest are walked <c>max-repetitions</c> times. The slots that carry those two numbers are the
+    /// error-status and error-index fields, which is the protocol's own reuse rather than ours.
+    /// </summary>
+    private Pdu Bulk(Pdu request, SnmpRequestContext context)
+    {
+        int nonRepeaters = Math.Clamp(request.ErrorStatus, 0, request.Varbinds.Count);
+        int repetitions = Math.Max(request.ErrorIndex, 0);
+
+        var answers = new SnmpAnswerBuilder(context.MaxResponseSize);
+
+        for (int i = 0; i < nonRepeaters; i++)
+            if (!answers.TryAdd(Successor(request.Varbinds[i].Oid, context) ?? EndOfMibView(request.Varbinds[i].Oid)))
+                break;
+
+        // A repeater that reaches the end is finished: it contributes one endOfMibView and then stops being
+        // walked. RFC 3416 §4.2.3 lets the response be short, so the alternative -- repeating the marker for
+        // every remaining repetition -- pads the datagram with nothing and never terminates the walk.
+        Oid[] cursors = [.. request.Varbinds.Skip(nonRepeaters).Select(v => v.Oid)];
+        bool[] finished = new bool[cursors.Length];
+        for (int round = 0; round < repetitions; round++)
+        {
+            for (int i = 0; i < cursors.Length; i++)
+            {
+                if (finished[i]) continue;
+                if (Successor(cursors[i], context) is not { } next)
+                {
+                    if (!answers.TryAdd(EndOfMibView(cursors[i]))) return Truncated(request, ref answers);
+                    finished[i] = true;
+                    continue;
+                }
+
+                // RFC 3416 §4.2.3: a GETBULK response may carry fewer bindings than were asked for. The
+                // budget is therefore a stopping condition, not an error -- unlike GET, where a short answer
+                // would misreport the objects the manager named.
+                if (!answers.TryAdd(next)) return Truncated(request, ref answers);
+                cursors[i] = next.Oid;
+            }
+        }
+
+        return Truncated(request, ref answers);
+    }
+
+    /// <summary>
+    /// The next visible object after <paramref name="after"/>.
+    /// </summary>
+    /// <remarks>
+    /// RFC 3415 puts access control <i>inside</i> the operation: an object outside the view is <b>skipped</b>
+    /// and the search continues, because masking it afterwards would end every walk at the first excluded
+    /// subtree rather than stepping over it.
+    /// </remarks>
+    private Varbind? Successor(Oid after, SnmpRequestContext context)
+        => _twin.Successor(after, context.ReadView);
+
+    /// <summary>The marker a verb mints when the walk has no successor to report (RFC 3416 §4.2.2).</summary>
+    private static Varbind EndOfMibView(Oid after) => new(after, SnmpValue.Exception(SmiType.EndOfMibView));
+
+    /// <summary>A GETBULK response carrying whatever fitted — short is legal, so this is a success (RFC 3416 §4.2.3).</summary>
+    private static Pdu Truncated(Pdu request, ref SnmpAnswerBuilder answers)
+        => request with { ErrorStatus = 0, ErrorIndex = 0, Varbinds = [.. answers.ToVarbinds()] };
+
+    private static bool Visible(Oid oid, SnmpRequestContext context) => context.ReadView?.Invoke(oid) ?? true;
+
+    /// <summary>
+    /// A write, judged whole before any of it is applied (RFC 3416 §4.2.5): an object the agent does not hold
+    /// or that the MIB says cannot be written is <c>notWritable</c>, a value of another type than the object
+    /// carries is <c>wrongType</c>, and either refuses the whole PDU with the index of the offending varbind,
+    /// so a SET is all or nothing. Creating on write would let anyone who can reach the port invent managed
+    /// objects, and an SMI table's row creation is RowStatus's job rather than a side effect of SET.
+    /// </summary>
+    private Pdu Set(Pdu request, SnmpRequestContext context)
+    {
+        // Access first, before anything about the objects is disclosed: a principal with no write view learns
+        // nothing about which objects exist or are writable (RFC 3413 §3.2(5) precedes §4.2.5's phase 1).
+        if (WritableFor(context) is not { } writable)
+            return request with { ErrorStatus = SnmpErrorStatus.AuthorizationError, ErrorIndex = 0 };
+
+        for (int i = 0; i < request.Varbinds.Count; i++)
+        {
+            Varbind write = request.Varbinds[i];
+            if (!writable(write.Oid))
+                return request with { ErrorStatus = SnmpErrorStatus.NoAccess, ErrorIndex = i + 1 };   // outside the write view
+            if (!_twin.TryGet(write.Oid, out SnmpVariableSample? held))
+                return request with { ErrorStatus = 17, ErrorIndex = i + 1 };   // notWritable: not an object here
+            if (_twin.Mib.Find(write.Oid) is { Access: not (SmiAccess.ReadWrite or SmiAccess.ReadCreate) })
+                return request with { ErrorStatus = 17, ErrorIndex = i + 1 };   // notWritable: the MIB says so
+            if (write.Value.Type != held.Value.Type)
+                return request with { ErrorStatus = 7, ErrorIndex = i + 1 };    // wrongType
+            // RFC 3416 §4.2.5(6): a value the object could under no circumstances hold is wrongValue, and it
+            // is refused in phase 1 so that nothing is written. The MIB carries the named numbers; asking it
+            // is what stops an ifAdminStatus of 99 being committed and then served back forever.
+            if (_twin.Mib.Find(write.Oid) is { IsObjectType: true } definition && !definition.Admits(write.Value))
+                return request with { ErrorStatus = 10, ErrorIndex = i + 1 };   // wrongValue
+        }
+
+        DateTimeOffset at = TimeProvider.System.GetUtcNow();
+        foreach (Varbind write in request.Varbinds)
+            _twin.Write(new SnmpVariableSample(write.Oid, write.Value, at) { Target = _twin.Target.Name });
+
+        return request with { ErrorStatus = 0, ErrorIndex = 0 };
+    }
+}

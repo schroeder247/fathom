@@ -1,0 +1,144 @@
+# MIBs as types
+
+**A module is a class the build fills.** Every object a MIB module defines is a C# member: a handle per
+scalar, table and column that carries the OID, the CLR type its value reads as and its definition together; a
+record per row and per group of scalars; an enum per enumerated INTEGER. Textual conventions resolve to the
+BCL type each one means. The same record reads a device and serves as one.
+
+## The standard modules ship typed
+
+`Fathom.Mibs` holds SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB and HOST-RESOURCES-MIB as
+types, generated from the corpus the SDK ships. Nothing to declare, nothing to load:
+
+```csharp
+using Fathom.Mibs;
+
+string name                     = await device.GetValueAsync(SnmpV2Mib.SysName);              // MibScalar<string>
+SnmpV2Mib.SystemGroup system    = await device.GetValueAsync(SnmpV2Mib.System);               // one GET, one record
+IReadOnlyList<IfMib.IfEntry> if = await device.TableAsync(IfMib.IfTable);                // rows, bound
+IfMib.IfEntry port              = await device.RowAsync(IfMib.IfEntry.Key(ifIndex: 3));                  // one row, by its INDEX
+PhysicalAddress mac             = await device.GetValueAsync(IfMib.IfPhysAddress, IfMib.IfEntry.Key(3));   // one cell
+
+var down = if.Where(p => p.IfOperStatus == IfMib.IfOperStatusValue.Down);                // LINQ over records
+
+await foreach (SnmpRowSample<IfMib.IfEntry> tick in scope.Observe(IfMib.IfTable, TimeSpan.FromMinutes(1)))
+    Console.WriteLine($"{tick.Target} {tick.Row.IfDescr} {tick.Row.IfOperStatus}");
+```
+
+**A row is named by its INDEX, typed.** Every row record carries a `Key(...)` the generator writes from the
+table's INDEX clause: its parameters are the index columns, named and typed as the MIB declares them, and it
+encodes them into the row's arcs the way RFC 2578 §7.7 says — one arc for an integer, a length then the
+octets for a variable string, the octets alone for a fixed-size one, nothing before an `IMPLIED` last entry.
+
+```csharp
+IfMib.IfEntry.Key(ifIndex: 3)                                                              // 3
+IpMib.IpNetToPhysicalEntry.Key(3, IpMib.InetAddressType.Ipv4, IPAddress.Parse("10.0.0.1"))  // 3.1.4.10.0.0.1
+BridgeMib.Dot1dTpFdbEntry.Key(PhysicalAddress.Parse("00-1A-2B-3C-4D-5E"))                   // 0.26.43.60.77.94
+```
+
+The key knows its table, so `RowAsync(key)` needs nothing else, and a column of another table will not take
+it: `GetValueAsync(IpMib.IpAddressIfIndex, IfMib.IfEntry.Key(3))` does not compile. Reading a row back
+decodes the same arcs onto the record (`row.IpAddressAddr` is the `IPAddress` the INDEX carried).
+
+`device` is a channel or a target, and the verbs answer one value, record, table or row. On a scope — an
+environment, a site, the root — the same verbs answer **one per target**, keyed by the target's name:
+
+```csharp
+IReadOnlyDictionary<string, string> names = await context.Environments["lab"]["dallas"].GetValueAsync(SnmpV2Mib.SysName);
+IReadOnlyDictionary<string, IReadOnlyList<IfMib.IfEntry>> ports = await site.TableAsync(IfMib.IfTable);
+```
+
+A scope is read once, every target at once, and the answers are grouped by the target each came from —
+never merged into one. A target that does not implement the object has no entry (`TryGetValue` says so);
+an empty table is still an answer, so every target has one. `Observe` streams from every device beneath a
+scope, each row stamped with the device it came from.
+
+## A module is an object
+
+Every module also compiles to a `Snapshot`: every scalar a property, every table a dictionary keyed by the
+typed INDEX its definition declares. One explicit read fills it — a GET for the scalars, a walk per table —
+and from there it is plain C#, never a property that goes to the wire:
+
+```csharp
+IfMib.Snapshot ifMib = await core1.SnapshotAsync<IfMib.Snapshot>();
+
+string name = ifMib.IfTable[3].IfDescr;                         // ifTable keyed by ifIndex, an int
+string alias = ifMib.IfXTable[3].IfAlias;                       // ifXTable AUGMENTS ifEntry: the same key
+IpMib.Snapshot ipMib = await core1.SnapshotAsync<IpMib.Snapshot>();
+var arp = ipMib.IpNetToPhysicalTable[(3, IpMib.InetAddressType.Ipv4, IPAddress.Parse("10.0.0.9"))];
+
+IReadOnlyDictionary<string, IfMib.Snapshot> site = await context.Environments["lab"]["dallas"].SnapshotAsync<IfMib.Snapshot>();
+```
+
+The key's type is the INDEX clause, resolved against the whole corpus: a table indexed by another table's
+column (`ifRcvAddressTable` by `ifIndex`) and a row that AUGMENTS another take that column's type. A table whose
+INDEX has no value-equal type (an LLDP management address, raw octets) is a list instead.
+
+## Any module, one line
+
+```csharp
+[MibModule("CISCO-MEMORY-POOL-MIB")]
+public static partial class CiscoMemoryPoolMib;
+```
+
+with the `.mib` file given to the compiler as an `<AdditionalFiles Include="Mibs/*.mib" />` item. The build
+reads it with the same parser the runtime uses, places its objects through the anchors the shipped corpus
+knows (`enterprises`, `mib-2`, `ciscoMgmt` …), and fills the class. The module is the unit, because it is the
+unit SMI defines and the unit a device reports implementing (`sysORTable`).
+
+## A directory, one line
+
+```csharp
+[assembly: MibModules(Namespace = "Acme.Mibs")]
+```
+
+with the directory given to the compiler (`<AdditionalFiles Include="mibs/**/*.mib" />`): every module in it
+becomes a class with no declaration of its own — `ACME-FAN-MIB` is `Acme.Mibs.AcmeFanMib`, with its handles,
+its rows and their typed keys, and its `Snapshot`. Dropping a vendor's MIB into the folder is all a new module
+takes; a module a class already declares with `[MibModule]` stays that class's. The INDEX, AUGMENTS, UNITS and
+named numbers come from the module's own text, the same way a runtime import reads them.
+
+## What a handle is
+
+| Handle | Says statically | In a plan it names |
+| --- | --- | --- |
+| `MibScalar<T>` | a GET; one value; one item | its instance (`sysName.0`) |
+| `MibColumn<TRow, T>` | one cell per row; one item prototype | the whole column, walked |
+| `MibTable<TRow>` | a walk; rows; a discovery rule | its subtree |
+| `MibGroup<TGroup>` | scalars read together | its subtree |
+
+Every handle converts to an `SnmpObjectReference`, so it goes wherever a name went: a watch's objects, a
+plan, `GetAsync([...])`. Every handle carries `Oid`, `Module`, `Syntax`, `Units` and `DisplayHint` from the
+definition, so an exporter or a formatter needs no second lookup.
+
+| SMI | C# |
+| --- | --- |
+| `INTEGER { up(1), down(2) }` | an `enum` — the object's own (`IfOperStatusValue`), or the convention's, shared by name (`RowStatus`) |
+| `TruthValue` | `bool` |
+| `DateAndTime` | `DateTimeOffset` |
+| `MacAddress`, `PhysAddress` | `PhysicalAddress` |
+| `InterfaceIndex` | `int` |
+| `TimeTicks`, `TimeStamp`, `TimeInterval` | `TimeSpan` |
+| `Counter32`, `Counter64`, `Gauge32` | `Counter32`, `Counter64`, `uint` |
+| `IpAddress` | `IPAddress` |
+| `OBJECT IDENTIFIER`, `AutonomousType` | `Oid` |
+| `OCTET STRING`, `DisplayString`, `SnmpAdminString` | `string` |
+| an LLDP id (`LldpChassisId`, `LldpPortId`) | `byte[]`, rendered by its subtype |
+
+A column the agent did not report is the type's default — `null` for a reference, so "no description" and
+"an empty description" stay different readings.
+
+## The record serves as the device
+
+```csharp
+IfMib.IfEntry[] ports = [ new() { Index = Oid.Parse("1"), IfIndex = 1, IfDescr = "Gi1/0/1", IfOperStatus = IfMib.IfOperStatusValue.Up } ];
+await using ISnmpListener twin = SnmpVariableSet.From(ports).With(SnmpVariableSet.From(system)).Serve(community: "public");
+```
+
+Every row and group knows how to write itself back as varbinds, so a typed object is also an agent's state: a
+simulator, a proxy, a twin of a device that was read. What was bound from a device reads back equal.
+
+## Next
+
+- [Where a fact is said](../concepts/where-a-fact-is-said.md) — a device's identity and its neighbours as facts the tree selects on.
+- [The configuration file](config-file.md#discover) — `Discover: lldp://seed`.

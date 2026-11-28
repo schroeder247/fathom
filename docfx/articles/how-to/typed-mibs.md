@@ -1,0 +1,210 @@
+# Use and author typed MIBs
+
+`SnmpMib` is the corpus: every name, its OID, its syntax and its place in the tree, with the standard RFC
+modules embedded so names work at once. Typed rows are C# records bound to a table, written by a source
+generator or by hand. This page is both, and how a vendor module joins the corpus.
+
+## Prerequisites
+
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `channel`, `mib`.
+
+- **Minimum:** `SnmpMib.Default` — the corpus, the generated types and a hand-written binding all work with
+  no channel and no container.
+- **Fits into:** `TableAsync<TRow>` on any `ISnmpQueryable`, the configuration's `Mibs:` section, and the
+  corpus following its files (§6).
+
+## 1. Explore the corpus
+
+```csharp
+MibNode node = mib.Find("ifInOctets")!;
+Console.WriteLine($"{node.Name} {node.Oid} {node.Kind} {node.Syntax} {node.Access} ({node.Module})");
+Console.WriteLine(mib.Describe(Oid.Parse("1.3.6.1.2.1.2.2.1.10.3")));
+Console.WriteLine(mib.Subtree("system"));
+Console.WriteLine(mib.Modules["IF-MIB"]);
+```
+
+Output:
+
+```text
+ifInOctets 1.3.6.1.2.1.2.2.1.10 Column Counter32 ReadOnly (IF-MIB,RFC1213-MIB)
+ifInOctets.3
+system (14 object(s))
+IF-MIB (91 node(s))
+```
+
+`Find` takes a name or an OID; `Describe` names an instance, index and all; `Reference(name)` is the
+`SnmpObjectReference` every verb takes; `TryResolve` is the non-throwing name to OID. A `MibSubtree` and a
+`MibModule` are both collections of `MibNode`, indexed by name, so `mib.Subtree("ifTable")["ifDescr"]`
+and `mib.Modules["IF-MIB"]["ifDescr"]` are the same node.
+
+## 2. The standard modules are already types
+
+`Fathom.Mibs` ships SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB and HOST-RESOURCES-MIB as
+types: `IfMib.IfTable`, `IfMib.IfEntry`, `SnmpV2Mib.System`. Any other module is one line,
+`[MibModule("CISCO-MEMORY-POOL-MIB")] public static partial class CiscoMemoryPoolMib;`, with the `.mib`
+file given to the compiler. See [MIBs as types](../reference/mibs-as-types.md); the sections below are the
+older, per-table way, which still works.
+
+## 2a. Use the compiled types
+
+ASN.1 describes classes and data, so a conceptual table already is a record and an enumerated column
+already is an `enum` — written in another language. The source generator reads a MIB module at build time
+and says the same thing in C#. `ifTable` is `IfMib.IfTable`, its rows are `IfMib.IfEntry`, and the enum is
+`IfMib.IfOperStatusValue`:
+
+```csharp
+using Fathom.Mibs;
+
+IReadOnlyList<IfMib.IfEntry> rows = await channel.TableAsync(IfMib.IfTable);
+foreach (IfMib.IfEntry row in rows)
+    Console.WriteLine($"{row.IfDescr}: {row.IfInOctets} octets in, {row.IfOperStatus}");
+```
+
+Output:
+
+```text
+eth0: 18161 octets in, Up
+eth1: 19161 octets in, Down
+```
+
+`row.IfInOctets` is a `Counter32` because IF-MIB says so; a typo is a build error, and renaming a column is
+a refactor.
+
+## 3. Compile your own module
+
+Give the compiler the MIB. There is no descriptor to write and none to keep in step, because the module is
+the declaration: the generator reads it with `SmiParser`, the same parser the corpus uses at run time
+(§5), so a module and its types cannot disagree.
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="../Fathom.Mib.Generator/Fathom.Mib.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  <AdditionalFiles Include="Mibs/*.mib" />
+</ItemGroup>
+```
+
+`Mibs/MY-APP-MIB.mib`, exactly as the vendor ships it:
+
+```text
+MY-APP-MIB DEFINITIONS ::= BEGIN
+
+myQueueTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF MyQueueEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    ::= { myApp 10 }
+
+myQueueEntry OBJECT-TYPE
+    SYNTAX      MyQueueEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    INDEX       { myQueueIndex }
+    ::= { myQueueTable 1 }
+
+myQueueName OBJECT-TYPE
+    SYNTAX      DisplayString (SIZE (0..64))
+    MAX-ACCESS  read-only
+    STATUS      current
+    ::= { myQueueEntry 2 }
+
+myQueueDepth OBJECT-TYPE
+    SYNTAX      Gauge32
+    MAX-ACCESS  read-only
+    STATUS      current
+    ::= { myQueueEntry 3 }
+
+myQueueState OBJECT-TYPE
+    SYNTAX      INTEGER { idle(1), busy(2) }
+    MAX-ACCESS  read-only
+    STATUS      current
+    ::= { myQueueEntry 4 }
+
+END
+```
+
+What comes out: `[MibModule("MY-APP-MIB")] public static partial class MyAppMib;` gains `MyAppMib.MyQueueTable`
+and its row `MyAppMib.MyQueueEntry`; a `[MibTable("myQueueTable")] public partial record MyQueueRow;` you declare
+is filled with the properties `MyQueueName` (`string`), `MyQueueDepth` (`uint`) and `MyQueueState` (the nested
+`enum MyQueueStateValue { Idle = 1, Busy = 2 }`) and implements `IMibRowBound<MyQueueRow>`. Columns are named
+properties, never positional parameters, so a column a device did not report keeps its type's default. Syntax maps to `Counter32`, `Counter64`,
+`TimeSpan` (TimeTicks), `uint` (Gauge32, Unsigned32), `IPAddress`, `Oid`, `byte[]` (Opaque), `string`
+(OCTET STRING, BITS, DisplayString) and `int` (INTEGER); an enumerated INTEGER becomes an `enum` named
+after the column plus `Value`.
+
+Three things worth knowing:
+
+- **`[MibTable]` fills tables only.** A generated scalar model would need a shape of its own to bind against,
+  and that is what a variable set already is; `[MibModule]` also emits `MibScalar<T>` and `MibGroup<T>` handles.
+- **No imports are resolved.** A table's shape is local — the row names the table, each column names the
+  row — so a vendor module compiles on its own, without the standard corpus and without its `IMPORTS`.
+- **Types are not names.** The generator emits types; the corpus still has to know the module (§5) for the
+  names to resolve on the wire. The same `.mib` file serves both: `AdditionalFiles` at build time,
+  `Mibs:` at run time.
+
+## 4. Write a bound type by hand
+
+The generator is a convenience, not the contract. A bound row is `IMibRowBound<TRow>`: which table, and how
+a shaped row becomes one of these.
+
+```csharp
+public sealed record Uplink(string Name, ulong InOctets) : IMibRowBound<Uplink>
+{
+    public static string Table => "ifTable";
+
+    public static Uplink Bind(SnmpRow row) => new(row.Get<string>("ifDescr"), row.Get<ulong>("ifInOctets"));
+}
+
+IReadOnlyList<Uplink> uplinks = await channel.TableAsync<Uplink>();
+SnmpTable shaped = await channel.TableAsync("ifTable");            // the same rows, untyped
+```
+
+`SnmpTable.Shape(mib, "ifTable", walk)` shapes samples you already hold, so a stored walk binds the same
+way — see [Walk a subtree and read tables](walk-and-tables.md#4-read-typed-rows).
+
+## 5. Import vendor MIB text
+
+A module arrives as text, a file or a directory, and joins the corpus through the configuration or through code:
+
+```yaml
+Fathom:
+  Mibs:
+    Directories:
+      - /etc/fathom/mibs
+    Modules:
+      - /etc/fathom/mibs/ACME-FANS-MIB.mib
+    Follow: true
+```
+
+```csharp
+IServiceCollection services = new ServiceCollection();
+services.AddSnmpMib(mib => mib.With(MibDirectoryLoader.Load("/etc/fathom/mibs", mib)));   // or AddMibDirectory / AddMibModuleFile / AddMibModule
+```
+
+Without a container, `SmiImporter.Import` and `MibDirectoryLoader.LoadWithDiagnostics` return a
+`MibImportResult`: the resolved nodes, and `Diagnostics` with `ErrorCount`, `WarningCount` and `HasErrors`.
+Import does not throw by default, because a real vendor corpus produces a handful of warnings and still
+works; `ThrowOnProblems()` is the strict form for CI.
+
+```csharp
+MibImportResult result = MibDirectoryLoader.LoadWithDiagnostics("./vendor-mibs", SnmpMib.Default);
+foreach (SmiDiagnostic diagnostic in result.Diagnostics) Console.WriteLine(diagnostic);
+SnmpMib extended = SnmpMib.Default.With(result);
+```
+
+Output:
+
+```text
+ACME-FANS-MIB.mib(41): warning: IMPORTS names 'TruthValue' from SNMPv2-TC and never uses it
+```
+
+## 6. Follow the files
+
+With `Follow: true` the hosted corpus follows its directories and modules, imports again when a file
+changes (event 1013), and the tree composes over the new names without a restart; an import that fails
+leaves the corpus as it was (event 1014). `SnmpMibSource.Generation` counts the imports.
+
+## Next steps
+
+- [Walk a subtree and read tables](walk-and-tables.md)
+- [The MIB and names](../concepts/mib-and-names.md)
+- [PowerShell: Explore the MIB](../powershell/07-explore-the-mib.md)

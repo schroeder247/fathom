@@ -1,0 +1,73 @@
+# Serve the context over HTTP
+
+`Fathom.AspNetCore` mounts the context in an ASP.NET Core host as minimal API endpoints: the configuration, the
+tree, reads through it, identify and explore, and the data plane as server-sent events. Who may call them is
+ASP.NET Core's authorization, composed the way every endpoint is; this page wires it.
+
+## Prerequisites
+
+- An ASP.NET Core host (`WebApplication`) with `AddSnmp()` in it — the [Run as a service](run-as-a-service.md) shape, as a web host.
+- The `Fathom.AspNetCore` package, and an authentication scheme for your users (JWT bearer, cookies, Negotiate, certificates — any `AddAuthentication` handler).
+
+## 1. Authorize the routes that reach devices
+
+Some routes send SNMP to a device or write the configuration: `GET /targets/{name}/get`,
+`GET /targets/{name}/table/{table}`, `POST /identify`, `POST /explore`, `PUT /configuration/{key}`. They require
+authorization **by default**: the policy the configuration's `Api: { AuthorizationPolicy }` names, or the host's
+default policy (an authenticated user) when it names none. An HTTP request that makes a switch answer — or
+makes the context walk LLDP across a network — is an operation, and an anonymous caller should not be able to
+start one because a host forgot a line.
+
+```csharp
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+builder.Services.AddAuthorization(policies => policies.AddPolicy("snmp-operators", p => p.RequireRole("netops")));
+builder.Services.AddSnmp();                       // the host's Fathom section; Api: { AuthorizationPolicy: snmp-operators }
+
+WebApplication app = builder.Build();
+app.MapFathom();
+app.Run();
+```
+
+```yaml
+Fathom:
+  Api:
+    Path: /snmp
+    AuthorizationPolicy: snmp-operators
+```
+
+No user is `401` and nothing is sent; a user the policy refuses is `403`. A host with no authorization at all
+cannot mount these routes by accident: `MapFathom()` throws at startup, naming `AddAuthorization` and the way
+out below.
+
+## 2. Authorize everything, if the tree is sensitive too
+
+The other routes read what the context already holds — the configuration (always with its secrets redacted), the
+tree, the plane — and send nothing. They follow the host's posture, and `MapFathom()` returns the
+`RouteGroupBuilder`, so the native conventions apply to the whole API at once:
+
+```csharp
+app.MapFathom().RequireAuthorization("snmp-readers");   // every route; the operating ones still need theirs too
+```
+
+`RequireCors`, `RequireRateLimiting`, `WithTags` and the rest compose the same way.
+
+## 3. A lab on loopback
+
+A lab bound to `127.0.0.1` may serve every route to anyone. The configuration says so; nothing in code changes:
+
+```yaml
+Fathom:
+  Api: { AllowAnonymous: true }
+```
+
+## 4. What a caller gets wrong
+
+A name the loaded MIBs do not define is the caller's mistake, said as RFC 9457 problem details naming it:
+`GET /targets/core-1/get?objects=noSuchObject` is `400`, `GET /targets/core-1/table/noSuchTable` is `404`, and
+a target the tree does not hold is `404`. With `Api: { Plane: false }`, neither `/plane` nor `/plane/status` is served.
+
+## Next steps
+
+- [Configuration reference: `Api`](../reference/config-file.md#api)
+- [Run as a service](run-as-a-service.md)

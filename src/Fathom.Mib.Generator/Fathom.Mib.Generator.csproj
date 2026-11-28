@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Not packed yet: an analyzer package needs the analyzers/dotnet/cs layout and a shipped release file; until then it is consumed by ProjectReference. -->
+    <IsPackable>false</IsPackable>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Fathom.Mib.Generator</RootNamespace>
+    <Description>Roslyn source generator: MIB modules -> compile-time typed row records and enums.</Description>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- The shared parser's XML docs link to types that live in Fathom.Core and are not compiled here
+         (SmiImporter, MibDirectoryLoader). The links are right where they are read; only this compilation
+         cannot see them, so the unresolved-cref warnings are silenced here and nowhere else. -->
+    <NoWarn>$(NoWarn);CS1574;CS1580</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" PrivateAssets="all" />
+  </ItemGroup>
+  <!-- Why this project is not on netstandard2.0, and what that costs. The shared parser is written with
+       [GeneratedRegex], which the regex source generator cannot emit for netstandard2.0, so sharing it at
+       all means targeting the real framework. `dotnet build` loads the result; a .NET Framework IDE host
+       would not, which is why netstandard2.0 is the portable choice for a *shipped* analyzer. That trade is
+       fine while this is consumed by ProjectReference and never packed, so the moment anyone makes it
+       packable (Wave 2.7), the build says so rather than a consumer discovering it. -->
+  <Target Name="RefusesToShipANonPortableAnalyzer" BeforeTargets="GenerateNuspec" Condition="'$(IsPackable)' == 'true' AND '$(TargetFramework)' != 'netstandard2.0'">
+    <Error Text="Fathom.Mib.Generator is packable but targets $(TargetFramework). A shipped analyzer must target netstandard2.0 or it will not load in a .NET Framework IDE host. Either restore netstandard2.0 (which means the shared SmiParser can no longer use [GeneratedRegex]) or record the decision to ship a framework-specific analyzer. See docs/PHILOSOPHY-APPLIED.md 5.9u." />
+  </Target>
+  <ItemGroup>
+    <!-- The generator reads real .mib text with the SDK's own parser rather than a descriptor beside it:
+         one parser at compile time and at run time, so a MIB file cannot disagree with its generated types. -->
+    <Compile Include="../Fathom.Core/SmiVocabulary.cs" Link="Shared/SmiVocabulary.cs" />
+    <Compile Include="../Fathom.Core/SmiParser.cs" Link="Shared/SmiParser.cs" />
+    <!-- The same corpus index Fathom.Core embeds, so [MibModule("IF-MIB")] types a standard module with no .mib
+         file to ship: the build reads the index the runtime reads, and the two cannot disagree. -->
+    <EmbeddedResource Include="../Fathom.Core/Resources/mib-index.tsv" Link="Resources/mib-index.tsv" />
+  </ItemGroup>
+</Project>

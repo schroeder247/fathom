@@ -1,0 +1,348 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fathom",
+  "description": "An SNMP environment: what is watched, how it is reached, and what is true of it. Generated from the options types by ConfigurationSchemaTests; do not edit.",
+  "type": "object",
+  "properties": {
+    "Fathom": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Agents": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpAgentOptions" } },
+        "Api": { "$ref": "#/$defs/SnmpApiOptions" },
+        "Channels": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpChannelProfileOptions" } },
+        "Environments": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpEnvironmentOptions" } },
+        "Exchange": { "$ref": "#/$defs/SnmpExchangeOptions" },
+        "Identify": { "$ref": "#/$defs/SnmpIdentifyOptions" },
+        "Logging": { "$ref": "#/$defs/SnmpLoggingOptions" },
+        "Mibs": { "$ref": "#/$defs/SnmpMibOptions" },
+        "Policies": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpPolicyOptions" } },
+        "Receivers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpReceiverOptions" } },
+        "Security": { "$ref": "#/$defs/SnmpSecurityOptions" },
+        "Sinks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpSinkOptions" } },
+        "Watches": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpWatchOptions" } }
+      }
+    }
+  },
+  "$defs": {
+    "SnmpAgentOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Bind": { "type": "string", "x-required": true },
+        "Communities": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "Community": { "type": "string" },
+        "Concurrency": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "EngineId": { "type": "string" },
+        "EngineIdFile": { "type": "string" },
+        "Enterprise": { "type": "integer" },
+        "Serves": { "type": "string" },
+        "WriteCommunities": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "WriteCommunity": { "type": "string" },
+        "WriteUsers": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "SnmpApiOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "AllowAnonymous": { "type": "boolean" },
+        "AuthorizationPolicy": { "type": "string" },
+        "Path": { "type": "string" },
+        "Plane": { "type": "boolean" },
+        "Writable": { "type": "boolean" }
+      }
+    },
+    "SnmpBreakerOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "BreakDuration": { "type": "string", "pattern": "^\\d+[.:]" },
+        "FailureRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "MinimumThroughput": { "type": "integer", "minimum": 2, "maximum": 2147483647 },
+        "SamplingDuration": { "type": "string", "pattern": "^\\d+[.:]" }
+      }
+    },
+    "SnmpChannelOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Breaker": { "$ref": "#/$defs/SnmpBreakerOptions" },
+        "Deadline": { "type": "string", "pattern": "^\\d+[.:]" },
+        "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "Port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
+        "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
+        "Timeout": { "type": "string", "pattern": "^\\d+[.:]" }
+      }
+    },
+    "SnmpChannelProfileOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Address": { "type": "string", "x-required": true },
+        "Channel": { "$ref": "#/$defs/SnmpChannelOptions" },
+        "Community": { "type": "string" },
+        "Logging": { "$ref": "#/$defs/SnmpLoggingOptions" },
+        "Name": { "type": "string" },
+        "User": { "type": "string" },
+        "Version": { "enum": ["V1", "V2c", "V3"] }
+      }
+    },
+    "SnmpDiscoverOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Channel": { "$ref": "#/$defs/SnmpChannelOptions" },
+        "Community": { "type": "string" },
+        "Service": { "type": "string", "x-required": true },
+        "Tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "User": { "type": "string" },
+        "Version": { "enum": ["V1", "V2c", "V3"] }
+      }
+    },
+    "SnmpEnvironmentOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Breaker": { "$ref": "#/$defs/SnmpBreakerOptions" },
+        "Community": { "type": "string" },
+        "Deadline": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Discover": { "$ref": "#/$defs/SnmpDiscoverOptions" },
+        "Exchange": { "$ref": "#/$defs/SnmpExchangeOptions" },
+        "Exempt": { "type": "array", "items": { "type": "string" } },
+        "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Logging": { "$ref": "#/$defs/SnmpLoggingOptions" },
+        "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "Name": { "type": "string" },
+        "Policies": { "type": "array", "items": { "type": "string" } },
+        "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
+        "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
+        "Scopes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpScopeOptions" } },
+        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Targets": { "type": "array", "items": { "$ref": "#/$defs/SnmpTargetOptions" } },
+        "Timeout": { "type": "string", "pattern": "^\\d+[.:]" },
+        "User": { "type": "string" },
+        "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
+        "Version": { "enum": ["V1", "V2c", "V3"] },
+        "Watches": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "SnmpExchangeOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Bind": { "type": "string" },
+        "InFlight": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "Queue": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "ReceiveBuffer": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "Sockets": { "type": "integer", "minimum": 1, "maximum": 64 }
+      }
+    },
+    "SnmpIdentifyOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Every": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Hops": { "type": "integer", "minimum": 1, "maximum": 16 }
+      }
+    },
+    "SnmpLogRuleOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Level": { "enum": ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"] },
+        "Message": { "type": "string" },
+        "When": { "type": "string" }
+      }
+    },
+    "SnmpLoggingOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Buffer": { "enum": ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"] },
+        "Kinds": { "type": "object", "additionalProperties": { "$ref": "#/$defs/LogLevel" } },
+        "Level": { "enum": ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"] },
+        "Providers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/LogLevel" } }
+      }
+    },
+    "SnmpMibOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Directories": { "type": "array", "items": { "type": "string" } },
+        "Follow": { "type": "boolean" },
+        "Modules": { "type": "array", "items": { "type": "string" } },
+        "Settle": { "type": "string", "pattern": "^\\d+[.:]" }
+      }
+    },
+    "SnmpPolicyAddOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
+        "Watches": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "SnmpPolicyLogOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Level": { "enum": ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"] },
+        "Message": { "type": "string" }
+      }
+    },
+    "SnmpPolicyOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Add": { "$ref": "#/$defs/SnmpPolicyAddOptions" },
+        "Effect": { "enum": ["Modify", "Append", "Deny", "Audit"] },
+        "Holds": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Log": { "$ref": "#/$defs/SnmpPolicyLogOptions" },
+        "Observed": { "type": "string" },
+        "Set": { "$ref": "#/$defs/SnmpPolicySetOptions" },
+        "When": { "type": "string" }
+      }
+    },
+    "SnmpPolicySetOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Breaker": { "$ref": "#/$defs/SnmpBreakerOptions" },
+        "Community": { "type": "string" },
+        "Deadline": { "type": "string", "pattern": "^\\d+[.:]" },
+        "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
+        "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
+        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Timeout": { "type": "string", "pattern": "^\\d+[.:]" },
+        "User": { "type": "string" },
+        "Version": { "enum": ["V1", "V2c", "V3"] }
+      }
+    },
+    "SnmpReceiverOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Bind": { "type": "string", "x-required": true },
+        "Buffer": { "type": "integer" },
+        "EngineId": { "type": "string" },
+        "EngineIdFile": { "type": "string" },
+        "Enterprise": { "type": "integer" },
+        "WhenFull": { "enum": ["Wait", "DropNewest", "DropOldest", "DropWrite"] }
+      }
+    },
+    "SnmpScopeOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Breaker": { "$ref": "#/$defs/SnmpBreakerOptions" },
+        "Community": { "type": "string" },
+        "Deadline": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Discover": { "$ref": "#/$defs/SnmpDiscoverOptions" },
+        "Exempt": { "type": "array", "items": { "type": "string" } },
+        "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Logging": { "$ref": "#/$defs/SnmpLoggingOptions" },
+        "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "Name": { "type": "string" },
+        "Policies": { "type": "array", "items": { "type": "string" } },
+        "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
+        "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
+        "Scopes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpScopeOptions" } },
+        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Targets": { "type": "array", "items": { "$ref": "#/$defs/SnmpTargetOptions" } },
+        "Timeout": { "type": "string", "pattern": "^\\d+[.:]" },
+        "User": { "type": "string" },
+        "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
+        "Version": { "enum": ["V1", "V2c", "V3"] },
+        "Watches": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "SnmpSecurityOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Users": { "type": "array", "items": { "$ref": "#/$defs/SnmpUserOptions" } }
+      }
+    },
+    "SnmpSinkOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Kind": { "type": "string", "x-required": true },
+        "Settings": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "Where": { "type": "string" }
+      }
+    },
+    "SnmpTargetOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Address": { "type": "string", "x-required": true },
+        "Breaker": { "$ref": "#/$defs/SnmpBreakerOptions" },
+        "Channel": { "$ref": "#/$defs/SnmpChannelOptions" },
+        "Community": { "type": "string" },
+        "Deadline": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Exempt": { "type": "array", "items": { "type": "string" } },
+        "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Logging": { "$ref": "#/$defs/SnmpLoggingOptions" },
+        "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "Name": { "type": "string" },
+        "Policies": { "type": "array", "items": { "type": "string" } },
+        "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
+        "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
+        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "Timeout": { "type": "string", "pattern": "^\\d+[.:]" },
+        "User": { "type": "string" },
+        "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
+        "Version": { "enum": ["V1", "V2c", "V3"] },
+        "Watches": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "SnmpUserOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Auth": { "enum": ["None", "HmacMd5", "HmacSha1", "HmacSha256", "HmacSha384", "HmacSha512"] },
+        "AuthKey": { "type": "string" },
+        "AuthPassword": { "type": "string" },
+        "Name": { "type": "string", "x-required": true },
+        "Priv": { "enum": ["None", "Des", "Aes128", "Aes192", "Aes256", "Aes192Reeder", "Aes256Reeder"] },
+        "PrivKey": { "type": "string" },
+        "PrivPassword": { "type": "string" }
+      }
+    },
+    "SnmpVariableOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Exempt": { "type": "array", "items": { "type": "string" } },
+        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Logging": { "$ref": "#/$defs/SnmpLoggingOptions" },
+        "OidPrefix": { "type": "string", "x-required": true },
+        "Policies": { "type": "array", "items": { "type": "string" } },
+        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" }
+      }
+    },
+    "SnmpWatchOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Objects": { "type": "array", "items": { "type": "string" } },
+        "Rules": { "type": "array", "items": { "$ref": "#/$defs/SnmpLogRuleOptions" } },
+        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Where": { "type": "string" }
+      }
+    }
+  }
+}

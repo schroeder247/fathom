@@ -1,0 +1,104 @@
+# 5. Watch the environment
+
+A plan is what to poll and how often. `Observe` sends it down the tree, every level refines it, every
+branch polls on its own timer, and the samples come up as one stream. Nothing schedules; the tree is the
+schedule.
+
+## Prerequisites
+
+[Step 4](04-the-environment.md): `environment`, with dc-a every 5 s, its ifTable branch every 2 s, dc-b
+inheriting 10 s.
+
+## Observe
+
+```csharp
+var plan = new SnmpPollPlan(["sysName.0", "sysUpTime.0", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
+await using SnmpMonitor monitor = environment.Observe(plan);
+Console.WriteLine($"{monitor.Leaves} leaves polling");
+
+await foreach (SnmpVariableSample sample in monitor.Take(4))
+    Console.WriteLine($"{sample.Scope}/{sample.Target} {sample.Object.Name} = {sample.Value} at {sample.At:ss.fff}");
+```
+
+Output:
+
+```text
+5 leaves polling
+dc-a/core-1 sysName.0 = core-1 at 06.919
+dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000 at 06.919
+dc-a/core-1 ifInOctets.1 = 18161 at 06.920
+dc-a/core-1 ifOperStatus.1 = 1 at 06.920
+```
+
+Five leaves: core-1 and core-2 each have a system branch and an ifTable branch that the plan covers, and
+edge-1 has system only. A branch that covers none of the plan polls nothing.
+
+## The stream is LINQ
+
+```csharp
+await foreach (SnmpVariableSample sample in monitor
+    .Where(sample => sample.Scope == "dc-a" && sample.Object.Name.StartsWith("ifInOctets", StringComparison.Ordinal))
+    .Take(2))
+    Console.WriteLine($"{sample.Target}: {sample.Object.Name} = {sample.Value}");
+```
+
+`Current` is the latest sample of every object, true with or without a reader; `Status` is what the polls
+know about themselves, folded up the tree.
+
+```csharp
+foreach (SnmpVariableSample sample in monitor.Current.OrderBy(s => s.Target).ThenBy(s => s.Object.Oid))
+    Console.WriteLine($"{sample.Scope}/{sample.Target} {sample.Object.Name} = {sample.Value}");
+Console.WriteLine(monitor.Status);
+```
+
+Output:
+
+```text
+dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000
+dc-a/core-1 sysName.0 = core-1
+...
+SnmpPollStatus { Polls = 5, Answering = 5, Broken = 0, Ticks = 5, Failures = 0, LastTickAt = ..., LastDuration = ..., LastFailureAt = , LastFailure =  }
+```
+
+Two consumers of one node are two polls; each gets the whole stream. A branch observed alone polls alone.
+
+## The plane
+
+The data plane is the one shared poll every consumer plugs into: windows on the time axis, rules written as
+text, and a detector as a `Select`.
+
+```csharp
+await using var plane = new SnmpDataPlane(environment, new SnmpPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)));
+
+await foreach (SnmpVariableSampleBatch window in plane.Windows(TimeSpan.FromSeconds(1)).Take(2))
+    Console.WriteLine($"{window}: {string.Join("; ", window.Targets.Select(t => $"{t} " + string.Join(", ", window.For(t).Entries)))}");
+
+await foreach (SnmpVariableSample sample in plane.Where("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 18161").Take(1))
+    Console.WriteLine($"filtered {sample.Target} {sample}");
+```
+
+Output:
+
+```text
+[03:24:17.000, 03:24:18.000) 8 sample(s) from 2 target(s)
+filtered core-2 ifInOctets.1 = 18162
+```
+
+In a configuration, the `Watches` are this plane, started with the host and handed to every consumer that asks
+(`context.Plane`, or `SnmpDataPlane` from the container); a watch's `Rules` log a matching sample at a level.
+
+```csharp
+FathomConfiguration configuration = /* step 4 */ new FathomConfiguration()
+    .Watch("ports", w => w.WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("ifOperStatus.1")
+        .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 is down"));
+```
+
+Output, when a port is down:
+
+```text
+warn: Fathom.Rules[1010] port 1 is down: lab/dc-a/edge-9 ifOperStatus.1 = 2 at 2026-09-08T03:24:20.9679453+00:00
+```
+
+## Next steps
+
+[6. Serve and proxy](06-serve-and-proxy.md): the other side of the engine.

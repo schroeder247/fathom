@@ -1,0 +1,57 @@
+# Errors
+
+Every failure the SDK raises is one of a small set of exception types, all deriving from `SnmpException`
+(`Fathom.Snmp`), so a caller filters on one base and reads the specific type for the cause. Everything
+below exists in `src/Fathom.Wire/SnmpException.cs` and `src/Fathom.Core`.
+
+## The hierarchy
+
+| Type | Where | Meaning | What to do |
+| --- | --- | --- | --- |
+| `SnmpException` | Fathom.Wire | the base; abstract | `catch (SnmpException)` is "this SNMP operation failed" |
+| `SnmpUnreachableException` | Fathom.Wire | the target did not answer: every retransmit timed out, the breaker is open, or the deadline passed | the one signal RFC 3413 gives; the poll logs it and asks again next tick |
+| `SnmpOverloadedException` | Fathom.Wire | a bound refused the exchange: the substrate's in-flight ceiling (`Exchange:InFlight`, `Exchange:Queue`) or a target's limits | carries `RetryAfter` when the bound can say |
+| `SnmpMessageSizeException` | Fathom.Wire | the message is larger than this host will send in one datagram; nothing was sent | a GET is split before this reaches you, so it is one binding or a SET too large for UDP: write less at once |
+| `SnmpProtocolException` | Fathom.Wire | the bytes were not SNMP: a datagram that could not be decoded where a reply was expected | a device speaking something else, or a corrupted datagram |
+| `SnmpErrorException` | Fathom.Wire | the agent answered with an error-status (RFC 3416 §4.2.5: `noSuchName`, `tooBig`, `wrongType`, ...) | `ErrorStatus` and `ErrorIndex` name the varbind; the constants are on `SnmpErrorStatus` |
+| `SnmpAuthenticationException` | Fathom.Core | a v3 exchange failed USM: wrong passphrase, wrong engine, a report the engine could not recover from | the credential, not the network |
+| `SnmpRefusedException` | Fathom.Core | a decorator refused the operation: `AsReadOnly()` refused a SET, `WithinSubtree` refused an object outside its subtree | the caller's policy, applied |
+| `SnmpUnknownObjectException` | Fathom.Core | a name the MIB could not resolve; `ObjectName` says which | import the module, or use the OID |
+| `SmiImportException` | Fathom.Core | a MIB module could not be imported; `Diagnostics` lists every `SmiDiagnostic` | not an `SnmpException`: a build-time failure of the corpus, not a wire failure |
+
+## What is not an exception
+
+- **A poll tick that fails** is logged (event 1006) and counted (`SnmpPollStatus.Failures`, the meter's
+  `fathom.poll.failed`); the cadence continues and the objects are asked again next tick. The exception
+  never reaches a reader of the stream.
+- **A configuration that will not compose** is logged (event 1009) and the tree stays as it was. A configuration that
+  will not *bind* throws `OptionsValidationException` at start, naming the key.
+- **A dropped notification** is a count (`ISnmpNotificationReceiver.DroppedCount`) under a bounded receiver
+  policy, never an exception on the receiving loop.
+- **An unacknowledged inform** is `false` from `SendAsync` and event 1501, after every retransmit.
+
+## Filtering
+
+```csharp
+try
+{
+    SnmpVariableSet read = await channel.ReadAsync(["sysName.0"]);
+}
+catch (SnmpUnreachableException unreachable)
+{
+    // the one thing every caller filters on: this target is not answering
+    Console.WriteLine($"{unreachable.EndPoint}: no answer");
+}
+catch (SnmpErrorException error)
+{
+    Console.WriteLine($"the agent said error-status {error.ErrorStatus} at varbind {error.ErrorIndex}");   // SnmpErrorStatus.NoSuchName, .TooBig, ...
+}
+```
+
+`SnmpUnreachableException.EndPoint` names the address when the exchange knew it. `SnmpErrorStatus` holds the
+RFC's constants (`NoSuchName`, `TooBig`, `BadValue`, `ReadOnly`, `GenErr`, `NoAccess`, ...) to compare against.
+
+## Next
+
+- [Diagnostics](diagnostics.md): every logged event by id.
+- [Add resilience](../how-to/resilience.md): what turns silence into an open breaker.

@@ -1,0 +1,60 @@
+# The suite has to run somewhere other than an author's laptop, or "green" is a claim about one machine.
+# What this workflow encodes:
+#
+#  * Build the SOLUTION with -warnaserror: TreatWarningsAsErrors in a project covers the C# compiler only;
+#    package-validation (PKV*/CP*) and other MSBuild-task diagnostics fail the pipeline only under -warnaserror.
+#  * Test through Microsoft.Testing.Platform (global.json selects the runner): every test project pins its own
+#    --minimum-expected-tests, so a run that quietly discovered nothing is a failure, not a green tick.
+#  * Pack the libraries: package validation runs at pack time and is what freezes the public surface.
+#  * dotnet format --verify-no-changes: style is a build gate, not a review comment.
+name: CI
+
+on:
+  push:
+    branches: [main, 'rebuild/**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Fathom
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          # global.json pins the 10.0 feature band; the libraries target net10.0.
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Fathom.slnx
+
+      - name: Build the whole solution
+        run: dotnet build Fathom.slnx --configuration Release --no-restore -warnaserror
+
+      # dotnet format loads the solution through its own MSBuildWorkspace in the Debug configuration, and
+      # resolves the source generators (ProjectReference, OutputItemType="Analyzer") from their Debug output.
+      # The build above is Release only, so without this the workspace has no generator, SnmpConfigurationSection
+      # is never emitted, and format fails on CS0246 for a solution that compiled cleanly a step earlier.
+      - name: Build the source generators for the format workspace
+        run: |
+          dotnet build src/Fathom.Configuration.Generator/Fathom.Configuration.Generator.csproj --no-restore
+          dotnet build src/Fathom.Mib.Generator/Fathom.Mib.Generator.csproj --no-restore
+
+      - name: Formatting is a build gate
+        run: dotnet format Fathom.slnx --verify-no-changes --no-restore
+
+      - name: Test
+        run: dotnet test --solution Fathom.slnx --configuration Release --no-build --results-directory trx -- --report-trx
+
+      - name: Pack the libraries (package validation runs here)
+        run: dotnet pack Fathom.slnx --configuration Release --no-build -warnaserror --output packages
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: trx/

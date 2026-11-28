@@ -1,0 +1,686 @@
+# Use the CLI
+
+`fathom` is the SDK at a terminal. Its commands are named for the task and mirror the
+[PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
+reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
+MIB says of an object, `resolve` turns a name into an OID and back, and `export` writes a monitoring template.
+With a configuration, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
+`config validate` read it back. Names work everywhere OIDs do,
+because the standard modules are compiled in.
+
+## Prerequisites
+
+- The repository built with the .NET SDK `global.json` pins.
+- Something to talk to. Every output on this page comes from the lab: `dotnet run --project samples/Lab` serves
+  two switches, `core-1` on `127.0.0.1:1161` and `core-2` on `127.0.0.1:1162` (community `public`, which on the
+  lab also writes), and `samples/Lab/lab.yaml` is the configuration that names them. Against a real target,
+  substitute its address.
+
+## Install and run
+
+Run it from the source tree:
+
+```text
+dotnet run --project src/Fathom.Cli -- get 127.0.0.1:1161 sysName.0
+```
+
+Output:
+
+```text
+sysName.0 = core-1
+```
+
+Or build once and call the binary; put its folder on your `PATH` and the rest of this page reads as written:
+
+```text
+dotnet build src/Fathom.Cli
+src/Fathom.Cli/bin/Debug/net10.0/fathom get 127.0.0.1:1161 sysName.0
+```
+
+## The shape of a command
+
+```text
+fathom <command> <target> [arguments] [options]
+```
+
+A target is `host`, `host:port` or an IPv6 literal in brackets (`[::1]:1161`); port 161 is the default, and a host
+name resolves — through the SDK's channel factory, the path `Get-SnmpValue` takes — before anything is sent. With
+`--config`, a word is first a target or a scope path in the configuration and then an address. Options go anywhere
+after the command.
+
+Every command explains itself, with examples:
+
+```text
+fathom help walk
+```
+
+Output (abridged):
+
+```text
+Description:
+  Read every object beneath a subtree (Invoke-SnmpWalk).
+
+Usage:
+  fathom walk <target> <subtree> [options]
+
+Options:
+  --page-size <n>                 How many objects each GETBULK of the walk asks for (default: 25). SNMPv1 walks with GETNEXT.
+  --community <text>              The community string, for an address given here. [default: public]
+  --timeout <duration>            How long one exchange may take: 2s, 500ms, 00:00:02, or seconds (default: 5s).
+
+Examples:
+  fathom walk 10.0.0.1 system
+  fathom walk 10.0.0.1 ifTable --page-size 50
+  fathom walk acme/hq system --config fathom.yaml
+```
+
+`fathom <command> --help` (or `-h`) prints the same; `fathom --help` lists the commands and `fathom --version`
+prints the tool's version.
+
+### Options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--community <text>` | `public` | the community string, for an address given on the command line |
+| `--snmp-version 1\|2c\|3` | `2c` | the protocol version; `--user` implies `3` |
+| `--timeout <duration>` | `5s` | how long one exchange may take: `2s`, `500ms`, `00:00:02`, or seconds — as the module binds `-Timeout` |
+| `--retries <n>` | `2` | how many times a request is sent again after the first |
+| `--mibs <path>` | none | a MIB file or directory to load before the command resolves names; repeat for more |
+| `--config <file>` | none | the configuration (`fathom.yaml` or `.json`): a target is then a name in it, a scope a path (`lab`, `lab/dc-a`, `*`), a v3 user a name in its `Security` section |
+| `--output text\|table\|json\|csv` | `text` | how the records are written; see [Output formats](#output-formats) |
+| `--user <name>` | none | the SNMPv3 user; see [SNMPv3](#snmpv3) |
+| `--auth-protocol`, `--priv-protocol` | none | the v3 user's protocols, when the configuration does not declare the user |
+| `--engine-id <hex>` | discovered | the agent's engine ID, when known: the keys are localized to it and discovery is skipped |
+
+A command's own options — `get --next`, `walk --page-size`, `set --yes` and `--what-if`, `export --format` and
+`--template-name` — are under that command below.
+
+## get
+
+`get` is `Get-SnmpValue`: the objects, in one request.
+
+```text
+fathom get 127.0.0.1:1161 sysName.0 sysUpTime.0 sysLocation.0
+```
+
+Output:
+
+```text
+sysName.0 = core-1
+sysUpTimeInstance = 3.04:05:06
+sysLocation.0 = dc-a, rack 4
+```
+
+Every line is the MIB name and the value as the MIB renders it: an enumeration by its label, a `PhysAddress` by
+its DISPLAY-HINT, an OID value by its name. `sysUpTime.0` is named `sysUpTimeInstance` because the MIB has a name
+for that exact instance.
+
+With `--next`, each object's successor — the object need not exist to have one — in one GETNEXT, as
+`Get-SnmpValue -Next` reads it:
+
+```text
+fathom get 127.0.0.1:1161 sysDescr.0 ifIndex --next
+```
+
+Output:
+
+```text
+sysObjectID.0 = linux
+ifIndex.1 = 1
+```
+
+## walk
+
+`walk` is `Invoke-SnmpWalk`: every object beneath the subtree, printed as it arrives (`| head` stops it early),
+ending at the subtree's boundary.
+
+```text
+fathom walk 127.0.0.1:1161 ifOperStatus
+```
+
+Output:
+
+```text
+ifOperStatus.1 = up
+ifOperStatus.2 = down
+```
+
+At v2c and v3 a walk reads with GETBULK; `--page-size` is how many objects each request asks for (GETBULK's
+max-repetitions, 25 when not given). It changes the round trips, never the answer. SNMPv1 has no GETBULK and
+walks with GETNEXT, one object at a time.
+
+```text
+fathom walk 127.0.0.1:1161 ifDescr --page-size 2
+```
+
+Output:
+
+```text
+ifDescr.1 = Gi1/0/1
+ifDescr.2 = Gi1/0/2
+```
+
+A walk rooted at an instance (`fathom walk 127.0.0.1:1161 sysName.0`) answers that instance.
+
+## table
+
+`table` is `Get-SnmpTable`: a conceptual table, by name or OID, one line a row, its cells rendered by the MIB.
+As text, a header and tab-separated cells, so it pipes into `cut`; `--output table` aligns the columns.
+
+```text
+fathom table 127.0.0.1:1161 ifTable --output table
+```
+
+Output (the first nine columns):
+
+```text
+index  ifIndex  ifDescr  ifType          ifMtu  ifSpeed     ifAdminStatus  ifOperStatus  ifLastChange
+1      1        Gi1/0/1  ethernetCsmacd  1500   1000000000  up             up            00:00:00
+2      2        Gi1/0/2  ethernetCsmacd  1500   1000000000  up             down          00:00:00
+```
+
+A name that is not a table is refused, saying what it is:
+
+```text
+fathom: 'ifDescr' is not a table: the MIB defines ifDescr as a column
+```
+
+## set
+
+`set` is `Set-SnmpValue`: pairs of an object and a value, written in one request — one transaction, so all of
+them are written or none. The MIB types each value: an enumeration takes its label (`down`) or its number, an OID
+its name or dotted form, a string its text. What the agent says it now holds is printed.
+
+A write changes a production device, so on a terminal `set` asks first, as the module's High impact does:
+
+```text
+fathom set 127.0.0.1:1161 sysLocation.0 "rack 9"
+```
+
+Output:
+
+```text
+write sysLocation.0 = rack 9 on 127.0.0.1:1161? [y/N] y
+sysLocation.0 = rack 9
+```
+
+Anything but `y` or `yes` writes nothing (`fathom: nothing written`, exit `0`). `--yes` writes without asking:
+
+```text
+fathom set 127.0.0.1:1161 sysLocation.0 "dc-a, rack 4" ifAdminStatus.2 down --yes
+```
+
+Output:
+
+```text
+sysLocation.0 = dc-a, rack 4
+ifAdminStatus.2 = down
+```
+
+`--what-if` says what it would write, each value as the MIB reads it, and sends nothing:
+
+```text
+fathom set 127.0.0.1:1161 sysLocation.0 "rack 9" --what-if
+```
+
+Output:
+
+```text
+what if: set sysLocation.0 = rack 9 on 127.0.0.1:1161
+```
+
+With no terminal to ask on — a script, a pipe — and neither option, nothing is written and the command is refused
+(exit `2`):
+
+```text
+fathom: set changes the device, and there is no terminal to ask on: add --yes to write without asking, or --what-if to see what would be written
+```
+
+A value the object cannot hold is refused before anything is asked or sent, naming what it can hold:
+
+```text
+fathom: 'sideways' cannot be written to ifAdminStatus.2: 'sideways' is not a value of ifAdminStatus: give one of up(1), down(2), testing(3)
+```
+
+The agent refusing the write — `notWritable`, `noAccess`, a read-only community — is the device's answer (exit `1`).
+
+## probe
+
+`probe` is `Test-SnmpTarget`: a ping, then one read of `sysName.0` and `sysUpTime.0`, of each target. It answers
+whether the host is reachable, whether the agent answers, the round trip, and what the agent calls itself:
+
+```text
+fathom probe 127.0.0.1:1161 127.0.0.1:1162 127.0.0.1:9 --timeout 500ms --retries 0
+```
+
+Output:
+
+```text
+target          endpoint        reachable  ping_ms  answers  round_trip_ms  sys_name  up_time     error
+127.0.0.1:1161  127.0.0.1:1161  true       0        true     13.1           core-1    3.04:05:06
+127.0.0.1:1162  127.0.0.1:1162  true       0        true     0.3            core-2    3.04:05:06
+127.0.0.1:9     127.0.0.1:9     true       0        false                                         '127.0.0.1:9' did not answer within 0.5s
+```
+
+Every target is probed; when any did not answer, the command exits `1`, so a script can tell part of the list is
+dark. `reachable` is `false` too where ICMP cannot be sent from this host; the SNMP answer decides.
+
+## describe
+
+`describe` is `Get-SnmpMibNode`: what the MIB says of an object — its OID, module, kind, syntax (the textual
+convention and the base type), access, units, enumeration, index and description, the facts it has. No device is
+asked. A name, an instance (`sysName.0`) or an OID:
+
+```text
+fathom describe 1.3.6.1.2.1.2.2.1.7
+```
+
+Output:
+
+```text
+name:        ifAdminStatus
+oid:         1.3.6.1.2.1.2.2.1.7
+module:      IF-MIB,RFC1213-MIB
+kind:        Column
+syntax:      Integer
+access:      ReadWrite
+enumeration: up(1), down(2), testing(3)
+```
+
+```text
+fathom describe sysName
+```
+
+Output:
+
+```text
+name:        sysName
+oid:         1.3.6.1.2.1.1.5
+module:      SNMPv2-MIB,RFC1213-MIB
+kind:        Scalar
+syntax:      DisplayString (OctetString)
+access:      ReadWrite
+```
+
+The embedded standard set keeps no descriptions; a module loaded with `--mibs` shows its `DESCRIPTION` and
+`UNITS`.
+
+## resolve
+
+`resolve` is `Resolve-SnmpName`: a name to its OID, or an OID to its name, instance included. No device is asked.
+
+```text
+fathom resolve sysName
+fathom resolve 1.3.6.1.2.1.1.5.0
+```
+
+Output:
+
+```text
+1.3.6.1.2.1.1.5
+sysName.0
+```
+
+## export
+
+Walk what a device implements and write a monitoring template of it: Zabbix by default, `--format prometheus` for
+an `snmp_exporter` module. A Zabbix template is named after the target as written, a Prometheus module after the
+device's own `sysName`; `--template-name` names either. The subtree defaults to mib-2.
+
+```text
+fathom export 127.0.0.1:1161 system --format prometheus
+```
+
+Output:
+
+```text
+modules:
+  core-1:
+    walk:
+    - 1.3.6.1.2.1.1.1
+    - 1.3.6.1.2.1.1.2
+    - 1.3.6.1.2.1.1.3
+    - 1.3.6.1.2.1.1.4
+    - 1.3.6.1.2.1.1.5
+    - 1.3.6.1.2.1.1.6
+    - 1.3.6.1.2.1.1.7
+    - 1.3.6.1.2.1.1.8
+    - 1.3.6.1.2.1.1.9
+```
+
+```text
+fathom export 127.0.0.1:1161 system > core-1.yaml
+```
+
+Output (abridged):
+
+```text
+zabbix_export:
+  version: "6.4"
+  template_groups:
+  - uuid: 4e6527b7d8214d7e92ebc09f6bbc44e9
+    name: Templates/Fathom
+  templates:
+  - uuid: dd778a912c6641bdadf8d3613eba37a1
+    template: 127.0.0.1:1161
+    name: 127.0.0.1:1161
+    items:
+    - uuid: d998bbcc48424f4990e952663c7a5b26
+      name: sysName
+      type: SNMP_AGENT
+      snmp_oid: 1.3.6.1.2.1.1.5.0
+      key: sysName
+```
+
+Verifying the Zabbix template against a real server is [Verify a template in Zabbix](verify-in-zabbix.md). A scope
+of a configuration exports as the configuration says — see [With a configuration](#with-a-configuration).
+
+## Output formats
+
+`--output` writes the same records in the form the reader needs: `text` is the command's own lines (above),
+`table` aligned columns, `json` one array of objects a program parses, `csv` the same columns with a header,
+quoted as RFC 4180 says. A read's record is its target, the object's name, its OID, its type, the value as the MIB
+renders it, and the raw value where the rendering is not it — an enumeration's number, a TimeTicks count — as a
+number:
+
+```text
+fathom get 127.0.0.1:1161 sysName.0 ifAdminStatus.1 --output json
+```
+
+Output:
+
+```text
+[
+{"target":"127.0.0.1:1161","object":"sysName.0","oid":"1.3.6.1.2.1.1.5.0","type":"OctetString","value":"core-1","raw":null},
+{"target":"127.0.0.1:1161","object":"ifAdminStatus.1","oid":"1.3.6.1.2.1.2.2.1.7.1","type":"Integer","value":"up","raw":1}
+]
+```
+
+```text
+fathom get 127.0.0.1:1161 sysName.0 ifAdminStatus.1 --output csv
+```
+
+Output:
+
+```text
+target,object,oid,type,value,raw
+127.0.0.1:1161,sysName.0,1.3.6.1.2.1.1.5.0,OctetString,core-1,
+127.0.0.1:1161,ifAdminStatus.1,1.3.6.1.2.1.2.2.1.7.1,Integer,up,1
+```
+
+```text
+fathom get 127.0.0.1:1161 sysName.0 ifAdminStatus.1 --output table
+```
+
+Output:
+
+```text
+target          object           oid                    type         value   raw
+127.0.0.1:1161  sysName.0        1.3.6.1.2.1.1.5.0      OctetString  core-1
+127.0.0.1:1161  ifAdminStatus.1  1.3.6.1.2.1.2.2.1.7.1  Integer      up      1
+```
+
+A table's records are its rows (`index` and the columns), a probe's its findings, `describe`'s the node's facts.
+JSON and CSV are written as the read arrives; nothing found is `[]`, or the CSV header alone. Questions,
+diagnostics and the log go to stderr, so stdout always parses.
+
+## SNMPv3
+
+`--user` names the user, and implies `--snmp-version 3`. A user the configuration's `Security` section declares is
+used as declared — its protocols and passphrases come from there:
+
+```text
+fathom get 10.0.0.9 sysName.0 --config fathom.yaml --user ops
+```
+
+Otherwise `--auth-protocol` and `--priv-protocol` say the user's security level — neither is noAuthNoPriv, the
+first alone authNoPriv, both authPriv — by the SDK's names (`HmacSha256`, `Aes128`, …) or the common ones
+(`SHA-256`, `AES`). A passphrase is **never** a command-line argument, because shell history and the process list
+keep what is typed there: it comes from `FATHOM_AUTH_PASSPHRASE` and `FATHOM_PRIV_PASSPHRASE`, or, on a terminal
+with neither set, from a prompt that does not echo.
+
+```text
+export FATHOM_AUTH_PASSPHRASE FATHOM_PRIV_PASSPHRASE     # set from your secret store
+fathom get 10.0.0.9 sysName.0 --user ops --auth-protocol SHA-256 --priv-protocol AES
+fathom set 10.0.0.9 sysLocation.0 "rack 9" --user ops --auth-protocol SHA-256 --priv-protocol AES --yes
+```
+
+The output is a read's, as above. `--engine-id 80001f8880…` names the agent's engine ID when it is known, so the
+request is sent without discovering it first. A request that cannot work is refused before anything is sent:
+`--snmp-version 3` with no user (`SNMPv3 needs a user: --user <name> …`), `--priv-protocol` without
+`--auth-protocol`, a passphrase shorter than RFC 3414 allows, and — with no terminal — a passphrase in neither
+variable, naming the variable.
+
+## With a configuration
+
+Hand the CLI the same configuration the SDK and PowerShell read, and a target is a name in it, a scope a path in it,
+and the commands that work over a tree exist. Every line then names its target:
+
+```text
+fathom get core-1 sysName.0 --config samples/Lab/lab.yaml
+```
+
+Output:
+
+```text
+core-1	sysName.0 = core-1
+```
+
+A scope path reads every target beneath it — the depth is the blast radius:
+
+```text
+fathom walk lab/dc-a sysName --config samples/Lab/lab.yaml
+```
+
+Output:
+
+```text
+core-1	sysName.0 = core-1
+core-2	sysName.0 = core-2
+```
+
+`get`, `walk`, `table`, `set` and `probe` take a target's name or a scope's path (`*` is every target); a word the
+configuration does not name is tried as an address. A named target is read with the configuration's words — its community,
+version, user and reach; the options on the command line describe an address.
+
+`identify` asks every target of a scope what it is and which modules it implements:
+
+```text
+fathom identify --config samples/Lab/lab.yaml
+```
+
+Output:
+
+```text
+core-1	linux (netSnmp)	IF-MIB, IP-MIB, LLDP-MIB
+core-2	linux (netSnmp)	IF-MIB, IP-MIB, LLDP-MIB
+```
+
+A target that did not answer is listed as `did not answer`, and the command exits `1`.
+
+`neighbors` is who is on each port, as LLDP hears it — the port, the neighbour, its port and where it is managed:
+
+```text
+fathom neighbors core-1 --config samples/Lab/lab.yaml
+```
+
+Output:
+
+```text
+core-1:Gi1/0/1	core-2	Gi1/0/24	127.0.0.1
+```
+
+`links` is the cables between a scope's targets:
+
+```text
+fathom links --config samples/Lab/lab.yaml
+```
+
+Output:
+
+```text
+core-1:Gi1/0/1	core-2:Gi1/0/24
+```
+
+`watch` runs the configuration's `Watches:` and prints every sample until Ctrl-C — or those a predicate selects, in the
+plane's grammar (`fathom watch 'Object.Name == "ifOperStatus"' --config fathom.yaml`). The lab's configuration declares
+no watches, so there it says `watch: the configuration declares no watches; add a Watches: section`.
+
+`export` of a scope writes what the configuration says of it: a host per target and, per watch, a Zabbix template
+(`<template-name> - <watch>`) with its triggers; each host carries the `{$SNMP_COMMUNITY}` (or v3) macros its
+interface uses, never the configuration's secret. As Prometheus, one module with the same `lookups` the module's export
+writes.
+
+```text
+fathom export lab --config samples/Lab/lab.yaml --template-name Lab
+```
+
+Output (abridged):
+
+```text
+zabbix_export:
+  version: "6.4"
+  host_groups:
+  - uuid: 8e7b4534566e4cc088bf02ef463616e2
+    name: lab
+  hosts:
+  - host: core-1
+    name: core-1
+    groups:
+    - name: lab
+    interfaces:
+    - type: SNMP
+      ip: 127.0.0.1
+      port: "1161"
+```
+
+Every command takes `--output` the same way: `fathom identify --config samples/Lab/lab.yaml --output table`
+aligns the identities under `target  answered  model  vendor  modules`.
+
+## Read the configuration back
+
+`config show` prints every key in force and the source that supplied it — the file (by its full path), environment
+variables, or `default` for a value the configuration's types hold that nobody said. A secret is shown as `***`:
+
+```text
+fathom config show --config samples/Lab/lab.yaml
+```
+
+Output (the path abridged):
+
+```text
+Environments:lab:Community = ***  (file …/samples/Lab/lab.yaml)
+Environments:lab:Retries = 1  (file …/samples/Lab/lab.yaml)
+Environments:lab:Scopes:dc-a:Targets:0:Address = 127.0.0.1:1161  (file …/samples/Lab/lab.yaml)
+Environments:lab:Scopes:dc-a:Targets:0:Name = core-1  (file …/samples/Lab/lab.yaml)
+Environments:lab:Scopes:dc-a:Targets:1:Address = 127.0.0.1:1162  (file …/samples/Lab/lab.yaml)
+Environments:lab:Scopes:dc-a:Targets:1:Name = core-2  (file …/samples/Lab/lab.yaml)
+Environments:lab:Timeout = 00:00:02  (file …/samples/Lab/lab.yaml)
+```
+
+With `--target`, one target's settled words, each with where it came from in the tree — `default`,
+`environment <name>`, `scope <path>`, `target row`, or `policy <name>`:
+
+```text
+fathom config show --target core-1 --config samples/Lab/lab.yaml --output table
+```
+
+Output:
+
+```text
+setting         value            origin
+Path            lab/dc-a/core-1  the tree
+Address         127.0.0.1:1161   target row
+Version         V2c              default
+Community       ***              environment lab
+User                             default
+Timeout         00:00:02         environment lab
+Retries         1                environment lab
+MaxRepetitions  25               default
+Deadline                         default
+InFlight                         default
+Rate                             default
+Breaker                          default
+Interval                         default
+Stagger                          default
+```
+
+The columns are `key  value  source` without `--target`, `setting  value  origin` with it, in every `--output`.
+
+`config validate` composes the configuration and says so — exit `0` — or exits `2` with what is wrong and the key it
+is at, the same words a context or a host refuses it with:
+
+```text
+fathom config validate --config samples/Lab/lab.yaml
+```
+
+Output:
+
+```text
+samples/Lab/lab.yaml: valid -- 2 target(s) in 1 environment(s)
+```
+
+## Vendor names
+
+`--mibs` loads a module or a directory of them before the command runs, so vendor names resolve:
+
+```text
+fathom get 10.0.0.9 acmeSerial.0 --mibs ./vendor-mibs
+fathom describe acmeSerial --mibs ./vendor-mibs/ACME-MIB.txt
+```
+
+## What a configuration logs
+
+Results go to stdout; the context's log goes to stderr, through .NET's console logging provider, one line a record.
+So a watch's rule that matches, a policy's audit, a `log` sink and a poll that failed are lines an operator sees,
+and `fathom watch --config fathom.yaml > samples.tsv` keeps the samples file clean:
+
+```text
+warn: Fathom.Rules.acme[1010] port is down: acme/hq/core-1 ifOperStatus.2 = 2 at 2026-11-20T20:13:30.0000000+00:00
+```
+
+What a command already reports as its own outcome — a read's wire, its span and the resilience pipeline's
+telemetry — is not said again, so a read that answers writes nothing to stderr, as the module's cmdlets do. The
+configuration's `Logging` section filters the rest — Information and up by default, `Logging: { Level: Warning }` for
+warnings only — and the context enables redaction, so a community or a passphrase a record carries as structured
+state is erased before it is written.
+
+## When it fails
+
+| Exit code | Means | On stderr |
+| --- | --- | --- |
+| `0` | done (and `set` declined at its prompt) | |
+| `1` | the device's fault: it did not answer, or answered an error; for `probe` and `identify`, any target did not answer | `fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s)` |
+| `2` | the command's fault: an unknown command or option, a missing argument, an unknown object, subtree or table name, an unknown version, v3 without `--user`, a passphrase that is missing or cannot work, a value the MIB cannot hold, `set` with no terminal and no `--yes`, a host name that resolves to nothing | `fathom: no loaded MIB defines 'thereIsNoSuchObject.0'; load the module that does, or write the OID` |
+
+A script retries on `1` and stops on `2`. A usage error says where the help is:
+
+```text
+fathom: unknown SNMP version '4'; try 1, 2c or 3
+see: fathom get --help
+```
+
+A host name nothing resolves is `2`, naming it:
+
+```text
+fathom: target 'no-such-host.invalid': could not resolve host 'no-such-host.invalid' — nodename nor servname provided, or not known
+```
+
+The text after the dash is the operating system's resolver's, and varies by platform.
+
+fathom is not Net-SNMP, and its old Net-SNMP-shaped spellings are refused naming the word that replaced them —
+`-c` is `--community`, `-v` `--snmp-version`, `-t` `--timeout`, `-u` `--user`, `-a`/`-x` `--auth-protocol`/`--priv-protocol`,
+`-e` `--engine-id`, `-m` `--mibs`, `-p`/`--plan` `--config`, `-f` `--format`, `-T`/`--template` `--template-name`,
+`-Cn`/`-Cr` `walk --page-size`, `getnext` `get --next`, `bulkget` `walk --page-size`, `translate` `resolve`; `-A`/`-X`
+say where a passphrase comes from instead, and `set`'s type letters are gone because the MIB types the value:
+
+```text
+fathom: -c is not an option; use --community
+see: fathom get --help
+```
+
+## Next steps
+
+- [Quickstart: the CLI](../get-started/quickstart-cli.md)
+- [Verify a template in Zabbix](verify-in-zabbix.md)
+- [PowerShell](../powershell/index.md) — the same commands as cmdlets, with a session context

@@ -1,0 +1,64 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom;
+using Fathom.Snmp;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+// The worker-service shape: appsettings.json, environment variables and the command line are the configuration;
+// a credentials directory (systemd's LoadCredential, a Kubernetes secret mount) lays secrets over it.
+// The content root is where the binary is, so appsettings.json beside it is the configuration wherever the
+// process is launched from -- what a unit file's WorkingDirectory would say, said once here.
+HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = args, ContentRootPath = AppContext.BaseDirectory });
+if (Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY") is { Length: > 0 } credentials)
+    builder.Configuration.AddKeyPerFile(credentials, optional: true);
+
+builder.Services
+    .AddSystemd()                                                                     // sd_notify READY/STOPPING, the watchdog, journald levels -- only under systemd
+    .AddWindowsService()                                                              // the service control manager -- only as a Windows service
+    .AddSnmp()                                                                        // the host's Fathom section, followed as the host reloads it
+    .AddSnmpAgent("sim", _ => new SnmpAgent(SnmpVariableSet.From(
+    [
+        new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim-1"u8.ToArray())),
+        new Varbind(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(4200)),
+    ], SnmpMib.Default), community: "public"));
+// The configuration's Logging.Buffer word holds the wire at Debug in the host's buffer; a failed poll flushes it.
+builder.Logging.AddGlobalBuffer(_ => { });
+
+// FATHOM_SERVICE_RUN_FOR=00:00:03 ends the run after that long -- the samples gate, and a smoke test.
+if (TimeSpan.TryParse(Environment.GetEnvironmentVariable("FATHOM_SERVICE_RUN_FOR"), out TimeSpan runFor))
+    builder.Services.AddHostedService(provider => new StopAfter(runFor, provider.GetRequiredService<IHostApplicationLifetime>()));
+
+using IHost host = builder.Build();
+await host.StartAsync();
+
+ILogger log = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Fathom.Samples.Service");
+SnmpDataPlane plane = host.Services.GetRequiredService<SnmpDataPlane>();
+int targets = host.Services.GetRequiredService<SnmpEnvironments>().Targets.Count;
+ServiceLog.Started(log, targets, plane.Status);
+
+await host.WaitForShutdownAsync();
+ServiceLog.Stopping(log, plane.Status);
+Console.WriteLine("SERVICE-DONE");
+
+/// <summary>What the sample says, the framework's way: generated delegates, never a format string at the call.</summary>
+internal static partial class ServiceLog
+{
+    [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "started: {Targets} target(s), health under 'fathom', status {Status}")]
+    public static partial void Started(ILogger logger, int targets, SnmpPollStatus status);
+
+    [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "stopping: status {Status}")]
+    public static partial void Stopping(ILogger logger, SnmpPollStatus status);
+}
+
+/// <summary>Ends the run after a while — a hosted service, so it stops the way the host stops.</summary>
+internal sealed class StopAfter(TimeSpan after, IHostApplicationLifetime lifetime) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try { await Task.Delay(after, stoppingToken); } catch (OperationCanceledException) { return; }
+        lifetime.StopApplication();
+    }
+}

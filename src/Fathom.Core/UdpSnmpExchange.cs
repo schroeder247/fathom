@@ -1,0 +1,372 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Buffers;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading.RateLimiting;
+using Fathom.Snmp;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Fathom;
+
+/// <summary>How the substrate is sized. Every value is a bound the deployment chooses, never a constant.</summary>
+public sealed record SnmpExchangeOptions
+{
+    /// <summary>The words a configuration says under <c>Fathom:Exchange</c>; a value in code (a registered <see cref="SnmpExchangeOptions"/>) wins over them.</summary>
+    internal const string Section = "Exchange";
+
+    /// <summary>
+    /// Sockets per address family. More sockets spread receive-buffer pressure so a heavy walk cannot
+    /// head-of-line-block light polling; they do not add throughput on their own, which was measured.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.Range(1, 64)]
+    public int Sockets { get; set; } = 2;
+
+    /// <summary>
+    /// Exchanges the process may have outstanding — a <b>memory</b> ceiling, since each holds a correlation
+    /// entry and a waiter. Absent means <see cref="Environment.ProcessorCount"/> × 1024, so it grows with the
+    /// machine rather than sitting at a number someone once typed.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+    public int? InFlight { get; set; }
+
+    /// <summary>How many may wait for an in-flight slot before the bound refuses outright.</summary>
+    [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+    public int Queue { get; set; } = 1024;
+
+    /// <summary>
+    /// The receive buffer asked of the kernel per socket, in bytes: what a burst of replies may pile up
+    /// before the loops drain it. Four megabytes by default; the kernel caps it at its own maximum.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+    public int ReceiveBuffer { get; set; } = SnmpSockets.DefaultReceiveBuffer;
+
+    /// <summary>
+    /// The local address the sockets bind to — the interface that reaches this address space — or unset to
+    /// bind to any. An environment behind its own VRF, VPN or management network says which of the host's
+    /// addresses its sockets answer from here; a datagram to a device in that space then leaves by the right
+    /// door, and two environments both holding <c>10.0.0.1</c> are two conversations on two sockets.
+    /// </summary>
+    public string? Bind { get; set; }
+
+    /// <summary>The resolved in-flight ceiling, or <see langword="null"/> for unbounded.</summary>
+    public int? ResolveInFlight() => InFlight switch
+    {
+        null => Environment.ProcessorCount * 1024,
+        0 => null,
+        var explicitly => explicitly,
+    };
+}
+
+/// <summary>
+/// <b>One socket set, many conversations.</b> Requests from every channel share these sockets and are
+/// demultiplexed by request id, so a thousand targets do not cost a thousand sockets.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Correlation is by request id and source address together.</b> The id alone is not enough: two agents
+/// on one host, or a late reply from a conversation that already timed out, would otherwise be able to
+/// satisfy the wrong waiter — and that failure reads as a correct value from the wrong target, which is the
+/// worst kind because it looks like working software.
+/// </para>
+/// <para>
+/// <b>The in-flight bound is a permit, and it refuses in Fathom's vocabulary.</b> Eleven filters across the
+/// SDK read <c>is TimeoutException or SnmpException</c> to mean "this target is not answering"; the
+/// limiter's own <c>RateLimiterRejectedException</c> is neither, and would escape every one of them and take
+/// down a whole wide read. So the refusal is <see cref="SnmpOverloadedException"/>.
+/// </para>
+/// <para>
+/// <b>Ephemeral binds never share a port.</b> <c>SO_REUSEPORT</c> makes the kernel willing to hand out a
+/// port another sharing socket already holds, and the two then form a load-balancing group — two sockets
+/// silently splitting one conversation. Nothing here asks for it.
+/// </para>
+/// </remarks>
+public sealed class UdpSnmpExchange : ISnmpExchange
+{
+    private sealed record Waiting(IPAddress From, TaskCompletionSource<ReadOnlyMemory<byte>> Reply);
+
+    private readonly Socket[] _sockets;
+    private readonly Task[] _receivers;
+    private readonly ConcurrentDictionary<int, Waiting> _pending = new();
+    private readonly ILogger _logger;
+    private readonly ConcurrencyLimiter? _inFlight;
+    private readonly ISnmpCodec _codec;
+    private readonly CancellationTokenSource _stop = new();
+    private int _disposed;
+
+    /// <summary>Create the substrate.</summary>
+    /// <param name="options">How to size it; the defaults suit a single machine.</param>
+    /// <param name="codec">
+    /// <param name="logger">Where dropped datagrams and timeouts are reported; silent when <see langword="null"/>.</param>
+    /// Used only to peek a datagram's request id. The loop deliberately does not decode further: parsing here
+    /// would put one malformed datagram between an agent and every other conversation on the socket.
+    /// </param>
+    public UdpSnmpExchange(SnmpExchangeOptions? options = null, ISnmpCodec? codec = null, ILogger? logger = null)
+    {
+        _logger = logger ?? NullLogger.Instance;
+        options ??= new SnmpExchangeOptions();
+        _codec = codec ?? new BerSnmpCodec();
+
+        // Dual-mode IPv6 where the platform has it: one socket speaks to IPv4 and IPv6 targets alike, the
+        // former as IPv4-mapped addresses, which is the shape the platform recommends. Ephemeral ports, and
+        // deliberately not shared.
+        _sockets = [.. Enumerable.Range(0, Math.Max(1, options.Sockets)).Select(_ =>
+        {
+            Socket socket = SnmpSockets.Datagram(SnmpSockets.Preferred, options.ReceiveBuffer, exclusive: false);
+            // The environment's own door when it names one (see SnmpExchangeOptions.Bind); any address otherwise.
+            IPAddress local = options.Bind is { Length: > 0 } bind
+                ? IPAddress.TryParse(bind, out IPAddress? parsed)
+                    ? parsed.AddressFamily == socket.AddressFamily || socket.AddressFamily == AddressFamily.InterNetworkV6 && parsed.AddressFamily == AddressFamily.InterNetwork
+                        ? parsed.AddressFamily == socket.AddressFamily ? parsed : parsed.MapToIPv6()
+                        : throw new InvalidOperationException($"Exchange:Bind: '{bind}' is not an address this socket's family can bind")
+                    : throw new InvalidOperationException($"Exchange:Bind: '{bind}' is not an IP address")
+                : SnmpSockets.Any(socket);
+            socket.Bind(new IPEndPoint(local, 0));
+            return socket;
+        })];
+
+        if (options.ResolveInFlight() is { } permits)
+        {
+            _inFlight = new ConcurrencyLimiter(new ConcurrencyLimiterOptions
+            {
+                PermitLimit = permits,
+                QueueLimit = options.Queue,
+                // Oldest first: every queued exchange is running down a timeout, so newest-first would
+                // starve the ones closest to giving up and turn a queue into a timeout generator.
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+            });
+        }
+
+        _receivers = [.. _sockets.Select(socket => Task.Run(() => ReceiveAsync(socket, _stop.Token)))];
+    }
+
+    /// <summary>How many exchanges are outstanding. Zero once the callers are done, or something leaked.</summary>
+    public int Pending => _pending.Count;
+
+    /// <summary>How many sockets this substrate holds.</summary>
+    public int Sockets => _sockets.Length;
+
+    /// <inheritdoc/>
+    public async ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
+        ReadOnlyMemory<byte> request,
+        int requestId,
+        IPEndPoint target,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
+        // One client span per datagram sent, so a trace of a poll tick shows each attempt beneath it.
+        using Activity? activity = SnmpTracing.Source.StartActivity("snmp.exchange", ActivityKind.Client);
+        activity?.SetTag("server.address", target.Address.ToString()).SetTag("server.port", target.Port).SetTag("snmp.request_id", requestId);
+
+        // The permit comes BEFORE the correlation slot, so a cancellation between them cannot orphan an
+        // entry in the table. RateLimitLease releases on every path, including the throw below.
+        using RateLimitLease lease = await AcquireAsync(target, cancellationToken).ConfigureAwait(false);
+
+        var waiting = new Waiting(target.Address, new TaskCompletionSource<ReadOnlyMemory<byte>>(
+            TaskCreationOptions.RunContinuationsAsynchronously));
+
+        if (!_pending.TryAdd(requestId, waiting))
+            throw new InvalidOperationException($"a request with id {requestId} is already in flight");
+
+        try
+        {
+            await SendToAsync(request, target, cancellationToken).ConfigureAwait(false);
+
+            return await waiting.Reply.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // RFC 3413's one failure signal. Translated because "not answering" is what every caller filters
+            // on, and a raw TimeoutException from WaitAsync says nothing about which target went quiet.
+            _logger.NoAnswer(target, timeout.TotalSeconds, requestId);
+            activity?.SetStatus(ActivityStatusCode.Error, "no answer");
+            throw new SnmpUnreachableException($"'{target}' did not answer within {timeout.TotalSeconds:0.##}s");
+        }
+        finally
+        {
+            _pending.TryRemove(requestId, out _);
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// No permit and no correlation slot: nothing is outstanding, because nothing is expected back. The
+    /// in-flight bound exists to cap what is <i>waiting</i>, and a trap waits for nothing.
+    /// </remarks>
+    public async ValueTask SendAsync(
+        ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
+        await SendToAsync(datagram, target, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The one place a datagram leaves. The lane is chosen by the target, so one conversation always leaves by
+    /// one socket — which is what keeps a reply's source address a meaningful check rather than a coincidence.
+    /// </summary>
+    /// <remarks>
+    /// A datagram the host will not send (<see cref="SocketError.MessageSize"/>: past 65,507 bytes over IPv4,
+    /// or past a smaller per-host ceiling such as macOS's <c>net.inet.udp.maxdgram</c>) is translated into
+    /// <see cref="SnmpMessageSizeException"/>. Raw, the socket's exception was outside every
+    /// <c>SnmpException</c> filter in the SDK and the shell, so one oversized GET terminated a whole run; and
+    /// it is not <see cref="SnmpUnreachableException"/>, because nothing is wrong with the target and sending
+    /// the same bytes again — a retry, or a breaker counting it — would only be refused again.
+    /// </remarks>
+    private async ValueTask SendToAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken cancellationToken)
+    {
+        Socket socket = _sockets[(uint)target.GetHashCode() % (uint)_sockets.Length];
+        try
+        {
+            await socket.SendToAsync(datagram, SocketFlags.None, target, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SocketException refused) when (refused.SocketErrorCode == SocketError.MessageSize)
+        {
+            throw new SnmpMessageSizeException(datagram.Length, target, refused);
+        }
+    }
+
+    private async ValueTask<RateLimitLease> AcquireAsync(IPEndPoint target, CancellationToken cancellationToken)
+    {
+        if (_inFlight is null) return UnboundedLease.Instance;
+
+        RateLimitLease lease = await _inFlight.AcquireAsync(1, cancellationToken).ConfigureAwait(false);
+        if (lease.IsAcquired) return lease;
+
+        lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan retryAfter);
+        lease.Dispose();
+        throw new SnmpOverloadedException(
+            "inFlight", target, retryAfter == default ? null : retryAfter);
+    }
+
+    /// <summary>
+    /// One receive loop per socket. It never decodes: it peeks the request id, finds the waiter, checks the
+    /// reply came from the address that was asked, and hands over the bytes. Parsing is the channel's job and
+    /// doing it here would put a malformed datagram between an agent and every other conversation.
+    /// </summary>
+    private async Task ReceiveAsync(Socket socket, CancellationToken token)
+    {
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(65535);
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                SocketReceiveFromResult from;
+                try
+                {
+                    from = await socket.ReceiveFromAsync(buffer, new IPEndPoint(SnmpSockets.Any(socket), 0), token)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { return; }
+                catch (SocketException failure)                 // one bad datagram is not the end of the socket
+                {
+                    if (_logger.IsEnabled(LogLevel.Warning)) _logger.ReceiveFailed(failure, socket.LocalEndPoint?.ToString() ?? "?");
+                    continue;
+                }
+
+                if (!_codec.TryPeekRequestId(buffer.AsMemory(0, from.ReceivedBytes), out int id))
+                {
+                    if (_logger.IsEnabled(LogLevel.Debug)) _logger.DatagramUndecodable(from.RemoteEndPoint?.ToString() ?? "?", from.ReceivedBytes);
+                    continue;
+                }
+
+                if (!_pending.TryGetValue(id, out Waiting? waiting))
+                {
+                    if (_logger.IsEnabled(LogLevel.Debug)) _logger.ReplyUnmatched(id, from.RemoteEndPoint?.ToString() ?? "?");   // nobody waiting: drop it
+                    continue;
+                }
+
+                // A reply on a dual-mode socket from an IPv4 agent arrives IPv4-mapped; compared as the agent names itself.
+                if (from.RemoteEndPoint is not IPEndPoint source || !SnmpSockets.Unmapped(source.Address).Equals(SnmpSockets.Unmapped(waiting.From)))
+                {
+                    if (_logger.IsEnabled(LogLevel.Warning)) _logger.ReplyFromWrongSource(id, from.RemoteEndPoint?.ToString() ?? "?", waiting.From);
+                    continue;
+                }
+
+                if (_pending.TryRemove(id, out Waiting? claimed))
+                    claimed.Reply.TrySetResult(buffer.AsSpan(0, from.ReceivedBytes).ToArray());
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>The unbounded case still hands back a lease, so the caller's <c>using</c> pairs structurally.</summary>
+    private sealed class UnboundedLease : RateLimitLease
+    {
+        public static readonly UnboundedLease Instance = new();
+        public override bool IsAcquired => true;
+        public override IEnumerable<string> MetadataNames => [];
+        public override bool TryGetMetadata(string metadataName, out object? metadata) { metadata = null; return false; }
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+
+        await _stop.CancelAsync().ConfigureAwait(false);
+        // The loops end before their sockets go (see UdpSnmpListener.DisposeAsync for the race the other order has).
+        try { await Task.WhenAll(_receivers).ConfigureAwait(false); } catch (OperationCanceledException) { /* stopping */ }
+        foreach (Socket socket in _sockets) socket.Dispose();
+
+        foreach (Waiting waiting in _pending.Values) waiting.Reply.TrySetCanceled();
+        _pending.Clear();
+        _inFlight?.Dispose();
+        _stop.Dispose();
+    }
+}
+
+/// <summary>What the socket layer has to say for itself: every datagram it dropped, and why.</summary>
+internal static partial class ExchangeLog
+{
+    [LoggerMessage(EventId = 1300, Level = LogLevel.Warning, Message = "'{Target}' did not answer within {Timeout:0.##}s (request-id {RequestId})")]
+    public static partial void NoAnswer(this ILogger logger, IPEndPoint target, double timeout, int requestId);
+
+    [LoggerMessage(EventId = 1301, Level = LogLevel.Debug, Message = "A reply with request-id {RequestId} from {Source} matched no request in flight and was dropped")]
+    public static partial void ReplyUnmatched(this ILogger logger, int requestId, string source);
+
+    [LoggerMessage(EventId = 1302, Level = LogLevel.Warning, Message = "A reply with request-id {RequestId} came from {Source}, not from {Expected}, and was dropped")]
+    public static partial void ReplyFromWrongSource(this ILogger logger, int requestId, string source, IPAddress expected);
+
+    [LoggerMessage(EventId = 1303, Level = LogLevel.Debug, Message = "A datagram of {Bytes} byte(s) from {Source} could not be read as an SNMP message and was dropped")]
+    public static partial void DatagramUndecodable(this ILogger logger, string source, int bytes);
+
+    [LoggerMessage(EventId = 1304, Level = LogLevel.Warning, Message = "Receiving on {Socket} failed; the socket stays open")]
+    public static partial void ReceiveFailed(this ILogger logger, Exception failure, string socket);
+
+    [LoggerMessage(EventId = 1305, Level = LogLevel.Debug, Message = "'{Target}' did not answer; retransmitting ({Attempt} of {Retries})")]
+    public static partial void Retransmitting(ILogger logger, IPEndPoint target, int attempt, int retries);
+
+    // The target as structured state, each word a tag of the event: the framework's generator writes the
+    // event and asks the tag provider for the words, so what is said about a target is decided once, here --
+    // and its secrets are not among them.
+    [LoggerMessage(EventId = 1306, Level = LogLevel.Debug, Message = "opened a channel to '{Name}'")]
+    public static partial void Opened(ILogger logger, string name, [TagProvider(typeof(SnmpTargetTags), nameof(SnmpTargetTags.Collect))] SnmpTarget target);
+}
+
+/// <summary>The words an event says about a target: its wire words, never its credentials.</summary>
+internal static class SnmpTargetTags
+{
+    public static void Collect(ITagCollector tags, SnmpTarget target)
+    {
+        tags.Add("target.endpoint", target.EndPoint.ToString());
+        tags.Add("target.version", target.Version.ToString());
+        tags.Add("target.timeout", target.Timeout);
+        tags.Add("target.retries", target.Retries);
+        if (target.Deadline is { } deadline) tags.Add("target.deadline", deadline);
+        if (target.InFlight is { } inFlight) tags.Add("target.in_flight", inFlight);
+        if (target.Breaker is { } breaker) tags.Add("target.breaker", breaker.ToString());
+        if (target.User is { } user) tags.Add("target.user", user.UserName);
+    }
+}

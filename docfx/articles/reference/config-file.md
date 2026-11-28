@@ -1,0 +1,654 @@
+# The configuration file
+
+Everything the fluent verbs compose in C# can come from a file, and a file can say everything a verb can,
+because both write the same graph: `FathomConfiguration` (`Fathom`), bound by the framework's
+configuration binder from any provider — JSON ships with the runtime, YAML is one provider package
+(the samples use a small `FileConfigurationProvider` over YamlDotNet), environment variables, key-per-file
+secrets and the command line come free. This page is the complete schema: every key, its type, its default,
+and what it means. The source is `src/Fathom.Core/FathomConfiguration.cs`; a key not on this page is a
+key the binder refuses (`ErrorOnUnknownConfiguration` is on, so a typo is a startup failure that names itself).
+
+## One graph, two faces
+
+```csharp
+// The host's own configuration is the configuration, under its Fathom section, followed as the host reloads it.
+HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddSnmp();
+
+// Or a section given explicitly; or a configuration in code; or a hashtable from a shell.
+using FathomContext context = FathomContext.From(configuration.GetSection("Fathom"));
+```
+
+Keys are case-insensitive. Durations are `TimeSpan` text (`00:00:05`). A list is a sequence; a named thing
+(environments, scopes, watches, policies, channels, receivers, agents) is a map whose key is the name, so a
+name declared twice is one entry by construction. The validator walks the whole graph at start: a bad address, a breaker ratio outside 0..1,
+a deadline shorter than one attempt's timeout, a sweep wider than /16, a `Discover` without a `Service` are
+each a failure naming the key.
+
+## The schema, for your editor
+
+`docs/fathom.schema.json` describes this whole configuration, and it is **derived from the options types rather
+than written**: a test renders it from the same classes the binder fills, so a key the code does not have
+cannot appear in it and a key the code gains cannot be missing from it. Point an editor at it and the file
+completes and validates as you type, instead of at startup.
+
+```json
+{ "$schema": "./fathom.schema.json", "Fathom": { "Environments": { "lab": { } } } }
+```
+
+Startup still refuses an unknown key (`ErrorOnUnknownConfiguration`); the schema only moves the moment you
+find out from the first run to the keystroke.
+
+## The root: `Fathom`
+
+The root is the context — the access point. Beneath it, three sections answer three different questions
+(`Environments` the tree, `Watches` the ask, `Policies` enforcement) and the rest belong to the process.
+A file with no `Fathom:` at its root is refused, naming the file and what its root does hold — it is not read
+as an empty context.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `Exchange` | section | defaults | the socket set every channel shares, below |
+| `Logging` | section | none | levels for everything the context does, below |
+| `Security` | section | none | USM users, below |
+| `Mibs` | section | the embedded corpus | where MIB modules come from, below |
+| `Policies` | map | empty | named policies: a condition and an effect, in force where assigned |
+| `Environments` | map | empty | named environments: each an address space, and the tree beneath it |
+| `Channels` | map | empty | named channel profiles: ways to reach a device, minted on demand, not polled |
+| `Receivers` | map | empty | where traps and informs arrive |
+| `Agents` | map | empty | agents this process serves |
+| `Watches` | map | empty | named watches: what is collected, and how often |
+| `Identify` | section | none | when the tree asks its devices what they are, below |
+| `Sinks` | map | empty | named sinks: where the data goes, below |
+| `Api` | section | none | the context over HTTP, below |
+
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Interval: 00:00:30
+      Timeout: 00:00:02
+      Retries: 1
+      Scopes:
+        dc-a: { Targets: [ { Name: core-1, Address: 10.0.0.1 } ] }
+  Watches:
+    system: { Objects: [sysUpTime.0, sysName.0] }
+```
+
+## `Breaker`
+
+Leaves a device that stopped answering alone for the break instead of asking it every tick. May be said at
+an environment, a scope, a target's `Channel`, a profile's `Channel`, a `Discover`'s `Channel`, a policy's `Set`.
+
+| Key | Type | Default |
+| --- | --- | --- |
+| `FailureRatio` | 0..1 | 0.5 |
+| `MinimumThroughput` | int ≥ 2 | 10 |
+| `SamplingDuration` | duration | 30s |
+| `BreakDuration` | duration | 30s |
+
+`SnmpTargetNode.Circuit` and `SnmpPollStatus.Broken` say when a target is being left alone.
+
+## `Exchange`
+
+The socket set every channel shares: one set per container, demultiplexed by request id — or one per
+environment that declares its own. Sized once, when the sockets open; a registration in code
+(`SnmpExchangeOptions`) wins over the configuration.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `Bind` | address | any | the local address the sockets bind to; an environment's own `Exchange` names the interface that reaches its address space |
+| `Sockets` | int 1..64 | 2 | receive loops; more spread a burst of replies across cores |
+| `InFlight` | int | processors × 1024; `0` = unbounded | exchanges the process may have outstanding: a memory ceiling |
+| `Queue` | int | 1024 | how many may wait for an in-flight slot before the bound refuses (`SnmpOverloadedException`) |
+| `ReceiveBuffer` | bytes | 4 MiB | the receive buffer asked of the kernel per socket; the kernel caps it |
+
+```yaml
+Fathom:
+  Exchange: { Sockets: 4, InFlight: 16384, Queue: 4096, ReceiveBuffer: 8388608 }
+```
+
+## `Logging`
+
+May be said at the root (context-wide, category `Fathom.{Kind}`), an environment, a scope, a target, a
+variable branch, a channel profile. Categories are `Fathom.{Kind}.{environment}.{scope}.{target}`; a word
+here becomes filter rules on the host's logging for exactly those categories, and the longest prefix wins.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Level` | log level | every kind under this node, on every provider |
+| `Kinds` | map kind → level | a level per kind: `Reads`, `Polls`, `Wire`, `Rules` |
+| `Providers` | map alias → level | a level per provider alias (`Console`, `Debug`, `EventSource`, ...): where it goes |
+| `Buffer` | log level | hold everything under this node at this level and below in the host's global log buffer until a poll beneath fails; needs the host's `AddGlobalBuffer` |
+
+```yaml
+Fathom:
+  Logging:
+    Level: Information
+    Kinds: { Wire: Debug }
+    Providers: { Console: Warning }
+    Buffer: Debug
+```
+
+## `Security`
+
+```yaml
+Fathom:
+  Security:
+    Users:
+      - { Name: ops, Auth: HmacSha1, AuthPassword: ops-auth-passphrase, Priv: Aes128, PrivPassword: ops-priv-passphrase }
+```
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Users[].Name` | string | the USM user name a target's `User` refers to |
+| `Users[].Auth` | `None` · `HmacMd5` · `HmacSha1` · `HmacSha256` · `HmacSha384` · `HmacSha512` | the authentication protocol |
+| `Users[].AuthPassword` | string, `[Secret]` | the authentication passphrase, at least 8 octets (RFC 3414 §11.2; a shorter one is refused, naming the row); a key-per-file secret or an environment variable is where it belongs |
+| `Users[].Priv` | `None` · `Des` · `Aes128` · `Aes192` · `Aes256` · `Aes192Reeder` · `Aes256Reeder` | the privacy protocol |
+| `Users[].PrivPassword` | string, `[Secret]` | the privacy passphrase, at least 8 octets |
+| `Users[].AuthKey` | hex, `[Secret]` | the authentication key instead of the passphrase (RFC 3414 §2.6's Ku, from `ConvertTo-SnmpUsmKey` or `UsmCrypto.Ku`); a store that holds this holds no passphrase. It is exactly the authentication hash's digest long — 16 octets (32 hex digits) for MD5, 20 for SHA, 32/48/64 for SHA-256/384/512 — and any other length is refused |
+| `Users[].PrivKey` | hex, `[Secret]` | the privacy key instead of the passphrase |
+
+Composed first (its section's `Order` is 10), so a target may name a user declared below it in the file.
+
+## `Identify`
+
+**When the tree asks its devices what they are.** Declared, the host identifies every device when it starts
+— `sysObjectID`, `sysORTable` — follows every `Discover: lldp://…` this many hops out, and asks again on
+`Every` when one is given. Those are the only times the identifying reads happen: a query never sends them,
+and a policy's `Implements(...)` reads what the last pass recorded on the target.
+
+```yaml
+Fathom:
+  Identify: { Every: 01:00:00, Hops: 2 }
+```
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Every` | duration | how often to ask again; once, at start, when unset |
+| `Hops` | 1–16 | how many cables out an exploration follows from each seed; 1 by default. Outside the range the configuration is refused at start, naming `Fathom:Identify:Hops` |
+
+In code, `root.IdentifyAsync()` and `root.ExploreAsync(hops)` do the same on demand.
+
+## `Mibs`
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `Directories` | list | empty | directories of modules, or globs beneath one (`vendors/cisco/**`, `**/*-MIB`, `/usr/share/snmp/mibs/*.txt`): the part before the first wildcard is the directory, the rest is matched beneath it. A relative path is the process's working directory's |
+| `Modules` | list | empty | individual module files |
+| `Follow` | bool | `true` | a module written, changed or removed re-imports the corpus and the tree composes over the new names |
+| `Settle` | duration | 2s | how long the files must be quiet before a change is taken |
+
+```yaml
+Fathom:
+  Mibs:
+    Directories: [ /usr/share/snmp/mibs, vendors/**/*-MIB ]
+    Modules: [ mibs/ACME-MIB.mib ]
+    Settle: 00:00:05
+```
+
+The embedded standard set is always beneath what a configuration adds. A module file, or a directory word's directory, that is not there is refused at start naming its key (`Fathom:Mibs:Modules:0`).
+
+## `Policies`
+
+**Enforcement: if the device is this, then this must hold — over whatever its row said.** A policy is a
+*definition*, declared once here by name, and an *assignment*: in force wherever a node names it
+(`Policies: [name]` on an environment, a scope, a target or a branch), and everywhere when no node does.
+Azure Policy's shape, in SNMP vocabulary.
+
+```yaml
+Fathom:
+  Policies:
+    v3-for-core:
+      When: Tag("role") == "core"
+      Effect: Modify
+      Set: { User: ops }
+    cisco-detail:
+      When: Tag("vendor") == "cisco"
+      Effect: Append
+      Add: { Watches: [cisco-cpu], Tags: { detail: full } }
+    no-v1:
+      When: Version == "V1"
+      Effect: Deny
+    seen:
+      When: In("10.99.0.0/16")
+      Effect: Audit
+      Log: { Level: Warning, Message: a device in the quarantine range }
+    port-down:                            # reacts to what the device reports
+      Observed: Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2
+      Holds: 00:05:00
+      Effect: Modify
+      Set: { Interval: 00:00:10 }
+  Environments:
+    acme:
+      Policies: [no-v1]                   # in force beneath the environment
+      Scopes:
+        hq:
+          Policies: [v3-for-core]         # and beneath hq
+          Targets:
+            - { Name: lab-1, Address: 10.40.9.1, Exempt: [no-v1] }
+```
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `When` | expression | which devices: a predicate over the target — `Tag("role") == "core"`, `Name.StartsWith("edge-")`, `In("10.0.0.0/8")`, `ResolvedEndPoint.Port == 161`, `Version == "V3"`. Every device when unset |
+| `Observed` | expression | which samples put the policy in force: a predicate over a sample, in the plane's grammar — `Object.Name == "hrStorageUsed.1" && Value.ToInt64() > 90`. Unset, the policy applies when the tree composes; set, it applies at the device from the sample that matches |
+| `Holds` | duration | how long an observed policy stays in force after its last matching sample — hysteresis, so a device flapping across a line is not re-paced every tick. Zero when unset; an observed `Deny` must state it |
+| `Effect` | `Modify` · `Append` · `Deny` · `Audit` | what happens to a device the condition selects; `Modify` by default |
+| `Set` | section | what `Modify` states: `Community`, `Version`, `User`, `Timeout`, `Retries`, `MaxRepetitions`, `Breaker`, `Deadline`, `InFlight`, `Rate`, `Interval`, `Stagger` |
+| `Add` | section | what `Append` adds: `Tags` (map), `Watches` (names), `Variables` (branches) |
+| `Log` | section | what `Audit` says: `Level`, `Message` |
+
+**Order.** The tree settles a device first, nearest winning. The policies in force at it then apply, root
+first: the ones assigned nowhere (by name), then each level's assignments from the environment down to the
+row, so **the nearest assignment speaks last** and a scope's policy overrides the environment's. A policy's
+`Interval` is enforced over the watch's own cadence, which nothing in the tree could reach. An `Exempt` on a
+node removes a policy for that node and everything beneath, whatever assigned it above.
+
+**Observed.** A policy with `Observed` is *armed* at the devices its `When` selects and applied by the data
+plane, sample by sample: a sample that matches puts it in force at the device that reported it — that
+device is routed again at the policy's cadence, with its watches, or off every route for a `Deny` — and a
+later sample of the same object that does not match releases it once `Holds` has passed since the last
+match. A denied device is not polled, so nothing polled can lift the denial; its `Holds` does. What the plane
+can apply live is the cadence, a watch, a denial and an audit: a credential or a wire word is settled when
+the device is composed, and an observed policy stating one is refused where it is written. Each activation
+and release is an event (1017–1019) under `Fathom.Rules`.
+
+A device addressed by a name nothing has resolved yet has no address, so `In(...)` and
+`ResolvedEndPoint` do not select it. A condition that does not parse, a `User` no `Security` declares, an
+effect without its payload, or an assignment of a name the configuration does not declare is a startup failure
+naming the key.
+
+A condition a file cannot spell is a lambda in code: `snmp.Policies.Add("x", p => p.Where(t => …).Modify(…))`
+through `AddSnmp`; `FathomContext.From(options)` refuses it by name, since it reads the graph as a configuration.
+
+## `Environments`
+
+**The tree: an address space, and how it is reached.** A customer, a VRF, a site behind its own management
+network. Two environments may both hold `10.0.0.1`; a device's identity is its environment, its address and
+its credential. Every word here cascades to the devices beneath, nearest wins.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Name` | string | what to call it; the map key when unset; stamped on every sample as `Environment` |
+| `Community`, `Version`, `User` | as a target's | the credential every device beneath is spoken to with, unless a level nearer says otherwise |
+| `Timeout`, `Retries`, `MaxRepetitions`, `Deadline`, `InFlight`, `Rate`, `Breaker` | wire words | cascade to every device's channel |
+| `Interval`, `Stagger` | duration | the cadence a watch with none of its own falls back to, and how wide the first ticks spread |
+| `Exchange` | section | this environment's own socket set, `Bind` to the address that reaches its address space; unset, the context's one set |
+| `Logging` | section | levels for everything beneath |
+| `Variables` | list | branches every device beneath watches |
+| `Scopes` | map | scopes beneath, below |
+| `Targets` | list | devices at the top of the environment |
+| `Discover` | section | devices from a service, below |
+| `Policies`, `Watches`, `Exempt` | lists of names | assignments in force beneath this node |
+
+```yaml
+Fathom:
+  Environments:
+    acme:
+      Exchange: { Bind: 10.200.1.5 }      # this address space is reached from this interface
+      User: ops                            # v3 as ops, unless a scope says otherwise
+      Timeout: 00:00:02
+      Scopes:
+        hq: { Community: hq-ro, Targets: [ { Name: core-1, Address: 10.40.1.1, Tags: { role: core } } ] }
+    globex:
+      Scopes:
+        dc: { Targets: [ { Name: core-1, Address: 10.40.1.1 } ] }   # the same address, a different device
+```
+
+## `Scopes`
+
+A **site**: the one place in an environment a target lives — a datacentre, a campus, a branch office —
+and the reach every target in it shares. There is one level of sites: an environment holds sites and
+targets, a site holds targets, and a scope inside a scope is refused at start, with the path to it. Where a
+device lives is one answer per device, which a tree holds; anything finer or cross-cutting (a rack, a role, a
+vendor) is a [tag](#targets) or a [policy](#policies), which select a target wherever it sits. A site never
+changes the address space, and it never selects: what a class of device must have is a policy, what a class
+of device collects is a [watch](#watches).
+
+In code the path is the same: `context.Environments["lab"]["dc-a"]["core-1"]`, and `Targets["core-1"]`
+reaches a target wherever it sits.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Name` | string | what to call it; the map key when unset |
+| `Community`, `Version`, `User`, `Interval`, `Timeout`, `Retries`, `MaxRepetitions`, `Stagger`, `Deadline`, `InFlight`, `Rate`, `Breaker`, `Logging` | as an environment's | the scope's words, for everything beneath |
+| `Variables` | list | branches every target beneath watches, added to what the levels above watch, below |
+| `Targets` | list | the scope's targets |
+| `Discover` | section | targets from a service, below |
+| `Policies`, `Watches`, `Exempt` | lists of names | assignments in force beneath this node |
+
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Scopes:
+        dc-a:
+          Interval: 00:00:15
+          Variables:
+            - { OidPrefix: system }
+            - { OidPrefix: ifTable, Interval: 00:01:00 }
+          Targets:
+            - { Name: core-1, Address: 10.0.0.1, Community: public }
+            - { Address: 10.0.7.1, Tags: [ rack=7 ] }
+            - { Address: 10.0.7.2, Tags: [ rack=7 ] }
+        campus:
+          Discover: { Service: 10.20.0.0/16, Community: public }
+```
+
+### `Variables`
+
+A branch of the tree a target watches: what a plan is refined by at the finest level. Declarable on an
+environment, a scope and a target. How the wire behaves is the target's conversation, one channel for every
+branch on it, so a branch says how often and never how long.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `OidPrefix` | name or OID | the subtree: `system`, `ifTable`, `1.3.6.1.2.1.2.2` |
+| `Interval`, `Stagger` | duration | the branch's own cadence, for a watch with none of its own |
+| `Logging` | section | its rules; its level is its target's |
+| `Policies`, `Exempt` | lists of names | policies in force at this branch: a cadence enforced on it, or a denial of it |
+
+**Branches union.** A level adds what it watches to what the levels above watch. "Which objects does this
+device have" is a set-valued question — a device is a switch *and* PoE-capable *and* an edge device, and it
+has the objects of all three — so every level may answer it and none has to know what the others said. This
+is the same rule the protocol follows: a fact whose answer must be singular gets one source, and a fact
+whose answer is a union gets as many as care to speak.
+
+A prefix named at more than one level is still **one** branch, and it takes the words of the nearest level
+that named it, exactly as every other word cascades. So restating a prefix is how a level re-paces a branch:
+
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Variables:
+        - { OidPrefix: system }                          # everything in lab watches this
+      Scopes:
+        east:
+          Variables:
+            - { OidPrefix: ifTable, Interval: 00:01:00 }  # ... and everything in east watches this too
+          Targets:
+            - Name: core-2
+              Address: 10.0.0.2
+              Variables:
+                - { OidPrefix: ifTable, Interval: 00:00:05 }   # one branch, re-paced, not a second
+                - { OidPrefix: 1.3.6.1.4.1 }                   # and one more, added
+```
+
+core-2 watches three branches: `system`, `ifTable` every five seconds, and the enterprise subtree.
+
+Restating is not removal. A union cannot express subtraction, and a branch a device does not implement
+answers `noSuchObject` and costs one exchange.
+
+### `Discover`
+
+A scope whose targets come from a service instead of a list.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Service` | string | a name the framework's service discovery resolves: the `Services:` section of configuration (`Services:switches:snmp: [10.0.0.1, ...]`), DNS SRV (`_snmp._udp.<name>`), a hostname, a network in CIDR notation (IPv4, no wider than /16: a target per host address), or a seed device's neighbours (`lldp://core-1`; `lldp://*` for every device already in the scope) |
+| `Community`, `User`, `Version` | as a target's | what every discovered target is spoken to with |
+| `Tags` | map | what every discovered target is — `{ source: sweep, site: branch }` — so a swept range is selectable afterwards |
+| `Channel` | section | the wire words for every discovered target |
+
+Discovered targets arrive and leave under a reader that is never restarted: the source's change token
+(a configuration reload, a DNS record's period) is the same reconcile a configuration change takes.
+
+**Neighbours.** `lldp://<seed>` names nothing until the tree explores: `root.ExploreAsync(hops)` identifies
+every device, reads the seed's LLDP neighbours, and the management address each neighbour reports becomes a
+discovered target spoken to with this block's words — then the tree composes again, and the next hop starts
+from the devices that arrived. A `Deny` policy over `In(...)` keeps an exploration inside the address space
+it belongs to; the `Channel` says which port the neighbours answer on when it is not 161. A neighbour the tree
+already holds — a target with the system name LLDP reports, or one at the address and port the neighbour would
+be read at — is that target, not a second one. A seed that names no target in its environment explores nothing,
+and says so (warning 1029, naming the seed and the targets the environment holds).
+
+## `Targets`
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Address` | string, required | `host`, `host:port`, `[::1]:161`; a name resolves through discovery before the tree composes and re-resolves on the record's period and when the host's addresses change |
+| `Name` | string | what to call it; the address when unset; how `environment["name"]` finds it |
+| `Version` | `V1` · `V2c` · `V3` | `V2c` when unset |
+| `Community` | string, `[Secret]` | for v1/v2c; `public` when unset |
+| `User` | string | a USM user's `Name` from `Security`, for v3 |
+| `Timeout`, `Retries`, `MaxRepetitions`, `Deadline`, `InFlight`, `Rate`, `Breaker` | wire words | the target's own, as an environment's or a scope's are; nearest wins |
+| `Channel` | section | the port, and the wire words as a section, below |
+| `Variables` | list | branches this target watches, added to what the levels above it watch |
+| `Tags` | map | what the device is — `{ role: core, site: dc-a, poe: "" }` — for a condition to select on |
+| `Interval`, `Stagger` | duration | the target's cadence words, for a watch with none of its own |
+| `Logging` | section | the target's levels |
+| `Policies`, `Watches`, `Exempt` | lists of names | assignments in force at this device |
+
+A target is its name and its conversation (address, version, credential), so the same row declared twice in
+one environment is one target, polled once, at the first place it was declared. Two names on one address are
+two targets — two views of one agent — and each is found by its own name. A row with no `Name` (and every
+target `Discover` finds) is the device by its conversation alone: it joins a target already declared there
+rather than polling it a second time.
+
+### `Channel` (a target's, a profile's, a `Discover`'s)
+
+On a target the row and its `Channel` are one level: a wire word is said in one of the two places
+(`{ Address: 10.0.0.1, Timeout: 00:00:02 }` and `{ Address: 10.0.0.1, Channel: { Timeout: 00:00:02 } }` mean the
+same), and a word said in both is refused at start, naming both keys.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Port` | 1..65535 | 161 when unset |
+| `Timeout` | duration | one exchange |
+| `Retries` | 0..16 | retransmits |
+| `MaxRepetitions` | int ≥ 1 | a walk's page size: how many successors each GETBULK step asks for; 25 when no level says; halved for the rest of a walk when the agent answers `tooBig` |
+| `Breaker` | section | as above |
+| `Deadline` | duration | the whole exchange |
+| `InFlight` | int ≥ 1 | outstanding at once |
+| `Rate` | number > 0 | a second |
+
+## `Channels`
+
+Named ways to reach a device, minted on demand by `ISnmpChannelFactory.Create(name)` and as keyed services
+(`[FromKeyedServices("uplink")] ISnmpChannel`); not polled.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Address`, `Name`, `Version`, `Community`, `User`, `Channel`, `Logging` | as a target's | the profile's words |
+
+```yaml
+Fathom:
+  Channels:
+    lab-core-1: { Address: 127.0.0.1:18161, Community: public, Channel: { Timeout: 00:00:01 } }
+```
+
+## `Receivers`
+
+Where traps and informs arrive: a stream, not a node of the tree. Opened when the host starts; also a keyed
+service (`ISnmpNotificationReceiver`). An inform is acknowledged from the socket it arrived on.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `Bind` | string, required | | `host`, `host:port`, `[::]:162`; port 162 by default; an unspecified address is one socket per address the host has |
+| `Buffer` | int | unbounded | how many notifications may wait for the reader |
+| `WhenFull` | `Wait` · `DropOldest` · `DropNewest` · `DropWrite` | `Wait` | what to do when the buffer is full; waiting is lossless and still acknowledges informs; `DropNewest` and `DropWrite` both discard the arriving notification; every drop is counted and logged (event 1505) |
+
+## `Agents`
+
+An agent this process serves. A configuration names it, says where it binds, who may read and write it, and —
+with `Serves` — what it answers from: a variable set saved as JSON. Code can supply anything richer instead
+(`AddSnmpAgent("sim", provider => new SnmpAgent(values))`); an agent is given one or the other, and one with
+neither is refused when it binds, naming both ways.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Bind` | string, required | `host`, `host:port`, `[::]:161`; 161 by default; an unspecified address is one socket per address, and a reply leaves from the address it was asked on |
+| `Community` | string, `[Secret]` | who may read it; anyone when unset |
+| `WriteCommunity` | string, `[Secret]` | who may write it, and read it (net-snmp's `rwcommunity`); no community writes when unset, and the read `Community` never does. Like `Community`, it is the word for a request from no listed network: it never writes from a network `Communities` restricts |
+| `WriteCommunities` | map CIDR → community, `[Secret]` | a write community per source network (`rwcommunity ops-rw 10.0.0.0/8`); a request from a network `Communities` or this map lists — the longest prefix across both — writes only with that network's entry here |
+| `WriteUsers` | list of user names | the USM users whose SET it applies (net-snmp's `rwuser`); every other user it serves reads and is refused a write |
+| `Serves` | path | what it answers from: a file `SnmpVariableSet.ToJson()` wrote (below); relative to the working directory; a path that is not there is refused at startup |
+| `Concurrency` | 1..4096 | how many requests it handles at once |
+| `Communities` | map CIDR → community | a community per source network, longest prefix first; a request from a listed network must carry that network's community |
+| `EngineId` | hex | this engine's identity, which a v3 client discovers and localises every credential against. It must be stable across restarts; an agent with USM users and no identity is refused at startup |
+| `EngineIdFile` | path | where an identity is minted once and kept, for an agent with no fixed one to give |
+| `Enterprise` | number | the IANA Private Enterprise Number an identity is minted under; the documentation's 99999 when unset |
+
+**Serving v3.** The agent's USM engine verifies against whatever `IUsmUserStore` the host registered — the
+configuration's own `Security:Users:`, a directory ([the estate from a directory](directory.md#identities)), a
+keyring — so the identities a poller uses and the identities an agent accepts are one set. A host that
+registered no store serves v1 and v2c and answers nothing in v3.
+
+```yaml
+Fathom:
+  Agents:
+    sim:
+      Bind: 0.0.0.0:161
+      Serves: captures/core-1.json
+      Community: public
+      WriteCommunity: private                # from networks Communities does not list
+      Communities: { 10.0.0.0/8: ops, 0.0.0.0/0: public }
+      WriteCommunities: { 10.0.0.0/8: ops-rw }  # 10/8 writes with ops-rw; 0/0 is read-only
+```
+
+**The saved variable set.** `set.ToJson()` writes a variable set — a capture from `SnapshotAsync`, a set built
+by hand — and `SnmpVariableSet.FromJson(json)` reads it back; `Serves` is the second, done for you. One entry
+per variable: the OID, the MIB's name for it (for a reader; ignored when read), the SMI syntax, and the value
+as invariant text — a number in digits (a `TimeTicks` in hundredths of a second), an address or OID dotted, an
+`OctetString` as its text. Bytes that are not text (a MAC address, an `Opaque`) are written as `Hex` instead.
+
+```json
+{
+  "Variables": [
+    { "Oid": "1.3.6.1.2.1.1.3.0", "Name": "sysUpTime.0", "Type": "TimeTicks", "Value": "123456" },
+    { "Oid": "1.3.6.1.2.1.1.5.0", "Name": "sysName.0", "Type": "OctetString", "Value": "core-1" },
+    { "Oid": "1.3.6.1.2.1.2.2.1.6.1", "Name": "ifPhysAddress.1", "Type": "OctetString", "Hex": "001B21FF0007" }
+  ]
+}
+```
+
+## `Watches`
+
+**The ask: what to collect, and how often — a data collection rule.** Declared once here by name, a watch is
+in force wherever it is *assigned* (`Watches: [name]` on an environment, a scope or a target), wherever its
+own `Where` selects, wherever a policy appends it, and everywhere when none of those is said. Every watch is
+a leaf of the one `SnmpDataPlane` the container hands out, so every consumer enumerates the same polls.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Objects` | list | what to poll, by name or OID |
+| `Interval` | duration | the watch's own cadence, which wins over the tree's; unset, the tree's word, and one minute where the tree says nothing |
+| `Stagger` | duration | how wide to spread its first ticks |
+| `Where` | expression | which devices, wherever the tree put them — the grammar a policy's `When` is written in |
+| `Rules` | list | `When` (a predicate over a sample, in the plane's `Where(string)` grammar), `Level`, `Message` |
+
+```yaml
+Fathom:
+  Watches:
+    system:
+      Interval: 00:05:00
+      Objects: [ sysUpTime.0, sysName.0 ]                     # assigned nowhere: every device
+    core-ifs:
+      Interval: 00:00:30
+      Objects: [ ifTable ]
+      Where: Tag("role") == "core"                            # the devices it selects
+      Rules:
+        - { When: 'Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2', Level: Warning, Message: "port 1 went down" }
+  Environments:
+    acme:
+      Scopes:
+        branch: { Watches: [wan-slow], Targets: [ ... ] }    # associated here
+```
+
+A policy's `Interval` is enforced over a watch's own; a watch named in an assignment must be one the
+configuration declares.
+
+## `Sinks`
+
+**Where the data goes.** A sink kind is registered in code — the way a logging provider is — and named here,
+the way `Logging: Providers` names one. From the host's start the data plane feeds every declared sink every
+sample its `Where` admits, and the sink takes it from there: windows it, rates it, stores it, scores it.
+
+```yaml
+Fathom:
+  Sinks:
+    audit:   { Kind: log,    Where: 'Object.Name == "ifOperStatus.1"', Settings: { Level: Warning } }
+    history: { Kind: store,  Where: 'Object.Name.StartsWith("if")', Settings: { BatchSize: 500, FlushInterval: 30s } }
+    odd:     { Kind: spikes, Settings: { Confidence: 99, History: 60, Rates: true } }
+```
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Kind` | string, required | a registered kind: `log` (always), `store` (`AddSnmpStore`), `spikes` (`AddSnmpAnalysis`), or one the host registered with `AddSnmpSink<TSink>()` |
+| `Where` | expression | which samples, in the plane's grammar; every sample when unset |
+| `Settings` | map | the kind's own words — `Level` for `log`; `BatchSize` (samples per write) and `FlushInterval` (the longest a sample waits in a partial batch; `10s` by default) for `store`, overriding `SnmpStoreOptions` for that sink; `Confidence`, `History`, `Rates`, `Level` for `spikes` |
+
+A kind nobody registered is a startup failure naming the key. A sink that fails is logged with its name and
+the plane continues without it. A sink of your own is a class with a `Kind` and a constructor taking its
+name and options (`ISnmpSink`, `ISnmpSinkKind`), registered with `AddSnmpSink<TSink>()`.
+
+## `Api`
+
+**The context over HTTP, where the configuration says.** `app.MapFathom()` in an ASP.NET Core host mounts the control
+plane and the data plane at `Path`.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Path` | string | where the routes are; `/snmp` by default |
+| `Writable` | bool | whether `PUT /configuration/{key}` writes the configuration; off by default |
+| `Plane` | bool | whether `GET /plane` streams the data plane and `GET /plane/status` reports it; on by default |
+| `AuthorizationPolicy` | string | the ASP.NET Core authorization policy the routes that send SNMP or write require; the host's default policy when unset |
+| `AllowAnonymous` | bool | serve those routes to anyone, without authorization (a loopback lab); off by default |
+
+| Route | What it is |
+| --- | --- |
+| `GET /configuration`, `PUT /configuration/{key}` | the configuration, read; written when `Writable` and the host is a context |
+| `GET /environments`, `GET /environments/{env}/targets`, `GET /targets`, `GET /targets/{name}` | the tree; never a credential |
+| `GET /targets/{name}/get?objects=a,b`, `GET /targets/{name}/table/{table}` | a read through the tree; authorized; an unknown object is `400`, an unknown table `404`, as problem details naming it |
+| `POST /identify`, `POST /explore?hops=n` | the root asks its devices what they are, follows the cables; authorized |
+| `GET /plane?where=…`, `GET /plane/status` | the data plane as server-sent events, filtered in its own grammar |
+
+The routes marked *authorized* (and `PUT /configuration`) require authorization unless `AllowAnonymous`, and a
+host without `AddAuthorization` cannot mount them: `MapFathom()` refuses at startup. It returns the route
+group, so `app.MapFathom().RequireAuthorization(...)` covers the rest: [Serve the context over HTTP](../how-to/serve-over-http.md).
+
+## What is in force, and who said it
+
+The configuration a process runs is every source laid over the next — a file, environment variables, a key-per-file
+directory, keys written in place — plus the defaults nobody wrote. To read it back with each value's source, and one
+target's settled words with the level of the tree (or the policy) that settled each:
+
+| | Every key, with its source | One target, with each word's origin |
+| --- | --- | --- |
+| C# | `context.GetEffectiveConfiguration()` | `context.GetEffectiveSettings("core-1")` |
+| PowerShell | `Get-FathomConfiguration -Effective` | `Get-FathomConfiguration -Target core-1` |
+| CLI | `fathom config show --config fathom.yaml` | `fathom config show --target core-1 --config fathom.yaml` |
+
+A source is `file <path>`, `environment variables`, `command line`, `set in place`, `code` (a graph, dictionary or
+hashtable the context was made from) or `default`; an origin is `default`, `environment <name>`, `scope <path>`,
+`target row` or `policy <name>`. Secrets are withheld in every one. `fathom config validate --config fathom.yaml` exits
+`0` for a configuration that composes and `2` with the problem and its key for one that does not.
+
+## What stays in code
+
+Everything a file can carry is a key. Two things are not, deliberately, because they are code rather than data:
+
+- **A policy's or a watch's lambda.** `p.Where(t => …)` and a sample predicate written as a C# delegate. The
+  configuration form is the string (`When: Tag("role") == "core"`, `Observed: …`), which compiles to the
+  same predicate; `FathomContext.From(configuration)` refuses a lambda by name, since a file cannot hold one.
+- **Channel decorators.** `AddSnmpChannelDecorator(...)` wraps every channel in a handler you wrote — a type,
+  not a value. What a decorator is usually wanted for is already a key: the wire words (`Timeout`, `Retries`,
+  `Breaker`, `Deadline`, `InFlight`, `Rate`), `Logging`, and a policy's `Set`.
+
+An agent's richer state — a live twin, an implementation of your own, a VACM view — is supplied by
+`AddSnmpAgent`; a saved capture needs no code (`Serves`).
+
+## Secrets
+
+Anything marked `[Secret]` (`FathomTaxonomy.Secret`) — communities, passphrases — is classified data.
+`AddSnmp` registers the erasing redactor for that classification, so a host that enables redaction never
+logs one. Keep them out of the file: a key-per-file directory (`AddKeyPerFile`, the way Docker, Kubernetes and
+systemd's `LoadCredential` mount secrets) or environment variables lay them over the configuration by the same
+keys: `Fathom__Security__Users__0__AuthPassword`.
+
+## Next
+
+- [The fluent surface](fluent-surface.md): the same graph, written in code.
+- [Run as a service](../how-to/run-as-a-service.md) and [Scale an environment](../how-to/scale-an-environment.md).

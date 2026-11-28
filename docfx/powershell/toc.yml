@@ -1,0 +1,76 @@
+- name: The Fathom module
+  href: Fathom.md
+- name: about_Fathom
+  href: about_Fathom.md
+- name: The context
+  items:
+    - name: Set-FathomContext
+      href: Set-FathomContext.md
+    - name: Get-FathomContext
+      href: Get-FathomContext.md
+    - name: Get-FathomConfiguration
+      href: Get-FathomConfiguration.md
+- name: The configuration
+  items:
+    - name: New-FathomConfiguration
+      href: New-FathomConfiguration.md
+    - name: Add-SnmpEnvironment
+      href: Add-SnmpEnvironment.md
+    - name: Add-SnmpScope
+      href: Add-SnmpScope.md
+    - name: Add-SnmpTarget
+      href: Add-SnmpTarget.md
+    - name: Add-SnmpWatch
+      href: Add-SnmpWatch.md
+    - name: Add-SnmpPolicy
+      href: Add-SnmpPolicy.md
+    - name: Add-SnmpSink
+      href: Add-SnmpSink.md
+    - name: Set-SnmpIdentify
+      href: Set-SnmpIdentify.md
+    - name: Export-FathomConfiguration
+      href: Export-FathomConfiguration.md
+    - name: Import-FathomConfiguration
+      href: Import-FathomConfiguration.md
+- name: Read and write
+  items:
+    - name: Get-SnmpValue
+      href: Get-SnmpValue.md
+    - name: Invoke-SnmpWalk
+      href: Invoke-SnmpWalk.md
+    - name: Get-SnmpTable
+      href: Get-SnmpTable.md
+    - name: Set-SnmpValue
+      href: Set-SnmpValue.md
+    - name: Test-SnmpTarget
+      href: Test-SnmpTarget.md
+- name: Explore the network
+  items:
+    - name: Get-SnmpIdentity
+      href: Get-SnmpIdentity.md
+    - name: Get-SnmpNeighbor
+      href: Get-SnmpNeighbor.md
+    - name: Get-SnmpLink
+      href: Get-SnmpLink.md
+    - name: Get-SnmpArpEntry
+      href: Get-SnmpArpEntry.md
+    - name: Find-SnmpDevice
+      href: Find-SnmpDevice.md
+- name: Watch
+  items:
+    - name: Watch-SnmpValue
+      href: Watch-SnmpValue.md
+- name: The MIB
+  items:
+    - name: Get-SnmpMibNode
+      href: Get-SnmpMibNode.md
+    - name: Resolve-SnmpName
+      href: Resolve-SnmpName.md
+    - name: Import-SnmpMib
+      href: Import-SnmpMib.md
+- name: Credentials and templates
+  items:
+    - name: ConvertTo-SnmpUsmKey
+      href: ConvertTo-SnmpUsmKey.md
+    - name: Export-SnmpTemplate
+      href: Export-SnmpTemplate.md

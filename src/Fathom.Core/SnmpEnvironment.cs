@@ -1,0 +1,456 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+
+namespace Fathom;
+
+/// <summary>
+/// <b>An environment: the top of one address space.</b> A scope with no parent scope, holding the scopes and
+/// targets the configuration declares under its name, stamping every sample with that name, and owning the names
+/// everything beneath it is asked in. Two environments may hold the same address; each is its own tree.
+/// </summary>
+/// <remarks>
+/// It does not follow the configuration on its own: the root above it (<see cref="SnmpEnvironments"/>) holds the
+/// one subscription and composes every environment again when the configuration changes, keeping the target
+/// nodes whose words did not change. The tier stamps <see cref="SnmpVariableSample.Environment"/>.
+/// </remarks>
+public sealed class SnmpEnvironment : SnmpScope, ISnmpEnvironment
+{
+    /// <summary>
+    /// <b>The site called <paramref name="name"/></b> — the second step of the path,
+    /// <c>Environments["lab"]["dallas"]["core-1"]</c>. A target wherever it is in the environment, sites
+    /// included, is <c>Targets["core-1"]</c>.
+    /// </summary>
+    /// <remarks>
+    /// Through <see cref="ISnmpScope"/> an environment is still the set of every target beneath it, and that
+    /// interface's indexer still finds one by name — the contract every scope keeps.
+    /// </remarks>
+    /// <param name="name">The site's name.</param>
+    /// <exception cref="KeyNotFoundException">No site in this environment has that name.</exception>
+    public new ISnmpScope this[string name]
+        => TryGetValue(name, out ISnmpScope? site)
+            ? site
+            : throw new KeyNotFoundException(
+                $"no site named '{name}' in environment '{Name}'"
+                + (Scopes.Count == 0 ? "; it declares none" : $"; it declares {string.Join(", ", Scopes.Select(s => s.Name).Order(StringComparer.Ordinal))}")
+                + (Targets.TryGetValue(name, out _) ? $". '{name}' is a target: Targets[\"{name}\"]" : string.Empty));
+
+    /// <summary>The site called <paramref name="name"/>, if this environment has one.</summary>
+    /// <param name="name">Its name.</param>
+    /// <param name="site">What was found.</param>
+    public bool TryGetValue(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ISnmpScope? site)
+        => Scopes.TryGet(name, out site);
+
+    /// <summary>An environment over what it holds.</summary>
+    /// <param name="children">The scopes and targets beneath the environment.</param>
+    /// <param name="overrides">The environment's word on a plan passing through.</param>
+    /// <param name="mib">The names the environment answers in; the standard corpus by default.</param>
+    /// <param name="name">What the environment is called; stamped on every sample.</param>
+    /// <param name="configuration">The section of the configuration it was composed from, live; empty when built in code.</param>
+    public SnmpEnvironment(
+        IReadOnlyList<ISnmpNode> children,
+        SnmpPollOverrides? overrides = null,
+        SnmpMib? mib = null,
+        string name = "environment",
+        IConfiguration? configuration = null)
+        : base(name, children, SnmpTier.Environment, overrides, mib ?? SnmpMib.Default, configuration)
+        => Mib = mib ?? SnmpMib.Default;
+
+    /// <inheritdoc/>
+    public new SnmpMib Mib { get; }
+}
+
+/// <summary>
+/// <b>The root: every environment the context holds, as one tree.</b> A scope over all of them, so a read at
+/// the root reaches every device in every address space and an observation at the root polls them all — and
+/// the one node that follows the configuration.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>It follows its configuration.</b> Composed from a configuration, the root keeps the way it was composed and
+/// subscribes — once, in one line — to the configuration's changes: the options monitor in a container, the
+/// section's reload token without one. When the configuration changes it is composed again, and composition is
+/// reconciliation: a target whose words did not change is the same node, kept running; a target that changed
+/// or appeared is composed from its section; a target that is gone is disposed. The monitors it has handed out
+/// are live merges that follow the same routing, so a reader enumerating the data plane sees a new target's
+/// samples on the channel it already holds and stops seeing a removed one's.
+/// </para>
+/// <para>
+/// A watch is observed here with the set of targets it is in force at, decided per target when the tree was
+/// composed (<see cref="SnmpTargetNode.Watches"/>): the root routes the plan to the leaves that carry the
+/// watch's name, and routes it again when the configuration changes.
+/// </para>
+/// </remarks>
+public sealed class SnmpEnvironments : SnmpScope
+{
+    private readonly System.Threading.Lock _reconcile = new();
+    private readonly List<Observation> _observations = [];
+    private readonly List<IDisposable> _also = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SnmpDeviceIdentity> _identities = new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<System.Net.EndPoint>> _learned = new(StringComparer.OrdinalIgnoreCase);
+    private IAsyncDisposable? _owned;
+    private IDisposable? _following;
+
+    /// <summary>The scheme a <c>Discover</c> uses to name a seed device whose LLDP neighbours become targets: <c>lldp://core-1</c>, or <c>lldp://*</c> for every device already in the scope.</summary>
+    public const string NeighborScheme = "lldp://";
+
+    /// <summary>The configuration the tree last composed from, so the tree can compose from it again when it learns something.</summary>
+    internal FathomConfiguration? LastOptions { get; set; }
+
+    /// <summary>What a device said it is, when this root has asked it.</summary>
+    /// <param name="environment">The environment's name.</param>
+    /// <param name="target">The target's name.</param>
+    public SnmpDeviceIdentity? Identity(string environment, string target)
+        => _identities.TryGetValue($"{environment}|{target}", out SnmpDeviceIdentity? identity) ? identity : null;
+
+    /// <summary>What a neighbour source last learned; <see langword="null"/> until it has.</summary>
+    /// <param name="service">The service, as the configuration named it.</param>
+    internal IReadOnlyList<System.Net.EndPoint>? Learned(string service)
+        => _learned.TryGetValue(service, out IReadOnlyList<System.Net.EndPoint>? endpoints) ? endpoints : null;
+
+    /// <summary>
+    /// <b>Ask every device what it is</b> — its <c>sysObjectID</c>, its <c>sysORTable</c> — and compose the tree
+    /// again with the answers on the targets, so a policy's <c>Implements("LLDP-MIB")</c> or <c>Vendor == "cisco"</c>
+    /// selects on what the device said. A device that does not answer is composed as declared and logged.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the reads.</param>
+    /// <returns>How many devices answered.</returns>
+    public async ValueTask<int> IdentifyAsync(CancellationToken cancellationToken = default)
+    {
+        int identified = 0;
+        await Parallel.ForEachAsync(
+            TargetNodes,
+            new ParallelOptions { MaxDegreeOfParallelism = 32, CancellationToken = cancellationToken },
+            async (node, token) =>
+            {
+                try
+                {
+                    SnmpDeviceIdentity identity = await node.IdentifyAsync(Mib, token).ConfigureAwait(false);
+                    _identities[$"{EnvironmentOf(node)}|{node.Target.Name}"] = identity;
+                    Interlocked.Increment(ref identified);
+                    string vendor = identity.Vendor is null ? "" : $" ({identity.Vendor})";
+                    string modules = string.Join(", ", identity.Modules);
+                    SnmpLog.Identified(Log, node.Path, identity.Model, vendor, modules, node.Target);
+                }
+                catch (SnmpException failure)
+                {
+                    SnmpLog.IdentifyFailed(Log, failure, node.Path);
+                }
+            }).ConfigureAwait(false);
+
+        if (LastOptions is { } options) Reconcile(options);
+        return identified;
+    }
+
+    /// <summary>
+    /// <b>Explore: identify every device, then follow the cables.</b> For every scope whose <c>Discover</c> names
+    /// a neighbour source (<c>lldp://core-1</c>, or <c>lldp://*</c> for every device in the scope), the seed's LLDP
+    /// neighbours' management addresses become that scope's discovered targets, and the tree composes again.
+    /// One hop per pass; <paramref name="hops"/> passes reach that many cables out. A policy's <c>Deny</c> over
+    /// <c>In(...)</c> keeps an exploration inside the address space it belongs to.
+    /// </summary>
+    /// <param name="hops">How many cables out to follow; one by default.</param>
+    /// <param name="cancellationToken">Stops the exploration.</param>
+    /// <returns>How many devices the tree holds afterwards.</returns>
+    public async ValueTask<int> ExploreAsync(int hops = 1, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(hops);
+        for (int hop = 0; hop < hops; hop++)
+        {
+            await IdentifyAsync(cancellationToken).ConfigureAwait(false);
+            if (LastOptions is not { } options) break;
+
+            bool learned = false;
+            foreach ((string environment, SnmpDiscoverOptions discover) in Discovers(options))
+            {
+                string service = discover.Service;
+                if (!TryGetValue(environment, out SnmpEnvironment? scope)) continue;
+                string seed = service[NeighborScheme.Length..];
+                SnmpTargetNode[] seeds = seed is "*"
+                    ? scope.TargetNodes
+                    : [.. scope.TargetNodes.Where(node => string.Equals(node.Target.Name, seed, StringComparison.OrdinalIgnoreCase))];
+                if (seeds.Length == 0 && seed is not "*")
+                    SnmpLog.SeedUnknown(Log, service, environment, string.Join(", ", scope.TargetNodes.Select(node => node.Target.Name).Order(StringComparer.OrdinalIgnoreCase)));
+
+                // What the tree already holds, apart from what this source itself found before: a neighbour that is
+                // one of those is the device it already is -- the same name (the sysName LLDP reports), or the same
+                // address and port it would be read at -- and is not discovered a second time under its address.
+                int port = discover.Channel?.Port is > 0 and var given ? given : SnmpAddress.DefaultPort;
+                HashSet<string> ours = [.. (Learned(service) ?? []).OfType<System.Net.IPEndPoint>().Select(e => new System.Net.IPEndPoint(e.Address, port).ToString())];
+                SnmpTarget[] held = [.. TargetNodes.Select(node => node.Target).Where(target => !(target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) && ours.Contains(at.ToString())))];
+                HashSet<string> heldNames = new(held.Select(target => target.Name), StringComparer.OrdinalIgnoreCase);
+                HashSet<string> heldAt = [.. held.Select(target => target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) ? at.ToString() : null).OfType<string>()];
+
+                var reached = new List<System.Net.EndPoint>();
+                foreach (SnmpTargetNode node in seeds)
+                {
+                    try
+                    {
+                        foreach (SnmpNeighbor neighbor in await node.NeighborsAsync(cancellationToken).ConfigureAwait(false))
+                        {
+                            if (neighbor.SystemName is { Length: > 0 } name && heldNames.Contains(name)) continue;
+                            foreach (System.Net.IPAddress address in neighbor.ManagementAddresses.OrderBy(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1).Take(1))
+                                if (!heldAt.Contains(new System.Net.IPEndPoint(address, port).ToString()))
+                                    reached.Add(new System.Net.IPEndPoint(address, 0));
+                        }
+                    }
+                    catch (SnmpException failure)
+                    {
+                        SnmpLog.IdentifyFailed(Log, failure, node.Path);
+                    }
+                }
+
+                System.Net.EndPoint[] endpoints = [.. reached.DistinctBy(e => e.ToString(), StringComparer.Ordinal)];
+                if (Learned(service) is { } before && before.Select(e => e.ToString()).SequenceEqual(endpoints.Select(e => e.ToString()))) continue;
+                _learned[service] = endpoints;
+                learned = true;
+                string addresses = string.Join(", ", endpoints.Select(e => e.ToString()));
+                SnmpLog.Explored(Log, service, endpoints.Length, seed, addresses);
+            }
+
+            if (!learned) break;
+            Reconcile(options);
+        }
+
+        return TargetNodes.Length;
+    }
+
+    /// <summary>Every neighbour source the configuration names, with the environment it is in.</summary>
+    /// <param name="configuration">The configuration.</param>
+    public static IEnumerable<(string Environment, string Service)> NeighborSources(FathomConfiguration configuration)
+        => Discovers(configuration).Select(found => (found.Environment, found.Discover.Service));
+
+    // Every neighbour source's whole Discover, for the words an exploration reads beside the service (its port).
+    private static IEnumerable<(string Environment, SnmpDiscoverOptions Discover)> Discovers(FathomConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        foreach ((string key, SnmpEnvironmentOptions environment) in configuration.Environments)
+            foreach (ISnmpScopeWords level in Descend(environment))
+                if (level.Discover is { Service: { } service } discover && service.StartsWith(NeighborScheme, StringComparison.OrdinalIgnoreCase))
+                    yield return (environment.Name ?? key, discover);
+
+        static IEnumerable<ISnmpScopeWords> Descend(ISnmpScopeWords level)
+        {
+            yield return level;
+            foreach (SnmpScopeOptions scope in level.Scopes.Values)
+                foreach (ISnmpScopeWords deeper in Descend(scope)) yield return deeper;
+        }
+    }
+
+    private static string EnvironmentOf(SnmpTargetNode node)
+        => node.Path.IndexOf('.', StringComparison.Ordinal) is var dot and > 0 ? node.Path[..dot] : node.Path;
+
+    /// <summary>The root over these environments.</summary>
+    /// <param name="environments">The environments.</param>
+    /// <param name="mib">The corpus the tree was composed over; the standard corpus by default.</param>
+    /// <param name="configuration">The configuration the tree was composed from, live; empty when built in code.</param>
+    public SnmpEnvironments(IReadOnlyList<SnmpEnvironment> environments, SnmpMib? mib = null, IConfiguration? configuration = null)
+        : base("fathom", environments ?? throw new ArgumentNullException(nameof(environments)), SnmpTier.None, null, mib ?? SnmpMib.Default, configuration)
+        => Mib = mib ?? SnmpMib.Default;
+
+    /// <summary>The names the tree answers in.</summary>
+    public new SnmpMib Mib { get; private set; }
+
+    /// <summary>
+    /// <b>The environment called <paramref name="name"/></b> — the root is the environments, so it is indexed
+    /// by one: <c>context.Environments["lab"]["dallas"]["core-1"]</c> is the path, environment then site then
+    /// target. A target wherever it is, is <c>Targets["core-1"]</c>.
+    /// </summary>
+    /// <remarks>
+    /// Through <see cref="ISnmpScope"/> the root is still the set of every target beneath it, and that
+    /// interface's indexer still finds one by name — the contract every scope keeps. This type's own indexer
+    /// is the path's first step.
+    /// </remarks>
+    /// <param name="name">The environment's name.</param>
+    /// <exception cref="KeyNotFoundException">No environment has that name.</exception>
+    public new SnmpEnvironment this[string name]
+        => TryGetValue(name, out SnmpEnvironment? environment)
+            ? environment
+            : throw new KeyNotFoundException(
+                Scopes.Count == 0
+                    ? $"no environment named '{name}'; the configuration declares none"
+                    : $"no environment named '{name}'; the configuration declares {string.Join(", ", Scopes.Select(e => e.Name).Order(StringComparer.Ordinal))}"
+                      + " (a target is Targets[\"name\"])");
+
+    /// <summary>The environment called <paramref name="name"/>, if there is one.</summary>
+    /// <param name="name">Its name.</param>
+    /// <param name="environment">What was found.</param>
+    public bool TryGetValue(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SnmpEnvironment? environment)
+    {
+        environment = Children.OfType<SnmpEnvironment>().FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+        return environment is not null;
+    }
+
+    /// <summary>How this root composes itself again from a changed configuration; set by the composition that built it.</summary>
+    internal Func<FathomConfiguration, SnmpAssembly>? Recomposer { get; set; }
+
+    /// <summary>Where the root says what it did when the configuration changed.</summary>
+    internal ILogger Log { get; set; } = NullLogger.Instance;
+
+    /// <summary>What ends with the root — the socket set it was built over, when it was built one.</summary>
+    /// <param name="owned">What to dispose last.</param>
+    internal void Own(IAsyncDisposable owned) => _owned = owned;
+
+    /// <summary>Follow the options graph a container holds: every change re-composes what changed.</summary>
+    /// <param name="options">The monitor over the graph.</param>
+    internal void Follow(IOptionsMonitor<FathomConfiguration> options)
+    {
+        _following?.Dispose();
+        _following = options.OnChange(next => Reconcile(next));
+    }
+
+    /// <summary>Something else this root follows — discovery, the corpus — ended with it.</summary>
+    /// <param name="subscription">The subscription.</param>
+    internal void Following(IDisposable subscription) => _also.Add(subscription);
+
+    /// <summary>Follow a configuration outside a container: its reload token, re-bound on every change.</summary>
+    /// <param name="configuration">The configuration.</param>
+    internal void Follow(IConfiguration configuration)
+    {
+        _following?.Dispose();
+        _following = ChangeToken.OnChange(configuration.GetReloadToken, () => Reconcile(FathomConfiguration.Bind(configuration)));
+    }
+
+    /// <summary>
+    /// Observe a plan across every environment. The monitor is a live merge: it follows the tree, so a target
+    /// added to the configuration later polls into it and a target removed stops, with every reader still attached.
+    /// </summary>
+    /// <param name="plan">What to poll, and how often — refined by each node it passes through.</param>
+    public override SnmpMonitor Observe(SnmpPollPlan plan) => Observe(plan, null);
+
+    /// <summary>The same, over the leaves <paramref name="admits"/> keeps — what a watch observes: the targets it is in force at.</summary>
+    /// <param name="plan">What to poll.</param>
+    /// <param name="admits">Which leaves; every leaf when <see langword="null"/>.</param>
+    internal SnmpMonitor Observe(SnmpPollPlan plan, Func<SnmpRoute, bool>? admits)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var observation = new Observation(plan, admits);
+        SnmpMonitor live = SnmpMonitor.Live(Routes(observation), disposed: _ => Forget(observation));
+        observation.Live = live;
+        lock (_observations) _observations.Add(observation);
+        return live;
+    }
+
+    /// <summary>Whether the leaf a route reaches carries <paramref name="watch"/> — a leaf that is not a composed target carries every watch.</summary>
+    /// <param name="route">The route.</param>
+    /// <param name="watch">The watch's name.</param>
+    internal static bool InForce(SnmpRoute route, string watch)
+        => route.Node is not SnmpTargetNode target || target.Watches.Contains(watch);
+
+    /// <summary>Change the plan a monitor this root handed out observes; its readers stay attached.</summary>
+    /// <param name="live">The monitor.</param>
+    /// <param name="plan">The plan it should observe now.</param>
+    internal async ValueTask ReplanAsync(SnmpMonitor live, SnmpPollPlan plan)
+    {
+        Observation? observation;
+        lock (_observations) observation = _observations.Find(o => ReferenceEquals(o.Live, live));
+        if (observation is null) return;
+        observation.Plan = plan;
+        await live.ReplaceAsync(Routes(observation)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Compose the tree again from a changed configuration, keeping what did not change. Called by whatever this
+    /// root follows; safe to call directly with a graph a caller changed in code.
+    /// </summary>
+    /// <param name="options">The configuration as it stands now.</param>
+    public void Reconcile(FathomConfiguration options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (Recomposer is null) return;                          // built in code, from nothing it can compose again
+
+        lock (_reconcile)
+        {
+            SnmpAssembly next;
+            try
+            {
+                next = Recomposer(options);
+            }
+#pragma warning disable CA1031 // a configuration that will not compose leaves the tree as it was, and says so: the tree is what is running
+            catch (Exception failure)
+#pragma warning restore CA1031
+            {
+                SnmpLog.ReconcileFailed(Log, Name, failure);
+                return;
+            }
+
+            SnmpTargetNode[] before = TargetNodes;
+            Replace(next.Environments, next.Mib);
+            Mib = next.Mib;
+            LastOptions = options;
+
+            int added = 0, removed = 0, kept = 0;
+            Observation[] observations;
+            lock (_observations) observations = [.. _observations];
+            foreach (Observation observation in observations)
+            {
+                (int a, int r, int k) = observation.Live.ReplaceAsync(Routes(observation)).AsTask().GetAwaiter().GetResult();
+                added += a;
+                removed += r;
+                kept += k;
+            }
+
+            foreach (SnmpTargetNode gone in before)
+                if (!next.Reused.Contains(gone)) gone.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+            SnmpLog.Reconciled(Log, Name, TargetNodes.Length, added, removed, kept);
+        }
+    }
+
+    /// <summary>
+    /// Route every observation again over the tree as it stands — what a sample that put a policy in force or
+    /// released one asks for. A leaf whose route did not change keeps its poll; the rest start or stop under
+    /// the readers already attached.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the re-route between one observation and the next.</param>
+    public async ValueTask RerouteAsync(CancellationToken cancellationToken = default)
+    {
+        Observation[] observations;
+        lock (_observations) observations = [.. _observations];
+        foreach (Observation observation in observations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await observation.Live.ReplaceAsync(Routes(observation)).ConfigureAwait(false);
+        }
+    }
+
+    private IEnumerable<SnmpLiveChild> Routes(Observation observation)
+        => Route(observation.Plan, [], Name)
+            .Where(route => observation.Admits is null || observation.Admits(route))
+            .Select(route => new SnmpLiveChild(route.Key, route.Node, route.Observe));
+
+    private void Forget(Observation observation)
+    {
+        lock (_observations) _observations.Remove(observation);
+    }
+
+    private sealed class Observation(SnmpPollPlan plan, Func<SnmpRoute, bool>? admits)
+    {
+        public SnmpPollPlan Plan { get; set; } = plan;
+        public Func<SnmpRoute, bool>? Admits { get; } = admits;
+        public SnmpMonitor Live { get; set; } = SnmpMonitor.Empty;
+    }
+
+    /// <inheritdoc/>
+    public override async ValueTask DisposeAsync()
+    {
+        _following?.Dispose();
+        foreach (IDisposable also in _also) also.Dispose();
+        await base.DisposeAsync().ConfigureAwait(false);
+        if (_owned is not null) await _owned.DisposeAsync().ConfigureAwait(false);
+    }
+}
+
+/// <summary>What one composition of a configuration yields: the environments, and which target nodes were kept from before.</summary>
+/// <param name="Environments">The environments, in the configuration's order.</param>
+/// <param name="Reused">The target nodes carried over unchanged from the previous composition.</param>
+/// <param name="Mib">The corpus the tree was composed over.</param>
+internal sealed record SnmpAssembly(
+    IReadOnlyList<SnmpEnvironment> Environments,
+    IReadOnlySet<SnmpTargetNode> Reused,
+    SnmpMib Mib);

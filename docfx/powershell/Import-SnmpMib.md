@@ -1,0 +1,314 @@
+---
+external help file: Fathom.PowerShell.dll-Help.xml
+Module Name: Fathom
+online version:
+schema: 2.0.0
+---
+<!-- examples: run against samples/Lab by DocumentationExampleTests -->
+
+# Import-SnmpMib
+
+## SYNOPSIS
+
+Add MIB modules to the context from a file or a directory, so their names resolve and complete.
+
+## SYNTAX
+
+```
+Import-SnmpMib [-Path] <String> [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]
+```
+
+## DESCRIPTION
+
+Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The import is a word in the configuration — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the context is realised again from it, with its environments, targets and everything else the configuration says, so what the runspace resolves is always what its configuration says and `(Get-FathomContext).Options.Mibs` shows it. Files pipe in from Get-ChildItem. In a configuration file the same words are the `Mibs` section's `Modules` and `Directories` lists.
+
+Once imported, a module's names resolve in every cmdlet, tab-complete, and name the objects a read returns. The import realises the context again, so it honours -WhatIf and -Confirm. A path that does not exist is a non-terminating error (`PathNotFound`, ObjectNotFound) naming the path, and the context stays as it was; the next path piped in still imports. A module that does not parse ends the command naming the file and the line, and so does a configuration that cannot start with it; either way the context stays as it was. Importing the same path twice writes it once.
+
+A module the standard corpus already holds — Net-SNMP's own `share/snmp/mibs` restates SNMPv2-SMI, RFC1213-MIB, IP-MIB and the rest — can be imported over it without loss: a node keeps the facts of the module it was built from, and every module that defines it names it, so `SNMPv2-SMI::enterprises` and `RFC1155-SMI::enterprises`, `RFC1213-MIB::ipForwarding` and `IP-MIB::ipForwarding` all resolve. In a directory, one file that does not parse is skipped and the rest import.
+
+The lab the examples below run against is described in about_Fathom.
+
+## EXAMPLES
+
+### EXAMPLE 1
+
+```powershell
+$fan = @'
+ACME-FAN-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    OBJECT-TYPE, Integer32, Gauge32, enterprises FROM SNMPv2-SMI
+    DisplayString FROM SNMPv2-TC;
+
+acmeFan OBJECT IDENTIFIER ::= { enterprises 99999 7 }
+
+acmeFanChassis OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The chassis the fans cool."
+    ::= { acmeFan 1 }
+
+acmeFanTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF AcmeFanEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "One row per fan."
+    ::= { acmeFan 2 }
+
+acmeFanEntry OBJECT-TYPE
+    SYNTAX      AcmeFanEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "A fan."
+    INDEX       { acmeFanTray, acmeFanSlot }
+    ::= { acmeFanTable 1 }
+
+AcmeFanEntry ::= SEQUENCE {
+    acmeFanTray   Integer32,
+    acmeFanSlot   Integer32,
+    acmeFanSpeed  Gauge32
+}
+
+acmeFanTray OBJECT-TYPE
+    SYNTAX      Integer32 (1..16)
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "The tray."
+    ::= { acmeFanEntry 1 }
+
+acmeFanSlot OBJECT-TYPE
+    SYNTAX      Integer32 (1..8)
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "The slot in the tray."
+    ::= { acmeFanEntry 2 }
+
+acmeFanSpeed OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "rpm"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "How fast it turns."
+    ::= { acmeFanEntry 3 }
+
+END
+'@
+Set-Content -Path ./ACME-FAN-MIB.mib -Value $fan
+Import-SnmpMib -Path ./ACME-FAN-MIB.mib
+Resolve-SnmpName -Name acmeFanSpeed
+Resolve-SnmpName -Name 1.3.6.1.4.1.99999.7.1
+Get-SnmpMibNode -Name acmeFanSpeed | Format-List
+```
+
+```Output
+1.3.6.1.4.1.99999.7.2.1.3
+acmeFanChassis
+
+Name        : acmeFanSpeed
+Oid         : 1.3.6.1.4.1.99999.7.2.1.3
+Module      : ACME-FAN-MIB
+Kind        : Column
+Syntax      : Gauge32
+Access      : ReadOnly
+Units       : rpm
+DisplayHint :
+Enumeration :
+Description : How fast it turns.
+```
+
+A vendor module written to the working folder and imported: its names resolve to OIDs, an OID beneath it now has its name rather than `enterprises.99999.7.1`, and its objects carry what the module says of them — UNITS, DESCRIPTION — in Get-SnmpMibNode's list view.
+
+### EXAMPLE 2
+
+```powershell
+$psu = @'
+ACME-PSU-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI;
+
+acmePsu OBJECT IDENTIFIER ::= { enterprises 99999 8 }
+
+acmePsuCount OBJECT-TYPE
+    SYNTAX      Integer32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "How many power supplies are fitted."
+    ::= { acmePsu 1 }
+
+acmePsuWatts OBJECT-TYPE
+    SYNTAX      Integer32
+    UNITS       "W"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "What they draw together."
+    ::= { acmePsu 2 }
+
+END
+'@
+$null = New-Item -ItemType Directory -Path ./vendor-mibs
+Set-Content -Path ./vendor-mibs/ACME-PSU-MIB.mib -Value $psu
+Import-SnmpMib -Path ./vendor-mibs -PassThru | Group-Object -Property Module -NoElement
+```
+
+```Output
+Count Name
+----- ----
+    7 ACME-FAN-MIB
+    3 ACME-PSU-MIB
+```
+
+A directory imported with -PassThru: the three nodes of ACME-PSU-MIB, and the seven of ACME-FAN-MIB again, because a module imported earlier from a file is read again when the context is realised.
+
+### EXAMPLE 3
+
+```powershell
+Import-SnmpMib -Path ./more-mibs -WhatIf
+$mibs = (Get-FathomContext).Options.Mibs
+$mibs.Modules | Split-Path -Leaf
+$mibs.Directories | Split-Path -Leaf
+```
+
+```Output
+What if: Performing the operation "Import MIB modules" on target "./more-mibs".
+ACME-FAN-MIB.mib
+vendor-mibs
+```
+
+The rehearsal adds nothing: the configuration still names the one file and the one directory imported above.
+
+### EXAMPLE 4
+
+```powershell
+Get-SnmpMibNode -Module ACME-PSU-MIB
+```
+
+```Output
+Name                       Oid                        Kind       Syntax           Access
+----                       ---                        ----       ------           ------
+acmePsu                    1.3.6.1.4.1.99999.8        Node                        NotAccessible
+acmePsuCount               1.3.6.1.4.1.99999.8.1      Scalar     Integer32        ReadOnly
+acmePsuWatts               1.3.6.1.4.1.99999.8.2      Scalar     Integer32        ReadOnly
+```
+
+Every node the imported module defines, in OID order.
+
+### EXAMPLE 5
+
+```powershell
+Get-SnmpValue -Target core-1 -Object sysName.0, acmeFanChassis.0
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+core-1             acmeFanChassis.0             noSuchObject
+```
+
+An imported name works in a read and names the sample; the lab's switches do not implement ACME-FAN-MIB, so the agent answers noSuchObject.
+
+### EXAMPLE 6
+
+```powershell
+try { Import-SnmpMib -Path ./missing.mib -ErrorAction Stop }
+catch { $_.Exception.Message }
+((Get-FathomContext).Options.Mibs.Modules | Split-Path -Leaf) -join ', '
+```
+
+```Output
+Cannot find path './missing.mib' because it does not exist.
+ACME-FAN-MIB.mib
+```
+
+A path that does not exist is an error naming the path; with -ErrorAction Stop it ends the command, and the configuration is as it was.
+
+## PARAMETERS
+
+### -Path
+A `.mib` file, or a directory of them; a relative path is taken from the current location. A file joins the configuration's `Mibs.Modules`, a directory its `Mibs.Directories`. Pipes in from Get-ChildItem, which binds by FullName or PSPath.
+
+```yaml
+Type: String
+Parameter Sets: (All)
+Aliases: PSPath, FullName
+
+Required: True
+Position: 0
+Default value: None
+Accept pipeline input: True (ByPropertyName, ByValue)
+Accept wildcard characters: False
+```
+
+### -PassThru
+Write MibNode objects after the import, rather than staying quiet: every node the realised MIB holds that the MIB before it did not hold as the same object. That is the new module's nodes and also those of every module imported earlier from a file, which are read again; the compiled-in standard set is not repeated. `Group-Object -Property Module` tells them apart.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -WhatIf
+Describe the import instead of doing it; nothing is added to the configuration.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases: wi
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Confirm
+Ask before importing.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases: cf
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### CommonParameters
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+
+## INPUTS
+
+### System.String
+A file or directory path; a FileInfo or DirectoryInfo from Get-ChildItem binds by its FullName.
+
+## OUTPUTS
+
+### Fathom.MibNode
+With -PassThru: the nodes the import added, and the nodes of modules imported earlier from files.
+
+## NOTES
+
+The file's text is compiled when the context is realised, not when the path is added. A file that is not a module the compiler accepts is still added to `Mibs.Modules` without an error, and its names do not resolve; check with `Resolve-SnmpName` or `Get-SnmpMibNode -Module` after an import. Importing the same file twice adds it to `Mibs.Modules` twice.
+
+## RELATED LINKS
+
+[Get-SnmpMibNode](Get-SnmpMibNode.md)
+
+[Resolve-SnmpName](Resolve-SnmpName.md)
+
+[Set-FathomContext](Set-FathomContext.md)
+
+[about_Fathom](about_Fathom.md)

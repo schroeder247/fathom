@@ -1,0 +1,91 @@
+# Scale, buffer and back-pressure
+
+Every stream in Fathom is an `IAsyncEnumerable<T>` fed through a `System.Threading.Channels` channel, and
+every channel is declared once: how many items it holds and what happens when it is full. This page is those
+declarations, from the socket up, and what the substrate does when the environment is large.
+
+## Prerequisites
+
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, plus
+`using System.Net;` and `using System.Threading.Channels;`.
+
+- **Minimum:** one receiver with an `SnmpStreamPolicy`.
+- **Fits into:** the configuration's `Receivers:` and the words `InFlight` and `Rate` at any level — see
+  [Scale an environment](scale-an-environment.md) for the numbers.
+
+## 1. Choose a stream policy
+
+```csharp
+await using var receiver = new UdpSnmpNotificationReceiver(
+    new IPEndPoint(IPAddress.Any, 162),
+    policy: SnmpStreamPolicy.DropOldest(10_000));
+```
+
+| Policy | When the buffer is full |
+| --- | --- |
+| `SnmpStreamPolicy.Unbounded` | it grows; memory is the bound |
+| `SnmpStreamPolicy.Wait(n)` | informs are still acknowledged; up to 1,024 more wait behind the buffer, then the socket loop waits, the kernel buffer absorbs, and the kernel drops |
+| `SnmpStreamPolicy.DropOldest(n)` | the oldest waiting notification is discarded for the newest |
+| `SnmpStreamPolicy.DropNewest(n)` | the arriving notification is discarded; what is waiting is kept |
+
+`IsLossy` says whether a policy can drop. In the configuration the same words are `Buffer:` and `WhenFull:`
+under a receiver — see [Send and receive traps and informs](traps-and-informs.md#2-declare-the-receiver-in-the-configuration).
+
+## 2. Count the loss
+
+A lossy policy is honest about it: `receiver.DroppedCount` is how many notifications the policy discarded
+since the socket opened, exact under every drop mode, and each one is logged as event 1505 with its source
+and trap OID. An inform is acknowledged before it is buffered, so a dropped inform was still acknowledged.
+
+```csharp
+Console.WriteLine($"{receiver.DroppedCount} dropped");
+```
+
+## 3. Bound the wire
+
+A target's `InFlight` is how many exchanges may be outstanding to it at once; `Rate` is how many a second
+may start. Both cascade from the environment, so one word at the environment paces every device, and a scope's word
+paces a site. An exchange beyond the limit waits its turn; one that would wait past the target's `Deadline`
+is refused with `SnmpOverloadedException`, which names the limit.
+
+```yaml
+Fathom:
+  Environments:
+    lab:
+      InFlight: 2
+      Rate: 20
+      Deadline: 00:00:10
+```
+
+The limiter is the framework's `PartitionedRateLimiter`, one partition per target, so a slow device holds
+only its own place in the queue.
+
+## 4. Size the substrate
+
+`SnmpSockets` shapes every socket the SDK opens: dual-mode IPv6 so one socket speaks both families, a 4 MB
+receive buffer so a burst of replies is absorbed before the kernel drops any, and on Windows the reset
+behaviour that would otherwise close a socket when one device answers with ICMP unreachable. A manager's
+exchange holds one socket per local address and follows the host's address changes, so a new interface is
+used without a restart.
+
+`fathom.host.udp.undelivered` on the meter is the kernel's own count of datagrams it could not deliver: if
+it climbs during a poll, the receive buffer is too small for the burst, or the readers are too slow.
+
+## 5. Bound the listener
+
+An agent's `SnmpListenerOptions` is the same declaration on the receiving side: `Queue` datagrams waiting,
+`Concurrency` handlers, `ReceiveBuffer` bytes in the kernel — see
+[Serve an agent](serve-an-agent.md#5-tune-the-listener).
+
+## 6. Buffer the log, not the samples
+
+At scale the wire's Debug and Trace lines are the largest stream in the process. `Logging.Buffer` in the
+configuration holds them in the host's log buffer and releases them only when a poll fails, so the journal
+carries the datagrams that led to a failure and none of the ones that went fine — see
+[Run as a service](run-as-a-service.md#2-the-configuration).
+
+## Next steps
+
+- [Scale an environment](scale-an-environment.md)
+- [Add resilience](resilience.md)
+- [Keep a durable store](durability.md)

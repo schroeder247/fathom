@@ -1,0 +1,264 @@
+---
+external help file: Fathom.PowerShell.dll-Help.xml
+Module Name: Fathom
+online version:
+schema: 2.0.0
+---
+<!-- examples: run against samples/Lab by DocumentationExampleTests -->
+
+# Set-FathomContext
+
+## SYNOPSIS
+
+Realise a configuration as the runspace's context, or write keys into the current one in place.
+
+## SYNTAX
+
+### Configuration (Default)
+```
+Set-FathomContext [[-Properties] <IConfiguration>] [-PassThru] [-Exchange <IDictionary>] [-Logging <IDictionary>]
+ [-Security <IDictionary>] [-Mibs <IDictionary>] [-Identify <IDictionary>] [-Policies <IDictionary>]
+ [-Environments <IDictionary>] [-Channels <IDictionary>] [-Receivers <IDictionary>] [-Agents <IDictionary>]
+ [-Watches <IDictionary>] [-Sinks <IDictionary>] [-Api <IDictionary>] [<CommonParameters>]
+```
+
+### File
+```
+Set-FathomContext -Path <String> [-PassThru] [-Exchange <IDictionary>] [-Logging <IDictionary>]
+ [-Security <IDictionary>] [-Mibs <IDictionary>] [-Identify <IDictionary>] [-Policies <IDictionary>]
+ [-Environments <IDictionary>] [-Channels <IDictionary>] [-Receivers <IDictionary>] [-Agents <IDictionary>]
+ [-Watches <IDictionary>] [-Sinks <IDictionary>] [-Api <IDictionary>] [<CommonParameters>]
+```
+
+## DESCRIPTION
+
+A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane its `Watches:` section declares, its receivers, agents and channel profiles, its MIB. Set-FathomContext is how the configuration gets there.
+
+Given a configuration, it becomes the runspace's context, started, and the previous context ends its polls and is disposed. The configuration is a hashtable through -Properties (the whole tree at once, the same tree a file holds), a configuration object from New-FathomConfiguration or Import-FathomConfiguration, a context through the pipeline, or a YAML or JSON file with a `Fathom:` root through -Path. A file is followed: save it, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A configuration that cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's context, untouched.
+
+Given only keys (-Environments, -Watches, -Security and the rest are the configuration's own top-level sections, offered by tab completion), the *current* context is written in place: the keys go into its configuration, validated as the configuration would then stand, and everything bound to it follows. `$ctx = Get-FathomContext; Set-FathomContext -Watches @{ ... }` leaves `$ctx` the same object, now with a plane. A key replaces that whole section and leaves the other sections as they were — on a context made from a hashtable or a configuration: the users a -Security key gives are the users, and nothing of the ones before stays. On a context that follows a file (-Path), a key is layered over the file instead: its named entries (an environment, a watch, a channel profile) are added to the file's section, and the file's own entries stay (see [step 9 of the guide](../articles/powershell/09-config-files.md)). A list is never layered item by item, because its items have no names to layer by: the list a key gives (a scope's Targets, Security's Users) is the whole list at that place, and the file's items there are hidden, so one item can never take another's words — or its credentials. Keys given beside a configuration apply to the new context the same way; a configuration piped in brings its own sections, so only the keys named on the command line are applied to it. A key the configuration does not have, or a value its validation refuses, is refused naming the key, and nothing changes.
+
+The key parameters are dynamic: they are read from the shape the SDK generated for the configuration, so a section added to the configuration is a parameter, with completion, on the next build. Each takes a hashtable for its section; an interval inside one is written `'00:00:30'` or with its unit (`'30s'`, `'5m'`), as about_Fathom describes.
+
+The lab the examples below run against is described in about_Fathom.
+
+## EXAMPLES
+
+### EXAMPLE 1
+```powershell
+Set-FathomContext -Path ./samples/Lab/lab.yaml
+Get-SnmpValue -Target core-1 -Object sysName.0 | Format-Table -Property Target, Object, Value
+```
+
+```Output
+Target Object    Value
+------ ------    -----
+core-1 sysName.0 core-1
+```
+
+The lab's own configuration, read from its file: from here on `core-1` and `core-2` are names every device cmdlet accepts.
+
+### EXAMPLE 2
+```powershell
+Set-FathomContext -Watches @{ system = @{ Objects = @('sysName.0'); Interval = '1s' } }
+(Get-FathomContext).Options.Watches.Keys
+(Get-FathomContext).Environments.Targets.Name
+```
+
+```Output
+system
+core-1
+core-2
+```
+
+A key alone writes the current context in place: the Watches section is added, the environments are as the file left them, and the plane starts.
+
+### EXAMPLE 3
+```powershell
+$configuration = @{
+    Environments = @{
+        lab = @{
+            Community = 'public'
+            Timeout   = '2s'
+            Scopes    = @{
+                'dc-a' = @{
+                    Targets = @(
+                        @{ Name = 'core-1'; Address = '127.0.0.1:1161' }
+                        @{ Name = 'core-2'; Address = '127.0.0.1:1162' }
+                    )
+                }
+            }
+        }
+    }
+    Watches      = @{ ports = @{ Objects = @('ifOperStatus.1', 'ifOperStatus.2'); Interval = '30s' } }
+}
+Set-FathomContext -Properties $configuration
+(Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, EndPoint, Version, Community, Timeout, Retries
+```
+
+```Output
+Name   EndPoint        Version Community Timeout  Retries
+----   --------        ------- --------- -------  -------
+core-1 127.0.0.1:1161     V2c ***       00:00:02       2
+core-2 127.0.0.1:1162     V2c ***       00:00:02       2
+```
+
+The whole tree as a hashtable: a scope holding two targets, and a watch. It is a new configuration, so the context is a new one; the community renders as `***`.
+
+### EXAMPLE 4
+```powershell
+Copy-Item -Path ./samples/Lab/lab.yaml -Destination ./fathom.yaml
+Set-FathomContext -Path ./fathom.yaml
+$ctx = Get-FathomContext
+(Get-Content -Path ./fathom.yaml -Raw) -replace 'Timeout: 00:00:02', 'Timeout: 00:00:04' | Set-Content -Path ./fathom.yaml
+$deadline = (Get-Date).AddSeconds(10)
+while ($ctx['Environments:lab:Timeout'] -ne '00:00:04' -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+$ctx['Environments:lab:Timeout']
+[object]::ReferenceEquals($ctx, (Get-FathomContext))
+```
+
+```Output
+00:00:04
+True
+```
+
+A file is followed: the file is saved with a new timeout, and the same context reads it.
+
+### EXAMPLE 5
+```powershell
+Set-FathomContext -Watches @{ system = @{ Objcets = 'sysName.0' } }
+Set-FathomContext -Environments @{ lab = @{ Breaker = @{ FailureRatio = 1.5 } } }
+```
+
+```Output
+Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.SnmpWatchOptions: 'Objcets'
+Set-FathomContext: the Fathom configuration is not usable:
+  • Fathom:Environments:lab:Breaker: FailureRatio: The field SnmpBreakerOptions.FailureRatio must be between 0 and 1.
+```
+
+A typo in a key, and a value out of range, are each refused at Set-FathomContext, naming the key; the context is as it was.
+
+### EXAMPLE 6
+```powershell
+Get-FathomContext | Set-FathomContext -Logging @{ Level = 'Warning' } -PassThru | ForEach-Object -Process { $_['Logging:Level']; $_.Environments.Targets.Name }
+```
+
+```Output
+Warning
+core-1
+core-2
+```
+
+A context piped in is a configuration to build on: the new context starts from the current configuration with the keys applied, and -PassThru writes it to the pipeline.
+
+### EXAMPLE 7
+```powershell
+Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-SnmpWatch -Name system -Objects sysUpTime.0 -Interval 1s | Set-FathomContext
+Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, @{ Name = 'Value'; Expression = { [timespan]$_.Value } }
+```
+
+```Output
+Target Object            Value
+------ ------            -----
+core-1 sysUpTimeInstance 3.04:05:06
+core-2 sysUpTimeInstance 3.04:05:06
+```
+
+A configuration object from the builder verbs, piped in: the file read, a watch added, and the context its plane reads from.
+
+## PARAMETERS
+
+### -Properties
+The configuration: a hashtable with every key of the `Fathom:` section (sections as nested hashtables, lists as arrays), a configuration object (FathomConfiguration, from New-FathomConfiguration, Import-FathomConfiguration or the builder verbs), or a context to build on. Values the shell wrapped are unwrapped on the way, and an interval written with its unit (`'30s'`) binds as that interval.
+
+```yaml
+Type: IConfiguration
+Parameter Sets: Configuration
+Aliases:
+
+Required: False
+Position: 0
+Default value: None
+Accept pipeline input: True (ByValue)
+Accept wildcard characters: False
+```
+
+### -Path
+A YAML (`.yaml`, `.yml`) or JSON file with a `Fathom:` root. The file is followed with the framework's own reload, so a save reaches the tree without a restart. From the pipeline it binds a file's FullName or PSPath.
+
+```yaml
+Type: String
+Parameter Sets: File
+Aliases: PSPath, FullName
+
+Required: True
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -PassThru
+Also write the context to the pipeline. Without it the cmdlet writes nothing; Get-FathomContext returns the same object.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Exchange, -Logging, -Security, -Mibs, -Identify, -Policies, -Environments, -Channels, -Receivers, -Agents, -Watches, -Sinks, -Api
+The configuration's top-level sections, one dynamic parameter each, each a hashtable: -Environments, -Policies, -Channels, -Receivers, -Agents, -Watches and -Sinks keyed by name; -Exchange, -Logging, -Security, -Mibs, -Identify and -Api the section's own keys. Given alone they write the current context in place, each replacing its section (over a followed file, layering by name, a list always whole); given beside -Properties or -Path they apply to the new context. What each section holds is the configuration reference of the documentation site.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### CommonParameters
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+
+## INPUTS
+
+### Fathom.FathomContext
+A context to build on.
+
+### Fathom.FathomConfiguration
+A configuration object.
+
+### System.Collections.Hashtable
+The configuration.
+
+## OUTPUTS
+
+### Fathom.FathomContext
+With -PassThru: the context that is now the runspace's.
+
+## NOTES
+
+A configuration can name an agent in its Agents section, say where it binds, and with `Serves` name a variable set saved as JSON (`SnmpVariableSet.ToJson`) for it to answer from; anything richer is supplied in code (`AddSnmpAgent`).
+
+The configuration's Identify section is acted on when a context starts: a configuration that carries it identifies its targets, while `-Identify` written in place records the section without starting a pass (see Set-SnmpIdentify).
+
+## RELATED LINKS
+
+[Get-FathomContext](Get-FathomContext.md)
+
+[Import-FathomConfiguration](Import-FathomConfiguration.md)
+
+[Set-SnmpIdentify](Set-SnmpIdentify.md)
+
+[about_Fathom](about_Fathom.md)

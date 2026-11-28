@@ -1,0 +1,19 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# The configuration for the lab `dotnet run --project samples/Lab` serves: one environment, one scope, the two
+# switches. `Set-FathomContext -Path ./samples/Lab/lab.yaml` makes it the session's context, and every
+# PowerShell example in the documentation reads the lab through it by name.
+Fathom:
+  Environments:
+    lab:
+      Community: public
+      Timeout: 00:00:02
+      Retries: 1
+      Scopes:
+        dc-a:
+          Targets:
+            - Name: core-1
+              Address: 127.0.0.1:1161
+            - Name: core-2
+              Address: 127.0.0.1:1162

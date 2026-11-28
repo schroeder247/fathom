@@ -1,0 +1,24 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+
+Evaluated AFTER each project body: the conditions here read what the project declared about itself.
+-->
+<Project>
+  <!-- Every library targeting net8.0+ is trim/AOT-analysed (general II.3, XII.4). Opt-outs live in the project
+       that needs one, with the reason beside it: Fathom.Store (EF Core), Fathom.PowerShell (a host-loaded
+       module), Fathom.Templates (YamlDotNet reflection — a recorded gap, docs/PHILOSOPHY-APPLIED.md §7.1; its
+       opt-out is deleted with that work). Fathom.Cli is an exe (PublishAot is its knob). -->
+  <PropertyGroup Condition="'$(IsAotCompatible)' == '' and $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0')) and '$(OutputType)' != 'Exe' and '$(IsTestProject)' != 'true' and '$(IsRoslynComponent)' != 'true'">
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <!-- The shipped surface is frozen by the pack, not by review (general III.7). PKV*/CP* are MSBuild-task
+       diagnostics, so CI packs with `dotnet pack -warnaserror`. PackageValidationBaselineVersion is added the
+       day 0.1.0 is on a feed; until then validation covers TFM and reference-assembly consistency only. -->
+  <PropertyGroup Condition="'$(IsPackable)' != 'false' and '$(IsTestProject)' != 'true' and '$(OutputType)' != 'Exe' and '$(IsRoslynComponent)' != 'true'">
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <ApiCompatEnableRuleAttributesMustMatch>true</ApiCompatEnableRuleAttributesMustMatch>
+    <ApiCompatEnableRuleCannotChangeParameterName>true</ApiCompatEnableRuleCannotChangeParameterName>
+  </PropertyGroup>
+</Project>

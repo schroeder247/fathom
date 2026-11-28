@@ -1,0 +1,182 @@
+---
+external help file: Fathom.PowerShell.dll-Help.xml
+Module Name: Fathom
+online version:
+schema: 2.0.0
+---
+<!-- examples: run against samples/Lab by DocumentationExampleTests -->
+
+# Get-SnmpIdentity
+
+## SYNOPSIS
+
+What a device says it is, or what every device in the context says: its sysObjectID, the enterprise, the modules it implements.
+
+## SYNTAX
+
+### All (Default)
+```
+Get-SnmpIdentity [<CommonParameters>]
+```
+
+### One
+```
+Get-SnmpIdentity [[-Target] <string>] [<CommonParameters>]
+```
+
+## DESCRIPTION
+
+Get-SnmpIdentity asks a device what it is — `sysObjectID`, `sysDescr` and the `sysORTable` — and emits one object per device: Target, Model, Vendor and Enterprise (what the MIB makes of the sysObjectID), Modules (the MIB modules the device lists in its sysORTable), Description (its sysDescr) and ObjectId (the sysObjectID, dotted).
+
+Without -Target it asks every target of the context's tree, side by side, and composes the tree again with the answers: each target's Identity, Vendor and Model are filled in, so a policy that selects on `Implements("LLDP-MIB")` or `Vendor == "cisco"` selects on what the device said. A device that does not answer is listed with empty fields and composed as declared. With -Target it asks that one device and leaves the tree as it is.
+
+-Target is a target's name in the context, not an address: identity is something the tree remembers about its own targets. A name the context does not know is a terminating error; a named device that does not answer writes a non-terminating error, so a piped list of names carries on past it.
+
+Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
+
+## EXAMPLES
+
+### EXAMPLE 1
+```powershell
+Get-SnmpIdentity
+```
+
+```Output
+Target      : core-1
+Model       : linux
+Vendor      : netSnmp
+Enterprise  : 8072
+Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
+Description : Fathom lab switch
+ObjectId    : 1.3.6.1.4.1.8072.3.2.10
+
+Target      : core-2
+Model       : linux
+Vendor      : netSnmp
+Enterprise  : 8072
+Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
+Description : Fathom lab switch
+ObjectId    : 1.3.6.1.4.1.8072.3.2.10
+```
+
+Both lab switches, each with the modules its sysORTable lists and the vendor and model its sysObjectID names.
+
+### EXAMPLE 2
+```powershell
+Get-SnmpIdentity -Target core-1 | Select-Object -ExpandProperty Modules
+```
+
+```Output
+IF-MIB
+IP-MIB
+LLDP-MIB
+```
+
+One device's modules as plain strings, ready for `-contains 'LLDP-MIB'`.
+
+### EXAMPLE 3
+```powershell
+Set-FathomContext -Path ./samples/Lab/lab.yaml
+Get-SnmpIdentity -Target core-1 | Out-Null
+(Get-FathomContext).Environments.Targets['core-1'].Target | Format-List -Property Name, Vendor, Model, Identity
+Get-SnmpIdentity | Out-Null
+(Get-FathomContext).Environments.Targets['core-1'].Target | Format-List -Property Name, Vendor, Model, Identity
+```
+
+```Output
+Name     : core-1
+Vendor   :
+Model    :
+Identity :
+
+
+Name     : core-1
+Vendor   : netSnmp
+Model    : linux
+Identity : linux (netSnmp): IF-MIB, IP-MIB, LLDP-MIB
+```
+
+In a fresh context, asking one device leaves its target as declared; asking them all writes what each said onto its target.
+
+### EXAMPLE 4
+```powershell
+'core-2', 'core-1' | Get-SnmpIdentity | Format-Table -Property Target, Vendor, Model, Enterprise
+```
+
+```Output
+Target Vendor  Model Enterprise
+------ ------  ----- ----------
+core-2 netSnmp linux       8072
+core-1 netSnmp linux       8072
+```
+
+Names piped in are asked one at a time, in the order they arrive.
+
+### EXAMPLE 5
+```powershell
+(Get-FathomContext).Environments.Targets.Target | Get-SnmpIdentity | Format-Table -Property Target, Description, ObjectId
+```
+
+```Output
+Target Description       ObjectId
+------ -----------       --------
+core-1 Fathom lab switch 1.3.6.1.4.1.8072.3.2.10
+core-2 Fathom lab switch 1.3.6.1.4.1.8072.3.2.10
+```
+
+The context's SnmpTarget objects bind to -Target by their Name property.
+
+### EXAMPLE 6
+```powershell
+Get-SnmpIdentity -Target 127.0.0.1:1161
+```
+
+```Output
+Get-SnmpIdentity: '127.0.0.1:1161' is not a target in the context
+```
+
+An address is not a name in the context, so it is refused even though a lab switch answers there.
+
+## PARAMETERS
+
+### -Target
+The device to ask, by its name in the context (`core-1`); every target of the context when not given. Names tab-complete. A string piped in, or the Target or Name property of a piped object, binds here; an address is not accepted.
+
+```yaml
+Type: String
+Parameter Sets: One
+Aliases: Name
+
+Required: False
+Position: 0
+Default value: None
+Accept pipeline input: True (ByPropertyName, ByValue)
+Accept wildcard characters: False
+```
+
+### CommonParameters
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+
+## INPUTS
+
+### System.String
+A target's name in the context.
+
+## OUTPUTS
+
+### System.Management.Automation.PSObject
+One per device, with the type name Fathom.SnmpIdentityView: Target, Model, Vendor, Enterprise, Modules, Description, ObjectId.
+
+## NOTES
+
+The SDK's side is `context.Environments.IdentifyAsync()` (every device, and the tree composes again) and `node.IdentifyAsync(mib)` (one device), which return an SnmpDeviceIdentity. A target node piped in binds its Target property, an SnmpTarget, as text, which does not name it; pipe the targets themselves (`(Get-FathomContext).Environments.Targets.Target`) or their names.
+
+## RELATED LINKS
+
+[Find-SnmpDevice](Find-SnmpDevice.md)
+
+[Get-SnmpNeighbor](Get-SnmpNeighbor.md)
+
+[Get-FathomContext](Get-FathomContext.md)
+
+[about_Fathom](about_Fathom.md)

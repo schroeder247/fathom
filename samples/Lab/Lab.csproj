@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+
+    The lab the PowerShell documentation runs against: two switches, served on loopback until Ctrl+C.
+    LabDevices.cs is the one definition of them; the documentation tests compile it too.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Fathom.Samples.Lab</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fathom.Core/Fathom.Core.csproj" />
+  </ItemGroup>
+</Project>

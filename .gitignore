@@ -1,0 +1,24 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+artifacts/
+[Tt]est[Rr]esults/
+*.nupkg
+# tooling
+.idea/
+*.DotSettings.user
+
+# Debugger walkthrough transcripts are large, machine-generated, and regenerated per run.
+tools/debug-walkthrough/wt-*.txt
+tools/debug-walkthrough/regression-*.txt
+
+# DocFX output and generated API metadata — both are rebuilt from source.
+docfx/_site/
+docfx/api/*.yml
+docfx/api/.manifest
+
+# Python bytecode from the debug-walkthrough drivers.
+__pycache__/
+*.pyc

@@ -1,0 +1,67 @@
+# Overview
+
+Fathom is an SNMP SDK for .NET whose shape is the network's shape. Read one device, or the whole environment,
+with the same verb; watch it as a stream; describe it as a configuration; and serve devices of your own with the
+same engine. This page is the map. The [tutorial](tutorial/index.md) builds it in nine steps.
+
+## The model, in one picture
+
+```text
+SnmpEnvironment ("lab")                     Interval: 10s   Stagger: 4s          <- words a plan passes through
+├── SnmpScope "dc-a"                        Interval: 5s
+│   ├── SnmpTargetNode "core-1" ── ISnmpChannel ── 127.0.0.1:161
+│   │   ├── SnmpVariableScope "system"
+│   │   └── SnmpVariableScope "ifTable"     Interval: 2s                        <- the deepest word wins
+│   └── SnmpTargetNode "core-2" …
+└── SnmpScope "dc-b" …
+```
+
+- **Every node reads.** `GetAsync` and `WalkAsync` at any depth return one merged stream of
+  `SnmpVariableSample`, each stamped with `Environment`, `Scope` and `Target`. `ReadAsync`, `SnapshotAsync`
+  and `TableAsync` are the same read shaped as a `SnmpVariableSet` or an `SnmpTable`.
+- **Every node watches.** `Observe(SnmpPollPlan)` returns an `SnmpMonitor`: the plan travels down and every
+  level refines it; each branch polls on its own `PeriodicTimer`; the samples travel up. There is no
+  scheduler. `Current` is the latest sample of every object; `Status` is what the polls know about
+  themselves; the stream is `IAsyncEnumerable<SnmpVariableSample>`, so a query over it is LINQ.
+- **The configuration is the tree.** `FathomConfiguration` is the one options graph. The fluent verbs write
+  it (`WithName`, `WithInterval`, `Scope`, `Target`, `Variable`, `Watch`, `Discover`, …); a YAML or JSON file binds it;
+  `FathomContext.From(...)` composes it, or `AddSnmp()` inside any host. A changed configuration re-composes only
+  what changed, and readers already attached keep reading.
+- **The wire is a target's words.** `Timeout`, `Retries` (RFC 3413's retransmit, same bytes, same id),
+  `Deadline`, `Breaker`, `InFlight` and `Rate` cascade to the target and become its Polly pipeline at the
+  exchange — one dual-mode socket set shared by every channel.
+
+## The faces
+
+| Face | How it reads the tree |
+| --- | --- |
+| C# | `FathomContext`, or `AddSnmp()` in a host: `context.Environments`, `context.Plane`, `context.Status` |
+| PowerShell | `Set-FathomContext` holds one context per runspace; `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget`, `Export-SnmpTemplate` |
+| the CLI | `get`, `walk`, `table`, `set`, `probe`, `describe`, `resolve`, `export`, and with a configuration `identify`, `neighbors`, `links`, `watch` — named for the task, mirroring the cmdlets |
+| a service | the generic host with `AddSystemd()` and `AddWindowsService()`; see [Run as a service](how-to/run-as-a-service.md) |
+
+## What is built
+
+- **Discovery.** A scope may `Discover` a service instead of listing targets: the `Services:` section of
+  configuration, DNS SRV, a host name, or a network in CIDR notation, followed as the source changes.
+- **Resilience.** Retransmit, circuit breaker, deadline and per-target limits, shared by every channel to a
+  device; the breaker's state readable per target.
+- **Telemetry.** `context.Status` folds every poll; the meter `Fathom.Core`; the `Fathom.Core`
+  `ActivitySource`; the `fathom` health check; the configuration's `Logging` words as the host's filter rules,
+  and `Logging.Buffer` as its log buffer, flushed when a poll fails.
+- **The other side.** `SnmpVariableSet.Serve(...)` is an agent; a plane's `Serve()` is one twin per target;
+  `UdpSnmpNotificationReceiver` takes traps and acknowledges informs; a community can be the source
+  network's.
+- **Templates.** A plan or a set exported for Zabbix or Prometheus; the lab suite imports the Zabbix one
+  and compares the two engines' readings.
+- **History.** `SnmpSampleStore` keeps any sample stream in an EF Core database and reads it back as the
+  stream it was.
+
+## Where the design is written down
+
+The general contract is `docs/CONVENTIONS.md` and `docs/PHILOSOPHY.md`; every decision and the principle it
+applied is `docs/PHILOSOPHY-APPLIED.md`; what exists, each entry naming its test, is `docs/FEATURES.md`.
+
+## Next
+
+[Install](get-started/install.md), then the [C# quickstart](get-started/quickstart.md).

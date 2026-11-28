@@ -1,0 +1,310 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Runtime.CompilerServices;
+using Fathom.Snmp;
+using Xunit;
+
+namespace Fathom.Core.Tests;
+
+/// <summary>
+/// <b>A conceptual table is a collection of rows, and a row is its columns by name.</b> The wire has no
+/// rows — it has a walk of leaves whose OIDs happen to share a prefix — so the shaping is the MIB doing the
+/// one job only it can do: saying which arc is the column and which arcs are the index.
+/// </summary>
+public class TableTests
+{
+    private static readonly SnmpMib Mib = SnmpMib.Default;
+
+    /// <summary>An agent whose ifTable has two interfaces, walked column-major as a real agent returns it.</summary>
+    private sealed class Agent : ISnmpQueryable
+    {
+        private static readonly (string Oid, SnmpValue Value)[] IfTable =
+        [
+            ("1.3.6.1.2.1.2.2.1.1.1", SnmpValue.Integer(1)),                       // ifIndex.1
+            ("1.3.6.1.2.1.2.2.1.1.2", SnmpValue.Integer(2)),
+            ("1.3.6.1.2.1.2.2.1.2.1", SnmpValue.OctetString("eth0"u8.ToArray())),  // ifDescr.1
+            ("1.3.6.1.2.1.2.2.1.2.2", SnmpValue.OctetString("eth1"u8.ToArray())),
+            ("1.3.6.1.2.1.2.2.1.8.1", SnmpValue.Integer(1)),                       // ifOperStatus.1 = up
+            ("1.3.6.1.2.1.2.2.1.8.2", SnmpValue.Integer(2)),                       // down
+            ("1.3.6.1.2.1.2.2.1.10.1", SnmpValue.Counter32(500)),                  // ifInOctets.1
+            ("1.3.6.1.2.1.2.2.1.10.2", SnmpValue.Counter32(900)),
+        ];
+
+        public async IAsyncEnumerable<SnmpVariableSample> WalkAsync(
+            SnmpObjectReference root, [EnumeratorCancellation] CancellationToken ct = default)
+        {
+            foreach ((string oid, SnmpValue value) in IfTable)
+            {
+                Oid at = Oid.Parse(oid);
+                if (!at.StartsWith(root.Oid)) continue;
+
+                await Task.Yield();
+                yield return new SnmpVariableSample(at, value, DateTimeOffset.UnixEpoch) { Target = "core-1" };
+            }
+        }
+
+        public IAsyncEnumerable<SnmpVariableSample> GetAsync(
+            IReadOnlyList<SnmpObjectReference> objects, CancellationToken ct = default)
+            => WalkAsync(objects[0], ct);
+    }
+
+    // ── shaping ────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task A_walk_becomes_rows_keyed_by_their_index()
+    {
+        SnmpTable table = await new Agent().TableAsync("ifTable", Mib);
+
+        Assert.Equal("ifTable", table.Name);
+        Assert.Equal(2, table.Count);
+        Assert.Equal([Oid.Parse("1"), Oid.Parse("2")], table.Select(r => r.Index));
+    }
+
+    /// <summary>
+    /// The columns are named, which is the whole point: a caller says <c>row["ifDescr"]</c> rather than
+    /// counting arcs and hoping the vendor numbered them the way the RFC did.
+    /// </summary>
+    [Fact]
+    public async Task A_row_is_its_columns_by_name()
+    {
+        SnmpTable table = await new Agent().TableAsync("ifTable", Mib);
+
+        SnmpRow first = table[0];
+
+        Assert.Equal("eth0", first["ifDescr"].As<string>());
+        Assert.Equal(500u, first.Get<uint>("ifInOctets"));
+        Assert.True(first.TryGetValue("ifOperStatus", out SnmpValue status));
+        Assert.Equal(1, status.As<int>());
+        Assert.False(first.TryGetValue("ifSpeed", out _));          // the agent did not report it
+    }
+
+    /// <summary>A row is addressable by the index the agent gave it, not only by position.</summary>
+    [Fact]
+    public async Task A_table_is_indexed_by_its_row_index()
+    {
+        SnmpTable table = await new Agent().TableAsync("ifTable", Mib);
+
+        Assert.Equal("eth1", table[Oid.Parse("2")]["ifDescr"].As<string>());
+        Assert.True(table.TryGetRow(Oid.Parse("1"), out SnmpRow? one));
+        Assert.Equal("eth0", one!["ifDescr"].As<string>());
+        Assert.False(table.TryGetRow(Oid.Parse("9"), out _));
+    }
+
+    /// <summary>
+    /// A table is a collection, so the query is LINQ. This is the thing an operator actually wants — and
+    /// there is no query API to learn for it.
+    /// </summary>
+    [Fact]
+    public async Task Linq_runs_over_the_rows()
+    {
+        SnmpTable table = await new Agent().TableAsync("ifTable", Mib);
+
+        string[] down =
+        [
+            .. table
+                .Where(row => row.Get<int>("ifOperStatus") is 2)
+                .Select(row => row.Get<string>("ifDescr")),
+        ];
+
+        Assert.Equal(["eth1"], down);
+    }
+
+    /// <summary>A table nothing defines says so, rather than returning an empty one that looks like a quiet device.</summary>
+    [Fact]
+    public async Task An_unknown_table_is_an_error()
+    {
+        SnmpUnknownObjectException failed = await Assert.ThrowsAsync<SnmpUnknownObjectException>(
+            async () => await new Agent().TableAsync("acmeNoSuchTable", Mib));
+
+        Assert.Contains("acmeNoSuchTable", failed.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary><b>L4.</b> A table is named by its descriptor or by its OID, as snmptable takes either; the rows carry its name.</summary>
+    [Theory]
+    [InlineData("1.3.6.1.2.1.2.2")]
+    [InlineData("IF-MIB::ifTable")]
+    public async Task A_table_is_found_by_its_oid_or_qualified_name(string table)
+    {
+        SnmpTable read = await new Agent().TableAsync(table, Mib);
+
+        Assert.Equal("ifTable", read.Name);
+        Assert.Equal(2, read.Count);
+        Assert.Equal("eth0", read[0]["ifDescr"].As<string>());
+    }
+
+    /// <summary>
+    /// <b>L4.</b> A scalar is not a table. Asked for one, the read walked it, shaped nothing and answered an
+    /// empty table — a quiet success. It is refused before anything is sent, saying what the name is.
+    /// </summary>
+    [Theory]
+    [InlineData("sysName")]
+    [InlineData("ifEntry")]
+    [InlineData("ifDescr")]
+    public async Task A_name_that_is_not_a_table_is_refused_saying_what_it_is(string name)
+    {
+        SnmpUnknownObjectException failed = await Assert.ThrowsAsync<SnmpUnknownObjectException>(
+            async () => await new Agent().TableAsync(name, Mib));
+
+        Assert.Contains($"'{name}' is not a table", failed.Message, StringComparison.Ordinal);
+    }
+
+    // ── typed rows ─────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A row type binds itself, so the MIB's shape becomes the C# type and a caller gets
+    /// <c>row.InOctets</c> rather than a dictionary lookup and a cast.
+    /// </summary>
+    private sealed record IfRow(int Index, string Description, uint InOctets, bool Up) : IMibRowBound<IfRow>
+    {
+        public static string Table => "ifTable";
+
+        public static IfRow Bind(SnmpRow row) => new(
+            row.Get<int>("ifIndex"),
+            row.Get<string>("ifDescr"),
+            row.Get<uint>("ifInOctets"),
+            row.Get<int>("ifOperStatus") is 1);
+    }
+
+    [Fact]
+    public async Task A_table_binds_to_a_typed_row()
+    {
+        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+
+        Assert.Equal(2, interfaces.Count);
+        Assert.Equal("eth0", interfaces[0].Description);
+        Assert.Equal(900u, interfaces[1].InOctets);
+        Assert.True(interfaces[0].Up);
+        Assert.False(interfaces[1].Up);
+    }
+
+    /// <summary>The row type names its own table, so the call site does not repeat it.</summary>
+    [Fact]
+    public async Task A_typed_read_takes_its_table_from_the_row_type()
+    {
+        SnmpTable table = await new Agent().TableAsync(IfRow.Table, Mib);
+
+        Assert.Equal(table.Count, (await new Agent().TableAsync<IfRow>(Mib)).Count);
+    }
+
+    /// <summary>LINQ over typed rows is ordinary LINQ over ordinary records.</summary>
+    [Fact]
+    public async Task Linq_runs_over_typed_rows()
+    {
+        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+
+        Assert.Equal(["eth1"], interfaces.Where(i => !i.Up).Select(i => i.Description));
+    }
+}
+
+/// <summary>
+/// <b>The MIB module is the source; the row type is derived from it at build time.</b> A vendor MIB becomes
+/// C# by dropping its descriptor file into the project — no hand-written binding, and the column names and
+/// SMI types cannot drift from the module because nobody typed them twice.
+/// </summary>
+public class GeneratedRowTests
+{
+    private static readonly SnmpMib Mib = SnmpMib.Default;
+
+    private sealed class Agent : ISnmpQueryable
+    {
+        private static readonly (string Oid, SnmpValue Value)[] IfTable =
+        [
+            ("1.3.6.1.2.1.2.2.1.1.1", SnmpValue.Integer(1)),
+            ("1.3.6.1.2.1.2.2.1.2.1", SnmpValue.OctetString("eth0"u8.ToArray())),
+            ("1.3.6.1.2.1.2.2.1.5.1", SnmpValue.Gauge32(1_000_000_000)),
+            ("1.3.6.1.2.1.2.2.1.8.1", SnmpValue.Integer(1)),
+            ("1.3.6.1.2.1.2.2.1.10.1", SnmpValue.Counter32(500)),
+            ("1.3.6.1.2.1.2.2.1.1.2", SnmpValue.Integer(2)),
+            ("1.3.6.1.2.1.2.2.1.2.2", SnmpValue.OctetString("eth1"u8.ToArray())),
+            ("1.3.6.1.2.1.2.2.1.8.2", SnmpValue.Integer(2)),
+            // ifSpeed and ifInOctets are absent for interface 2 — a real agent reports what it implements.
+        ];
+
+        public async IAsyncEnumerable<SnmpVariableSample> WalkAsync(
+            SnmpObjectReference root, [EnumeratorCancellation] CancellationToken ct = default)
+        {
+            foreach ((string oid, SnmpValue value) in IfTable)
+            {
+                Oid at = Oid.Parse(oid);
+                if (!at.StartsWith(root.Oid)) continue;
+
+                await Task.Yield();
+                yield return new SnmpVariableSample(at, value, DateTimeOffset.UnixEpoch);
+            }
+        }
+
+        public IAsyncEnumerable<SnmpVariableSample> GetAsync(
+            IReadOnlyList<SnmpObjectReference> objects, CancellationToken ct = default)
+            => WalkAsync(objects[0], ct);
+    }
+
+    [Fact]
+    public async Task A_generated_row_reads_a_real_walk()
+    {
+        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+
+        Assert.Equal(2, interfaces.Count);
+        Assert.Equal("eth0", interfaces[0].IfDescr);
+        Assert.Equal(1u, (uint)interfaces[0].IfIndex);
+        Assert.Equal(1_000_000_000u, interfaces[0].IfSpeed);
+        Assert.Equal(500u, (uint)interfaces[0].IfInOctets);
+    }
+
+    /// <summary>An enumerated INTEGER becomes an enum, so a status reads as a word rather than a magic number.</summary>
+    [Fact]
+    public async Task An_enumerated_column_becomes_an_enum()
+    {
+        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+
+        Assert.Equal(IfRow.IfOperStatusValue.Up, interfaces[0].IfOperStatus);
+        Assert.Equal(IfRow.IfOperStatusValue.Down, interfaces[1].IfOperStatus);
+    }
+
+    /// <summary>
+    /// A sparse row is normal — an agent reports the columns it implements — so a missing column takes its
+    /// type's default rather than throwing. A table that failed on the first absent column would be
+    /// unusable against real devices.
+    /// </summary>
+    [Fact]
+    public async Task A_column_the_agent_did_not_report_takes_its_default()
+    {
+        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+
+        Assert.Equal("eth1", interfaces[1].IfDescr);
+        Assert.Equal(0u, interfaces[1].IfSpeed);                       // never reported
+    }
+
+    /// <summary>
+    /// The row has one property per column, named after it. It used to take them as constructor parameters
+    /// in the MIB's arc order, so adding a column to the module silently changed what every positional call
+    /// site meant — and the test that pinned the order could only ever confirm the order, never that it was
+    /// safe. Properties have no order to get wrong.
+    /// </summary>
+    [Fact]
+    public void The_generated_row_has_one_property_per_column()
+    {
+        string[] properties = [.. typeof(IfRow).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Where(p => p.Name != "EqualityContract")
+            .Select(p => p.Name)
+            .Order(StringComparer.Ordinal)];
+
+        // The five columns, and no more *columns* -- but a row also carries its INDEX (B1), so this asserts
+        // the column set is present rather than that the property set is exactly it. The exact-set form
+        // ratified B1: a generator that correctly emitted the row's index would have failed this test, which
+        // is how a defect came to be defended by the suite that was supposed to catch it.
+        Assert.Equal(["IfDescr", "IfInOctets", "IfIndex", "IfOperStatus", "IfSpeed"],
+            properties.Intersect(["IfDescr", "IfInOctets", "IfIndex", "IfOperStatus", "IfSpeed"], StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        Assert.Empty(typeof(IfRow).GetConstructors().Single(c => c.GetParameters().Length != 1).GetParameters());
+    }
+
+    /// <summary>LINQ over generated rows is LINQ over ordinary records.</summary>
+    [Fact]
+    public async Task Linq_runs_over_generated_rows()
+    {
+        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+
+        Assert.Equal(
+            ["eth1"],
+            interfaces.Where(i => i.IfOperStatus is not IfRow.IfOperStatusValue.Up).Select(i => i.IfDescr));
+    }
+}

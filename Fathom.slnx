@@ -1,0 +1,37 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Fathom.Asn/Fathom.Asn.csproj" />
+    <Project Path="src/Fathom.Wire/Fathom.Wire.csproj" />
+    <Project Path="src/Fathom.Core/Fathom.Core.csproj" />
+    <Project Path="src/Fathom.Store/Fathom.Store.csproj" />
+    <Project Path="src/Fathom.Templates/Fathom.Templates.csproj" />
+    <Project Path="src/Fathom.Analysis/Fathom.Analysis.csproj" />
+    <Project Path="src/Fathom.AspNetCore/Fathom.AspNetCore.csproj" />
+    <Project Path="src/Fathom.Ldap/Fathom.Ldap.csproj" />
+    <Project Path="src/Fathom.PowerShell/Fathom.PowerShell.csproj" />
+    <Project Path="src/Fathom.Cli/Fathom.Cli.csproj" />
+    <Project Path="src/Fathom.Configuration.Generator/Fathom.Configuration.Generator.csproj" />
+    <Project Path="src/Fathom.Mib.Generator/Fathom.Mib.Generator.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Fathom.Asn.Tests/Fathom.Asn.Tests.csproj" />
+    <Project Path="tests/Fathom.Wire.Tests/Fathom.Wire.Tests.csproj" />
+    <Project Path="tests/Fathom.Core.Tests/Fathom.Core.Tests.csproj" />
+    <Project Path="tests/Fathom.Store.Tests/Fathom.Store.Tests.csproj" />
+    <Project Path="tests/Fathom.Templates.Tests/Fathom.Templates.Tests.csproj" />
+    <Project Path="tests/Fathom.Analysis.Tests/Fathom.Analysis.Tests.csproj" />
+    <Project Path="tests/Fathom.AspNetCore.Tests/Fathom.AspNetCore.Tests.csproj" />
+    <Project Path="tests/Fathom.Ldap.Tests/Fathom.Ldap.Tests.csproj" />
+    <Project Path="tests/Fathom.Integration.Tests/Fathom.Integration.Tests.csproj" />
+    <Project Path="tests/Fathom.PowerShell.Tests/Fathom.PowerShell.Tests.csproj" />
+    <Project Path="tests/Fathom.Cli.Tests/Fathom.Cli.Tests.csproj" />
+    <Project Path="tests/Fathom.Configuration.Generator.Tests/Fathom.Configuration.Generator.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Configured/Configured.csproj" />
+    <Project Path="samples/Cookbook/Cookbook.csproj" />
+    <Project Path="samples/Lab/Lab.csproj" />
+    <Project Path="samples/Service/Service.csproj" />
+    <Project Path="samples/Tour/Tour.csproj" />
+  </Folder>
+</Solution>

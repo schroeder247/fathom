@@ -1,0 +1,147 @@
+# Use SNMPv3
+
+The User-based Security Model: a user with an authentication passphrase and a privacy passphrase, keys
+localized to the agent's engine, and an engine identity that must survive restarts. Fathom speaks it on both
+sides.
+
+## Prerequisites
+
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `factory`, `mib`,
+`values`, plus `using System.Net;`.
+
+- **Minimum:** as a client, one `SnmpTarget` carrying a `UsmUser` and `factory.Create(target)`; as an
+  agent, a `UdpSnmpListener` with a `UsmEngine`.
+- **Fits into:** the configuration's `Security: Users:` section, where a target names its user (§2), and the
+  user stores of [Manage credentials at scale](credentials-at-scale.md).
+
+## 1. Read with authPriv
+
+```csharp
+UsmUser user = UsmUsers.Define("ops", u => u
+    .WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234")
+    .WithPriv(PrivProtocol.Aes128, "priv-pass-1234"));
+
+await using ISnmpChannel channel = factory.Create(new SnmpTarget
+{
+    Name = "vault-1",
+    EndPoint = IPEndPoint.Parse("10.0.0.5:161"),
+    Version = SnmpVersion.V3,
+    User = user,
+});
+
+SnmpVariableSet read = await channel.ReadAsync(["sysName.0"]);
+Console.WriteLine(read.Get<string>("sysName.0"));
+```
+
+Output:
+
+```text
+vault-1
+```
+
+The channel discovers the agent's engine id, boots and time on the first request, localizes the keys (RFC
+3414 §2.6), and re-synchronises when the agent reports a time window failure. The security level follows the
+user: auth and priv set is authPriv, auth alone is authNoPriv, neither is noAuthNoPriv.
+
+| Protocol | Values |
+| --- | --- |
+| `AuthProtocol` | `HmacMd5`, `HmacSha1`, `HmacSha256`, `HmacSha384`, `HmacSha512` |
+| `PrivProtocol` | `Des`, `Aes128`, `Aes192`, `Aes256`, `Aes192Reeder`, `Aes256Reeder` |
+
+## 2. Name the user in the configuration
+
+The credential lives once, at the root; a target names it. Bind the passphrases from a secret source, not
+from the file — see [Run as a service](run-as-a-service.md#3-secrets-as-files).
+
+```yaml
+Fathom:
+  Security:
+    Users:
+      - Name: ops
+        Auth: HmacSha256
+        AuthPassword: auth-pass-1234
+        Priv: Aes128
+        PrivPassword: priv-pass-1234
+  Environments:
+    lab:
+      Scopes:
+        secure:
+          Targets:
+            - { Name: vault-1, Address: 10.0.0.5, Version: V3, User: ops }
+```
+
+In code the same words are `.AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")`
+on the configuration and `t => t.WithVersion(SnmpVersion.V3).WithUser("ops")` on the target — or `WithUser("ops")`
+on the scope or the environment, and every device beneath is v3 as ops. The passphrases
+are `[Secret]`-classified, so the framework's redaction renders them as `***` in every log line.
+
+## 3. Persist the engine identity
+
+An agent's `snmpEngineBoots` must increase on every restart: a manager that has seen boots 7 refuses boots 7
+again as a replay (RFC 3414 §2.2). `SnmpEngineIdentity.FromFile` keeps the id and the count on disk and
+increments the count each time it is read.
+
+Many devices do not, and the Fathom client copes with them: when an agent answers with a signed
+`usmStatsNotInTimeWindows` Report whose clock is behind what the client has already seen — the same or lower
+boots, a clock back near zero — the client forgets that engine and discovers it again from nothing, once per
+request, and logs warning 1110 saying the agent's clock went backwards (a restart without kept boots, or a
+replayed Report). Nothing is taken from that Report itself; the clock is learned afresh from the signed
+exchange that follows, and a signed *answer* behind the window is still refused as a replay. Other managers
+may stay locked out of such an agent until they restart, so persist the identity anyway.
+
+```csharp
+SnmpEngineIdentity identity = SnmpEngineIdentity.FromFile("/var/lib/fathom/engine.state", enterpriseNumber: 32473);
+Console.WriteLine(identity);
+```
+
+Output:
+
+```text
+80001F8880010203... boots=8
+```
+
+`SnmpEngineIdentity.Create(enterpriseNumber)` mints a fresh RFC 3411 §5 engine id for a process that
+never restarts, such as a test.
+
+## 4. Serve v3
+
+```csharp
+await using var listener = new UdpSnmpListener(
+    new SnmpAgent(values),
+    new IPEndPoint(IPAddress.Any, 161),
+    usm: new UsmEngine(identity.EngineId.ToArray(), [user], engineBoots: identity.Boots));
+```
+
+The listener answers v1 and v2c through the agent's community as before, and v3 through the engine. A
+request under an unknown engine id, an unknown user, a level the user lacks, a wrong key, a stale time window
+or a payload that does not decrypt draws the RFC 3414 §3.2 Report naming the `usmStats` counter — the
+time-window one signed, so a manager re-synchronises its clock from it — and the engine's `Stats` counts
+each, while the listener logs it as warning 1603 with the source and the counter's name (engine discovery, the
+protocol's first step, is not a refusal and is not logged). A user is served only at the level it was provisioned for: an authPriv user asking at authNoPriv (or
+noAuthNoPriv) is refused with `authorizationError` and no data, never answered in the clear.
+
+A user may read whatever the agent serves, and may **not write** unless it is granted: name it among the
+agent's write users — `new SnmpAgent(values, writeUsers: ["ops"])`, net-snmp's `rwuser` — or map it to a
+VACM group with a write view (§5), which then decides. Any other user's SET is answered `authorizationError`
+and changes nothing. `new SnmpAgent(values)` with no community
+accepts any community, so an agent meant to be v3-only wraps it in a `Vacm` that maps users and no
+communities.
+
+## 5. Map users to what they may see
+
+A v3 user is a principal to VACM like a community is: `vacm.AddUser("ops", "admins")` — see
+[Control access](access-control.md#2-map-v3-users-the-same-way).
+
+## 6. Send and receive v3 notifications
+
+`V3SnmpNotificationSender` sends a trap or an inform under a user, with the sender's own engine identity as
+the authoritative engine (RFC 3413 §3). It takes the same `SnmpNotifications.Trap` / `Inform` builder as the
+v2c sender. A `UsmEngine` beside a `UdpSnmpNotificationReceiver` receives both: traps under each sender's
+engine (the keys derived for the engine ID the trap names), informs under the receiver's own, acknowledged
+with a v3 Response — see [Send and receive traps and informs](traps-and-informs.md#6-send-and-receive-under-snmpv3).
+
+## Next steps
+
+- [Manage credentials at scale](credentials-at-scale.md)
+- [Control access (VACM)](access-control.md)
+- [Serve an agent](serve-an-agent.md)
