@@ -131,9 +131,15 @@ public sealed class CascadeCandidateTests
     [Fact]
     public void The_candidate_is_quadratic_in_the_configuration_and_that_is_why_it_lost()
     {
+        // A measurement, not a check: a ratio of wall-clock times depends on the machine (21.8x on a laptop, 4.1x on
+        // a shared CI runner), so it runs only when asked, as the lab facts do. FATHOM_BENCHMARKS=1 runs it.
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("FATHOM_BENCHMARKS") == "1",
+            "a benchmark: set FATHOM_BENCHMARKS=1 to measure the binder cascade against the hand-written one");
         const int Targets = 2000;
         IConfiguration configuration = Configuration(Targets);
         FathomConfiguration graph = FathomConfiguration.Bind(configuration.GetSection("Fathom"));
+        _ = FathomConfiguration.Targets(graph).Count();                                        // warm both: JIT is not the cost being compared
+        _ = Bound(configuration, 0);
 
         long incumbentAt = Stopwatch.GetTimestamp();
         int settled = FathomConfiguration.Targets(graph).Count();

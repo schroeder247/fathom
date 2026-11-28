@@ -4,14 +4,19 @@ Every public type in Fathom, generated from the XML documentation in the source.
 build-enforced (`GenerateDocumentationFile` with warnings-as-errors), so a stale `<see cref>` after a rename
 is a build failure rather than a broken link here.
 
-| Assembly | What lives there |
+| Package | What lives there |
 | --- | --- |
-| [`Fathom.Asn`](Fathom.Asn.yml) | The zero-copy BER reader and writer everything else stands on. |
-| [`Fathom.Snmp`](Fathom.Snmp.yml) | The typed SMI model, PDUs, codec, transport, channels, agent, USM and VACM. |
-| [`Fathom.Mib`](Fathom.Mib.yml) | The MIB catalog, typed model binding, scopes, the environment, and the agent host. |
-| [`Fathom.Snmp.Dataflow`](Fathom.Snmp.Dataflow.yml) | Optional TPL Dataflow primitives for consumer-built graphs. |
-| [`Fathom.Snmp.EntityFramework`](Fathom.Snmp.EntityFramework.yml) | The durable store: spool, cache, history, retention. |
-| [`Fathom.PowerShell`](Fathom.PowerShell.yml) | The binary module's cmdlets. |
+| `Fathom.Asn` | The zero-copy BER reader and writer everything else stands on. |
+| `Fathom.Wire` | The wire: OIDs, typed SMI values, varbinds, PDUs, the codec, USM and the target. |
+| `Fathom.Core` | The SDK: the MIB and its generated types, channels, the configuration and context, the environment, the data plane, agents, notifications, discovery. |
+| `Fathom.Templates` | Zabbix and Prometheus templates from a variable set or a configuration. |
+| `Fathom.Store` | The durable store of samples on EF Core. |
+| `Fathom.Analysis` | Spikes and change points over a measurement stream. |
+| `Fathom.Ldap` | The estate read out of an LDAP directory. |
+| `Fathom.AspNetCore` | The configuration, the tree and the plane as HTTP endpoints. |
+| `Fathom.PowerShell` | The binary module's cmdlets. |
+
+Browse the namespaces in the table of contents.
 
 Looking for how to *use* something rather than what it is? Start with the
 [cookbook](../articles/cookbook.md) — every recipe there is a passing test.

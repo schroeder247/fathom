@@ -52,6 +52,12 @@ jobs:
         working-directory: fathom
         run: dotnet restore Fathom.slnx
 
+      # The API reference is read from the built assemblies: they hold the types the MIB source generator
+      # writes (LldpMib, SnmpV2Mib…), which docfx's own compilation of the projects never runs.
+      - name: Build
+        working-directory: fathom
+        run: dotnet build Fathom.slnx --configuration Release --no-restore
+
       - name: Install DocFX
         run: |
           dotnet tool install -g docfx --version 2.78.5

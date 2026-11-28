@@ -3,16 +3,21 @@
     {
       "src": [
         {
+          "src": "../src/Fathom.PowerShell/bin/Release/net10.0",
+          "files": [ "Fathom.Asn.dll", "Fathom.Wire.dll", "Fathom.Core.dll", "Fathom.Templates.dll", "Fathom.PowerShell.dll" ]
+        },
+        {
           "src": "../src",
           "files": [
-            "Fathom.Asn/Fathom.Asn.csproj",
-            "Fathom.Wire/Fathom.Wire.csproj",
-            "Fathom.Core/Fathom.Core.csproj",
-            "Fathom.Store/Fathom.Store.csproj",
-            "Fathom.Templates/Fathom.Templates.csproj",
-            "Fathom.PowerShell/Fathom.PowerShell.csproj"
+            "Fathom.Store/bin/Release/net10.0/Fathom.Store.dll",
+            "Fathom.Analysis/bin/Release/net10.0/Fathom.Analysis.dll",
+            "Fathom.Ldap/bin/Release/net10.0/Fathom.Ldap.dll",
+            "Fathom.AspNetCore/bin/Release/net10.0/Fathom.AspNetCore.dll"
           ]
         }
+      ],
+      "references": [
+        { "src": "../src/Fathom.PowerShell/bin/Release/net10.0", "files": [ "*.dll" ] }
       ],
       "dest": "api",
       "outputFormat": "mref",
