@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using Fathom.Mibs;
@@ -27,7 +28,12 @@ public sealed class GetSnmpIdentityCommand : PSCmdlet
             if (!context.Environments.TryGet(name, out ISnmpTargetNode? node)) throw new PSArgumentException($"'{name}' is not a target in the context");
             try
             {
-                WriteObject(View(name, node.IdentifyAsync(context.Mib).AsTask().GetAwaiter().GetResult()));
+                SnmpDeviceIdentity who = SnmpProgress.Run(this, $"Identifying {name}", 1, progress =>
+                {
+                    progress.Report(new ProgressRecord(1, $"Identifying {name}", "reading sysObjectID, sysDescr and sysORTable"));
+                    return node.IdentifyAsync(context.Mib).AsTask().GetAwaiter().GetResult();
+                });
+                WriteObject(View(name, who));
             }
             catch (SnmpException failure)
             {
@@ -38,7 +44,14 @@ public sealed class GetSnmpIdentityCommand : PSCmdlet
             return;
         }
 
-        context.Environments.IdentifyAsync().AsTask().GetAwaiter().GetResult();
+        int count = context.Environments.Targets.Count;
+        string activity = $"Identifying {count:N0} targets";
+        SnmpProgress.Run(this, activity, 1, progress =>
+        {
+            progress.Report(new ProgressRecord(1, activity, "reading each target's sysObjectID, sysDescr and sysORTable, side by side"));
+            context.Environments.IdentifyAsync().AsTask().GetAwaiter().GetResult();
+            return count;
+        });
         this.WriteLog(context);                                                          // who answered and who did not, as the context logged it
         foreach (SnmpTarget target in context.Environments.Targets.Select(node => node.Target))
             WriteObject(View(target.Name, target.Identity));
@@ -90,7 +103,13 @@ public sealed class GetSnmpLinkCommand : PSCmdlet
     {
         FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
         ISnmpScope at = SnmpPaths.Scope(context, Scope);
-        foreach (SnmpLink link in at.LinksAsync().AsTask().GetAwaiter().GetResult()) WriteObject(link);
+        string activity = $"Reading LLDP neighbours of {at.Targets.Count:N0} targets";
+        IReadOnlyList<SnmpLink> links = SnmpProgress.Run(this, activity, 1, progress =>
+        {
+            progress.Report(new ProgressRecord(1, activity, "walking lldpRemTable on each target, side by side"));
+            return at.LinksAsync().AsTask().GetAwaiter().GetResult();
+        });
+        foreach (SnmpLink link in links) WriteObject(link);
     }
 }
 
@@ -155,7 +174,14 @@ public sealed class FindSnmpDeviceCommand : PSCmdlet
     {
         FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
         HashSet<string> before = [.. context.Environments.Targets.Select(t => t.Name)];
-        context.Environments.ExploreAsync(Hops).AsTask().GetAwaiter().GetResult();
+        string activity = $"Exploring {Hops} hop(s) out from {before.Count:N0} targets";
+        int hops = Hops;
+        SnmpProgress.Run(this, activity, 1, progress =>
+        {
+            progress.Report(new ProgressRecord(1, activity, "reading LLDP neighbours, then identifying what they reach"));
+            context.Environments.ExploreAsync(hops).AsTask().GetAwaiter().GetResult();
+            return hops;
+        });
         this.WriteLog(context);
         foreach (SnmpTarget target in context.Environments.Targets.Select(node => node.Target))
             if (!before.Contains(target.Name)) WriteObject(target);
@@ -190,6 +216,7 @@ public sealed class WatchSnmpValueCommand : PSCmdlet, IDisposable
         PowerShellLoggerProvider? log = PowerShellLog.Of(context);
         Task<bool>? logged = null;
         int written = 0;
+        long since = Stopwatch.GetTimestamp();
         try
         {
             while (true)
@@ -210,12 +237,24 @@ public sealed class WatchSnmpValueCommand : PSCmdlet, IDisposable
                 if (!next.GetAwaiter().GetResult()) break;
                 this.WriteLog(context);
                 WriteObject(SnmpSampleView.From(reading.Current, context.Mib));
-                if (First is { } limit && ++written >= limit) break;
+                ++written;
+                // A watch has no end to measure against, so its bar is a count: how many samples, and the last.
+                if (Stopwatch.GetElapsedTime(since) > TimeSpan.FromMilliseconds(250) || written == 1)
+                {
+                    since = Stopwatch.GetTimestamp();
+                    WriteProgress(new ProgressRecord(1, "Watching the plane", $"{written:N0} sample(s), last {reading.Current.Target}: {reading.Current.Object.Name}")
+                    {
+                        PercentComplete = First is { } of ? (int)Math.Min(100, written * 100L / of) : -1,
+                    });
+                }
+
+                if (First is { } limit && written >= limit) break;
             }
         }
         catch (OperationCanceledException) { /* stopped */ }
         finally
         {
+            if (written > 0) WriteProgress(new ProgressRecord(1, "Watching the plane", $"{written:N0} sample(s)") { RecordType = ProgressRecordType.Completed });
             reading.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
 

@@ -28,7 +28,8 @@ internal static class SnmpCompiled
         .Single(m => m.Name == nameof(SnmpTypedObjects.GetValueAsync) && m.GetGenericArguments().Length == 1
             && m.GetParameters()[1].ParameterType.IsGenericType && m.GetParameters()[1].ParameterType.GetGenericTypeDefinition() == typeof(MibGroup<>));
     private static readonly MethodInfo SnapshotMethod = typeof(SnmpSnapshot).GetMethods()
-        .Single(m => m.Name == nameof(SnmpSnapshot.SnapshotAsync) && m.IsGenericMethodDefinition && m.GetParameters()[0].ParameterType == typeof(ISnmpQueryable));
+        .Single(m => m.Name == nameof(SnmpSnapshot.SnapshotAsync) && m.IsGenericMethodDefinition && m.GetParameters()[0].ParameterType == typeof(ISnmpQueryable)
+            && m.GetParameters()[1].ParameterType == typeof(IProgress<SnmpReadProgress>));
 
     private static readonly ConcurrentDictionary<(MethodInfo, Type), MethodInfo> Closed = new();
 
@@ -65,9 +66,10 @@ internal static class SnmpCompiled
     /// <summary>A module read whole into its compiled snapshot: <c>SnapshotAsync&lt;IfMib.Snapshot&gt;()</c>.</summary>
     /// <param name="source">What to read.</param>
     /// <param name="snapshot">The module's <c>Snapshot</c> type.</param>
+    /// <param name="progress">Where the read reports its GET and walks.</param>
     /// <param name="cancellationToken">Reaches the socket.</param>
-    public static Task<object> SnapshotAsync(ISnmpQueryable source, Type snapshot, CancellationToken cancellationToken)
-        => AwaitAsync(Invoke(Closed.GetOrAdd((SnapshotMethod, snapshot), static key => key.Item1.MakeGenericMethod(key.Item2)), source, cancellationToken));
+    public static Task<object> SnapshotAsync(ISnmpQueryable source, Type snapshot, IProgress<SnmpReadProgress>? progress, CancellationToken cancellationToken)
+        => AwaitAsync(Invoke(Closed.GetOrAdd((SnapshotMethod, snapshot), static key => key.Item1.MakeGenericMethod(key.Item2)), source, progress, cancellationToken));
 
     private static object Invoke(MethodInfo method, params object?[] arguments)
     {

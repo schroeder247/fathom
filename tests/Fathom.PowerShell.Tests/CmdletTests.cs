@@ -78,6 +78,8 @@ public sealed class CmdletTests : IAsyncLifetime
 
     private string Address => $"127.0.0.1:{_device.EndPoint.Port}";
 
+    private string WideAddress => $"127.0.0.1:{_wide.EndPoint.Port}";
+
     /// <summary>The configuration every context test starts from: one scope, one target, one watch.</summary>
     private string Configuration => $$"""
         @{
@@ -106,6 +108,60 @@ public sealed class CmdletTests : IAsyncLifetime
         Collection<PSObject> results = shell.Invoke();
         Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error.Select(e => e.ToString())));
         return results;
+    }
+
+    /// <summary>A script's output and the progress records it wrote — the stream the documentation harness ignores.</summary>
+    private IReadOnlyList<ProgressRecord> Progress(string script)
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript(script);
+        shell.Invoke();
+        Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error.Select(e => e.ToString())));
+        return [.. shell.Streams.Progress];
+    }
+
+    // ── progress, written on the pipeline thread and completed ──────────────────────────────────────
+
+    [Fact]
+    public void Invoke_SnmpWalk_reports_its_progress_and_completes_it()
+    {
+        IReadOnlyList<ProgressRecord> progress = Progress($"Invoke-SnmpWalk {WideAddress} ifDescr");
+
+        Assert.Contains(progress, record => record.Activity.StartsWith("Walking ifDescr", StringComparison.Ordinal) && record.RecordType == ProgressRecordType.Processing);
+        Assert.Equal(ProgressRecordType.Completed, progress[^1].RecordType);
+        Assert.Equal("60 read", progress[^1].StatusDescription);
+    }
+
+    [Fact]
+    public void Get_SnmpTable_reports_the_cells_it_walks_and_completes()
+    {
+        IReadOnlyList<ProgressRecord> progress = Progress($"Get-SnmpTable {WideAddress} ifTable");
+
+        Assert.Contains(progress, record => record.StatusDescription.Contains("cells, in column ifDescr", StringComparison.Ordinal));
+        Assert.Contains(progress, record => record.StatusDescription.Contains("61 cells read", StringComparison.Ordinal));
+        Assert.Equal(ProgressRecordType.Completed, progress[^1].RecordType);
+    }
+
+    [Fact]
+    public void A_fan_out_reports_n_of_m_targets_with_each_target_a_child()
+    {
+        IReadOnlyList<ProgressRecord> progress = Progress($"'{Address}', '{WideAddress}' | Get-SnmpTable -Table ifTable");
+
+        Assert.Contains(progress, record => record.ActivityId == 1 && record.StatusDescription.EndsWith("of 2 done", StringComparison.Ordinal));
+        Assert.Contains(progress, record => record.ActivityId > 1 && record.ParentActivityId == 1 && record.StatusDescription.Contains("cells", StringComparison.Ordinal));
+        Assert.Contains(progress, record => record.ActivityId > 1 && record.RecordType == ProgressRecordType.Completed);
+        Assert.Equal(ProgressRecordType.Completed, progress[^1].RecordType);
+        Assert.Equal(1, progress[^1].ActivityId);
+    }
+
+    [Fact]
+    public void Get_SnmpModule_reports_its_get_and_walks_as_steps()
+    {
+        IReadOnlyList<ProgressRecord> progress = Progress($"Get-SnmpModule -Target {Address} -Module IF-MIB");
+
+        Assert.Contains(progress, record => record.Activity.StartsWith("Reading IF-MIB", StringComparison.Ordinal) && record.StatusDescription.Contains("at ifTable", StringComparison.Ordinal) && record.PercentComplete >= 0);
+        Assert.Equal(ProgressRecordType.Completed, progress[^1].RecordType);
     }
 
     private static string Text(PSObject item, string property) => item.Properties[property].Value?.ToString() ?? "";

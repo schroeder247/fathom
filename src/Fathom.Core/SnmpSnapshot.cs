@@ -36,6 +36,38 @@ public static class SnmpSnapshot
         return SnmpVariableSet.From(samples, mib, (source as ISnmpTargetNode)?.Target);
     }
 
+    /// <summary>
+    /// Walk <paramref name="branch"/> and materialise what comes back, reporting as it goes: every
+    /// <see cref="SnmpReadProgress.Every"/> objects and once at the end, with the object the walk has reached.
+    /// </summary>
+    /// <param name="source">What to read.</param>
+    /// <param name="branch">The subtree to walk.</param>
+    /// <param name="mib">How to name the OIDs; the standard corpus by default.</param>
+    /// <param name="progress">Where to report; the BCL's <see cref="IProgress{T}"/>, so a UI or a shell bridges it to its own thread.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    public static async ValueTask<SnmpVariableSet> SnapshotAsync(
+        this ISnmpQueryable source,
+        SnmpObjectReference branch,
+        SnmpMib? mib,
+        IProgress<SnmpReadProgress>? progress,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        mib ??= SnmpMib.Default;
+        SnmpObjectReference root = mib.Resolve(branch);
+        string activity = $"Walking {root.Name}";
+        var samples = new List<SnmpVariableSample>();
+        await foreach (SnmpVariableSample sample in source.WalkAsync(root, cancellationToken).ConfigureAwait(false))
+        {
+            samples.Add(sample);
+            if (samples.Count % SnmpReadProgress.Every == 0) progress?.Report(new SnmpReadProgress(activity, sample.Object.Name, samples.Count, 0, 1));
+        }
+
+        progress?.Report(new SnmpReadProgress(activity, null, samples.Count, 1, 1));
+        SnmpSingleTarget.Ensure(samples, nameof(SnapshotAsync));
+        return SnmpVariableSet.From(samples, mib, (source as ISnmpTargetNode)?.Target);
+    }
+
     /// <summary>Read the named objects and materialise what comes back.</summary>
     /// <param name="source">What to read.</param>
     /// <param name="objects">What to ask for.</param>
@@ -141,6 +173,23 @@ public static class SnmpSnapshot
         return TSnapshot.Bind(SnmpVariableSet.From(scalars), walked);
     }
 
+    /// <summary>
+    /// Read a whole module into its compiled object, reporting each step — the scalars' GET, then each table's
+    /// walk, with the objects read so far — as one of <c>1 + tables</c>.
+    /// </summary>
+    /// <typeparam name="TSnapshot">The module's generated <c>Snapshot</c>.</typeparam>
+    /// <param name="source">A channel or a target.</param>
+    /// <param name="progress">Where to report.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    public static async ValueTask<TSnapshot> SnapshotAsync<TSnapshot>(this ISnmpQueryable source, IProgress<SnmpReadProgress>? progress, CancellationToken cancellationToken = default)
+        where TSnapshot : IMibSnapshot<TSnapshot>
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        (List<SnmpVariableSample> scalars, List<SnmpVariableSample> walked) = await ModuleAsync<TSnapshot>(source, cancellationToken, progress).ConfigureAwait(false);
+        SnmpSingleTarget.Ensure([.. scalars, .. walked], nameof(SnapshotAsync));
+        return TSnapshot.Bind(SnmpVariableSet.From(scalars), walked);
+    }
+
     /// <summary>Read a whole module from every target in a scope: one compiled object per target, by name.</summary>
     /// <typeparam name="TSnapshot">The module's generated <c>Snapshot</c>.</typeparam>
     /// <param name="scope">The scope.</param>
@@ -169,13 +218,23 @@ public static class SnmpSnapshot
 
     // One GET for the module's scalars, one walk per table; the walks' samples together, since each table's
     // shaping keeps only its own entry.
-    private static async Task<(List<SnmpVariableSample> Scalars, List<SnmpVariableSample> Walked)> ModuleAsync<TSnapshot>(ISnmpQueryable source, CancellationToken cancellationToken)
+    private static async Task<(List<SnmpVariableSample> Scalars, List<SnmpVariableSample> Walked)> ModuleAsync<TSnapshot>(ISnmpQueryable source, CancellationToken cancellationToken, IProgress<SnmpReadProgress>? progress = null)
         where TSnapshot : IMibSnapshot<TSnapshot>
     {
+        string activity = $"Reading {TSnapshot.Definition.Name}";
+        int steps = 1 + TSnapshot.Tables.Count;
+        progress?.Report(new SnmpReadProgress(activity, "scalars", 0, 0, steps));
         List<SnmpVariableSample> scalars = TSnapshot.Scalars.Count == 0 ? [] : await GatherAsync(source.GetAsync(TSnapshot.Scalars, cancellationToken)).ConfigureAwait(false);
         var walked = new List<SnmpVariableSample>();
+        int done = 1;
         foreach (SnmpObjectReference table in TSnapshot.Tables)
+        {
+            progress?.Report(new SnmpReadProgress(activity, table.Name, scalars.Count + walked.Count, done, steps));
             walked.AddRange(await GatherAsync(source.WalkAsync(table, cancellationToken)).ConfigureAwait(false));
+            done++;
+        }
+
+        progress?.Report(new SnmpReadProgress(activity, null, scalars.Count + walked.Count, steps, steps));
         return (scalars, walked);
     }
 
@@ -194,4 +253,22 @@ public static class SnmpSnapshot
         return new SnmpVariableSetCollection(
             [.. scope.Targets.Select(node => SnmpVariableSet.From(byTarget[node.Target.Name], mib, node.Target))]);
     }
+}
+
+/// <summary>
+/// <b>How far a read has got</b>, for a progress bar: what it is doing, the object it has reached, how many objects it
+/// has read, and — where the read has countable steps (a module's GET and walks) — how many of them are done.
+/// </summary>
+/// <param name="Activity">What the read is: <c>Walking ifTable</c>, <c>Reading IF-MIB</c>.</param>
+/// <param name="Current">The object or step it has reached; <see langword="null"/> once it is done.</param>
+/// <param name="Samples">The objects read so far.</param>
+/// <param name="Completed">The steps done.</param>
+/// <param name="Total">The steps there are; 1 for a read of one step.</param>
+public sealed record SnmpReadProgress(string Activity, string? Current, long Samples, int Completed, int Total)
+{
+    /// <summary>How many objects a walk reads between reports.</summary>
+    public const int Every = 50;
+
+    /// <summary>How far, as a percentage of the steps.</summary>
+    public int PercentComplete => Total <= 0 ? 0 : Math.Clamp(Completed * 100 / Total, 0, 100);
 }

@@ -190,6 +190,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         IAsyncEnumerator<T> reading = items.GetAsyncEnumerator(StoppingToken);
         long written = 0;
         long since = Stopwatch.GetTimestamp();
+        if (activity is not null) WriteProgress(new ProgressRecord(1, activity, "starting"));
         try
         {
             while (true)
@@ -197,7 +198,10 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
                 bool more;
                 try
                 {
-                    more = Task.Run(async () => await reading.MoveNextAsync().ConfigureAwait(false), StoppingToken).GetAwaiter().GetResult();
+                    // Awaited off this thread, and waited for here in short steps, so what the read reports as it
+                    // goes (a table's cells, a module's walks) is written as progress meanwhile -- WriteProgress, like
+                    // WriteObject, belongs to the pipeline thread.
+                    more = Waiting(Task.Run(async () => await reading.MoveNextAsync().ConfigureAwait(false), StoppingToken));
                 }
                 catch (SnmpException failure) { Failed(failure, target); return; }
                 catch (OperationCanceledException) { return; }            // the shell stopped us; it says so itself
@@ -213,19 +217,75 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
                 if (activity is not null && Stopwatch.GetElapsedTime(since) > TimeSpan.FromMilliseconds(250))
                 {
                     since = Stopwatch.GetTimestamp();
-                    WriteProgress(new ProgressRecord(1, activity, $"{written:N0} so far") { RecordType = ProgressRecordType.Processing });
+                    WriteProgress(new ProgressRecord(1, activity, Reached(written, reading.Current)) { RecordType = ProgressRecordType.Processing });
                 }
             }
         }
         finally
         {
-            if (activity is not null && written > 0)
+            DrainProgress();
+            if (activity is not null)
                 WriteProgress(new ProgressRecord(1, activity, $"{written:N0} read") { RecordType = ProgressRecordType.Completed });
 
             try { Task.Run(async () => await reading.DisposeAsync().ConfigureAwait(false)).GetAwaiter().GetResult(); }
             catch (SnmpException) { /* the read already failed and said so; closing it may fail the same way */ }
             catch (OperationCanceledException) { /* stopped */ }
         }
+    }
+
+    /// <summary>How far a stream has got, in the words of what it last yielded: the object a walk has reached.</summary>
+    private static string Reached(long written, object? current) => current switch
+    {
+        PSObject { BaseObject: SnmpVariableSample sample } => $"{written:N0} so far, at {sample.Object.Name}",
+        SnmpVariableSample sample => $"{written:N0} so far, at {sample.Object.Name}",
+        _ => $"{written:N0} so far",
+    };
+
+    /// <summary>
+    /// Wait for <paramref name="work"/> on the pipeline thread in short steps, writing what the work reports as
+    /// progress between them; then its result, or its exception as it was thrown.
+    /// </summary>
+    private protected TResult Waiting<TResult>(Task<TResult> work)
+    {
+        while (Task.WaitAny([work], 100) < 0) DrainProgress();
+        DrainProgress();
+        return work.GetAwaiter().GetResult();
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentQueue<ProgressRecord> _reported = new();
+
+    /// <summary>
+    /// Where a read running off the pipeline thread reports: the SDK's <see cref="IProgress{T}"/>, queued here and
+    /// written as progress records on the pipeline thread (<see cref="DrainProgress"/>) — PowerShell's rule.
+    /// </summary>
+    private protected IProgress<ProgressRecord> Reporter => _reporter ??= new Queued(_reported);
+
+    private Queued? _reporter;
+
+    /// <summary>Write what has been reported, on the pipeline thread.</summary>
+    private protected void DrainProgress()
+    {
+        while (_reported.TryDequeue(out ProgressRecord? record)) WriteProgress(record);
+    }
+
+    private sealed class Queued(System.Collections.Concurrent.ConcurrentQueue<ProgressRecord> queue) : IProgress<ProgressRecord>
+    {
+        public void Report(ProgressRecord value) => queue.Enqueue(value);
+    }
+
+    /// <summary>A read's own progress (an SDK <see cref="SnmpReadProgress"/>) as a record under <paramref name="id"/>, a child of <paramref name="parent"/> when there is one.</summary>
+    private protected static IProgress<SnmpReadProgress> Bridge(IProgress<ProgressRecord> reporter, int id, int parent, string target)
+        => new Progress(reporter, id, parent, target);
+
+    private sealed class Progress(IProgress<ProgressRecord> reporter, int id, int parent, string target) : IProgress<SnmpReadProgress>
+    {
+        public void Report(SnmpReadProgress value)
+            => reporter.Report(new ProgressRecord(id, $"{value.Activity} on {target}", value.Current is { } at ? $"{value.Samples:N0} objects, at {at}" : $"{value.Samples:N0} objects")
+            {
+                ParentActivityId = parent,
+                PercentComplete = value.Total > 1 ? value.PercentComplete : -1,
+                CurrentOperation = value.Total > 1 ? $"{value.Completed} of {value.Total}" : null,
+            });
     }
 
     /// <summary>
@@ -242,7 +302,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         ArgumentNullException.ThrowIfNull(work);
         try
         {
-            result = Task.Run(work, StoppingToken).GetAwaiter().GetResult();
+            result = Waiting(Task.Run(work, StoppingToken));
             return true;
         }
         catch (SnmpException failure)
@@ -349,6 +409,15 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
     /// </summary>
     private protected abstract Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> Reader();
 
+    private readonly Dictionary<SnmpTarget, int> _children = [];
+
+    /// <summary>
+    /// The progress id a read of <paramref name="target"/> reports its own detail under, and its parent: the bar
+    /// itself (1) for a lone target; a child of the n-of-m bar (2, 3, …) when several fan out.
+    /// </summary>
+    private protected (int Id, int Parent) ProgressIds(SnmpTarget target)
+        => _children.TryGetValue(target, out int child) ? (child, 1) : (1, -1);
+
     /// <summary>The progress activity for a lone device's read; none when <see langword="null"/>.</summary>
     /// <param name="target">The device.</param>
     private protected virtual string? Activity(SnmpTarget target) => null;
@@ -366,10 +435,13 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
             return;
         }
 
+        for (int i = 0; i < _targets.Count; i++) _children.TryAdd(_targets[i], i + 2);
         WriteFannedOut(read);
     }
 
     private readonly record struct Outcome(object? Item, SnmpException? Failure, string Target);
+
+    private (int, int)? ProgressIdsOf(SnmpTarget target) => _children.TryGetValue(target, out int child) ? (child, 1) : null;
 
     private void WriteFannedOut(Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> read)
     {
@@ -400,6 +472,7 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
                     finally
                     {
                         Interlocked.Increment(ref done);
+                        if (ProgressIdsOf(target) is (int child, _)) Reporter.Report(new ProgressRecord(child, target.Name, "done") { ParentActivityId = 1, RecordType = ProgressRecordType.Completed });
                     }
                 }).ConfigureAwait(false);
                 results.Writer.TryComplete();
@@ -418,9 +491,10 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
 
         string activity = $"Reading {total:N0} targets, {throttle} at a time";
         long since = Stopwatch.GetTimestamp();
+        WriteProgress(new ProgressRecord(1, activity, $"0 of {total:N0} done") { PercentComplete = 0 });
         try
         {
-            while (Task.Run(async () => await results.Reader.WaitToReadAsync(stop.Token).ConfigureAwait(false)).GetAwaiter().GetResult())
+            while (Waiting(Task.Run(async () => await results.Reader.WaitToReadAsync(stop.Token).ConfigureAwait(false))))
             {
                 while (results.Reader.TryRead(out Outcome outcome))
                 {
@@ -447,6 +521,7 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
             stop.Cancel();
             try { producing.GetAwaiter().GetResult(); }
             catch (OperationCanceledException) { /* stopped */ }
+            DrainProgress();
             WriteProgress(new ProgressRecord(1, activity, "done") { RecordType = ProgressRecordType.Completed });
         }
     }
@@ -619,7 +694,8 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
         ISnmpChannelFactory channels = Context.Channels;
         string table = Table;
         bool keyed = AsDictionary;
-        return (target, cancellationToken) => RowsAsync(channels.Create(target), table, mib, types, target, keyed, cancellationToken);
+        IProgress<ProgressRecord> reporter = Reporter;
+        return (target, cancellationToken) => RowsAsync(channels.Create(target), table, mib, types, target, keyed, (reporter, ProgressIds(target)), cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -627,13 +703,22 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
 
     private static async IAsyncEnumerable<object> RowsAsync(
         ISnmpChannel channel, string table, SnmpMib mib, MibTypes types, SnmpTarget target, bool keyed,
+        (IProgress<ProgressRecord> Reporter, (int Id, int Parent) Ids) progress,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // Resolved before the walk: a name that is not a table is refused, naming what it is, before a datagram.
         MibNode definition = SnmpTable.Definition(mib, table);
+        string activity = $"Walking {definition.Name} on {target.Name}";
         var walk = new List<SnmpVariableSample>();
         await foreach (SnmpVariableSample sample in channel.WalkAsync(definition, cancellationToken).ConfigureAwait(false))
+        {
             walk.Add(sample);
+            // Which column the walk is in: a table is walked column by column (RFC 3416 §4.2.2), so it is how far.
+            if (walk.Count % SnmpReadProgress.Every == 1)
+                progress.Reporter.Report(new ProgressRecord(progress.Ids.Id, activity, $"{walk.Count:N0} cells, in column {mib.Describe(sample.Object.Oid).Split('.')[0]}") { ParentActivityId = progress.Ids.Parent });
+        }
+
+        progress.Reporter.Report(new ProgressRecord(progress.Ids.Id, activity, $"{walk.Count:N0} cells read; shaping rows") { ParentActivityId = progress.Ids.Parent });
 
         if (types.TryGetTable(definition.Oid, out MibObject? compiled))
         {
@@ -697,16 +782,17 @@ public sealed class GetSnmpModuleCommand : SnmpReadCmdletBase
         }
 
         ISnmpChannelFactory channels = Context.Channels;
-        return (target, cancellationToken) => SnapshotAsync(channels.Create(target), snapshot, target, cancellationToken);
+        IProgress<ProgressRecord> reporter = Reporter;
+        return (target, cancellationToken) => SnapshotAsync(channels.Create(target), snapshot, target, Bridge(reporter, ProgressIds(target).Id, ProgressIds(target).Parent, target.Name), cancellationToken);
     }
 
     /// <inheritdoc/>
     private protected override string? Activity(SnmpTarget target) => $"Reading {Module} on {target.Name}";
 
     private static async IAsyncEnumerable<object> SnapshotAsync(
-        ISnmpChannel channel, Type snapshot, SnmpTarget target, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        ISnmpChannel channel, Type snapshot, SnmpTarget target, IProgress<SnmpReadProgress> progress, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        yield return SnmpCompiled.Stamped(await SnmpCompiled.SnapshotAsync(channel, snapshot, cancellationToken).ConfigureAwait(false), target.Name);
+        yield return SnmpCompiled.Stamped(await SnmpCompiled.SnapshotAsync(channel, snapshot, progress, cancellationToken).ConfigureAwait(false), target.Name);
     }
 }
 
@@ -751,7 +837,16 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
 
         SnmpMib mib = Mib;
         ISnmpChannel channel = Context.Channels.Create(device);
+        WriteProgress(new ProgressRecord(1, "Setting SNMP values", $"{target.Name} on {device.Name}") { CurrentOperation = $"{++_set:N0} so far" });
         WriteAll(channel.SetAsync([new Varbind(target.Oid, value)]).Select(sample => SnmpSampleView.From(sample, mib)));
+    }
+
+    private int _set;
+
+    /// <inheritdoc/>
+    protected override void EndProcessing()
+    {
+        if (_set > 0) WriteProgress(new ProgressRecord(1, "Setting SNMP values", $"{_set:N0} set") { RecordType = ProgressRecordType.Completed });
     }
 }
 

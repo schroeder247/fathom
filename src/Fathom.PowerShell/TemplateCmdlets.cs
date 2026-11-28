@@ -55,7 +55,10 @@ public sealed class ExportSnmpTemplateCommand : SnmpCmdletBase
         SnmpMib mib = Mib;                                    // read on the pipeline thread: the runspace is thread-static
         SnmpObjectReference subtree = mib.Resolve(Subtree);
         CancellationToken stopping = StoppingToken;                // Ctrl+C reaches the walk, not just the wait
-        if (!TryRun(async () => await channel.SnapshotAsync(subtree, mib, stopping).ConfigureAwait(false), out SnmpVariableSet? walked)) return;
+        IProgress<SnmpReadProgress> progress = Bridge(Reporter, 1, -1, device.Name);
+        bool read = TryRun(async () => await channel.SnapshotAsync(subtree, mib, progress, stopping).ConfigureAwait(false), out SnmpVariableSet? walked);
+        WriteProgress(new ProgressRecord(1, $"Walking {subtree.Name} on {device.Name}", "done") { RecordType = ProgressRecordType.Completed });
+        if (!read || walked is null) return;
 
         // A Prometheus module is named for what the device is, never where: -TemplateName, a target's name in the
         // context, else the device's own sysName.

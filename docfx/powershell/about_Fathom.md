@@ -79,6 +79,10 @@ Several targets piped into Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-Sn
 
 -Target binds from the pipeline by value and by property name (aliases ComputerName, Address, Name), and it tab-completes the names the context knows, with the address and version as the tooltip.
 
+## PROGRESS
+
+Everything that takes time shows a progress bar on the progress stream, completed when the work ends: a walk (the objects so far and the object it has reached), a table read (the cells walked and the column it is in), a module read (the scalars' GET and each table's walk, as steps of the whole), a fan-out over several targets (n of m done, each target's own read a child bar beneath it), Import-SnmpMib (parse, generate, compile and sign, naming the module), Get-SnmpIdentity, Find-SnmpDevice, Get-SnmpLink, Export-SnmpTemplate's walk, Set-SnmpValue over piped targets, and Watch-SnmpValue (how many samples, and the last one). The SDK reports with the BCL's IProgress<T> from wherever the work runs, and the cmdlet writes each record on the pipeline thread, as PowerShell requires. $ProgressPreference = 'SilentlyContinue' hides it; output, warnings and errors are unchanged by it.
+
 ## WHAT THE CONTEXT LOGS
 A context logs what it does on its own: a rule of a watch that matched (Watches: Rules: When, Level, Message), a policy's audit, the log sink, a poll that failed, a sink that stopped. The module gives every context a logging provider named PowerShell, and Fathom cmdlets write what it logged to the shell's own streams: Warning, Error and Critical records as warnings, Information as information records (tagged Fathom and the record's category; their MessageData is a FathomLogRecord with the level, event id, category, message and structured state), Debug to the debug stream and Trace to the verbose stream. The ordinary preferences and common parameters apply: -WarningAction, -InformationVariable, $InformationPreference = 'Continue' to show information at the prompt.
 
