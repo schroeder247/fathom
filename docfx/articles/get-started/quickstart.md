@@ -61,7 +61,7 @@ the monitor is the stream.
 ```csharp
 await using SnmpMonitor monitor = context.Environments.Observe(new SnmpPollPlan(["sysName.0", "ifInOctets.1"], TimeSpan.FromSeconds(2)));
 await foreach (SnmpVariableSample sample in monitor.Take(2))
-    Console.WriteLine($"{sample.Scope}/{sample.Target} {sample.Object.Name} = {sample.Value}");
+    Console.WriteLine($"{sample.Environment}/{sample.Target} {sample.Object.Name} = {sample.Value}");
 Console.WriteLine(monitor.Status);
 ```
 
@@ -76,7 +76,9 @@ SnmpPollStatus { Polls = 1, Answering = 1, Broken = 0, Ticks = 1, Failures = 0, 
 ## 5. The same, in a host
 
 Inside any host the host's configuration is the configuration: `AddSnmp()` binds the `Fathom` section of
-`appsettings.json`, and what the configuration declares starts with the host.
+`appsettings.json`, and what the configuration declares starts with the host. This step also needs the
+`Microsoft.Extensions.Hosting` package and `using Microsoft.Extensions.DependencyInjection;` and
+`using Microsoft.Extensions.Hosting;`.
 
 ```csharp
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);

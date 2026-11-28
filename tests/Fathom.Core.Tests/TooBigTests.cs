@@ -320,7 +320,7 @@ public sealed class TooBigTests
         Varbind[] served = [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"u8.ToArray()))];
         await using ISnmpListener agent = SnmpVariableSet.From(served, SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 0), community: "public");
         await using var exchange = new UdpSnmpExchange();
-        var target = new SnmpTarget { Name = "served", EndPoint = new IPEndPoint(IPAddress.Loopback, agent.EndPoint.Port), Retries = 0, Timeout = TimeSpan.FromSeconds(2) };
+        var target = new SnmpTarget { Name = "served", EndPoint = new IPEndPoint(IPAddress.Loopback, agent.EndPoint.Port), Retries = 0, Timeout = TimeSpan.FromSeconds(10) };
         await using var channel = new SnmpChannel(target, exchange, Codec);
         IReadOnlyList<SnmpObjectReference> asked = [.. Enumerable.Range(1, 4000).Select(i => new SnmpObjectReference(Oid.Parse($"1.3.6.1.4.1.99.{i}.0")))];
 
@@ -341,7 +341,7 @@ public sealed class TooBigTests
             new Varbind(Oid.Parse($"1.3.6.1.4.1.99.{i}.0"), SnmpValue.OctetString(System.Text.Encoding.ASCII.GetBytes(new string((char)('a' + i % 26), 200)))))];
         await using ISnmpListener agent = SnmpVariableSet.From(served, SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 0), community: "public");
         await using var exchange = new UdpSnmpExchange();
-        var target = new SnmpTarget { Name = "served", EndPoint = new IPEndPoint(IPAddress.Loopback, agent.EndPoint.Port), Retries = 0, Timeout = TimeSpan.FromSeconds(2) };
+        var target = new SnmpTarget { Name = "served", EndPoint = new IPEndPoint(IPAddress.Loopback, agent.EndPoint.Port), Retries = 0, Timeout = TimeSpan.FromSeconds(10) };
         await using var channel = new SnmpChannel(target, exchange, Codec);
 
         List<SnmpVariableSample> answered = await DrainAsync(channel.GetAsync([.. served.Select(v => new SnmpObjectReference(v.Oid))]));

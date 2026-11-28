@@ -29,6 +29,10 @@ If something cannot be expressed within the conventions, say so in the issue bef
 
 - The **.NET 10 SDK** that [`global.json`](global.json) pins (it also selects Microsoft.Testing.Platform as the
   test runner). Nothing else needs to be checked out beside the repository.
+  If `dotnet --version` fails inside the repository ("The application '--version' does not exist"), the
+  `dotnet` first on your PATH is another major version (Homebrew's PowerShell formula, for one, installs .NET 11)
+  and cannot satisfy `global.json`; put the .NET 10 SDK first, e.g. `export PATH="$HOME/.dotnet:$PATH"` when it
+  was installed with Microsoft's `dotnet-install` script.
 - **PowerShell 7.6+** for the module and its tests (`tests/Fathom.PowerShell.Tests`, the documentation examples).
 - Optional: Podman or Docker for the lab suite (`tests/Fathom.Integration.Tests/lab/run-lab.sh` — real net-snmp
   agents and a real Zabbix). Those facts skip anywhere else.

@@ -37,6 +37,8 @@ lets it run. The NuGet packages go in a folder you add as a package source
 
 - The **.NET 10 SDK**. `global.json` pins it, and the solution file `Fathom.slnx` needs an SDK that reads
   `.slnx`. Nothing else is checked out beside the repository.
+  If `dotnet --version` fails inside the repository, another major version of `dotnet` is first on your PATH
+  (Homebrew's PowerShell formula installs .NET 11); put the .NET 10 SDK first.
 - **PowerShell 7.6+** for the cmdlets (the first release on .NET 10, which the module is built for).
 - Podman only if you want to run the lab facts (`tests/Fathom.Integration.Tests`) against real net-snmp
   agents and a real Zabbix; nothing on this site needs them, and they skip anywhere else.

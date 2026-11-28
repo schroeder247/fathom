@@ -103,7 +103,10 @@ public sealed class V3FailurePathLogTests
         Assert.Equal(1, engine.Stats[UsmStats.WrongDigests]);
     }
 
-    /// <summary>Engine discovery is the protocol's first step, not a refusal, and is not logged as one.</summary>
+    /// <summary>
+    /// Engine discovery is the protocol's first step, not a refusal, and is not logged as one. The read must succeed,
+    /// so it gets ten seconds: v3 key derivation is CPU-bound, and two seconds missed under a full parallel test run.
+    /// </summary>
     [Fact]
     public async Task Engine_discovery_is_not_logged_as_a_refusal()
     {
@@ -113,7 +116,7 @@ public sealed class V3FailurePathLogTests
         await using var exchange = new UdpSnmpExchange();
         await using var channel = new V3SnmpChannel(
             exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
-            new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Version = SnmpVersion.V3, User = Known(), Retries = 0, Timeout = TimeSpan.FromSeconds(2) });
+            new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Version = SnmpVersion.V3, User = Known(), Retries = 0, Timeout = TimeSpan.FromSeconds(10) });
 
         await channel.ReadAsync([Mib.Reference("sysName.0")], Mib);
 

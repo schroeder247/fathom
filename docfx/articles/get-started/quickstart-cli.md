@@ -123,7 +123,7 @@ fathom walk lab/dc-a ifDescr --config samples/Lab/lab.yaml    # a scope path: ev
 fathom identify --config samples/Lab/lab.yaml                 # what every target is, which modules it implements
 fathom neighbors core-1 --config samples/Lab/lab.yaml         # who is on each port (LLDP)
 fathom links --config samples/Lab/lab.yaml                    # the cables between the scope's targets
-fathom watch --config fathom.yaml                             # run the configuration's watches; every sample to stdout
+fathom watch --config samples/Lab/watch.yaml                  # run the configuration's watches; every sample to stdout
 fathom export lab --config samples/Lab/lab.yaml               # hosts, groups, templates and triggers
 ```
 

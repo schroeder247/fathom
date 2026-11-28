@@ -229,7 +229,7 @@ public sealed class FailurePathLogTests
         await using var agent = new UdpSnmpListener(new Refusing(), new IPEndPoint(IPAddress.Loopback, 0));
         (FakeLogCollector log, ILogger logger) = Logging();
         await using var exchange = new UdpSnmpExchange();
-        var target = new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Retries = 0, Timeout = TimeSpan.FromSeconds(2) };
+        var target = new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Retries = 0, Timeout = TimeSpan.FromSeconds(10) };
         await using var channel = new SnmpChannel(target, exchange, new BerSnmpCodec(), logger: logger);
 
         SnmpErrorException refused = await Assert.ThrowsAsync<SnmpErrorException>(
