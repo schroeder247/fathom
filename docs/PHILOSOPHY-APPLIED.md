@@ -18,7 +18,7 @@ the `(Name, Services)` builders, the options graph, the per-reader channel — w
 in between. When a Fathom-local idiom and a more elegant composition both work, the composition wins
 and the idiom is deleted (C13).
 
-**Rule for both files:** a project configuration may *add* to the general one, never contradict it. When
+**Rule for both files:** a project document may *add* to the general one, never contradict it. When
 a Fathom decision turns out to be a general principle, it moves up; when a general rule needs an SNMP
 example, the example lives here.
 
@@ -113,12 +113,12 @@ conversions that PowerShell gets wrong by default (`-Interval 30` = 30 ticks, `'
 argument transformation attribute, not a doc note (`[IntervalTransformation]`, `[ConfigurationTransformation]`).
 `Test-*` writes nothing to the error stream. The session's root is its context (§5.9i): the module holds no
 state of its own, a read is minted by the context's channel factory, names resolve against the context's
-MIB, and the configuration's keys are `Set-SnmpContext`'s parameters — read from the generated contract, never
+MIB, and the configuration's keys are `Set-FathomContext`'s parameters — read from the generated contract, never
 listed. Reads are pipe-native: `-Target` takes a name, an address, a target or a tree node, by value or by
 property name, so the tree pipes into a read and the pipeline is the fan-out.
 
 
-## 5. Worked examples the general configuration cites
+## 5. Worked examples the general document cites
 
 ### 5.1 The fan-out study (general Part II.4)
 
@@ -669,7 +669,7 @@ design rule gets.
 **And it lost, decisively, on cost.** A provider answers a section's children by scanning every key it holds,
 so the candidate is quadratic in the configuration for exactly the reason binding the configuration is quadratic:
 **23.5x** the hand-written cascade at two thousand targets, 238µs against 10µs per target, and a reload pays
-it again. Recorded in the general configuration's Part XI so nobody re-tries it without new information, and
+it again. Recorded in the general document's Part XI so nobody re-tries it without new information, and
 `The_candidate_is_quadratic_in_the_configuration_and_that_is_why_it_lost` **fails if a faster binder ever makes it
 viable** — a losing candidate that tells you when to look again.
 
@@ -1002,11 +1002,11 @@ name IS the path (`LdapNames.PathUnder`), an OU's attributes ARE the words that 
 group membership IS the assignment the tree already understands. What is left over is a per-word attribute
 map, because directories spell things differently, and that is a dictionary rather than an engine.
 
-The door is <see cref="Microsoft.Extensions.Configuration.IConfigurationSource"/>, not a new SDK entry point
-(IV.5): a directory is another place a configuration comes from, like a JSON file, so `AddYamlFile("plan.yaml")
+The door is `IConfigurationSource`, not a new SDK entry point
+(IV.5): a directory is another place a configuration comes from, like a JSON file, so `AddYamlFile("fathom.yaml")
 .AddFathomDirectory(…)` layers the monitoring team's ask over the organisation's estate and the framework
 does the merge — and the CLI, PowerShell and the API all read the result without knowing a directory exists.
-The three layers stay honest under it: the directory *assigns* watches and policies, the plan *declares*
+The three layers stay honest under it: the directory *assigns* watches and policies, the configuration *declares*
 them, and an assignment naming something undeclared is refused at startup, which the tests exercise.
 Identities take the second door that already existed, `IUsmUserStore`, so a passphrase need never be written
 into a configuration at all. `System.DirectoryServices.Protocols` is the BCL's own LDAP client and the only
@@ -1074,7 +1074,7 @@ if measurement earns it, a per-principal `ThrottledAgent` decorator.
 
 ## 6. The register, with Fathom's names
 
-The general configuration's Part XI is this table with the names generalised. This is the history as it
+The general document's Part XI is this table with the names generalised. This is the history as it
 happened.
 
 ### 6.1 Rejected shapes
@@ -1133,7 +1133,7 @@ Each entry was built, measured or reviewed in this repository, and removed.
 ---
 
 
-## 7. Where Fathom stands against the general configuration (2026-09-06)
+## 7. Where Fathom stands against the general document (2026-09-06)
 
 Verified by grep on `rebuild/composite-architecture` at `52507b8` (2026-09-06). The layout is the
 target one: `Fathom.Asn` (BER, zero-copy over spans) → `Fathom.Wire` (OIDs, SMI values, PDUs, codecs,
@@ -1146,7 +1146,7 @@ row records). The pillars now exist in `Fathom.Core`: `ISnmpQueryable` and `ISnm
 `IAsyncEnumerable<SnmpVariableSample>`, `SnmpPoll` started by a node inside `Observe` (§5.9a). The
 suite is 311 facts and theories across seven test projects. The shape it builds is
 [`ARCHITECTURE.md`](ARCHITECTURE.md).
-The branch was audited in full against the general configuration on 2026-09-06; its verdict in one
+The branch was audited in full against the general document on 2026-09-06; its verdict in one
 line: the design conforms, the implementation drifts in four systematic ways (enforcement is prose,
 silence, docs that describe `main`, hand-maintained lists), and six real defects were hiding under
 the drift.
@@ -1181,7 +1181,7 @@ the drift.
 
 ### 7.2 Design-conformance tests Fathom owns (general Part IX.7)
 
-Fathom already turns three rules into build errors that the general configuration only lists as tests:
+Fathom already turns three rules into build errors that the general document only lists as tests:
 `FA1001` (a composition verb writes the graph, exemption computed from the signature), `FA1002` (a
 `[OptionsSection]` type with no root property on `SnmpContextOptions`) and the exhaustive switch
 over the generated `FathomConfigurationSection` (CS8509). The classified-formatting rule ("a type with

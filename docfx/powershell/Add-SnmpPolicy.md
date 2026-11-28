@@ -224,7 +224,7 @@ Accept wildcard characters: False
 ```
 
 ### -Add
-What an Append policy adds, as a hashtable: `Watches`, one name or several of entries in the configuration's `Watches:` section; `Tags`, a hashtable of labels. Other keys are ignored.
+What an Append policy adds, as a hashtable: `Watches`, one name or several, of entries in the configuration's `Watches:` section; `Tags`, a hashtable of labels. Other keys are ignored.
 
 ```yaml
 Type: Hashtable

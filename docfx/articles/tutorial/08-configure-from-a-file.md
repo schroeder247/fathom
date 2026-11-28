@@ -60,7 +60,7 @@ SnmpEnvironment environment = services.GetRequiredService<SnmpEnvironments>()["l
 ```
 
 In a host, `AddSnmp()` with no section binds the host's own `Fathom` section: `appsettings.json`,
-environment variables (`Fathom__Environments__lab__Scopes__dc-a__Interval`), the command line, a `AddKeyPerFile` secrets
+environment variables (`Fathom__Environments__lab__Scopes__dc-a__Interval`), the command line, an `AddKeyPerFile` secrets
 directory, layered as the host layers them.
 
 The binder is strict: a key the graph does not have stops the start, naming the path.

@@ -53,8 +53,8 @@ await using ISnmpListener core2 = Serve("core-2", 17162, interfaces: 3);
 await using ISnmpListener edge1 = Serve("edge-1", 17163, interfaces: 1);
 ```
 
-The variable names are the same on every page: `configuration` (an `FathomConfiguration`), `context`
-(an `FathomContext`), `environment` (an `SnmpEnvironment`), `core` (an `ISnmpTargetNode`), `channel`
+The variable names are the same on every page: `configuration` (a `FathomConfiguration`), `context`
+(a `FathomContext`), `environment` (an `SnmpEnvironment`), `core` (an `ISnmpTargetNode`), `channel`
 (an `ISnmpChannel`), `mib` (an `SnmpMib`), `monitor` (an `SnmpMonitor`), `plane` (an `SnmpDataPlane`),
 `sample` (an `SnmpVariableSample`).
 

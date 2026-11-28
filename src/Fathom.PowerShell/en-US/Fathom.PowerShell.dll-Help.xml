@@ -449,7 +449,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Add</maml:name>
         <maml:description>
-          <maml:para>What an Append policy adds, as a hashtable: `Watches`, one name or several of entries in the configuration's `Watches:` section; `Tags`, a hashtable of labels. Other keys are ignored.</maml:para>
+          <maml:para>What an Append policy adds, as a hashtable: `Watches`, one name or several, of entries in the configuration's `Watches:` section; `Tags`, a hashtable of labels. Other keys are ignored.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable</command:parameterValue>
         <dev:type>
@@ -4220,7 +4220,7 @@ Get-SnmpMibNode: no loaded module is called 'NO-SUCH-MIB'; the corpus holds 105 
 
 An SnmpNeighbor piped back into -Target is the device at the other end: the target of that name when the context has one, otherwise a target built from its first management address on port 161 with this call's -Community and -Timeout. A neighbour that is not in the context and reports no management address is an error. So `Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor` walks one cable further, and any device cmdlet takes a neighbour as its target.
 
-Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address (and for a neighbour reached by its management address), not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Each device's targets are read one after another, not side by side.
+Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address (and for a neighbour reached by its management address), not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
 The same neighbours are a folder of the Fathom: drive: `Fathom:\lab\dc-a\core-1\neighbors`, where each neighbour that is a device in the tree carries the Path of that device.
 

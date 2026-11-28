@@ -4,7 +4,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 -->
 # Fathom — the RFC, mated to C#
 
-This is the load-bearing configuration: Fathom is an implementation of the SNMP RFCs, and every operation here
+This is the load-bearing document: Fathom is an implementation of the SNMP RFCs, and every operation here
 maps a specific RFC clause to the C# API that realizes it, with a conformance note and the test that proves
 it. The design rule (CONVENTIONS §0): **design around the protocol, express it in the most native C#
 possible** — so an RFC concept keeps its spec name (`Varbind`, `Pdu`, `Counter32`, `noSuchObject`), and the

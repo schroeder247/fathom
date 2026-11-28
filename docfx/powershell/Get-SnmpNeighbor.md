@@ -25,7 +25,7 @@ Get-SnmpNeighbor reads a device's LLDP-MIB tables — `lldpRemTable`, `lldpLocPo
 
 An SnmpNeighbor piped back into -Target is the device at the other end: the target of that name when the context has one, otherwise a target built from its first management address on port 161 with this call's -Community and -Timeout. A neighbour that is not in the context and reports no management address is an error. So `Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor` walks one cable further, and any device cmdlet takes a neighbour as its target.
 
-Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address (and for a neighbour reached by its management address), not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Each device's targets are read one after another, not side by side.
+Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address (and for a neighbour reached by its management address), not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
 The same neighbours are a folder of the Fathom: drive: `Fathom:\lab\dc-a\core-1\neighbors`, where each neighbour that is a device in the tree carries the Path of that device.
 

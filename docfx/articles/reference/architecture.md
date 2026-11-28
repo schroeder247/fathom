@@ -82,7 +82,7 @@ two cannot disagree.
 
 ## The context is the root
 
-`FathomContext` is an `IHost` over the configuration, and an `IConfiguration` of it: `Environment`, `Plane`,
+`FathomContext` is an `IHost` over the configuration, and an `IConfiguration` of it: `Environments`, `Plane`,
 `Channels`, `Receivers`, `Agents`, `Senders`, `Mib`, `Status`, `Services`. An application with its own host
 calls `AddSnmp()` instead and gets the same graph as keyed services. A PowerShell runspace has exactly one
 context (`Set-FathomContext`), whose dynamic parameters are the configuration's keys.

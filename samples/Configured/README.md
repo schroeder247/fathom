@@ -306,7 +306,7 @@ The tree's shape is the configuration's shape: the context (`SnmpEnvironments`, 
    east/core-2/system             first tick at +3.50s
 ```
 
-Offsets come from each container's stagger width divided among its children, in order. `Where` pruned vault-1, so the environment has three children: east at +0, west at +1/3 s, stray-1 at +2/3 s — which is exactly where edge-1 and stray-1 first ticked, one interval later. Inside dc-a, east's one-second width spreads core-1 and core-2 half a second apart.
+Offsets come from each container's stagger width divided among its children, in order. `Where` pruned vault-1, so the environment has three children: east at +0, west at +1/3 s, stray-1 at +2/3 s — which is exactly where edge-1 and stray-1 first ticked, one interval later. Inside east, its one-second width spreads core-1 and core-2 half a second apart.
 
 ### 8. The named channel profile, a keyed service — a way to reach a device, not a declaration that it is watched; its community came from a secret file
 

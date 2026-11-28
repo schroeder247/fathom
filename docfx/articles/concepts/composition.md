@@ -52,7 +52,7 @@ await foreach (SnmpVariableSample sample in context.Plane) Console.WriteLine(sam
 ```
 
 `FathomContext.From` is the container in one line: it builds a host, calls `AddSnmp`, and hands out what the
-configuration declared through `Environments`, `Environment(name)`, `Plane`, `Channels`, `Receivers`, `Agents`, `Senders`, `Mib` and
+configuration declared through `Environments`, `Plane`, `Channels`, `Receivers`, `Agents`, `Senders`, `Mib` and
 `Status`. In an application that already has a host, the same happens with `services.AddSnmp(configuration.GetSection("Fathom"))`
 and the root is injected as `SnmpEnvironments`, `ISnmpScope`, `ISnmpNode` or `ISnmpQueryable`; one environment by name as `[FromKeyedServices("lab")] SnmpEnvironment` (or `ISnmpEnvironment`).
 

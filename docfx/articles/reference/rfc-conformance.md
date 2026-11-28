@@ -1,7 +1,7 @@
 <!-- Generated from docs/RFC-CONFORMANCE.md — edit that file, not this one. -->
 # Fathom — the RFC, mated to C#
 
-This is the load-bearing configuration: Fathom is an implementation of the SNMP RFCs, and every operation here
+This is the load-bearing document: Fathom is an implementation of the SNMP RFCs, and every operation here
 maps a specific RFC clause to the C# API that realizes it, with a conformance note and the test that proves
 it. The design rule (CONVENTIONS §0): **design around the protocol, express it in the most native C#
 possible** — so an RFC concept keeps its spec name (`Varbind`, `Pdu`, `Counter32`, `noSuchObject`), and the
@@ -45,8 +45,8 @@ many varbinds — the RFC's batching, expressed as `IReadOnlyList<Oid>` in, `IRe
 | §4.2.3 | GetBulkRequest | `channel.WalkAsync(root)` on v2c and v3 (`SnmpChannel.BulkRepetitions` = 25 successors per round trip); `SnmpAgent` answers it | non-repeaters processed once; repeaters iterated up to max-repetitions, each advancing by GETNEXT; v2c+ only | **C\*** |
 | §4.2.4 | Response | (decoded automatically) | error-status ≠ 0 raised as `SnmpErrorException(status, index)` with the RFC name | **C** |
 | §4.2.5 | SetRequest | `channel.SetAsync(bindings)` | **two-phase on the agent**: every varbind is judged first (phase 1, in the RFC's precedence — `notWritable` where the agent does not hold the object or the MIB's MAX-ACCESS is not read-write/read-create, then `wrongType` where the value's type differs from the object's), and only then is the whole list applied (phase 2) — a refused varbind refuses the PDU with its 1-based index and writes nothing. No `commitFailed`/`undoFailed` path exists: a write into the twin cannot fail once judged. `AgentTests.A_set_of_a_read_only_object_is_refused_as_notWritable`, `A_set_of_the_wrong_type_is_refused_as_wrongType`, `A_set_is_all_or_nothing` | **C\*** |
-| §4.2.6 | SNMPv2-Trap | `sender.Trap(oid)…SendAsync()` | fire-and-forget; RFC 3418 preamble auto-assembled | **C\*** |
-| §4.2.7 | InformRequest | `sender.Inform(oid)…SendAsync()` | acknowledged exchange; **retransmitted with the same request-id up to `SnmpTarget.Retries`** until acknowledged (RFC 3413 §3.3), and `SendAsync` returns the ack — false only after every attempt went unanswered | **C\*** |
+| §4.2.6 | SNMPv2-Trap | `SnmpNotifications.Trap(oid, sender)…SendAsync()` | fire-and-forget; RFC 3418 preamble auto-assembled | **C\*** |
+| §4.2.7 | InformRequest | `SnmpNotifications.Inform(oid, sender)…SendAsync()` | acknowledged exchange; **retransmitted with the same request-id up to `SnmpTarget.Retries`** until acknowledged (RFC 3413 §3.3), and `SendAsync` returns the ack — false only after every attempt went unanswered | **C\*** |
 
 **Walk** (`channel.WalkAsync(root)`) is GETBULK on v2c+ (RFC 3416 §4.2.3, the efficient table transport) with a
 GETNEXT floor for v1 (RFC 1157), terminating on `endOfMibView`, on the `noSuchName` a v1 agent answers past the end
@@ -204,7 +204,7 @@ decide `tooBig`.
 
 ## Notifications (RFC 3416 §4.2.6-7, RFC 3418)
 
-`Notification.Trap(oid)` / `Inform(oid)` auto-assemble the RFC 3418 preamble — `sysUpTime.0`
+`SnmpNotifications.Trap(oid)` / `Inform(oid)` auto-assemble the RFC 3418 preamble — `sysUpTime.0`
 (`1.3.6.1.2.1.1.3.0`) then `snmpTrapOID.0` (`1.3.6.1.6.3.1.1.4.1.0`) — so callers name the event, never the
 wire layout. A trap is unacknowledged (RFC 3416 §4.2.6). An inform is acknowledged (§4.2.7), and per RFC 3413
 §3.3 it is **retransmitted until acknowledged**: the same bytes with the same request-id, once more per

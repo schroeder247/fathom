@@ -9,7 +9,7 @@ confined to a subtree — refused by the SDK before a datagram leaves, never fil
 The Setup block from [Compose a request](compose-a-request.md#prerequisites): `channel`, `factory`, `target`.
 
 - **Minimum:** one `ISnmpChannel` and one `Varbind`.
-- **Fits into:** every channel a container mints, through `AddSnmpChannelDecorator` (§5) — see
+- **Fits into:** every channel a container mints, through `AddSnmpChannelDecorator` (§6) — see
   [Write handlers and decorators](handlers-and-decorators.md).
 
 ## 1. Write one object

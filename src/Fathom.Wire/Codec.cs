@@ -322,7 +322,6 @@ public sealed class BerSnmpCodec : ISnmpCodec
     }
 
     /// <inheritdoc/>
-    /// <inheritdoc/>
     public bool TryPeekVersion(ReadOnlyMemory<byte> datagram, out SnmpVersion version)
     {
         version = default;

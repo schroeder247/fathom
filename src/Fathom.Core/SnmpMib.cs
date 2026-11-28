@@ -215,8 +215,6 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     }
 
     /// <inheritdoc cref="TryResolve(string, out Oid)"/>
-    /// <param name="name">A MIB name or a dotted OID, as text the caller already holds.</param>
-    /// <param name="oid">Where it is.</param>
     public bool TryResolve(ReadOnlySpan<char> name, out Oid oid)
     {
         if (Oid.TryParse(name, null, out oid)) return true;     // already a position

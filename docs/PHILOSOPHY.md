@@ -44,7 +44,7 @@ static abstracts, `await foreach` — are the first tool, not the fallback.
 
 **The test.** For every loop, timer, cache, retry, pub/sub, or state machine: name the BCL/ecosystem
 type that does this. If you can't, you haven't looked. If you rejected it, is the reason written
-next to the code? Grep check: `new Thread|Task.Run.*while|Watcher.Enter|lock.*poll` and any
+next to the code? Grep check: `new Thread|Task.Run.*while|Monitor.Enter|lock.*poll` and any
 class whose doc comment contains "custom" or "simple" implementation of a known concept.
 
 **Fix pattern.** Replace with the built-in, or keep the adapter and write the rejection comment.

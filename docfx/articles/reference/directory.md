@@ -124,9 +124,8 @@ builder.Services.AddSnmpAgent("sim", _ => twin).AddDirectoryVacm(directory);
 
 Written out three times instead, the server, base DN, bind, TLS and certificate words drift apart — and the
 one that drifts is the one that stops reading credentials.
-```
 
-The store returns the same credentials until the directory's change them, so nothing re-localises for
+The store returns the same credentials until the directory changes them, so nothing re-localises for
 nothing, and a passphrase rotated in AD LDS reaches the next exchange without a restart.
 
 **A device names a user; the directory says what that user is.** A configuration may carry no security section at all:
@@ -138,7 +137,7 @@ Environments:
 
 `ops` is looked up in the configuration first and in the store second, so a user the configuration declares wins — a
 local override stays open — and every name it does not declare is answered by the directory. That is the
-whole of it: the passphrase is never written into a plan, an export, or a container image.
+whole of it: the passphrase is never written into a configuration, an export, or a container image.
 
 ## Keys, not passphrases
 
@@ -267,8 +266,8 @@ to nobody else.
 `ldap.Refresh` (five minutes by default) reads the directory again. A change fires the configuration's
 reload token and the tree composes over it exactly as a saved file's would; a read that changed nothing
 fires nothing, so the estate does not churn because a server answered in another order. A directory that
-stops answering leaves the estate standing and says so (event 1502) — but the *first* read throws, because
-a plan nobody could read is not an empty plan.
+stops answering leaves the estate standing and says so (event 1702) — but the *first* read throws, because
+a configuration nobody could read is not an empty configuration.
 
 ## The schema
 

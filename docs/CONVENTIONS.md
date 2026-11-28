@@ -1,6 +1,6 @@
 # Fathom conventions (for contributors)
 
-> Sibling configuration: [PHILOSOPHY.md](PHILOSOPHY.md) — the five design audits (Collection, Native, Census, Vocabulary, Flow) that review whether a design is *right*; this file governs how code is *written*.
+> Sibling document: [PHILOSOPHY.md](PHILOSOPHY.md) — the five design audits (Collection, Native, Census, Vocabulary, Flow) that review whether a design is *right*; this file governs how code is *written*.
 
 **Prime goal: elegant composition** (principle C0 of the maintainer's general C# design philosophy, applied to Fathom in [PHILOSOPHY-APPLIED.md](PHILOSOPHY-APPLIED.md)).
 These are the patterns every new part of the SDK must follow. They exist so the whole surface composes
@@ -42,7 +42,7 @@ Five candidates were surveyed, four of them **built to one interface and measure
 | Candidate | Why it did not win |
 | --- | --- |
 | `System.Threading.Channels` alone | a `ChannelReader<T>` reads each item **out of** the channel — one reader per item, so broadcast needs a channel per reader |
-| Dataflow `BroadcastBlock<T>` + bounded targets | reads the `dotnet/runtime` source, not the summary: a postponing target is *"No action required"*, and `ConsumeMessage` admits only `_nextMessageId`, so a bounded target's message is overwritten. **4,993 of 5,000 items lost**, uncounted; unbounded targets are lossless and unbounded, at 53.7–2,646 bytes/item |
+| Dataflow `BroadcastBlock<T>` + bounded targets | read the `dotnet/runtime` source, not the summary: a postponing target is *"No action required"*, and `ConsumeMessage` admits only `_nextMessageId`, so a bounded target's message is overwritten. **4,993 of 5,000 items lost**, uncounted; unbounded targets are lossless and unbounded, at 53.7–2,646 bytes/item |
 | Ix `Memoize`/`Publish`/`Share` | **they do not exist for `IAsyncEnumerable<T>`** (verified in the shipped `System.Interactive.Async` 7.0.1 ref assembly and across every tag) — and `Publish` has no replay, `Share` distributes, `Memoize` is unbounded or fixed-reader-count |
 | Rx `ReplaySubject<T>(bufferSize)` | **is** the canonical implementation of these semantics — and is built exactly as ours is (one gate, one bounded `Queue<T>`, one copy-on-write list). But `IObserver<T>.OnNext` returns `void`, so it cannot back-pressure: **4,995 of 5,000 lost** |
 | a single ordered control+data path | correct once fixed, and adds a definite point in the stream for control operations — but **102 lines against 68, and 2× slower** |

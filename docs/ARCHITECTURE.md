@@ -13,7 +13,7 @@ Fathom.Templates               export what a device implements: Zabbix, Promethe
 Fathom.Store                   history as a pipeline stage (EF Core)
 Fathom.Analysis                spikes and change points over the plane (ML.NET), and the `spikes` sink
 Fathom.AspNetCore              `MapFathom()`: the control plane and the data plane as minimal API endpoints
-Fathom.PowerShell              the shell surface — twenty-seven cmdlets and the `Fathom:` drive over the context (the session's root: a host over a configuration manager)
+Fathom.PowerShell              the shell surface — twenty-nine cmdlets and the `Fathom:` drive over the context (the session's root: a host over a configuration manager)
 Fathom.Cli                     the net-snmp-shaped command line
 ```
 
@@ -112,7 +112,7 @@ Dependencies point one way: `Core -> Wire -> Asn`. Nothing points back.
 | `OptionsSection.cs` | `[OptionsSection(key, cardinality, Order)]` — **the one declaration** a configurable component makes. |
 | `FathomConfiguration.cs` | The graph: the root's sections, plus `SnmpEnvironmentOptions`, `SnmpMibOptions`, `SnmpScopeOptions`, `SnmpTargetOptions`, `SnmpChannelOptions`, `SnmpVariableOptions`, `SnmpChannelProfileOptions`, `SnmpWatchOptions` (policies in `SnmpPolicy.cs`, sinks in `SnmpSinkOptions.cs`). |
 | `SnmpEnvironmentComposition.cs` | Graph → tree. Switches over the generated section enum with **no discard arm**, so a new section is `CS8509` until an arm names what composes it. |
-| `FathomConfiguration.cs` | `Bind` / `Build` / `Targets`, and the pivot: `ToDictionary`, `ToJson`, `ToConfiguration(IDictionary)`, `Bind(IDictionary)`. **No key is written here** — section names are property names, bound by the framework's source-generated binder. |
+| `FathomConfiguration.Binding.cs` | `Bind` / `Build` / `Targets`, and the pivot: `ToDictionary`, `ToJson`, `ToConfiguration(IDictionary)`, `Bind(IDictionary)`. **No key is written here** — section names are property names, bound by the framework's source-generated binder. |
 | `SnmpOptionsValidation.cs` | The recursive graph validator. Written, not generated: scopes nest, and `[OptionsValidator]` refuses a circular type reference. Reports the path — `Fathom:Environments:lab:Scopes:dc-a:Scopes:rack-3:Targets`. |
 | `ServiceCollectionExtensions.cs` | `AddSnmp`, `AddSnmpAgent`, `AddSnmpNotificationSender`, `AddSnmpChannelDecorator`. |
 | `SnmpChannelFactory.cs` | `ISnmpChannelFactory` — several of everything in one container, minted per call over the one shared exchange. |
