@@ -60,8 +60,8 @@
         PSData = @{
             Tags       = @('SNMP', 'Networking', 'Monitoring', 'MIB')
             LicenseUri = 'https://www.mozilla.org/en-US/MPL/2.0/'
-            # 0.1.0-alpha.5 as PowerShell spells a pre-release: letters and digits, no dot.
-            Prerelease = 'alpha5'
+            # 0.1.0-alpha.6 as PowerShell spells a pre-release: letters and digits, no dot.
+            Prerelease = 'alpha6'
         }
     }
 }

@@ -7,22 +7,22 @@ or the PowerShell Gallery yet. Everything below is the same on Linux, macOS and 
 
 Every release on [GitHub](https://github.com/schroeder247/fathom/releases) carries the PowerShell module, the
 CLI for each platform, the NuGet packages and a `SHA256SUMS.txt`. The current one is the alpha
-**0.1.0-alpha.5**, marked as a pre-release, so name its tag. Download from the
-[release page](https://github.com/schroeder247/fathom/releases/tag/v0.1.0-alpha.5) in a browser, or with the GitHub
+**0.1.0-alpha.6**, marked as a pre-release, so name its tag. Download from the
+[release page](https://github.com/schroeder247/fathom/releases/tag/v0.1.0-alpha.6) in a browser, or with the GitHub
 CLI, which needs no sign-in for a public repository:
 
 ```powershell
 # The PowerShell module (PowerShell 7.6+): unzip it into the first folder on your module path.
-gh release download v0.1.0-alpha.5 --repo schroeder247/fathom --pattern 'Fathom-*.zip'
+gh release download v0.1.0-alpha.6 --repo schroeder247/fathom --pattern 'Fathom-*.zip'
 $modules = ($env:PSModulePath -split [System.IO.Path]::PathSeparator)[0]
-Expand-Archive -Path ./Fathom-0.1.0-alpha.5.zip -DestinationPath $modules
+Expand-Archive -Path ./Fathom-0.1.0-alpha.6.zip -DestinationPath $modules
 Import-Module -Name Fathom
 ```
 
 ```bash
 # The CLI: self-contained, one file, no .NET needed. Pick osx-arm64, osx-x64, linux-x64, linux-arm64 or win-x64.
-gh release download v0.1.0-alpha.5 --repo schroeder247/fathom --pattern 'fathom-*-osx-arm64.tar.gz'
-mkdir -p ~/fathom-cli && tar -xzf fathom-0.1.0-alpha.5-osx-arm64.tar.gz -C ~/fathom-cli
+gh release download v0.1.0-alpha.6 --repo schroeder247/fathom --pattern 'fathom-*-osx-arm64.tar.gz'
+mkdir -p ~/fathom-cli && tar -xzf fathom-0.1.0-alpha.6-osx-arm64.tar.gz -C ~/fathom-cli
 ~/fathom-cli/fathom get 127.0.0.1:1161 sysName.0
 ```
 

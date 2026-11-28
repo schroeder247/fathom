@@ -2,6 +2,62 @@
 This Source Code Form is subject to the terms of the Mozilla Public
 License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 -->
+# Fathom 0.1.0-alpha.6
+
+The first public release built and published by the release workflow. MIBs now come back as the C# types they
+compile to — in the SDK and in the shell — imported MIBs compile into signed, cached assemblies, and every slow
+operation shows its progress.
+
+## Added
+
+- **Typed results in the shell.** `Get-SnmpTable` emits the compiled row records (`IfMib+IfEntry`: typed
+  properties, enums); `-AsDictionary` returns the table keyed by its typed index (`$t[3].IfDescr`). Reading a
+  scalar group (`Get-SnmpValue -Object system`) returns its record (`SnmpV2Mib+SystemGroup`). The new
+  `Get-SnmpModule -Target -Module IF-MIB` returns the compiled module snapshot (`$m.IfTable[3].IfDescr`). A table
+  with no compiled type comes back as the SDK's generic `SnmpRow`; `Invoke-SnmpWalk` stays the raw explorer.
+- **Imported MIBs become real types.** `Import-SnmpMib -Scope CurrentUser|AllUsers` compiles the module with the
+  same emitter the build uses (new package `Fathom.Mib.Runtime`, Roslyn in memory), writes
+  `Fathom.Mibs.<MODULE>.dll` with a signed manifest to a per-user or machine-wide cache, and later runs load it
+  without recompiling. Every load is verified: an ECDSA P-256 signature per scope, the DLL's hash and every MIB
+  source's hash on disk; a tampered, re-signed or stale assembly is refused and recompiled. The generator treats
+  MIB text as data (Roslyn literal formatting, identifier checks) and each compiled assembly's references are
+  audited before signing. Assemblies load only from the configuration's own MIB files or `Mibs:Assemblies`, never
+  a folder scan. New keys `Mibs:Assemblies` and `Mibs:Compile`.
+- **Progress** (`Write-Progress`) for walks, tables, multi-target commands (n of m), module reads, imports (parse,
+  generate, compile, load), identify, discovery, links, export, writes, and `Watch-SnmpValue`'s sample count; the
+  SDK reports through `IProgress<SnmpReadProgress>`.
+- **The MIB generator emits shape only:** rows, groups and snapshots are properties plus one line naming their
+  handle; binding, keying and serving are written once in Core (`MibRecords.cs`). The full public corpus (7,465
+  modules) compiles with 0 errors; generated code for the shipped modules is about 40% smaller.
+- `Add-SnmpPolicy -Set` takes `MaxRepetitions` and `Breaker`; `samples/Lab/watch.yaml` for `fathom watch`.
+
+## Fixed
+
+- The getting-started pages run as written (the CLI watch example, the C# quickstart's output and setup); the
+  docs were proofread end to end, and claims that contradicted the code were corrected.
+- The release workflow builds the source generators before its format gate.
+- `Sort-Object` sorts SNMP counters numerically (the value types implement `IComparable`).
+- Three tests that raced a loaded machine no longer do.
+
+## Breaking changes
+
+- `TableAsync(MibTable)` returns `IReadOnlyDictionary<TKey, TRow>` for keyed tables (a scope: per target);
+  generated table handles are `MibTable<TRow, TKey>` where the index can be a key.
+- `Get-SnmpTable` emits compiled records (PascalCase properties, enums like `Up`, counters as `Counter32`); the
+  fallback emits `SnmpRow`.
+- `Get-SnmpValue` of a group name returns its record. `Import-SnmpMib` compiles and writes `Mibs:Assemblies`.
+- `MibTable<TRow>.Columns` and `MibGroup<TGroup>.Objects` return the handles (`IReadOnlyList<MibObject>`).
+
+## Still known
+
+- The CLI loads compiled MIB assemblies the configuration names but does not compile them yet.
+- Assemblies signed with another key (for example in CI) are refused; there is no list of trusted keys yet.
+- A MIB is compiled on its own: names it imports from another imported file are not resolved.
+- Changing the `Mibs` section of a running context does not reload types; `Import-SnmpMib` creates a new context.
+- `"$oid"` joins an OID's arcs with spaces, as PowerShell does for every list; use `$oid.Text`.
+
+Install as for 0.1.0-alpha.1 below, with `0.1.0-alpha.6` in the file names.
+
 # Fathom 0.1.0-alpha.5
 
 Fixes the low-severity findings of the functional review ([docs/REVIEW-0.1.0-alpha.2.md](docs/REVIEW-0.1.0-alpha.2.md))

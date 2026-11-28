@@ -22,7 +22,7 @@ Never paste secrets: community strings, USM passphrases, keys, or real device na
 
 **Environment**
 
-- Fathom version: <!-- e.g. 0.1.0-alpha.5 -->
+- Fathom version: <!-- e.g. 0.1.0-alpha.6 -->
 - Face: <!-- SDK / PowerShell module / CLI -->
 - OS: <!-- e.g. Ubuntu 24.04 x64, macOS 15 arm64, Windows 11 -->
 - PowerShell version (module only): <!-- $PSVersionTable.PSVersion -->

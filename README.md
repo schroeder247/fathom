@@ -28,16 +28,16 @@ Every [release](https://github.com/schroeder247/fathom/releases) carries the Pow
 (`fathom-<version>-<rid>.tar.gz`, `.zip` on Windows), the NuGet packages and `SHA256SUMS.txt`. Fathom is not on
 nuget.org or the PowerShell Gallery yet.
 
-The current alpha is **0.1.0-alpha.5** (alphas are marked as pre-releases, so name the tag). Download in a browser
-from the [release page](https://github.com/schroeder247/fathom/releases/tag/v0.1.0-alpha.5) — for example
-[the module](https://github.com/schroeder247/fathom/releases/download/v0.1.0-alpha.5/Fathom-0.1.0-alpha.5.zip) or
-[the Linux x64 CLI](https://github.com/schroeder247/fathom/releases/download/v0.1.0-alpha.5/fathom-0.1.0-alpha.5-linux-x64.tar.gz) —
+The current alpha is **0.1.0-alpha.6** (alphas are marked as pre-releases, so name the tag). Download in a browser
+from the [release page](https://github.com/schroeder247/fathom/releases/tag/v0.1.0-alpha.6) — for example
+[the module](https://github.com/schroeder247/fathom/releases/download/v0.1.0-alpha.6/Fathom-0.1.0-alpha.6.zip) or
+[the Linux x64 CLI](https://github.com/schroeder247/fathom/releases/download/v0.1.0-alpha.6/fathom-0.1.0-alpha.6-linux-x64.tar.gz) —
 or with the GitHub CLI, which needs no sign-in for a public repository:
 
 ```bash
-gh release download v0.1.0-alpha.5 --repo schroeder247/fathom --pattern 'Fathom-*.zip'                # the PowerShell module
-gh release download v0.1.0-alpha.5 --repo schroeder247/fathom --pattern 'fathom-*-linux-x64.tar.gz'   # or osx-arm64, osx-x64, linux-arm64, win-x64 (.zip)
-gh release download v0.1.0-alpha.5 --repo schroeder247/fathom --pattern 'SHA256SUMS.txt'
+gh release download v0.1.0-alpha.6 --repo schroeder247/fathom --pattern 'Fathom-*.zip'                # the PowerShell module
+gh release download v0.1.0-alpha.6 --repo schroeder247/fathom --pattern 'fathom-*-linux-x64.tar.gz'   # or osx-arm64, osx-x64, linux-arm64, win-x64 (.zip)
+gh release download v0.1.0-alpha.6 --repo schroeder247/fathom --pattern 'SHA256SUMS.txt'
 ```
 
 [Install](https://schroeder247.github.io/fathom/articles/get-started/install.html) has the full steps: unpacking the
