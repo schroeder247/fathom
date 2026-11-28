@@ -66,17 +66,17 @@ The write itself: the sample is the agent's answer, the value as it now stands o
 $written = Set-SnmpValue -Target core-1 -Object ifAdminStatus.2 -Value 2 -Confirm:$false
 $written.Value.Type
 [long]$written.Value
-Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property Index, ifDescr, ifAdminStatus, ifOperStatus
+Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property IfIndex, ifDescr, ifAdminStatus, ifOperStatus
 ```
 
 ```Output
 Integer
 2
 
-Index ifDescr ifAdminStatus ifOperStatus
------ ------- ------------- ------------
-1     Gi1/0/1 up            up
-2     Gi1/0/2 down          down
+IfIndex IfDescr IfAdminStatus IfOperStatus
+------- ------- ------------- ------------
+      1 Gi1/0/1            Up           Up
+      2 Gi1/0/2          Down         Down
 ```
 
 The text `2` travelled as an INTEGER because the MIB says ifAdminStatus is one, and the table now shows core-1's second port administratively down.

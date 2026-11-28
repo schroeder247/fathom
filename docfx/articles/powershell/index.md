@@ -10,9 +10,9 @@ Get-SnmpTable -Target core-2 -Table ifTable | Sort-Object -Property ifInOctets -
 ```
 
 ```Output
-ifDescr  ifInOctets
+IfDescr  IfInOctets
 -------  ----------
-Gi1/0/24    7340032
+Gi1/0/24 7340032
 ```
 
 The module is built from the repository and imported from its build output; [step 0](00-install-and-lab-agent.md)

@@ -19,7 +19,7 @@ The context               Set-FathomContext, Get-FathomContext, Get-FathomConfig
 The configuration         New-FathomConfiguration, Add-SnmpEnvironment, Add-SnmpScope,
                           Add-SnmpTarget, Add-SnmpWatch, Add-SnmpPolicy, Add-SnmpSink,
                           Set-SnmpIdentify, Export-FathomConfiguration, Import-FathomConfiguration
-Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Set-SnmpValue,
+Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue,
                           Test-SnmpTarget
 Explore the network       Get-SnmpIdentity, Get-SnmpNeighbor, Get-SnmpLink,
                           Get-SnmpArpEntry, Find-SnmpDevice, and the Fathom: drive
@@ -47,7 +47,7 @@ A second runspace — a job, a ForEach-Object -Parallel worker, a hosted PowerSh
 The context is the configuration, live. It reads like configuration — $ctx['Environments:lab:Interval'], $ctx['Environments:lab:Scopes:dc-a:Targets:0:Address'], $ctx.GetSection('Watches') — and $ctx.Options is the same configuration bound and validated. What the configuration made is on the context: Environments (the tree — every environment, scope and target node: $ctx.Environments.Targets, $ctx.Environments.Targets['core-1']), Plane (the observation the configuration's Watches section declares; $null without one), Status (what the plane's polls know about themselves: polls, answering, broken, ticks, failures, the last tick and the last failure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), and Mib (the corpus names resolve against). Get-FathomConfiguration -Effective lists every key in force with the source that supplied it (the file, the environment, a key set in place, a default), and -Target one target's settled words with the level of the tree or the policy each came from. A key written through Set-FathomContext, or a saved change to the file -Path named, reaches the tree without a restart: a target added to a scope reads at once, an interval changed is the next tick's. A saved change that does not validate is not taken: the last good configuration stays live, $ctx.ConfigurationError names the key, and Get-FathomContext warns until a good save arrives; a followed file deleted keeps its targets the same way.
 
 ## WHICH TARGET A CALL ADDRESSES
-The device cmdlets — Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Set-SnmpValue, Test-SnmpTarget, Export-SnmpTemplate — take -Target in one of four forms, dispatched by type:
+The device cmdlets — Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue, Test-SnmpTarget, Export-SnmpTemplate — take -Target in one of four forms, dispatched by type:
 
 ```
 1. A name in the context. 'core-1' resolves to the target the configuration
@@ -75,7 +75,7 @@ The device cmdlets — Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Set-SnmpVa
    and Timeout columns bind to those parameters.
 ```
 
-Several targets piped into Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable or Test-SnmpTarget are read side by side, at most -ThrottleLimit (32) at once, and every answer says which target it came from: Import-Csv hosts.csv | Test-SnmpTarget takes as long as the slowest host, not the sum of them.
+Several targets piped into Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule or Test-SnmpTarget are read side by side, at most -ThrottleLimit (32) at once, and every answer says which target it came from: Import-Csv hosts.csv | Test-SnmpTarget takes as long as the slowest host, not the sum of them.
 
 -Target binds from the pipeline by value and by property name (aliases ComputerName, Address, Name), and it tab-completes the names the context knows, with the address and version as the tooltip.
 

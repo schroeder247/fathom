@@ -55,6 +55,7 @@ Get-SnmpArpEntry
 Get-SnmpIdentity
 Get-SnmpLink
 Get-SnmpMibNode
+Get-SnmpModule
 Get-SnmpNeighbor
 Get-SnmpTable
 Get-SnmpValue
@@ -70,7 +71,7 @@ Test-SnmpTarget
 Watch-SnmpValue
 ```
 
-Twenty-nine cmdlets. Most carry the `Snmp` noun; the ones that write or read the session's configuration carry
+Thirty cmdlets. Most carry the `Snmp` noun; the ones that write or read the session's configuration carry
 `Fathom`. [about_Fathom](../../powershell/about_Fathom.md#the-cmdlets) groups them by task. The module also
 adds the `Fathom:` drive of [step 13](13-explore-the-drive.md).
 

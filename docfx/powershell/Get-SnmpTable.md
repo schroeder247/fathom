@@ -10,22 +10,24 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Read a conceptual table as rows, each row its index and its columns.
+Read a conceptual table as rows: its compiled records when the context knows the table as a type, else the SDK's generic rows.
 
 ## SYNTAX
 
 ```
-Get-SnmpTable [-Target] <Object> [-Table] <String> [-ThrottleLimit <Int32>] [-Community <String>]
- [-Timeout <TimeSpan>] [-Version <SnmpVersion>] [-User <String>] [<CommonParameters>]
+Get-SnmpTable [-Target] <Object> [-Table] <String> [-AsDictionary] [-ThrottleLimit <Int32>]
+ [-Community <String>] [-Timeout <TimeSpan>] [-Version <SnmpVersion>] [-User <String>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Get-SnmpTable walks the table -Table names and shapes what came back by the MIB's definition of it, emitting one object per row: its Target, its Index (the OID suffix that identifies the row, as text: `1` for the first interface), a property per column the device answered, and its Table. Each cell is the value an operator compares against: an enumerated INTEGER by its label (`up`, not `1`), any other INTEGER as a number unless its textual convention has a DISPLAY-HINT, counters and gauges as numbers so Sort-Object and Measure-Object work on them, TimeTicks as a TimeSpan, and everything else — an INTEGER with a DISPLAY-HINT such as ifIndex included — as text, the way the MIB's DISPLAY-HINT renders it (a MAC as `00:1A:2B:…`). A cell the agent says is absent is `$null`. Where-Object, Sort-Object, Format-Table, Export-Csv and ConvertTo-Json work on the rows directly.
+Get-SnmpTable walks the table -Table names and shapes what came back. A table the context knows as a type — every table of the modules the SDK ships typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB) and of every module Import-SnmpMib compiled — comes back as its compiled records, the same objects the SDK's `TableAsync` returns in C#: `ifTable` is `Fathom.Mibs.IfMib+IfEntry`, one property per column, each typed as its MIB declares it — an enumerated INTEGER is an enum (`Up`, and `-eq up` still matches), a counter a `Counter32`, TimeTicks a TimeSpan, a MAC a PhysicalAddress, an OID an Oid — and the INDEX columns are properties too (`IfIndex`), decoded from the row's arcs. A table with no compiled type comes back as the SDK's generic `Fathom.SnmpRow`, with a property per column the device answered and Index as text.
 
-The default view is the target, the index and the first two columns that are not in the table's INDEX clause; name the columns you want with Format-Table or Select-Object, or see them all with `Select-Object -Property *`. Each row is typed `Fathom.SnmpTableRow#<table>`, so Get-Member lists its columns.
+Either way every row carries the Target it came from, so rows from many targets still say whose they are, and Where-Object, Sort-Object, Format-Table, Export-Csv and ConvertTo-Json work on them directly. Property names are case-insensitive in PowerShell, so `ifOperStatus` and `IfOperStatus` name the same column. The default view is the target, the INDEX columns and the first columns after them, four in all; name the columns you want with Format-Table or Select-Object, or see them all with `Select-Object -Property *`.
 
-Several targets piped in are read side by side, at most -ThrottleLimit at once; each row says which target it came from. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
+-AsDictionary emits the table as one object per target instead of streaming its rows: for a compiled table the dictionary of rows keyed by their typed INDEX, in index order — `$t[3]` is the row of interface 3, as `TableAsync` answers in C# and as Get-SnmpModule's table properties hold.
+
+Several targets piped in are read side by side, at most -ThrottleLimit at once. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
 ## EXAMPLES
 
@@ -36,88 +38,104 @@ Get-SnmpTable -Target core-1 -Table ifTable
 ```
 
 ```Output
-Target Index ifDescr ifType
------- ----- ------- ------
-core-1 1     Gi1/0/1 ethernetCsmacd
-core-1 2     Gi1/0/2 ethernetCsmacd
+Target IfIndex IfDescr         IfType
+------ ------- -------         ------
+core-1       1 Gi1/0/1 EthernetCsmacd
+core-1       2 Gi1/0/2 EthernetCsmacd
 ```
 
-core-1's interface table in the default view: the target, the index, and the first two columns that are not the index.
+core-1's interface table in the default view: the target, the INDEX column and the first two columns after it.
 
 ### EXAMPLE 2
 
 ```powershell
-Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property Index, ifDescr, ifSpeed, ifOperStatus, ifInOctets, ifLastChange
+Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property IfIndex, IfDescr, IfSpeed, IfOperStatus, IfInOctets, IfLastChange
 ```
 
 ```Output
-Index ifDescr    ifSpeed ifOperStatus ifInOctets ifLastChange
------ -------    ------- ------------ ---------- ------------
-1     Gi1/0/1 1000000000 up              5242880 00:00:00
-2     Gi1/0/2 1000000000 down                  0 00:00:00
+IfIndex IfDescr    IfSpeed IfOperStatus IfInOctets IfLastChange
+------- -------    ------- ------------ ---------- ------------
+      1 Gi1/0/1 1000000000           Up 5242880    00:00:00
+      2 Gi1/0/2 1000000000         Down 0          00:00:00
 ```
 
-The columns you name, each as the value it means: the status by its label, the speed and the counter as numbers, ifLastChange as a TimeSpan.
+The columns you name, each as the type it is: the status an enum, the speed a number, the counter a Counter32, ifLastChange a TimeSpan.
 
 ### EXAMPLE 3
 
 ```powershell
-Get-SnmpTable -Target core-1 -Table ifTable | Where-Object -Property ifOperStatus -EQ -Value up | Select-Object -ExpandProperty ifDescr
+Get-SnmpTable -Target core-1 -Table ifTable | Where-Object -Property ifOperStatus -EQ -Value up | Select-Object -ExpandProperty IfDescr
 ```
 
 ```Output
 Gi1/0/1
 ```
 
-The interfaces that are up, compared by the label rather than the number.
+The interfaces that are up, compared by the label: PowerShell converts `up` to the enum.
 
 ### EXAMPLE 4
 
 ```powershell
-$rows = (Get-FathomContext).Environments | Get-SnmpTable -Table ifTable | Sort-Object -Property Target, { [int]$_.Index }
-$rows | Format-Table -Property Target, Index, ifDescr, ifOperStatus, ifInOctets
-($rows | Measure-Object -Property ifInOctets -Sum).Sum / 1MB
+$table = Get-SnmpTable -Target core-1 -Table ifTable -AsDictionary
+$table[2].IfDescr
+$table.Keys
 ```
 
 ```Output
-Target Index ifDescr  ifOperStatus ifInOctets
------- ----- -------  ------------ ----------
-core-1 1     Gi1/0/1  up              5242880
-core-1 2     Gi1/0/2  down                  0
-core-2 1     Gi1/0/24 up              7340032
-core-2 2     Gi1/0/23 up              1048576
-
-13
+Gi1/0/2
+1
+2
 ```
 
-Every target of the context's tree piped in, the rows sorted by target and by Index cast to `[int]`, and ifInOctets summed across both switches, 13 MB, because a counter cell is a number.
+The table as the one keyed collection: the row of interface 2 by its INDEX, and the keys in index order.
 
 ### EXAMPLE 5
 
 ```powershell
-Get-SnmpTable -Target core-1 -Table ipNetToPhysicalTable | Format-List -Property Index, ipNetToPhysicalPhysAddress, ipNetToPhysicalType, ipNetToPhysicalState, ipNetToPhysicalLastUpdated
+$rows = (Get-FathomContext).Environments | Get-SnmpTable -Table ifTable | Sort-Object -Property Target, IfIndex
+$rows | Format-Table -Property Target, IfIndex, IfDescr, IfOperStatus, IfInOctets
+($rows | ForEach-Object { $_.IfInOctets.Value } | Measure-Object -Sum).Sum / 1MB
 ```
 
 ```Output
-Index                      : 1.1.4.10.40.0.9
-ipNetToPhysicalPhysAddress : 00:1A:2B:00:00:09
-ipNetToPhysicalType        : dynamic
-ipNetToPhysicalState       : reachable
-ipNetToPhysicalLastUpdated : 00:00:00
+Target IfIndex IfDescr  IfOperStatus IfInOctets
+------ ------- -------  ------------ ----------
+core-1       1 Gi1/0/1            Up 5242880
+core-1       2 Gi1/0/2          Down 0
+core-2       1 Gi1/0/24           Up 7340032
+core-2       2 Gi1/0/23           Up 1048576
+
+13
 ```
 
-core-1's one ARP entry, indexed by interface 1, address type 1 (ipv4), the address length and the four octets of 10.40.0.9; the MAC renders by its DISPLAY-HINT and the type and state by their labels.
+Every target of the context's tree piped in, the rows sorted by target and by the typed INDEX, and ifInOctets summed across both switches through the counter's Value.
 
 ### EXAMPLE 6
 
 ```powershell
-Get-SnmpTable -Target core-1 -Table ifTable | Select-Object -Property Target, Index, ifDescr, ifOperStatus | ConvertTo-Csv
+Get-SnmpTable -Target core-1 -Table ipNetToPhysicalTable | Format-List -Property IpNetToPhysicalIfIndex, IpNetToPhysicalNetAddress, IpNetToPhysicalPhysAddress, IpNetToPhysicalType, IpNetToPhysicalState
 ```
 
 ```Output
-"Target","Index","ifDescr","ifOperStatus"
-"core-1","1","Gi1/0/1","up"
-"core-1","2","Gi1/0/2","down"
+IpNetToPhysicalIfIndex     : 1
+IpNetToPhysicalNetAddress  : 10.40.0.9
+IpNetToPhysicalPhysAddress : 001A2B000009
+IpNetToPhysicalType        : Dynamic
+IpNetToPhysicalState       : Reachable
+```
+
+core-1's one ARP entry: the interface and the address are the row's INDEX, decoded into typed properties; the type and state are enums.
+
+### EXAMPLE 7
+
+```powershell
+Get-SnmpTable -Target core-1 -Table ifTable | Select-Object -Property Target, IfIndex, IfDescr, IfOperStatus | ConvertTo-Csv
+```
+
+```Output
+"Target","IfIndex","IfDescr","IfOperStatus"
+"core-1","1","Gi1/0/1","Up"
+"core-1","2","Gi1/0/2","Down"
 ```
 
 The rows leave the shell as rows; Export-Csv writes the same lines to a file.
@@ -150,6 +168,21 @@ Aliases:
 Required: True
 Position: 1
 Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -AsDictionary
+Emit one object per target rather than streaming rows: for a compiled table the `IReadOnlyDictionary` of its rows keyed by their typed INDEX, in index order (`$t[3]`, `$t.Keys`); for a table with no compiled type the SDK's `SnmpTable` (`$t[[Fathom.Snmp.Oid]'3']`). The object carries the Target it came from.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: False
 Accept pipeline input: False
 Accept wildcard characters: False
 ```
@@ -251,12 +284,20 @@ A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Ti
 
 ## OUTPUTS
 
-### System.Management.Automation.PSObject
-One per row of the table, typed `Fathom.SnmpTableRow` (and `Fathom.SnmpTableRow#ifTable`), with Target, Index, Table and a property per column.
+### Fathom.Mibs.IfMib+IfEntry (and every compiled row type)
+For a table the context knows as a type, one compiled record per row, with a Target property.
+
+### Fathom.SnmpRow
+For a table with no compiled type, one generic row per row, with Target, Index and a property per column.
+
+### System.Collections.Generic.IReadOnlyDictionary`2
+With -AsDictionary, for a compiled table: the rows keyed by their typed INDEX.
 
 ## RELATED LINKS
 
 [Invoke-SnmpWalk](Invoke-SnmpWalk.md)
+
+[Get-SnmpModule](Get-SnmpModule.md)
 
 [Get-SnmpMibNode](Get-SnmpMibNode.md)
 

@@ -4208,6 +4208,265 @@ Get-SnmpMibNode: no loaded module is called 'NO-SUCH-MIB'; the corpus holds 105 
   </command:command>
   <command:command>
     <command:details>
+      <command:name>Get-SnmpModule</command:name>
+      <maml:description>
+        <maml:para>Read a whole MIB module from a device into its compiled object, its tables keyed by their typed INDEX.</maml:para>
+      </maml:description>
+      <command:verb>Get</command:verb>
+      <command:noun>SnmpModule</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Get-SnmpModule reads every object a MIB module defines from a device — one GET for the module's scalars and one walk per table — into the module's compiled `Snapshot`, the object the SDK's `SnapshotAsync&lt;TSnapshot&gt;` returns in C#: every scalar a typed property, every table a dictionary of its compiled rows keyed by their typed INDEX, in index order. From there it is plain objects: `$m.IfTable[3].IfDescr` is a property read, never a request.
+
+A module is compiled when the SDK ships it typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB) or Import-SnmpMib compiled it. A module has no generic shape — Invoke-SnmpWalk is the explorer for a subtree — so a module the MIB knows only by name is refused with the error `MibModuleNotCompiled`, saying to import its file, and a name no loaded module has is refused with `UnknownMibModule`.
+
+The snapshot carries the Target it came from; several targets piped in are read side by side, at most -ThrottleLimit at once. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Get-SnmpModule</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+          <maml:name>Target</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
+          <dev:type>
+            <maml:name>Object</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+          <maml:name>Module</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>ThrottleLimit</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Community</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="TimeoutSeconds">
+          <maml:name>Timeout</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Version</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
+          <dev:type>
+            <maml:name>SnmpVersion</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="UserName">
+          <maml:name>User</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Community</maml:name>
+        <maml:description>
+          <maml:para>The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this call.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+        <maml:name>Module</maml:name>
+        <maml:description>
+          <maml:para>The module, by the name it declares: `IF-MIB`, `SNMPv2-MIB`, or a vendor module Import-SnmpMib compiled. Tab-completes from the context's MIB.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+        <maml:name>Target</maml:name>
+        <maml:description>
+          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
+        <dev:type>
+          <maml:name>Object</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>ThrottleLimit</maml:name>
+        <maml:description>
+          <maml:para>How many targets to read at once when several are piped in: 1 to 1024, 32 when not given. One target is streamed straight to the pipeline; two or more are read side by side, and each answer says which target it came from.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="TimeoutSeconds">
+        <maml:name>Timeout</maml:name>
+        <maml:description>
+          <maml:para>How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
+        <maml:name>User</maml:name>
+        <maml:description>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Version</maml:name>
+        <maml:description>
+          <maml:para>The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SnmpVersion</command:parameterValue>
+        <dev:type>
+          <maml:name>SnmpVersion</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A target's name or address.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.Snmp.SnmpTarget</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A target.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.ISnmpTargetNode</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A target node of the context's tree.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.SnmpNeighbor</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A neighbour heard over LLDP, from Get-SnmpNeighbor.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>System.Management.Automation.PSObject</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Timeout, Version and User columns bind to those parameters.</maml:para>
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.Mibs.IfMib+Snapshot (and every compiled module's Snapshot)</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>One compiled snapshot per target, with a Target property.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para />
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$module = Get-SnmpModule -Target core-1 -Module IF-MIB
+$module.IfTable[1].IfDescr
+$module.IfTable.Count</dev:code>
+        <dev:remarks>
+          <maml:para>Gi1/0/1
+2</maml:para>
+          <maml:para>IF-MIB read whole from core-1: its interface table keyed by ifIndex.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>(Get-SnmpModule -Target core-1 -Module SNMPv2-MIB) | Format-List -Property Target, SysName, SysDescr, SysUpTime</dev:code>
+        <dev:remarks>
+          <maml:para>Target    : core-1
+SysName   : core-1
+SysDescr  : Fathom lab switch
+SysUpTime : 3.04:05:06</maml:para>
+          <maml:para>SNMPv2-MIB's scalars as typed properties of one object: sysUpTime is a TimeSpan.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Get-SnmpModule -Target core-1 -Module TCP-MIB</dev:code>
+        <dev:remarks>
+          <maml:para>Get-SnmpModule: 'TCP-MIB' is in the MIB by name, but not compiled to types; import its .mib file with Import-SnmpMib to compile it (compiled: BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB, IF-MIB, IP-MIB, LLDP-MIB, SNMPv2-MIB)</maml:para>
+          <maml:para>TCP-MIB is in the shipped MIB by name but not compiled to types, so it is refused rather than answered with an empty object.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Get-SnmpTable</maml:linkText>
+        <maml:uri>Get-SnmpTable.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Import-SnmpMib</maml:linkText>
+        <maml:uri>Import-SnmpMib.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Fathom</maml:linkText>
+        <maml:uri>about_Fathom.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
       <command:name>Get-SnmpNeighbor</command:name>
       <maml:description>
         <maml:para>Who is on each port of a device (LLDP), and how they are reached.</maml:para>
@@ -4498,17 +4757,19 @@ Get-SnmpNeighbor: '127.0.0.1:161' did not answer within 3s (3 attempts of 1s)</m
     <command:details>
       <command:name>Get-SnmpTable</command:name>
       <maml:description>
-        <maml:para>Read a conceptual table as rows, each row its index and its columns.</maml:para>
+        <maml:para>Read a conceptual table as rows: its compiled records when the context knows the table as a type, else the SDK's generic rows.</maml:para>
       </maml:description>
       <command:verb>Get</command:verb>
       <command:noun>SnmpTable</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpTable walks the table -Table names and shapes what came back by the MIB's definition of it, emitting one object per row: its Target, its Index (the OID suffix that identifies the row, as text: `1` for the first interface), a property per column the device answered, and its Table. Each cell is the value an operator compares against: an enumerated INTEGER by its label (`up`, not `1`), any other INTEGER as a number unless its textual convention has a DISPLAY-HINT, counters and gauges as numbers so Sort-Object and Measure-Object work on them, TimeTicks as a TimeSpan, and everything else — an INTEGER with a DISPLAY-HINT such as ifIndex included — as text, the way the MIB's DISPLAY-HINT renders it (a MAC as `00:1A:2B:…`). A cell the agent says is absent is `$null`. Where-Object, Sort-Object, Format-Table, Export-Csv and ConvertTo-Json work on the rows directly.
+      <maml:para>Get-SnmpTable walks the table -Table names and shapes what came back. A table the context knows as a type — every table of the modules the SDK ships typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB) and of every module Import-SnmpMib compiled — comes back as its compiled records, the same objects the SDK's `TableAsync` returns in C#: `ifTable` is `Fathom.Mibs.IfMib+IfEntry`, one property per column, each typed as its MIB declares it — an enumerated INTEGER is an enum (`Up`, and `-eq up` still matches), a counter a `Counter32`, TimeTicks a TimeSpan, a MAC a PhysicalAddress, an OID an Oid — and the INDEX columns are properties too (`IfIndex`), decoded from the row's arcs. A table with no compiled type comes back as the SDK's generic `Fathom.SnmpRow`, with a property per column the device answered and Index as text.
 
-The default view is the target, the index and the first two columns that are not in the table's INDEX clause; name the columns you want with Format-Table or Select-Object, or see them all with `Select-Object -Property *`. Each row is typed `Fathom.SnmpTableRow#&lt;table&gt;`, so Get-Member lists its columns.
+Either way every row carries the Target it came from, so rows from many targets still say whose they are, and Where-Object, Sort-Object, Format-Table, Export-Csv and ConvertTo-Json work on them directly. Property names are case-insensitive in PowerShell, so `ifOperStatus` and `IfOperStatus` name the same column. The default view is the target, the INDEX columns and the first columns after them, four in all; name the columns you want with Format-Table or Select-Object, or see them all with `Select-Object -Property *`.
 
-Several targets piped in are read side by side, at most -ThrottleLimit at once; each row says which target it came from. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
+-AsDictionary emits the table as one object per target instead of streaming its rows: for a compiled table the dictionary of rows keyed by their typed INDEX, in index order — `$t[3]` is the row of interface 3, as `TableAsync` answers in C# and as Get-SnmpModule's table properties hold.
+
+Several targets piped in are read side by side, at most -ThrottleLimit at once. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -4527,6 +4788,13 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once; 
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
           <dev:type>
             <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>AsDictionary</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
@@ -4572,6 +4840,15 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once; 
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>AsDictionary</maml:name>
+        <maml:description>
+          <maml:para>Emit one object per target rather than streaming rows: for a compiled table the `IReadOnlyDictionary` of its rows keyed by their typed INDEX, in index order (`$t[3]`, `$t.Keys`); for a table with no compiled type the SDK's `SnmpTable` (`$t[[Fathom.Snmp.Oid]'3']`). The object carries the Target it came from.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Community</maml:name>
         <maml:description>
@@ -4688,10 +4965,26 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once; 
     <command:returnValues>
       <command:returnValue>
         <dev:type>
-          <maml:name>System.Management.Automation.PSObject</maml:name>
+          <maml:name>Fathom.Mibs.IfMib+IfEntry (and every compiled row type)</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>One per row of the table, typed `Fathom.SnmpTableRow` (and `Fathom.SnmpTableRow#ifTable`), with Target, Index, Table and a property per column.</maml:para>
+          <maml:para>For a table the context knows as a type, one compiled record per row, with a Target property.</maml:para>
+        </maml:description>
+      </command:returnValue>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.SnmpRow</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>For a table with no compiled type, one generic row per row, with Target, Index and a property per column.</maml:para>
+        </maml:description>
+      </command:returnValue>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>System.Collections.Generic.IReadOnlyDictionary`2</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>With -AsDictionary, for a compiled table: the rows keyed by their typed INDEX.</maml:para>
         </maml:description>
       </command:returnValue>
     </command:returnValues>
@@ -4707,78 +5000,92 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once; 
         </maml:introduction>
         <dev:code>Get-SnmpTable -Target core-1 -Table ifTable</dev:code>
         <dev:remarks>
-          <maml:para>Target Index ifDescr ifType
------- ----- ------- ------
-core-1 1     Gi1/0/1 ethernetCsmacd
-core-1 2     Gi1/0/2 ethernetCsmacd</maml:para>
-          <maml:para>core-1's interface table in the default view: the target, the index, and the first two columns that are not the index.</maml:para>
+          <maml:para>Target IfIndex IfDescr         IfType
+------ ------- -------         ------
+core-1       1 Gi1/0/1 EthernetCsmacd
+core-1       2 Gi1/0/2 EthernetCsmacd</maml:para>
+          <maml:para>core-1's interface table in the default view: the target, the INDEX column and the first two columns after it.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property Index, ifDescr, ifSpeed, ifOperStatus, ifInOctets, ifLastChange</dev:code>
+        <dev:code>Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property IfIndex, IfDescr, IfSpeed, IfOperStatus, IfInOctets, IfLastChange</dev:code>
         <dev:remarks>
-          <maml:para>Index ifDescr    ifSpeed ifOperStatus ifInOctets ifLastChange
------ -------    ------- ------------ ---------- ------------
-1     Gi1/0/1 1000000000 up              5242880 00:00:00
-2     Gi1/0/2 1000000000 down                  0 00:00:00</maml:para>
-          <maml:para>The columns you name, each as the value it means: the status by its label, the speed and the counter as numbers, ifLastChange as a TimeSpan.</maml:para>
+          <maml:para>IfIndex IfDescr    IfSpeed IfOperStatus IfInOctets IfLastChange
+------- -------    ------- ------------ ---------- ------------
+      1 Gi1/0/1 1000000000           Up 5242880    00:00:00
+      2 Gi1/0/2 1000000000         Down 0          00:00:00</maml:para>
+          <maml:para>The columns you name, each as the type it is: the status an enum, the speed a number, the counter a Counter32, ifLastChange a TimeSpan.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 3 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Get-SnmpTable -Target core-1 -Table ifTable | Where-Object -Property ifOperStatus -EQ -Value up | Select-Object -ExpandProperty ifDescr</dev:code>
+        <dev:code>Get-SnmpTable -Target core-1 -Table ifTable | Where-Object -Property ifOperStatus -EQ -Value up | Select-Object -ExpandProperty IfDescr</dev:code>
         <dev:remarks>
           <maml:para>Gi1/0/1</maml:para>
-          <maml:para>The interfaces that are up, compared by the label rather than the number.</maml:para>
+          <maml:para>The interfaces that are up, compared by the label: PowerShell converts `up` to the enum.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$rows = (Get-FathomContext).Environments | Get-SnmpTable -Table ifTable | Sort-Object -Property Target, { [int]$_.Index }
-$rows | Format-Table -Property Target, Index, ifDescr, ifOperStatus, ifInOctets
-($rows | Measure-Object -Property ifInOctets -Sum).Sum / 1MB</dev:code>
+        <dev:code>$table = Get-SnmpTable -Target core-1 -Table ifTable -AsDictionary
+$table[2].IfDescr
+$table.Keys</dev:code>
         <dev:remarks>
-          <maml:para>Target Index ifDescr  ifOperStatus ifInOctets
------- ----- -------  ------------ ----------
-core-1 1     Gi1/0/1  up              5242880
-core-1 2     Gi1/0/2  down                  0
-core-2 1     Gi1/0/24 up              7340032
-core-2 2     Gi1/0/23 up              1048576
-
-13</maml:para>
-          <maml:para>Every target of the context's tree piped in, the rows sorted by target and by Index cast to `[int]`, and ifInOctets summed across both switches, 13 MB, because a counter cell is a number.</maml:para>
+          <maml:para>Gi1/0/2
+1
+2</maml:para>
+          <maml:para>The table as the one keyed collection: the row of interface 2 by its INDEX, and the keys in index order.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 5 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Get-SnmpTable -Target core-1 -Table ipNetToPhysicalTable | Format-List -Property Index, ipNetToPhysicalPhysAddress, ipNetToPhysicalType, ipNetToPhysicalState, ipNetToPhysicalLastUpdated</dev:code>
+        <dev:code>$rows = (Get-FathomContext).Environments | Get-SnmpTable -Table ifTable | Sort-Object -Property Target, IfIndex
+$rows | Format-Table -Property Target, IfIndex, IfDescr, IfOperStatus, IfInOctets
+($rows | ForEach-Object { $_.IfInOctets.Value } | Measure-Object -Sum).Sum / 1MB</dev:code>
         <dev:remarks>
-          <maml:para>Index                      : 1.1.4.10.40.0.9
-ipNetToPhysicalPhysAddress : 00:1A:2B:00:00:09
-ipNetToPhysicalType        : dynamic
-ipNetToPhysicalState       : reachable
-ipNetToPhysicalLastUpdated : 00:00:00</maml:para>
-          <maml:para>core-1's one ARP entry, indexed by interface 1, address type 1 (ipv4), the address length and the four octets of 10.40.0.9; the MAC renders by its DISPLAY-HINT and the type and state by their labels.</maml:para>
+          <maml:para>Target IfIndex IfDescr  IfOperStatus IfInOctets
+------ ------- -------  ------------ ----------
+core-1       1 Gi1/0/1            Up 5242880
+core-1       2 Gi1/0/2          Down 0
+core-2       1 Gi1/0/24           Up 7340032
+core-2       2 Gi1/0/23           Up 1048576
+
+13</maml:para>
+          <maml:para>Every target of the context's tree piped in, the rows sorted by target and by the typed INDEX, and ifInOctets summed across both switches through the counter's Value.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 6 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Get-SnmpTable -Target core-1 -Table ifTable | Select-Object -Property Target, Index, ifDescr, ifOperStatus | ConvertTo-Csv</dev:code>
+        <dev:code>Get-SnmpTable -Target core-1 -Table ipNetToPhysicalTable | Format-List -Property IpNetToPhysicalIfIndex, IpNetToPhysicalNetAddress, IpNetToPhysicalPhysAddress, IpNetToPhysicalType, IpNetToPhysicalState</dev:code>
         <dev:remarks>
-          <maml:para>"Target","Index","ifDescr","ifOperStatus"
-"core-1","1","Gi1/0/1","up"
-"core-1","2","Gi1/0/2","down"</maml:para>
+          <maml:para>IpNetToPhysicalIfIndex     : 1
+IpNetToPhysicalNetAddress  : 10.40.0.9
+IpNetToPhysicalPhysAddress : 001A2B000009
+IpNetToPhysicalType        : Dynamic
+IpNetToPhysicalState       : Reachable</maml:para>
+          <maml:para>core-1's one ARP entry: the interface and the address are the row's INDEX, decoded into typed properties; the type and state are enums.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 7 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Get-SnmpTable -Target core-1 -Table ifTable | Select-Object -Property Target, IfIndex, IfDescr, IfOperStatus | ConvertTo-Csv</dev:code>
+        <dev:remarks>
+          <maml:para>"Target","IfIndex","IfDescr","IfOperStatus"
+"core-1","1","Gi1/0/1","Up"
+"core-1","2","Gi1/0/2","Down"</maml:para>
           <maml:para>The rows leave the shell as rows; Export-Csv writes the same lines to a file.</maml:para>
         </dev:remarks>
       </command:example>
@@ -4787,6 +5094,10 @@ ipNetToPhysicalLastUpdated : 00:00:00</maml:para>
       <maml:navigationLink>
         <maml:linkText>Invoke-SnmpWalk</maml:linkText>
         <maml:uri>Invoke-SnmpWalk.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-SnmpModule</maml:linkText>
+        <maml:uri>Get-SnmpModule.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Get-SnmpMibNode</maml:linkText>
@@ -4811,6 +5122,8 @@ ipNetToPhysicalLastUpdated : 00:00:00</maml:para>
       <maml:para>Get-SnmpValue sends one GetRequest carrying every object named by -Object and emits one SnmpVariableSample per object in the reply — several objects cost one round trip, not one each. A name resolves against the context's MIB when the cmdlet runs: `sysName.0`, `IF-MIB::ifInOctets.3`, or a dotted OID. Names tab-complete.
 
 Each sample is the SDK's own: Object (the name and OID), Value (the typed SnmpValue), At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). Cast Value to the CLR type you want — `[string]$_.Value`, `[long]$_.Value`, `[timespan]$_.Value` for TimeTicks — or compare it as text with -like. On screen and in Export-Csv, Value reads the way the object's MIB defines it — the same rule Get-SnmpTable and the CLI follow: an enumeration by its label (`up`), an OID by its name (`hrStorageRam`), and an OCTET STRING by its textual convention's DISPLAY-HINT (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`); the cast still reaches the typed value. A v2 exception in the reply (noSuchObject, noSuchInstance) is a value that renders by name, not a failure.
+
+A name that is a group of scalars the context knows as a type — `system`, or any group of a module the SDK ships typed or Import-SnmpMib compiled — reads as that group's compiled record instead of samples: `Get-SnmpValue -Object system` is one GET of the group's scalars bound to `Fathom.Mibs.SnmpV2Mib+SystemGroup`, the object C#'s `GetValueAsync(SnmpV2Mib.System)` returns, each scalar a typed property, with the Target it came from. Other names in the same call are read as samples, as before.
 
 With -Next the read is one GetNextRequest, `snmpgetnext`: each object's lexicographic successor, whether or not the object itself exists. With -NonRepeaters or -MaxRepetitions it is one GetBulkRequest, `snmpbulkget -Cn -Cr`: the first -NonRepeaters objects are answered once and each of the rest up to -MaxRepetitions times, row by row; v1 has no GETBULK and refuses it. These are parameters of the read rather than cmdlets of their own because each is one read of the same objects, differing only in which instances answer.
 
@@ -4943,7 +5256,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="Oid">
         <maml:name>Object</maml:name>
         <maml:description>
-          <maml:para>What to read: `sysDescr.0`, `IF-MIB::ifInOctets.3`, or a dotted OID; several travel in one PDU, as many as fit 1472 bytes, and more are asked in further PDUs and come back in the order given. Names tab-complete from the context's MIB.</maml:para>
+          <maml:para>What to read: `sysDescr.0`, `IF-MIB::ifInOctets.3`, a dotted OID, or a group of scalars the context knows as a type (`system`), which reads as its compiled record; several travel in one PDU, as many as fit 1472 bytes, and more are asked in further PDUs and come back in the order given. Names tab-complete from the context's MIB.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
@@ -5129,7 +5442,7 @@ core-2             sysLocation.0                dc-a, rack 5</maml:para>
 Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 11/28/2026 01:20:25 +00:00
+At     : 11/28/2026 20:06:02 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString</maml:para>
@@ -5220,6 +5533,20 @@ core-1             ifOperStatus.1               up
 core-1             ifDescr.2                    Gi1/0/2
 core-1             ifOperStatus.2               down</maml:para>
           <maml:para>One GETBULK: `sysUpTime` once, then two rows of `ifDescr` and `ifOperStatus` interleaved, as `snmpbulkget -Cn1 -Cr2` prints them.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 12 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Get-SnmpValue -Target core-1 -Object system | Format-List -Property Target, SysName, SysDescr, SysUpTime, SysContact</dev:code>
+        <dev:remarks>
+          <maml:para>Target     : core-1
+SysName    : core-1
+SysDescr   : Fathom lab switch
+SysUpTime  : 3.04:05:06
+SysContact : noc@example.net</maml:para>
+          <maml:para>The system group read as its compiled record: one GET, every scalar a typed property — sysUpTime a TimeSpan.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -7290,15 +7617,15 @@ core-1             sysLocation.0                dc-a, rack 6</maml:para>
         <dev:code>$written = Set-SnmpValue -Target core-1 -Object ifAdminStatus.2 -Value 2 -Confirm:$false
 $written.Value.Type
 [long]$written.Value
-Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property Index, ifDescr, ifAdminStatus, ifOperStatus</dev:code>
+Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property IfIndex, ifDescr, ifAdminStatus, ifOperStatus</dev:code>
         <dev:remarks>
           <maml:para>Integer
 2
 
-Index ifDescr ifAdminStatus ifOperStatus
------ ------- ------------- ------------
-1     Gi1/0/1 up            up
-2     Gi1/0/2 down          down</maml:para>
+IfIndex IfDescr IfAdminStatus IfOperStatus
+------- ------- ------------- ------------
+      1 Gi1/0/1            Up           Up
+      2 Gi1/0/2          Down         Down</maml:para>
           <maml:para>The text `2` travelled as an INTEGER because the MIB says ifAdminStatus is one, and the table now shows core-1's second port administratively down.</maml:para>
         </dev:remarks>
       </command:example>

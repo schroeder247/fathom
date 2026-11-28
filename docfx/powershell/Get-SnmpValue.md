@@ -26,6 +26,8 @@ Get-SnmpValue sends one GetRequest carrying every object named by -Object and em
 
 Each sample is the SDK's own: Object (the name and OID), Value (the typed SnmpValue), At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). Cast Value to the CLR type you want — `[string]$_.Value`, `[long]$_.Value`, `[timespan]$_.Value` for TimeTicks — or compare it as text with -like. On screen and in Export-Csv, Value reads the way the object's MIB defines it — the same rule Get-SnmpTable and the CLI follow: an enumeration by its label (`up`), an OID by its name (`hrStorageRam`), and an OCTET STRING by its textual convention's DISPLAY-HINT (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`); the cast still reaches the typed value. A v2 exception in the reply (noSuchObject, noSuchInstance) is a value that renders by name, not a failure.
 
+A name that is a group of scalars the context knows as a type — `system`, or any group of a module the SDK ships typed or Import-SnmpMib compiled — reads as that group's compiled record instead of samples: `Get-SnmpValue -Object system` is one GET of the group's scalars bound to `Fathom.Mibs.SnmpV2Mib+SystemGroup`, the object C#'s `GetValueAsync(SnmpV2Mib.System)` returns, each scalar a typed property, with the Target it came from. Other names in the same call are read as samples, as before.
+
 With -Next the read is one GetNextRequest, `snmpgetnext`: each object's lexicographic successor, whether or not the object itself exists. With -NonRepeaters or -MaxRepetitions it is one GetBulkRequest, `snmpbulkget -Cn -Cr`: the first -NonRepeaters objects are answered once and each of the rest up to -MaxRepetitions times, row by row; v1 has no GETBULK and refuses it. These are parameters of the read rather than cmdlets of their own because each is one read of the same objects, differing only in which instances answer.
 
 Several targets piped in are read side by side, at most -ThrottleLimit at once, and each sample says which target it came from. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
@@ -111,7 +113,7 @@ Object : sysName.0
 Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 11/28/2026 01:20:25 +00:00
+At     : 11/28/2026 20:06:02 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString
@@ -217,6 +219,22 @@ core-1             ifOperStatus.2               down
 
 One GETBULK: `sysUpTime` once, then two rows of `ifDescr` and `ifOperStatus` interleaved, as `snmpbulkget -Cn1 -Cr2` prints them.
 
+### EXAMPLE 12
+
+```powershell
+Get-SnmpValue -Target core-1 -Object system | Format-List -Property Target, SysName, SysDescr, SysUpTime, SysContact
+```
+
+```Output
+Target     : core-1
+SysName    : core-1
+SysDescr   : Fathom lab switch
+SysUpTime  : 3.04:05:06
+SysContact : noc@example.net
+```
+
+The system group read as its compiled record: one GET, every scalar a typed property — sysUpTime a TimeSpan.
+
 ## PARAMETERS
 
 ### -Target
@@ -235,7 +253,7 @@ Accept wildcard characters: False
 ```
 
 ### -Object
-What to read: `sysDescr.0`, `IF-MIB::ifInOctets.3`, or a dotted OID; several travel in one PDU, as many as fit 1472 bytes, and more are asked in further PDUs and come back in the order given. Names tab-complete from the context's MIB.
+What to read: `sysDescr.0`, `IF-MIB::ifInOctets.3`, a dotted OID, or a group of scalars the context knows as a type (`system`), which reads as its compiled record; several travel in one PDU, as many as fit 1472 bytes, and more are asked in further PDUs and come back in the order given. Names tab-complete from the context's MIB.
 
 ```yaml
 Type: String[]

@@ -68,10 +68,10 @@ Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property ifDescr, if
 ```
 
 ```Output
-ifDescr ifOperStatus ifInOctets
+IfDescr IfOperStatus IfInOctets
 ------- ------------ ----------
-Gi1/0/1 up              5242880
-Gi1/0/2 down                  0
+Gi1/0/1           Up 5242880
+Gi1/0/2         Down 0
 ```
 
 ## 6. Ask every device at once

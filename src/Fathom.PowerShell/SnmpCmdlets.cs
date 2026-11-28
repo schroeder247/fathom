@@ -71,6 +71,9 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     /// <summary>The MIB the context resolves names against.</summary>
     protected internal static SnmpMib Mib => Context.Mib;
 
+    /// <summary>The modules the context knows as types: what a name's compiled shape is looked up in.</summary>
+    protected internal static MibTypes Types => Context.Services.GetRequiredService<MibTypes>();
+
     /// <summary>The target this invocation addresses.</summary>
     protected SnmpTarget Device => Resolve(Target);
 
@@ -458,7 +461,8 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
 
 /// <summary>
 /// Read one or more objects from a device, by MIB name or by OID — one GET, or with <c>-Next</c> one GETNEXT,
-/// or with <c>-MaxRepetitions</c>/<c>-NonRepeaters</c> one GETBULK.
+/// or with <c>-MaxRepetitions</c>/<c>-NonRepeaters</c> one GETBULK. A name that is a group of scalars the
+/// context knows as a type (<c>system</c>) reads as that group's compiled record (<c>SnmpV2Mib+SystemGroup</c>).
 /// </summary>
 /// <remarks>
 /// GETNEXT and GETBULK are parameters of the read verb rather than cmdlets of their own: each is one read of
@@ -520,9 +524,35 @@ public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
                 "NextWithBulk", ErrorCategory.InvalidArgument, null));
 
         int nonRepeaters = NonRepeaters, maxRepetitions = MaxRepetitions;
+
+        // A name that is a group of scalars the context knows as a type (system) reads as its record, with the one
+        // GET C#'s GetValueAsync(SnmpV2Mib.System) sends; GETNEXT and GETBULK name instances, never groups.
+        MibTypes types = Types;
+        MibObject[] groups = Next || bulk ? [] : [.. asked.Select(reference => types.TryGetGroup(reference.Oid, out MibObject? group) ? group : null).OfType<MibObject>()];
+        if (groups.Length > 0)
+        {
+            SnmpObjectReference[] plain = [.. asked.Where(reference => !types.TryGetGroup(reference.Oid, out _))];
+            return (target, cancellationToken) => WithGroupsAsync(channels.Create(target), plain, groups, target, mib, cancellationToken);
+        }
+
         if (Next) return (target, cancellationToken) => channels.Create(target).GetNextAsync(asked, cancellationToken).Select(sample => Stamped(sample, target, mib));
         if (bulk) return (target, cancellationToken) => channels.Create(target).GetBulkAsync(asked, nonRepeaters, maxRepetitions, cancellationToken).Select(sample => Stamped(sample, target, mib));
         return (target, cancellationToken) => channels.Create(target).GetAsync(asked, cancellationToken).Select(sample => Stamped(sample, target, mib));
+    }
+
+
+    private static async IAsyncEnumerable<object> WithGroupsAsync(
+        ISnmpChannel channel, SnmpObjectReference[] plain, MibObject[] groups, SnmpTarget target, SnmpMib mib,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (plain.Length > 0)
+        {
+            await foreach (SnmpVariableSample sample in channel.GetAsync(plain, cancellationToken).ConfigureAwait(false))
+                yield return Stamped(sample, target, mib);
+        }
+
+        foreach (MibObject group in groups)
+            yield return SnmpCompiled.Stamped(await SnmpCompiled.GroupAsync(channel, group, cancellationToken).ConfigureAwait(false), target.Name);
     }
 }
 
@@ -554,11 +584,15 @@ public sealed class InvokeSnmpWalkCommand : SnmpReadCmdletBase
 }
 
 /// <summary>
-/// Read a conceptual table as rows: one object per row, with a property per column, so the shell's own verbs
-/// work on it — <c>Where-Object ifOperStatus -eq up</c>, <c>Sort-Object ifSpeed</c>, <c>Export-Csv</c>.
+/// Read a conceptual table as rows. A table the context knows as a type (<see cref="MibTypes"/>: the modules
+/// <c>Fathom.Mibs</c> ships and those imported and compiled) is its compiled records — <c>Fathom.Mibs.IfMib+IfEntry</c>,
+/// typed properties and enums, the same rows <c>TableAsync</c> answers in C#; any other table is the SDK's generic
+/// <see cref="SnmpRow"/>. Either way the shell's own verbs work on it — <c>Where-Object ifOperStatus -eq up</c>,
+/// <c>Sort-Object ifSpeed</c>, <c>Export-Csv</c> — and every row carries the <c>Target</c> it came from.
 /// </summary>
 /// <example>
 ///   <code>Get-SnmpTable core-1 ifTable | Where-Object ifOperStatus -eq up | Format-Table ifDescr, ifSpeed</code>
+///   <code>(Get-SnmpTable core-1 ifTable -AsDictionary)[3].IfDescr</code>
 /// </example>
 [Cmdlet(VerbsCommon.Get, "SnmpTable")]
 [OutputType(typeof(PSObject))]
@@ -569,24 +603,110 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
     [ArgumentCompleter(typeof(MibNameCompleter))]
     public string Table { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Emit the table as one object per device rather than streaming its rows: for a compiled table, the
+    /// <c>IReadOnlyDictionary</c> of rows keyed by their typed INDEX (<c>$t[3]</c>); otherwise the SDK's
+    /// <see cref="SnmpTable"/> (<c>$t[[Fathom.Snmp.Oid]'3']</c>).
+    /// </summary>
+    [Parameter]
+    public SwitchParameter AsDictionary { get; set; }
+
     /// <inheritdoc/>
     private protected override Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> Reader()
     {
         SnmpMib mib = Mib;                                    // read on the pipeline thread: the runspace is thread-static
+        MibTypes types = Types;
         ISnmpChannelFactory channels = Context.Channels;
         string table = Table;
-        return (target, cancellationToken) => RowsAsync(channels.Create(target), table, mib, target, cancellationToken);
+        bool keyed = AsDictionary;
+        return (target, cancellationToken) => RowsAsync(channels.Create(target), table, mib, types, target, keyed, cancellationToken);
     }
 
     /// <inheritdoc/>
     private protected override string? Activity(SnmpTarget target) => $"Reading {Table} on {target.Name}";
 
     private static async IAsyncEnumerable<object> RowsAsync(
-        ISnmpChannel channel, string table, SnmpMib mib, SnmpTarget target, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        ISnmpChannel channel, string table, SnmpMib mib, MibTypes types, SnmpTarget target, bool keyed,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        SnmpTable rows = await channel.TableAsync(table, mib, cancellationToken).ConfigureAwait(false);
+        // Resolved before the walk: a name that is not a table is refused, naming what it is, before a datagram.
+        MibNode definition = SnmpTable.Definition(mib, table);
+        var walk = new List<SnmpVariableSample>();
+        await foreach (SnmpVariableSample sample in channel.WalkAsync(definition, cancellationToken).ConfigureAwait(false))
+            walk.Add(sample);
+
+        if (types.TryGetTable(definition.Oid, out MibObject? compiled))
+        {
+            object shaped = SnmpCompiled.Shape(compiled, walk);
+            if (keyed)
+            {
+                yield return SnmpCompiled.Stamped(shaped, target.Name);
+                yield break;
+            }
+
+            foreach (object row in SnmpCompiled.Rows(shaped)) yield return SnmpCompiled.Stamped(row, target.Name, compiled);
+            yield break;
+        }
+
+        SnmpTable rows = SnmpTable.Shape(mib, definition.Name, walk);
+        if (keyed)
+        {
+            yield return SnmpCompiled.Stamped(rows, target.Name);
+            yield break;
+        }
+
         IReadOnlySet<string> indexing = SnmpRowView.Indexing(rows.Name, mib);   // the table's own name: it may have been asked for by OID
         foreach (SnmpRow row in rows) yield return SnmpRowView.From(row, target.Name, mib, indexing);
+    }
+}
+
+/// <summary>
+/// Read a whole MIB module from a device into its compiled object — C#'s <c>SnapshotAsync&lt;TSnapshot&gt;</c>:
+/// one GET for the module's scalars, one walk per table, and then plain objects, so
+/// <c>$m.IfTable[3].IfDescr</c> is a property read, never a request.
+/// </summary>
+/// <remarks>
+/// A module has no generic shape — a <see cref="SnmpVariableSet"/> of one subtree is what <c>Invoke-SnmpWalk</c> is
+/// for, and a module's objects are scattered across the tree rather than under one arc — so a module the context
+/// does not know as a type is refused, saying whether the MIB knows it by name (import its file to compile it)
+/// or not at all.
+/// </remarks>
+/// <example>
+///   <code>(Get-SnmpModule -Target core-1 -Module IF-MIB).IfTable[1].IfDescr</code>
+/// </example>
+[Cmdlet(VerbsCommon.Get, "SnmpModule")]
+[OutputType(typeof(PSObject))]
+public sealed class GetSnmpModuleCommand : SnmpReadCmdletBase
+{
+    /// <summary>The module, by the name it declares: <c>IF-MIB</c>, <c>SNMPv2-MIB</c>.</summary>
+    [Parameter(Mandatory = true, Position = 1)]
+    [ArgumentCompleter(typeof(MibModuleCompleter))]
+    public string Module { get; set; } = string.Empty;
+
+    /// <inheritdoc/>
+    private protected override Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> Reader()
+    {
+        MibTypes types = Types;
+        if (!types.TryGetValue(Module, out MibModuleTypes? module) || module.Snapshot is not { } snapshot)
+        {
+            string message = Mib.Modules.ContainsKey(Module)
+                ? $"'{Module}' is in the MIB by name, but not compiled to types; import its .mib file with Import-SnmpMib to compile it (compiled: {string.Join(", ", types.Keys.Order(StringComparer.Ordinal))})"
+                : $"no loaded module is called '{Module}'; the corpus holds {Mib.Modules.Count} module(s)";
+            ThrowTerminatingError(new ErrorRecord(new ItemNotFoundException(message), Mib.Modules.ContainsKey(Module) ? "MibModuleNotCompiled" : "UnknownMibModule", ErrorCategory.ObjectNotFound, Module));
+            return null!;
+        }
+
+        ISnmpChannelFactory channels = Context.Channels;
+        return (target, cancellationToken) => SnapshotAsync(channels.Create(target), snapshot, target, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    private protected override string? Activity(SnmpTarget target) => $"Reading {Module} on {target.Name}";
+
+    private static async IAsyncEnumerable<object> SnapshotAsync(
+        ISnmpChannel channel, Type snapshot, SnmpTarget target, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        yield return SnmpCompiled.Stamped(await SnmpCompiled.SnapshotAsync(channel, snapshot, cancellationToken).ConfigureAwait(false), target.Name);
     }
 }
 

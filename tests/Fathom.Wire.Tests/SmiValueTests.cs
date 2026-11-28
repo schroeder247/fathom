@@ -19,6 +19,22 @@ namespace Fathom.Wire.Tests;
 /// </remarks>
 public sealed class SmiValueTests
 {
+    /// <summary>
+    /// A boxed SMI value sorts by its number, as a BCL number does: a non-generic sorter (PowerShell's
+    /// <c>Sort-Object</c>) asks <see cref="IComparable"/>, and without it falls back to text — "500" before "70".
+    /// </summary>
+    [Fact]
+    public void A_boxed_smi_value_sorts_by_its_number()
+    {
+        var boxed = new System.Collections.ArrayList { new Counter32(500), new Counter32(70), new Counter32(9) };
+
+        boxed.Sort();
+
+        Assert.Equal([new Counter32(9), new Counter32(70), new Counter32(500)], boxed.Cast<Counter32>());
+        Assert.Equal(1, ((IComparable)new TimeTicks(1)).CompareTo(null));
+        Assert.Throws<ArgumentException>(() => ((IComparable)new Gauge32(1)).CompareTo(new Counter32(1)));
+    }
+
     /// <summary>A value of each syntax, for the walks below.</summary>
     private static SnmpValue Sample(SmiType syntax) => syntax switch
     {

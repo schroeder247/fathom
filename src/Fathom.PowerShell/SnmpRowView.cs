@@ -7,14 +7,16 @@ using Fathom.Snmp;
 namespace Fathom.PowerShell;
 
 /// <summary>
-/// <b>A table row as the shell wants it: an object with a property per column.</b>
+/// <b>A generic table row as the shell wants it: the SDK's <see cref="SnmpRow"/>, with a property per column.</b>
+/// The fallback for a table no compiled type exists for (<see cref="MibTypes"/>); a compiled table's rows are
+/// its records (<see cref="SnmpCompiled"/>).
 /// </summary>
 /// <remarks>
 /// <para>
 /// <see cref="SnmpRow"/> is a dictionary, which is right for C# and wrong for a prompt: PowerShell gives a
-/// dictionary no column properties, so <c>Where-Object ifOperStatus -eq up</c> matched nothing,
-/// <c>Format-Table</c> printed key/value pairs and <c>Export-Csv</c> wrote <c>Keys</c> and <c>Values</c>.
-/// The module owns the shell's view (applied §5.9t), so the row is reshaped here, once.
+/// dictionary no column properties, so <c>Where-Object ifOperStatus -eq up</c> matched nothing and
+/// <c>Format-Table</c> printed key/value pairs. The base object stays the SDK's row (<c>$row -is [Fathom.SnmpRow]</c>,
+/// <c>$row.PSObject.BaseObject['ifDescr']</c>); each column is an instance member over it (applied §5.9t).
 /// </para>
 /// <para>
 /// Each cell is the value an operator compares against: an enumerated INTEGER by its label (<c>up</c>, not
@@ -42,9 +44,9 @@ internal static class SnmpRowView
     /// <param name="indexing">The table's INDEX column names (<see cref="Indexing"/>), worked out once per table.</param>
     public static PSObject From(SnmpRow row, string target, SnmpMib mib, IReadOnlySet<string> indexing)
     {
-        var view = new PSObject();
+        var view = new PSObject(row);
         view.Properties.Add(new PSNoteProperty("Target", target));
-        view.Properties.Add(new PSNoteProperty("Index", row.Index.ToString()));
+        view.Properties.Add(new PSNoteProperty("Index", row.Index.ToString()));            // the arcs as text: an Oid is a list, and would print as one
 
         // The INDEX columns (ifIndex) restate Index, so the default view spends its two cells on something else.
         var shown = new List<string> { "Target", "Index" };
@@ -55,7 +57,6 @@ internal static class SnmpRowView
             if (shown.Count < DefaultColumns + 2 && !indexing.Contains(column)) shown.Add(column);
         }
 
-        view.Properties.Add(new PSNoteProperty("Table", row.Table));
         view.Members.Add(new PSMemberSet("PSStandardMembers",
             [new PSPropertySet("DefaultDisplayPropertySet", new Collection<string>(shown))]));
         view.TypeNames.Insert(0, $"{TypeName}#{row.Table}");

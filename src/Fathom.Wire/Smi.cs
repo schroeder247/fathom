@@ -75,6 +75,7 @@ public static class DateAndTime
 /// <typeparam name="TSelf">The implementing type itself, in the BCL's self-constrained form.</typeparam>
 public interface ISmiValue<TSelf> :
     IEquatable<TSelf>,
+    IComparable,
     IComparable<TSelf>,
     IComparisonOperators<TSelf, TSelf, bool>,
     ISpanParsable<TSelf>,
@@ -120,6 +121,15 @@ public readonly record struct Integer32(int Value) : ISmiValue<Integer32>, IComp
 
     /// <inheritdoc/>
     public int CompareTo(Integer32 other) => Value.CompareTo(other.Value);
+    /// <summary>Compare with a boxed Integer32, as the BCL's numbers do — what a non-generic sorter (PowerShell's <c>Sort-Object</c>, <c>ArrayList.Sort</c>) calls.</summary>
+    /// <param name="obj">Another Integer32, or <see langword="null"/>, which sorts first.</param>
+    /// <exception cref="ArgumentException"><paramref name="obj"/> is not a Integer32.</exception>
+    public int CompareTo(object? obj) => obj switch
+    {
+        null => 1,
+        Integer32 other => CompareTo(other),
+        _ => throw new ArgumentException($"Object must be of type Integer32.", nameof(obj)),
+    };
     /// <summary>Ordering.</summary>
     public static bool operator <(Integer32 a, Integer32 b) => a.Value < b.Value;
     /// <summary>Ordering.</summary>
@@ -188,6 +198,15 @@ public readonly record struct Unsigned32(uint Value) : ISmiValue<Unsigned32>, IC
 
     /// <inheritdoc/>
     public int CompareTo(Unsigned32 other) => Value.CompareTo(other.Value);
+    /// <summary>Compare with a boxed Unsigned32, as the BCL's numbers do — what a non-generic sorter (PowerShell's <c>Sort-Object</c>, <c>ArrayList.Sort</c>) calls.</summary>
+    /// <param name="obj">Another Unsigned32, or <see langword="null"/>, which sorts first.</param>
+    /// <exception cref="ArgumentException"><paramref name="obj"/> is not a Unsigned32.</exception>
+    public int CompareTo(object? obj) => obj switch
+    {
+        null => 1,
+        Unsigned32 other => CompareTo(other),
+        _ => throw new ArgumentException($"Object must be of type Unsigned32.", nameof(obj)),
+    };
     /// <summary>Ordering.</summary>
     public static bool operator <(Unsigned32 a, Unsigned32 b) => a.Value < b.Value;
     /// <summary>Ordering.</summary>
@@ -256,6 +275,15 @@ public readonly record struct Gauge32(uint Value) : ISmiValue<Gauge32>, ICompara
 
     /// <inheritdoc/>
     public int CompareTo(Gauge32 other) => Value.CompareTo(other.Value);
+    /// <summary>Compare with a boxed Gauge32, as the BCL's numbers do — what a non-generic sorter (PowerShell's <c>Sort-Object</c>, <c>ArrayList.Sort</c>) calls.</summary>
+    /// <param name="obj">Another Gauge32, or <see langword="null"/>, which sorts first.</param>
+    /// <exception cref="ArgumentException"><paramref name="obj"/> is not a Gauge32.</exception>
+    public int CompareTo(object? obj) => obj switch
+    {
+        null => 1,
+        Gauge32 other => CompareTo(other),
+        _ => throw new ArgumentException($"Object must be of type Gauge32.", nameof(obj)),
+    };
     /// <summary>Ordering.</summary>
     public static bool operator <(Gauge32 a, Gauge32 b) => a.Value < b.Value;
     /// <summary>Ordering.</summary>
@@ -330,6 +358,15 @@ public readonly record struct Counter32(uint Value) : ISmiValue<Counter32>, ICom
 
     /// <inheritdoc/>
     public int CompareTo(Counter32 other) => Value.CompareTo(other.Value);
+    /// <summary>Compare with a boxed Counter32, as the BCL's numbers do — what a non-generic sorter (PowerShell's <c>Sort-Object</c>, <c>ArrayList.Sort</c>) calls.</summary>
+    /// <param name="obj">Another Counter32, or <see langword="null"/>, which sorts first.</param>
+    /// <exception cref="ArgumentException"><paramref name="obj"/> is not a Counter32.</exception>
+    public int CompareTo(object? obj) => obj switch
+    {
+        null => 1,
+        Counter32 other => CompareTo(other),
+        _ => throw new ArgumentException($"Object must be of type Counter32.", nameof(obj)),
+    };
     /// <summary>Ordering.</summary>
     public static bool operator <(Counter32 a, Counter32 b) => a.Value < b.Value;
     /// <summary>Ordering.</summary>
@@ -401,6 +438,15 @@ public readonly record struct Counter64(ulong Value) : ISmiValue<Counter64>, ICo
 
     /// <inheritdoc/>
     public int CompareTo(Counter64 other) => Value.CompareTo(other.Value);
+    /// <summary>Compare with a boxed Counter64, as the BCL's numbers do — what a non-generic sorter (PowerShell's <c>Sort-Object</c>, <c>ArrayList.Sort</c>) calls.</summary>
+    /// <param name="obj">Another Counter64, or <see langword="null"/>, which sorts first.</param>
+    /// <exception cref="ArgumentException"><paramref name="obj"/> is not a Counter64.</exception>
+    public int CompareTo(object? obj) => obj switch
+    {
+        null => 1,
+        Counter64 other => CompareTo(other),
+        _ => throw new ArgumentException($"Object must be of type Counter64.", nameof(obj)),
+    };
     /// <summary>Ordering.</summary>
     public static bool operator <(Counter64 a, Counter64 b) => a.Value < b.Value;
     /// <summary>Ordering.</summary>
@@ -471,6 +517,15 @@ public readonly record struct TimeTicks(uint Ticks) : ISmiValue<TimeTicks>, ICom
 
     /// <inheritdoc/>
     public int CompareTo(TimeTicks other) => Ticks.CompareTo(other.Ticks);
+    /// <summary>Compare with a boxed TimeTicks, as the BCL's numbers do — what a non-generic sorter (PowerShell's <c>Sort-Object</c>, <c>ArrayList.Sort</c>) calls.</summary>
+    /// <param name="obj">Another TimeTicks, or <see langword="null"/>, which sorts first.</param>
+    /// <exception cref="ArgumentException"><paramref name="obj"/> is not a TimeTicks.</exception>
+    public int CompareTo(object? obj) => obj switch
+    {
+        null => 1,
+        TimeTicks other => CompareTo(other),
+        _ => throw new ArgumentException($"Object must be of type TimeTicks.", nameof(obj)),
+    };
     /// <summary>Ordering.</summary>
     public static bool operator <(TimeTicks a, TimeTicks b) => a.Ticks < b.Ticks;
     /// <summary>Ordering.</summary>
@@ -581,6 +636,15 @@ public readonly record struct IpAddress : ISmiValue<IpAddress>, IComparable<IpAd
 
     /// <summary>Numeric (network-order) comparison — sorts addresses the way subnets read.</summary>
     public int CompareTo(IpAddress other) => _packed.CompareTo(other._packed);
+    /// <summary>Compare with a boxed IpAddress, as the BCL's numbers do — what a non-generic sorter (PowerShell's <c>Sort-Object</c>, <c>ArrayList.Sort</c>) calls.</summary>
+    /// <param name="obj">Another IpAddress, or <see langword="null"/>, which sorts first.</param>
+    /// <exception cref="ArgumentException"><paramref name="obj"/> is not a IpAddress.</exception>
+    public int CompareTo(object? obj) => obj switch
+    {
+        null => 1,
+        IpAddress other => CompareTo(other),
+        _ => throw new ArgumentException($"Object must be of type IpAddress.", nameof(obj)),
+    };
     /// <summary>Ordering.</summary>
     public static bool operator <(IpAddress a, IpAddress b) => a._packed < b._packed;
     /// <summary>Ordering.</summary>

@@ -45,6 +45,7 @@
         'Set-SnmpValue',
         'Invoke-SnmpWalk',
         'Get-SnmpTable',
+        'Get-SnmpModule',
         'Test-SnmpTarget',
         'Get-SnmpMibNode',
         'Import-SnmpMib',

@@ -145,6 +145,17 @@ await using ISnmpListener twin = SnmpVariableSet.From(ports).With(SnmpVariableSe
 Every row and group knows how to write itself back as varbinds, so a typed object is also an agent's state: a
 simulator, a proxy, a twin of a device that was read. What was bound from a device reads back equal.
 
+## In the shell
+
+PowerShell hands back the same types. `Get-SnmpTable` emits a compiled table's records (`Fathom.Mibs.IfMib+IfEntry`)
+and, with `-AsDictionary`, the one keyed dictionary `TableAsync` answers; `Get-SnmpValue -Object system` is the
+`SnmpV2Mib+SystemGroup` record `GetValueAsync(SnmpV2Mib.System)` answers; `Get-SnmpModule` is
+`SnapshotAsync<TSnapshot>`, so `(Get-SnmpModule -Target core-1 -Module IF-MIB).IfTable[3].IfDescr` works. A
+surface without generics finds a name's compiled shape in the context's `MibTypes` (every module known as a
+type, by name; tables and groups by OID). The generic `SnmpRow` is the fallback only for a table no compiled
+type exists for, and `Invoke-SnmpWalk` stays the raw explorer. See [Get-SnmpTable](../../powershell/Get-SnmpTable.md)
+and [Get-SnmpModule](../../powershell/Get-SnmpModule.md).
+
 ## Next
 
 - [Where a fact is said](../concepts/where-a-fact-is-said.md) — a device's identity and its neighbours as facts the tree selects on.

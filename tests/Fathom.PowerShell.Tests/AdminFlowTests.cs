@@ -101,9 +101,9 @@ public sealed class AdminFlowTests : IAsyncLifetime
 
         PSObject row = Assert.Single(up);
         Assert.Equal("eth0", Property(row, "ifDescr"));
-        Assert.Equal(500UL, Property(row, "ifInOctets"));                               // a number, so Sort-Object sorts it
+        Assert.Equal(new Counter32(500), Property(row, "ifInOctets"));                   // the column's own type, so Sort-Object sorts it
         Assert.Equal(Address, Property(row, "Target"));
-        Assert.Equal("1", Property(row, "Index"));
+        Assert.Equal(1, Property(row, "ifIndex"));                                       // the INDEX, typed
     }
 
     [Fact]
@@ -112,8 +112,9 @@ public sealed class AdminFlowTests : IAsyncLifetime
         Collection<PSObject> csv = Run($"Get-SnmpTable {Address} ifTable | Sort-Object ifInOctets | ConvertTo-Csv -NoTypeInformation");
 
         string header = csv[0].BaseObject.ToString()!;
-        Assert.Contains("\"ifDescr\"", header, StringComparison.Ordinal);
-        Assert.Contains("\"ifOperStatus\"", header, StringComparison.Ordinal);
+        Assert.Contains("\"IfDescr\"", header, StringComparison.Ordinal);
+        Assert.Contains("\"IfOperStatus\"", header, StringComparison.Ordinal);
+        Assert.Contains("\"Target\"", header, StringComparison.Ordinal);
         Assert.Contains("\"eth1\"", csv[1].BaseObject.ToString()!, StringComparison.Ordinal);   // 70 sorts before 500
     }
 

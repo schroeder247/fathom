@@ -134,8 +134,10 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
     /// <param name="mib">Where it is defined.</param>
     /// <param name="table">The descriptor or OID.</param>
     /// <exception cref="SnmpUnknownObjectException">No loaded MIB defines it, or what it defines is not a table.</exception>
-    internal static MibNode Definition(SnmpMib mib, string table)
+    public static MibNode Definition(SnmpMib mib, string table)
     {
+        ArgumentNullException.ThrowIfNull(mib);
+        ArgumentNullException.ThrowIfNull(table);
         MibNode? definition = Oid.TryParse(table, out Oid oid)
             ? mib.Find(oid) is { } found && found.Oid.Equals(oid) ? found : null
             : mib.Find(table);

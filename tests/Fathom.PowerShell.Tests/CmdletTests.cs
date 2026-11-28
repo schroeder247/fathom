@@ -253,14 +253,78 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal(2, walked.Count);
     }
 
-    /// <summary>A table comes back as rows, so Format-Table and Where-Object work on it without ceremony.</summary>
+    /// <summary>
+    /// A compiled table comes back as its compiled records — the SDK's own <c>IfMib.IfEntry</c>, typed properties
+    /// and enums — stamped with the device, so Format-Table and Where-Object work on it without ceremony.
+    /// </summary>
     [Fact]
-    public void Get_SnmpTable_returns_rows()
+    public void Get_SnmpTable_of_a_compiled_table_returns_its_records()
     {
-        Collection<PSObject> rows = Run($"Get-SnmpTable {Address} ifTable");
+        PSObject row = Assert.Single(Run($"Get-SnmpTable {Address} ifTable"));
 
-        PSObject row = Assert.Single(rows);
-        Assert.Equal("ifTable", Text(row, "Table"));
+        Fathom.Mibs.IfMib.IfEntry entry = Assert.IsType<Fathom.Mibs.IfMib.IfEntry>(row.BaseObject);
+        Assert.Equal(Fathom.Mibs.IfMib.IfAdminStatusValue.Down, entry.IfAdminStatus);
+        Assert.Equal("eth0", entry.IfDescr);
+        Assert.Equal(Address, Text(row, "Target"));
+    }
+
+    /// <summary><c>-AsDictionary</c>: the one keyed collection C#'s TableAsync answers, indexed by the typed INDEX.</summary>
+    [Fact]
+    public void Get_SnmpTable_AsDictionary_is_the_rows_by_their_typed_index()
+    {
+        Collection<PSObject> read = Run($"$t = Get-SnmpTable {Address} ifTable -AsDictionary; ,$t; $t[1].IfDescr");
+
+        Assert.IsAssignableFrom<IReadOnlyDictionary<int, Fathom.Mibs.IfMib.IfEntry>>(read[0].BaseObject);
+        Assert.Equal("eth0", read[1].BaseObject);
+    }
+
+    /// <summary>A table no compiled type exists for is the SDK's generic row, with a property per column over it.</summary>
+    [Fact]
+    public async Task Get_SnmpTable_of_a_table_with_no_compiled_type_returns_the_generic_row()
+    {
+        await using ISnmpListener tcp = SnmpVariableSet.From(
+            [new Varbind(Oid.Parse("1.3.6.1.2.1.6.13.1.1.10.0.0.1.22.10.0.0.2.5000"), SnmpValue.Integer(5))], SnmpMib.Default).Serve();
+
+        PSObject row = Assert.Single(Run($"Get-SnmpTable 127.0.0.1:{tcp.EndPoint.Port} tcpConnTable"));
+
+        Assert.IsType<SnmpRow>(row.BaseObject);
+        Assert.Equal("established", Text(row, "tcpConnState"));
+    }
+
+    /// <summary>A group of scalars reads as its compiled record, with the one GET C#'s GetValueAsync(SnmpV2Mib.System) sends.</summary>
+    [Fact]
+    public void Get_SnmpValue_of_a_group_returns_its_record()
+    {
+        PSObject read = Assert.Single(Run($"Get-SnmpValue {Address} system"));
+
+        Fathom.Mibs.SnmpV2Mib.SystemGroup system = Assert.IsType<Fathom.Mibs.SnmpV2Mib.SystemGroup>(read.BaseObject);
+        Assert.Equal("core-1", system.SysName);
+        Assert.Equal("a served switch", system.SysDescr);
+    }
+
+    /// <summary>Get-SnmpModule is SnapshotAsync: the module as one object, its tables keyed by their typed INDEX.</summary>
+    [Fact]
+    public void Get_SnmpModule_returns_the_compiled_snapshot()
+    {
+        Collection<PSObject> read = Run($"$m = Get-SnmpModule -Target {Address} -Module IF-MIB; $m; $m.IfTable[1].IfDescr");
+
+        Assert.IsType<Fathom.Mibs.IfMib.Snapshot>(read[0].BaseObject);
+        Assert.Equal("eth0", read[1].BaseObject);
+    }
+
+    /// <summary>A module the MIB knows only by name is refused, saying how to compile it — never an empty object.</summary>
+    [Fact]
+    public void Get_SnmpModule_of_a_module_not_compiled_says_how_to_compile_it()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript($"Get-SnmpModule -Target {Address} -Module TCP-MIB");
+
+        Assert.Empty(shell.Invoke());
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.Equal("MibModuleNotCompiled", refused.FullyQualifiedErrorId.Split(',')[0]);
+        Assert.Contains("Import-SnmpMib", refused.Exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>The pipeline is the point: a cmdlet's output is objects, deserialised on reception, so the shell's own verbs compose on names.</summary>
@@ -320,8 +384,8 @@ public sealed class CmdletTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Get_SnmpTable_names_an_object_identifier_cell()
-        => Assert.Equal("hrStorageRam", Text(Assert.Single(Run($"Get-SnmpTable {Address} hrStorageTable")), "hrStorageType"));
+    public void Get_SnmpTable_types_an_object_identifier_cell()
+        => Assert.Equal(Oid.Parse("1.3.6.1.2.1.25.2.1.2"), Assert.Single(Run($"Get-SnmpTable {Address} hrStorageTable")).Properties["hrStorageType"].Value);
 
     // ── L7: how an OID shows ───────────────────────────────────────────────────────────────────────
 
@@ -561,7 +625,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         PSObject row = Assert.Single(Run($"Get-SnmpTable {Address} 1.3.6.1.2.1.2.2"));
 
-        Assert.Equal("ifTable", Text(row, "Table"));
+        Assert.IsType<Fathom.Mibs.IfMib.IfEntry>(row.BaseObject);
         Assert.Equal("eth0", Text(row, "ifDescr"));
     }
 

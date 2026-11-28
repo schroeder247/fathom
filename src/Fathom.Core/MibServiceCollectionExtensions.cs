@@ -42,6 +42,8 @@ public static class FathomMibServiceCollectionExtensions
         // source holds now -- an immutable value, so a holder keeps the one it took.
         services.TryAddSingleton<SnmpMibSource>();
         services.TryAddTransient(provider => provider.GetRequiredService<SnmpMibSource>().Current);
+        // The modules known as types: what a surface without generics asks for a name's compiled shape.
+        services.TryAddSingleton(MibTypes.BuiltIn);
 
         if (configure is not null)
             services.Configure<FathomConfiguration>(options => Mibs(options).Configure.Add(configure));

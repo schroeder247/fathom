@@ -110,33 +110,36 @@ core-2             ifDescr.1                    Gi1/0/24
 
 ## Read a table as rows
 
-`Get-SnmpTable` walks the table and shapes the result by the MIB: one object per **row**, with its
-`Target`, its `Index` and a property per column. The default view is the target, the index and the first
-two columns that are not the index:
+`Get-SnmpTable` walks the table and shapes the result by the MIB. `ifTable` is a table the SDK ships compiled,
+so each **row** is its compiled record — `Fathom.Mibs.IfMib+IfEntry`, the same object C#'s `TableAsync`
+returns — with a property per column, typed as the MIB declares it, its INDEX column (`IfIndex`) among them,
+and the `Target` it came from. The default view is the target, the INDEX and the first two columns after it:
 
 ```powershell
 Get-SnmpTable -Target core-2 -Table ifTable
 ```
 
 ```Output
-Target Index ifDescr  ifType
------- ----- -------  ------
-core-2 1     Gi1/0/24 ethernetCsmacd
-core-2 2     Gi1/0/23 ethernetCsmacd
+Target IfIndex IfDescr          IfType
+------ ------- -------          ------
+core-2       1 Gi1/0/24 EthernetCsmacd
+core-2       2 Gi1/0/23 EthernetCsmacd
 ```
 
-Name the columns you want, and each cell is the value you would compare: an enumerated INTEGER by its label
-(`up`, not `1`), counters and gauges as numbers, octets as the MIB's DISPLAY-HINT renders them.
+Name the columns you want, and each cell is its type: an enumerated INTEGER an enum (`Up`, and `-eq up`
+matches it), a counter a `Counter32` that sorts as a number, a TimeTicks a TimeSpan. Property names are
+case-insensitive, so `ifOperStatus` names `IfOperStatus`. A table no compiled type exists for comes back as
+the SDK's generic `Fathom.SnmpRow`, with a property per column the same way.
 
 ```powershell
-Get-SnmpTable -Target core-2 -Table ifTable | Format-Table -Property Index, ifDescr, ifSpeed, ifOperStatus, ifInOctets
+Get-SnmpTable -Target core-2 -Table ifTable | Format-Table -Property IfIndex, ifDescr, ifSpeed, ifOperStatus, ifInOctets
 ```
 
 ```Output
-Index ifDescr     ifSpeed ifOperStatus ifInOctets
------ -------     ------- ------------ ----------
-1     Gi1/0/24 1000000000 up              7340032
-2     Gi1/0/23 1000000000 up              1048576
+IfIndex IfDescr     IfSpeed IfOperStatus IfInOctets
+------- -------     ------- ------------ ----------
+      1 Gi1/0/24 1000000000           Up 7340032
+      2 Gi1/0/23 1000000000           Up 1048576
 ```
 
 Then the questions are one filter each — which ports are up, and which has received the most:
@@ -151,29 +154,43 @@ $ports | Sort-Object -Property ifInOctets -Descending | Select-Object -First 1 -
 Gi1/0/24
 Gi1/0/23
 
-ifDescr  ifInOctets
+IfDescr  IfInOctets
 -------  ----------
-Gi1/0/24    7340032
+Gi1/0/24 7340032
 ```
 
 The context's tree pipes into a table read too, and every row says which device it came from:
 
 ```powershell
-(Get-FathomContext).Environments | Get-SnmpTable -Table ifTable | Sort-Object -Property Target, Index | Format-Table -Property Target, ifDescr, ifOperStatus
+(Get-FathomContext).Environments | Get-SnmpTable -Table ifTable | Sort-Object -Property Target, IfIndex | Format-Table -Property Target, ifDescr, ifOperStatus
 ```
 
 ```Output
-Target ifDescr  ifOperStatus
+Target IfDescr  IfOperStatus
 ------ -------  ------------
-core-1 Gi1/0/1  up
-core-1 Gi1/0/2  down
-core-2 Gi1/0/24 up
-core-2 Gi1/0/23 up
+core-1 Gi1/0/1            Up
+core-1 Gi1/0/2          Down
+core-2 Gi1/0/24           Up
+core-2 Gi1/0/23           Up
 ```
 
-A row has only the columns the device answered — `Select-Object -Property *` shows them — never a blank for
-a column the MIB defines and the device does not implement. `Get-SnmpMibNode -Subtree ifEntry` lists every
-column the MIB defines ([step 7](07-explore-the-mib.md)). To save rows as CSV, see the
+A compiled row has every column its module defines — `Select-Object -Property *` shows them — and a column
+the device did not answer holds its type's default (`$null` for text). `Get-SnmpMibNode -Subtree ifEntry` lists every
+column the MIB defines ([step 7](07-explore-the-mib.md)).
+
+To index rows rather than stream them, `-AsDictionary` hands back the table as one object, its rows keyed by
+their typed INDEX, and `Get-SnmpModule` reads a whole module into one object the same way:
+
+```powershell
+(Get-SnmpTable -Target core-2 -Table ifTable -AsDictionary)[2].IfDescr
+(Get-SnmpModule -Target core-2 -Module IF-MIB).IfTable[1].IfDescr
+```
+
+```Output
+Gi1/0/23
+Gi1/0/24
+```
+To save rows as CSV, see the
 [cookbook](cookbook.md#10-save-a-table-as-csv).
 
 ## Walk or table?

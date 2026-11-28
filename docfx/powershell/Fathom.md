@@ -60,7 +60,10 @@ Read one or more objects from a device in one GET, by MIB name or by OID.
 Walk a subtree of a device, one sample per object.
 
 ### [Get-SnmpTable](Get-SnmpTable.md)
-Read a conceptual table as rows, each row its index and its columns.
+Read a conceptual table as rows: its compiled records when the context knows the table as a type, else the SDK's generic rows.
+
+### [Get-SnmpModule](Get-SnmpModule.md)
+Read a whole MIB module from a device into its compiled object, its tables keyed by their typed INDEX.
 
 ### [Set-SnmpValue](Set-SnmpValue.md)
 Write one object, typed by its MIB syntax, with -WhatIf and -Confirm.

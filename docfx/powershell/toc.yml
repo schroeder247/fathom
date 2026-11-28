@@ -40,6 +40,8 @@
       href: Invoke-SnmpWalk.md
     - name: Get-SnmpTable
       href: Get-SnmpTable.md
+    - name: Get-SnmpModule
+      href: Get-SnmpModule.md
     - name: Set-SnmpValue
       href: Set-SnmpValue.md
     - name: Test-SnmpTarget

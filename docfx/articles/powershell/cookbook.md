@@ -188,10 +188,10 @@ Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property ifIndex, if
 ```
 
 ```Output
-ifIndex ifDescr    ifSpeed ifOperStatus
+IfIndex IfDescr    IfSpeed IfOperStatus
 ------- -------    ------- ------------
-1       Gi1/0/1 1000000000 up
-2       Gi1/0/2 1000000000 down
+      1 Gi1/0/1 1000000000           Up
+      2 Gi1/0/2 1000000000         Down
 ```
 
 ## 9. Find the ports that are down
@@ -201,9 +201,9 @@ ifIndex ifDescr    ifSpeed ifOperStatus
 ```
 
 ```Output
-Target ifDescr ifOperStatus
+Target IfDescr IfOperStatus
 ------ ------- ------------
-core-1 Gi1/0/2 down
+core-1 Gi1/0/2         Down
 ```
 
 ## 10. Save a table as CSV
@@ -214,7 +214,7 @@ Get-Content -Path ./ports.csv
 ```
 
 ```Output
-"Target","ifDescr","ifInOctets"
+"Target","IfDescr","IfInOctets"
 "core-2","Gi1/0/24","7340032"
 "core-2","Gi1/0/23","1048576"
 ```
