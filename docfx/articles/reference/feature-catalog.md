@@ -1,7 +1,7 @@
 # Feature catalogue
 
 The catalogue itself lives beside the code, where the tests that prove each row live:
-[`docs/FEATURES.md`](https://github.com/schroeder247/fathom/blob/rebuild/composite-architecture/docs/FEATURES.md).
+[`docs/FEATURES.md`](https://github.com/schroeder247/fathom/blob/main/docs/FEATURES.md).
 Every row there names a real test, and the count of green tests is pinned per test project with
 `--minimum-expected-tests`, so a deleted test is a deliberate edit rather than a silent shrink. This page is
 the map of that catalogue: what each section covers and which page teaches it.
