@@ -54,19 +54,20 @@ Three rules fall out of that, and they are the point of §0a:
 2. **Name the guarantees and say which primitive owns each.** `Channel<T>` owns order, back-pressure, the drop
    modes and the drop count; the ~35 lines we own are broadcast, the catch-up window, the atomic join and the
    merge's completion — because nothing in .NET carries those for a pull stream.
-3. **Lock the deciding properties with tests, not prose.** The two that chose the design — lossless pacing and
-   join liveness under back-pressure — are now
-   `A_Wait_policy_paces_the_source_instead_of_growing_memory` and
-   `A_stalled_consumer_paces_the_producer_without_blocking_a_new_consumer`, so a future rewrite to any of the
-   refuted shapes fails the suite instead of a review.
+3. **Lock the deciding properties with tests, not prose.** The design has since moved: a monitor's reader
+   holds 1024 samples and drops the oldest, so a slow reader never paces the poll, and lossless pacing is
+   left to a receiver's declared `SnmpStreamPolicy`. The properties that decide it now are
+   pinned by `It_polls_with_no_reader_attached`, `Current_is_maintained_by_the_poll_not_by_a_reader`,
+   `Disposing_the_monitor_completes_its_readers` and `A_policy_that_reports_itself_lossless_does_not_drop`,
+   so a rewrite that loses one fails the suite instead of a review.
 
 And the boundary the same study drew, which is the general form of "hand-rolling is the last resort" for this
 SDK: **Fathom fans in, and broadcasts only what a consumer cannot re-acquire — one poll cycle, one merge, one
 socket. Everything above the stream is the consumer's.** TPL Dataflow keeps its place on the other side of that
-line: the opt-in `Fathom.Snmp.Dataflow` toolkit, where composing a mesh is the point — never request/reply,
-where a bounded block deadlocked (`Abstractions.cs:270`), and never broadcast.
+line: a consumer's own mesh over the stream, where composing a mesh is the point (Fathom ships no Dataflow
+package) — never request/reply, where a bounded block deadlocked, and never broadcast.
 
-**`Fathom.Snmp` itself carries no Dataflow dependency, and the last one leaving is worth recording as a worked
+**No Fathom assembly carries a Dataflow dependency, and the last one leaving is worth recording as a worked
 example of this rule.** `UdpSnmpListener`'s inbound plane was a bounded `ActionBlock` and was cited here as
 Dataflow's legitimate home. It is now a bounded `Channel<T>` with N reader tasks, because that is what §0a
 actually points at: `System.Threading.Channels` IS the BCL's producer/consumer, in the box. The block was not
@@ -124,31 +125,30 @@ fights the wire. Efficiency on the transport and ergonomics for the caller are t
 ## 1. Compose with decorators over interfaces — not pipeline frameworks
 
 A cross-cutting behavior on a client is a **decorator** over the interface, exposed as a **fluent extension**
-— and for behaviors that must see every operation uniformly (out **and** in), the SNMP-native handler chain
-(`SnmpChannelHandler`/`Use`, the `DelegatingHandler` port in `ChannelHandlers.cs`) is the same seam with one
-`SendAsync` instead of four typed methods. Use a per-interface decorator when the behavior is about one verb
-or shapes the typed surface (`AsReadOnly`, `WithinSubtree`); use a handler when it treats all operations as
-one message flow (audit, resilience). Pipelines compose **first-registered-outermost** — the real
+— and for behaviors that must see every operation uniformly (out **and** in), a decorator over
+`ISnmpExchange` beneath the channels is the same seam with one `ExchangeAsync` instead of five typed methods.
+Use a channel decorator when the behavior is about one verb or shapes the typed surface (`AsReadOnly`,
+`WithinSubtree`); use an exchange decorator when it treats all operations as one message flow
+(`ResilientSnmpExchange`: retransmit, circuit breaker, deadline). Channel decorators registered with
+`AddSnmpChannelDecorator` compose **first-registered-outermost** — the real
 `HttpMessageHandlerBuilder.CreateHandlerPipeline` order — so registration reads top-down along the request's
-path. One handler instance belongs to exactly one channel (wiring a second chain throws, the
-`DelegatingHandler.InnerHandler` safety).
+path.
 
 ```csharp
 public sealed class ReadOnlySnmpChannel(ISnmpChannel inner) : SnmpChannelDecorator(inner)
 {
-    public override Task<IReadOnlyList<Varbind>> SetAsync(…) => throw ReadOnly();   // SET throws
+    public override IAsyncEnumerable<SnmpVariableSample> SetAsync(…) => throw new SnmpRefusedException(…);   // SET throws
 }
 public static ISnmpChannel AsReadOnly(this ISnmpChannel c) => new ReadOnlySnmpChannel(c);
 
-// caller: channel.AsReadOnly().WithinSubtree("1.3.6.1.2.1").WithCoalescing()
+// caller: channel.AsReadOnly().WithinSubtree("1.3.6.1.2.1")
 ```
 
 A channel decorator derives from **`SnmpChannelDecorator`** — `DelegatingHandler`'s shape for this
 interface — which holds and guards the inner channel, forwards `Target`, and forwards every verb, so a
 decorator declares only the behaviour it changes. `ISnmpChannel` stays an **interface**: the base sits
-beside it the way `BackgroundService` sits beside `IHostedService`, and `MibChannel` needs explicit
-interface implementations (its typed `GetAsync(params string[])` alongside the wire-level
-`GetAsync(IReadOnlyList<Oid>)`), which abstract members cannot have. New constraints/behaviors (rate-limit,
+beside it the way `BackgroundService` sits beside `IHostedService`, and `SnmpChannel`, `V3SnmpChannel` and
+`SnmpTwin` implement it with no inner channel to forward to. New constraints/behaviors (rate-limit,
 failover, tap, cache) are new decorators + one extension method. See `SnmpChannelDecorators.cs`.
 
 The **agent** side follows the same rule: cross-cutting server behavior is an `ISnmpAgent` decorator, not a
@@ -164,7 +164,7 @@ Every builder that names "which objects/subtrees does this apply to" — `SnmpPo
 `Objects` list, `params SnmpObjectReference[]` elsewhere). This is
 the BCL's convertible-value-type pattern (`StringValues`, `EventId`, `PathString`): `SnmpObjectReference` converts
 **implicitly** from `Oid` and `string`, and — from the MIB layer — from a `MibNode` (operator defined *on*
-`MibNode`, since `Fathom.Snmp` can't see it) and from a MIB selection via `ToRefs()` (arrays aren't covariant,
+`MibNode`, the type that owns the shape) and from a MIB selection via `ToRefs()` (arrays aren't covariant,
 so `MibNode[]` needs the bridge). Do **not** add per-shape overloads (`Poll(string[])`, `Poll(MibNode[])`, …); add
 an implicit conversion to `SnmpObjectReference` instead, in the assembly that owns the shape.
 
@@ -188,12 +188,13 @@ When configuration answers **"which items does this apply to?"**, express it as 
 `Expression<Func<T,bool>>`, or a Dynamic LINQ string. When it answers **"what does the engine do?"**, express it
 as a **closed policy type** the engine can implement. Getting this backwards is the repo's most repeated
 mistake: it produced the deleted rule-engine, and then a `KeepFor(TimeSpan)` retention knob that had to be
-rewritten as `Discard<T>(now => r => …)`.
+rewritten as a predicate. (The predicate is gone again: the store's retention today is
+`SnmpStoreOptions.Retention`, a `TimeSpan`, which is exactly the gap described next.)
 
 The tell is whether a caller could ever want a selection the enum didn't anticipate. Retention is a selection
 ("keep linkDown for a day and everything else for thirty" is unsayable as a `TimeSpan`), so it is a predicate.
 A view is a selection, so alongside subtrees it takes `AddView(name, oid => …)` and — from the MIB layer —
-`AddView(name, mib, node => node.Access == SmiAccess.ReadWrite)`. Buffering is *not* a selection: "drop the
+a selection's `ToRefs()` (`AddView(name, mib.Where(node => node.Access == SmiAccess.ReadWrite).ToRefs())`). Buffering is *not* a selection: "drop the
 oldest" is a strategy `Channel<T>` implements, so `SnmpStreamPolicy` stays a closed record.
 
 Which of the three LINQ tiers depends on what the library does with the rule, and nothing else:
@@ -201,8 +202,8 @@ Which of the three LINQ tiers depends on what the library does with the rule, an
 | The library… | Shape | Example |
 | --- | --- | --- |
 | runs it in-process | `Func<T,bool>` | `AddView(name, oid => …)` |
-| inspects or translates it (SQL, a wire query) | `Expression<Func<T,bool>>` | `Discard<T>(now => r => …)` → `DELETE … WHERE` |
-| receives it at runtime, from config or an operator | Dynamic LINQ `string` | `Discard<T>("ConsumedAt < @0.AddDays(-7)")` |
+| inspects or translates it (SQL, a wire query) | `Expression<Func<T,bool>>` | `SnmpSampleStore.ReadAsync(r => …)` → `WHERE`; `SnmpQuery.Where(s => …)` prunes the walk |
+| receives it at runtime, from config or an operator | Dynamic LINQ `string` | `SnmpWatchOptions.Where("…")`, `SnmpQuery.Where("…")` |
 
 Parse a Dynamic LINQ string **at composition**, so a typo fails where it was written rather than inside the
 first request that needed it — the `ValidateOnStart` discipline. And do not add a `string` overload where
@@ -219,7 +220,7 @@ Dynamic LINQ form).
   previously said the opposite; corrected 2026-08-21). Consumers already import the root namespace for the
   library's types, so the extensions are discoverable with no extra `using`.
 - Composition is expressed with a **`Func<T,T>` configure delegate**: per-registration shaping on
-  `AddSnmpClient<T>(target, c => c.AsReadOnly().WithinSubtree(...))` (the `ConfigureHttpClient` analog),
+  `AddSnmpChannel(name).AddDecorator(c => c.AsReadOnly().WithinSubtree(...))` (the `ConfigureHttpClient` analog),
   and environment-wide defaults on `AddSnmpChannelDecorator(...)` (the `ConfigureHttpClientDefaults` +
   `AddHttpMessageHandler` analog).
 - Resolve dependencies **at composition**, never `GetService` per operation.
@@ -235,7 +236,8 @@ Dynamic LINQ form).
   **one** container. Keyed DI is the veneer, not the mechanism: `HttpClientKeyedLifetime.CreateKeyedClient`
   just calls `factory.CreateClient(name)`, and ours resolve the same instance either way.
 - Handlers are **DI types/decorators** registered by the builder and resolved per item
-  (channel handlers via `Use(...)`, agent middleware via `Decorate(...)`) — the net-snmp helper-chain idea, in C#.
+  (channel decorators via `AddDecorator(...)` on `ISnmpChannelBuilder` or `AddSnmpChannelDecorator(...)`, agent
+  middleware via `AddDecorator(...)` on `ISnmpAgentBuilder`) — the net-snmp helper-chain idea, in C#.
 - **The MIB is an ambient DI service — resolve object names through it, never hand a builder a MIB.**
   `SnmpMib` is registered once (`AddSnmpMib`, and by `AddSnmp`, which `AddSnmpAgent` calls). Every
   builder/service that names objects resolves through it — a plan's `"sysName"` resolves against the polling
@@ -245,7 +247,7 @@ Dynamic LINQ form).
   scope yet. `WithMib(mib)` remains as an explicit per-channel override for non-DI use.
 - **Credential/identity sources are pluggable stores behind an interface, defined fluently and swapped through
   DI** — never hard-code where secrets come from. The agent's SNMPv3/USM users are an `IUsmUserStore`: defined
-  inline and fluently (`AddSnmpAgent(bind, data, engineId, u => u.AddUser("admin", x => x.WithAuth(...).WithPriv(...)))`),
+  inline and fluently (`UsmUsers.Inline(u => u.AddUser("admin", x => x.WithAuth(...).WithPriv(...)))`),
   or sourced from a kernel keyring / systemd credential / directory as alternative `IUsmUserStore`
   implementations (a caching/refreshing store is a decorator over it). USM stays a provisioned pre-shared-key
   model; OS-account/PAM *login* auth belongs to a transport security model (SSHTM/TLSTM), not USM.
@@ -253,11 +255,11 @@ Dynamic LINQ form).
 ## 2a. Configuration is derived from the components, never maintained beside them
 
 **The rule.** A configurable component declares its options through **one shape** — an options type carrying
-`[OptionsSection("targets", …)]` — and everything else is generated from that. There is no list of sections,
+`[OptionsSection("watches", …)]` — and everything else is generated from, or checked against, that. There is no list of sections,
 no list of keys, and no list of exemptions anywhere in the repository, because every one of those lists is a
 thing a contributor has to remember, and a thing a contributor has to remember eventually rots.
 
-**What a component author writes.** One type, one attribute:
+**What a component author writes.** One type, one attribute (a hypothetical section — there is no archive):
 
 ```csharp
 /// <summary>Where samples are written when the process restarts.</summary>
@@ -271,17 +273,21 @@ public sealed class SnmpArchiveOptions
 }
 ```
 
-That is the whole declaration. From it, `FathomConfiguration.Archives` appears (so `archive:` is a key a
-file can say and a verb can write), `FathomConfigurationSection.Archive` appears, and the composition root
-stops compiling until somebody says what builds it.
+From it, `FathomConfigurationSection.Archive` is generated (with its key and order in
+`FathomConfigurationSections`), and the build fails with `FA1002` until `FathomConfiguration` has an `Archive`
+property — so `archive:` is a key a file can say and a verb can write.
 
-**Three things follow, and each one is a build error rather than a test.**
+**Three things follow; the first and third are build errors rather than tests.**
 
-1. **A section that exists has a key.** The root's section properties are generated from the attributes, so
-   declaring an options type IS declaring its key. There is no property to forget.
-2. **A section that exists is composed.** The composition root dispatches through a switch expression over
-   the generated `FathomConfigurationSection` with no discard arm, so a new section is `CS8509` until an arm
-   names what composes it — including "nothing here; the store package does" as a named method.
+1. **A section that exists has a key.** The root's section properties are written by hand — the configuration
+   binding generator cannot see another generator's output — and `FA1002` refuses the build when an
+   `[OptionsSection]` type has no property, so declaring an options type still forces its key. There is no
+   property to forget.
+2. **A section that exists is composed.** The composition root (`SnmpEnvironmentComposition.cs`) walks
+   `FathomConfigurationSections.InOrder` and switches over the generated `FathomConfigurationSection` with no
+   default, one named arm per section — including "nothing here" as a named method. It is a switch
+   *statement*, which `CS8509` does not check: `Identify`, `Sinks` and `Api` have no arm today, so for now
+   this one is a review item.
 3. **A composition verb writes the graph** (`FA1001`). A public static `Add*`/`With*`/`Require*` extension on
    `IServiceCollection` or an `ISnmp*Builder` must write `FathomConfiguration`, directly or through
    something in the same assembly that does. A verb whose every argument is code is exempt **by its
@@ -293,10 +299,11 @@ stops compiling until somebody says what builds it.
 *code* can hand over — a built `SnmpTarget`, a policy delegate, a pipeline — is internal. So the public
 leaves of the graph are exactly the configuration keys.
 
-**Corollary: do not add a key by hand.** Adding a property to `FathomConfiguration` outside the generated
-half, or restating a section's key as a string anywhere, is the drift this rule exists to delete. The one
-sanctioned exception is a scalar *leaf* on the root (`codec:`), which has no options type to carry an
-attribute and is already a key by virtue of being on the root.
+**Corollary: do not add a key by hand.** Adding a section property to `FathomConfiguration` with no
+`[OptionsSection]` type behind it, or restating a section's key as a string anywhere, is the drift this rule
+exists to delete. The sanctioned exceptions are the root's process-wide settings `exchange:` and `logging:`
+(`SnmpExchangeOptions`, `SnmpLoggingOptions`), which carry no attribute and are already keys by virtue of
+being on the root.
 
 ## 3. Use idiomatic .NET primitives — undo anything hand-rolled
 
@@ -314,12 +321,12 @@ attribute and is already a key by virtue of being on the root.
 the reference implementations.
 
 **Argument guards: the form follows the position, and both forms are correct.** A guard in *statement*
-position is `ArgumentNullException.ThrowIfNull(x)` / `ArgumentOutOfRangeException.ThrowIf*` — 376 and 23
+position is `ArgumentNullException.ThrowIfNull(x)` / `ArgumentOutOfRangeException.ThrowIf*` — 395 and 14
 sites, and the default. A guard in *expression* position is `_x = x ?? throw new ArgumentNullException(nameof(x))`
-— 92 sites, and it is not laziness: `ThrowIfNull` returns `void`, so an expression-bodied field assignment
+— 68 sites, and it is not laziness: `ThrowIfNull` returns `void`, so an expression-bodied field assignment
 cannot use it without becoming two statements and losing the assignment's own shape. The split is real;
-what was missing was anyone writing it down, so a reviewer kept re-finding it (`Resilience.cs` uses both
-forms four lines apart, which is what makes it look accidental). Never "fix" one into the other.
+what was missing was anyone writing it down, so a reviewer kept re-finding it (`SnmpStoreSink.cs` uses both
+forms on adjacent lines, which is what makes it look accidental). Never "fix" one into the other.
 
 ## 3a. Invariants fall out of the collection type, never from a hand-rolled check
 
@@ -343,19 +350,19 @@ into someone's memory.
 
 The worked examples in this repo are the configuration graph (CONVENTIONS' own dogfood):
 
-- **A target is its values.** `SnmpTarget` has written-out value equality over its *properties*, so the
-  environment's targets are `.Select(BuildTarget).Distinct()` — the same target declared in code and in a
-  file is one target and one channel, idempotently, with no check to write and nothing to fail. Two rows
-  sharing a `Name` but differing in endpoint or credential are two different targets, and `env["core-1"]` is
-  the scope of both, because a name there is a *label*.
-- **A name that is a key is a dictionary.** `groups:` and `security: users:` build with `ToDictionary`, so a
+- **A target is its conversation.** Each settled row is added to a `HashSet` of `SnmpIdentity` records
+  (address space, endpoint, version, credential, name), so the same target declared on two rows, or in code
+  and in a file, is one target and one channel, idempotently, with no check to write and nothing to fail.
+  Two rows sharing a `Name` but differing in endpoint or credential are two different targets, and
+  `env["core-1"]` answers with the first of them, because a name there is a *label*.
+- **A name that is a key is a dictionary.** `security: users:` builds with `ToDictionary`, so a
   duplicate throws where the key is added (the wrap only puts the section in front of the BCL's message).
-  `agents:` and `channels: named:` go further and *are* dictionaries in the file, so declaring one name twice
+  `agents:`, `channels:` and `watches:` go further and *are* dictionaries in the file, so declaring one name twice
   continues configuring that row — the `AddHttpClient` rule — and a duplicate is not a thing that can be
   written.
-- **Rows that fold stay a list.** `polls:` rows sharing a name *are* one plan, and `targets:` is a set; both
-  are lists in the file because their rows combine rather than collide. "Dictionary" is the answer when the
-  name addresses one row, not whenever a row happens to have a name.
+- **Rows that fold stay a list.** An environment's `targets:` rows naming one target *are* one target (the
+  set above), so `targets:` is a list in the file because its rows combine rather than collide. "Dictionary"
+  is the answer when the name addresses one row, not whenever a row happens to have a name.
 
 The corollary is where to look when this is violated: a `throw new InvalidOperationException("… is already
 registered")` is only correct when it reports a genuine **conflict** (one name pointed at two different
@@ -413,8 +420,8 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
   prose that calls a switch a "target" throughout reads as internal jargon to the person the page is for.
   The rule's purpose — that the API not invent an ambiguous term — is fully served by the API half. The line
   is concept, not word: an article may say "read a device", but must say **target** whenever it means the API
-  concept, so "a device policy" or "add a device to the environment" stay wrong. `DocumentedApiTests` enforces the
-  API half by rejecting "device" inside a documentation code sample.
+  concept, so "a device policy" or "add a device to the environment" stay wrong. Nothing enforces the API
+  half mechanically today; it is a review item.
 - **Handlers vs. observers are distinct words:** *handler* = the channel out/in pipeline
   (`SnmpChannelDecorator`); whoever reads a monitor's or the plane's stream is a *consumer* (`await foreach`)
   or, over a consumer's own Rx bridge, an *observer/subscriber* (`Subscribe`) — never a "handler."
@@ -424,9 +431,9 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
 - Assembly name = root namespace; DI extensions live in that root namespace too (never
   `Microsoft.Extensions.DependencyInjection` — reserved for Microsoft packages, per MS Learn).
 - **Method-verb families follow BCL semantics, checked against what the BCL actually promises:**
-  - `As*` = a **lazy, cheap view** — nothing happens until consumed (`AsVariableSampleBatches`; BCL:
+  - `As*` = a **lazy, cheap view** — nothing happens until consumed (`AsReadOnly`, `SnmpValue.AsBytes`; BCL:
     `AsSpan`, `AsEnumerable`, `AsParallel`). Never name an eager or side-effectful operation `As*`.
-  - `To*` = **materialize now**, and the noun is the type returned (`ToVariableSampleBatch`, `ToVariableSampleHistory`; BCL: `ToList`, `ToDictionary`).
+  - `To*` = **materialize now**, and the noun is the type returned (`ToNameDictionary`, `ToSnmpObjectReference`; BCL: `ToList`, `ToDictionary`).
   - **Domain verbs start ongoing work** (`Serve`, `Observe`, `Start`) — anything that binds a
     socket, spawns a pump, or begins a loop gets a verb that says so, never a conversion prefix.
   - **A continuous producer is named for the verb that starts it and the noun it produces, not a one-shot
@@ -452,8 +459,8 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     and it made per-name configuration impossible, which is why `AddSnmpAgent` could register exactly one
     agent (corrected 2026-08-24). The state itself stays **container-held and DI-inspectable**, not captured
     in builder closures, so every verb is an extension and a third-party builder gets the whole vocabulary
-    free — that half of the old rule was right and still holds. Unnamed overloads are the named ones under
-    `SnmpRegistration.DefaultName`, and keep resolving as plain unkeyed services.
+    free — that half of the old rule was right and still holds. There are no unnamed overloads: every builder
+    verb takes the name.
   - **A named thing that owns an OS resource is a keyed singleton; a cheap façade is minted per call.** A
     channel is a façade over the shared transport, so `ISnmpChannelFactory.Create` builds a fresh one; a
     listener or notification receiver owns a bound UDP socket, so `ISnmpAgentHostFactory` / `ISnmpNotificationReceiverFactory` read
@@ -465,7 +472,7 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     sources): a **DI builder** (`ISnmpAgentBuilder`, `ISnmpChannelBuilder`, the `IHttpClientBuilder` shape)
     speaks `Add{Feature}` /
     `Require{Constraint}` — never `With*`; an **instance decorator** keeps `With*`/`As*` (`channel
-    .WithResilience()`, `agent.Authorize(policy)`); a **declarative config object** (`Vacm`,
+    .WithinSubtree(...)`, `channel.AsReadOnly()`, `agent.WithVacm(vacm)`); a **declarative config object** (`Vacm`,
     `UsmUserBuilder`) speaks `Add{Thing}` (the `AddPolicy` model: `AddCommunity`/`AddUser`/`AddView`) with
     real verbs (`Grant`, `Exclude`) staying verbs; an **artifact builder's knobs** are `With{Knob}`
     (`SnmpNotificationBuilder.WithCommunity/WithVersion/WithUptime`).
@@ -480,37 +487,36 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     `SnmpVariableSet[string]` returned `null`, with `TryGetValue` already sitting between them. A
     null-returning indexer also silently costs the settable form its type: it forces the value type to be
     nullable for a reason the *write* side does not have. Where removing a null return leaves a caller
-    without a way to ask, add the sibling — `SnmpVariableSampleBatch`/`SnmpVariableSampleHistory` gained
-    `TryGetSeries` for exactly that. The **one** permitted exception is an indexer implementing a BCL
+    without a way to ask, add the sibling. The **one** permitted exception is an indexer implementing a BCL
     interface whose own contract says otherwise: `IConfiguration.this[string]` returns `null`, and
     `FathomContext` (an `IConfigurationManager`) honours that rather than the rule above.
-  - **Sanctioned Fathom-local idioms** (recorded decisions, not drift): `As<T>()` / `As(converter)` on
-    *values and sets* is the established value-conversion verb (`SnmpValue.As<T>`, `entry.As<T>`,
-    `set.As(converter)`); `SnmpVariableSetCollection.One()` is the single-target unwrap (it reads as "the one
+  - **Sanctioned Fathom-local idioms** (recorded decisions, not drift): `As<T>()` on
+    *values, entries and tables* is the established value-conversion verb (`SnmpValue.As<T>`, `entry.As<T>`,
+    `table.As<TRow>()`); `SnmpVariableSetCollection.One` is the single-target unwrap (it reads as "the one
     target's set", where LINQ's `Single()` would read as "the one element" — the same value, the domain's
-    name for it); the *type* carries the full word (`SnmpObjectReference`) while its conversion verbs keep the short
-    one (`MibNode.ToRef()`/`ToRefs()`), so a `params SnmpObjectReference[]` call site still reads as one
+    name for it); the *type* carries the full word (`SnmpObjectReference`, and a single node's
+    `MibNode.ToSnmpObjectReference()`) while the selection's conversion keeps the short one (`ToRefs()`), so a `params SnmpObjectReference[]` call site still reads as one
     line, and `ref` is a C# keyword every reader knows.
   - **A walk streams, `SnapshotAsync` materializes** — at every layer, the `File.ReadLines`/`ReadAllLines`
-    split. `WalkAsync` always returns a flow (`IAsyncEnumerable<Varbind>`: the raw channel, the MIB
-    channel's named form) because that is what snmpwalk itself does; `SnapshotAsync` always returns the
-    finished state (`Task<SnmpVariableSet>` on a channel, `Task<SnmpVariableSetCollection>` on a scope —
-    the scope's merged walk grouped by the target stamp; `channels.SnapshotAsync` streams *items that are each a finished variable set*). Never give one of
+    split. `WalkAsync` always returns a flow (`IAsyncEnumerable<SnmpVariableSample>`: the raw channel's,
+    named on a MIB channel) because that is what snmpwalk itself does; `SnapshotAsync` always returns the
+    finished state (`ValueTask<SnmpVariableSet>` on a channel, `ValueTask<SnmpVariableSetCollection>` on a scope —
+    the scope's merged walk grouped by the target stamp). Never give one of
     these verbs the other shape: `MibChannel.WalkAsync` once materialized while its own `ISnmpChannel`
     face streamed — two shapes for one verb on one object.
   - **Narrowing verbs own axes** (the one-function model, PHILOSOPHY.md): `Where` narrows a set and
     returns the set's own shape (`ISnmpScope.Where`); `Subtree` narrows the OID tree and returns the
-    tree-shaped thing (`MibSubtree`, `SnmpVariableSet`, `SnmpVariableSetCollection`, `SnmpVariableSampleBatch`); time narrows through the
-    stream's vocabulary (`At`, `Latest`, LINQ). Never let one axis borrow another's verb: a `Where` cannot
+    tree-shaped thing (`MibSubtree`, `SnmpVariableSet`, `SnmpVariableSampleBatch`); time narrows through the
+    stream's vocabulary (`Windows`, `Latest`, LINQ). Never let one axis borrow another's verb: a `Where` cannot
     return a subtree (an arbitrary filter has no root and no contiguity), and a `Subtree` must never
     scan when the receiver is sorted (it is a range).
   - **Watch the loaded words.** "Scope" already means target-set (`ISnmpScope`), subtree confinement
-    (`ScopedSnmpChannel`, `WithinSubtree`), and the RFC 3412 `ScopedPdu`; "set" means the object dictionary
-    (`SnmpVariableSet`), the SNMP SET verb (`SetAsync`), and the store verb (`set.Set(...)`). All are individually
+    (`WithinSubtree`), and the RFC 3412 `ScopedPdu`; "set" means the object dictionary
+    (`SnmpVariableSet`), the SNMP SET verb (`SetAsync`), and the configuration verb (`FathomContext.Set(...)`). All are individually
     correct (RFC terms and entrenched types stay), but do not deepen either collision with a new name.
-  - Fluent sugar lives on the **natural receiver** (`plane.Serve()`, `result.Bind<T>()`), with the
-    serializer facade (`MibSerializer.*`) as the vocabulary front door — both faces delegate to one
-    implementation, mirroring `set.Bind<T>()` / `MibSerializer.Deserialize<T>`.
+  - Fluent sugar lives on the **natural receiver** (`plane.Serve()`, `table.As<TRow>()`), with the row
+    type's own static `Bind` (`IMibRowBound<TRow>`) as the front door — both faces delegate to one
+    implementation: `table.As<TRow>()` is `TRow.Bind` over each row.
 
 ## 7. Testing conventions
 
@@ -518,11 +524,11 @@ Tests follow the same standards as the code:
 
 - **Class name** = `{TypeUnderTest}Tests` (`MibTests`, `ChannelDecoratorTests`).
 - **Method name** = a readable `Scenario_expected` sentence in snake_case
-  (`WithResilience_retries_a_timed_out_read_with_backoff`) — the behavior, not `Test1`.
+  (`A_failed_tick_does_not_stop_the_poll`) — the behavior, not `Test1`.
 - **Arrange / Act / Assert** structure; one behavior per test.
-- **Test doubles are named by role or behavior**, not `Mock1`: `FakeAgent`, `StubChannel`, `CountingChannel`
-  (a spy), `FlakyChannel`/`ScriptedChannel` (stubs). Same vocabulary rules apply — a specific endpoint is a
+- **Test doubles are named by role or behavior**, not `Mock1`: `Wire`, `Agent`, `Counting`
+  (a spy), `Silent`/`Refusing`/`ReplayingExchange` (stubs). Same vocabulary rules apply — a specific endpoint is a
   **target**, never a *device*.
 - The four-layer discipline: static-invariant unit tests, an **in-process agent↔client** harness for
-  integration (`SnmpAgentHost` / `SnmpAgent` + `UdpSnmpListener` on loopback), and **net-snmp interop** where the
+  integration (`SnmpAgent` + `UdpSnmpListener` on loopback), and **net-snmp interop** where the
   wire matters. Keep the whole suite green in every commit.

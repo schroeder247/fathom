@@ -125,7 +125,7 @@ New-FathomConfiguration | Add-SnmpPolicy -Name bad -Set @{ Colour = 'red' }
 ```
 
 ```Output
-Add-SnmpPolicy: 'Colour' is not a word a policy sets: Community, Version, User, Timeout, Retries, Deadline, InFlight, Rate, Interval, Stagger
+Add-SnmpPolicy: 'Colour' is not a word a policy sets: Community, Version, User, Timeout, Retries, MaxRepetitions, Breaker, Deadline, InFlight, Rate, Interval, Stagger
 ```
 
 A word a policy cannot set is refused naming the words it can.
@@ -209,7 +209,7 @@ Accept wildcard characters: False
 ```
 
 ### -Set
-What a Modify policy sets, as a hashtable of the words the tree cascades: `Community`, `Version`, `User`, `Timeout`, `Retries`, `Deadline`, `InFlight`, `Rate`, `Interval`, `Stagger`. Any other key is refused — including `MaxRepetitions` and `Breaker`, which a policy's `Set` takes in a configuration file (see the configuration file reference) but this parameter does not. Write a duration with its unit (`Interval = '30s'`) or as a timespan (`'00:00:30'`): a bare number here is read as days, not seconds.
+What a Modify policy sets, as a hashtable of the words the tree cascades: `Community`, `Version`, `User`, `Timeout`, `Retries`, `MaxRepetitions`, `Breaker`, `Deadline`, `InFlight`, `Rate`, `Interval`, `Stagger` — the same words a policy's `Set` takes in a configuration file. `Breaker` is a section, given as a hashtable of its own words (`@{ FailureRatio = 0.25; BreakDuration = '15s' }`). Any other key is refused. Write a duration with its unit (`Interval = '30s'`) or as a timespan (`'00:00:30'`): a bare number here is read as days, not seconds.
 
 ```yaml
 Type: Hashtable

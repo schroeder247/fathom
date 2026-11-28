@@ -1,10 +1,10 @@
 <!-- Generated from docs/COVERAGE.md — edit that file, not this one. -->
 # Coverage ledger — what exists, and what proves it
 
-[The feature catalogue](feature-catalog.md) answers *"what problem does this solve"*. This page answers a
-narrower question: **for each layer Fathom ships, which test project and which test classes exercise it.**
-The suite runs on Microsoft.Testing.Platform; every project pins its own case count
-(`--minimum-expected-tests` in its `.csproj`), so a test that silently disappears fails the build.
+[`FEATURES.md`](feature-catalog.md) answers *"what problem does this solve"*. This file answers a narrower question:
+**for each layer Fathom ships, which test project and which test classes exercise it.** The suite runs on
+Microsoft.Testing.Platform; every project pins its own case count (`--minimum-expected-tests` in its
+`.csproj`), so a test that silently disappears fails the build.
 
 ```
 dotnet build Fathom.slnx -warnaserror

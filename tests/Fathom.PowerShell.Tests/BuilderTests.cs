@@ -106,6 +106,29 @@ public sealed class BuilderTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A Modify policy's <c>-Set</c> takes every word the configuration's policy <c>Set</c> does: the walk's page
+    /// size and the breaker's section too, not only the reach and cadence words.
+    /// </summary>
+    [Fact]
+    public void A_policy_sets_the_page_size_and_the_breaker_as_the_configuration_does()
+    {
+        var built = (FathomConfiguration)Run("""
+            New-FathomConfiguration |
+                Add-SnmpPolicy slow-agents -When 'Tag("role") == "edge"' -Set @{
+                    MaxRepetitions = 10
+                    Breaker = @{ FailureRatio = 0.25; MinimumThroughput = 20; SamplingDuration = '1m'; BreakDuration = '15s' }
+                }
+            """).Single().BaseObject;
+
+        SnmpPolicySetOptions set = built.Policies["slow-agents"].Set!;
+        Assert.Equal(10, set.MaxRepetitions);
+        Assert.Equal(0.25, set.Breaker!.FailureRatio);
+        Assert.Equal(20, set.Breaker.MinimumThroughput);
+        Assert.Equal(TimeSpan.FromMinutes(1), set.Breaker.SamplingDuration);
+        Assert.Equal(TimeSpan.FromSeconds(15), set.Breaker.BreakDuration);
+    }
+
+    /// <summary>
     /// The configuration round-trips through a file in either spelling, and the built object sets the context.
     /// <c>-IncludeSecret</c> because a round trip is exactly the case that needs the credentials: without it
     /// the file says <c>***</c>, which is the point of the rule below.

@@ -1,27 +1,29 @@
 # The documentation site
 
-DocFX. The articles are hand-written; the API reference is generated from the XML doc comments in the
-source; every non-trivial C# example is a `#region` of a **real test file**, copied into the page and
-checked against it. The binding contract for all of it — site map, vocabulary, page rules, snippet rule —
-is `docs/DOCS-PLAN.md` in the repository. Read that before adding or moving a page; this file is
-about building the site.
+DocFX. The articles are hand-written; the API reference is generated from the built assemblies and their XML
+doc comments; the C# examples are copied from programs in `samples/` that build with the solution. The binding
+contract for all of it — site map, vocabulary, page rules, the example rule — is `docs/DOCS-PLAN.md` in the
+repository. Read that before adding or moving a page; this file is about building the site.
 
 ## Build it
+
+From the repository root:
 
 ```bash
 dotnet tool install --global docfx --version 2.78.5    # the version .github/workflows/docs.yml pins
 export PATH="$PATH:$HOME/.dotnet/tools"
 
-dotnet build ../src/Fathom.Mib.Generator/Fathom.Mib.Generator.csproj -c Release   # docfx resolves the generator from here
-docfx metadata docfx.json     # API reference ← XML docs
-docfx build    docfx.json     # the site      → docfx/_site
-docfx serve    _site          # http://localhost:8080
+dotnet restore Fathom.slnx
+dotnet build Fathom.slnx --configuration Release      # the API reference reads these assemblies
+docfx docfx/docfx.json                                # metadata + build → docfx/_site
+docfx docfx/docfx.json --serve                        # the same, then http://localhost:8080
 ```
 
-Or all of it in one script from the repository root — `tools/build-docs.ps1` (PowerShell 7) builds the
-assemblies and the generator, compiles the cmdlet help, syncs the generated reference pages, then runs
-`docfx metadata` and `docfx build`; `-Check` is what CI runs (a stale help file, a stale synced page or any
-DocFX warning fails it) and `-Serve` previews.
+The Release build comes first because `docfx.json` reads the API reference from
+`src/*/bin/Release/net10.0`: the built assemblies hold the types the MIB source generator writes, which docfx's
+own compilation never runs. `.github/workflows/docs.yml` does exactly this on every push and pull request
+(restore, Release build, `docfx docfx/docfx.json`) and publishes the site to GitHub Pages from `main`. It passes
+DocFX no `--warningsAsErrors`, so it proves the docset renders, not that every link resolves.
 
 Both `docfx/api/*.yml` and `docfx/_site/` are generated and git-ignored.
 
@@ -37,101 +39,46 @@ docfx/
     overview.md             the three surfaces (SDK / PowerShell / CLI), the packages, the vocabulary table
     get-started/            install · quickstart: C# · quickstart: PowerShell · quickstart: the CLI
     tutorial/               "Build a monitored environment": index + steps 01–09 over ONE running example
-    concepts/               the model · the MIB provider and names · channels and decorators ·
-                            how monitoring works · composition · security
+    concepts/               the model · the MIB and names · channels and decorators · watching ·
+                            composition · components · streams and queries · where a fact is said · security
     how-to/                 one task per page, no theory, links to the concept; cli.md is the CLI reference
-    powershell/             the numbered learning path, 00 (a lab agent) to 09 (configuration files)
+    powershell/             the numbered learning path, 00 (a lab agent) to 13 (the drive), and its cookbook
     reference/              the fluent surface · the feature catalog · the configuration file · errors ·
-                            diagnostics · roadmap · pages GENERATED from docs/*.md (architecture,
-                            conventions, coverage, RFC conformance)
-    cookbook.md             recipes, first rungs first, every one a usage-only snippet
+                            diagnostics · roadmap · copies of docs/*.md (architecture, conventions,
+                            coverage, RFC conformance)
+    cookbook.md             recipes, first rungs first, every one a region of samples/Cookbook/Program.cs
   powershell/               platyPS cmdlet pages: one per cmdlet, Fathom.md (the module), about_Fathom.md
 ```
 
-`articles/reference/architecture.md`, `conventions.md`, `coverage.md` and `rfc-conformance.md` are
-generated from the design documents in `docs/`. Edit the originals, then:
-
-```bash
-python3 tools/sync-docs.py            # regenerate, rewriting cross-links for the site
-python3 tools/sync-docs.py --check    # what CI asks: do the pages match their sources?
-```
-
-Editing a copy instead is the mistake this guards, and `tests/Fathom.Docs.Tests` fails if a passage does
-not survive the copy.
+`articles/reference/architecture.md`, `conventions.md`, `coverage.md` and `rfc-conformance.md` are copies of
+the design documents in `docs/`, each headed "Generated from docs/… — edit that file, not this one". No tool
+regenerates them: edit the original in `docs/`, then carry the change into the copy by hand.
 
 ## The rule this site is built on
 
-**An example is the usage, not the test.** Every non-trivial C# example lives as a `#region` inside a test
-method, and the region holds only what a caller would write — the arrange and the assert stay outside it,
-and what the example prints is a `// prints:` comment the test asserts against:
+**An example is the usage, not the scaffolding.** A C# example is copied from a program in `samples/` that
+builds with the solution, so a renamed member breaks that program rather than silently the page; the page is
+then copied again by hand. Every cookbook recipe is a `#region` in `samples/Cookbook/Program.cs`, named for the
+recipe, and the region holds only what a caller would write — the program's own helpers (`Recipe`, `Print`)
+stay outside it. An example's output is copied from a run of that program, never typed. `docs/DOCS-PLAN.md` §4
+has the rules; a review checks them, and nothing in the build does.
 
-```csharp
-[Fact]
-public async Task Read_one_value()
-{
-    using SnmpAgentHost agent = data.Serve();                 // arrange, outside the region: data is the fixture's SnmpVariableSet
-    var target = new SnmpTarget { EndPoint = agent.EndPoint, Community = "public" };
+**A PowerShell page is run.** The PowerShell learning path and the cmdlet pages carry their output in
+```` ```Output ```` blocks that `DocumentationExampleTests` checks against a run, so never edit one by hand. After editing anything under
+`docfx/powershell/`, run `pwsh -NoProfile -File tools/build-help.ps1`: the cmdlet pages are the module's
+`Get-Help`, compiled into `src/Fathom.PowerShell/en-US`.
 
-    #region read-one-value
-    ISnmpChannel channel = factory.Create(target);
-    Varbind name = await channel.GetAsync(Oid.Parse("1.3.6.1.2.1.1.5.0"));
-    Console.WriteLine(name.Value.As<string>());               // prints: lab-router
-    #endregion
+## What the tests check
 
-    Assert.Contains("lab-router", name.Value.As<string>());   // assert, outside the region
-}
-```
+- `DocumentationExampleTests` (`tests/Fathom.PowerShell.Tests`) runs every opted-in PowerShell page against the
+  lab and fails on output that drifted, on a page-rule violation (`docs/DOCS-PLAN.md` §5), and on a PowerShell
+  page or cmdlet page that does not opt in.
+- `HelpTests` (`tests/Fathom.PowerShell.Tests`) fails while the help `tools/build-help.ps1` committed differs
+  from `docfx/powershell`.
+- `DocumentationClaimsTests` (`tests/Fathom.Core.Tests`) fails on a test a page claims as evidence ("verified
+  by", "pinned by", …) that no test file names, and on a `src/…` or `tests/…` `file.cs:line` citation that does
+  not resolve.
 
-The page includes it in the short DocFX form:
-
-```markdown
-[!code-csharp[](../../tests/Fathom.Mib.Tests/Tutorial/Step01_ReadOneValue.cs#read-one-value)]
-```
-
-and `tools/expand-snippets.py` expands that, in place, into an ordinary `csharp` fence holding the region's
-body between `<!-- snippet: … -->` / `<!-- endsnippet -->` markers naming the source. The expanded form is
-what ships, because DocFX is the only renderer that understands the short one: github.com shows the
-`[!code-…]` line as literal text, and a plain fence renders everywhere.
-
-The copy is what makes rot possible, so it is what gets checked. `tests/Fathom.Docs.Tests` requires every
-snippet to resolve to a file with that exact `#region` **and to still match the code inside it**
-(`Every_included_code_region_exists_in_the_source_it_names`), and rejects a region that carries test
-scaffolding — `[Fact]`, `Assert.`, a method signature, `_rig`, `TestRig` — as an example
-(`A_snippet_is_usage_not_a_test`). `python3 tools/expand-snippets.py --check` says the first of those from
-the command line. Both run without DocFX, so CI does not need the tool.
-
-Region names are kebab-case and unique across the repository. Tutorial steps live in
-`tests/Fathom.Mib.Tests/Tutorial/StepNN_*.cs`, one class per step, regions named `tutorial-NN-*`;
-quickstarts in `QuickstartTests.cs`; recipes keep their files. Setup a page's Setup block covers
-(`factory`, `mib`, `target`) stays outside the region; a test-only helper (`Str(...)`, `Rig(...)`,
-`_rig.Target(...)`) never appears inside one — hoist it above the region into a named variable.
-
-When you add an example:
-
-1. Write the test first, with the usage in a `#region <kebab-name>` and the arrange/assert around it.
-2. Include the region from the page in the short form, and run `python3 tools/expand-snippets.py`.
-3. Follow the example with its output in a ```` ```text ```` fence, or a `// prints:` comment in the region.
-4. Run `dotnet test tests/Fathom.Docs.Tests` before you push.
-
-## What else the tests check
-
-The same suite fails on: a page under `articles/` that `articles/toc.yml` does not list
-(`Every_written_article_is_in_the_table_of_contents`); a TOC entry with no page behind it
-(`Every_article_the_table_of_contents_promises_is_written`); a relative link to nothing; a YAML example in
-flow style (`- { name: … }` — write the block style `Export-SnmpTemplate` emits); a hand-written C# sample
-naming a member, type or property Fathom does not have, or calling an endpoint a `device` (the API says
-*target*); a diagnostics table missing an event ID the source declares; a cookbook recipe missing from the
-cookbook index; and a `{{ Fill … }}` marker left in cmdlet help.
-
-## Is anything undocumented?
-
-```bash
-python3 tools/docs-audit.py           # public types and entry verbs no article names
-python3 tools/coverage-audit.py       # public members no test mentions
-```
-
-`docs-audit.py` is the documentation sibling of the coverage audit. It reads the compiler's own doc XML —
-so the list is the API's, not a hand-kept one — and reports what no article reaches, plus the types a caller
-never names, with a reason for each. `articles/reference/feature-catalog.md` is the completeness ledger:
-every public entry verb and every cmdlet appears in it with the page that teaches it. Adding a public type
-with no article is how a feature becomes invisible; this is how you find out.
+Nothing checks the C# examples against their programs, dead links, TOC coverage or YAML style; those are
+review's. `articles/reference/feature-catalog.md` is the completeness ledger — every public entry verb and
+every cmdlet appears in it with the page that teaches it — and it is kept by hand.

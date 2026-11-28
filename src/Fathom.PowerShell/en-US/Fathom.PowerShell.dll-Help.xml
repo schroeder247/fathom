@@ -544,7 +544,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Set</maml:name>
         <maml:description>
-          <maml:para>What a Modify policy sets, as a hashtable of the words the tree cascades: `Community`, `Version`, `User`, `Timeout`, `Retries`, `Deadline`, `InFlight`, `Rate`, `Interval`, `Stagger`. Any other key is refused — including `MaxRepetitions` and `Breaker`, which a policy's `Set` takes in a configuration file (see the configuration file reference) but this parameter does not. Write a duration with its unit (`Interval = '30s'`) or as a timespan (`'00:00:30'`): a bare number here is read as days, not seconds.</maml:para>
+          <maml:para>What a Modify policy sets, as a hashtable of the words the tree cascades: `Community`, `Version`, `User`, `Timeout`, `Retries`, `MaxRepetitions`, `Breaker`, `Deadline`, `InFlight`, `Rate`, `Interval`, `Stagger` — the same words a policy's `Set` takes in a configuration file. `Breaker` is a section, given as a hashtable of its own words (`@{ FailureRatio = 0.25; BreakDuration = '15s' }`). Any other key is refused. Write a duration with its unit (`Interval = '30s'`) or as a timespan (`'00:00:30'`): a bare number here is read as days, not seconds.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable</command:parameterValue>
         <dev:type>
@@ -672,7 +672,7 @@ Get-Content -Path ./lab.yaml</dev:code>
         </maml:introduction>
         <dev:code>New-FathomConfiguration | Add-SnmpPolicy -Name bad -Set @{ Colour = 'red' }</dev:code>
         <dev:remarks>
-          <maml:para>Add-SnmpPolicy: 'Colour' is not a word a policy sets: Community, Version, User, Timeout, Retries, Deadline, InFlight, Rate, Interval, Stagger</maml:para>
+          <maml:para>Add-SnmpPolicy: 'Colour' is not a word a policy sets: Community, Version, User, Timeout, Retries, MaxRepetitions, Breaker, Deadline, InFlight, Rate, Interval, Stagger</maml:para>
           <maml:para>A word a policy cannot set is refused naming the words it can.</maml:para>
         </dev:remarks>
       </command:example>

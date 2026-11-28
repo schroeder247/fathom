@@ -412,8 +412,33 @@ public sealed class AddSnmpPolicyCommand : FathomConfigurationCmdlet
             case "RETRIES": set.Retries = int.Parse(text ?? "0", System.Globalization.CultureInfo.InvariantCulture); break;
             case "INFLIGHT": set.InFlight = int.Parse(text ?? "0", System.Globalization.CultureInfo.InvariantCulture); break;
             case "RATE": set.Rate = double.Parse(text ?? "0", System.Globalization.CultureInfo.InvariantCulture); break;
-            default: throw new PSArgumentException($"'{key}' is not a word a policy sets: Community, Version, User, Timeout, Retries, Deadline, InFlight, Rate, Interval, Stagger");
+            case "MAXREPETITIONS": set.MaxRepetitions = int.Parse(text ?? "0", System.Globalization.CultureInfo.InvariantCulture); break;
+            case "BREAKER": set.Breaker = Breaker(value); break;
+            default: throw new PSArgumentException($"'{key}' is not a word a policy sets: Community, Version, User, Timeout, Retries, MaxRepetitions, Breaker, Deadline, InFlight, Rate, Interval, Stagger");
         }
+    }
+
+    // The breaker is a section, so it arrives as a hashtable of its own words, each defaulting as the file's would.
+    private static SnmpBreakerOptions Breaker(object? value)
+    {
+        if ((value is PSObject wrapped ? wrapped.BaseObject : value) is not IDictionary table)
+            throw new PSArgumentException("Breaker is a section: give it as a hashtable of FailureRatio, MinimumThroughput, SamplingDuration, BreakDuration");
+
+        var breaker = new SnmpBreakerOptions();
+        foreach (DictionaryEntry entry in table)
+        {
+            string? text = (entry.Value is PSObject inner ? inner.BaseObject : entry.Value)?.ToString();
+            switch (entry.Key.ToString()!.ToUpperInvariant())
+            {
+                case "FAILURERATIO": breaker.FailureRatio = double.Parse(text ?? "0", System.Globalization.CultureInfo.InvariantCulture); break;
+                case "MINIMUMTHROUGHPUT": breaker.MinimumThroughput = int.Parse(text ?? "0", System.Globalization.CultureInfo.InvariantCulture); break;
+                case "SAMPLINGDURATION": breaker.SamplingDuration = Duration(entry.Value); break;
+                case "BREAKDURATION": breaker.BreakDuration = Duration(entry.Value); break;
+                default: throw new PSArgumentException($"'{entry.Key}' is not a breaker word: FailureRatio, MinimumThroughput, SamplingDuration, BreakDuration");
+            }
+        }
+
+        return breaker;
     }
 
     private static TimeSpan Duration(object? value) => (value is PSObject wrapped ? wrapped.BaseObject : value) switch
