@@ -4,6 +4,8 @@ using System.Collections;
 using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.Loader;
+using Microsoft.Extensions.Logging;
 using Fathom.Snmp;
 
 namespace Fathom;
@@ -26,14 +28,16 @@ namespace Fathom;
 /// cannot share, where a descriptor can be reused.
 /// </para>
 /// </remarks>
-public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>
+public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDisposable
 {
+    private readonly IReadOnlyList<AssemblyLoadContext> _contexts;
     private readonly FrozenDictionary<string, MibModuleTypes> _modules;
     private readonly FrozenDictionary<Oid, MibObject> _tables;
     private readonly FrozenDictionary<Oid, MibObject> _groups;
 
-    private MibTypes(IEnumerable<MibModuleTypes> modules)
+    private MibTypes(IEnumerable<MibModuleTypes> modules, IReadOnlyList<AssemblyLoadContext>? contexts = null)
     {
+        _contexts = contexts ?? [];
         var byName = new Dictionary<string, MibModuleTypes>(StringComparer.Ordinal);
         foreach (MibModuleTypes module in modules) byName[module.Module.Name] = module;      // a later provider of a module replaces the earlier
         _modules = byName.ToFrozenDictionary(StringComparer.Ordinal);
@@ -58,7 +62,94 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>
     public MibTypes With(IEnumerable<Assembly> assemblies)
     {
         ArgumentNullException.ThrowIfNull(assemblies);
-        return new MibTypes([.. _modules.Values, .. assemblies.SelectMany(Read)]);
+        return new MibTypes([.. _modules.Values, .. assemblies.SelectMany(Read)], _contexts);
+    }
+
+    /// <summary>
+    /// <b>The types a configuration's <c>Mibs:</c> section makes</b>: the built-in modules, then for every MIB source
+    /// file it names the assembly compiled from it — the machine's cache, then the user's, so the user's replaces the
+    /// machine's, which replaces the SDK's — then every assembly <c>Mibs:Assemblies</c> names. Each is checked
+    /// (<see cref="MibAssemblyStore.Check"/>) and loaded from the bytes that checked into its own collectible
+    /// <see cref="MibAssemblyLoadContext"/>; a missing or stale user entry is compiled first when a
+    /// <paramref name="compiler"/> is given and the section says <c>Compile</c>. Nothing here throws for a MIB: an
+    /// assembly that will not load is logged and left out, and its module stays names only.
+    /// </summary>
+    /// <param name="mibs">The section.</param>
+    /// <param name="compiler">A compiler, when the host registered one.</param>
+    /// <param name="logger">Where each load, refusal and compile is said.</param>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "A compiled MIB assembly is a plugin: code the host did not reference. A trimmed host cannot load one, and the SDK documents that MIB assemblies need an untrimmed host.")]
+    public static MibTypes Compose(SnmpMibOptions? mibs, IMibAssemblyCompiler? compiler = null, ILogger? logger = null)
+    {
+        logger ??= Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        if (mibs is null || (mibs.Modules.Count == 0 && mibs.Directories.Count == 0 && mibs.Assemblies.Count == 0)) return BuiltIn;
+
+        var contexts = new List<AssemblyLoadContext>();
+        var modules = new Dictionary<string, (MibModuleTypes Types, string From)>(StringComparer.Ordinal);
+        foreach (MibModuleTypes builtIn in BuiltIn.Values) modules[builtIn.Module.Name] = (builtIn, "Fathom.Core");
+        var seen = new HashSet<string>(StringComparer.Ordinal);                         // an entry named twice loads once
+
+        void Load(string entry, byte[] bytes, MibAssemblyManifest manifest, string scope)
+        {
+            if (!seen.Add(Path.GetFullPath(entry))) return;
+            string path = Path.Combine(Directory.Exists(entry) ? entry : Path.GetDirectoryName(entry)!, Path.GetFileName(manifest.Assembly));
+            var context = new MibAssemblyLoadContext(path);
+            contexts.Add(context);
+            using var image = new MemoryStream(bytes, writable: false);
+            Assembly assembly = context.LoadFromStream(image);
+            foreach (MibModuleTypes module in Read(assembly))
+            {
+                if (modules.TryGetValue(module.Module.Name, out var replaced) && logger.IsEnabled(LogLevel.Information)) logger.Superseded(module.Module.Name, manifest.Assembly, replaced.From);
+                modules[module.Module.Name] = (module, manifest.Assembly);
+            }
+
+            if (logger.IsEnabled(LogLevel.Information)) logger.Loaded(manifest.Assembly, scope, string.Join(", ", manifest.Modules));
+        }
+
+        string[] sources = [.. mibs.Modules.Where(File.Exists), .. mibs.Directories.SelectMany(directory => System.IO.Directory.Exists(MibDirectoryLoader.Split(directory).Root) ? MibDirectoryLoader.Files(directory) : [])];
+        foreach (MibAssemblyScope scope in (MibAssemblyScope[])[MibAssemblyScope.AllUsers, MibAssemblyScope.CurrentUser])
+        {
+            foreach (string source in sources)
+            {
+                string entry = MibAssemblyStore.Entry(scope, source);
+                MibAssemblyState state = MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(scope), out MibAssemblyManifest? manifest, out byte[]? bytes, out string reason);
+                if (state is not MibAssemblyState.Current && scope is MibAssemblyScope.CurrentUser && compiler is not null && mibs.Compile)
+                {
+                    if (state is MibAssemblyState.Stale && logger.IsEnabled(LogLevel.Information)) logger.Stale(source, scope.ToString(), reason);
+                    if (state is MibAssemblyState.Refused) logger.Refused(entry, reason);
+                    try
+                    {
+                        MibAssemblyManifest compiled = compiler.Compile(source, scope);
+                        if (logger.IsEnabled(LogLevel.Information)) logger.Compiled(source, scope.ToString(), string.Join(", ", compiled.Modules));
+                        state = MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(scope), out manifest, out bytes, out reason);
+                    }
+                    catch (MibCompileException failed)
+                    {
+                        logger.CompileFailed(source, failed.Message);
+                        continue;
+                    }
+                }
+
+                if (state is MibAssemblyState.Current) Load(entry, bytes!, manifest!, scope.ToString());
+                else if (state is MibAssemblyState.Refused) logger.Refused(entry, reason);
+                else if (state is MibAssemblyState.Stale && logger.IsEnabled(LogLevel.Information)) logger.Stale(source, scope.ToString(), reason);
+            }
+        }
+
+        // What the configuration names explicitly: verified under either scope's key, never trusted for being named.
+        foreach (string named in mibs.Assemblies)
+        {
+            MibAssemblyState state = MibAssemblyStore.Check(named, [.. MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers), .. MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser)], out MibAssemblyManifest? manifest, out byte[]? bytes, out string reason);
+            if (state is MibAssemblyState.Current) Load(File.Exists(named) ? Path.GetDirectoryName(Path.GetFullPath(named))! : named, bytes!, manifest!, "configured");
+            else if (!seen.Contains(Path.GetFullPath(File.Exists(named) ? Path.GetDirectoryName(Path.GetFullPath(named))! : named))) logger.Refused(named, reason);
+        }
+
+        return new MibTypes(modules.Values.Select(value => value.Types), contexts);
+    }
+
+    /// <summary>Unload the compiled assemblies these types were read from; the built-in ones stay, as they are the SDK's.</summary>
+    public void Dispose()
+    {
+        foreach (AssemblyLoadContext context in _contexts) context.Unload();
     }
 
     /// <summary>The compiled table registered at <paramref name="oid"/>: a <see cref="MibTable{TRow}"/>, or a <see cref="MibTable{TRow, TKey}"/> when its INDEX keys a dictionary.</summary>

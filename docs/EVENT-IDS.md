@@ -69,4 +69,10 @@ Generated from every `[LoggerMessage]` in Fathom.Core and Fathom.Wire. `DesignCo
 | Fathom.Core | 2002 | Information | `MibLog.DirectoryLoading` | `Loading MIB modules from directory {Directory}` |
 | Fathom.Core | 2003 | Warning | `MibLog.ModuleParseFailed` | `MIB module {Module} could not be parsed and was skipped; every other module still resolves` |
 | Fathom.Core | 2004 | Warning | `MibLog.ModuleFileUnreadable` | `MIB file {File} could not be read and was skipped` |
+| Fathom.Core | 2010 | Information | `MibAssemblyLog.Loaded` | `MIB assembly {Assembly} loaded from the {Scope} cache: {Modules}` |
+| Fathom.Core | 2011 | Information | `MibAssemblyLog.Stale` | `MIB assembly for {Source} in the {Scope} cache is stale and is not loaded: {Reason}` |
+| Fathom.Core | 2012 | Warning | `MibAssemblyLog.Refused` | `MIB assembly at {Path} was refused and is not loaded: {Reason}` |
+| Fathom.Core | 2013 | Information | `MibAssemblyLog.Compiled` | `{Source} compiled into the {Scope} cache: {Modules}` |
+| Fathom.Core | 2014 | Warning | `MibAssemblyLog.CompileFailed` | `{Source} did not compile and stays names only: {Reason}` |
+| Fathom.Core | 2015 | Information | `MibAssemblyLog.Superseded` | `MIB module {Module} from {Assembly} replaces the one {Replaced} provided` |
 | Fathom.Wire | 1109 | Error | `UsmLog.UsmCredentialUnreadable` | `USM credential for user '{UserName}' could not be read and was skipped: {Reason}` |

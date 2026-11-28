@@ -74,9 +74,12 @@ public sealed class GetSnmpMibNodeCommand : PSCmdlet
 }
 
 /// <summary>
-/// Add MIB modules to the session, from a file or a directory. The import is a word in the configuration —
-/// <c>Mibs.Modules</c> or <c>Mibs.Directories</c> gains the path — and the context is realised again from
-/// it, so what the session resolves is always what its configuration says, and <c>Get-FathomContext</c> shows it.
+/// Add MIB modules to the session, from a file or a directory — as names, and compiled into types. Each file is
+/// compiled by the same emitter the SDK's build uses into a signed assembly in the scope's cache (parse, generate,
+/// compile, sign — reported as progress), and the import is then words in the configuration: <c>Mibs.Modules</c> or
+/// <c>Mibs.Directories</c> gains the path and <c>Mibs.Assemblies</c> the compiled assembly, and the context is
+/// realised again from it — so Get-SnmpTable, Get-SnmpModule and group reads hand back the module's own types, and
+/// the next session, or a service reading the same configuration, loads the cached assembly without compiling.
 /// </summary>
 /// <example>
 ///   <code>Get-ChildItem ./mibs -Filter *.mib | Import-SnmpMib</code>
@@ -85,6 +88,8 @@ public sealed class GetSnmpMibNodeCommand : PSCmdlet
 [OutputType(typeof(MibNode))]
 public sealed class ImportSnmpMibCommand : PSCmdlet
 {
+    private const string Activity = "Importing MIB modules";
+
     /// <summary>A <c>.mib</c> file, or a directory of them.</summary>
     [Parameter(Mandatory = true, Position = 0, ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
     [Alias("PSPath", "FullName")]
@@ -93,6 +98,13 @@ public sealed class ImportSnmpMibCommand : PSCmdlet
     /// <summary>Write the nodes that were imported, rather than staying quiet.</summary>
     [Parameter]
     public SwitchParameter PassThru { get; set; }
+
+    /// <summary>
+    /// Whose cache the compiled assembly goes to, after <c>Install-Module -Scope</c>: <c>CurrentUser</c> (the default)
+    /// or <c>AllUsers</c>, the machine's, which needs elevation.
+    /// </summary>
+    [Parameter]
+    public MibAssemblyScope Scope { get; set; } = MibAssemblyScope.CurrentUser;
 
     /// <inheritdoc/>
     protected override void ProcessRecord()
@@ -108,22 +120,76 @@ public sealed class ImportSnmpMibCommand : PSCmdlet
             return;
         }
 
+        bool directory = Directory.Exists(path);
+        string[] files = directory ? [.. MibDirectoryLoader.Files(path)] : [path];
+        var compiler = new MibAssemblyCompiler();
+        MibAssemblyScope scope = Scope;
+
+        // Compiled first, off the pipeline thread with its stages as progress: a module that does not compile is a
+        // designed error naming it, and the session keeps the context it had. In a directory, one bad file is a
+        // warning and the rest still compile — a directory is a corpus, and its other modules are still names.
+        var compiled = new List<string>();
+        var refused = new List<MibCompileException>();
+        SnmpProgress.Run(this, Activity, 1, progress =>
+        {
+            for (int i = 0; i < files.Length; i++)
+            {
+                string file = files[i];
+                int done = i;
+                try
+                {
+                    MibAssemblyManifest manifest = compiler.Compile(file, scope, new Stages(progress, done, files.Length));
+                    compiled.Add(System.IO.Path.Combine(MibAssemblyStore.Entry(scope, file), manifest.Assembly));
+                }
+                catch (MibCompileException failed) { refused.Add(failed); }
+            }
+
+            progress.Report(new ProgressRecord(1, Activity, "loading into the session") { PercentComplete = 99 });
+            return compiled.Count;
+        });
+
+        foreach (MibCompileException failed in refused)
+        {
+            if (directory) WriteWarning(failed.Message);
+            else
+            {
+                WriteError(new ErrorRecord(failed, "MibCompileFailed", ErrorCategory.InvalidData, failed.Module));
+                return;
+            }
+        }
+
         FathomContext current = FathomContexts.Current(Runspace.DefaultRunspace);
         SnmpMib before = current.Mib;
 
-        // The configuration with one more word, realised: a corpus is immutable and composed from the configuration,
-        // so an import that fails leaves the session with the context it had.
-        // The words are a set of paths: the same file imported twice is one word, collapsed by Distinct.
+        // The configuration with more words, realised: a corpus is immutable and composed from the configuration,
+        // so an import that fails leaves the session with the context it had. The words are sets of paths: the
+        // same file imported twice is one word, collapsed by Distinct.
         FathomConfiguration next = FathomConfiguration.Bind(current).WithMibs(mibs =>
         {
-            IList<string> words = Directory.Exists(path) ? mibs.Directories : mibs.Modules;
-            string[] distinct = [.. words.Append(path).Distinct(StringComparer.Ordinal)];
-            words.Clear();
-            foreach (string word in distinct) words.Add(word);
+            Add(directory ? mibs.Directories : mibs.Modules, [path]);
+            Add(mibs.Assemblies, compiled);
         });
         FathomContexts.Set(Runspace.DefaultRunspace, FathomContexts.Started(FathomContext.From(next, PowerShellLog.Compose)));
 
         if (PassThru) foreach (MibNode node in SnmpCmdletBase.Mib.Except(before)) WriteObject(node);
+    }
+
+    private static void Add(IList<string> words, IEnumerable<string> added)
+    {
+        string[] distinct = [.. words.Concat(added).Distinct(StringComparer.Ordinal)];
+        words.Clear();
+        foreach (string word in distinct) words.Add(word);
+    }
+
+    /// <summary>A compile's stages as one bar over every file: the file, its modules, and where it is.</summary>
+    private sealed class Stages(IProgress<ProgressRecord> progress, int file, int files) : IProgress<MibCompileProgress>
+    {
+        public void Report(MibCompileProgress value)
+            => progress.Report(new ProgressRecord(1, Activity, $"{System.IO.Path.GetFileName(value.Source)}: {value.Stage} {string.Join(", ", value.Modules)}")
+            {
+                PercentComplete = Math.Min(98, ((file * 100) + value.PercentComplete) / files),
+                CurrentOperation = $"{file + 1} of {files}",
+            });
     }
 }
 

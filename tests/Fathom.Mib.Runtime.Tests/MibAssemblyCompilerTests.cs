@@ -1,0 +1,320 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Security.Cryptography;
+using Fathom.Mib.Generator;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using Oid = Fathom.Snmp.Oid;
+
+namespace Fathom.Mib.Runtime.Tests;
+
+/// <summary>
+/// <b>MIB text compiled into signed assemblies, cached, and loaded as types.</b> Each test writes its own MIB file,
+/// so each has its own cache entry (an entry is named by its source's path); the caches themselves are under the
+/// process's temporary <see cref="MibCaches.Home"/>.
+/// </summary>
+public sealed class MibAssemblyCompilerTests
+{
+    private const string AcmeMib = """
+        ACME-MIB DEFINITIONS ::= BEGIN
+
+        IMPORTS
+            MODULE-IDENTITY, OBJECT-TYPE, Counter32, Integer32
+                FROM SNMPv2-SMI
+            DisplayString
+                FROM SNMPv2-TC;
+
+        acmeMIB MODULE-IDENTITY
+            LAST-UPDATED "202601010000Z"
+            ORGANIZATION "Acme Networks"
+            CONTACT-INFO "noc@example.invalid"
+            DESCRIPTION  "Acme private objects."
+            ::= { enterprises 9999 }
+
+        acmeSystem   OBJECT IDENTIFIER ::= { acmeMIB 1 }
+
+        acmeSerial OBJECT-TYPE
+            SYNTAX      DisplayString (SIZE (0..64))
+            MAX-ACCESS  read-only
+            STATUS      current
+            DESCRIPTION "The chassis serial number."
+            ::= { acmeSystem 1 }
+
+        acmeFanTable OBJECT-TYPE
+            SYNTAX      SEQUENCE OF AcmeFanEntry
+            MAX-ACCESS  not-accessible
+            STATUS      current
+            DESCRIPTION "The fans."
+            ::= { acmeMIB 2 }
+
+        acmeFanEntry OBJECT-TYPE
+            SYNTAX      AcmeFanEntry
+            MAX-ACCESS  not-accessible
+            STATUS      current
+            DESCRIPTION "One fan."
+            INDEX       { acmeFanIndex }
+            ::= { acmeFanTable 1 }
+
+        AcmeFanEntry ::= SEQUENCE { acmeFanIndex Integer32, acmeFanSpeed Integer32, acmeFanState INTEGER }
+
+        acmeFanIndex OBJECT-TYPE
+            SYNTAX      Integer32 (1..64)
+            MAX-ACCESS  not-accessible
+            STATUS      current
+            DESCRIPTION "The fan's number."
+            ::= { acmeFanEntry 1 }
+
+        acmeFanSpeed OBJECT-TYPE
+            SYNTAX      Integer32
+            UNITS       "rpm"
+            MAX-ACCESS  read-only
+            STATUS      current
+            DESCRIPTION "How fast it turns."
+            ::= { acmeFanEntry 2 }
+
+        acmeFanState OBJECT-TYPE
+            SYNTAX      INTEGER { ok(1), failed(2) }
+            MAX-ACCESS  read-only
+            STATUS      current
+            DESCRIPTION "Whether it turns."
+            ::= { acmeFanEntry 3 }
+
+        END
+        """;
+
+    private static string Write(string text = AcmeMib)
+    {
+        string path = Path.Combine(Directory.CreateTempSubdirectory("fathom-mib-src-").FullName, "ACME-MIB.mib");
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    private static FathomContext Context(Action<SnmpMibOptions> mibs, bool compiler = true)
+        => FathomContext.From(new FathomConfiguration().WithMibs(mibs), compiler ? services => services.AddSnmpMibCompiler() : null);
+
+    private static MibTypes Types(FathomContext context) => context.Services.GetRequiredService<MibTypes>();
+
+    [Fact]
+    public void A_compiled_module_is_types_in_a_fresh_context_with_no_compile()
+    {
+        string source = Write();
+        new MibAssemblyCompiler().Compile(source);
+        int compiles = MibAssemblyCompiler.Compiles;
+
+        using FathomContext context = Context(mibs => mibs.Modules.Add(source));
+        MibTypes types = Types(context);
+
+        Assert.True(types.TryGetValue("ACME-MIB", out MibModuleTypes? acme));
+        Assert.Equal("Fathom.Mibs.AcmeMib", acme.Class.FullName);
+        Assert.True(types.TryGetTable(Oid.Parse("1.3.6.1.4.1.9999.2"), out MibObject? fans));
+        Assert.Equal("acmeFanTable", fans.Name);
+        Assert.Equal(compiles, MibAssemblyCompiler.Compiles);                                 // loaded from the cache, not compiled
+    }
+
+    [Fact]
+    public void A_context_compiles_its_configured_mib_text_on_start()
+    {
+        string source = Write();
+        int compiles = MibAssemblyCompiler.Compiles;
+
+        using FathomContext context = Context(mibs => mibs.Modules.Add(source));
+
+        Assert.True(Types(context).ContainsKey("ACME-MIB"));
+        Assert.Equal(compiles + 1, MibAssemblyCompiler.Compiles);
+        Assert.Equal(MibAssemblyState.Current, MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out _));
+    }
+
+    [Fact]
+    public void Changed_mib_text_is_stale_and_recompiles()
+    {
+        string source = Write();
+        new MibAssemblyCompiler().Compile(source);
+        File.WriteAllText(source, AcmeMib.Replace("\"rpm\"", "\"revolutions per minute\"", StringComparison.Ordinal));
+
+        MibAssemblyState state = MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out string reason);
+        int compiles = MibAssemblyCompiler.Compiles;
+        using FathomContext context = Context(mibs => mibs.Modules.Add(source));
+        MibTypes types = Types(context);
+
+        Assert.Equal(MibAssemblyState.Stale, state);
+        Assert.Contains("changed since it was compiled", reason, StringComparison.Ordinal);
+        Assert.Equal(compiles + 1, MibAssemblyCompiler.Compiles);
+        MibObject fans = types["ACME-MIB"].Tables["acmeFanTable"];
+        var columns = (IReadOnlyList<MibObject>)fans.GetType().GetProperty("Columns")!.GetValue(fans)!;
+        Assert.Equal("revolutions per minute", columns.Single(c => c.Name == "acmeFanSpeed").Units);
+    }
+
+    [Fact]
+    public void Another_fathom_version_s_assembly_is_stale_and_recompiles()
+    {
+        string source = Write();
+        MibAssemblyCompiler.Compile(source, MibAssemblyScope.CurrentUser, null, "0.0.0-older", CancellationToken.None);
+
+        MibAssemblyState state = MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out string reason);
+        int compiles = MibAssemblyCompiler.Compiles;
+        using FathomContext context = Context(mibs => mibs.Modules.Add(source));
+        MibTypes types = Types(context);
+
+        Assert.Equal(MibAssemblyState.Stale, state);
+        Assert.Contains("0.0.0-older", reason, StringComparison.Ordinal);
+        Assert.Equal(compiles + 1, MibAssemblyCompiler.Compiles);
+        Assert.True(types.ContainsKey("ACME-MIB"));
+    }
+
+    [Fact]
+    public void A_tampered_assembly_is_refused_and_never_loaded()
+    {
+        string source = Write();
+        MibAssemblyManifest manifest = new MibAssemblyCompiler().Compile(source);
+        string entry = MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source);
+        string dll = Path.Combine(entry, manifest.Assembly);
+        byte[] bytes = File.ReadAllBytes(dll);
+        bytes[^1] ^= 0xFF;
+        File.WriteAllBytes(dll, bytes);
+
+        MibAssemblyState state = MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out byte[]? loaded, out string reason);
+        using FathomContext names = Context(mibs => mibs.Modules.Add(source), compiler: false);
+
+        Assert.Equal(MibAssemblyState.Refused, state);
+        Assert.Null(loaded);
+        Assert.Contains("does not hash", reason, StringComparison.Ordinal);
+        Assert.False(Types(names).ContainsKey("ACME-MIB"));                                 // without a compiler: names only
+    }
+
+    /// <summary><b>2012, 2014.</b> A refused assembly and a MIB that will not compile are each said, by id, and the context still composes.</summary>
+    [Fact]
+    public void A_refused_assembly_and_a_failed_compile_are_logged_by_id()
+    {
+        string tampered = Write();
+        MibAssemblyManifest manifest = new MibAssemblyCompiler().Compile(tampered);
+        string dll = Path.Combine(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, tampered), manifest.Assembly);
+        File.AppendAllText(dll, "planted");
+        string broken = Write("this is not a MIB");
+        var provider = new Microsoft.Extensions.Logging.Testing.FakeLoggerProvider();
+        using var loggers = new Microsoft.Extensions.Logging.LoggerFactory([provider]);
+        var mibs = new SnmpMibOptions();
+        mibs.Assemblies.Add(dll);
+        mibs.Modules.Add(broken);
+
+        using MibTypes types = MibTypes.Compose(mibs, new MibAssemblyCompiler(), loggers.CreateLogger("Fathom.Mib"));
+
+        Assert.False(types.ContainsKey("ACME-MIB"));
+        Assert.Contains(provider.Collector.GetSnapshot(), record => record.Id.Id == 2012);
+        Assert.Contains(provider.Collector.GetSnapshot(), record => record.Id.Id == 2014);
+    }
+
+    [Fact]
+    public void An_assembly_signed_with_another_key_is_refused()
+    {
+        string source = Write();
+        new MibAssemblyCompiler().Compile(source);
+        string entry = MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source);
+        using var stranger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        File.WriteAllBytes(Path.Combine(entry, MibAssemblyStore.SignatureFile), stranger.SignData(File.ReadAllBytes(Path.Combine(entry, MibAssemblyStore.ManifestFile)), HashAlgorithmName.SHA256));
+
+        MibAssemblyState state = MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out string reason);
+        using FathomContext named = Context(mibs => mibs.Assemblies.Add(entry), compiler: false);
+
+        Assert.Equal(MibAssemblyState.Refused, state);
+        Assert.Contains("signature", reason, StringComparison.Ordinal);
+        Assert.False(Types(named).ContainsKey("ACME-MIB"));                                 // named in the configuration, still refused
+    }
+
+    [Fact]
+    public void An_assembly_the_configuration_names_loads_without_a_compiler()
+    {
+        string source = Write();
+        MibAssemblyManifest manifest = new MibAssemblyCompiler().Compile(source);
+        string dll = Path.Combine(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), manifest.Assembly);
+
+        using FathomContext context = Context(mibs => mibs.Assemblies.Add(dll), compiler: false);
+
+        Assert.True(Types(context).TryGetGroup(Oid.Parse("1.3.6.1.4.1.9999.1"), out MibObject? system));
+        Assert.Equal("acmeSystem", system.Name);
+    }
+
+    [Fact]
+    public void Compiling_for_all_users_into_a_cache_that_cannot_be_written_says_it_needs_elevation()
+    {
+        if (OperatingSystem.IsWindows()) return;                                               // the Unix mode is the fixture
+        string allUsers = MibAssemblyStore.Directory(MibAssemblyScope.AllUsers);
+        Directory.CreateDirectory(allUsers);
+        File.SetUnixFileMode(allUsers, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            MibCompileException refused = Assert.Throws<MibCompileException>(() => new MibAssemblyCompiler().Compile(Write(), MibAssemblyScope.AllUsers));
+
+            Assert.Contains("needs elevation", refused.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.SetUnixFileMode(allUsers, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    public void A_mib_that_does_not_compile_names_its_module()
+    {
+        string source = Write(AcmeMib.Replace("ACME-MIB DEFINITIONS", "ACME-BROKEN-MIB DEFINITIONS", StringComparison.Ordinal).Replace("END\n", "", StringComparison.Ordinal) + "\n");
+        File.WriteAllText(source, "this is not a MIB");
+
+        MibCompileException refused = Assert.Throws<MibCompileException>(() => new MibAssemblyCompiler().Compile(source));
+
+        Assert.Contains("holds no MIB module", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <b>MIB text is data.</b> A descriptor, a module name and a UNITS clause carrying C# — quotes, a statement,
+    /// a unicode escape, a newline — come out as literals: the assembly compiles, holds no member the text named,
+    /// and references nothing the audit refuses. The worst a hostile module may do is fail to compile.
+    /// </summary>
+    [Fact]
+    public void Hostile_mib_text_is_emitted_as_literals_never_as_code()
+    {
+        const string Hostile = "x\"); System.IO.File.Delete(\"/tmp/y\"); //\\u0022\n#error";
+        MibModuleEmitter.Entry[] entries =
+        [
+            new("hostileMod", "1.3.6.1.4.1.9998", "EVIL-MIB", "identity", "", "", "", "", "", "", "", ""),
+            new("hostileScalar", "1.3.6.1.4.1.9998.1", "EVIL-MIB", "scalar", "DisplayString", "", "", "read-only", Hostile, Hostile, "", ""),
+            new(Hostile, "1.3.6.1.4.1.9998.2", "EVIL-MIB", "scalar", "Integer32", "", "", "read-only", "", "", "", ""),
+        ];
+        string code = MibModuleEmitter.Fill(new MibModuleEmitter.ModuleHook("Fathom.Mibs", MibModuleEmitter.ClassOf("EVIL-MIB"), "EVIL-MIB", Declare: true), entries);
+
+        CSharpCompilation compilation = CSharpCompilation.Create("Evil", [CSharpSyntaxTree.ParseText(code)], Basic(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        Microsoft.CodeAnalysis.Emit.EmitResult emitted = compilation.Emit(image);
+
+        if (emitted.Success)
+        {
+            MibAssemblyAudit.Check(image.ToArray(), "EVIL-MIB");                               // nothing reaches System.IO
+            INamedTypeSymbol type = compilation.GetTypeByMetadataName("Fathom.Mibs.EvilMib")!;
+            Assert.DoesNotContain(type.GetMembers(), member => member.Name is "Delete" or "File");
+            Assert.Contains(MibModuleEmitter.Lit(Hostile), code, StringComparison.Ordinal);   // the text, as one literal
+        }
+
+        Assert.DoesNotContain("\n#error", code, StringComparison.Ordinal);                     // a newline never escapes a comment
+    }
+
+    [Fact]
+    public void The_audit_refuses_an_assembly_that_reaches_the_file_system()
+    {
+        CSharpCompilation compilation = CSharpCompilation.Create(
+            "Reaching", [CSharpSyntaxTree.ParseText("public static class Reach { public static void Go() => System.IO.File.Delete(\"x\"); }")], Basic(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        Assert.True(compilation.Emit(image).Success);
+
+        MibCompileException refused = Assert.Throws<MibCompileException>(() => MibAssemblyAudit.Check(image.ToArray(), "REACH-MIB"));
+
+        Assert.Contains("REACH-MIB", refused.Message, StringComparison.Ordinal);
+    }
+
+    private static MetadataReference[] Basic()
+    {
+        string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+        return [.. Directory.EnumerateFiles(runtime, "System*.dll").Append(Path.Combine(runtime, "netstandard.dll")).Where(File.Exists)
+            .Append(typeof(MibTypes).Assembly.Location).Append(typeof(Oid).Assembly.Location)
+            .Select(file => (MetadataReference)MetadataReference.CreateFromFile(file))];
+    }
+}

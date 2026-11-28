@@ -172,6 +172,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "Assemblies": { "type": "array", "items": { "type": "string" } },
+        "Compile": { "type": "boolean" },
         "Directories": { "type": "array", "items": { "type": "string" } },
         "Follow": { "type": "boolean" },
         "Modules": { "type": "array", "items": { "type": "string" } },

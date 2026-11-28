@@ -10,17 +10,23 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Add MIB modules to the context from a file or a directory, so their names resolve and complete.
+Add MIB modules to the context from a file or a directory, so their names resolve and complete, compiled into types the cmdlets hand back.
 
 ## SYNTAX
 
 ```
-Import-SnmpMib [-Path] <String> [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]
+Import-SnmpMib [-Path] <String> [-PassThru] [-Scope <MibAssemblyScope>] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
 Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The import is a word in the configuration — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the context is realised again from it, with its environments, targets and everything else the configuration says, so what the runspace resolves is always what its configuration says and `(Get-FathomContext).Options.Mibs` shows it. Files pipe in from Get-ChildItem. In a configuration file the same words are the `Mibs` section's `Modules` and `Directories` lists.
+
+Each file is also compiled into the module's types, by the same emitter the SDK's build uses for the modules it ships: parse, generate, compile, sign, each a stage of the progress bar, naming the module. The compiled assembly, `Fathom.Mibs.<MODULE>.dll`, goes into the -Scope's cache beside a manifest signed with that scope's key, and its path joins the configuration's `Mibs.Assemblies`. From then on Get-SnmpTable hands back the module's tables as their compiled records, Get-SnmpValue its groups as their records, and Get-SnmpModule the module as its snapshot — exactly as for IF-MIB. The next session, or a service reading the same configuration file, loads the cached assembly without compiling; a change to the MIB file, or a new Fathom, makes it stale, and it is compiled again rather than loaded. A file that parses but does not compile is an error (`MibCompileFailed`, InvalidData) naming the module, and the context stays as it was; in a directory it is a warning and the rest import.
+
+The caches: CurrentUser is `~/.local/share/fathom/mibs` on Linux, `~/Library/Application Support/fathom/mibs` on macOS and `%LOCALAPPDATA%\fathom\mibs` on Windows; AllUsers is `/usr/local/share/fathom/mibs`, or `%ProgramData%\Fathom\mibs` on Windows, and writing it needs elevation. A module the user compiled replaces the machine's, which replaces the SDK's.
+
+Security: Fathom loads a compiled MIB assembly only from its own caches, found from a MIB file the configuration names, or from a path `Mibs.Assemblies` names — never by scanning a folder — and only when its manifest verifies under the scope's public key, the assembly hashes to what the manifest signed, and the MIB sources hash to what they were; the bytes loaded are the bytes checked. MIB text is data: every string from a module is written as a C# literal by Roslyn's own formatter, and the compiled assembly is audited before it is signed, so one that reaches for the file system, a process, the network, reflection emit or native code is refused. This protects against a planted, swapped or tampered DLL and against anyone who can write the cache but does not hold the scope's private key. It cannot protect against code already running as the same user, which can use that user's key. The how-to on typed MIBs says how each key is kept.
 
 Once imported, a module's names resolve in every cmdlet, tab-complete, and name the objects a read returns. The import realises the context again, so it honours -WhatIf and -Confirm. A path that does not exist is a non-terminating error (`PathNotFound`, ObjectNotFound) naming the path, and the context stays as it was; the next path piped in still imports. A module that does not parse ends the command naming the file and the line, and so does a configuration that cannot start with it; either way the context stays as it was. Importing the same path twice writes it once.
 
@@ -224,6 +230,24 @@ ACME-FAN-MIB.mib
 
 A path that does not exist is an error naming the path; with -ErrorAction Stop it ends the command, and the configuration is as it was.
 
+### EXAMPLE 7
+
+```powershell
+(Get-FathomContext).Options.Mibs.Assemblies | Split-Path -Leaf
+$fan = (Get-FathomContext).Services.GetService([Fathom.MibTypes])['ACME-FAN-MIB']
+$fan.Class.FullName
+$fan.Tables['acmeFanTable'].GetType().GetGenericArguments().Name -join ', '
+```
+
+```Output
+Fathom.Mibs.ACME-FAN-MIB.dll
+Fathom.Mibs.ACME-PSU-MIB.dll
+Fathom.Mibs.AcmeFanMib
+AcmeFanEntry, ValueTuple`2
+```
+
+What the imports compiled: one signed assembly per file, named for its module, its path a word in `Mibs.Assemblies`; the context knows ACME-FAN-MIB as the class `Fathom.Mibs.AcmeFanMib`, whose acmeFanTable is keyed by its two-part INDEX, a tuple of the two Integer32s — so Get-SnmpTable hands an acmeFanTable back as `AcmeFanEntry` records.
+
 ## PARAMETERS
 
 ### -Path
@@ -252,6 +276,22 @@ Aliases:
 Required: False
 Position: Named
 Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Scope
+Whose cache the compiled assembly goes to, after Install-Module's convention: `CurrentUser` (the default), the user's own, or `AllUsers`, the machine's, which needs elevation — without it the import is refused with `MibCompileFailed`, saying so, and the context stays as it was. Each scope has its own signing key: CurrentUser's private key is protected by the platform's data protection, AllUsers' is readable by its owner only.
+
+```yaml
+Type: MibAssemblyScope
+Parameter Sets: (All)
+Aliases:
+Accepted values: CurrentUser, AllUsers
+
+Required: False
+Position: Named
+Default value: CurrentUser
 Accept pipeline input: False
 Accept wildcard characters: False
 ```

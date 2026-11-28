@@ -145,6 +145,16 @@ await using ISnmpListener twin = SnmpVariableSet.From(ports).With(SnmpVariableSe
 Every row and group knows how to write itself back as varbinds, so a typed object is also an agent's state: a
 simulator, a proxy, a twin of a device that was read. What was bound from a device reads back equal.
 
+## Compiled at run time
+
+A vendor module given as text need not wait for a build. With `Fathom.Mib.Runtime` registered
+(`services.AddSnmpMibCompiler()`, and always in the PowerShell module), the MIB text the configuration's `Mibs:` names
+is compiled by the same emitter into a signed assembly in the user's cache, and loaded into its own collectible load
+context; `Mibs: Assemblies:` names compiled assemblies to load directly, compiler or not. `MibTypes`, in the
+container, is every module the context knows as a type — the built-in ones, then the machine's cache, then the
+user's — by module name, with tables and groups by OID. The cache, its keys and what the loader checks are in the
+[typed MIBs how-to](../how-to/typed-mibs.md#5a-compile-vendor-mib-text-into-types-at-run-time).
+
 ## In the shell
 
 PowerShell hands back the same types. `Get-SnmpTable` emits a compiled table's records (`Fathom.Mibs.IfMib+IfEntry`)

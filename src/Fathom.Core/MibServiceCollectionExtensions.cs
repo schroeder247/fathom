@@ -43,7 +43,11 @@ public static class FathomMibServiceCollectionExtensions
         services.TryAddSingleton<SnmpMibSource>();
         services.TryAddTransient(provider => provider.GetRequiredService<SnmpMibSource>().Current);
         // The modules known as types: what a surface without generics asks for a name's compiled shape.
-        services.TryAddSingleton(MibTypes.BuiltIn);
+        // The configuration's compiled MIB assemblies are loaded once per container, and unloaded with it.
+        services.TryAddSingleton(provider => MibTypes.Compose(
+            provider.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<FathomConfiguration>>().CurrentValue.Mibs,
+            provider.GetService<IMibAssemblyCompiler>(),
+            provider.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("Fathom.Mib")));
 
         if (configure is not null)
             services.Configure<FathomConfiguration>(options => Mibs(options).Configure.Add(configure));

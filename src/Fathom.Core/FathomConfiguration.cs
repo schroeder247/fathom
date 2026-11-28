@@ -154,6 +154,22 @@ public sealed class SnmpMibOptions
     public IList<string> Modules { get; } = [];
 
     /// <summary>
+    /// Compiled MIB assemblies to load as types, by path — an assembly beside its signed manifest, or a cache entry's
+    /// directory. Only what this names, or what Fathom compiled from <see cref="Modules"/> and <see cref="Directories"/>
+    /// into its own cache, is ever loaded; every one must verify under this machine's or this user's signing key.
+    /// <c>Import-SnmpMib</c> writes the assembly it compiled here.
+    /// </summary>
+    public IList<string> Assemblies { get; } = [];
+
+    /// <summary>
+    /// Whether a host with a MIB compiler (the PowerShell module, the CLI, or <c>AddSnmpMibCompiler()</c>) compiles
+    /// the MIB text <see cref="Modules"/> and <see cref="Directories"/> name into the user's cache at start, when an
+    /// entry is missing or stale, so the modules are types as well as names. On by default; a host without a
+    /// compiler loads what is already compiled and current.
+    /// </summary>
+    public bool Compile { get; set; } = true;
+
+    /// <summary>
     /// Whether the corpus follows its directories and files: a module written, changed or removed re-imports
     /// the corpus and re-composes the tree over the new names. On by default.
     /// </summary>

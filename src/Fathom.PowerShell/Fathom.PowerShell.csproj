@@ -12,10 +12,15 @@
     <!-- A binary module is loaded into the PowerShell host by reflection (cmdlet discovery, parameter binding);
          it is never published AOT, so the analyser has nothing true to say about it. -->
     <IsAotCompatible>false</IsAotCompatible>
+    <!-- Roslyn (Import-SnmpMib's compiler) ships a dozen localized resource folders; the module's messages are English. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Fathom.Core/Fathom.Core.csproj" />
     <ProjectReference Include="../Fathom.Templates/Fathom.Templates.csproj" />
+    <!-- Import-SnmpMib compiles a module into a signed assembly of its types. Roslyn binds to the host's own copy:
+         PowerShell 7.6 ships Microsoft.CodeAnalysis 5.0, which this references. -->
+    <ProjectReference Include="../Fathom.Mib.Runtime/Fathom.Mib.Runtime.csproj" />
     <!-- Reference-only contract; the host supplies the runtime. -->
     <PackageReference Include="PowerShellStandard.Library" Version="5.1.1" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.11" />

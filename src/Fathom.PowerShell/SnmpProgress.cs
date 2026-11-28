@@ -1,0 +1,50 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections.Concurrent;
+using System.Management.Automation;
+
+namespace Fathom.PowerShell;
+
+/// <summary>
+/// <b>The SDK reports progress with <see cref="IProgress{T}"/>; the shell takes it on the pipeline thread.</b>
+/// PowerShell's rule is that <c>WriteProgress</c> is called from the thread running the cmdlet, while the SDK's
+/// work — a compile, a walk, a fan-out — runs off it. So the work runs on the thread pool, reports into a
+/// <see cref="BlockingCollection{T}"/> (the BCL's producer/consumer), and the pipeline thread drains it into
+/// <c>WriteProgress</c> until the work is done, then writes the record that completes the bar.
+/// </summary>
+internal static class SnmpProgress
+{
+    /// <summary>Run <paramref name="work"/> off the pipeline thread, writing what it reports as progress on it.</summary>
+    /// <typeparam name="T">What the work produces.</typeparam>
+    /// <param name="cmdlet">The cmdlet whose pipeline thread this is.</param>
+    /// <param name="activity">The bar's activity, for the record that completes it.</param>
+    /// <param name="id">The bar's id; a child bar names its parent in the records it reports.</param>
+    /// <param name="work">The work, given where to report.</param>
+    public static T Run<T>(Cmdlet cmdlet, string activity, int id, Func<IProgress<ProgressRecord>, T> work)
+    {
+        using var reports = new BlockingCollection<ProgressRecord>();
+        Task<T> running = Task.Run(() =>
+        {
+            try { return work(new Reporter(reports)); }
+            finally { reports.CompleteAdding(); }
+        });
+
+        try
+        {
+            foreach (ProgressRecord record in reports.GetConsumingEnumerable()) cmdlet.WriteProgress(record);
+            return running.GetAwaiter().GetResult();
+        }
+        finally
+        {
+            cmdlet.WriteProgress(new ProgressRecord(id, activity, "done") { RecordType = ProgressRecordType.Completed });
+        }
+    }
+
+    private sealed class Reporter(BlockingCollection<ProgressRecord> reports) : IProgress<ProgressRecord>
+    {
+        public void Report(ProgressRecord value)
+        {
+            if (!reports.IsAddingCompleted) reports.TryAdd(value);
+        }
+    }
+}

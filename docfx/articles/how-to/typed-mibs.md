@@ -197,6 +197,57 @@ Output:
 ACME-FANS-MIB.mib(41): warning: IMPORTS names 'TruthValue' from SNMPv2-TC and never uses it
 ```
 
+## 5a. Compile vendor MIB text into types, at run time
+
+The same emitter the build runs is in `Fathom.Mib.Runtime`: register it and the configuration's MIB text is compiled
+into types when the context starts, cached, and loaded like a built-in module — `MibTypes` (in the container) then
+knows the module, and the PowerShell module's `Get-SnmpTable`, `Get-SnmpModule` and group reads hand its types back:
+
+```csharp
+using FathomContext context = FathomContext.From(
+    new FathomConfiguration().WithMibs(mibs => mibs.Modules.Add("/etc/fathom/mibs/ACME-FANS-MIB.mib")),
+    services => services.AddSnmpMibCompiler());
+MibTypes types = context.Services.GetRequiredService<MibTypes>();
+MibModuleTypes fans = types["ACME-FANS-MIB"];          // the class Fathom.Mibs.AcmeFansMib, its tables and its Snapshot
+```
+
+`IMibAssemblyCompiler.Compile(path, scope, progress)` is the same compile on demand, reporting its stages — parse,
+generate, compile, sign — through `IProgress<MibCompileProgress>`; `Import-SnmpMib` is it, with a progress bar.
+
+**The cache.** One entry per MIB file: `Fathom.Mibs.<MODULE>.dll`, `manifest.json` (the modules, the SHA-256 of each
+source file and of the assembly, the Fathom and emitter versions) and `manifest.sig`. A changed source, another
+Fathom or another emitter makes the entry stale: it is compiled again, never loaded. A later process, or a hosted
+service reading the same configuration — with or without the compiler — loads a current entry in milliseconds.
+
+| Scope | Where | Private key |
+| --- | --- | --- |
+| `CurrentUser` | `~/.local/share/fathom/mibs` (Linux), `~/Library/Application Support/fathom/mibs` (macOS), `%LOCALAPPDATA%\fathom\mibs` (Windows) | protected by ASP.NET Core Data Protection: DPAPI on Windows; on macOS and Linux the key ring is a file in the cache readable by the user only, so the protection there is the file's permissions |
+| `AllUsers` | `/usr/local/share/fathom/mibs`, `%ProgramData%\Fathom\mibs` on Windows | a file readable by its owner only (root, or Administrators); writing needs elevation |
+
+`FATHOM_MIBS_HOME` moves both under one root (`current-user`, `all-users`), for a service account or a test.
+Precedence is built in < AllUsers < CurrentUser, and each replacement is logged (event 2015).
+
+**The cost.** `Fathom.Mib.Runtime` carries Roslyn (about 9 MB; inside PowerShell 7.6 it binds to the copy PowerShell
+ships). The first compile in a process pays Roslyn's start-up, a second or two; each module after that is a fraction
+of a second. Loading a cached assembly needs no Roslyn at all, so a host that only loads — `Fathom.Core` alone —
+does not carry it.
+
+### Security
+
+What the loader does, every time: it finds an entry only from a MIB file the configuration names, or loads a path
+`Mibs:Assemblies` names — it never scans a folder for DLLs; it verifies the manifest's ECDSA P-256 signature under
+the scope's public key (`signing.pub`, world-readable); it recomputes the assembly's SHA-256 and every source's,
+and loads the bytes it hashed, so a file swapped after the check is never the one run. Any mismatch is refused,
+logged (event 2012), and recompiled where it can be. Before signing, the compiler audits the assembly's metadata:
+only the runtime, `Fathom.Core` and `Fathom.Wire` may be referenced, and nothing in `System.IO`, sockets, HTTP,
+reflection emit, the loader, a process or native code. MIB text is data: every string from a module is written as
+a C# literal by Roslyn's formatter and every name checked by Roslyn as an identifier, so a hostile module at worst
+fails to compile.
+
+This protects against a planted, swapped or tampered DLL, and against anyone who can write the cache without the
+scope's private key. It cannot protect against code already running as the same user: that code can use the user's
+key exactly as Fathom does.
+
 ## 6. Follow the files
 
 With `Follow: true` the hosted corpus follows its directories and modules, imports again when a file

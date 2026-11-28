@@ -1213,6 +1213,70 @@ public sealed class CmdletTests : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// <b>An imported module is types.</b> Import-SnmpMib compiles it — parse, generate, compile, sign, reported as
+    /// progress and completed — writes the assembly to <c>Mibs.Assemblies</c>, and a table of it then reads as its
+    /// compiled records, a group as its record and the module as its snapshot.
+    /// </summary>
+    [Fact]
+    public async Task Import_SnmpMib_compiles_the_module_into_types_with_progress()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-mibs-").FullName;
+        await using ISnmpListener acme = SnmpVariableSet.From(
+        [
+            new Varbind(Oid.Parse("1.3.6.1.4.1.9999.1.1.0"), SnmpValue.OctetString("SN-42"u8.ToArray())),
+            new Varbind(Oid.Parse("1.3.6.1.4.1.9999.2.1.2.1"), SnmpValue.Integer(1200)),
+            new Varbind(Oid.Parse("1.3.6.1.4.1.9999.2.1.3.1"), SnmpValue.Integer(2)),
+        ], SnmpMib.Default).Serve();
+        try
+        {
+            string path = Path.Combine(folder, "ACME-MIB.mib");
+            File.WriteAllText(path, AcmeFanMib);
+            using var shell = System.Management.Automation.PowerShell.Create();
+            shell.Runspace = _runspace;
+            shell.AddScript($"Import-SnmpMib -Path '{path}'");
+            shell.Invoke();
+            Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error));
+
+            string at = $"127.0.0.1:{acme.EndPoint.Port}";
+            PSObject fan = Assert.Single(Run($"Get-SnmpTable {at} acmeFanTable"));
+            Collection<PSObject> group = Run($"(Get-SnmpValue {at} acmeSystem).AcmeSerial; (Get-SnmpModule -Target {at} -Module ACME-MIB).AcmeFanTable[1].AcmeFanSpeed");
+            var context = (FathomContext)Run("Get-FathomContext").Single().BaseObject;
+
+            Assert.Equal("Fathom.Mibs.AcmeMib+AcmeFanEntry", fan.BaseObject.GetType().FullName);
+            Assert.Equal("Failed", Text(fan, "acmeFanState"));
+            Assert.Equal(["SN-42", "1200"], group.Select(item => item.BaseObject.ToString()));
+            Assert.Contains(context.Options.Mibs!.Assemblies, assembly => assembly.EndsWith("Fathom.Mibs.ACME-MIB.dll", StringComparison.Ordinal));
+            Assert.Contains(shell.Streams.Progress, record => record.StatusDescription.Contains("compile ACME-MIB", StringComparison.Ordinal));
+            Assert.Equal(ProgressRecordType.Completed, shell.Streams.Progress[^1].RecordType);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>A file that is not a MIB is a designed error naming it, and the session keeps its context.</summary>
+    [Fact]
+    public void Import_SnmpMib_of_a_file_that_does_not_compile_says_so_and_keeps_the_context()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-mibs-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "NOT-A-MIB.mib");
+            File.WriteAllText(path, "this is not a MIB");
+
+            (string error, bool kept) = Refused($"Import-SnmpMib -Path '{path}'");
+
+            Assert.Contains("holds no MIB module", error, StringComparison.Ordinal);
+            Assert.True(kept, "the session lost its context");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     /// <summary>The same file imported twice is one word in the configuration: the modules list is a set of paths.</summary>
     [Fact]
     public void Import_SnmpMib_twice_lists_the_file_once()
@@ -1407,6 +1471,73 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.DoesNotContain(logged.StructuredState, p => p.Value?.Contains(Secret, StringComparison.Ordinal) == true);
         Assert.DoesNotContain(Secret, logged.Message, StringComparison.Ordinal);
     }
+
+    private const string AcmeFanMib = """
+        ACME-MIB DEFINITIONS ::= BEGIN
+
+        IMPORTS
+            MODULE-IDENTITY, OBJECT-TYPE, Integer32
+                FROM SNMPv2-SMI
+            DisplayString
+                FROM SNMPv2-TC;
+
+        acmeMIB MODULE-IDENTITY
+            LAST-UPDATED "202601010000Z"
+            ORGANIZATION "Acme Networks"
+            CONTACT-INFO "noc@example.invalid"
+            DESCRIPTION  "Acme private objects."
+            ::= { enterprises 9999 }
+
+        acmeSystem   OBJECT IDENTIFIER ::= { acmeMIB 1 }
+
+        acmeSerial OBJECT-TYPE
+            SYNTAX      DisplayString (SIZE (0..64))
+            MAX-ACCESS  read-only
+            STATUS      current
+            DESCRIPTION "The chassis serial number."
+            ::= { acmeSystem 1 }
+
+        acmeFanTable OBJECT-TYPE
+            SYNTAX      SEQUENCE OF AcmeFanEntry
+            MAX-ACCESS  not-accessible
+            STATUS      current
+            DESCRIPTION "The fans."
+            ::= { acmeMIB 2 }
+
+        acmeFanEntry OBJECT-TYPE
+            SYNTAX      AcmeFanEntry
+            MAX-ACCESS  not-accessible
+            STATUS      current
+            DESCRIPTION "One fan."
+            INDEX       { acmeFanIndex }
+            ::= { acmeFanTable 1 }
+
+        AcmeFanEntry ::= SEQUENCE { acmeFanIndex Integer32, acmeFanSpeed Integer32, acmeFanState INTEGER }
+
+        acmeFanIndex OBJECT-TYPE
+            SYNTAX      Integer32 (1..64)
+            MAX-ACCESS  not-accessible
+            STATUS      current
+            DESCRIPTION "The fan's number."
+            ::= { acmeFanEntry 1 }
+
+        acmeFanSpeed OBJECT-TYPE
+            SYNTAX      Integer32
+            UNITS       "rpm"
+            MAX-ACCESS  read-only
+            STATUS      current
+            DESCRIPTION "How fast it turns."
+            ::= { acmeFanEntry 2 }
+
+        acmeFanState OBJECT-TYPE
+            SYNTAX      INTEGER { ok(1), failed(2) }
+            MAX-ACCESS  read-only
+            STATUS      current
+            DESCRIPTION "Whether it turns."
+            ::= { acmeFanEntry 3 }
+
+        END
+        """;
 
     private const string AcmeMib = """
         ACME-MIB DEFINITIONS ::= BEGIN

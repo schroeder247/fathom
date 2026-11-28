@@ -8,6 +8,7 @@
     <Project Path="src/Fathom.Analysis/Fathom.Analysis.csproj" />
     <Project Path="src/Fathom.AspNetCore/Fathom.AspNetCore.csproj" />
     <Project Path="src/Fathom.Ldap/Fathom.Ldap.csproj" />
+    <Project Path="src/Fathom.Mib.Runtime/Fathom.Mib.Runtime.csproj" />
     <Project Path="src/Fathom.PowerShell/Fathom.PowerShell.csproj" />
     <Project Path="src/Fathom.Cli/Fathom.Cli.csproj" />
     <Project Path="src/Fathom.Configuration.Generator/Fathom.Configuration.Generator.csproj" />
@@ -23,6 +24,7 @@
     <Project Path="tests/Fathom.AspNetCore.Tests/Fathom.AspNetCore.Tests.csproj" />
     <Project Path="tests/Fathom.Ldap.Tests/Fathom.Ldap.Tests.csproj" />
     <Project Path="tests/Fathom.Integration.Tests/Fathom.Integration.Tests.csproj" />
+    <Project Path="tests/Fathom.Mib.Runtime.Tests/Fathom.Mib.Runtime.Tests.csproj" />
     <Project Path="tests/Fathom.PowerShell.Tests/Fathom.PowerShell.Tests.csproj" />
     <Project Path="tests/Fathom.Cli.Tests/Fathom.Cli.Tests.csproj" />
     <Project Path="tests/Fathom.Configuration.Generator.Tests/Fathom.Configuration.Generator.Tests.csproj" />

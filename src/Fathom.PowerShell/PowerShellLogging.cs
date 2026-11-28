@@ -109,6 +109,8 @@ internal static class PowerShellLog
     /// </summary>
     public static void Compose(IServiceCollection services)
     {
+        // The session compiles its configuration's MIB text into types, as Import-SnmpMib does.
+        services.AddSnmpMibCompiler();
         services.AddSingleton<PowerShellLoggerProvider>();
         services.AddSingleton<ILoggerProvider>(provider => provider.GetRequiredService<PowerShellLoggerProvider>());
         services.Configure<LoggerFilterOptions>(filters =>
