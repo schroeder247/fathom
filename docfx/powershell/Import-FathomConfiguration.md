@@ -145,7 +145,7 @@ The configuration the file holds.
 
 ## NOTES
 
-Only the `Fathom:` section is read. A file whose keys are not under a `Fathom:` root reads as an empty configuration, without an error.
+Only the `Fathom:` section is read. A file whose keys are not under a `Fathom:` root is refused, naming the file and what its root holds, rather than read as an empty configuration.
 
 A file written by Export-FathomConfiguration without -IncludeSecret reads back with `***` for every credential; write it with -IncludeSecret to read it back as a working configuration.
 

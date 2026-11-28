@@ -181,7 +181,7 @@ The same configuration, with its Identify section written.
 
 Identification starts with the context. A configuration carrying the section, set with `Set-FathomContext -Properties` or `-Path`, identifies its targets as its context starts; writing the section into the running context in place (`Set-FathomContext -Identify @{ Hops = 1 }`) records it in the configuration but starts no pass.
 
-The -Hops range (1 to 16) is not enforced when the configuration is set: a context takes `-Hops 0` or `-Hops 20` without an error.
+The -Hops range (1 to 16) is enforced twice: by the parameter at binding, and by the configuration's validation when a context starts, so `Identify:Hops` written as 0 or 20 in a file or a hashtable is refused naming the key.
 
 ## RELATED LINKS
 

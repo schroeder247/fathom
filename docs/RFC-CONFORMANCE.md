@@ -43,7 +43,7 @@ many varbinds — the RFC's batching, expressed as `IReadOnlyList<Oid>` in, `IRe
 
 | RFC clause | Operation | C# API | Conformance note | Status |
 |---|---|---|---|---|
-| §4.2.1 | GetRequest | `channel.GetAsync(oids)` | one PDU for all oids; a nonexistent object returns **`noSuchObject`/`noSuchInstance` in the varbind** (v2c+), not an error-status. The **manager verifies correspondence**: a response must carry one binding per request binding, in order, or it is refused with `SnmpProtocolException` rather than handed to a caller that would read it positionally | **C\*** |
+| §4.2.1 | GetRequest | `channel.GetAsync(oids)` | one PDU for as many oids as fit RFC 3417 §3.1's 1472 bytes (the smaller of that and the engine's `msgMaxSize` at v3), the parts answered in request order; a `tooBig` is asked again in half the size, remembered for the rest of the read; a nonexistent object returns **`noSuchObject`/`noSuchInstance` in the varbind** (v2c+), not an error-status. The **manager verifies correspondence**: a response must carry one binding per request binding, in order, or it is refused with `SnmpProtocolException` rather than handed to a caller that would read it positionally | **C\*** |
 | §4.2.2 | GetNextRequest | `channel.WalkAsync(root)` on a v1 target (one GETNEXT per step) | returns the lexicographic successor; past the end → **`endOfMibView`**, which ends the walk | **C\*** |
 | §4.2.3 | GetBulkRequest | `channel.WalkAsync(root)` on v2c and v3 (`SnmpChannel.BulkRepetitions` = 25 successors per round trip); `SnmpAgent` answers it | non-repeaters processed once; repeaters iterated up to max-repetitions, each advancing by GETNEXT; v2c+ only | **C\*** |
 | §4.2.4 | Response | (decoded automatically) | error-status ≠ 0 raised as `SnmpErrorException(status, index)` with the RFC name | **C** |
@@ -268,9 +268,13 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   **no vacmViewTreeFamilyTable row** — nothing is lost today, since Fathom does not serve the VACM MIB, but a
   view built from predicates could not be published through it if we ever did. Subtree rules therefore stay
   the default shape, and a predicate is the answer when a subtree genuinely cannot say it.
-- **SNMPv1 traps (RFC 1157 Trap-PDU) and v3/USM-secured notifications are not implemented** — the builder
-  and factory refuse them loudly (`NotSupportedException`) instead of emitting malformed messages; RFC 3584
-  §3.2 translation is future work.
+- **Notifications at every version.** v1 traps are sent and received through the RFC 3584 §3.1/§3.2
+  translation (a received trap's `snmpTrapCommunity.0` carries `***`, never the community). v3 traps and
+  informs are sent by `V3SnmpNotificationSender` and received by a `UdpSnmpNotificationReceiver` with a
+  `UsmEngine`: a trap under its sender's engine (RFC 3412 §6.4; keys derived for the engine ID it names,
+  timeliness per RFC 3414 §3.2 step 7b against the learned sender clock), an inform under the receiver's
+  (discovery, a v3 Response as the acknowledgement). A response echoes the request's contextEngineID
+  (RFC 3412 §7.1 step 3).
 - **AgentX (RFC 2741) subagent hosting is not implemented.** The pieces of a managed-object agent that
   *are* the supported surface: per-object write policy from MAX-ACCESS (above) and VACM per principal. The
   RowStatus row lifecycle and out-of-process hosting of another agent's subtree are both missing.

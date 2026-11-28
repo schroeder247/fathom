@@ -18,18 +18,17 @@ already understood by every C# developer. Examples we should reach for by defaul
   **`System.Threading.Channels`**; a consumer that wants push brings its own Rx bridge — *not* a bespoke callback list, a hand-rolled multicast, a Subject hub or a dual-interface
   type. (We learned this three times: `OnChange`/`OnCollect` callbacks, then a hand-rolled `IObservable`
   multicast, then a Subject-backed `IConnectableObservable` watcher with a `Connect()` ceremony — all replaced
-  by `SnmpWatcher : IAsyncEnumerable<SnmpVariableSample>`, running from construction, every reader on its own
-  bounded channel. Reactions are ordinary `Where`/`Select`/`Take` — or `DistinctUntilChanged`/`GroupBy`/`Throttle`
-  over `ToObservable()`.)
+  by `SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>`, running from `Observe`, every reader on its own
+  bounded channel. Reactions are ordinary `Where`/`Select`/`GroupBy`/`Take` — and a consumer that wants Rx's
+  `DistinctUntilChanged`/`Throttle` bridges to it itself.)
 - Intervals → **`PeriodicTimer`**; time → **`TimeProvider`**; background work → **`BackgroundService`**;
   producer/consumer → **`System.Threading.Channels`**; async streams → **`IAsyncEnumerable<T>`**;
   read-mostly maps → **`FrozenDictionary`**; keyed services → **keyed DI**.
 
 Only hand-roll when you have **investigated and documented** that no built-in fits — and then keep it a
 *minimal adapter over the built-in interface*, not a private framework. (The one adapter in the stream plane
-is `SnmpFanOut<T>`, ~150 lines: a dynamic set of sources pumped into a dynamic set of per-reader bounded
-`Channel<T>`s — Akka's `MergeHub`+`BroadcastHub` semantics on the BCL's own primitive, because a
-`ChannelReader` distributes items and fan-out has to be a channel per reader. Fathom carries neither
+is `SnmpMonitor`'s merge: each reader holds one bounded `Channel<T>` and every poll beneath writes into it,
+because a `ChannelReader` distributes items, so a second reader needs its own channel. Fathom carries neither
 `System.Reactive` nor `System.Interactive.Async` (dropped 2026-09-07 when the TFM moved to net10 and the
 BCL's async LINQ arrived in the box). Take a first-party dependency when it replaces bespoke code wholesale;
 drop it when the BCL catches up.)
@@ -113,13 +112,13 @@ fights the wire. Efficiency on the transport and ergonomics for the caller are t
   primary handler at the bottom (does the I/O), and each exchange passes *down* through the handler chain and
   the response bubbles *back up* — so a handler sees the call **out and in**. Handlers are therefore a
   **channel** concern; provide them on the channel (decorators today; a full out/in pipeline is the same seam).
-- **Events come after, above the channel.** The watcher (`env.Watch(...)` → `SnmpWatcher`) sits on
-  top and turns the results the handlers let through into a **stream of samples** that bubbles into the
-  environment's `Samples`; a consumer reads it with `await foreach` and LINQ, or `Subscribe`s to its `ToObservable()`
-  view with standard Rx (`Where`/`DistinctUntilChanged`/`Throttle`). An event can't precede an exchange — the
-  handler chain runs first, the sample is derived from its outcome.
+- **Events come after, above the channel.** The monitor (`node.Observe(plan)` → `SnmpMonitor`, and the
+  configuration's `Watches:` as the `SnmpDataPlane`) sits on top and turns the results the handlers let
+  through into a **stream of samples** that merges up the tree; a consumer reads it with `await foreach` and
+  the BCL's async LINQ (`Where`/`GroupBy`) and `Windows`, bridging to Rx itself if it wants push. An event can't
+  precede an exchange — the handler chain runs first, the sample is derived from its outcome.
 - **The adaptive loop:** because a handler sits in the data path, it can react to what flows through by
-  registering a new subscription, poll-group, or policy — feeding back from the base up into the watcher
+  registering a new subscription, poll-group, or policy — feeding back from the base up into the `Watches:`
   config. That is the mesh adapting to what it observes (see the architecture diagram).
 
 ## 1. Compose with decorators over interfaces — not pipeline frameworks
@@ -150,7 +149,7 @@ decorator declares only the behaviour it changes. `ISnmpChannel` stays an **inte
 beside it the way `BackgroundService` sits beside `IHostedService`, and `MibChannel` needs explicit
 interface implementations (its typed `GetAsync(params string[])` alongside the wire-level
 `GetAsync(IReadOnlyList<Oid>)`), which abstract members cannot have. New constraints/behaviors (rate-limit,
-failover, tap, cache) are new decorators + one extension method. See `ChannelDecorators.cs`.
+failover, tap, cache) are new decorators + one extension method. See `SnmpChannelDecorators.cs`.
 
 The **agent** side follows the same rule: cross-cutting server behavior is an `ISnmpAgent` decorator, not a
 new framework. View-based access control (RFC 3415) is `VacmAgent`, configured fluently with `Vacm` and
@@ -160,25 +159,26 @@ inner agent (`Vacm.cs`). A new server concern (rate-limit, audit tap, USM identi
 
 ### One object-reference currency for every builder: `SnmpObjectReference`
 
-Every builder that names "which objects/subtrees does this apply to" — `Poll`, `Vacm.AddView`/`Exclude`,
-`WithinSubtree`, and any future one — takes the **same currency type**, `SnmpObjectReference`, as `params SnmpObjectReference[]`. This is
+Every builder that names "which objects/subtrees does this apply to" — `SnmpPollPlan`, `Vacm.AddView`/`Exclude`,
+`WithinSubtree`, and any future one — takes the **same currency type**, `SnmpObjectReference` (a plan's
+`Objects` list, `params SnmpObjectReference[]` elsewhere). This is
 the BCL's convertible-value-type pattern (`StringValues`, `EventId`, `PathString`): `SnmpObjectReference` converts
 **implicitly** from `Oid` and `string`, and — from the MIB layer — from a `MibNode` (operator defined *on*
-`MibNode`, since `Fathom.Snmp` can't see it) and from a MIB-provider selection via `ToRefs()` (arrays aren't covariant,
+`MibNode`, since `Fathom.Snmp` can't see it) and from a MIB selection via `ToRefs()` (arrays aren't covariant,
 so `MibNode[]` needs the bridge). Do **not** add per-shape overloads (`Poll(string[])`, `Poll(MibNode[])`, …); add
 an implicit conversion to `SnmpObjectReference` instead, in the assembly that owns the shape.
 
-A name isn't self-resolving — it needs the MIB provider — so, exactly as `Oid : IParsable<Oid>` parses against an
+A name isn't self-resolving — it needs the MIB — so, exactly as `Oid : IParsable<Oid>` parses against an
 `IFormatProvider`, an `SnmpObjectReference` resolves against a caller-supplied resolver: `SnmpObjectReference.Resolve(Func<string,Oid>)`.
 Each builder passes the resolver that carries **its** intent, so one reference resolves differently by context:
-`Poll` uses a scalar/instance resolver (`sysDescr` → `sysDescr.0`), a view uses a subtree resolver (`system` →
-the `1.3.6.1.2.1.1` subtree). A literal `Oid` is always used as-is. The MIB layer wires the resolver in
-(`env.Watch(...)` for polls; for views, `AddVacm` on an agent's builder resolves through the container's MIB,
+a plan's objects resolve against the MIB of the branch that polls them (`SnmpMib.Resolve`), a view uses a
+subtree resolver (`system` → the `1.3.6.1.2.1.1` subtree). A literal `Oid` is always used as-is. The MIB layer
+wires the resolver in (the variable branch, for a plan; for views, `AddVacm` on an agent's builder resolves through the container's MIB,
 and a standalone `Vacm` takes `ResolveSubtreesWith(...)`); the base default parses dotted OIDs. Result:
 
 ```csharp
-env.Watch(b => b.Poll(TimeSpan.FromSeconds(30),
-    "sysUpTime.0", mib["ifInOctets"], env.Mibs.Where(n => n.Name.StartsWith("if")).ToRefs()));
+await using SnmpMonitor monitor = env.Observe(new SnmpPollPlan(
+    ["sysUpTime.0", mib["ifInOctets"], .. mib.Where(n => n.Name.StartsWith("if")).ToRefs()], TimeSpan.FromSeconds(30)));
 services.AddSnmpAgent("sim", _ => agent).AddVacm(v => v.AddView("ops", mib.Where(n => n.Name.StartsWith("system")).ToRefs()));
 ```
 
@@ -223,9 +223,9 @@ Dynamic LINQ form).
   and environment-wide defaults on `AddSnmpChannelDecorator(...)` (the `ConfigureHttpClientDefaults` +
   `AddHttpMessageHandler` analog).
 - Resolve dependencies **at composition**, never `GetService` per operation.
-- **Top-down config has two halves, and both apply at the factory**: the *handler* half
-  (`AddSnmpChannelDecorator` — what wraps the channel) and the *policy* half (`AddSnmpTargetPolicy` — what
-  shapes the target). They must cover the same ground, or "declared once" is false for whichever path skips
+- **Top-down config has two halves, and both apply to every target the environment composes**: the *handler*
+  half (`AddSnmpChannelDecorator` — what wraps the channel) and the *policy* half (the configuration's
+  `Policies:`, `SnmpPolicyOptions` — what shapes the target). They must cover the same ground, or "declared once" is false for whichever path skips
   one; a policy is therefore required to be **idempotent**, since a target can meet the rules more than once
   (`HttpClientFactoryOptions.HttpClientActions` carries the same requirement).
 - The **factory** is the minting seam (`ISnmpChannelFactory`, `ISnmpNotificationSenderFactory`, `ISnmpAgentHostFactory`,
@@ -236,15 +236,13 @@ Dynamic LINQ form).
   just calls `factory.CreateClient(name)`, and ours resolve the same instance either way.
 - Handlers are **DI types/decorators** registered by the builder and resolved per item
   (channel handlers via `Use(...)`, agent middleware via `Decorate(...)`) — the net-snmp helper-chain idea, in C#.
-- **The MIB provider is an ambient DI service — resolve object names through it, never hand a builder a
-  provider.** `IMibProvider` is registered once (`AddSnmpMib`, and by `AddSnmpEnvironment`/`AddSnmpAgent`), and
-  the Snmp layer reaches it through the `ISnmpObjectResolver` seam so it never depends on the MIB layer: the
-  base registers a provider-less default, and `AddSnmpMib` `Replace()`s it with a `MibObjectResolver` over the
-  provider. Every builder/service that names objects resolves through the injected resolver — a watcher
-  binds `Poll("sysName")`, VACM binds `View("ops","system")`, all with **no** `WithMib(mib)`.
-  Corollary: keep references **unresolved until run** (the watcher builder holds `SnmpObjectReference`s until `Build`) so
-  names bind to the DI-registered provider at execution, not at configuration when no provider is in scope yet.
-  `WithMib(mib)` remains as an explicit per-call override for non-DI use.
+- **The MIB is an ambient DI service — resolve object names through it, never hand a builder a MIB.**
+  `SnmpMib` is registered once (`AddSnmpMib`, and by `AddSnmp`, which `AddSnmpAgent` calls). Every
+  builder/service that names objects resolves through it — a plan's `"sysName"` resolves against the polling
+  branch's MIB, VACM binds `AddView("ops", "system")` through the container's MIB, all with **no** `WithMib(mib)`.
+  Corollary: keep references **unresolved until run** (an `SnmpPollPlan` holds `SnmpObjectReference`s until a
+  branch polls it) so names bind to the registered MIB at execution, not at configuration when no MIB is in
+  scope yet. `WithMib(mib)` remains as an explicit per-channel override for non-DI use.
 - **Credential/identity sources are pluggable stores behind an interface, defined fluently and swapped through
   DI** — never hard-code where secrets come from. The agent's SNMPv3/USM users are an `IUsmUserStore`: defined
   inline and fluently (`AddSnmpAgent(bind, data, engineId, u => u.AddUser("admin", x => x.WithAuth(...).WithPriv(...)))`),
@@ -311,9 +309,9 @@ attribute and is already a key by virtue of being on the root.
 | Streaming results | `IAsyncEnumerable<T>` + the BCL's async LINQ (`System.Linq.AsyncEnumerable`); merge = `Channel<T>` | callbacks / event floods / a bespoke operator set / Ix or Rx in the library |
 | Read-mostly data | copy-on-write **frozen** snapshot (`FrozenDictionary`) | a lock on every read |
 
-`SnmpWatcher` (`IAsyncEnumerable<SnmpVariableSample>` over per-reader bounded channels, fed by
-`PollAsync` = `PeriodicTimer` + `TimeProvider`) and `MibProvider` (COW frozen snapshot) are the reference
-implementations.
+`SnmpMonitor` (`IAsyncEnumerable<SnmpVariableSample>` over per-reader bounded channels, fed by
+`SnmpPoll` = `PeriodicTimer` + `TimeProvider`) and `SnmpMib` (an immutable value over a `FrozenDictionary`) are
+the reference implementations.
 
 **Argument guards: the form follows the position, and both forms are correct.** A guard in *statement*
 position is `ArgumentNullException.ThrowIfNull(x)` / `ArgumentOutOfRangeException.ThrowIf*` — 376 and 23
@@ -367,10 +365,10 @@ collection is wrong.
 ## 4. The two providers
 
 - The **DI `ServiceProvider`** holds *behavioral* parts (codec, transport, factories, handlers, agents).
-- The **`MibProvider`** holds *data* parts (every `MibNode`/OID) — one DI singleton that **is** the MIB provider
+- The **MIB** (`SnmpMib`) holds *data* parts (every `MibNode`/OID) — one DI service that **is** the provider
   of OID parts. Do **not** register individual OIDs in DI. Import at the **module** grain
   (`AddMibDirectory`, `AddMibModule`, a `[MibModule]` type).
-- There is no separate "translate cache" — name↔OID resolution *is* the `MibProvider`. A per-device
+- There is no separate "translate cache" — name↔OID resolution *is* the `SnmpMib`. A per-device
   **value** cache (samples) is a different, dynamic thing (a channel decorator), never the provider.
 
 ## 5. Request/reply vs streaming (the load-bearing rule)
@@ -379,12 +377,14 @@ collection is wrong.
   per-attempt timeout and v3 engine discovery are **substrate/terminal** concerns, never middleware.
   Never route a reply as a message through a bounded Dataflow block — it deadlocks. The transport is a
   correlation circuit (TCS keyed by request-id).
-- **A stream** (traps, walks, polling, the environment's `Samples`) is an `IAsyncEnumerable<T>`; a query over it
-  is LINQ; push is `ToObservable()`. `env.Watch(...)` is the running watcher, the trap receiver *is* an
-  `IAsyncEnumerable`, and both bubble into `env.Samples`. Every reader has its own bounded
-  `System.Threading.Channels` channel shaped by a declared `SnmpStreamPolicy` (lossless `Wait` by default on a
-  rung; drop modes are opt-in and report what they discarded). Bridge a stream into a hand-built graph with
-  `SnmpDataflow.FromAsync`.
+- **A stream** (traps, walks, polling) is an `IAsyncEnumerable<T>`; a query over it is the BCL's async LINQ;
+  push is the consumer's own bridge. `node.Observe(plan)` is a running `SnmpMonitor`, the configuration's
+  `Watches:` are the `SnmpDataPlane`, and the notification receiver (`ISnmpNotificationReceiver`) *is* an
+  `IAsyncEnumerable<SnmpNotification>` — there is no ambient `Samples` stream. Every reader has its own bounded
+  `System.Threading.Channels` channel: a monitor's reader holds 1024 samples, `DropOldest`; a receiver's is
+  shaped by a declared `SnmpStreamPolicy` (`Wait`, `DropOldest`, `DropNewest`, and it reports what it
+  discarded as `DroppedCount`). Bridge a stream into a hand-built graph with `await foreach`, or drain it into
+  a sink with `SnmpSinks.WriteAsync`.
 
 ## 6. Naming
 
@@ -406,7 +406,7 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
   `to`.
 - SNMP vocabulary, never HTTP: *agent*/*manager*, *varbind*, *PDU*, *community*/*USM*, *context*, *VACM*.
 - **A specific SNMP endpoint is a *target*, never a *device* — in the API.** Use `SnmpTarget`,
-  `ISnmpTargetScope`, `.Target(...)`: no "device" in an identifier, a namespace, or the XML doc comment on an
+  `ISnmpTargetNode`, `.Target(...)`: no "device" in an identifier, a namespace, or the XML doc comment on an
   API member, because it is a networking-vendor word whose meaning we do not own.
   **Narrative documentation is exempt, deliberately** (amended 2026-08-24). The rule previously said "the API
   or docs", and writing the DocFX site made the cost of that clear: an SNMP administrator says *device*, and
@@ -416,8 +416,8 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
   concept, so "a device policy" or "add a device to the environment" stay wrong. `DocumentedApiTests` enforces the
   API half by rejecting "device" inside a documentation code sample.
 - **Handlers vs. observers are distinct words:** *handler* = the channel out/in pipeline
-  (`SnmpChannelHandler`); whoever reads the watcher's stream is a *consumer* (`await foreach`) or, over the
-  `ToObservable()` view, an *observer/subscriber* (Rx `Subscribe`) — never a "handler."
+  (`SnmpChannelDecorator`); whoever reads a monitor's or the plane's stream is a *consumer* (`await foreach`)
+  or, over a consumer's own Rx bridge, an *observer/subscriber* (`Subscribe`) — never a "handler."
 - Qualify type names (`SnmpMessage`, `MibNode`) — never bare generic names (`Message`, `Node`, `Variable`)
   per the Framework Design Guidelines. (`Variable` → `Varbind` is done, parameters included.)
 - Acronyms are PascalCased as words, BCL-style (`MibNode` not `MIBNode`, like `XmlNode`/`JsonSerializer`).
@@ -427,25 +427,24 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
   - `As*` = a **lazy, cheap view** — nothing happens until consumed (`AsVariableSampleBatches`; BCL:
     `AsSpan`, `AsEnumerable`, `AsParallel`). Never name an eager or side-effectful operation `As*`.
   - `To*` = **materialize now**, and the noun is the type returned (`ToVariableSampleBatch`, `ToVariableSampleHistory`; BCL: `ToList`, `ToDictionary`).
-  - **Domain verbs start ongoing work** (`Serve`, `Poll`, `SyncWith`, `Start`) — anything that binds a
+  - **Domain verbs start ongoing work** (`Serve`, `Observe`, `Start`) — anything that binds a
     socket, spawns a pump, or begins a loop gets a verb that says so, never a conversion prefix.
   - **A continuous producer is named for the verb that starts it and the noun it produces, not a one-shot
-    gather verb.** The live watcher is `env.Watch(...)` returning a running `SnmpWatcher :
+    gather verb.** A node's `Observe(plan)` (`ISnmpPollable`) returns a running `SnmpMonitor :
     IAsyncEnumerable<SnmpVariableSample>` — it was once `Collect`/`Collector`, which was wrong (*collect* is terminal —
     "collect a batch once" is what `GetAsync` already does — but the thing keeps polling forever), then
     briefly `StreamAsync`/`ISnmpResultStream`, then an `IConnectableObservable` of batches, then
-    `Observe`/`SnmpMonitor`. The final shape is the **conventional** one: the element that flows is a
-    `SnmpVariableSample`, the shape of "a thing that arrives over time" is the language's async stream, and
-    `Watch` returns it running. **`Watch`/`SnmpWatcher` is the one word for continuous observation** (wave
-    7c): `FileSystemWatcher` is .NET's own name for a thing that observes external state and reports what
-    changed, and `Watch` is an approved PowerShell verb ("continually inspects or monitors a resource for
-    changes"). `Observe` was named for `IObservable`, which the core no longer returns; `Monitor` collides
-    with `System.Threading.Monitor`, where the meaning is a lock. The word *monitoring* stays only for the
-    practice or another product's term, never for a Fathom type — and `IOptionsMonitor<T>` is the BCL's,
-    untouched. **Reach for the BCL/Rx name before minting your own** — a change feed is
-    `DistinctUntilChanged`, a cooldown is `Throttle`, a per-key feed is `GroupBy`, over `ToObservable()`; the
-    deleted `Deltas`/`OnlyChanges`/`When`/`OnTrap` were all bespoke names for operators Rx already ships, and the
-    deleted `AsyncQueryExtensions` was a bespoke copy of async LINQ.
+    `Observe`/`SnmpMonitor`, then `Watch`/`SnmpWatcher` in the archive, and is `Observe`/`SnmpMonitor` again.
+    The final shape is the **conventional** one: the element that flows is a `SnmpVariableSample`, the shape of
+    "a thing that arrives over time" is the language's async stream, and `Observe` returns it running.
+    **`Observe`/`SnmpMonitor` is the one word for continuous observation in C#.** The shell and the file say
+    *watch*: PowerShell's `Watch-SnmpValue` (`Watch` is an approved verb, "continually inspects or monitors a
+    resource for changes"), the CLI's `fathom watch`, and the configuration's `Watches:` section, which is the
+    `SnmpDataPlane`; *watching* is the practice, and *watcher* is never a type. `IOptionsMonitor<T>` is the
+    BCL's, untouched. **Reach for the BCL name before minting your own** — a filter is `Where`, a per-key feed is
+    `GroupBy`, over the BCL's async LINQ; a change feed (`DistinctUntilChanged`) or a cooldown (`Throttle`) is
+    Rx's, over the consumer's own bridge; the deleted `Deltas`/`OnlyChanges`/`When`/`OnTrap` were all bespoke
+    names for operators Rx already ships, and the deleted `AsyncQueryExtensions` was a bespoke copy of async LINQ.
   - **A DI builder is a `(Name, Services)` pair, and every verb keys off the name.** This is
     `IHttpClientBuilder` verbatim — it carries `Name` as well as `Services`, and each verb writes named state
     (`builder.Services.Configure<HttpClientFactoryOptions>(builder.Name, …)`). This rule previously said the
@@ -469,7 +468,7 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     .WithResilience()`, `agent.Authorize(policy)`); a **declarative config object** (`Vacm`,
     `UsmUserBuilder`) speaks `Add{Thing}` (the `AddPolicy` model: `AddCommunity`/`AddUser`/`AddView`) with
     real verbs (`Grant`, `Exclude`) staying verbs; an **artifact builder's knobs** are `With{Knob}`
-    (`SnmpNotificationBuilder.WithCommunity/WithVersion/WithUptime`, `SnmpWatcherBuilder.WithHistory/…`).
+    (`SnmpNotificationBuilder.WithCommunity/WithVersion/WithUptime`).
     Freeze-capable config pairs `VerifyMutable` with a public `MakeReadOnly()`/`IsReadOnly` (the
     `JsonSerializerOptions` pairing) so misconfiguration fails at start, not at the first request.
   - **An indexer throws; a `TryGet*` returns `false`. One rule, no exceptions of our own.** Every public
@@ -484,7 +483,7 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     without a way to ask, add the sibling — `SnmpVariableSampleBatch`/`SnmpVariableSampleHistory` gained
     `TryGetSeries` for exactly that. The **one** permitted exception is an indexer implementing a BCL
     interface whose own contract says otherwise: `IConfiguration.this[string]` returns `null`, and
-    `SnmpFileConfiguration` honours that rather than the rule above.
+    `FathomContext` (an `IConfigurationManager`) honours that rather than the rule above.
   - **Sanctioned Fathom-local idioms** (recorded decisions, not drift): `As<T>()` / `As(converter)` on
     *values and sets* is the established value-conversion verb (`SnmpValue.As<T>`, `entry.As<T>`,
     `set.As(converter)`); `SnmpVariableSetCollection.One()` is the single-target unwrap (it reads as "the one
@@ -500,16 +499,16 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     these verbs the other shape: `MibChannel.WalkAsync` once materialized while its own `ISnmpChannel`
     face streamed — two shapes for one verb on one object.
   - **Narrowing verbs own axes** (the one-function model, PHILOSOPHY.md): `Where` narrows a set and
-    returns the set's own shape (`ISnmpTargetScope.Where`); `Subtree` narrows the OID tree and returns the
+    returns the set's own shape (`ISnmpScope.Where`); `Subtree` narrows the OID tree and returns the
     tree-shaped thing (`MibSubtree`, `SnmpVariableSet`, `SnmpVariableSetCollection`, `SnmpVariableSampleBatch`); time narrows through the
     stream's vocabulary (`At`, `Latest`, LINQ). Never let one axis borrow another's verb: a `Where` cannot
     return a subtree (an arbitrary filter has no root and no contiguity), and a `Subtree` must never
     scan when the receiver is sorted (it is a range).
-  - **Watch the loaded words.** "Scope" already means target-set (`ISnmpTargetScope`), subtree confinement
+  - **Watch the loaded words.** "Scope" already means target-set (`ISnmpScope`), subtree confinement
     (`ScopedSnmpChannel`, `WithinSubtree`), and the RFC 3412 `ScopedPdu`; "set" means the object dictionary
     (`SnmpVariableSet`), the SNMP SET verb (`SetAsync`), and the store verb (`set.Set(...)`). All are individually
     correct (RFC terms and entrenched types stay), but do not deepen either collision with a new name.
-  - Fluent sugar lives on the **natural receiver** (`watcher.Serve(mib)`, `result.Bind<T>()`), with the
+  - Fluent sugar lives on the **natural receiver** (`plane.Serve()`, `result.Bind<T>()`), with the
     serializer facade (`MibSerializer.*`) as the vocabulary front door — both faces delegate to one
     implementation, mirroring `set.Bind<T>()` / `MibSerializer.Deserialize<T>`.
 
@@ -517,7 +516,7 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
 
 Tests follow the same standards as the code:
 
-- **Class name** = `{TypeUnderTest}Tests` (`MibProviderTests`, `ChannelHandlerTests`).
+- **Class name** = `{TypeUnderTest}Tests` (`MibTests`, `ChannelDecoratorTests`).
 - **Method name** = a readable `Scenario_expected` sentence in snake_case
   (`WithResilience_retries_a_timed_out_read_with_backoff`) — the behavior, not `Test1`.
 - **Arrange / Act / Assert** structure; one behavior per test.

@@ -35,8 +35,8 @@ Environment      contains Scopes
 ```
 
 Every node answers `ISnmpQueryable` (ask it for data) and `ISnmpPollable` (tell it to observe).
-Commands travel down (`Watch(plan)` hands the plan to children, each applying `plan with { … }`, the
-deepest node wins); data travels up (a scope's `Samples` *is* its targets' merged). The depth you call
+Commands travel down (`Observe(plan)` hands the plan to children, each applying `plan with { … }`, the
+deepest node wins); data travels up (a scope's `SnmpMonitor` *is* its targets' monitors merged). The depth you call
 at is the blast radius: `env.GetAsync(sysDescr)`, `env["DC-A"].GetAsync(sysDescr)`,
 `env["DC-A"]["Core-1"].GetAsync(sysDescr)` — one verb, three depths, no targeting parameter. The
 scheduler lives at every level (environment sweep, scope stagger, target micro-scheduler grouping
@@ -63,7 +63,7 @@ The slice table:
 | `SnmpVariableSet` | oid, at one (target, instant) | `Subtree` |
 | `SnmpVariableSetCollection` | target × oid, at now | `this[target]` / `One` and `Subtree` |
 | `SnmpVariableSampleBatch` | target × oid × time | `For` (target), `Subtree` (oid), `At`/`Latest`/`Diff` (time) |
-| `ISnmpTargetScope` | target (live) | `Where` / `[name]` / `Scopes[name]` / `CreateScope` |
+| `ISnmpScope` | target (live) | `Where` / `[name]` / `Scopes[name]` / `Targets` |
 
 The loop this closes: definitions describe the tree (`mib.Subtree`), the environment materialises it
 (`env.SnapshotAsync()`), a `SnmpVariableSet` captures one target's slice, `Diff` compares along time,
@@ -80,35 +80,36 @@ because every step addresses the same space.
   stays (with RFC macro kinds on `Kind`). `ObjectRef` → `SnmpObjectReference`; its conversion verbs
   keep the short word (`ToRef()`/`ToRefs()`).
 - **A specific endpoint is a *target*, never a *device*, in the API** — `SnmpTarget`,
-  `ISnmpTargetScope`. Narrative docs may say "device" but must say *target* for the API concept;
+  `ISnmpTargetNode`. Narrative docs may say "device" but must say *target* for the API concept;
   `DocumentedApiTests` rejects "device" inside a documentation code sample. The words *environment* and
   *fleet* were rejected; the docs word is **environment**.
-- **`Watch` / `SnmpWatcher` is the one word for continuous observation** on every surface: C#
-  `env.Watch(plan)`, PowerShell `Watch-SnmpVariable`, CLI `fathom watch`. This is the decision; the
-  rebuild branch has not caught up — it still says `ISnmpPollable.Observe`/`SnmpMonitor`
-  (`Composite.cs:52`, `SnmpMonitor.cs:24`) and ships neither shell verb.
+- **`Observe` / `SnmpMonitor` is the one word for continuous observation in C#:** a node's
+  `Observe(plan)` (`ISnmpPollable`) returns a running `SnmpMonitor`. The shell and the file say *watch*:
+  PowerShell `Watch-SnmpValue`, CLI `fathom watch` (`Watch` is an approved PowerShell verb), and the
+  configuration's `Watches:` section, which is the `SnmpDataPlane`. *Watcher* is never a type.
   History: `Collect`/
   `Collector` (a one-shot verb for a thing that never stops) → `StreamAsync`/`ISnmpResultStream` →
-  an `IConnectableObservable` of batches with `Connect()` → `Observe`/`SnmpMonitor` (named for an
-  interface no longer returned; `Monitor` collides with the lock) → `Watch` (`FileSystemWatcher`;
-  PowerShell approved verb).
+  an `IConnectableObservable` of batches with `Connect()` → `Observe`/`SnmpMonitor` → `Watch`/`SnmpWatcher`
+  in the archive (`FileSystemWatcher`; PowerShell approved verb) → `Observe`/`SnmpMonitor` again in the
+  rebuild, with *watch* kept for the shell verbs and the configuration section.
 - **`ISnmpChannel` is *the* client at the wire; `ISnmpAgent` is *the* server.** "Client" means the
-  full-featured top thing, never the low-level part. `IMibProvider` stays (provider role).
-  `ISnmpScope` → `ISnmpTargetScope`; `ISnmpNotifier` → `ISnmpNotificationSender`;
+  full-featured top thing, never the low-level part. `IMibProvider` → `SnmpMib` (the MIB, an immutable
+  value; *the MIB provider* is a retired word). `ISnmpTargetScope` → `ISnmpScope`; `ISnmpNotifier` → `ISnmpNotificationSender`;
   `ISnmpNotificationListener` → `ISnmpNotificationReceiver`; `SnmpBufferPolicy` → `SnmpStreamPolicy`.
 - **Sanctioned local idioms:** `As<T>()` / `As(converter)` on values and sets is the conversion
-  verb; `SnmpVariableSetCollection.One()` is the single-target unwrap; `channel.Use(handler)` is the
-  ASP.NET Core middleware idiom (do not fix); `Receive-SnmpTrap` keeps the Send/Receive pair.
+  verb; `SnmpVariableSetCollection.One` is the single-target unwrap.
 - **Loaded words to not deepen:** *scope* (target set, subtree confinement, RFC 3412 `ScopedPdu`),
   *set* (the object dictionary, the SET verb, the store verb).
-- **`Use-SnmpConfig` → `Import-SnmpConfig`** (pairs with `Export`; `Use` is the vague catch-all).
+- **`Use-SnmpConfig` → `Import-FathomConfiguration`** (pairs with `Export-FathomConfiguration`; `Use` is the vague catch-all).
   `[IntervalTransformation]` exists because PowerShell makes `-Interval 30` thirty *ticks* and `'30'`
   thirty *days*.
 
 ## 4. The shell surface
 
 PowerShell cmdlets use `VerbsCommon`/`VerbsData`/… constants so an unapproved verb **cannot compile**.
-The verb pair beats continuity (`Receive-Trap` stays because Send/Receive is the pair). Parameter
+Notifications have no cmdlet: a receiver is the configuration's `Receivers:` section
+(`Set-FathomContext -Receivers`) read as a stream from `(Get-FathomContext).Receivers.Create(name)`, and a trap is
+sent with `[Fathom.SnmpNotifications]::Trap(…).SendAsync()`. Parameter
 conversions that PowerShell gets wrong by default (`-Interval 30` = 30 ticks, `'30'` = 30 days) get an
 argument transformation attribute, not a doc note (`[IntervalTransformation]`, `[ConfigurationTransformation]`).
 `Test-*` writes nothing to the error stream. The session's root is its context (§5.9i): the module holds no
@@ -904,7 +905,7 @@ retransmit loops that never ran. Each is a test now (`tests/Fathom.Integration.T
 whole graph, and every policy is read back from the target, the node, the branch, the profile, the host's
 filter rules and the plane -- and the same graph, through a dictionary and back, is the same graph.
 
-### 5.9q The context is the access point, an environment is an address space, and a fact has three layers (general C0, II.1, III.3, XII)
+### 5.9aa The context is the access point, an environment is an address space, and a fact has three layers (general C0, II.1, III.3, XII)
 
 The maintainer, 2026-09-10/11: "the chain and yaml … things seem detached. It's supposed to resemble going down a
 builder path"; "policies to me are enforceable things regardless of user selection … like a Polly policy but
@@ -931,7 +932,7 @@ merge restarts one leaf), `Holds` is the hysteresis, and a `Deny` is lifted by t
 is never polled. What it may state is what the plane can apply live — cadence, watches, denial, audit — and
 a reach word in one is refused where it is written.
 
-### 5.9r MIBs are types, a device describes itself, topology is a query (general I.1a, III.1, III.2, VI.1)
+### 5.9ab MIBs are types, a device describes itself, topology is a query (general I.1a, III.1, III.2, VI.1)
 
 The maintainer, 2026-09-11: "my vision was to always have mibs be c# types, classes and objects … the policy of
 implements … select from the environment and be dynamic like using [returned MIB data] to discover other
@@ -957,7 +958,7 @@ plane compiles, value maps from the MIB's named numbers, units from UNITS), with
 and the round trip as the test — the `ExpressionVisitor`-shaped `ZabbixTriggers` is the one new reader of a
 tree the plane already kept.
 
-### 5.9s The plane is the shipping point; the configuration says where (general IV.5, IV.6, V.1, V.6)
+### 5.9ac The plane is the shipping point; the configuration says where (general IV.5, IV.6, V.1, V.6)
 
 The maintainer, 2026-09-11: "the data plane is the integration point for shipping data … if I wanted a sink I would
 create it there … ml.net … how does Microsoft do things like this … the api should be configured from the
@@ -975,7 +976,7 @@ facade type over "the control plane" — `SnmpContext` already is one, an `IHost
 `IConfigurationManager` — and a batch-sink contract beside the sample one: a sink that wants windows reads
 `Windows`.
 
-### 5.9t The shell is a builder and the environment is a drive (general VI.3, III.1)
+### 5.9ad The shell is a builder and the environment is a drive (general VI.3, III.1)
 
 The maintainer, 2026-09-11: "create a drive then navigate based on lldp neighbors with tab completion or arp
 cache … the powershell module should be a builder itself … query an api for targets and dynamically build
@@ -991,7 +992,7 @@ itself: each `Add-Snmp*` verb writes one key of `SnmpContextOptions` and hands i
 by property name with the aliases APIs use, and `Set-SnmpContext -Properties` takes the built object — one
 shape, a fourth spelling. Verbs are Microsoft's: `New`/`Add`/`Set`/`Get`/`Find`/`Watch`/`Export`/`Import`.
 
-### 5.9u The directory information tree is the environment tree (general I.1a, III.1, IV.5)
+### 5.9ae The directory information tree is the environment tree (general I.1a, III.1, IV.5)
 
 The maintainer, 2026-09-14: "design plans and environments scopes etc based on ldap resolved attributes over the
 hierarchy and groups, secret storage and identities etc stored in AD, starting with AD LDS." The temptation
@@ -1013,7 +1014,7 @@ into a configuration at all. `System.DirectoryServices.Protocols` is the BCL's o
 cross-platform one Microsoft ships (II.2); the one hand-rolled type is `LdapEntry`, because
 `SearchResultEntry` has no public constructor and a test could otherwise never reach the rendering.
 
-### 5.9v What a directory can and cannot be asked (general I.1a, III.1)
+### 5.9af What a directory can and cannot be asked (general I.1a, III.1)
 
 The maintainer, 2026-09-14: "for our agents we should be able to use ldap verification for authentication … I think
 we can use ldap creds for the connection to devices as well … then a check against ldap first then the
@@ -1037,7 +1038,7 @@ implemented, so a device certificate in a directory would have no consumer. Netw
 were dropped as subsumed: VACM already decides what each community may see.
 
 
-### 5.9aa One level of sites, and the path is the indexer (general III.4, VIII.1; settles the open question in 5.9q)
+### 5.9ag One level of sites, and the path is the indexer (general III.4, VIII.1; settles the open question in 5.9q)
 
 The maintainer, 2026-11-10, choosing between keeping nesting and removing scopes: *"what makes the most sense in the
 domain"*, then *"go"*. Network management tools draw the same line — Zabbix host groups and tags, LibreNMS
@@ -1055,7 +1056,7 @@ site by target; `Targets["core-1"]` reaches a target wherever it sits. `Environm
 the set of its targets and that interface's indexer still finds one by name — the contract every scope keeps.
 
 The directory followed: an OU deeper than a site is folded onto the devices beneath it, nearest word last so
-the nearest still wins, and the OUs between site and device become the device's `ou` label (5.9u's mapping,
+the nearest still wins, and the OUs between site and device become the device's `ou` label (5.9ae's mapping,
 one level shallower). `PathTests`, `ConfigurationTests.A_scope_inside_a_scope_is_refused_where_the_configuration_says_it`
 and `DirectoryTests.An_ou_below_a_site_folds_its_words_onto_the_devices_beneath_it_and_the_nearest_wins` pin it.
 ### 5.10 Closed-loop throttling (general Part V.3)

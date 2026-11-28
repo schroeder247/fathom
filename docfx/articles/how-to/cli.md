@@ -554,7 +554,8 @@ zabbix_export:
       port: "1161"
 ```
 
-Every command takes `--output` the same way: `fathom identify --config samples/Lab/lab.yaml --output table`
+Every command that prints records takes `--output` the same way (all but `export`, which writes a template, and
+`config validate`, which answers with its exit code): `fathom identify --config samples/Lab/lab.yaml --output table`
 aligns the identities under `target  answered  model  vendor  modules`.
 
 ## Read the configuration back

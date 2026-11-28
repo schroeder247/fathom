@@ -21,6 +21,7 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | **13xx** | the exchange: the socket and the correlation table | nothing comes back, or the wrong thing does; a retransmit; a channel opened |
 | **15xx** | notifications: traps and informs, in and out | a trap never arrived, an inform was never acknowledged |
 | **16xx** | the listener and its sockets | you are serving, and a caller is unhappy; an address came or went |
+| **17xx** | the directory (`Fathom.Ldap`) | the estate read from LDAP is smaller than expected, an entry was left out, a refresh failed |
 | **20xx** | MIB import | names do not resolve, a module was skipped |
 
 ## Every event
@@ -56,6 +57,9 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | Fathom.Core | 1024 | Error | `SnmpLog.SinkFailed` | `sink '{Sink}' ({Kind}) stopped on a failure; the plane continues without it` |
 | Fathom.Core | 1025 | Information | `SnmpLog.SinkStarted` | `sink '{Sink}' ({Kind}) is fed{Where}` |
 | Fathom.Core | 1026 | Error | `SnmpLog.SinksRefused` | `the changed configuration's sinks were refused; the sinks fed before stay as they were` |
+| Fathom.Core | 1027 | Warning | `SnmpLog.ConfigurationChangeRefused` | `the followed configuration's change was not taken; the last good configuration stays live: {Reason}` |
+| Fathom.Core | 1028 | Information | `SnmpLog.ConfigurationChangeTaken` | `the followed configuration validates again; its change is taken` |
+| Fathom.Core | 1029 | Warning | `SnmpLog.SeedUnknown` | `'{Service}' names no target in {Environment}, so it explores nothing; the environment holds {Targets}` |
 
 ### 11xx: the wire, v3 and USM
 
@@ -71,7 +75,7 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | Fathom.Core | 1107 | Information | `V3Log.OperationSplit` | `{Operation} to {EndPoint} answered tooBig for {Count} varbind(s) (max-repetitions {MaxRepetitions}); asking again for less` |
 | Fathom.Core | 1108 | Trace | `V3Log.VarbindReceived` | `{EndPoint}: {Oid} = {Value}` |
 | Fathom.Core | 1110 | Warning | `V3Log.V3ClockWentBackwards` | `USM engine at {EndPoint} reports boots {Boots}, time {Time}, behind the boots {KnownBoots}, time {KnownTime} already seen: it restarted without keeping snmpEngineBoots, or the Report is a replay; discovering it again` |
-| Fathom.Wire | 1107 | Error | `UsmLog.UsmCredentialUnreadable` | `USM credential for user '{UserName}' could not be read and was skipped: {Reason}` |
+| Fathom.Wire | 1109 | Error | `UsmLog.UsmCredentialUnreadable` | `USM credential for user '{UserName}' could not be read and was skipped: {Reason}` |
 
 ### 13xx: the exchange (the socket)
 
@@ -93,6 +97,8 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | Fathom.Core | 1502 | Warning | `NotificationLog.NotificationUndecodable` | `A datagram from {Source} could not be decoded as a notification and was dropped: {Reason}` |
 | Fathom.Core | 1503 | Debug | `NotificationLog.InformAcknowledged` | `An inform from {Source} (request-id {RequestId}) was acknowledged` |
 | Fathom.Core | 1504 | Warning | `NotificationLog.InformNotAcknowledged` | `An inform from {Source} could not be acknowledged; the sender will send it again` |
+| Fathom.Core | 1505 | Warning | `NotificationLog.NotificationDropped` | `A notification {TrapOid} from {Source} was dropped: the buffer was full under {Policy}` |
+| Fathom.Core | 1506 | Warning | `NotificationLog.NotificationRefused` | `An SNMPv3 message from {Source} was refused by USM and not delivered: {Reason}` |
 
 ### 16xx: the listener and its sockets
 
@@ -100,9 +106,23 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | --- | --- | --- | --- | --- |
 | Fathom.Core | 1600 | Warning | `ListenerLog.RequestUndecodable` | `A datagram from {Source} could not be decoded as a request and was dropped: {Reason}` |
 | Fathom.Core | 1601 | Error | `ListenerLog.RequestFailed` | `The agent failed handling a request from {Source} and it went unanswered` |
+| Fathom.Core | 1602 | Warning | `ListenerLog.NoEngineIdentity` | `Agent '{Agent}' serves v1 and v2c only: there are USM users, but no engine identity to serve them under. Set Fathom:Agents:{Agent}:EngineId to a stable hex identity, or Fathom:Agents:{Agent}:EngineIdFile to a path where one is minted and kept, to serve v3` |
+| Fathom.Core | 1603 | Warning | `ListenerLog.RequestRefused` | `An SNMPv3 request from {Source} was refused by USM: {Reason}` |
 | Fathom.Core | 1610 | Information | `SocketSetLog.Bound` | `listening on {EndPoint}: {Sockets} socket(s), one per address` |
 | Fathom.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |
+
+### 17xx: the directory
+
+`Fathom.Ldap` logs from its own block (category `Fathom.Directory`); these are not in `docs/EVENT-IDS.md`, which covers
+`Fathom.Core` and `Fathom.Wire`.
+
+| Assembly | Id | Level | Method | Message |
+| --- | --- | --- | --- | --- |
+| Fathom.Ldap | 1700 | Information | `LdapLog.Read` | `{BaseDn}: {Devices} device(s), {Levels} level(s), {Users} user(s); {Skipped} entry(ies) left out` |
+| Fathom.Ldap | 1701 | Warning | `LdapLog.NoAddress` | `{Dn} carries none of {Attributes}, so it is no device; it is left out` |
+| Fathom.Ldap | 1702 | Error | `LdapLog.RefreshFailed` | `{BaseDn} could not be read again; the estate stands as it was` |
+| Fathom.Ldap | 1703 | Warning | `LdapLog.Unnameable` | `{Dn}: '{Name}' cannot be a level's name because it contains ':', which separates configuration keys; the entry and everything under it is left out` |
 
 ### 20xx: MIB import
 

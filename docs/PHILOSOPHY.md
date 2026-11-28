@@ -30,7 +30,7 @@ members aren't virtual and drag a mutation surface); add the natural-key indexer
 
 **Ours:** `env` was not enumerable and had no `env["name"]` — the one tier that failed was the one
 the user's criterion named. `Oid : IReadOnlyList<uint>`, `Pdu : IReadOnlyList<Varbind>`,
-`watcher.Batches : IAsyncEnumerable<SnmpVariableSampleBatch>` are the standard.
+`SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>` are the standard.
 
 ---
 
@@ -49,8 +49,9 @@ class whose doc comment contains "custom" or "simple" implementation of a known 
 
 **Fix pattern.** Replace with the built-in, or keep the adapter and write the rejection comment.
 
-**Ours:** rate-limiting a reaction is Rx's `.Throttle(window)`/`.Sample(window)` over the watcher — the
-bespoke `SnmpActions.Throttle` was deleted once System.Reactive became the streaming substrate.
+**Ours:** rate-limiting a reaction is Rx's `.Throttle(window)`/`.Sample(window)` over the consumer's own bridge
+from the monitor — the bespoke `SnmpActions.Throttle` was deleted once System.Reactive became the streaming
+substrate, and stayed deleted when Rx left the library.
 Async LINQ is the BCL's own `System.Linq.AsyncEnumerable`, in the box on .NET 10; the N-way merge it lacks is `System.Threading.Channels`. Fathom ships no operator of its own and carries neither Ix nor Rx.
 
 ---
@@ -65,9 +66,9 @@ case (`JsonSerializerOptions.Default` pattern); the parameter stays for the unco
 **The test.** For each public method: grep its call sites. Count identical-argument rates and
 always-followed-by patterns. Anything ≥ ~80% identical is a finding; 100% is a defect.
 
-**Fix pattern.** Ambient default (`MibProvider.Default`), optional parameter (`IMibProvider? = null`),
-fluent return (`Watch(...)` returns the running watcher), or a collapsed overload for the dominant case
-(`Collect(interval, objects…)` already started).
+**Fix pattern.** Ambient default (`SnmpMib.Default`), optional parameter (`SnmpMib? mib = null`),
+fluent return (`Observe(plan)` returns the running monitor), or a collapsed overload for the dominant case
+(`new SnmpPollPlan(objects, interval)`, everything else defaulted).
 
 **Ours:** 47 sites built the same provider, 44 passed it to `new SnmpVariableSet(...)`, 19/19 watchers
 called `Start()` — one sweep removed all three.
@@ -78,7 +79,7 @@ called `Start()` — one sweep removed all three.
 
 **Principle.** RFC first, C# on top — and the C# layer's verb families carry semantics the BCL has
 already promised: `As*` is a **lazy view** (`AsSpan`, `AsParallel`); `To*` **materializes now**
-(`ToList`); **domain verbs start ongoing work** (`Serve`, `Collect`, `Poll`, `Start`); `TryX` never
+(`ToList`); **domain verbs start ongoing work** (`Serve`, `Observe`, `Start`); `TryX` never
 throws; indexers throw with `TryGet` alongside. One Fathom-local idiom is sanctioned: `As<T>()` /
 `As(converter)` on values and sets is the established *conversion* verb — internal consistency
 governs there. Sugar lives on the natural receiver; a serializer facade may name the same operation
@@ -111,7 +112,7 @@ interface: which existing role does it duplicate?
 
 **Ours:** `OpenStream()`, `SnmpResultStream`, the bespoke rule engine (`When`/`OnTrap`/`Deltas`/
 `Throttle`), the hand-rolled multicast, and then the Subject-backed `IConnectableObservable` with its
-`Connect()` ceremony all deleted — the watcher became `SnmpWatcher : IAsyncEnumerable<SnmpVariableSample>`
+`Connect()` ceremony all deleted — the stream is `SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>`
 (the language's async stream over per-reader bounded channels), and every "rule" *dissolved* into
 ordinary async LINQ (`Where`/`Select`/`Take`/`GroupBy`) — a consumer that wants Rx brings its own bridge. `IMibSet`-as-transport was deleted long before for the same reason.
 
@@ -120,7 +121,7 @@ ordinary async LINQ (`Where`/`Select`/`Take`/`GroupBy`) — a consumer that want
 ## The unifying model the audits circle: one function, three axes
 
 Everything the SDK touches is a slice of a single function — **`value = f(target, oid, time)`** —
-and the MIB provider is the schema of the `oid` axis. The `oid` axis is one infinite tree
+and the MIB (`SnmpMib`) is the schema of the `oid` axis. The `oid` axis is one infinite tree
 (a MIB module is a *sparse decoration* of it: claims pinned to some nodes); the `target` axis is a flat
 set of endpoints; the `time` axis is a stream. Every public type is a slice or projection of that
 space, and it earns its surface by being honest about which axes it spans:
@@ -131,7 +132,7 @@ space, and it earns its surface by being honest about which axes it spans:
 | `SnmpVariableSet` | oid, at one (target, instant) | `Subtree` |
 | `SnmpVariableSetCollection` | target × oid, at now | `this[target]` / `One` and `Subtree` |
 | `SnmpVariableSampleBatch` | target × oid × time | `For` (target), `Subtree` (oid), `At`/`Latest`/`Diff` (time) |
-| `ISnmpTargetScope` | target (live) | `Where` / `[name]` / `Scopes[name]` / `CreateScope` |
+| `ISnmpScope` | target (live) | `Where` / `[name]` / `Scopes[name]` / `Targets` |
 
 **Each axis keeps its own verb, because each axis has different geometry.** `Where` narrows a *set*
 — any predicate yields a valid set, so LINQ's word applies and the scope's `Where` returns a scope
@@ -140,7 +141,7 @@ with range semantics (a contiguous slice of preorder, since OID order **is** dep
 and the only predicate the wire itself can evaluate (walks, VACM views, and subtree confinement are
 all prefix-based; an agent can walk a subtree, it cannot `Where`). A `Where` that returned a subtree
 would lie: an arbitrary filter's result has no single root and no contiguity. Time narrows with the
-stream's own vocabulary — Rx operators, `At`, `Latest`, windows. LINQ still works on every slice,
+stream's own vocabulary — async LINQ, `At`, `Latest`, `Windows`. LINQ still works on every slice,
 because every slice IS its collection (Audit 1); the axis verbs exist for what LINQ cannot say —
 shape preservation, range semantics, wire pushdown.
 

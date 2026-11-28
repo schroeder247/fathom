@@ -6,8 +6,9 @@ sides.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `factory`, `mib`,
-`values`, plus `using System.Net;`.
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `factory`, `mib`;
+`values`, the `SnmpVariableSet` an agent serves, built in [Serve an agent §1](serve-an-agent.md#1-serve-a-set); plus
+`using System.Net;`.
 
 - **Minimum:** as a client, one `SnmpTarget` carrying a `UsmUser` and `factory.Create(target)`; as an
   agent, a `UdpSnmpListener` with a `UsmEngine`.

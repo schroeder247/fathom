@@ -87,7 +87,7 @@ system
 30
 ```
 
-By key path, by section, or bound and validated as `Options`: the context *is* the configuration for the
+By key path, by section, or bound and validated as `Options`: the context *is* an `IConfiguration` of the
 configuration, which is why a file, a hashtable and the keys of `Set-FathomContext` all make the same thing.
 
 ## The file is followed

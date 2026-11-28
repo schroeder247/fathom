@@ -43,9 +43,9 @@ for one word. That is the whole of it: **the tree gives reach, a watch gives the
 
 An [environment](../reference/config-file.md#environments) is an address space: a customer, a VRF, a site
 behind its own management network. Two environments may both hold `10.0.0.1`; a device's identity is its
-environment, its address and its credential. A [scope](../reference/config-file.md#scopes) is a place
-inside one where the same reach applies — a region, a site, a wiring closet — and it nests because reach
-nests. A target sits in exactly one place, which is what makes "how do I reach this device" have exactly one
+environment, its address and its credential. A [scope](../reference/config-file.md#scopes) is a site
+inside one where the same reach applies — a region, a building, a wiring closet — one level deep: a scope inside a
+scope is refused, and anything finer than a site is a tag or a policy. A target sits in exactly one place, which is what makes "how do I reach this device" have exactly one
 answer:
 
 ```yaml

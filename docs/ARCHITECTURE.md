@@ -14,7 +14,7 @@ Fathom.Store                   history as a pipeline stage (EF Core)
 Fathom.Analysis                spikes and change points over the plane (ML.NET), and the `spikes` sink
 Fathom.AspNetCore              `MapFathom()`: the control plane and the data plane as minimal API endpoints
 Fathom.PowerShell              the shell surface — twenty-nine cmdlets and the `Fathom:` drive over the context (the session's root: a host over a configuration manager)
-Fathom.Cli                     the net-snmp-shaped command line
+Fathom.Cli                     the `fathom` command line: task-named commands (get, walk, table, set, …) that mirror the cmdlets
 ```
 
 The projects below the gap are tiers *over* the SDK, not parts of it: each is a thing you do **with** Fathom,

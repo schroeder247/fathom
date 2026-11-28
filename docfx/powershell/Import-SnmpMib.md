@@ -301,7 +301,7 @@ With -PassThru: the nodes the import added, and the nodes of modules imported ea
 
 ## NOTES
 
-The file's text is compiled when the context is realised, not when the path is added. A file that is not a module the compiler accepts is still added to `Mibs.Modules` without an error, and its names do not resolve; check with `Resolve-SnmpName` or `Get-SnmpMibNode -Module` after an import. Importing the same file twice adds it to `Mibs.Modules` twice.
+The file's text is compiled when the context is realised from the configuration with the path added, so a file that is not a module the compiler accepts ends the import naming the file, and `Mibs.Modules` keeps the paths it had. A file in an imported directory that does not parse is skipped, and its names do not resolve; check with `Resolve-SnmpName` or `Get-SnmpMibNode -Module` after an import. `Mibs.Modules` is a set of paths: importing the same file twice leaves it there once.
 
 ## RELATED LINKS
 

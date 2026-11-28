@@ -107,7 +107,7 @@ records, exactly as the tree settles them — policies applied.
 
 | Verb | Returns | Meaning |
 | --- | --- | --- |
-| `FathomContext.From(configuration)` | `FathomContext` | the configuration realised in an embedded host: `Environments` (the root), `Environment(name)`, `Plane`, `Channels`, `Receivers`, `Agents`, `Senders`, `Mib`, `Status`, `Services`; `StartAsync`/`StopAsync` |
+| `FathomContext.From(configuration)` | `FathomContext` | the configuration realised in an embedded host: `Environments` (the root), `Plane`, `Channels`, `Receivers`, `Agents`, `Senders`, `Mib`, `Status`, `Services`; `StartAsync`/`StopAsync` |
 | `FathomContext.From(IConfiguration)` / `From(IDictionary)` | `FathomContext` | the same, from a bound section or a hashtable |
 | `services.AddSnmp()` | `IServiceCollection` | the host's own `Fathom` section is the configuration, followed as the host reloads it |
 | `services.AddSnmp(section)` | `IServiceCollection` | a section given explicitly |
@@ -132,7 +132,7 @@ The DI verbs write the same graph, so a verb and a file compose in either order.
 
 | Receiver | Chainable verbs | Read |
 | --- | --- | --- |
-| `ISnmpScope` (`SnmpEnvironments`, `SnmpEnvironment`, a scope, a target node) | `Where(predicate)` · `this[name]` · `TryGet` · `Scopes[name]` · `Environment(name)` · `Targets` · `GetAsync` · `WalkAsync` · `Observe(plan)` | [Composition](../concepts/composition.md) |
+| `ISnmpScope` (`SnmpEnvironments`, `SnmpEnvironment`, a scope, a target node) | `Where(predicate)` · `this[name]` · `TryGet` · `Scopes[name]` · `Targets` · `GetAsync` · `WalkAsync` · `Observe(plan)` | [Composition](../concepts/composition.md) |
 | `ISnmpNode` and every tier | `Logged(logger)` · `WithNames(mib)` | [Channels and decorators](../concepts/channels-and-decorators.md) |
 | `ISnmpChannel` | `AsReadOnly()` · `WithinSubtree(subtrees)` · `GetAsync` · `WalkAsync` · `SetAsync` | [Channels and decorators](../concepts/channels-and-decorators.md) |
 | `ISnmpQueryable` (a channel, a node) | `ReadAsync(names)` · `SnapshotAsync(...)` — a set, or one set per target on a scope · `TableAsync(...)` | [The model](../concepts/model.md) |

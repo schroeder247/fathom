@@ -518,7 +518,7 @@ Task sink = Task.Run(async () =>                                                
 await Task.WhenAll(console, sink);
 Print($"{shared.Leaves} polls served both consumers; readers now: {shared.Readers}");
 
-// A presentation layer -- a cmdlet's -Filter, an HTTP query string, an alert rule -- hands the hub text.
+// A presentation layer -- a cmdlet's -Where, an HTTP query string, an alert rule -- hands the hub text.
 await foreach (SnmpVariableSample sample in shared.Where("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 18161").Take(1))
     Print($"filtered {sample.Target} {sample}");
 ```

@@ -29,11 +29,11 @@ docfx/
     tutorial/                           "Build a monitored environment" — ONE running example, each step builds on the last
       index.md                          what you will build, the steps, the running example (a lab of served devices)
       01-read-one-value.md              Oid · Varbind · SnmpValue · SnmpTarget · ISnmpChannel · GetAsync · batching
-      02-read-by-name.md                IMibProvider (this is `mib`) · MibChannel · SnapshotAsync · SnmpVariableSet
+      02-read-by-name.md                SnmpMib (this is `mib`) · Reference · Describe · ReadAsync · SnmpVariableSet · Mibs:
       03-walk-and-tables.md             WalkAsync · Table · typed rows (Fathom.Mibs) · LINQ over a variable set
-      04-the-environment.md             AddSnmpTarget · AddSnmpEnvironment · SnmpEnvironment · ISnmpTargetScope · SnmpVariableSetCollection · Where · Scopes
-      05-watch.md                       Watch · Poll · await foreach · ToObservable · SnmpVariableSample · Batches · env.Samples
-      06-serve-and-proxy.md             SnmpVariableSet.Serve · a proxy · watcher.Serve(mib) → SnmpProxyCollection
+      04-the-environment.md             FathomConfiguration · FathomContext · SnmpEnvironment · ISnmpScope · ISnmpTargetNode · SnmpVariableSetCollection · Where · Scopes · AddSnmp
+      05-watch.md                       SnmpPollPlan · Observe · SnmpMonitor · await foreach · Current · Status · SnmpDataPlane · Windows · Watches:
+      06-serve-and-proxy.md             SnmpVariableSet.Serve · a proxy · plane.Serve() → SnmpServedTwins · SnmpTwin · traps and informs
       07-export-a-template.md           Zabbix / Prometheus from a variable set; verified against a real Zabbix
       08-configure-from-a-file.md       YAML → the same environment · fathom-service
       09-keep-history.md                the EF store: spool, history, retention
@@ -41,9 +41,9 @@ docfx/
       components.md                     every component, usable ALONE at the smallest level, then composed — with a diagram per step
       model.md                          the vocabulary; a value is f(target, oid, time); the three axes
       where-a-fact-is-said.md           cardinality decides the source; the tree vs policies; branches union; selection is not assignment
-      mib-and-names.md                  what `mib` is, where it comes from, the null-default rule, env.Mibs
+      mib-and-names.md                  what `mib` is, where it comes from, the null-default rule, context.Mib
       channels-and-decorators.md        handlers vs observers; the decorator ordering rule; policies
-      watching.md                       poll groups, samples and batches, Current/GetHistory, lifetime, sysUpTimeInstance, first-match indexer
+      watching.md                       the plan, Observe at each tier, the tick, Current/Status, the sample's stamps, the plane, lifetime
       streams-and-queries.md            a stream is IAsyncEnumerable; pull and push as equals; hot; back-pressure; streaming vs non-streaming operators
       composition.md                    by hand and through DI: the same graph two ways
       security.md                       v1/v2c communities, v3 USM, VACM, engine identity — the concepts only
@@ -213,37 +213,36 @@ Variable names in every example, always the same: `mib` (an `SnmpMib`), `target`
    stale, while "`agents:` is a map, so the name is the key" is something they can see in their own file.
    `reference/config-file.md` states the list-vs-map rule once and every section inherits it.
 
-## 4. Examples are test-verified, not tests
+## 4. C# examples are usage, copied from programs that build
 
-Every non-trivial C# example is a `#region` in a test file, expanded into the page by
-`tools/expand-snippets.py` and locked by `tests/Fathom.Docs.Tests`. The region is the **usage**, not the
-test:
+No tool expands a region into a page and no test runs a page's C#. A C# example is copied from a program in
+`samples/` that builds with the solution (`dotnet build Fathom.slnx` in CI builds all five; none is run there),
+so a renamed member breaks that program, not silently the page — and the page must then be copied again by
+hand. Its output is what a run of that program printed:
+
+- **Recipes:** every recipe on `cookbook.md` is a `#region` in `samples/Cookbook/Program.cs`, named for the
+  recipe; the outputs are from `dotnet run --project samples/Cookbook` (its README).
+- **Tutorial:** the steps are drawn from `samples/Tour`, `samples/Cookbook`, `samples/Configured` and
+  `samples/Service`, as `tutorial/index.md` says. The quickstart's blocks are not drawn from any one program.
+
+The region is the **usage**, not the program's scaffolding:
 
 ```csharp
-[Fact]
-public async Task Read_one_value()
-{
-    using SnmpAgentHost agent = Lab.Router();                 // arrange: outside the region
-    var target = new SnmpTarget { EndPoint = agent.EndPoint, Community = "public" };
-
-    #region read-one-value
-    ISnmpChannel channel = factory.Create(target);
-    Varbind name = await channel.GetAsync(Oid.Parse("1.3.6.1.2.1.1.5.0"));
-    Console.WriteLine(name.Value.As<string>());               // prints: lab-router
-    #endregion
-
-    Assert.Equal("lab-router", name.Value.As<string>());      // assert: outside the region
-}
+Recipe("3. Read one value by name");                                    // scaffolding: outside the region
+#region read-one-value
+ISnmpTargetNode core = environment.Scopes["dc-a"]["core-1"];
+SnmpVariableSet read = await core.ReadAsync(["sysName.0", "sysUpTime.0"]);
+string name = read.Get<string>("sysName.0");
+#endregion
+Print($"sysName.0 = {name}; sysUpTime.0 = {read["sysUpTime.0"]}");    // printing: outside the region
 ```
 
-Rules, enforced by `DocumentationTests.A_snippet_is_usage_not_a_test`:
+Rules (a review checks them; nothing in the build does):
 
-- A region never contains `[Fact]`, `[Theory]`, `Assert.`, a method signature, or a test fixture name.
+- A region never contains `[Fact]`, `[Theory]`, `Assert.`, a method signature, or a program's own helpers
+  (`Recipe`, `Print`, `Serve`).
 - Setup that the page's Setup block covers (`factory`, `mib`, `target`) stays outside the region.
-- What the example prints is a `// prints:` comment inside the region (the test asserts the same value
-  outside it), so the page can show output without a fabricated block.
-- Tutorial steps live in `tests/Fathom.Mib.Tests/Tutorial/StepNN_*.cs`, one class per step, regions named
-  `tutorial-NN-*`. Quickstarts in `QuickstartTests.cs`. Recipes keep their current files.
+- An example's output is copied from a run, never typed.
 - Region names are kebab-case and unique across the repository.
 
 Test-only helpers (`Str(...)`, `Rig(...)`, `_rig.Target(...)`) must not appear inside a region; use the
@@ -268,8 +267,8 @@ public API or hoist the helper call above the region into a named variable.
   and `about_Fathom.md` into `about_Fathom.help.txt`; both ship with the module. Run it after editing a page:
   `HelpTests` fails while the shipped help says something the pages no longer do.
 - Every example is followed by its output.
-- Cmdlet reference pages (platyPS): Example 1 is the simplest call; shared prose ("which targets", "errors",
-  "without -Session") lives once in `about_Fathom` and each cmdlet page links to it in one sentence;
+- Cmdlet reference pages (platyPS): Example 1 is the simplest call; shared prose ("which target a call
+  addresses", "errors", "one context per runspace") lives once in `about_Fathom` and each cmdlet page links to it in one sentence;
   parameter descriptions are specific to the cmdlet (a receiver's `-Port` is where it binds).
 - Full parameter names, no aliases, no positional parameters, no backtick continuations; splat long calls.
 - The read cmdlets emit the SDK's own `SnmpVariableSample`; a page that shows a value shows how to cast it
@@ -281,21 +280,33 @@ The reader must be able to SEE the components and use each one at the smallest l
 `concepts/components.md` is the page for that, and every concept and tutorial page follows its rule:
 
 1. **Alone first.** For each component — `Oid`/`Varbind`/`SnmpValue`, `SnmpTarget`, `ISnmpChannel`,
-   `MibChannel` + the MIB provider, `SnmpVariableSet`, `ISnmpTargetScope`/`SnmpEnvironment`, the watcher,
-   the agent host, the proxy, the exporters, the store — show the smallest complete use with nothing else (a
+   the MIB (`SnmpMib`), `SnmpVariableSet`, `ISnmpScope`/`SnmpEnvironment`, the monitor and the plane,
+   the agent, the twin, the exporters, the store — show the smallest complete use with nothing else (a
    single channel created by hand: `new SnmpTarget{…}` + `factory.Create(target)`, no environment, no DI),
-   then what it composes INTO (channels grouped into a scope; a scope watched into a watcher; a watcher
-   served into proxies…).
+   then what it composes INTO (channels grouped into a scope; a scope observed into a monitor; the plane
+   served into twins…).
 2. **One diagram per composition step**, as a ```` ```mermaid ```` fence (rendered by GitHub and by DocFX's
    modern template): boxes are components, arrows are the verb that composes them (`Create`, `Where`,
-   `Watch`, `Serve`, `As`), so the diagram reads as code. Keep them small (≤ 8 nodes) and left-to-right.
+   `Observe`, `Serve`, `As`), so the diagram reads as code. Keep them small (≤ 8 nodes) and left-to-right.
 3. **Independent and together.** Each how-to page states which component it needs at minimum and which
    larger composition it fits, linking the components page anchor.
 
 ## 7. Maintaining this
 
 - `docfx/articles/toc.yml` is the map; `reference/feature-catalog.md` is the completeness ledger — every
-  public entry verb and every cmdlet appears in it with the page that teaches it (`tools/docs-audit.py`).
-- `tests/Fathom.Docs.Tests` fails on: a snippet that drifted from its region, a region that is a test, a
-  dead link, a TOC entry with no page, a page with no TOC entry, a YAML example in flow style.
-- `tools/build-docs.ps1 -Check` is the CI form.
+  public entry verb and every cmdlet appears in it with the page that teaches it. Both are kept by hand.
+- `.github/workflows/docs.yml` builds the site (`docfx docfx/docfx.json`, after a Release build so the API
+  reference sees generated types) on every push and pull request, and publishes it to GitHub Pages from
+  `main`. It passes no `--warningsAsErrors`, so it proves DocFX still renders the docset, not that every link
+  resolves.
+- `DocumentationExampleTests` (`tests/Fathom.PowerShell.Tests`) runs every opted-in PowerShell page against
+  the lab and fails on output that drifted, on a page-rule violation (§5), and on a PowerShell page or cmdlet
+  page that does not opt in.
+- `HelpTests` (`tests/Fathom.PowerShell.Tests`) fails while the help `./tools/build-help.ps1` committed under
+  `src/Fathom.PowerShell/en-US` differs from `docfx/powershell`: each cmdlet's synopsis and example count,
+  each example's code word for word and free of markdown fences, and `about_Fathom`.
+- `DocumentationClaimsTests` (`tests/Fathom.Core.Tests`) reads every `.md` under `docs/` and `docfx/` (not
+  `_site`, not an archive folder) and fails on a test a page claims as evidence ("verified by", "pinned by",
+  "tested by", "proven by", "covered by") that no test file names, and on a `src/…` or `tests/…`
+  `file.cs:line` citation to a missing file or past the end of one.
+- Nothing checks C# examples, region drift, dead links, TOC coverage or YAML style; those are review's (§4).

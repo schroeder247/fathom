@@ -209,7 +209,7 @@ Accept wildcard characters: False
 ```
 
 ### -Set
-What a Modify policy sets, as a hashtable of the words the tree cascades: `Community`, `Version`, `User`, `Timeout`, `Retries`, `Deadline`, `InFlight`, `Rate`, `Interval`, `Stagger`. Any other key is refused. Write a duration with its unit (`Interval = '30s'`) or as a timespan (`'00:00:30'`): a bare number here is read as days, not seconds.
+What a Modify policy sets, as a hashtable of the words the tree cascades: `Community`, `Version`, `User`, `Timeout`, `Retries`, `Deadline`, `InFlight`, `Rate`, `Interval`, `Stagger`. Any other key is refused — including `MaxRepetitions` and `Breaker`, which a policy's `Set` takes in a configuration file (see the configuration file reference) but this parameter does not. Write a duration with its unit (`Interval = '30s'`) or as a timespan (`'00:00:30'`): a bare number here is read as days, not seconds.
 
 ```yaml
 Type: Hashtable

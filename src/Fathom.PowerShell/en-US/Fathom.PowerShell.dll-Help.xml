@@ -544,7 +544,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Set</maml:name>
         <maml:description>
-          <maml:para>What a Modify policy sets, as a hashtable of the words the tree cascades: `Community`, `Version`, `User`, `Timeout`, `Retries`, `Deadline`, `InFlight`, `Rate`, `Interval`, `Stagger`. Any other key is refused. Write a duration with its unit (`Interval = '30s'`) or as a timespan (`'00:00:30'`): a bare number here is read as days, not seconds.</maml:para>
+          <maml:para>What a Modify policy sets, as a hashtable of the words the tree cascades: `Community`, `Version`, `User`, `Timeout`, `Retries`, `Deadline`, `InFlight`, `Rate`, `Interval`, `Stagger`. Any other key is refused — including `MaxRepetitions` and `Breaker`, which a policy's `Set` takes in a configuration file (see the configuration file reference) but this parameter does not. Write a duration with its unit (`Interval = '30s'`) or as a timespan (`'00:00:30'`): a bare number here is read as days, not seconds.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable</command:parameterValue>
         <dev:type>
@@ -5313,7 +5313,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
     </command:returnValues>
     <maml:alertSet>
       <maml:alert>
-        <maml:para>Only the `Fathom:` section is read. A file whose keys are not under a `Fathom:` root reads as an empty configuration, without an error.
+        <maml:para>Only the `Fathom:` section is read. A file whose keys are not under a `Fathom:` root is refused, naming the file and what its root holds, rather than read as an empty configuration.
 
 A file written by Export-FathomConfiguration without -IncludeSecret reads back with `***` for every credential; write it with -IncludeSecret to read it back as a working configuration.</maml:para>
       </maml:alert>
@@ -5528,7 +5528,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
     </command:returnValues>
     <maml:alertSet>
       <maml:alert>
-        <maml:para>The file's text is compiled when the context is realised, not when the path is added. A file that is not a module the compiler accepts is still added to `Mibs.Modules` without an error, and its names do not resolve; check with `Resolve-SnmpName` or `Get-SnmpMibNode -Module` after an import. Importing the same file twice adds it to `Mibs.Modules` twice.</maml:para>
+        <maml:para>The file's text is compiled when the context is realised from the configuration with the path added, so a file that is not a module the compiler accepts ends the import naming the file, and `Mibs.Modules` keeps the paths it had. A file in an imported directory that does not parse is skipped, and its names do not resolve; check with `Resolve-SnmpName` or `Get-SnmpMibNode -Module` after an import. `Mibs.Modules` is a set of paths: importing the same file twice leaves it there once.</maml:para>
       </maml:alert>
     </maml:alertSet>
     <command:examples>
@@ -6911,7 +6911,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <maml:alert>
         <maml:para>Identification starts with the context. A configuration carrying the section, set with `Set-FathomContext -Properties` or `-Path`, identifies its targets as its context starts; writing the section into the running context in place (`Set-FathomContext -Identify @{ Hops = 1 }`) records it in the configuration but starts no pass.
 
-The -Hops range (1 to 16) is not enforced when the configuration is set: a context takes `-Hops 0` or `-Hops 20` without an error.</maml:para>
+The -Hops range (1 to 16) is enforced twice: by the parameter at binding, and by the configuration's validation when a context starts, so `Identify:Hops` written as 0 or 20 in a file or a hashtable is refused naming the key.</maml:para>
       </maml:alert>
     </maml:alertSet>
     <command:examples>

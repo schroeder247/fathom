@@ -6,7 +6,8 @@ secrets out of source, out of logs and out of the environment block.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `values`.
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`; and `values`, the
+`SnmpVariableSet` an agent serves, built in [Serve an agent §1](serve-an-agent.md#1-serve-a-set).
 
 - **Minimum:** an `IUsmUserStore` handed to `new UsmEngine(engineId, store)`.
 - **Fits into:** the configuration's `Security: Users:` (which is itself a store, §2), the service's key-per-file

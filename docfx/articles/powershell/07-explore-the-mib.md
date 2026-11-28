@@ -95,7 +95,7 @@ ifOutQLen         Column Gauge32               ReadOnly
 ifSpecific        Column ObjectIdentifier      ReadOnly
 ```
 
-Every column the MIB defines for a row, in tree order — compare it with the columns core-1 answered
+Every column the MIB defines for a row, in tree order — compare it with the columns core-2 answered
 in [step 2](02-walks-and-tables.md), and you have what the device does not implement. `-Subtree system`
 lists the system group the same way.
 
