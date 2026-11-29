@@ -235,6 +235,16 @@ Dynamic LINQ form).
   multi-instance surface is named this way — several agents, several trap ports, several client profiles, in
   **one** container. Keyed DI is the veneer, not the mechanism: `HttpClientKeyedLifetime.CreateKeyedClient`
   just calls `factory.CreateClient(name)`, and ours resolve the same instance either way.
+- **The container is disposed asynchronously, and ownership follows what is handed over** (added 2026-11-29).
+  A container holding the graph is disposed with `await using`: the framework's own `ServiceEndpointResolver`,
+  which `AddSnmp` composes, implements `IAsyncDisposable` alone, so `ServiceProvider.Dispose` refuses the graph
+  whatever Fathom's own types implement (`HostingTests` pins that fact; a host and `FathomContext` already
+  dispose asynchronously). A type still says what its release is: a synchronous release is `IDisposable`
+  (`SnmpDiscovery`, `SnmpMibSource`), an awaited one `IAsyncDisposable`. Whoever is handed a disposable owns it —
+  a decorator its inner channel (`DelegatingHandler`'s rule), a target node its channel — and the BCL's
+  `leaveOpen` is the one way out: a node the composition builds leaves its channel to the root, which closes it
+  when reconciliation drops the node and when the root goes, so a container scope that resolved the node by
+  name, and disposes what it resolved, cannot close a wire the tree still polls over (`TargetNodeTests`).
 - Handlers are **DI types/decorators** registered by the builder and resolved per item
   (channel decorators via `AddDecorator(...)` on `ISnmpChannelBuilder` or `AddSnmpChannelDecorator(...)`, agent
   middleware via `AddDecorator(...)` on `ISnmpAgentBuilder`) — the net-snmp helper-chain idea, in C#.

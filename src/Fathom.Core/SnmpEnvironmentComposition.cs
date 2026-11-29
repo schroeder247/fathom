@@ -551,7 +551,7 @@ public static class SnmpEnvironmentComposition
             path,
             settled.Section,
             context.Metrics)
-        { CompositionKey = key };
+        { CompositionKey = key, LeaveOpen = true };                                     // the root's, which closes its channel
         node.Composed(settled.Watches, settled.Shaped.Cadence, settled.Shaped.Armed);
         return node;
     }
