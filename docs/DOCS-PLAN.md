@@ -60,6 +60,7 @@ docfx/
       durability.md
       serve-an-agent.md
       run-as-a-service.md               the generic host as a service: systemd, Windows, KeyPerFile secrets, Buffer, health
+      inject-devices.md                 the tree, its channels and module clients as services: appsettings.json or code, each part injected by name, ASP.NET endpoints
       scale-an-environment.md                tens of thousands of targets: discovered services over rows, the substrate's words, the numbers
       typed-mibs.md                     generated types + authoring + compiling a .mib module (one page)
       handlers-and-decorators.md
@@ -127,7 +128,7 @@ word on a page. This table is the result of the naming research, as it stands on
 | **branches union** | `SnmpEnvironmentComposition.Branches` | — | — | every level's `Variables` are ADDED to the levels above; a prefix named twice is one branch taking the nearest level's words. Say *added to*, *unioned*; never *replaces*, *overrides* or *wins whole* for branches — that language belongs to the scalar words |
 | **variable branch** | `ISnmpVariableScope` (`SnmpVariableScope`) | object type subtree (RFC 2578) | `Scope` | the leaf of the tree: what a target watches beneath one OID prefix (`system`, `ifTable`), with its own cadence and wire words; `Refine` is its last word on a plan |
 | **channel** | `ISnmpChannel` (`SnmpChannel`, `V3SnmpChannel`) | command generator (RFC 3411 §3.1.3) | `Channel` (gRPC `Channel`) | a client bound to one target: `GetAsync`, `WalkAsync`, `SetAsync`, `ReadAsync(names)`; minted by `ISnmpChannelFactory` (`Create(target)`, `Create("profile")`), deserialising through the MIB, decorated by `SnmpChannelDecorator` |
-| **channel profile** | `SnmpChannelProfileOptions` (`Channels:`) | — | keyed service | a named way to reach a device, minted on demand and never polled; also `[FromKeyedServices("name")] ISnmpChannel` |
+| **channel profile** | `SnmpChannelProfileOptions` (`Channels:`) | — | keyed service | a named way to reach a device, minted on demand and never polled; also `[FromKeyedServices("name")] ISnmpChannel`, which may name a target in the tree instead (one name, one device) |
 | **exchange** | `ISnmpExchange` (`UdpSnmpExchange`, `ResilientSnmpExchange`) | transport mapping (RFC 3417) | — | one request, one reply: the shared socket set (dual-mode IPv6, demultiplexed by request id), and, above it, the target's resilience pipeline; sized by `Exchange:` |
 | **PDU** | `Pdu` | PDU (RFC 3416) | — | one request or reply, a list of varbinds |
 | **varbind** | `Varbind` | variable binding (RFC 3416 §2.1) | — | one (OID, value) pair, the wire pair |
@@ -265,8 +266,10 @@ Rules (a review checks them; `SnippetTests` checks only that a marked fence is i
   `IMibRowBound<T>` record, a `[MibModule]` class — is usage, and is a region of its own. C# cannot put a type and
   statements in one region, so a page never shows them in one fence: the type's fence, a sentence, then its use.
 - A snippet compiles the way a reader's program does: the files are in `namespace Snippets.*`, outside `Fathom`,
-  with the `using` lines the page names. Inside a `Fathom.*` namespace the enclosing namespace wins every lookup,
-  which hid that `SnmpNotifications` is in both `Fathom` and `Fathom.Snmp`; the pages say `Fathom.SnmpNotifications`.
+  with the `using` lines the page names. Inside a `Fathom.*` namespace the enclosing namespace wins every lookup.
+  That once hid a `SnmpNotifications` in both `Fathom` and `Fathom.Snmp`, and every page had to qualify it. The fix
+  was in the library, not on the pages: `DesignConformanceTests` now fails on any public name declared in two Fathom
+  namespaces.
 - When a piece built by hand seems to lack something (names, a credential, a clock), the example composes the piece
   that supplies it — `new SnmpChannel(…).WithMib(mib)`, a v3 target from the sender factory — rather than the prose
   explaining the gap or the output showing it.

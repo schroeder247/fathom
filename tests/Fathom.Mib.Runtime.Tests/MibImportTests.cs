@@ -118,6 +118,28 @@ public sealed class MibImportTests
         Assert.Equal(["ok", "degraded", "failed"], Enum.GetNames(status).Select(name => name.ToLowerInvariant()));
     }
 
+    /// <summary>
+    /// A module compiled at run time is the nodes it registers too, typed by its vendor's conventions: the same
+    /// emitter, so the same object composes into a MIB however it was compiled.
+    /// </summary>
+    [Fact]
+    public void A_module_compiled_at_run_time_is_the_nodes_it_registers()
+    {
+        string folder = Folder(("ACME-SMI.mib", Smi), ("ACME-TC.mib", Tc), ("ACME-FAN-MIB.mib", Fans));
+        string fans = Path.Combine(folder, "ACME-FAN-MIB.mib");
+        new MibAssemblyCompiler().Compile(fans);
+        using FathomContext context = FathomContext.From(new FathomConfiguration().WithMibs(mibs => mibs.Modules.Add(fans)));
+
+        MibModuleReference module = context.Services.GetRequiredService<MibTypes>()["ACME-FAN-MIB"].Module;
+        MibNode status = Assert.Single(module, node => node.Name == "acmeFanStatus");
+
+        Assert.Equal(Oid.Parse("1.3.6.1.4.1.9999.1.2.1.1.2"), status.Oid);                           // placed under ACME-SMI's acmeProducts
+        Assert.Equal(Fathom.Snmp.SmiType.Integer, status.Syntax);                                  // AcmeStatus reduced, from ACME-TC
+        Assert.Equal("AcmeStatus", status.SyntaxName);
+        Assert.Equal(["ok", "degraded", "failed"], status.Enumeration.Select(named => named.Name));
+        Assert.Equal("acmeFanStatus.3", SnmpMib.Default.With(module).Describe(status.Oid.Append(3)));
+    }
+
     [Fact]
     public void A_change_to_a_file_it_imports_from_makes_it_stale()
     {

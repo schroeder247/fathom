@@ -16,7 +16,7 @@ public static class SnmpSnapshot
     /// <summary>Walk <paramref name="branch"/> and materialise what comes back.</summary>
     /// <param name="source">What to read.</param>
     /// <param name="branch">The subtree to walk.</param>
-    /// <param name="mib">How to name the OIDs; the standard corpus by default.</param>
+    /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     public static async ValueTask<SnmpVariableSet> SnapshotAsync(
         this ISnmpQueryable source,
@@ -25,7 +25,7 @@ public static class SnmpSnapshot
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        mib ??= SnmpMib.Default;
+        mib ??= source.NamesWith();
 
         var samples = new List<SnmpVariableSample>();
         await foreach (SnmpVariableSample sample in
@@ -42,7 +42,7 @@ public static class SnmpSnapshot
     /// </summary>
     /// <param name="source">What to read.</param>
     /// <param name="branch">The subtree to walk.</param>
-    /// <param name="mib">How to name the OIDs; the standard corpus by default.</param>
+    /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="progress">Where to report; the BCL's <see cref="IProgress{T}"/>, so a UI or a shell bridges it to its own thread.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     public static async ValueTask<SnmpVariableSet> SnapshotAsync(
@@ -53,7 +53,7 @@ public static class SnmpSnapshot
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        mib ??= SnmpMib.Default;
+        mib ??= source.NamesWith();
         SnmpObjectReference root = mib.Resolve(branch);
         string activity = $"Walking {root.Name}";
         var samples = new List<SnmpVariableSample>();
@@ -71,7 +71,7 @@ public static class SnmpSnapshot
     /// <summary>Read the named objects and materialise what comes back.</summary>
     /// <param name="source">What to read.</param>
     /// <param name="objects">What to ask for.</param>
-    /// <param name="mib">How to name the OIDs; the standard corpus by default.</param>
+    /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     public static async ValueTask<SnmpVariableSet> ReadAsync(
         this ISnmpQueryable source,
@@ -80,7 +80,7 @@ public static class SnmpSnapshot
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        mib ??= SnmpMib.Default;
+        mib ??= source.NamesWith();
 
         var samples = new List<SnmpVariableSample>();
         await foreach (SnmpVariableSample sample in
@@ -103,7 +103,7 @@ public static class SnmpSnapshot
     /// </remarks>
     /// <param name="scope">The scope to read: an environment, a site, the root.</param>
     /// <param name="branch">The subtree to walk on each target.</param>
-    /// <param name="mib">How to name the OIDs; the standard corpus by default.</param>
+    /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
     public static async ValueTask<SnmpVariableSetCollection> SnapshotAsync(
         this ISnmpScope scope,
@@ -112,14 +112,14 @@ public static class SnmpSnapshot
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        mib ??= SnmpMib.Default;
+        mib ??= scope.NamesWith();
         return PerTarget(scope, await GatherAsync(scope.WalkAsync(mib.Resolve(branch), cancellationToken)).ConfigureAwait(false), mib);
     }
 
     /// <summary>Read the named objects from every target in a scope at once: one set per target, addressed by name.</summary>
     /// <param name="scope">The scope to read.</param>
     /// <param name="objects">What to ask each target for.</param>
-    /// <param name="mib">How to name the OIDs; the standard corpus by default.</param>
+    /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
     public static async ValueTask<SnmpVariableSetCollection> ReadAsync(
         this ISnmpScope scope,
@@ -128,14 +128,14 @@ public static class SnmpSnapshot
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        mib ??= SnmpMib.Default;
+        mib ??= scope.NamesWith();
         return PerTarget(scope, await GatherAsync(scope.GetAsync(mib.Resolve(objects), cancellationToken)).ConfigureAwait(false), mib);
     }
 
     /// <summary>Snapshot one target: its set. A target is a scope of one, so it gets the single set, not a collection.</summary>
     /// <param name="target">The target.</param>
     /// <param name="branch">The subtree to walk.</param>
-    /// <param name="mib">How to name the OIDs; the standard corpus by default.</param>
+    /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     public static ValueTask<SnmpVariableSet> SnapshotAsync(
         this ISnmpTargetNode target,
@@ -147,7 +147,7 @@ public static class SnmpSnapshot
     /// <summary>Read the named objects from one target: its set.</summary>
     /// <param name="target">The target.</param>
     /// <param name="objects">What to ask for.</param>
-    /// <param name="mib">How to name the OIDs; the standard corpus by default.</param>
+    /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     public static ValueTask<SnmpVariableSet> ReadAsync(
         this ISnmpTargetNode target,

@@ -137,9 +137,10 @@ Three things worth knowing:
   and that is what a variable set already is; `[MibModule]` also emits `MibScalar<T>` and `MibGroup<T>` handles.
 - **No imports are resolved.** A table's shape is local — the row names the table, each column names the
   row — so a vendor module compiles on its own, without the standard corpus and without its `IMPORTS`.
-- **Types are not names.** The generator emits types; the corpus still has to know the module (§5) for the
-  names to resolve on the wire. The same `.mib` file serves both: `AdditionalFiles` at build time,
-  `Mibs:` at run time.
+- **The module is also a client.** `MyAppMib.Client` reads the module's objects as methods
+  (`GetMyQueueTableAsync()`) and names what arrives with the module, with no `.mib` file at run time; a target in the
+  tree mints it (`GetClient<MyAppMib.Client>()`), and `services.AddSnmpClient<MyAppMib.Client>()` injects it by the
+  device's name. `Mibs:` (§5) is for a module nobody compiled. See [MIBs as types](../reference/mibs-as-types.md#a-module-is-a-client).
 
 ## 4. Write a bound type by hand
 
@@ -169,7 +170,8 @@ way — see [Walk a subtree and read tables](walk-and-tables.md#4-read-typed-row
 
 ## 5. Import vendor MIB text
 
-A module arrives as text, a file or a directory, and joins the corpus through the configuration or through code:
+A module nobody compiled arrives as text, a file or a directory, and joins the corpus through the configuration or
+through code:
 
 ```yaml
 Fathom:

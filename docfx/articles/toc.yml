@@ -80,6 +80,8 @@
       href: how-to/run-as-a-service.md
     - name: Serve the context over HTTP
       href: how-to/serve-over-http.md
+    - name: Inject devices into an app
+      href: how-to/inject-devices.md
     - name: Scale an environment
       href: how-to/scale-an-environment.md
     - name: Use and author typed MIBs

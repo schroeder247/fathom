@@ -287,7 +287,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
     /// </summary>
     public SnmpPollStatus Status => Plane?.Status ?? SnmpPollStatus.None;
 
-    /// <summary>The named channel profiles, minted on demand — also keyed services: <c>[FromKeyedServices("uplink")] ISnmpChannel</c>.</summary>
+    /// <summary>The named channel profiles, minted on demand — also keyed services: <c>[FromKeyedServices("uplink")] ISnmpChannel</c>, which may name a target in the tree too.</summary>
     public ISnmpChannelFactory Channels => _host.Services.GetRequiredService<ISnmpChannelFactory>();
 
     /// <summary>The named receivers, opened on demand — also keyed services, and opened when the context starts.</summary>

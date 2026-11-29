@@ -62,14 +62,14 @@ public static class MibIndex
                 Name = fields[0],
                 Oid = oid,
                 Module = fields[2],
-                Kind = ParseKind(fields[3]),
+                Kind = MibIndexCells.Kind(fields[3]),
                 Syntax = ParseSyntax(fields[4]),
                 SyntaxName = Field(fields, 5),
-                Enumeration = ParseEnumeration(Field(fields, 6)),
-                Access = ParseAccess(Field(fields, 7)),
+                Enumeration = MibIndexCells.Enumeration(Field(fields, 6)),
+                Access = MibIndexCells.Access(Field(fields, 7)),
                 Units = Field(fields, 8),
                 DisplayHint = Field(fields, 9),
-                Index = ParseIndex(Field(fields, 10)),
+                Index = MibIndexCells.Index(Field(fields, 10)),
                 Augments = Field(fields, 11),
                 Description = Field(fields, 14),
             });
@@ -78,62 +78,9 @@ public static class MibIndex
         return nodes;
     }
 
-    /// <summary>The <c>1=up,2=down</c> column as named numbers; empty when the cell is.</summary>
-    // "ifIndex" / "lldpLocPortNum,lldpXdot1LocVlanId" / "IMPLIED adslLineConfProfileName" -- the module's
-    // order, kept, because the position of an index object is what its encoding depends on.
-    internal static List<SmiIndex> ParseIndex(string? cell)
-    {
-        if (string.IsNullOrEmpty(cell)) return [];
-        var index = new List<SmiIndex>();
-        foreach (string entry in cell.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            index.Add(entry.StartsWith("IMPLIED ", StringComparison.Ordinal)
-                ? new SmiIndex(entry["IMPLIED ".Length..].Trim(), Implied: true)
-                : new SmiIndex(entry));
-        return index;
-    }
-
-    private static List<SmiNamedNumber> ParseEnumeration(string? cell)
-    {
-        if (string.IsNullOrEmpty(cell)) return [];
-        var numbers = new List<SmiNamedNumber>();
-        foreach (string pair in cell.Split(',', StringSplitOptions.RemoveEmptyEntries))
-        {
-            int eq = pair.IndexOf('=');
-            if (eq > 0 && long.TryParse(pair.AsSpan(0, eq), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out long value))
-                numbers.Add(new SmiNamedNumber(pair[(eq + 1)..], value));
-        }
-
-        return numbers;
-    }
-
     /// <summary>An optional column, or null when the row is shorter than that or the cell is blank.</summary>
     private static string? Field(string[] fields, int index)
         => index < fields.Length && fields[index].Length > 0 ? fields[index] : null;
-
-    private static MibNodeKind ParseKind(string kind) => kind switch
-    {
-        "scalar" => MibNodeKind.Scalar,
-        "table" => MibNodeKind.Table,
-        "row" => MibNodeKind.Row,
-        "column" => MibNodeKind.Column,
-        "notification" or "notification-type" => MibNodeKind.Notification,
-        "identity" or "module-identity" => MibNodeKind.ModuleIdentity,
-        "object-identity" => MibNodeKind.ObjectIdentity,
-        "group" or "object-group" => MibNodeKind.ObjectGroup,
-        "notification-group" => MibNodeKind.NotificationGroup,
-        "compliance" or "module-compliance" => MibNodeKind.ModuleCompliance,
-        "agent-capabilities" => MibNodeKind.AgentCapabilities,
-        _ => MibNodeKind.Node,          // a bare OBJECT IDENTIFIER, or a macro this reader does not know
-    };
-
-    private static SmiAccess ParseAccess(string? access) => access switch
-    {
-        "read-only" => SmiAccess.ReadOnly,
-        "read-write" => SmiAccess.ReadWrite,
-        "read-create" => SmiAccess.ReadCreate,
-        "accessible-for-notify" => SmiAccess.AccessibleForNotify,
-        _ => SmiAccess.NotAccessible,
-    };
 
     private static readonly System.Buffers.SearchValues<char> SyntaxHeadEnd = System.Buffers.SearchValues.Create(" \t\r\n({");
 

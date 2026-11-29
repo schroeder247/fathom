@@ -32,6 +32,8 @@
     <!-- One emitter: the source generator's own file, compiled here too, so a module compiled at run time and one
          compiled by the build are the same C#. -->
     <Compile Include="../Fathom.Mib.Generator/MibModuleEmitter.cs" Link="Shared/MibModuleEmitter.cs" />
+    <!-- The corpus row's cells, read as the run time reads them, so an emitted node is the node MibIndex would build. -->
+    <Compile Include="../Fathom.Core/MibIndexCells.cs" Link="Shared/MibIndexCells.cs" />
     <EmbeddedResource Include="../Fathom.Core/Resources/mib-index.tsv" Link="Resources/mib-index.tsv" />
   </ItemGroup>
   <ItemGroup>

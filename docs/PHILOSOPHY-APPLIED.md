@@ -358,6 +358,8 @@ split is the one the RFCs already make: **§7.1 fixes an object's type in the mo
 its position in a registration tree that any import may extend.** So the type belongs to the build and the
 position belongs to the corpus, and the generated constant should carry the first and take the second. What
 that looks like at a call site without becoming clumsy is not yet settled, and is not worth guessing.
+*(Settled since: §5.9ab's handles carry the position wherever the build can place it through the corpus's
+anchors, and §5.9u's addendum carries the same placement into the MIB as nodes.)*
 
 ### 5.9y A MIB is composition over a closed set of types (RFC 2578 §7.1)
 
@@ -559,7 +561,8 @@ ever got typed access to one.
 The SDK already had a real SMI parser reading real modules at run time. So the generator now compiles
 `SmiParser.cs` into itself by source link and reads the `.mib` directly. One parser at compile time and at run
 time; the module is the declaration; a MIB and its types cannot disagree, because there is only one statement
-of them. The same file serves both halves — `AdditionalFiles` for types, `Mibs:` for names.
+of them. The compiled module serves both halves — types, and the names of what arrives — and `Mibs:` is for the
+modules nobody compiled (the addendum below; this said "the same file serves both halves" until 2026-11-29).
 
 Three things made it cheap, and one cost is real:
 
@@ -614,6 +617,44 @@ without release tracking, which is the real reason and is Wave 2.7's); and that 
 could not be shared. Each was settled by writing the banned call and reading the compiler's answer. **A
 comment about what the toolchain allows is testable in about ninety seconds, and two of the three were
 wrong.**
+
+**Addendum, 2026-11-29: the compiled module serves both halves.** Asked why a hand-built channel takes the MIB
+with `WithMib(mib)` rather than from a compiled `[MibModule]`, the honest answer was that the build typed a vendor
+module and threw away the rest of what it knew: the emitter placed every object absolutely (§5.9ab), built
+handles from it, and kept none of it as nodes, so the same `.mib` had to be on disk at run time for a walk, a
+trap or `"acmeFanSpeed.2.5"` to read as anything but digits. The maintainer, then: *"I initially started this
+wanting something as simple and as elegant as typed http client factory… the shape should be as elegant as the
+BCL and c# idioms allow."*
+
+Two facts settle the shape. **On the wire the OID is the name** — RFC 3416's `VarBind` is `name ObjectName`, an
+OBJECT IDENTIFIER — so a typed read needs no MIB at all: the handle matches by OID and carries the type, which is
+`GetFromJsonAsync<T>` exactly, with the handle as the `JsonTypeInfo<T>`. What the MIB adds is the descriptor and
+what the BER tag does not carry (that `2` is `failing`, that `4200` is rpm), and only data with no class at the
+call site needs it. **And the BCL's own answer for generated metadata used by untyped data is to register it
+explicitly** — System.Text.Json under AOT inserts the generated context into `TypeInfoResolverChain`; protobuf
+builds a `TypeRegistry` from generated descriptors. So:
+
+- **The module is the collection of its nodes.** `MibModuleReference` (what `sysORTable` names) is an
+  `IReadOnlyCollection<MibNode>`, built on first enumeration — a typed read never builds one. `AcmeFanMib.Module`
+  folds into any MIB through the existing `SnmpMib.With` and its per-field law: `SnmpMib.Default.With(AcmeFanMib.Module)`,
+  `channel.WithMib(…)`, `services.AddSnmpMib(mib => mib.With(AcmeFanMib.Module))`. No new verb, no `.mib` at run
+  time; a shipped module folded into the corpus changes nothing (the law's "a module the node already names" case).
+- **One reader, pinned.** The emitter writes each node from the corpus row's cells through `MibIndexCells`, the
+  reader `MibIndex` itself uses, linked into both builds of the emitter as `SmiParser` is.
+  `A_compiled_module_and_its_runtime_import_are_one_model` holds a compiled module to the same file imported at
+  run time, and `A_shipped_module_is_the_corpus_it_was_compiled_from` holds the seven shipped modules to the
+  corpus, field by field. DESCRIPTION is the one fact not carried: documentation names and renders nothing, and
+  it is what would spend a large `[MibModules]` directory's string heap.
+- **The first test found a defect.** `Placed` wrote every macro it did not emit a handle for as `node`, so a
+  vendor's NOTIFICATION-TYPE compiled as a plain node where the importer said `Notification`. Every macro keeps
+  its word now; an OBJECT-IDENTITY root still groups the scalars beneath it, so no generated class changed.
+
+**Refused: registering compiled modules automatically.** A generated `[ModuleInitializer]` in the application's
+compilation, writing into a process-wide list a context would fold, was proposed, agreed, and withdrawn before
+it was built. It has no BCL precedent (no generated context registers itself), CA2255 forbids it in a library so
+a library's modules would be silently missed, and a test project's fixtures would leak into every context it
+built. Explicit composition is one line, and it is the line a System.Text.Json user already writes — and a module's
+generated client (§5.9ah) writes it for its own channel, so a consumer of the client writes none.
 
 ### 5.9t The module adapts to the SDK, never the other way (general VI.2; DOCS-PLAN §2)
 
@@ -1059,6 +1100,68 @@ The directory followed: an OU deeper than a site is folded onto the devices bene
 the nearest still wins, and the OUs between site and device become the device's `ou` label (5.9ae's mapping,
 one level shallower). `PathTests`, `ConfigurationTests.A_scope_inside_a_scope_is_refused_where_the_configuration_says_it`
 and `DirectoryTests.An_ou_below_a_site_folds_its_words_onto_the_devices_beneath_it_and_the_nearest_wins` pin it.
+### 5.9ah A module is a client: the typed client factory's shape (general C0, II.1, III.1, VI.1)
+
+The maintainer, 2026-11-29, after §5.9u's addendum: *"it looks like we have gone through several iterations over
+time and they all end up looking the same. I am thinking when I am writing code with http typed clients and
+factories it looks different"* — and, before it, *"I initially started this wanting something as simple and as
+elegant as typed http client factory."*
+
+The diagnosis was the shape of every iteration, not its content. Each pass added to the **descriptor** — handles
+(§5.9z), rows and groups, snapshots, keys (§5.9ab), nodes (§5.9u) — and every pass kept the same call shape: a verb
+on a channel with a descriptor passed in (`channel.TableAsync(AcmeFanMib.AcmeFanTable)`), a channel picked by a
+string key, and the schema registered on a line of its own. Read against Microsoft Learn's own examples, the HTTP
+shapes have three pieces and Fathom had two: the transport (`HttpClient` ≈ the channel) and the descriptor
+(`JsonTypeInfo<T>` ≈ the handle), but no **client type** — the object a consumer injects and calls. gRPC is the exact
+precedent: a `.proto` service compiles to a static `Greeter` with a nested `Greeter.GreeterClient`, registered with
+`AddGrpcClient<T>(o => o.Address = …)`; a MIB module is SNMP's service description, so it compiles the same way.
+
+- **`AcmeFanMib.Client`, generated beside the handles.** The module's objects as methods — `GetAcmeFanChassisAsync()`,
+  `GetAcmeFanTableAsync()`, `GetAcmeFanEntryAsync(int tray, int slot)` with the INDEX as typed parameters (the row
+  asked for as `GetUserTodosAsync(userId)` asks), `GetSnapshotAsync()` — each one line over the typed reads every
+  channel already has. Nothing new under the methods.
+- **A client is a channel.** `MibClient` is a `SnmpChannelDecorator`, so one abstraction per role holds
+  (`ISnmpChannel` is *the* client; a module specialises it), every verb and typed read stays on it, and the question
+  *"how would this work with things that are unknown?"* answers itself: what no module defines is read on the same
+  client, named as far as the MIB knows — the untyped call on the same object, as `GetStringAsync` is on a typed
+  HttpClient's, beside a named channel for the device nobody compiled anything for (`AddHttpClient("name")`'s place).
+- **The schema rides with the client.** The client folds its module into the MIB its channel names with — the
+  nearest one in the decorator chain, the corpus when there is none — once per MIB and module
+  (`ConditionalWeakTable`), and leaves a channel whose MIB already knows the module as it is. So
+  `new AcmeFanMib.Client(channel)` names what arrives with no line beside it, and keeps every name the channel had.
+- **The tree mints its clients, as Azure's hierarchy does.** `environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>()`
+  is `BlobContainerClient.GetBlobClient(name)`: the child over the parent's pipeline — here the target's own channel,
+  settled by the tree — and borrowing it (a lent channel's dispose closes nothing), so a client never closes the wire
+  the tree polls over. A device is declared once, in the tree.
+- **Injected by a device's name.** The first build registered the client by type, `AddHttpClient<T>`'s shape, under a
+  profile named for the module. Read against the sources, that was the wrong one of Microsoft's two: its keyed-DI page
+  now advises keyed `HttpClient`s over typed clients, and SNMP is the case it describes — many devices implement one
+  module, so a type names no device. `AddSnmpClient<TClient>()` makes `[FromKeyedServices("fan-1")] AcmeFanMib.Client`
+  the client of whatever `fan-1` names — a target in the tree, or a channel profile — teaches the container's MIB the
+  module once (ASP.NET Core's marker-service idiom), and refuses a name that is both. `AddSnmpClient<TClient>("bench", …)`
+  declares a device outside the tree, returning its `ISnmpChannelBuilder` for `AddDecorator`, with
+  `factory.Create<TClient>("bench")` as `GrpcClientFactory.CreateClient<T>(name)`'s place.
+- **No client of a scope, deliberately.** A generated `ScopeClient` — the module's methods answering once per target —
+  was proposed for "the same architecture all the way up" and dropped against the precedents: no Azure container
+  client performs a blob's operation on every blob, Graph's collection builders return collections, and `HttpClient`
+  code over many endpoints is a loop. A scope is already its targets (`IReadOnlyList<ISnmpTargetNode>`), so its clients
+  are LINQ — `dallas.ToDictionary(t => t.Name, t => t.GetClient<AcmeFanMib.Client>())` — and the scope's own batched
+  read, one answer per target, is the typed read it always had (`dallas.TableAsync(AcmeFanMib.AcmeFanTable)`), the
+  container-level operation in Azure's terms. A second generated type per module would have said what the collection
+  and LINQ already say.
+- **An untyped read names with what it runs on.** `TableAsync("acmeFanTable")`, `ReadAsync([…])` and `SnapshotAsync`
+  took a MIB that defaulted to the standard corpus, so on a client they could not resolve the client's own module, and
+  every caller would have passed the MIB the source already had — the Census audit's defect. They now default to what
+  the source names with: a tier's own MIB, or the nearest one down a channel's decorators.
+- **No reflection.** `IMibClient<TSelf>` carries `static abstract Definition` and `static abstract Create(channel)`, so the
+  container and the factory mint a client by its type alone; the module class stays `static` because the client is
+  nested, as `Greeter.GreeterClient` is.
+
+One rule moved to admit it: the run-time compiler's audit refused all of `System.Threading`, and a client takes a
+`CancellationToken` and answers a `ValueTask<T>`. Those two inert types are admitted by name and nothing else there is;
+a member whose signature hands back a `Task` names `Task`, so `ValueTask.AsTask` is still refused —
+`The_audit_admits_a_clients_token_and_value_task_and_nothing_else_of_threading` pins both directions.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health
@@ -1130,6 +1233,7 @@ Each entry was built, measured or reviewed in this repository, and removed.
 | a skipped test, or a test that swallows an environment exception | "a green tick that means 'I did nothing'" | a conditional fact that skips with reason and remedy |
 | a cosmetic sweep as a warm-up task (`Array.Empty<T>()` → `[]` across 66 files) | looks like progress, carries exactly one trap | leave it; do the finding with a reason |
 | `Aspire.AddServiceDefaults()` or `IStartupFilter` in a non-web library | their value is orchestration; a web dependency | `IHostedLifecycleService` |
+| a generated `[ModuleInitializer]` registering compiled MIB modules into a process-wide list | no BCL precedent; CA2255 in libraries, so a library's modules go missing; test fixtures leak into every context | the module is the collection of its nodes, composed explicitly with `SnmpMib.With` (§5.9u) |
 
 ---
 

@@ -37,6 +37,28 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   say what an object is. The text is vendored in `tools/mib-descriptions` with its provenance, a test checks each
   file's licence and regenerates the column, and `THIRD-PARTY-NOTICES.md` ships in every package and archive. No
   name, OID or enumeration in the corpus changed.
+- **A compiled module names what arrives.** A `[MibModule]` class's `Module` is the collection of the nodes the build
+  placed, so `SnmpMib.Default.With(AcmeFanMib.Module)` — on a hand-built channel's `WithMib`, or in
+  `AddSnmpMib(mib => mib.With(...))` — names a walk, a trap or `"acmeFanSpeed.2.5"` with no `.mib` file at run time.
+  A vendor's NOTIFICATION-TYPE, OBJECT-GROUP and the like now compile with their own kind rather than as plain nodes.
+  Cached run-time compiles are rebuilt once (emitter version 5, which also writes the module client below).
+- **A module is a client.** Every compiled module also compiles to `AcmeFanMib.Client`, as a gRPC service compiles to
+  its client: the module's objects as methods (`GetAcmeFanTableAsync()`, `GetAcmeFanEntryAsync(tray, slot)`,
+  `GetSnapshotAsync()`), what arrives named by the module with no MIB registered beside it, and every channel verb
+  still on it for what the module does not know. A target in the tree mints it over its own channel
+  (`environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>()`, as Azure's `GetBlobClient` does), and
+  `services.AddSnmpClient<AcmeFanMib.Client>()` injects it by the device's name (`[FromKeyedServices("fan-1")]`), the
+  container's MIB taught the module; `AddSnmpClient<T>("bench", ...)` declares a device outside the tree, with
+  `AddDecorator` on the returned builder and `factory.Create<T>("bench")`. A name that is both a profile and a target
+  is refused. A scope's clients are LINQ over its targets (`dallas.ToDictionary(t => t.Name, t => t.GetClient<T>())`).
+  The run-time compiler's audit admits the client's `CancellationToken` and `ValueTask<T>`, and nothing else from
+  `System.Threading`.
+- **A keyed channel names a device in the tree too.** `[FromKeyedServices("core-1")] ISnmpChannel` resolves a channel
+  profile or, now, a target in the tree, whose own channel is lent; the keyed channel and a keyed module client share
+  one answer, and a name that is both a profile and a target is refused.
+- **Untyped reads name with what they run on.** `TableAsync(name)`, `ReadAsync(names)` and `SnapshotAsync` given no MIB
+  use the source's own — a tier's, or the nearest a channel's decorators name with (a module client's includes its
+  module) — rather than the standard corpus, so a name the source knows resolves without passing its MIB again.
 
 - **Record a device, play it back.** `fathom snapshot` and `Export-SnmpSnapshot` record what a device answers in
   snmpsim's `.snmprec` format; `fathom serve`, `Import-SnmpSnapshot` and `SnmpRecording` read it back and answer as
@@ -70,6 +92,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - The PowerShell tests could stall a full-solution run for half an hour: they host pipelines synchronously on
   thread-pool threads, and the pool now gets a floor sized for that. Waits across the suite are by elapsed time
   (`tests/Shared/Eventually.cs`) rather than by counted polls or fixed sleeps.
+- `SnmpNotifications.Trap(...)` did not compile in a program that opens with `using Fathom; using Fathom.Snmp;`, as
+  every page tells it to: both namespaces declared a public `SnmpNotifications` (CS0104), so the samples and pages
+  had to write `Fathom.SnmpNotifications`. Now there is one, and a conformance test fails on any public name
+  declared in two Fathom namespaces.
+
+## Breaking changes
+
+- `Fathom.Snmp.SnmpNotifications` is gone. Its two OIDs are `SnmpNotifications.SysUpTime0` and
+  `SnmpNotifications.SnmpTrapOid0` in `Fathom`, with the same values.
 
 # Fathom 0.1.0-alpha.6
 

@@ -5,6 +5,7 @@ using System.Net.NetworkInformation;
 using Fathom;
 using Fathom.Mibs;
 using Fathom.Snmp;
+using Microsoft.Extensions.DependencyInjection;
 
 // The directory example: ACME-FAN-MIB, the one module given to this compiler, is declared by AcmeFanMib below and
 // so stays that class's; the attribute compiles any other module dropped into Mibs/ into Acme.Mibs.
@@ -70,6 +71,67 @@ internal static class MibsAsTypes
 
         IReadOnlyDictionary<string, IfMib.Snapshot> site = await context.Environments["lab"]["dallas"].SnapshotAsync<IfMib.Snapshot>();
         #endregion
+    }
+
+    public static void ClientServices(IServiceCollection services)
+    {
+        #region mibs-as-types-client-services
+        services.AddSnmpClient<AcmeFanMib.Client>();                                              // any device by its name: a target in the tree
+        services.AddSnmpClient<AcmeFanMib.Client>("bench", target => target.Address = "10.9.0.5")   // a device outside the tree: Channels:bench
+            .AddDecorator(channel => channel.AsReadOnly());
+        #endregion
+    }
+
+    #region mibs-as-types-client-consumer
+    public sealed class FanDashboard([FromKeyedServices("fan-1")] AcmeFanMib.Client fans)
+    {
+        public async Task<uint> SpeedAsync(int tray, int slot) => (await fans.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
+    }
+    #endregion
+
+    public static AcmeFanMib.Client ClientFromTheTree(FathomContext context)
+    {
+        #region mibs-as-types-client-tree
+        AcmeFanMib.Client fan = context.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();   // over the target's own channel, lent
+        #endregion
+        return fan;
+    }
+
+    public static async Task ClientsOfAScopeAsync(FathomContext context)
+    {
+        #region mibs-as-types-client-scope
+        ISnmpScope dallas = context.Environments["lab"]["dallas"];
+        Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per target
+        IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.TableAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
+        #endregion
+    }
+
+    public static async Task ClientAsync(ISnmpChannel channel)
+    {
+        #region mibs-as-types-client
+        await using var fans = new AcmeFanMib.Client(channel);                                           // any channel, one built by hand included
+        IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry> rows = await fans.GetAcmeFanTableAsync();   // keyed by (tray, slot)
+        AcmeFanMib.AcmeFanEntry fan = await fans.GetAcmeFanEntryAsync(2, 5);                             // one row, by its INDEX
+        await foreach (SnmpVariableSample sample in fans.WalkAsync(AcmeFanMib.AcmeFanTable))
+            Console.WriteLine(sample);                                                                   // prints: acmeFanSpeed.2.5 = 4200
+        #endregion
+    }
+
+    public static async Task ClientUnknownAsync(AcmeFanMib.Client fans)
+    {
+        #region mibs-as-types-client-unknown
+        await foreach (SnmpVariableSample sample in fans.WalkAsync("1.3.6.1.4.1.99999.9"))
+            Console.WriteLine(sample);                                                                   // prints: enterprises.99999.9.0 = rev-b
+        #endregion
+    }
+
+    public static ISnmpChannel CompiledNames(ISnmpChannel channel, IServiceCollection services)
+    {
+        #region mibs-as-types-compiled-names
+        ISnmpChannel named = channel.WithMib(SnmpMib.Default.With(AcmeFanMib.Module));   // a walk of AcmeFanMib.AcmeFanTable reads acmeFanSpeed.2.5 = 4200
+        services.AddSnmpMib(mib => mib.With(AcmeFanMib.Module));                          // a container's MIB, the same way
+        #endregion
+        return named;
     }
 
     public static async Task ServeRecordsAsync(SnmpV2Mib.SystemGroup system)

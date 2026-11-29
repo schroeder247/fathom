@@ -1,9 +1,9 @@
--- A vendor MIB of the shape a real one has: a scalar, an indexed table, and a table that AUGMENTS it.
+-- A vendor MIB of the shape a real one has: a scalar, an indexed table, a table that AUGMENTS it, and a notification.
 -- Compiled by [assembly: MibModules] in MibCompilationTests.cs, with no class declared for it.
 ACME-FAN-MIB DEFINITIONS ::= BEGIN
 
 IMPORTS
-    OBJECT-TYPE, Integer32, Gauge32, enterprises
+    OBJECT-TYPE, NOTIFICATION-TYPE, Integer32, Gauge32, enterprises
         FROM SNMPv2-SMI
     DisplayString
         FROM SNMPv2-TC;
@@ -85,5 +85,13 @@ acmeFanHealthy OBJECT-TYPE
     STATUS      current
     DESCRIPTION "Whether it is healthy."
     ::= { acmeFanHealthEntry 1 }
+
+acmeFanNotifications OBJECT IDENTIFIER ::= { acmeFan 0 }
+
+acmeFanFailed NOTIFICATION-TYPE
+    OBJECTS     { acmeFanHealthy }
+    STATUS      current
+    DESCRIPTION "A fan stopped turning."
+    ::= { acmeFanNotifications 1 }
 
 END

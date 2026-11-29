@@ -118,6 +118,43 @@ public sealed class BuilderTests
         Assert.IsNotType<Marked>(plain);
     }
 
+    /// <summary>
+    /// A name means one device, whichever face injects it: <c>[FromKeyedServices("core-1")] ISnmpChannel</c> is the channel
+    /// of the target the tree names <c>core-1</c>, as a module client of that name is — lent, so a container scope that
+    /// disposes what it resolved leaves the wire the tree polls over.
+    /// </summary>
+    [Fact]
+    public async Task A_target_in_the_tree_is_a_keyed_channel_by_its_name()
+    {
+        await using ISnmpListener agent = Served.Serve();
+        var services = new ServiceCollection();
+        services.AddSnmp(configuration => configuration.Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        await using ServiceProvider provider = services.BuildValidated();
+
+        await using (AsyncServiceScope scope = provider.CreateAsyncScope())
+        {
+            ISnmpChannel channel = scope.ServiceProvider.GetRequiredKeyedService<ISnmpChannel>("core-1");
+            Assert.Equal("core-1", channel.Target.Name);
+            Assert.NotEmpty(await channel.GetAsync(["1.3.6.1.2.1.1.5.0"]).ToListAsync());
+        }
+
+        ISnmpTargetNode node = provider.GetRequiredService<SnmpEnvironments>().Targets["core-1"];
+        Assert.NotEmpty(await node.GetAsync(["1.3.6.1.2.1.1.5.0"]).ToListAsync());
+    }
+
+    [Fact]
+    public async Task A_name_that_is_both_a_profile_and_a_target_is_refused_as_a_channel()
+    {
+        var services = new ServiceCollection();
+        services.AddSnmp(configuration => configuration.Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16102")));
+        services.AddSnmpChannel("core-1", profile => profile.Address = "127.0.0.1:16103");
+        await using ServiceProvider provider = services.BuildValidated();
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredKeyedService<ISnmpChannel>("core-1"));
+
+        Assert.Contains("'core-1' is both a channel profile and a target", refused.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_receiver_registered_in_code_is_a_row_of_the_receivers_section()
     {

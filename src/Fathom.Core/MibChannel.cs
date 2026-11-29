@@ -23,6 +23,57 @@ public static class MibChannelExtensions
         return channel is MibChannel already && ReferenceEquals(already.Mib, mib) ? channel : new MibChannel(channel, mib);
     }
 
+    /// <summary>
+    /// <b>This channel, naming with <paramref name="module"/> too</b> — what a module client does with the channel it is
+    /// given. The MIB is the nearest one the channel's decorators already name with (the standard corpus when there is
+    /// none), with the module folded in, so every name the channel had is kept. A channel whose MIB already knows the
+    /// module — one a container minted after <c>AddSnmpClient</c> taught its MIB — is returned as it is.
+    /// </summary>
+    /// <remarks>
+    /// Folded once per MIB and module (<see cref="ConditionalWeakTable{TKey, TValue}"/>, so a corpus that is replaced is
+    /// not kept alive by having been asked): a client is minted per call, as a channel is, and must not fold a corpus
+    /// each time.
+    /// </remarks>
+    /// <param name="channel">The channel the client was given.</param>
+    /// <param name="module">The client's module.</param>
+    internal static ISnmpChannel Knowing(this ISnmpChannel channel, MibModuleReference module)
+    {
+        SnmpMib? nearest = Nearest(channel);
+        SnmpMib known = nearest ?? SnmpMib.Default;
+        SnmpMib folded = Folds.GetValue(known, static _ => new ConditionalWeakTable<MibModuleReference, SnmpMib>())
+            .GetValue(module, compiled => Knows(known, compiled) ? known : known.With(compiled));
+        return nearest is not null && ReferenceEquals(folded, nearest) ? channel : channel.WithMib(folded);
+    }
+
+    private static readonly ConditionalWeakTable<SnmpMib, ConditionalWeakTable<MibModuleReference, SnmpMib>> Folds = new();
+
+    /// <summary>
+    /// <b>The MIB <paramref name="source"/> names with</b> — what an untyped read that takes a name resolves it against
+    /// when the caller passes none: a tier's own MIB, or the nearest one a channel's decorators name with (a module
+    /// client's includes its module); the standard corpus when it has none. If every caller had to pass the MIB the
+    /// source already has, the source should know it.
+    /// </summary>
+    /// <param name="source">What the read runs on.</param>
+    internal static SnmpMib NamesWith(this ISnmpQueryable source) => source switch
+    {
+        ISnmpEnvironment environment => environment.Mib,
+        SnmpContainer container => container.NamingMib ?? SnmpMib.Default,
+        ISnmpChannel channel => Nearest(channel) ?? SnmpMib.Default,
+        _ => SnmpMib.Default,
+    };
+
+    // The MIB of the nearest naming decorator down a channel's chain.
+    private static SnmpMib? Nearest(ISnmpChannel channel)
+    {
+        for (ISnmpChannel? link = channel; link is not null; link = (link as SnmpChannelDecorator)?.Beneath)
+            if (link is MibChannel named) return named.Mib;
+        return null;
+    }
+
+    // Every node the module registers is already the node this MIB has at that OID, under that name.
+    private static bool Knows(SnmpMib mib, MibModuleReference module)
+        => module.All(node => mib.Find(node.Oid) is { } found && found.Oid == node.Oid && found.Name == node.Name);
+
     /// <summary>One sample, deserialized: named and defined by the MIB, whatever the channel beneath knew.</summary>
     /// <param name="sample">The sample as the channel produced it.</param>
     /// <param name="mib">The MIB.</param>

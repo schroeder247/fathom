@@ -62,6 +62,12 @@ public static class SnmpServiceCollectionExtensions
     /// Add the SDK, bound to a section of configuration — the configuration, wherever it lives. A bad key is a
     /// startup failure naming it, not a device that mysteriously never answers.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Dispose the container with <c>await using</c>; <see cref="AddSnmp(IServiceCollection, Func{SnmpMib, SnmpMib})"/>
+    /// says why.
+    /// </para>
+    /// </remarks>
     /// <param name="services">The collection.</param>
     /// <param name="section">The configuration's root — a <c>Fathom</c> section, a context, a manager.</param>
     /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
@@ -99,6 +105,10 @@ public static class SnmpServiceCollectionExtensions
     /// and beneath a property the chain descends the tree it describes. What only code can hand over — an
     /// agent's state, a channel decorator — has a verb of its own beside this.
     /// </para>
+    /// <para>
+    /// Dispose the container with <c>await using</c>; <see cref="AddSnmp(IServiceCollection, Func{SnmpMib, SnmpMib})"/>
+    /// says why.
+    /// </para>
     /// </remarks>
     /// <param name="services">The collection.</param>
     /// <param name="configuration">The chain: the environment, and everything beside it.</param>
@@ -123,6 +133,20 @@ public static class SnmpServiceCollectionExtensions
     /// line, and whatever the host added, layered as the host layers them, re-bound as the host reloads them.
     /// Without one, the graph is what the fluent verbs write in code.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Dispose the container with <c>await using</c>.</b> What this composes releases asynchronously: the
+    /// shared socket set waits for its receive loops, the data plane for its polls, the tree for its channels.
+    /// The framework's own service discovery, composed here so a target may be named rather than addressed, holds
+    /// a <see cref="Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver"/>, which implements
+    /// <see cref="IAsyncDisposable"/> alone. <see cref="ServiceProvider.Dispose"/> refuses such a graph by the
+    /// container's own design, naming the type and saying "Use DisposeAsync to dispose the container", so
+    /// <c>await using ServiceProvider provider = …</c> is the disposal this supports, and making Fathom's own
+    /// types synchronous would not change it. A host already disposes its provider asynchronously (the generic
+    /// host's <see cref="IDisposable.Dispose"/> waits on its <see cref="IAsyncDisposable.DisposeAsync"/>), and
+    /// so does <see cref="FathomContext"/>.
+    /// </para>
+    /// </remarks>
     /// <param name="services">The collection.</param>
     /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
     public static IServiceCollection AddSnmp(
@@ -315,12 +339,13 @@ public static class SnmpServiceCollectionExtensions
         // open, when the host starts -- never when the first consumer happens to ask.
         services.AddHostedService<FathomHostedConfiguration>();
 
-        // Named things are keyed services. One registration answers any key, resolved through the same
-        // factory that answers by name, so [FromKeyedServices("uplink")] ISnmpChannel injects a profile and
-        // [FromKeyedServices("core-1")] ISnmpTargetNode injects a node -- both from the live configuration. An
-        // unknown name is the factory's clear error at resolution; the container cannot validate a key it
-        // has never seen, which the framework's own guidance notes.
-        services.TryAddKeyedTransient<ISnmpChannel>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<ISnmpChannelFactory>().Create(Named(key)));
+        // Named things are keyed services. One registration answers any key, from the live configuration:
+        // [FromKeyedServices("core-1")] ISnmpTargetNode injects a node, and [FromKeyedServices(name)] ISnmpChannel the
+        // channel of whatever the name means -- a profile the factory mints, or a target in the tree, which lends its
+        // own (Reached, the one answer a module client of that name gets too). An unknown name, or one that is both, is
+        // a clear error at resolution; the container cannot validate a key it has never seen, which the framework's own
+        // guidance notes.
+        services.TryAddKeyedTransient<ISnmpChannel>(KeyedService.AnyKey, (provider, key) => Reached(provider, Named(key)));
         services.TryAddKeyedSingleton<ISnmpListener>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<ISnmpAgentHostFactory>().Create(Named(key)));
         services.TryAddKeyedSingleton<ISnmpNotificationReceiver>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<ISnmpNotificationReceiverFactory>().Create(Named(key)));
         services.TryAddKeyedTransient<ISnmpTargetNode>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<SnmpEnvironments>().Targets[Named(key)]);
@@ -457,6 +482,80 @@ public static class SnmpServiceCollectionExtensions
 
         services.AddSnmp();
         return new SnmpChannelBuilder(name, services);
+    }
+
+    /// <summary>
+    /// <b>A module's client, injected by a device's name</b> — keyed DI, which Microsoft now advises over typed clients,
+    /// and SNMP's own case, where many devices implement one module: after <c>services.AddSnmpClient&lt;AcmeFanMib.Client&gt;()</c>,
+    /// <c>[FromKeyedServices("fan-1")] AcmeFanMib.Client</c> is the client of the target the tree names <c>fan-1</c>, over
+    /// its own channel, or of the channel profile of that name. The container's MIB learns the module, so a configuration,
+    /// the plane and the shell name its objects too.
+    /// </summary>
+    /// <remarks>
+    /// A name means one device: one that is both a profile and a target in the tree is refused at resolution, and one that
+    /// is neither says so, rather than handing back a client that reaches nothing. Transient, as the keyed channel is.
+    /// </remarks>
+    /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
+    /// <param name="services">The collection.</param>
+    public static IServiceCollection AddSnmpClient<TClient>(this IServiceCollection services)
+        where TClient : class, ISnmpChannel, IMibClient<TClient>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSnmp();
+        // The module joins the container's MIB once, however often its client is registered: a fold of the corpus is
+        // the cost, and the merge law makes a second fold of the same module the first.
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(MibClientRegistration<TClient>))) return services;
+        services.AddSingleton<MibClientRegistration<TClient>>();
+        services.AddSnmpMib(mib => mib.With(TClient.Definition));
+        services.AddKeyedTransient(KeyedService.AnyKey, (provider, key) => Minted<TClient>(provider, key));
+        return services;
+    }
+
+    // A module client of the device a name means.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "the channel becomes the client's inner channel, which the client disposes")]
+    private static TClient Minted<TClient>(IServiceProvider provider, object? key)
+        where TClient : ISnmpChannel, IMibClient<TClient>
+        => TClient.Create(Reached(provider, key as string
+            ?? throw new InvalidOperationException($"a module client is keyed by a device's name; '{key}' is not a name")));
+
+    // The device a name means, as a channel -- one answer for every keyed face, the channel's and a module client's: a
+    // channel profile, minted by the factory, or a target in the tree, which lends its own channel. A name means one
+    // device, so one that is both is refused, and one that is neither says so.
+    private static ISnmpChannel Reached(IServiceProvider provider, string name)
+    {
+        bool profile = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Channels.ContainsKey(name);
+        bool target = provider.GetRequiredService<SnmpEnvironments>().Targets.TryGetValue(name, out ISnmpTargetNode? node);
+        return (profile, target) switch
+        {
+            (true, true) => throw new InvalidOperationException($"'{name}' is both a channel profile and a target in the tree; a name means one device, so rename one of them"),
+            (true, false) => provider.GetRequiredService<ISnmpChannelFactory>().Create(name),
+            (false, true) => MibClients.Lend(node!),
+            _ => throw new InvalidOperationException($"no channel profile named '{name}' is registered, and no target in the tree is named '{name}'"),
+        };
+    }
+
+    /// <summary>
+    /// <b>A module's client for a device outside the tree</b> — <c>AddGrpcClient&lt;TClient&gt;("name", …)</c>'s shape: a
+    /// channel profile of that name (<c>Channels:bench</c>, which a file can declare instead), injected as
+    /// <c>[FromKeyedServices("bench")] AcmeFanMib.Client</c> and minted by <c>factory.Create&lt;AcmeFanMib.Client&gt;("bench")</c>.
+    /// A device the tree already declares needs no profile: <see cref="AddSnmpClient{TClient}(IServiceCollection)"/>.
+    /// </summary>
+    /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
+    /// <param name="services">The collection.</param>
+    /// <param name="name">The channel profile's name, and the key the client is injected by.</param>
+    /// <param name="configure">Where the device is and how it is spoken to; a profile a file already declares needs nothing here.</param>
+    /// <returns>The profile's builder, so <c>AddDecorator</c> wraps this client's channels only.</returns>
+    public static ISnmpChannelBuilder AddSnmpClient<TClient>(
+        this IServiceCollection services,
+        string name,
+        Action<SnmpChannelProfileOptions>? configure = null)
+        where TClient : class, ISnmpChannel, IMibClient<TClient>
+    {
+        ISnmpChannelBuilder builder = services.AddSnmpChannel(name, configure);
+        services.AddSnmpClient<TClient>();
+        return builder;
     }
 
     /// <summary>

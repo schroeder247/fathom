@@ -181,7 +181,7 @@ public sealed class ConfigurationFailurePathLogTests
             .BuildServiceProvider();
         await using (services)
         {
-            await using var discovery = new SnmpDiscovery(
+            using var discovery = new SnmpDiscovery(
                 services.GetRequiredService<ServiceEndpointResolver>(),
                 services.GetRequiredService<IOptionsMonitor<FathomConfiguration>>(),
                 loggers);

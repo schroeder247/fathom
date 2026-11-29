@@ -25,7 +25,7 @@ ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotifi
     .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
 Oid linkDown = Oid.Parse("1.3.6.1.6.3.1.1.5.3");
-await Fathom.SnmpNotifications.Trap(linkDown, sender)
+await SnmpNotifications.Trap(linkDown, sender)
     .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))         // ifIndex.7
     .SendAsync();
 
@@ -103,7 +103,7 @@ never shows the credential.
 
 <!-- snippet: traps-and-informs-inform -->
 ```csharp
-bool acknowledged = await Fathom.SnmpNotifications.Inform(linkDown, sender)
+bool acknowledged = await SnmpNotifications.Inform(linkDown, sender)
     .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))
     .SendAsync();
 
@@ -123,7 +123,7 @@ var secondary = new SnmpTarget { Name = "nms-2", EndPoint = IPEndPoint.Parse("10
 SnmpNotificationSenderCollection managers = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
     .CreateSenders([primary, secondary]);
 
-IReadOnlyList<(SnmpTarget Target, bool Ok)> results = await Fathom.SnmpNotifications.Inform(linkDown).SendAsync(managers);
+IReadOnlyList<(SnmpTarget Target, bool Ok)> results = await SnmpNotifications.Inform(linkDown).SendAsync(managers);
 foreach ((SnmpTarget manager, bool ok) in results)
     Console.WriteLine($"{manager.Name}: {(ok ? "acknowledged" : "silent")}");
 ```
@@ -158,7 +158,7 @@ ISnmpNotificationSender secure = context.Services.GetRequiredService<ISnmpNotifi
     Version = SnmpVersion.V3,
     User = ops,
 });
-await Fathom.SnmpNotifications.Trap(linkDown, secure).SendAsync();
+await SnmpNotifications.Trap(linkDown, secure).SendAsync();
 ```
 
 RFC 3412 decides whose engine each notification is under:

@@ -41,8 +41,8 @@ internal static class TrapV1Translation
         var payload = new List<Varbind>();
         foreach (Varbind v in trap.Varbinds)
         {
-            if (v.Oid.Equals(SnmpNotifications.SysUpTime0)) { timestamp = (uint)v.Value.AsUInt64(); continue; }
-            if (v.Oid.Equals(SnmpNotifications.SnmpTrapOid0)) { trapOid = v.Value.AsOid(); continue; }
+            if (v.Oid.Equals(SnmpNotificationPreamble.SysUpTime0)) { timestamp = (uint)v.Value.AsUInt64(); continue; }
+            if (v.Oid.Equals(SnmpNotificationPreamble.SnmpTrapOid0)) { trapOid = v.Value.AsOid(); continue; }
             if (v.Oid.Equals(SnmpTrapEnterprise0)) { enterpriseOverride = v.Value.AsOid(); continue; }   // §3.2(1): consumed, not forwarded
             payload.Add(v);
         }
@@ -70,8 +70,8 @@ internal static class TrapV1Translation
 
         var vars = new List<Varbind>(fields.Varbinds.Count + 5)
         {
-            new(SnmpNotifications.SysUpTime0, SnmpValue.TimeTicks(fields.Timestamp)),
-            new(SnmpNotifications.SnmpTrapOid0, SnmpValue.ObjectIdentifier(trapOid)),
+            new(SnmpNotificationPreamble.SysUpTime0, SnmpValue.TimeTicks(fields.Timestamp)),
+            new(SnmpNotificationPreamble.SnmpTrapOid0, SnmpValue.ObjectIdentifier(trapOid)),
         };
         vars.AddRange(fields.Varbinds);
         vars.Add(new Varbind(SnmpTrapAddress0, SnmpValue.IpAddress(fields.AgentAddr)));    // §3.1(4)

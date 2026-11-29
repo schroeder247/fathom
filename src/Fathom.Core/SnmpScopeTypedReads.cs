@@ -163,12 +163,12 @@ public static class SnmpScopeTypedReads
     /// <summary>A table from every target in the scope, by name, shaped into rows by the MIB.</summary>
     /// <param name="scope">The scope.</param>
     /// <param name="table">The table's descriptor, e.g. <c>ifTable</c>.</param>
-    /// <param name="mib">How the OIDs are named; the standard corpus by default.</param>
+    /// <param name="mib">How the OIDs are named; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
     public static ValueTask<IReadOnlyDictionary<string, SnmpTable>> TableAsync(this ISnmpScope scope, string table, SnmpMib? mib = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        mib ??= SnmpMib.Default;
+        mib ??= scope.NamesWith();
         SnmpObjectReference root = SnmpTable.Definition(mib, table);
         return PerTargetAsync(scope, scope.WalkAsync(root, cancellationToken), samples => (true, SnmpTable.Shape(mib, table, samples)));
     }
@@ -264,7 +264,7 @@ public static class SnmpScopeTypedReads
     /// <summary>A table from this target, by name.</summary>
     /// <param name="target">The target.</param>
     /// <param name="table">The table's descriptor.</param>
-    /// <param name="mib">How the OIDs are named; the standard corpus by default.</param>
+    /// <param name="mib">How the OIDs are named; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     public static ValueTask<SnmpTable> TableAsync(this ISnmpTargetNode target, string table, SnmpMib? mib = null, CancellationToken cancellationToken = default)
         => ((ISnmpQueryable)target).TableAsync(table, mib, cancellationToken);

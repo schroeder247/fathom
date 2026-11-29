@@ -311,6 +311,31 @@ public sealed class MibAssemblyCompilerTests
         Assert.Contains("REACH-MIB", refused.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A module's client takes a cancellation token and answers a value task, so the audit admits those two types from
+    /// <c>System.Threading</c> and nothing else there: a member whose signature hands back a <c>Task</c> is refused by
+    /// that type's own name.
+    /// </summary>
+    [Fact]
+    public void The_audit_admits_a_clients_token_and_value_task_and_nothing_else_of_threading()
+    {
+        byte[] client = Emitted("public static class Reads { public static System.Threading.Tasks.ValueTask<int> Read(System.Threading.CancellationToken cancellationToken = default) => new(42); }");
+        byte[] escape = Emitted("public static class Escapes { public static System.Threading.Tasks.Task<int> Run(System.Threading.Tasks.ValueTask<int> read) => read.AsTask(); }");
+
+        MibAssemblyAudit.Check(client, "CLIENT-MIB");
+        MibCompileException refused = Assert.Throws<MibCompileException>(() => MibAssemblyAudit.Check(escape, "ESCAPE-MIB"));
+
+        Assert.Contains("System.Threading.Tasks.Task`1", refused.Message, StringComparison.Ordinal);
+    }
+
+    private static byte[] Emitted(string code)
+    {
+        CSharpCompilation compilation = CSharpCompilation.Create("Audited", [CSharpSyntaxTree.ParseText(code)], Basic(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        Assert.True(compilation.Emit(image).Success);
+        return image.ToArray();
+    }
+
     private static MetadataReference[] Basic()
     {
         string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;

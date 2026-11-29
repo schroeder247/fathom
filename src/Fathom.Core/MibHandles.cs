@@ -196,13 +196,51 @@ public sealed record MibGroup<TGroup>(string Name, Oid Oid, string Module)
 /// <param name="FixedLength">A fixed-size <c>OCTET STRING</c>'s octet count; zero when variable.</param>
 public sealed record MibIndexPart(string Name, SmiType Syntax, int FixedLength = 0);
 
-/// <summary>An information module, by name and identity — what <c>sysORTable</c> reports a device implementing.</summary>
+/// <summary>
+/// <b>An information module, by name and identity</b> — what <c>sysORTable</c> reports a device implementing — and
+/// <b>the nodes it registers</b>, so a module the build compiled is also a contribution to the MIB:
+/// <c>SnmpMib.Default.With(AcmeFanMib.Module)</c> names what arrives from it, with no <c>.mib</c> file at run time.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A module is the unit SMI defines (RFC 2578 §3), and a corpus is made of them, so the compiled module is the
+/// collection a <see cref="SnmpMib"/> folds — through <see cref="SnmpMib.With(IEnumerable{MibNode})"/> and its
+/// per-field law, as a module read from text is. The build placed every object to type it; these are the nodes
+/// it placed. They carry every fact a node holds but its DESCRIPTION: documentation names and renders nothing.
+/// </para>
+/// <para>
+/// Built on first enumeration, not with the module's handles: a typed read needs no node, and a module of a
+/// thousand objects should not build a thousand of them to read one.
+/// </para>
+/// </remarks>
 /// <param name="Name">The module's name, e.g. <c>IF-MIB</c>.</param>
 /// <param name="Identity">Its MODULE-IDENTITY OID, when it declares one; what a <c>sysORID</c> names.</param>
-public sealed record MibModuleReference(string Name, Oid? Identity)
+public sealed record MibModuleReference(string Name, Oid? Identity) : IReadOnlyCollection<MibNode>
 {
+    private static readonly Lazy<IReadOnlyList<MibNode>> NoNodes = new(() => []);
+    private readonly Lazy<IReadOnlyList<MibNode>> _nodes = NoNodes;
+
+    /// <summary>A module and the nodes it registers.</summary>
+    /// <param name="name">The module's name.</param>
+    /// <param name="identity">Its MODULE-IDENTITY OID, when it declares one.</param>
+    /// <param name="nodes">The nodes it registers, built when first enumerated.</param>
+    public MibModuleReference(string name, Oid? identity, Func<IReadOnlyList<MibNode>> nodes)
+        : this(name, identity)
+    {
+        ArgumentNullException.ThrowIfNull(nodes);
+        _nodes = new Lazy<IReadOnlyList<MibNode>>(nodes, LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
     /// <summary>The scalars the module defines that an agent can answer: what its snapshot's one GET asks for.</summary>
     public IReadOnlyList<MibObject> Scalars { get; init; } = [];
+
+    /// <summary>How many nodes the module registers.</summary>
+    public int Count => _nodes.Value.Count;
+
+    /// <inheritdoc/>
+    public IEnumerator<MibNode> GetEnumerator() => _nodes.Value.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <inheritdoc/>
     public override string ToString() => Name;

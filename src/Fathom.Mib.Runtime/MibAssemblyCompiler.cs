@@ -413,6 +413,11 @@ public static class MibAssemblyAudit
     private static readonly string[] ForbiddenNamespaces =
         ["System.IO", "System.Net.Sockets", "System.Net.Http", "System.Reflection.Emit", "System.Runtime.Loader", "System.Security", "System.Threading"];
 
+    // The two types a module's client needs from System.Threading, both inert: the token a caller cancels with, and
+    // the value a read answers. Everything else there -- Thread, Task, Timer, ThreadPool -- stays refused, and a member
+    // whose signature hands back a Task (ValueTask.AsTask) names Task, so it is refused by that name.
+    private static readonly string[] AdmittedTypes = ["System.Threading.CancellationToken", "System.Threading.Tasks.ValueTask`1"];
+
     private static readonly string[] ForbiddenTypes =
         ["System.Diagnostics.Process", "System.Diagnostics.ProcessStartInfo", "System.Reflection.Assembly", "System.Activator", "System.AppDomain", "System.Environment",
          "System.Runtime.InteropServices.Marshal", "System.Runtime.InteropServices.NativeLibrary", "System.Runtime.InteropServices.DllImportAttribute", "System.Runtime.InteropServices.LibraryImportAttribute"];
@@ -443,6 +448,7 @@ public static class MibAssemblyAudit
             TypeReference type = metadata.GetTypeReference(handle);
             string ns = metadata.GetString(type.Namespace);
             string full = ns.Length == 0 ? metadata.GetString(type.Name) : $"{ns}.{metadata.GetString(type.Name)}";
+            if (AdmittedTypes.Contains(full, StringComparer.Ordinal)) continue;
             if (ForbiddenNamespaces.Any(forbidden => ns == forbidden || ns.StartsWith(forbidden + ".", StringComparison.Ordinal)) || ForbiddenTypes.Contains(full, StringComparer.Ordinal))
                 throw Refused(module, $"it references {full}");
         }

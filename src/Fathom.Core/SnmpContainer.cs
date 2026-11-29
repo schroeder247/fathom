@@ -35,6 +35,9 @@ public class SnmpContainer : ISnmpNode
     /// <summary>The names this node can be asked in, if it was given any.</summary>
     protected SnmpMib? Mib => _mib;
 
+    // The same, for the SDK's own question "what does this node name with?" (MibChannelExtensions.NamesWith).
+    internal SnmpMib? NamingMib => _mib;
+
     /// <summary>Create a container.</summary>
     /// <param name="name">What this node is called — the value it stamps onto samples passing up.</param>
     /// <param name="children">What it contains.</param>

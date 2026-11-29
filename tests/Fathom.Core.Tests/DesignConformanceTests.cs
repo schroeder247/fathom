@@ -48,6 +48,26 @@ public sealed class DesignConformanceTests
         Assert.Empty(offenders);
     }
 
+    // PHILOSOPHY's Census audit. A reader's program opens with `using Fathom; using Fathom.Snmp;`, as every page
+    // tells it to, so a public name declared in two of those namespaces is CS0104 at every unqualified use. Every
+    // caller then has to write the namespace. The library cannot see this itself: its own code sits inside
+    // `namespace Fathom.*`, where the enclosing namespace wins. `Fathom.Snmp.SnmpNotifications` hid
+    // `Fathom.SnmpNotifications.Trap` that way from the samples and the docs. The assemblies here are the three
+    // layers those two usings span.
+    [Fact]
+    public void No_public_type_name_is_declared_in_two_Fathom_namespaces()
+    {
+        List<string> offenders = new[] { typeof(Fathom.Asn.AsnTag).Assembly, typeof(Oid).Assembly, Library }
+            .SelectMany(assembly => assembly.GetExportedTypes())
+            .Where(type => !type.IsNested)
+            .GroupBy(type => type.Name, StringComparer.Ordinal)
+            .Where(sameName => sameName.Select(type => type.Namespace).Distinct(StringComparer.Ordinal).Count() > 1)
+            .Select(sameName => $"{sameName.Key}: {string.Join(", ", sameName.Select(type => type.FullName).Order(StringComparer.Ordinal))}")
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
     [Fact]
     public void Every_async_enumerable_method_marks_enumerator_cancellation()
     {
@@ -216,6 +236,18 @@ public sealed class DesignConformanceTests
 
         Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfiguration>));
         Assert.Equal("log", Assert.Single(provider.GetServices<SnmpSinkKind>()).Kind);
+    }
+
+    /// <summary>The generic client verb, over a module the SDK ships: the same two facts as every other verb.</summary>
+    [Fact]
+    public void The_client_verb_registers_the_graph_validator_and_builds_a_validated_container()
+    {
+        var services = new ServiceCollection();
+
+        services.AddSnmpClient<Fathom.Mibs.SnmpV2Mib.Client>();
+        using ServiceProvider provider = services.BuildValidated();
+
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfiguration>));
     }
 
     // ---- the reflection beneath the rules ----

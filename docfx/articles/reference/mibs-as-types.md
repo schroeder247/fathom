@@ -112,6 +112,100 @@ its rows and their typed keys, and its `Snapshot`. Dropping a vendor's MIB into 
 takes; a module a class already declares with `[MibModule]` stays that class's. The INDEX, AUGMENTS, UNITS and
 named numbers come from the module's own text, the same way a runtime import reads them.
 
+## A module is a client
+
+As a gRPC service compiles to `Greeter.GreeterClient`, every module compiles to a client. `AcmeFanMib.Client` reads
+the module's objects as methods — `GetAcmeFanChassisAsync()`, `GetAcmeFanTableAsync()`, `GetAcmeFanEntryAsync(tray, slot)`
+with the INDEX as typed parameters, `GetSnapshotAsync()` — and names what arrives with the module itself, so nothing
+is registered beside it. A target the configuration declares mints its client, as Azure's `BlobContainerClient` mints
+a `BlobClient`:
+
+<!-- snippet: mibs-as-types-client-tree -->
+```csharp
+AcmeFanMib.Client fan = context.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();   // over the target's own channel, lent
+```
+
+The client reads over the target's own channel — its settled reach, its policies, its environment's sockets — and
+borrows it: disposing the client leaves the wire the tree polls over. In a container, a client is injected by the
+device's name, keyed, as Microsoft now advises for `HttpClient` too; SNMP is that case, since many devices implement
+one module:
+
+<!-- snippet: mibs-as-types-client-services -->
+```csharp
+services.AddSnmpClient<AcmeFanMib.Client>();                                              // any device by its name: a target in the tree
+services.AddSnmpClient<AcmeFanMib.Client>("bench", target => target.Address = "10.9.0.5")   // a device outside the tree: Channels:bench
+    .AddDecorator(channel => channel.AsReadOnly());
+```
+
+<!-- snippet: mibs-as-types-client-consumer -->
+```csharp
+public sealed class FanDashboard([FromKeyedServices("fan-1")] AcmeFanMib.Client fans)
+{
+    public async Task<uint> SpeedAsync(int tray, int slot) => (await fans.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
+}
+```
+
+A scope is its targets, so a scope's clients are LINQ — there is no client of a scope, as no Azure container client
+performs a blob's operation on every blob. Beside it, the scope's own read asks every target at once and answers once
+per target:
+
+<!-- snippet: mibs-as-types-client-scope -->
+```csharp
+ISnmpScope dallas = context.Environments["lab"]["dallas"];
+Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per target
+IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.TableAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
+```
+
+A name means one device: the target the tree names `fan-1`, or the channel profile `bench` declares (a file's
+`Channels: bench:` says the same), minted by `factory.Create<AcmeFanMib.Client>("bench")` too. A name that is both is
+refused, and one that is neither says so. Registering the client teaches the container's MIB the module, so the
+configuration, the plane and the shell name its objects too; the profile's builder takes `AddDecorator` for that
+device's channels only. Without a container or a tree, a client is built over any channel, and owns it:
+
+<!-- snippet: mibs-as-types-client -->
+```csharp
+await using var fans = new AcmeFanMib.Client(channel);                                           // any channel, one built by hand included
+IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry> rows = await fans.GetAcmeFanTableAsync();   // keyed by (tray, slot)
+AcmeFanMib.AcmeFanEntry fan = await fans.GetAcmeFanEntryAsync(2, 5);                             // one row, by its INDEX
+await foreach (SnmpVariableSample sample in fans.WalkAsync(AcmeFanMib.AcmeFanTable))
+    Console.WriteLine(sample);                                                                   // prints: acmeFanSpeed.2.5 = 4200
+```
+
+**What the module does not know.** A client is a channel, so everything a channel does stays on it: an object no
+compiled module defines is read as any channel reads it, named as far as the MIB knows — the untyped call on the same
+client, as `GetStringAsync` is on a typed `HttpClient`'s. Against a device that also answers a board revision under
+ACME's arc:
+
+<!-- snippet: mibs-as-types-client-unknown -->
+```csharp
+await foreach (SnmpVariableSample sample in fans.WalkAsync("1.3.6.1.4.1.99999.9"))
+    Console.WriteLine(sample);                                                                   // prints: enterprises.99999.9.0 = rev-b
+```
+
+A table's typed rows hold the columns its module declares; a walk of the table on the same client
+(`fans.WalkAsync(AcmeFanMib.AcmeFanTable)`) returns every cell the device answers, named as far as the MIB knows. An
+untyped read that takes a name — `fans.TableAsync("acmeFanTable")`, `fans.ReadAsync(["acmeFanChassis.0"])` — resolves it
+with the MIB the client names with, its module included, as a read on a target resolves with the tree's.
+
+## The module names what arrives
+
+A typed read needs no MIB: on the wire the OID is the object's name, and the handle carries the OID, the type and
+the definition. A client names what arrives by itself. Without one — a channel that reads several modules, or a
+container whose configuration and plane should name a module's objects with no client registered — the module joins
+a MIB as any module does: `AcmeFanMib.Module` is an `IReadOnlyCollection<MibNode>`, the nodes the build placed, which
+`SnmpMib.With` folds in exactly as it folds a module read from text.
+
+<!-- snippet: mibs-as-types-compiled-names -->
+```csharp
+ISnmpChannel named = channel.WithMib(SnmpMib.Default.With(AcmeFanMib.Module));   // a walk of AcmeFanMib.AcmeFanTable reads acmeFanSpeed.2.5 = 4200
+services.AddSnmpMib(mib => mib.With(AcmeFanMib.Module));                          // a container's MIB, the same way
+```
+
+`channel` is any channel, one built by hand included, and `services` an `IServiceCollection`. No `.mib` file is
+needed at run time. Composing is explicit, as registering a generated System.Text.Json context is: a module joins
+the MIB it is given to, and no other. Its nodes carry every fact the module states except its DESCRIPTION; the
+configuration's `Mibs:` is for a module nobody compiled, and adds its descriptions to one that was.
+
 ## What a handle is
 
 | Handle | Says statically | In a plan it names |

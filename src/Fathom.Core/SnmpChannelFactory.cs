@@ -16,7 +16,9 @@ namespace Fathom;
 /// <remarks>
 /// A channel is a cheap façade over the shared exchange, so it is minted per call rather than cached. That
 /// is the same line <c>DefaultHttpClientFactory</c> draws between its pooled handlers and its minted
-/// clients: the expensive, shared thing lives below, and what a caller holds is disposable and cheap.
+/// clients: the expensive, shared thing lives below, and what a caller holds is disposable and cheap. An
+/// environment whose <c>Exchange:</c> words ask for sockets of its own gets them below as well: the factory holds them
+/// for every channel into that environment and closes them when the container is disposed.
 /// </remarks>
 public interface ISnmpChannelFactory
 {
@@ -31,6 +33,16 @@ public interface ISnmpChannelFactory
 }
 
 /// <summary>Mints channels over the one shared exchange, applying whatever the graph says wraps them.</summary>
+/// <remarks>
+/// <b>It owns what it mints beneath a channel, and nothing it was handed.</b> An environment that declares its own
+/// <c>Exchange:</c> words gets a socket set of its own. The factory mints it the first time a channel names that
+/// environment, keeps it for as long as the factory lives, and closes it on <see cref="DisposeAsync"/>, which the
+/// container calls when it is disposed. A channel still held over those sockets then refuses, as one over the shared
+/// exchange does. The shared exchange was handed in, so it is not the factory's to close: the container closes it if
+/// the container made it, and whoever registered it closes it otherwise. The channels are the caller's, because a
+/// factory that mints per call hands over what it mints. This is the agent and receiver factories' rule for their
+/// sockets (<see cref="SnmpAgentHostFactory"/>, <see cref="SnmpNotificationReceiverFactory"/>).
+/// </remarks>
 internal sealed class SnmpChannelFactory(
     IOptionsMonitor<FathomConfiguration> options,
     ISnmpExchange exchange,
@@ -39,7 +51,7 @@ internal sealed class SnmpChannelFactory(
     IServiceProvider services,
     ILoggerFactory? loggers = null,
     TimeProvider? time = null,
-    SnmpMib? mib = null) : ISnmpChannelFactory
+    SnmpMib? mib = null) : ISnmpChannelFactory, IAsyncDisposable
 {
     public ISnmpChannel Create(string name)
     {
@@ -65,20 +77,46 @@ internal sealed class SnmpChannelFactory(
         return Wrap(Open(target, path), null);
     }
 
-    // An environment's own socket set, minted once from its Exchange words and kept for as long as the
-    // factory is; the context's one set for every environment that names none. The path names the
-    // environment first (environment.scope.target), which is how a channel knows whose sockets it sits on.
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ISnmpExchange> _own = new(StringComparer.OrdinalIgnoreCase);
+    // An environment's own socket set, minted once from its Exchange words and closed with the factory; the
+    // context's one set for every environment that names none. The path names the environment first
+    // (environment.scope.target), which is how a channel knows whose sockets it sits on. Minted under the gate,
+    // not through ConcurrentDictionary.GetOrAdd: that may run its value factory twice and keep one result,
+    // and the other socket set would belong to nobody. The gate also orders a mint against DisposeAsync.
+    private readonly Dictionary<string, UdpSnmpExchange> _own = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lock _minting = new();
+    private bool _disposed;
 
     private ISnmpExchange Substrate(string? path)
     {
         if (path is null) return exchange;
         string environment = path.Split('.', 2)[0];
         if (!options.CurrentValue.Environments.TryGetValue(environment, out SnmpEnvironmentOptions? declared) || declared.Exchange is null) return exchange;
-        return _own.GetOrAdd(environment, name => new UdpSnmpExchange(
-            declared.Exchange,
-            codec,
-            loggers?.CreateLogger(SnmpLogKind.Category(SnmpLogKind.Wire, name))));
+        lock (_minting)
+        {
+            // A socket set minted after the factory closed its own would be one nothing closes.
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!_own.TryGetValue(environment, out UdpSnmpExchange? own))
+                _own.Add(environment, own = new UdpSnmpExchange(
+                    declared.Exchange,
+                    codec,
+                    loggers?.CreateLogger(SnmpLogKind.Category(SnmpLogKind.Wire, environment))));
+            return own;
+        }
+    }
+
+    /// <summary>Close every socket set this factory minted for an environment, and leave the shared exchange to its owner.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        UdpSnmpExchange[] owned;
+        lock (_minting)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            owned = [.. _own.Values];
+            _own.Clear();
+        }
+
+        foreach (UdpSnmpExchange own in owned) await own.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -107,7 +145,7 @@ internal sealed class SnmpChannelFactory(
     /// consumer holding an <see cref="ISnmpChannel"/> cannot tell which it has.
     /// </remarks>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "the resilient exchange is the channel's, and disposing it is a no-op by design: the exchange beneath is shared and the factory's")]
+        Justification = "the resilient exchange is the channel's, and disposing it is a no-op by design: the exchange beneath is shared, the container's or (for an environment with sockets of its own) the factory's")]
     private ISnmpChannel Open(SnmpTarget target, string? path)
     {
         // A named target is resolved here if the tree did not already: discovery's answer when it has one, a
