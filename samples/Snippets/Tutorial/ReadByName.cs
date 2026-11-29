@@ -1,8 +1,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom;
 using Fathom.Snmp;
 
-namespace Fathom.Samples.Snippets.Tutorial;
+namespace Snippets.Tutorial;
 
 // docfx/articles/tutorial/02-read-by-name.md: the corpus turns names into OIDs and back.
 internal static class ReadByName

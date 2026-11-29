@@ -9,7 +9,7 @@
   <PropertyGroup>
     <!-- Program.cs is the landing page's example, a whole program that serves its own device: `dotnet run` prints it. -->
     <OutputType>Exe</OutputType>
-    <RootNamespace>Fathom.Samples.Snippets</RootNamespace>
+    <RootNamespace>Snippets</RootNamespace>
     <RollForward>Major</RollForward>
     <IsPackable>false</IsPackable>
     <!-- The pages reach EF Core, ML.NET, Roslyn and YamlDotNet through the packages that already opt out of

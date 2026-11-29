@@ -1,9 +1,10 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
+using Fathom;
 using Fathom.Snmp;
 
-namespace Fathom.Samples.Snippets.Tutorial;
+namespace Snippets.Tutorial;
 
 // docfx/articles/tutorial/index.md: the three devices every step of the tutorial runs against.
 internal static class Index

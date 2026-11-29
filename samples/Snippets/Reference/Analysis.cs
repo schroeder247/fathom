@@ -1,9 +1,10 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 
-namespace Fathom.Samples.Snippets.Reference;
+namespace Snippets.Reference;
 
 // docfx/articles/reference/analysis.md: the analysis operators, ML.NET's anomalies, and the sink kinds.
 internal static class Analysis

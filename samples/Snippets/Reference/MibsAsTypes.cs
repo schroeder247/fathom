@@ -12,7 +12,7 @@ using Fathom.Snmp;
 [assembly: MibModules(Namespace = "Acme.Mibs")]
 #endregion
 
-namespace Fathom.Samples.Snippets.Reference;
+namespace Snippets.Reference;
 
 // The generator fills a namespace-level partial class, so a [MibModule] class is declared beside the page's class.
 #region mibs-as-types-any-module

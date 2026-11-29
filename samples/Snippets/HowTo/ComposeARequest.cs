@@ -1,8 +1,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom;
 using Fathom.Snmp;
 
-namespace Fathom.Samples.Snippets.HowTo;
+namespace Snippets.HowTo;
 
 // docfx/articles/how-to/compose-a-request.md: the read verbs at every depth, and the Setup block every how-to links to.
 internal static class ComposeARequest

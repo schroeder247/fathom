@@ -1,8 +1,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom;
 using Fathom.Snmp;
 
-namespace Fathom.Samples.Snippets.Reference;
+namespace Snippets.Reference;
 
 // docfx/articles/reference/errors.md: one base to filter on, the specific type for the cause.
 internal static class Errors

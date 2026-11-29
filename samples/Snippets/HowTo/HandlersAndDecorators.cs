@@ -1,10 +1,11 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Fathom.Samples.Snippets.HowTo;
+namespace Snippets.HowTo;
 
 // docfx/articles/how-to/handlers-and-decorators.md: channel, node and agent decorators.
 internal static class HandlersAndDecorators

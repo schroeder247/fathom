@@ -1,11 +1,12 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
+using Fathom;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-namespace Fathom.Samples.Snippets.GetStarted;
+namespace Snippets.GetStarted;
 
 // docfx/articles/get-started/quickstart.md: serve a device, read it by name, walk a table, watch it, host it.
 internal static class Quickstart

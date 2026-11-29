@@ -1,8 +1,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom;
 using Microsoft.Extensions.Logging;
 
-namespace Fathom.Samples.Snippets.Tutorial;
+namespace Snippets.Tutorial;
 
 // docfx/articles/tutorial/05-watch.md: the environment polled on a plan, the stream queried, the plane shared.
 internal static class Watch

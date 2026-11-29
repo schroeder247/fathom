@@ -1,9 +1,10 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
+using Fathom;
 using Fathom.Snmp;
 
-namespace Fathom.Samples.Snippets.HowTo;
+namespace Snippets.HowTo;
 
 // docfx/articles/how-to/scale-and-buffering.md: every stream's buffer, declared once, from the socket up.
 internal static class ScaleAndBuffering

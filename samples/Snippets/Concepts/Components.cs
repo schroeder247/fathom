@@ -1,10 +1,11 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
+using Fathom;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Fathom.Samples.Snippets.Concepts;
+namespace Snippets.Concepts;
 
 // docfx/articles/concepts/components.md: every component alone, then the verb it composes into.
 internal static class Components
@@ -124,7 +125,7 @@ internal static class Components
     {
         #region components-notifications
         await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
-        bool acknowledged = await SnmpNotifications.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender).SendAsync();
+        bool acknowledged = await Fathom.SnmpNotifications.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender).SendAsync();
         await foreach (SnmpNotification notification in receiver) Console.WriteLine(notification.TrapOid);
         #endregion
         _ = acknowledged;

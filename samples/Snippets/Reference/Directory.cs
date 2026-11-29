@@ -1,10 +1,11 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom;
 using Fathom.Cli;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
-namespace Fathom.Samples.Snippets.Reference;
+namespace Snippets.Reference;
 
 // docfx/articles/reference/directory.md: the estate, the identities and the VACM groups, read out of a directory.
 // DirectoryPage, not Directory: the namespace is shared, and System.IO.Directory keeps its name in the other pages.

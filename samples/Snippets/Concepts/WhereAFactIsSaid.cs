@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-namespace Fathom.Samples.Snippets.Concepts;
+using Fathom;
+namespace Snippets.Concepts;
 
 // docfx/articles/concepts/where-a-fact-is-said.md: the tree gives reach, a watch gives the ask, a policy enforces.
 internal static class WhereAFactIsSaid

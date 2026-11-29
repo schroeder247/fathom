@@ -1,10 +1,11 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom;
 using Fathom.Snmp;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
-namespace Fathom.Samples.Snippets.Tutorial;
+namespace Snippets.Tutorial;
 
 // docfx/articles/tutorial/09-keep-history.md: the store as a sink, read back as the stream it was, and fed to a twin.
 internal static class KeepHistory

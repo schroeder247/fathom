@@ -1,10 +1,11 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
+using Fathom;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Fathom.Samples.Snippets.Concepts;
+namespace Snippets.Concepts;
 
 // docfx/articles/concepts/composition.md: the same graph by hand and through the container.
 internal static class Composition

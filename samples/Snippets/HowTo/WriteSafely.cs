@@ -1,9 +1,10 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Fathom.Samples.Snippets.HowTo;
+namespace Snippets.HowTo;
 
 // docfx/articles/how-to/write-safely.md: a SET is a read of the result; the safety is composition.
 internal static class WriteSafely

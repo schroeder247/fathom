@@ -1,10 +1,11 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom;
 using Fathom.Cli;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Fathom.Samples.Snippets.Tutorial;
+namespace Snippets.Tutorial;
 
 // docfx/articles/tutorial/08-configure-from-a-file.md: the configuration of step 4, the same words in a file.
 internal static class ConfigureFromAFile

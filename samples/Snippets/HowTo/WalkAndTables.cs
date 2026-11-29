@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-namespace Fathom.Samples.Snippets.HowTo;
+using Fathom;
+namespace Snippets.HowTo;
 
 // docfx/articles/how-to/walk-and-tables.md: a walk, a table, a typed row, and the walk across every target.
 internal static class WalkAndTables

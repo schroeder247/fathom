@@ -3,12 +3,13 @@
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Runtime.CompilerServices;
+using Fathom;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Time.Testing;
 
-namespace Fathom.Samples.Snippets.HowTo;
+namespace Snippets.HowTo;
 
 // docfx/articles/how-to/test-snmp-code.md: a device, a clock and a wire a test controls.
 internal static class TestSnmpCode

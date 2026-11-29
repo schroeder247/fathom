@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-namespace Fathom.Samples.Snippets.Tutorial;
+using Fathom;
+namespace Snippets.Tutorial;
 
 // docfx/articles/tutorial/07-export-a-template.md: a plan as a Zabbix template, a variable set as a Prometheus module.
 internal static class ExportATemplate
