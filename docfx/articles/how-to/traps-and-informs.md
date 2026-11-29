@@ -118,6 +118,8 @@ yields it (event 1503).
 
 <!-- snippet: traps-and-informs-every-manager -->
 ```csharp
+var primary = new SnmpTarget { Name = "nms-1", EndPoint = IPEndPoint.Parse("10.0.0.20:162") };
+var secondary = new SnmpTarget { Name = "nms-2", EndPoint = IPEndPoint.Parse("10.0.0.21:162") };
 SnmpNotificationSenderCollection managers = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
     .CreateSenders([primary, secondary]);
 
@@ -128,21 +130,6 @@ foreach ((SnmpTarget manager, bool ok) in results)
 
 ## 6. Send and receive under SNMPv3
 
-`V3SnmpNotificationSender` is the v3 sender: a user and the sender's own engine identity, with the
-authoritative engine being the sender (RFC 3413 §3.2). The builder is the same.
-
-<!-- snippet: traps-and-informs-v3-sender -->
-```csharp
-await using var secure = new V3SnmpNotificationSender(exchange, ids, salt, identity, new SnmpTarget
-{
-    Name = "manager",
-    EndPoint = managerEndPoint,
-    Version = SnmpVersion.V3,
-    User = user,
-});
-await SnmpNotifications.Trap(linkDown, secure).SendAsync();
-```
-
 A `UsmEngine` beside the receiver makes it receive v3 too, the way one beside a listener makes an agent
 serve it. Its users are who may notify; its engine identity is the one an inform is addressed to:
 
@@ -152,7 +139,26 @@ IUsmUserStore users = UsmUsers.Inline(u => u
     .AddUser("ops", x => x.WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234").WithPriv(PrivProtocol.Aes128, "priv-pass-1234")));
 var usm = new UsmEngine(SnmpEngineIdentity.FromFile("/var/lib/fathom/receiver.state", enterpriseNumber: 32473), users);
 
-await using var v3 = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Any, 162), usm: usm);
+await using var v3 = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0), usm: usm);
+```
+
+A v3 target from the same factory as §1 gets the v3 sender, `V3SnmpNotificationSender`: the target's user, and
+the context's own engine identity as the authoritative engine of a trap (RFC 3413 §3.2). The builder is the same:
+
+<!-- snippet: traps-and-informs-v3-sender -->
+```csharp
+UsmUser ops = UsmUsers.Define("ops", u => u
+    .WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234")
+    .WithPriv(PrivProtocol.Aes128, "priv-pass-1234"));
+
+ISnmpNotificationSender secure = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>().Create(new SnmpTarget
+{
+    Name = "manager",
+    EndPoint = v3.EndPoint,
+    Version = SnmpVersion.V3,
+    User = ops,
+});
+await SnmpNotifications.Trap(linkDown, secure).SendAsync();
 ```
 
 RFC 3412 decides whose engine each notification is under:

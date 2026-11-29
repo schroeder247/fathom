@@ -91,7 +91,7 @@ internal static class Components
         #region components-monitor
         await using SnmpMonitor monitor = context.Environments.Observe(new SnmpPollPlan([mib.Reference("sysUpTime.0")], TimeSpan.FromSeconds(10)));
         await foreach (SnmpVariableSample sample in monitor)
-            Console.WriteLine($"{sample.Target}: {sample.Object.Name} = {sample.Value}");   // prints: core-1: sysUpTime.0 = 00:00:42
+            Console.WriteLine($"{sample.Target}: {sample.Object.Name} = {sample.Value}");   // prints: core-1: sysUpTimeInstance = 00:00:42
         #endregion
     }
 

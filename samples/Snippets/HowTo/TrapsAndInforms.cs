@@ -62,9 +62,11 @@ internal static class TrapsAndInforms
         return acknowledged;
     }
 
-    public static async Task EveryManagerAsync(FathomContext context, SnmpTarget primary, SnmpTarget secondary, Oid linkDown)
+    public static async Task EveryManagerAsync(FathomContext context, Oid linkDown)
     {
         #region traps-and-informs-every-manager
+        var primary = new SnmpTarget { Name = "nms-1", EndPoint = IPEndPoint.Parse("10.0.0.20:162") };
+        var secondary = new SnmpTarget { Name = "nms-2", EndPoint = IPEndPoint.Parse("10.0.0.21:162") };
         SnmpNotificationSenderCollection managers = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
             .CreateSenders([primary, secondary]);
 
@@ -74,28 +76,29 @@ internal static class TrapsAndInforms
         #endregion
     }
 
-    public static async Task V3SenderAsync(ISnmpExchange exchange, IRequestIdSource ids, ISaltSource salt, SnmpEngineIdentity identity, IPEndPoint managerEndPoint, UsmUser user, Oid linkDown)
-    {
-        #region traps-and-informs-v3-sender
-        await using var secure = new V3SnmpNotificationSender(exchange, ids, salt, identity, new SnmpTarget
-        {
-            Name = "manager",
-            EndPoint = managerEndPoint,
-            Version = SnmpVersion.V3,
-            User = user,
-        });
-        await SnmpNotifications.Trap(linkDown, secure).SendAsync();
-        #endregion
-    }
-
-    public static async Task V3ReceiverAsync()
+    public static async Task V3Async(FathomContext context, Oid linkDown)
     {
         #region traps-and-informs-v3-receiver
         IUsmUserStore users = UsmUsers.Inline(u => u
             .AddUser("ops", x => x.WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234").WithPriv(PrivProtocol.Aes128, "priv-pass-1234")));
         var usm = new UsmEngine(SnmpEngineIdentity.FromFile("/var/lib/fathom/receiver.state", enterpriseNumber: 32473), users);
 
-        await using var v3 = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Any, 162), usm: usm);
+        await using var v3 = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0), usm: usm);
+        #endregion
+
+        #region traps-and-informs-v3-sender
+        UsmUser ops = UsmUsers.Define("ops", u => u
+            .WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234")
+            .WithPriv(PrivProtocol.Aes128, "priv-pass-1234"));
+
+        ISnmpNotificationSender secure = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>().Create(new SnmpTarget
+        {
+            Name = "manager",
+            EndPoint = v3.EndPoint,
+            Version = SnmpVersion.V3,
+            User = ops,
+        });
+        await SnmpNotifications.Trap(linkDown, secure).SendAsync();
         #endregion
     }
 }
