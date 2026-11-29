@@ -1,0 +1,10 @@
+# One line ending for every contributor and every CI runner: text is LF in the working tree on Windows too, so
+# the documentation harness, the golden files and the help comparisons read the same bytes everywhere.
+* text=auto eol=lf
+
+# Binary, whatever the extension suggests.
+*.png binary
+*.ico binary
+*.snk binary
+*.zip binary
+*.dll binary

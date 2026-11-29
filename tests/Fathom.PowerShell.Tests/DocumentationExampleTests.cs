@@ -96,7 +96,8 @@ public sealed class DocumentationExampleTests
     public async Task The_examples_on_the_page_print_what_the_page_says(string page)
     {
         string path = Path.Combine(Root(), page);
-        string text = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        // In LF whatever the checkout did: .gitattributes keeps text LF, and a page edited on Windows still parses.
+        string text = (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).ReplaceLineEndings("\n");
         List<Example> examples = Parse(text);
         Assert.NotEmpty(examples);
 

@@ -313,8 +313,16 @@ public sealed class MibAssemblyCompilerTests
     private static MetadataReference[] Basic()
     {
         string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-        return [.. Directory.EnumerateFiles(runtime, "System*.dll").Append(Path.Combine(runtime, "netstandard.dll")).Where(File.Exists)
+        return [.. Directory.EnumerateFiles(runtime, "System*.dll").Append(Path.Combine(runtime, "netstandard.dll")).Where(File.Exists).Where(CarriesMetadata)
             .Append(typeof(MibTypes).Assembly.Location).Append(typeof(Oid).Assembly.Location)
             .Select(file => (MetadataReference)MetadataReference.CreateFromFile(file))];
+    }
+
+    // Windows keeps native libraries named System.*.Native.dll beside the assemblies; only an image with metadata is a reference.
+    private static bool CarriesMetadata(string file)
+    {
+        using FileStream stream = File.OpenRead(file);
+        using var image = new System.Reflection.PortableExecutable.PEReader(stream);
+        return image.HasMetadata;
     }
 }
