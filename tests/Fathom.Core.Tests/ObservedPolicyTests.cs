@@ -81,6 +81,14 @@ public sealed class ObservedPolicyTests
         public int Count(string target) { lock (Seen) return Seen.Count(s => s.Target == target); }
 
         /// <summary>One tick of the watch's own cadence, with the plane and its tap given time to see the samples.</summary>
+        /// <summary>
+        /// Wait until <paramref name="node"/> polls at <paramref name="seconds"/>: a policy that re-paces a device arms
+        /// a new timer, and a fake clock moved before that timer exists moves past it without a tick.
+        /// </summary>
+        public async Task Repaced(string node, int seconds)
+            => Assert.True(await Until(() => Log.GetSnapshot().Any(r => r.Id.Id == 1007 && r.Message.StartsWith($"{node}: polling", StringComparison.Ordinal) && r.Message.Contains($"every {seconds}s", StringComparison.Ordinal))),
+                $"{node} should poll every {seconds}s; " + Describe());
+
         public async Task Tick(TimeSpan by, Func<bool> then)
         {
             Clock.Advance(by);
@@ -132,6 +140,7 @@ public sealed class ObservedPolicyTests
         Assert.Contains(activated.StructuredState!, pair => pair.Key == "Policy" && pair.Value == "hot");
         Assert.Contains(activated.StructuredState!, pair => pair.Key == "Target" && pair.Value == "core-1");
 
+        await rig.Repaced("core-1", 1);
         int before = rig.Count("core-1");
         await rig.Tick(TimeSpan.FromSeconds(1), () => rig.Count("core-1") > before);     // core-1 now ticks every second ...
         await rig.Tick(TimeSpan.FromSeconds(1), () => rig.Count("core-1") > before + 1);
@@ -152,6 +161,7 @@ public sealed class ObservedPolicyTests
         Assert.True(await Until(() => rig.Plane.Readers == 2), "the reader and the tap should attach");
         rig.Status["core-1"] = 2;
         await rig.Tick(TimeSpan.FromSeconds(10), () => rig.Node("core-1").Active.Contains("hot"));
+        await rig.Repaced("core-1", 1);
 
         rig.Status["core-1"] = 1;                                                         // the port is back ...
         int seen = rig.Count("core-1");

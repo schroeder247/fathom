@@ -71,11 +71,12 @@ internal sealed class SnmpPoll : IAsyncDisposable
         _clock = clock;
         _logger = logger ?? NullLogger.Instance;
         _node = node ?? Describe(source);
-        SnmpLog.Polling(_logger, _node, plan.Objects.Count, plan.Interval.TotalSeconds, plan.Offset.TotalSeconds);
         // The first tick is one interval in, after the offset — NOT immediate, and that is a decision. Observe
         // schedules; GetAsync reads NOW, at any depth, and the composite already offers it.
         if (plan.Offset > TimeSpan.Zero) _first = Task.Delay(plan.Offset + plan.Interval, clock, _stop.Token);
         else _timer = new PeriodicTimer(plan.Interval, clock);
+        // Said once the cadence is armed, so "polling every 1s" in the log is true when it is read.
+        SnmpLog.Polling(_logger, _node, plan.Objects.Count, plan.Interval.TotalSeconds, plan.Offset.TotalSeconds);
         _loop = Task.Run(() => RunAsync(_stop.Token));
     }
 
