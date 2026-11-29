@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The C# of the documentation site, compiled. Every ```csharp fence under docfx/ headed by a snippet
+    marker naming a region is that #region here (or in another sample), word for word; SnippetTests compares
+    them (docs/DOCS-PLAN.md §4). One file per page, in the page's folder, one method per example: the
+    method's parameters are what the page's Setup block or an earlier example defined, outside the region.
+    Built with the solution; only Program.cs runs.
+  -->
+  <PropertyGroup>
+    <!-- Program.cs is the landing page's example, a whole program that serves its own device: `dotnet run` prints it. -->
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Fathom.Samples.Snippets</RootNamespace>
+    <RollForward>Major</RollForward>
+    <IsPackable>false</IsPackable>
+    <!-- The pages reach EF Core, ML.NET, Roslyn and YamlDotNet through the packages that already opt out of
+         trim/AOT analysis; a library of their usage cannot be analysed for what they are not. -->
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fathom.Core/Fathom.Core.csproj" />
+    <ProjectReference Include="../../src/Fathom.Store/Fathom.Store.csproj" />
+    <ProjectReference Include="../../src/Fathom.Templates/Fathom.Templates.csproj" />
+    <ProjectReference Include="../../src/Fathom.Analysis/Fathom.Analysis.csproj" />
+    <ProjectReference Include="../../src/Fathom.AspNetCore/Fathom.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/Fathom.Ldap/Fathom.Ldap.csproj" />
+    <ProjectReference Include="../../src/Fathom.Mib.Runtime/Fathom.Mib.Runtime.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.FileExtensions" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.KeyPerFile" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Telemetry" Version="10.9.0" />
+    <!-- The store pages' provider, as the store's own tests use it. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.11" />
+    <!-- how-to/test-snmp-code.md: the framework's fake clock and metric collector. -->
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" Version="10.9.0" />
+    <PackageReference Include="YamlDotNet" Version="16.2.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- AddYamlFile: the CLI's adapter, shared with the tour and the cookbook rather than copied. -->
+    <Compile Include="../../src/Fathom.Cli/YamlConfiguration.cs" Link="YamlConfiguration.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The typed-MIB pages: a module in Mibs/ becomes C# at build time, as in a consumer's project. -->
+    <ProjectReference Include="../../src/Fathom.Mib.Generator/Fathom.Mib.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <AdditionalFiles Include="Mibs/*.mib" />
+  </ItemGroup>
+</Project>

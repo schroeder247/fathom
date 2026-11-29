@@ -25,6 +25,7 @@ flowchart LR
 Every example below assumes `using Fathom;`, `using Fathom.Snmp;` and `using System.Net;`. Where a
 container is used, the Setup block is:
 
+<!-- snippet: components-setup -->
 ```csharp
 await using ServiceProvider provider = new ServiceCollection().AddSnmp().BuildServiceProvider();
 ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
@@ -36,6 +37,7 @@ var target = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0
 
 **Alone.** They need no socket and no corpus.
 
+<!-- snippet: components-wire-values -->
 ```csharp
 Oid oid = Oid.Parse("1.3.6.1.2.1.1.3.0");
 SnmpValue value = SnmpValue.TimeTicks(4200);
@@ -50,6 +52,7 @@ Console.WriteLine(value.As<TimeSpan>());      // prints: 00:00:42
 
 **Alone.** A record of words: endpoint, version, credential, the wire words. The same words are the same target.
 
+<!-- snippet: components-target -->
 ```csharp
 var target = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161"), Community = "public", Retries = 1 };
 Console.WriteLine(target.Name);               // prints: core-1
@@ -63,12 +66,16 @@ Console.WriteLine(target.Name);               // prints: core-1
 **Alone.** `SnmpChannel` over a `UdpSnmpExchange` with a codec; `V3SnmpChannel` for USM. The factory decides
 which from the target's `Version`.
 
+<!-- snippet: components-channel -->
 ```csharp
 await using var exchange = new UdpSnmpExchange();
 await using var channel = new SnmpChannel(target, exchange, new BerSnmpCodec());
 await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName.0")]))
-    Console.WriteLine($"{sample.Object.Name} = {sample.Value}");   // prints: sysName.0 = core-1
+    Console.WriteLine($"{sample.Object.Name} = {sample.Value}");   // prints: 1.3.6.1.2.1.1.5.0 = core-1
 ```
+
+A channel built by hand has no MIB, so it names what it reads by OID; the factory's channels carry the MIB and
+print `sysName.0`.
 
 **Composes into** a variable set (`ReadAsync`, `SnapshotAsync`), a table (`TableAsync`), a target node of the
 tree, a decorated channel (`AsReadOnly()`, `WithinSubtree(...)`).
@@ -77,6 +84,7 @@ tree, a decorated channel (`AsReadOnly()`, `WithinSubtree(...)`).
 
 **Alone.** `SnmpMib.Default` is the embedded standard set; `With(nodes)` adds an imported module.
 
+<!-- snippet: components-mib -->
 ```csharp
 SnmpMib mib = SnmpMib.Default;
 Console.WriteLine(mib.Reference("ifInOctets.3").Oid);            // prints: 1.3.6.1.2.1.2.2.1.10.3
@@ -90,6 +98,7 @@ the configuration (`Mibs:`), and `SnmpMibSource`, which follows its directories.
 
 **Alone.** Built from varbinds or samples; typed by its `Mib`; stamped with its `Target`.
 
+<!-- snippet: components-variable-set -->
 ```csharp
 SnmpVariableSet data = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim-1"u8.ToArray()))], mib);
 Console.WriteLine(data.Get<string>("sysName.0"));                 // prints: sim-1
@@ -102,6 +111,7 @@ Console.WriteLine(data.Get<string>("sysName.0"));                 // prints: sim
 
 **Alone.** `SnmpTable.Shape(mib, "ifTable", walk)` groups a walk into rows by index.
 
+<!-- snippet: components-table -->
 ```csharp
 SnmpTable table = await channel.TableAsync("ifTable", mib);
 foreach (SnmpRow row in table) Console.WriteLine($"{row.Index}: {row.Get<string>("ifDescr")}");   // prints: 1: lo
@@ -114,6 +124,7 @@ foreach (SnmpRow row in table) Console.WriteLine($"{row.Index}: {row.Get<string>
 **Alone.** Nodes built in code with `SnmpScope.Of` and `new SnmpTargetNode(target, channel)`; or the whole
 tree from a configuration with `FathomContext.From(configuration)`.
 
+<!-- snippet: components-tree -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
     .Environment("lab", lab => lab.Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1").Target("core-2", "10.0.0.2")));
@@ -130,10 +141,11 @@ Console.WriteLine(context.Environments["lab"]["dc-a"]["core-1"].Target.Name);   
 **Alone.** `node.Observe(plan)` starts the poll and returns the monitor: a stream, and the latest sample per
 object (`Current`), the folded `Status`, `Readers`, `Leaves`.
 
+<!-- snippet: components-monitor -->
 ```csharp
 await using SnmpMonitor monitor = context.Environments.Observe(new SnmpPollPlan([mib.Reference("sysUpTime.0")], TimeSpan.FromSeconds(10)));
 await foreach (SnmpVariableSample sample in monitor)
-    Console.WriteLine($"{sample.Target}: {sample.Object.Name} = {sample.Value}");   // prints: core-1: sysUpTime.0 = 4200
+    Console.WriteLine($"{sample.Target}: {sample.Object.Name} = {sample.Value}");   // prints: core-1: sysUpTime.0 = 00:00:42
 ```
 
 **Composes into** the plane, windows (`Windows(width)`), a merge (`SnmpMonitor.Merge`), a sink
@@ -143,6 +155,7 @@ await foreach (SnmpVariableSample sample in monitor)
 
 **Alone.** Over any pollable and a plan, or over any stream (`SnmpDataPlane.Over(samples)`) for a replay.
 
+<!-- snippet: components-plane -->
 ```csharp
 await using var plane = new SnmpDataPlane(context.Environments, new SnmpPollPlan([mib.Reference("ifOperStatus")], TimeSpan.FromSeconds(30)));
 await foreach (SnmpVariableSample down in plane.Where("Value.ToInt64() == 2"))
@@ -156,6 +169,7 @@ In a container the configuration's `Watches` declare it and `FathomContext.Plane
 
 **Alone.** A variable set served on a socket; `SnmpAgent` answers, `UdpSnmpListener` binds.
 
+<!-- snippet: components-agent -->
 ```csharp
 await using ISnmpListener agent = data.Serve(new IPEndPoint(IPAddress.Loopback, 0), community: "public");
 Console.WriteLine(agent.EndPoint.Port > 0);                      // prints: True
@@ -168,6 +182,7 @@ communities per source network (`SnmpNetworkCommunities`).
 
 **Alone.** A twin is a variable set that follows a target's samples; a stream served is one twin per target.
 
+<!-- snippet: components-twins -->
 ```csharp
 await using SnmpServedTwins twins = plane.Serve(community: "public");
 foreach ((string name, IPEndPoint endPoint) in twins.EndPoints) Console.WriteLine($"{name} served at {endPoint}");
@@ -180,6 +195,7 @@ foreach ((string name, IPEndPoint endPoint) in twins.EndPoints) Console.WriteLin
 **Alone.** A receiver is a stream of `SnmpNotification`; a sender sends a trap or retransmits an inform
 until it is acknowledged.
 
+<!-- snippet: components-notifications -->
 ```csharp
 await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
 bool acknowledged = await SnmpNotifications.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender).SendAsync();
@@ -192,6 +208,7 @@ await foreach (SnmpNotification notification in receiver) Console.WriteLine(noti
 
 **Alone.** `ZabbixTemplateExporter` exports a variable set, a plan or a scope; `PrometheusTemplateExporter` exports a variable set.
 
+<!-- snippet: components-templates -->
 ```csharp
 string yaml = new ZabbixTemplateExporter("Acme Switch", "Templates/Network").Export(plan, mib);
 ```
