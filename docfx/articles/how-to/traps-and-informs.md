@@ -18,6 +18,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 
 The receiver is an `IAsyncEnumerable<SnmpNotification>`; the sender is minted for the manager to tell.
 
+<!-- snippet: traps-and-informs-trap -->
 ```csharp
 await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
 ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
@@ -60,6 +61,7 @@ Fathom:
       WhenFull: DropOldest
 ```
 
+<!-- snippet: traps-and-informs-receivers -->
 ```csharp
 await using ISnmpNotificationReceiver traps = context.Receivers.Create("traps");
 await foreach (SnmpNotification notification in traps)
@@ -82,6 +84,7 @@ and `TrapOid` are the preamble RFC 3416 §4.2.6 puts in the first two bindings, 
 `snmpTrapOID.0` later in the list is the sender's payload and stays in `Varbinds`. It is also
 `IReadOnlyList<Varbind>`, so a reaction is async LINQ:
 
+<!-- snippet: traps-and-informs-consume -->
 ```csharp
 await foreach (SnmpNotification down in traps.Where(n => n.TrapOid == linkDown))
 {
@@ -98,6 +101,7 @@ never shows the credential.
 
 ## 4. Send an inform and know it arrived
 
+<!-- snippet: traps-and-informs-inform -->
 ```csharp
 bool acknowledged = await SnmpNotifications.Inform(linkDown, sender)
     .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))
@@ -112,6 +116,7 @@ yields it (event 1503).
 
 ## 5. Tell every manager at once
 
+<!-- snippet: traps-and-informs-every-manager -->
 ```csharp
 SnmpNotificationSenderCollection managers = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
     .CreateSenders([primary, secondary]);
@@ -126,8 +131,9 @@ foreach ((SnmpTarget manager, bool ok) in results)
 `V3SnmpNotificationSender` is the v3 sender: a user and the sender's own engine identity, with the
 authoritative engine being the sender (RFC 3413 §3.2). The builder is the same.
 
+<!-- snippet: traps-and-informs-v3-sender -->
 ```csharp
-ISnmpNotificationSender secure = new V3SnmpNotificationSender(exchange, ids, salt, identity, new SnmpTarget
+await using var secure = new V3SnmpNotificationSender(exchange, ids, salt, identity, new SnmpTarget
 {
     Name = "manager",
     EndPoint = managerEndPoint,
@@ -140,6 +146,7 @@ await SnmpNotifications.Trap(linkDown, secure).SendAsync();
 A `UsmEngine` beside the receiver makes it receive v3 too, the way one beside a listener makes an agent
 serve it. Its users are who may notify; its engine identity is the one an inform is addressed to:
 
+<!-- snippet: traps-and-informs-v3-receiver -->
 ```csharp
 IUsmUserStore users = UsmUsers.Inline(u => u
     .AddUser("ops", x => x.WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234").WithPriv(PrivProtocol.Aes128, "priv-pass-1234")));

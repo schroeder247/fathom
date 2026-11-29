@@ -9,6 +9,7 @@ write and notify views — and `Vacm` is those three as verbs.
 The Setup block from [Compose a request](compose-a-request.md#prerequisites): `factory`, `mib`, and the set
 the agent serves:
 
+<!-- snippet: access-control-values -->
 ```csharp
 SnmpVariableSet values = SnmpVariableSet.From(
 [
@@ -24,6 +25,7 @@ SnmpVariableSet values = SnmpVariableSet.From(
 
 ## 1. Give two communities two different views
 
+<!-- snippet: access-control-two-communities -->
 ```csharp
 Vacm vacm = new Vacm()
     .AddCommunity("public", "readers")
@@ -57,6 +59,7 @@ community is.
 
 A v3 principal is the USM user name; `AddUser` maps it to a group, and the grant is the same:
 
+<!-- snippet: access-control-users -->
 ```csharp
 vacm.AddUser("ops", "admins");
 ```
@@ -65,6 +68,7 @@ vacm.AddUser("ops", "admins");
 
 A view is a set of subtrees included and excluded, or a predicate over the OID when a subtree cannot say it:
 
+<!-- snippet: access-control-views -->
 ```csharp
 new Vacm()
     .AddView("noSecrets", view => view.Include("1.3.6.1.2.1").Exclude("1.3.6.1.2.1.1.4"))   // mib-2 without sysContact
