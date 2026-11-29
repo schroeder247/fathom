@@ -60,6 +60,7 @@ docfx/
       durability.md
       serve-an-agent.md
       run-as-a-service.md               the generic host as a service: systemd, Windows, KeyPerFile secrets, Buffer, health
+      inject-devices.md                 the tree, its channels and module clients as services: appsettings.json or code, each part injected by name, ASP.NET endpoints
       scale-an-environment.md                tens of thousands of targets: discovered services over rows, the substrate's words, the numbers
       typed-mibs.md                     generated types + authoring + compiling a .mib module (one page)
       handlers-and-decorators.md

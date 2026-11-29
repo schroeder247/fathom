@@ -3,6 +3,7 @@
 using Fathom.Core.Tests.Compiled;
 using Fathom.Mibs;
 using Fathom.Snmp;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -158,6 +159,54 @@ public sealed class MibClientTests
         Assert.Equal("chassis-7", await fan.GetAcmeFanChassisAsync());
         Assert.Equal("acmeFanSpeed.2.5", provider.GetRequiredService<SnmpMib>().Describe(AcmeFanMib.AcmeFanSpeed.Oid.Concat(Fan)));
         Assert.Null(provider.GetService<AcmeFanMib.Client>());                                       // a client names a device; its type alone names none
+    }
+
+    /// <summary>
+    /// <b>Every part of the tree injects from a code-first setup</b> — what "Inject devices into an app" shows: the devices
+    /// declared on the service collection, then a module client, a channel, a node, an environment and the root, each by
+    /// what names it, and a device outside the tree by its profile.
+    /// </summary>
+    [Fact]
+    public async Task Every_part_of_the_tree_injects_from_a_code_first_setup()
+    {
+        await using ISnmpListener fan1 = FanTray(), fan2 = FanTray(), bench = FanTray();
+        await using ISnmpListener core = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"u8.ToArray()))], SnmpMib.Default).Serve();
+        var services = new ServiceCollection();
+
+        services.AddSnmp(snmp => snmp.Environment("lab", lab => lab
+            .Scope("dallas", dallas => dallas.Target("fan-1", fan1.EndPoint.ToString()).Target("fan-2", fan2.EndPoint.ToString()))
+            .Target("core-1", core.EndPoint.ToString())));
+        services.AddSnmpClient<AcmeFanMib.Client>();
+        services.AddSnmpClient<AcmeFanMib.Client>("bench", target => target.Address = bench.EndPoint.ToString());
+        await using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+
+        Assert.Equal(4200u, (await provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1").GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
+        Assert.Equal("core-1", (await provider.GetRequiredKeyedService<ISnmpChannel>("core-1").ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+        Assert.Equal("fan-2", provider.GetRequiredKeyedService<ISnmpTargetNode>("fan-2").Target.Name);
+        Assert.Equal(["fan-1", "fan-2"], (await provider.GetRequiredKeyedService<ISnmpEnvironment>("lab")["dallas"].TableAsync(AcmeFanMib.AcmeFanTable)).Keys.Order());
+        Assert.Equal(2, provider.GetRequiredService<SnmpEnvironments>()["lab"]["dallas"].Count);
+        Assert.Equal("chassis-7", await provider.GetRequiredKeyedService<AcmeFanMib.Client>("bench").GetAcmeFanChassisAsync());
+    }
+
+    /// <summary>
+    /// The injection page's <c>appsettings.json</c>, read from the page as it stands and bound the way a host binds it —
+    /// the configuration registered, then <c>AddSnmp()</c> — composes the tree its code-first setup declares.
+    /// </summary>
+    [Fact]
+    public async Task The_appsettings_example_on_the_injection_page_composes()
+    {
+        string page = await File.ReadAllTextAsync(Path.Combine(Repository.Root, "docfx", "articles", "how-to", "inject-devices.md"));
+        string json = System.Text.RegularExpressions.Regex.Match(page, "```json\n(.*?)```", System.Text.RegularExpressions.RegexOptions.Singleline).Groups[1].Value;
+        IConfiguration configuration = new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json))).Build();
+        var services = new ServiceCollection();
+
+        services.AddSingleton(configuration);
+        services.AddSnmp();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        SnmpEnvironments environments = provider.GetRequiredService<SnmpEnvironments>();
+
+        Assert.Equal(["core-1", "fan-1", "fan-2"], environments.Targets.Select(node => node.Name).Order());
+        Assert.Equal(["fan-1", "fan-2"], environments["lab"]["dallas"].Select(node => node.Name).Order());
     }
 
     /// <summary>A name means one device: one that is both a channel profile and a target in the tree is refused, never guessed.</summary>

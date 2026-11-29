@@ -94,7 +94,10 @@ Every name in the configuration is a key. A target node, a channel profile, an a
 public sealed record Uplinks([FromKeyedServices("core-1")] ISnmpTargetNode Core, [FromKeyedServices("uplink")] ISnmpChannel Channel);
 ```
 
-`context.Channels.Create("uplink")` and `context.Environments.Targets["core-1"]` are the same lookups by hand.
+`context.Channels.Create("uplink")` and `context.Environments.Targets["core-1"]` are the same lookups by hand. A
+keyed channel may name a target in the tree too, and so may a module's client (`[FromKeyedServices("core-1")] AcmeFanMib.Client`
+after `AddSnmpClient<AcmeFanMib.Client>()`); [Inject devices into an app](../how-to/inject-devices.md) injects every part of
+the tree this way.
 An unknown name fails at resolution with the factory's message naming the configuration; the container cannot
 validate a key it has never seen.
 
