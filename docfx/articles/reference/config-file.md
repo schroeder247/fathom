@@ -176,8 +176,10 @@ In code, `root.IdentifyAsync()` and `root.ExploreAsync(hops)` do the same on dem
 | --- | --- | --- | --- |
 | `Directories` | list | empty | directories of modules, or globs beneath one (`vendors/cisco/**`, `**/*-MIB`, `/usr/share/snmp/mibs/*.txt`): the part before the first wildcard is the directory, the rest is matched beneath it. A relative path is the process's working directory's |
 | `Modules` | list | empty | individual module files |
-| `Assemblies` | list | empty | compiled MIB assemblies to load as types, by path: an assembly beside its signed manifest, or a cache entry's directory. Loaded only when the manifest verifies under this machine's or this user's signing key; `Import-SnmpMib` writes the assembly it compiled here |
-| `Compile` | bool | `true` | with a MIB compiler registered (the PowerShell module, `AddSnmpMibCompiler()`), compile the text `Modules` and `Directories` name into the user's cache at start when an entry is missing or stale, so its modules are types as well as names; a host without a compiler loads what is already compiled and current |
+| `Assemblies` | list | empty | compiled MIB assemblies to load as types, by path: an assembly beside its signed manifest, or a cache entry's directory. Loaded only when the manifest verifies under this machine's or this user's signing key, or a `TrustedKeys` key; `Import-SnmpMib` writes the assembly it compiled here |
+| `TrustedKeys` | list | empty | public keys an `Assemblies` entry may be signed with besides the scopes' — PEM text or the path of a PEM or DER file — for assemblies built once and shipped (`fathom mib build`). Such an assembly needs no MIB text on the machine; a key that is not one is refused at start naming its key (`Fathom:Mibs:TrustedKeys:0`) |
+| `NetSnmpDirectories` | bool | `false` | also read net-snmp's MIB directories: `MIBDIRS` when set (a leading `+` adds to the defaults), else `~/.snmp/mibs`, `/usr/local/share/snmp/mibs`, `/usr/share/snmp/mibs` — those that exist |
+| `Compile` | bool | `true` | with a MIB compiler registered (the PowerShell module, the CLI, `AddSnmpMibCompiler()`), compile the text `Modules` and `Directories` name into the user's cache at start when an entry is missing or stale, so its modules are types as well as names; a host without a compiler loads what is already compiled and current |
 | `Follow` | bool | `true` | a module written, changed or removed re-imports the corpus and the tree composes over the new names |
 | `Settle` | duration | 2s | how long the files must be quiet before a change is taken |
 
@@ -190,7 +192,7 @@ Fathom:
     Settle: 00:00:05
 ```
 
-The embedded standard set is always beneath what a configuration adds. A module file, or a directory word's directory, that is not there is refused at start naming its key (`Fathom:Mibs:Modules:0`). A compiled assembly that is missing, stale or does not verify is not an error: it is logged (events 2011, 2012) and its module stays names only. The types the section makes are the context's `MibTypes` ([MIBs as types](mibs-as-types.md#compiled-at-run-time)); they are composed once per context, so a changed `Mibs` section takes effect in a context realised from it, as `Import-SnmpMib` realises one.
+The embedded standard set is always beneath what a configuration adds. A module file, or a directory word's directory, that is not there is refused at start naming its key (`Fathom:Mibs:Modules:0`). A compiled assembly that is missing, stale or does not verify is not an error: it is logged (events 2011, 2012) and its module stays names only. The types the section makes are the context's `MibTypes` ([MIBs as types](mibs-as-types.md#compiled-at-run-time)); they follow the section: a changed `Mibs` section, or an edited MIB file under `Follow`, composes them again and swaps them in (event 2016), and a set that cannot be composed leaves the working one in place (event 2017).
 
 ## `Policies`
 

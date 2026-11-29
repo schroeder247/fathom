@@ -72,7 +72,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     protected internal static SnmpMib Mib => Context.Mib;
 
     /// <summary>The modules the context knows as types: what a name's compiled shape is looked up in.</summary>
-    protected internal static MibTypes Types => Context.Services.GetRequiredService<MibTypes>();
+    protected internal static MibTypes Types => Context.Services.GetRequiredService<MibTypesSource>().Current;
 
     /// <summary>The target this invocation addresses.</summary>
     protected SnmpTarget Device => Resolve(Target);

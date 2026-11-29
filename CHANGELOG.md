@@ -21,8 +21,23 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **The shipped files are tested.** `tools/smoke.ps1` unpacks a release on each OS and reads a device through the CLI
   and the module; CI runs it on Linux, Windows and macOS, and collects coverage on Linux.
 
+- **MIBs that import from each other compile.** A MIB's imports are found among the files beside it (or the
+  configuration's), followed transitively and hashed into its manifest, so editing an imported file recompiles it; a
+  column typed by another file's convention becomes that convention's enum. A module of conventions only compiles to
+  nothing instead of failing a directory import.
+- **`fathom mib`.** `import`, `list`, `verify` and `remove` look after the caches from the command line, and a
+  configuration's MIB text compiles when a command opens it; `key` and `build` make a signed assembly to ship.
+- **Trusted keys.** `Mibs:TrustedKeys` lets an `Mibs:Assemblies` entry be signed by a key of your own (CI, a vendor):
+  it loads without the MIB text or a compiler, its hash and version still checked.
+- **Types follow the configuration.** `MibTypesSource` composes the types again when the `Mibs` section or its MIB
+  text changes, and swaps them in (events 2016, 2017).
+- **net-snmp's directories, on request.** `Mibs:NetSnmpDirectories` reads `MIBDIRS` or net-snmp's standard folders.
+
 ## Fixed
 
+- Two MIB compiles at once with no signing key yet could each write one, leaving one's private key and the other's
+  public key, after which every manifest was refused. A new key is now claimed atomically.
+- The `polling every Ns` event (1007) was logged just before the poll's timer existed; it is logged once it does.
 - `SnmpProbe` crashed on a host without a `ping` utility (a slim container, a locked-down server) instead of falling
   back to the SNMP answer. Found by the lab's first run in a container.
 - The two Zabbix lab facts raced to create the same template group on a fresh Zabbix; they now run one at a time.

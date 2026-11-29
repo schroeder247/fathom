@@ -15,6 +15,7 @@ namespace Fathom.Mib.Runtime.Tests;
 /// so each has its own cache entry (an entry is named by its source's path); the caches themselves are under the
 /// process's temporary <see cref="MibCaches.Home"/>.
 /// </summary>
+[Collection(MibCaches.Collection)]
 public sealed class MibAssemblyCompilerTests
 {
     private const string AcmeMib = """
@@ -150,7 +151,7 @@ public sealed class MibAssemblyCompilerTests
     public void Another_fathom_version_s_assembly_is_stale_and_recompiles()
     {
         string source = Write();
-        MibAssemblyCompiler.Compile(source, MibAssemblyScope.CurrentUser, null, "0.0.0-older", CancellationToken.None);
+        MibAssemblyCompiler.Compile(source, MibAssemblyScope.CurrentUser, null, "0.0.0-older", search: null, CancellationToken.None);
 
         MibAssemblyState state = MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out string reason);
         int compiles = MibAssemblyCompiler.Compiles;

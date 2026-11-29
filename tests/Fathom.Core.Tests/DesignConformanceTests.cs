@@ -109,9 +109,10 @@ public sealed class DesignConformanceTests
     {
         string rendered = RenderEventIds(Library, typeof(Oid).Assembly);
         string path = Path.Combine(Repository.Root, "docs", "EVENT-IDS.md");
+        if (Environment.GetEnvironmentVariable("FATHOM_WRITE_EVENT_IDS") == "1") File.WriteAllText(path, rendered);
         string actual = File.ReadAllText(path).ReplaceLineEndings("\n");
 
-        Assert.True(rendered == actual, "docs/EVENT-IDS.md does not match the [LoggerMessage] attributes; it must read:\n\n" + rendered);
+        Assert.True(rendered == actual, "docs/EVENT-IDS.md does not match the [LoggerMessage] attributes; re-render it with FATHOM_WRITE_EVENT_IDS=1 and review the diff. It must read:\n\n" + rendered);
     }
 
     /// <summary>

@@ -165,6 +165,25 @@ internal sealed class CliSyntax
 
     public Argument<string?> ExportSubtree { get; } = new("subtree") { Description = "For a device: the subtree to walk (default: mib-2).", Arity = ArgumentArity.ZeroOrOne };
 
+    public Argument<string> MibSource { get; } = new("path") { Description = "A MIB file, or a directory of them." };
+
+    public Argument<string> MibFile { get; } = new("file") { Description = "A MIB file." };
+
+    public Argument<string> MibModule { get; } = new("module") { Description = "A compiled module's name (ACME-MIB)." };
+
+    public Option<string> MibScope { get; } = new("--scope")
+    {
+        Description = "Whose cache: current-user (yours, the default) or all-users (the machine's; writing it needs elevation).",
+        HelpName = "current-user|all-users",
+        DefaultValueFactory = _ => "current-user",
+    };
+
+    public Option<string> KeyOut { get; } = new("--out") { Description = "Where to write the private key (PEM). It is never overwritten.", Required = true };
+
+    public Option<string> BuildOut { get; } = new("--out") { Description = "The folder to write the assembly, its manifest and signature to.", Required = true };
+
+    public Option<string> SigningKey { get; } = new("--key") { Description = "The private key to sign with, as fathom mib key wrote it (PEM).", Required = true };
+
     public Argument<string[]> HelpTopic { get; } = new("command") { Description = "The command to explain.", Arity = ArgumentArity.ZeroOrMore };
 
     /// <summary>The root: <c>fathom</c>, with every command beneath it.</summary>
@@ -242,6 +261,32 @@ internal sealed class CliSyntax
             [], [Config, Mibs],
             "fathom config validate --config fathom.yaml");
         Command config = new("config", "Read a Fathom configuration back: what is in force and where it came from, and whether it composes.") { show, validate };
+
+        Command import = Define("import", "Compile MIB text into a signed assembly of its types, in a scope's cache, for every later run (Import-SnmpMib).", verbs.MibImportAsync,
+            [MibSource], [MibScope],
+            "fathom mib import ./vendor-mibs/ACME-MIB.mib",
+            "fathom mib import ./vendor-mibs",
+            "sudo fathom mib import /usr/share/acme/mibs --scope all-users");
+        Command list = Define("list", "The compiled MIB assemblies in the caches: their modules, whether each still holds, and what it was compiled from.", verbs.MibListAsync,
+            [], [MibScope, Output],
+            "fathom mib list",
+            "fathom mib list --scope all-users --output json");
+        Command verify = Define("verify", "Check every compiled MIB assembly: exit 0 when all hold, 1 with each one that is stale or refused and why.", verbs.MibVerifyAsync,
+            [], [MibScope],
+            "fathom mib verify");
+        Command remove = Define("remove", "Remove a compiled module from a cache. Asks first on a terminal.", verbs.MibRemoveAsync,
+            [MibModule], [MibScope, Yes, WhatIf],
+            "fathom mib remove ACME-MIB",
+            "fathom mib remove ACME-MIB --scope all-users --yes");
+        Command key = Define("key", "Make a signing key for MIB assemblies built to ship: the private key to a file, the public key (for Mibs:TrustedKeys) printed.", verbs.MibKeyAsync,
+            [], [KeyOut],
+            "fathom mib key --out ci-signing.pem");
+        Command build = Define("build", "Build a MIB into a folder to ship, signed with your key; a machine that trusts the key loads it without the MIB text.", verbs.MibBuildAsync,
+            [MibFile], [BuildOut, SigningKey],
+            "fathom mib build ./mibs/ACME-MIB.mib --out ./dist/acme --key ci-signing.pem");
+        Command mib = new("mib", "Compile MIB text into the types every later run uses, look after the caches, and build MIB assemblies to ship.") { import, list, verify, remove, key, build };
+        Examples[mib] = ["fathom mib import ./vendor-mibs", "fathom mib list", "fathom mib verify"];
+        MibScope.AcceptOnlyFromAmong("current-user", "all-users");
         Examples[config] = ["fathom config show --config fathom.yaml", "fathom config validate --config fathom.yaml"];
 
         foreach (Command needsConfiguration in new[] { identify, neighbors, links, watch, show, validate })
@@ -267,7 +312,7 @@ internal sealed class CliSyntax
 
         Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom configuration.")
         {
-            get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, export, config, explain,
+            get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, export, config, mib, explain,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
             Removed("bulkget", "bulkget is not a command; use fathom walk --page-size"),
             Removed("translate", "translate is not a command; use fathom resolve"),

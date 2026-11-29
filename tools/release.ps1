@@ -57,7 +57,7 @@ Compress-Archive -Path $module -DestinationPath (Join-Path $Output "Fathom-$vers
 # The CLI: one self-contained, single-file executable per platform, so a machine needs no .NET to run it.
 foreach ($rid in $Runtime) {
     $cli = Join-Path $staging "fathom-$rid"
-    Invoke-Dotnet publish (Join-Path $root 'src/Fathom.Cli/Fathom.Cli.csproj') --configuration Release --runtime $rid --self-contained --output $cli '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:DebugType=none' '-p:PublishDocumentationFiles=false' '-p:PublishReferencesDocumentationFiles=false'
+    Invoke-Dotnet publish (Join-Path $root 'src/Fathom.Cli/Fathom.Cli.csproj') --configuration Release --runtime $rid --self-contained --output $cli '-p:PublishSingleFile=true' '-p:IncludeAllContentForSelfExtract=true' '-p:DebugType=none' '-p:PublishDocumentationFiles=false' '-p:PublishReferencesDocumentationFiles=false'
     Copy-Item (Join-Path $root 'LICENSE') $cli
     $name = "fathom-$version-$rid"
     if ($rid -like 'win-*') {

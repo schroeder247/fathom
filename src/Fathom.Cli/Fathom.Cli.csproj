@@ -14,6 +14,8 @@
     <PackageReference Include="System.CommandLine" Version="2.0.11" />
     <ProjectReference Include="../Fathom.Core/Fathom.Core.csproj" />
     <ProjectReference Include="../Fathom.Templates/Fathom.Templates.csproj" />
+    <!-- fathom mib: MIB text compiled into signed assemblies of its types, as Import-SnmpMib does. -->
+    <ProjectReference Include="../Fathom.Mib.Runtime/Fathom.Mib.Runtime.csproj" />
     <!-- The configuration option reads the configuration as YAML through the framework's own file-provider seam (YamlConfiguration.cs). -->
     <PackageReference Include="YamlDotNet" Version="16.2.1" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.11" />

@@ -5,7 +5,7 @@
 reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
 MIB says of an object, `resolve` turns a name into an OID and back, and `export` writes a monitoring template.
 With a configuration, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
-`config validate` read it back. Names work everywhere OIDs do,
+`config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
 
 ## Prerequisites
@@ -629,6 +629,41 @@ samples/Lab/lab.yaml: valid -- 2 target(s) in 1 environment(s)
 fathom get 10.0.0.9 acmeSerial.0 --mibs ./vendor-mibs
 fathom describe acmeSerial --mibs ./vendor-mibs/ACME-MIB.txt
 ```
+
+## Compile vendor MIBs into types
+
+`fathom mib import` compiles MIB text into a signed assembly of its types in your cache, as `Import-SnmpMib` does, so
+every later run — the CLI, the module, a service reading the same configuration — has the module as types. A file
+finds what it imports among the files beside it; a directory compiles every file in it, says each one that does not
+compile, and exits `1` if any did not:
+
+```text
+fathom mib import ./vendor-mibs
+```
+
+Output (the cache paths abridged), for a vendor's three files — its SMI module, its TC module and the MIB that uses
+both:
+
+```text
+ACME-FAN-MIB	current-user	~/.local/share/fathom/mibs/b1f6f186f2458356/Fathom.Mibs.ACME-FAN-MIB.dll
+ACME-SMI	current-user	~/.local/share/fathom/mibs/124be738b65682ca/Fathom.Mibs.ACME-SMI.dll
+```
+
+and on stderr, for the TC module, which defines no objects of its own:
+
+```text
+fathom: ACME-TC.mib: textual conventions only, nothing to compile; the modules that import it use them
+```
+
+`--scope all-users` writes the machine's cache instead, which needs elevation. `mib list` shows what the caches hold
+and whether each entry still holds (`current`, `stale` when its MIB text changed, `refused` when it does not
+verify); `mib verify` exits `0` when every entry holds and `1` with each that does not; `mib remove ACME-FAN-MIB`
+deletes a module's entry, asking first on a terminal (`--yes`, `--what-if` as for `set`). A configuration whose
+`Mibs` names MIB text is compiled the same way when a command opens it.
+
+To build once and ship — in CI, signed with your own key — see
+[typed MIBs](typed-mibs.md#build-once-ship-trust-the-key): `fathom mib key --out ci-signing.pem`, then
+`fathom mib build ./mibs/ACME-MIB.mib --out ./dist/acme --key ci-signing.pem`.
 
 ## What a configuration logs
 

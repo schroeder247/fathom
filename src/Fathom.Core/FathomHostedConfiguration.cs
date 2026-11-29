@@ -43,7 +43,7 @@ internal sealed class FathomHostedConfiguration(
         _following = options.OnChange(next => { if (_plane is null && Watches(next)) _plane = plane.GetRequiredService<SnmpDataPlane>(); });
         // The configuration's MIB assemblies are checked, compiled when a compiler is registered and stale, and loaded
         // with the host, so a started host's modules are types and a compile's cost is paid at start, not at a first read.
-        _ = plane.GetService<MibTypes>();
+        _ = plane.GetService<MibTypesSource>()?.Current;
         // Discovered targets are resolved before the tree is asked for, so a started host has them.
         await discovery.RefreshAsync(cancellationToken).ConfigureAwait(false);
         _ = root;                                                                        // composed by being asked for

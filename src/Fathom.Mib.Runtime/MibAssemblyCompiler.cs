@@ -1,5 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
@@ -48,11 +50,11 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
     private static int _compiles;
 
     /// <inheritdoc/>
-    public MibAssemblyManifest Compile(string source, MibAssemblyScope scope = MibAssemblyScope.CurrentUser, IProgress<MibCompileProgress>? progress = null, CancellationToken cancellationToken = default)
-        => Compile(source, scope, progress, MibAssemblyManifest.CurrentFathomVersion, cancellationToken);
+    public MibAssemblyManifest Compile(string source, MibAssemblyScope scope = MibAssemblyScope.CurrentUser, IProgress<MibCompileProgress>? progress = null, IEnumerable<string>? search = null, CancellationToken cancellationToken = default)
+        => Compile(source, scope, progress, MibAssemblyManifest.CurrentFathomVersion, search, cancellationToken);
 
     /// <summary>The compile, stamped with a given Fathom version — the seam a test uses to make a genuine but stale entry.</summary>
-    internal static MibAssemblyManifest Compile(string source, MibAssemblyScope scope, IProgress<MibCompileProgress>? progress, string fathomVersion, CancellationToken cancellationToken)
+    internal static MibAssemblyManifest Compile(string source, MibAssemblyScope scope, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         string path = Path.GetFullPath(source);
@@ -61,18 +63,70 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
 
         string cache = MibAssemblyStore.Directory(scope);
         using ECDsa key = SigningKey(scope, cache, name);
+        string entry = MibAssemblyStore.Entry(scope, path);
+        return Produce(path, name, entry, key, progress, fathomVersion, search, write => Writable(scope, cache, name, write), cancellationToken);
+    }
 
+    /// <summary>
+    /// <b>Build a MIB into a folder to ship</b>, signed with <paramref name="signingKey"/> rather than a scope's key:
+    /// the assembly, its manifest and the signature, for a machine whose configuration names the folder in
+    /// <c>Mibs:Assemblies</c> and the key's public half in <c>Mibs:TrustedKeys</c>. <c>fathom mib build</c>.
+    /// </summary>
+    /// <param name="source">The MIB file.</param>
+    /// <param name="output">The folder to write; created when missing.</param>
+    /// <param name="signingKey">The private key to sign the manifest with.</param>
+    /// <param name="search">Where the modules it imports may be found; by default the files beside it.</param>
+    /// <param name="cancellationToken">Stops the build.</param>
+    /// <exception cref="MibCompileException">The MIB does not compile, or what it imports is nowhere to be found.</exception>
+    public static MibAssemblyManifest Build(string source, string output, ECDsa signingKey, IEnumerable<string>? search = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(signingKey);
+        string path = Path.GetFullPath(source);
+        string name = Path.GetFileName(path);
+        if (!File.Exists(path)) throw new MibCompileException(name, $"Cannot find path '{path}' because it does not exist.");
+        return Produce(path, name, Path.GetFullPath(output), signingKey, null, MibAssemblyManifest.CurrentFathomVersion, search, write => write(), cancellationToken);
+    }
+
+    // Parse, resolve imports, generate, compile, audit -- then write the assembly, its manifest and the signature into
+    // `entry` with `key`, through `guard` (which turns a cache that cannot be written into the designed error).
+    private static MibAssemblyManifest Produce(string path, string name, string entry, ECDsa key, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, Action<Action> guard, CancellationToken cancellationToken)
+    {
         // Parse: the runtime's own parser, the one the build reads modules with.
         string text = File.ReadAllText(path);
         IReadOnlyList<SmiParsedModule> parsed = SmiParser.ParseModules(text, Path.GetFileNameWithoutExtension(path));
         string[] modules = [.. parsed.Where(module => module.Definitions.Count > 0).Select(module => module.Name).Distinct(StringComparer.Ordinal)];
-        if (modules.Length == 0) throw new MibCompileException(name, $"{name} holds no MIB module: no definition between DEFINITIONS ::= BEGIN and END");
+        if (modules.Length == 0)
+        {
+            // A module of textual conventions only (a vendor's ACME-TC) defines no object, so it has no types of its own:
+            // it compiles to nothing, and is read by the modules that import it. Anything else with no definition is not a MIB.
+            if (parsed.Any(module => module.TextualConventions.Count > 0))
+                return new MibAssemblyManifest([], [new MibSourceHash(path, Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))))], string.Empty, string.Empty, fathomVersion, MibAssemblyManifest.CurrentGeneratorVersion);
+            throw new MibCompileException(name, $"{name} holds no MIB module: no definition between DEFINITIONS ::= BEGIN and END");
+        }
         progress?.Report(new MibCompileProgress("parse", path, modules, 25));
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Generate: the same Fill the source generator calls, from the same placed corpus.
+        // Imports: the modules this file names in IMPORTS that neither it nor the SDK defines, found in the files
+        // beside it (or the ones the caller names) and placed with it -- transitively, so a vendor's MIB that hangs
+        // its objects under the vendor's SMI module, typed by the vendor's TC module, compiles with all three.
         ImmutableArray<MibModuleEmitter.Entry> shipped = MibModuleEmitter.Shipped;
-        var corpus = new MibModuleEmitter.CorpusIndex([.. MibModuleEmitter.Placed(parsed.SelectMany(module => module.Definitions), shipped), .. shipped]);
+        MibImports imports = MibImports.Resolve(path, parsed, search, shipped, cancellationToken);
+        var conventions = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (SmiTextualConvention convention in parsed.Concat(imports.Modules).SelectMany(module => module.TextualConventions))
+            conventions.TryAdd(convention.Name, convention.Syntax);
+
+        // Generate: the same Fill the source generator calls, from the same placed corpus.
+        MibModuleEmitter.Entry[] placed = [.. MibModuleEmitter.Placed(parsed.Concat(imports.Modules).SelectMany(module => module.Definitions), shipped, conventions)];
+        var unplaced = new HashSet<string>(parsed.SelectMany(module => module.Definitions).Select(d => d.Name), StringComparer.Ordinal);
+        unplaced.ExceptWith(placed.Select(entry => entry.Name));
+        if (unplaced.Count > 0 && imports.Missing.Count > 0)
+            throw new MibCompileException(modules[0],
+                $"{string.Join(", ", modules)} imports {string.Join(", ", imports.Missing)}, which no file in {imports.Searched} defines, and "
+                + $"{unplaced.Count} of its definitions hang under it ({string.Join(", ", unplaced.Order(StringComparer.Ordinal).Take(5))}{(unplaced.Count > 5 ? ", ..." : "")}): "
+                + "put the MIB that defines it beside this one, or name it in the configuration's Mibs");
+        var corpus = new MibModuleEmitter.CorpusIndex([.. placed, .. shipped]);
         var classes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         CSharpParseOptions options = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
         SyntaxTree[] trees = [.. modules.Select(module =>
@@ -102,13 +156,12 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         progress?.Report(new MibCompileProgress("compile", path, modules, 75));
 
         // Sign and write: the assembly, then the manifest that names its hash, then the signature over the manifest.
-        string entry = MibAssemblyStore.Entry(scope, path);
         string dll = assemblyName + ".dll";
         var manifest = new MibAssemblyManifest(
-            modules, [new MibSourceHash(path, Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))))],
+            modules, [new MibSourceHash(path, Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))), .. imports.Sources],
             dll, Convert.ToHexStringLower(SHA256.HashData(bytes)), fathomVersion, MibAssemblyManifest.CurrentGeneratorVersion);
         byte[] signed = MibAssemblyStore.Serialize(manifest);
-        Writable(scope, cache, name, () =>
+        guard(() =>
         {
             Directory.CreateDirectory(entry);
             File.WriteAllBytes(Path.Combine(entry, dll), bytes);
@@ -119,31 +172,48 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         return manifest;
     }
 
-    // The scope's private key: made on the first compile, read on every one after.
+    // The scope's private key: made on the first compile, read on every one after. Two first compiles at once --
+    // two shells importing, two tests -- must agree on ONE key, or one's private key and the other's public key end
+    // up on disk and every manifest after is refused. So a new key is written aside and moved into place only if
+    // none is there yet (a move that never overwrites is atomic on every OS); whoever loses takes the winner's.
     private static ECDsa SigningKey(MibAssemblyScope scope, string cache, string source)
     {
         string privatePath = Path.Combine(cache, MibAssemblyStore.PrivateKeyFile);
         string publicPath = Path.Combine(cache, MibAssemblyStore.PublicKeyFile);
         IDataProtector? protector = scope is MibAssemblyScope.CurrentUser ? Protector(cache, source) : null;
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        if (File.Exists(privatePath))
+        if (!File.Exists(privatePath))
         {
-            byte[] stored;
-            try { stored = File.ReadAllBytes(privatePath); }
-            catch (UnauthorizedAccessException denied) { throw NotWritable(scope, cache, source, denied); }
-            key.ImportPkcs8PrivateKey(protector is null ? stored : protector.Unprotect(stored), out _);
-            return key;
+            Writable(scope, cache, source, () =>
+            {
+                Directory.CreateDirectory(cache);
+                string aside = privatePath + "." + Guid.NewGuid().ToString("N");
+                byte[] secret = key.ExportPkcs8PrivateKey();
+                File.WriteAllBytes(aside, protector is null ? secret : protector.Protect(secret));
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(aside, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                else if (scope is MibAssemblyScope.AllUsers) AdministratorsOnly(aside);
+                try { File.Move(aside, privatePath, overwrite: false); }
+                catch (IOException) when (File.Exists(privatePath)) { File.Delete(aside); }   // another compile made it first
+            });
         }
 
-        Writable(scope, cache, source, () =>
+        byte[] stored;
+        try { stored = File.ReadAllBytes(privatePath); }
+        catch (UnauthorizedAccessException denied) { throw NotWritable(scope, cache, source, denied); }
+        key.ImportPkcs8PrivateKey(protector is null ? stored : protector.Unprotect(stored), out _);
+
+        // The public key is the private key's, whoever wrote it: written aside and moved over, so a reader never sees half.
+        byte[] published = key.ExportSubjectPublicKeyInfo();
+        if (!File.Exists(publicPath) || !File.ReadAllBytes(publicPath).AsSpan().SequenceEqual(published))
         {
-            Directory.CreateDirectory(cache);
-            byte[] secret = key.ExportPkcs8PrivateKey();
-            File.WriteAllBytes(privatePath, protector is null ? secret : protector.Protect(secret));
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(privatePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            else if (scope is MibAssemblyScope.AllUsers) AdministratorsOnly(privatePath);
-            File.WriteAllBytes(publicPath, key.ExportSubjectPublicKeyInfo());
-        });
+            Writable(scope, cache, source, () =>
+            {
+                string aside = publicPath + "." + Guid.NewGuid().ToString("N");
+                File.WriteAllBytes(aside, published);
+                File.Move(aside, publicPath, overwrite: true);
+            });
+        }
+
         return key;
     }
 
@@ -189,6 +259,10 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
     // The host's runtime and Fathom, as metadata: what the generated code may name and nothing else.
     private static ImmutableArray<MetadataReference> ReadReferences()
     {
+        // A single-file host keeps its assemblies inside the bundle, with no path to read them from, unless it was published
+        // to extract them (IncludeAllContentForSelfExtract, as fathom's release is); say so rather than fail inside Roslyn.
+        if (typeof(object).Assembly.Location.Length == 0 || typeof(MibTypes).Assembly.Location.Length == 0)
+            throw new MibCompileException(string.Empty, "this host is a single-file app whose assemblies have no path on disk, so a MIB cannot be compiled here: publish it with IncludeAllContentForSelfExtract=true");
         string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
         IEnumerable<string> framework = Directory.EnumerateFiles(runtime, "*.dll")
             .Where(file => Path.GetFileName(file) is var name && (name.StartsWith("System.", StringComparison.Ordinal) || name is "netstandard.dll" or "mscorlib.dll"))
@@ -210,6 +284,75 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         }
         catch (BadImageFormatException) { return false; }
     }
+}
+
+/// <summary>
+/// <b>The modules a MIB file imports, found as text.</b> A module the SDK ships, or the base SMI every module
+/// may assume, needs nothing; any other is looked for by name among the candidate files -- by default the files
+/// beside the one being compiled, which is how vendors ship MIBs -- read, and followed for its own imports.
+/// </summary>
+internal sealed partial record MibImports(IReadOnlyList<SmiParsedModule> Modules, IReadOnlyList<MibSourceHash> Sources, IReadOnlyList<string> Missing, string Searched)
+{
+    // The SMI's own modules (RFC 1155/1212/1215, RFC 2578-2580): they define the language, and every module imports them.
+    private static readonly FrozenSet<string> Base = new[]
+    {
+        "SNMPv2-SMI", "SNMPv2-TC", "SNMPv2-CONF", "RFC1155-SMI", "RFC-1212", "RFC-1215", "RFC1065-SMI", "RFC1213-MIB", "RFC-1213",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    // Which modules a file declares, by its headers, cached by path and write time: importing a directory of thousands
+    // of files asks this of every file for every file, and must not read each one thousands of times.
+    private static readonly ConcurrentDictionary<string, (DateTime Written, string[] Modules)> Declared = new(StringComparer.Ordinal);
+
+    public static MibImports Resolve(string path, IReadOnlyList<SmiParsedModule> parsed, IEnumerable<string>? search, ImmutableArray<MibModuleEmitter.Entry> shipped, CancellationToken cancellationToken)
+    {
+        var known = new HashSet<string>(Base, StringComparer.Ordinal);
+        foreach (MibModuleEmitter.Entry entry in shipped)
+            foreach (string module in entry.Modules.Split(',')) known.Add(module.Trim());
+        foreach (SmiParsedModule module in parsed) known.Add(module.Name);
+
+        string folder = Path.GetDirectoryName(path)!;
+        string[] candidates = [.. (search ?? MibDirectoryLoader.Files(folder)).Select(Path.GetFullPath).Where(file => !string.Equals(file, path, StringComparison.Ordinal) && File.Exists(file)).Distinct(StringComparer.Ordinal)];
+        string searched = search is null ? folder : $"the {candidates.Length} file(s) the configuration names";
+        var byModule = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string candidate in candidates)
+            foreach (string module in ModulesIn(candidate)) byModule.TryAdd(module, candidate);
+
+        var modules = new List<SmiParsedModule>();
+        var sources = new List<MibSourceHash>();
+        var missing = new SortedSet<string>(StringComparer.Ordinal);
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        var wanted = new Queue<string>(parsed.SelectMany(module => module.Imports));
+        while (wanted.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string module = wanted.Dequeue();
+            if (known.Contains(module)) continue;
+            if (!byModule.TryGetValue(module, out string? file)) { missing.Add(module); known.Add(module); continue; }
+            if (!read.Add(file)) continue;
+            string text = File.ReadAllText(file);
+            sources.Add(new MibSourceHash(file, Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))));
+            foreach (SmiParsedModule dependency in SmiParser.ParseModules(text, Path.GetFileNameWithoutExtension(file)))
+            {
+                known.Add(dependency.Name);
+                modules.Add(dependency);
+                foreach (string next in dependency.Imports) wanted.Enqueue(next);
+            }
+        }
+
+        return new MibImports(modules, sources, [.. missing], searched);
+    }
+
+    private static string[] ModulesIn(string file)
+    {
+        DateTime written = File.GetLastWriteTimeUtc(file);
+        if (Declared.TryGetValue(file, out var cached) && cached.Written == written) return cached.Modules;
+        string[] modules = [.. Header().Matches(File.ReadAllText(file)).Select(match => match.Groups[1].Value).Distinct(StringComparer.Ordinal)];
+        Declared[file] = (written, modules);
+        return modules;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?m)^[ \t]*([A-Za-z][A-Za-z0-9-]*)[ \t\r\n]+DEFINITIONS(?:[ \t\r\n]+[A-Z]+[ \t\r\n]+TAGS)?[ \t\r\n]*::=[ \t\r\n]*BEGIN")]
+    private static partial System.Text.RegularExpressions.Regex Header();
 }
 
 /// <summary>

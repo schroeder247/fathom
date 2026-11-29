@@ -52,10 +52,10 @@ public sealed record MibAssemblyManifest(
     /// The emitter version an assembly compiled now is stamped with. Raised whenever the shape the emitter writes
     /// changes, so every cached assembly built by an older emitter is recompiled rather than loaded.
     /// </summary>
-    public const string CurrentGeneratorVersion = "2";
+    public const string CurrentGeneratorVersion = "3";
 }
 
-/// <summary>One MIB source file a compiled assembly was made from, and its SHA-256 then.</summary>
+/// <summary>One MIB source file a compiled assembly was made from -- the file itself, or one it imports from -- and its SHA-256 then.</summary>
 /// <param name="Path">The file's full path.</param>
 /// <param name="Sha256">Its SHA-256, hex.</param>
 public sealed record MibSourceHash(string Path, string Sha256);
@@ -134,6 +134,19 @@ public static class MibAssemblyStore
     public static string Entry(MibAssemblyScope scope, string source)
         => Path.Combine(Directory(scope), Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(source))))[..16]);
 
+    /// <summary>
+    /// The entries in a scope's cache, for listing, verifying and removing them (<c>fathom mib list</c>) -- never for
+    /// loading: the loader finds an entry from a source the configuration names, and never by looking around.
+    /// </summary>
+    /// <param name="scope">The scope.</param>
+    public static IEnumerable<string> Entries(MibAssemblyScope scope)
+    {
+        string cache = Directory(scope);
+        return System.IO.Directory.Exists(cache)
+            ? System.IO.Directory.EnumerateDirectories(cache).Where(entry => File.Exists(Path.Combine(entry, ManifestFile))).Order(StringComparer.Ordinal)
+            : [];
+    }
+
     /// <summary>A file's SHA-256, hex.</summary>
     /// <param name="path">The file.</param>
     public static string Hash(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
@@ -152,7 +165,21 @@ public static class MibAssemblyStore
     /// <param name="assembly">The assembly's bytes, when <see cref="MibAssemblyState.Current"/>.</param>
     /// <param name="reason">Why it is not current.</param>
     public static MibAssemblyState Check(string entry, IEnumerable<ECDsa> keys, out MibAssemblyManifest? manifest, out byte[]? assembly, out string reason)
+        => Check(entry, keys, vouching: [], out manifest, out assembly, out reason);
+
+    /// <summary>
+    /// <b>Check an entry, where some keys vouch for what they sign</b> — the configuration's trusted keys, whose
+    /// signer built the assembly elsewhere: a manifest that verifies under one is not held to MIB text on this machine.
+    /// </summary>
+    /// <param name="entry">The entry's directory, or an assembly path whose directory is the entry.</param>
+    /// <param name="keys">The public keys a manifest may verify under: the scopes'.</param>
+    /// <param name="vouching">Further keys it may verify under, whose signature stands for the sources.</param>
+    /// <param name="manifest">The manifest, when it verified.</param>
+    /// <param name="assembly">The assembly's bytes, when <see cref="MibAssemblyState.Current"/>.</param>
+    /// <param name="reason">Why it is not current.</param>
+    public static MibAssemblyState Check(string entry, IEnumerable<ECDsa> keys, IEnumerable<ECDsa> vouching, out MibAssemblyManifest? manifest, out byte[]? assembly, out string reason)
     {
+        ArgumentNullException.ThrowIfNull(vouching);
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(keys);
         manifest = null;
@@ -167,10 +194,15 @@ public static class MibAssemblyStore
 
         byte[] signed = File.ReadAllBytes(manifestPath);
         byte[] signature = File.Exists(signaturePath) ? File.ReadAllBytes(signaturePath) : [];
+        bool vouched = false;
         if (!keys.Any(key => key.VerifyData(signed, signature, HashAlgorithmName.SHA256)))
         {
-            reason = "its manifest's signature does not verify under this machine's or this user's key";
-            return MibAssemblyState.Refused;
+            vouched = vouching.Any(key => key.VerifyData(signed, signature, HashAlgorithmName.SHA256));
+            if (!vouched)
+            {
+                reason = "its manifest's signature does not verify under this machine's or this user's key, or a trusted key";
+                return MibAssemblyState.Refused;
+            }
         }
 
         manifest = System.Text.Json.JsonSerializer.Deserialize(signed, MibAssemblyJson.Default.MibAssemblyManifest)!;
@@ -189,7 +221,7 @@ public static class MibAssemblyStore
             return MibAssemblyState.Stale;
         }
 
-        foreach (MibSourceHash source in manifest.Sources)
+        foreach (MibSourceHash source in vouched ? [] : manifest.Sources)
         {
             if (!File.Exists(source.Path) || !string.Equals(Hash(source.Path), source.Sha256, StringComparison.Ordinal))
             {
@@ -201,6 +233,45 @@ public static class MibAssemblyStore
         assembly = bytes;
         reason = string.Empty;
         return MibAssemblyState.Current;
+    }
+
+    /// <summary>
+    /// The configuration's trusted keys (<see cref="SnmpMibOptions.TrustedKeys"/>) as keys: each PEM text, or the path
+    /// of a PEM or DER file.
+    /// </summary>
+    /// <param name="keys">The keys as the configuration says them.</param>
+    /// <exception cref="FormatException">One is neither a public key nor a file holding one; the message names it.</exception>
+    public static IReadOnlyList<ECDsa> TrustedKeys(IEnumerable<string> keys)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        var trusted = new List<ECDsa>();
+        foreach (string said in keys)
+        {
+#pragma warning disable CA2000 // the key is the caller's: it is returned, and a verifier holds it for as long as it checks
+            var key = ECDsa.Create();
+#pragma warning restore CA2000
+            try
+            {
+                if (said.Contains("-----BEGIN", StringComparison.Ordinal)) key.ImportFromPem(said);
+                else if (File.Exists(said))
+                {
+                    byte[] bytes = File.ReadAllBytes(said);
+                    string text = System.Text.Encoding.ASCII.GetString(bytes);
+                    if (text.Contains("-----BEGIN", StringComparison.Ordinal)) key.ImportFromPem(text);
+                    else key.ImportSubjectPublicKeyInfo(bytes, out _);
+                }
+                else throw new FormatException($"the trusted key '{said}' is neither a PEM public key nor a file that exists");
+            }
+            catch (Exception failed) when (failed is CryptographicException or ArgumentException)
+            {
+                key.Dispose();
+                throw new FormatException($"the trusted key '{(said.Length > 60 ? said[..60] + "..." : said)}' is not an EC public key: {failed.Message}", failed);
+            }
+
+            trusted.Add(key);
+        }
+
+        return trusted;
     }
 
     /// <summary>A scope's public key, when the scope has one: none, or the one its first compile made.</summary>
@@ -258,13 +329,20 @@ internal sealed partial class MibAssemblyJson : JsonSerializerContext;
 /// </summary>
 public interface IMibAssemblyCompiler
 {
-    /// <summary>Compile one MIB source file into a scope's cache, sign it, and answer its manifest.</summary>
+    /// <summary>
+    /// Compile one MIB source file into a scope's cache, sign it, and answer its manifest. A file of textual conventions
+    /// only compiles to nothing -- it has no objects to be types -- and answers a manifest naming no modules.
+    /// </summary>
     /// <param name="source">The MIB file.</param>
     /// <param name="scope">The cache to write.</param>
     /// <param name="progress">Where to report the stages — parse, generate, compile, sign — with the modules' names.</param>
+    /// <param name="search">
+    /// Where the modules it imports may be found, as MIB files: by default the files beside it, which is how vendors
+    /// ship MIBs. Every file it takes a module from is hashed into the manifest, so a change there recompiles it too.
+    /// </param>
     /// <param name="cancellationToken">Stops the compile.</param>
-    /// <exception cref="MibCompileException">The MIB does not compile, or the scope cannot be written.</exception>
-    MibAssemblyManifest Compile(string source, MibAssemblyScope scope = MibAssemblyScope.CurrentUser, IProgress<MibCompileProgress>? progress = null, CancellationToken cancellationToken = default);
+    /// <exception cref="MibCompileException">The MIB does not compile, the modules it hangs under are nowhere to be found, or the scope cannot be written.</exception>
+    MibAssemblyManifest Compile(string source, MibAssemblyScope scope = MibAssemblyScope.CurrentUser, IProgress<MibCompileProgress>? progress = null, IEnumerable<string>? search = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>One stage of a MIB compile, for a progress bar.</summary>
@@ -304,7 +382,7 @@ public sealed class MibCompileException : Snmp.SnmpException
     public string Module { get; }
 }
 
-/// <summary>Loading, refusing and compiling MIB assemblies, each said once: 2010–2019.</summary>
+/// <summary>Loading, refusing, compiling and recomposing MIB assemblies, each said once: 2010–2019.</summary>
 internal static partial class MibAssemblyLog
 {
     [LoggerMessage(EventId = 2010, Level = LogLevel.Information, Message = "MIB assembly {Assembly} loaded from the {Scope} cache: {Modules}")]
@@ -324,4 +402,10 @@ internal static partial class MibAssemblyLog
 
     [LoggerMessage(EventId = 2015, Level = LogLevel.Information, Message = "MIB module {Module} from {Assembly} replaces the one {Replaced} provided")]
     public static partial void Superseded(this ILogger logger, string module, string assembly, string replaced);
+
+    [LoggerMessage(EventId = 2016, Level = LogLevel.Information, Message = "MIB types composed again (generation {Generation}): {Modules} module(s)")]
+    public static partial void Recomposed(this ILogger logger, int generation, int modules);
+
+    [LoggerMessage(EventId = 2017, Level = LogLevel.Error, Message = "MIB types could not be composed again; the set that worked stays in place")]
+    public static partial void RecomposeFailed(this ILogger logger, Exception failure);
 }

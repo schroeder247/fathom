@@ -10,6 +10,12 @@ namespace Fathom.Mib.Runtime.Tests;
 /// </summary>
 internal static class MibCaches
 {
+    /// <summary>
+    /// The collection every test of the caches shares, so they run one at a time: they share this process's caches,
+    /// its signing keys and <see cref="MibAssemblyCompiler.Compiles"/>, which a test counts to prove a cache hit.
+    /// </summary>
+    public const string Collection = "mib caches";
+
     public static string Home { get; } = Directory.CreateTempSubdirectory("fathom-mibs-home-").FullName;
 
     [ModuleInitializer]

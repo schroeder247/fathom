@@ -138,8 +138,8 @@ public sealed class ImportSnmpMibCommand : PSCmdlet
                 int done = i;
                 try
                 {
-                    MibAssemblyManifest manifest = compiler.Compile(file, scope, new Stages(progress, done, files.Length));
-                    compiled.Add(System.IO.Path.Combine(MibAssemblyStore.Entry(scope, file), manifest.Assembly));
+                    MibAssemblyManifest manifest = compiler.Compile(file, scope, new Stages(progress, done, files.Length), search: directory ? files : null);
+                    if (manifest.Modules.Count > 0) compiled.Add(System.IO.Path.Combine(MibAssemblyStore.Entry(scope, file), manifest.Assembly));
                 }
                 catch (MibCompileException failed) { refused.Add(failed); }
             }

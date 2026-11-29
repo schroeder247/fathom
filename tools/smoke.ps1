@@ -53,6 +53,34 @@ Assert-That ($null -ne $fathom) 'the archive holds the fathom executable'
 $reported = & $fathom.FullName --version
 Assert-That ("$reported" -like "*$version*") "fathom --version reports $version (said '$reported')"
 
+# 2b. The shipped CLI compiles a MIB: Roslyn needs its references as files, which a single-file app has only when
+#     it was published to extract them -- a packaging fault no test of the source can see.
+$mibs = Join-Path $work 'mibs'
+$null = New-Item -ItemType Directory -Force -Path $mibs
+Set-Content -Path (Join-Path $mibs 'SMOKE-MIB.mib') -Value @'
+SMOKE-MIB DEFINITIONS ::= BEGIN
+IMPORTS MODULE-IDENTITY, OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI;
+smokeMIB MODULE-IDENTITY
+    LAST-UPDATED "202601010000Z"
+    ORGANIZATION "Fathom"
+    CONTACT-INFO "smoke@example.invalid"
+    DESCRIPTION  "Compiled by the shipped CLI."
+    ::= { enterprises 9995 }
+smokeValue OBJECT-TYPE
+    SYNTAX      Integer32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "A value."
+    ::= { smokeMIB 1 }
+END
+'@
+$env:FATHOM_MIBS_HOME = Join-Path $work 'mib-caches'
+try {
+    $compiled = & $fathom.FullName mib import (Join-Path $mibs 'SMOKE-MIB.mib') 2>&1
+    Assert-That ($LASTEXITCODE -eq 0 -and "$compiled" -like 'SMOKE-MIB*') "the CLI compiles a MIB into its cache (said '$compiled')"
+}
+finally { Remove-Item Env:FATHOM_MIBS_HOME }
+
 # 3. The documentation lab, for something to read.
 # Built first and started as its own process: `dotnet run` would leave the lab running as an orphan when stopped.
 & dotnet build (Join-Path $root 'samples' 'Lab') --configuration Release --nologo -v q

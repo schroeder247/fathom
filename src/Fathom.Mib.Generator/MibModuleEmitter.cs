@@ -79,7 +79,13 @@ internal static class MibModuleEmitter
     /// Parsed <c>.mib</c> definitions as corpus entries, their OIDs made absolute through the anchors the
     /// corpus (or the file itself) places. A definition anchored on nothing known is left out.
     /// </summary>
-    internal static IEnumerable<Entry> Placed(IEnumerable<SmiRawDefinition> parsed, ImmutableArray<Entry> corpus)
+    /// <param name="parsed">The definitions to place.</param>
+    /// <param name="corpus">What is already placed: the anchors they may hang under.</param>
+    /// <param name="conventions">
+    /// Textual conventions in scope, by name, with their SYNTAX: an object typed by one takes its named numbers, so
+    /// a column declared <c>SYNTAX AcmeStatus</c> is the convention's enum rather than a bare integer.
+    /// </param>
+    internal static IEnumerable<Entry> Placed(IEnumerable<SmiRawDefinition> parsed, ImmutableArray<Entry> corpus, IReadOnlyDictionary<string, string>? conventions = null)
     {
         var known = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (Entry entry in corpus) known[entry.Name] = entry.Oid;
@@ -123,9 +129,17 @@ internal static class MibModuleEmitter
                 _ => "node",
             };
             string syntax = raw.Syntax ?? string.Empty;
-            string enums = string.Join(",", SmiParser.NamedNumbers(syntax).Select(n => $"{n.Value.ToString(CultureInfo.InvariantCulture)}={n.Name}"));
             // A convention is one descriptor; anything else the parser kept there is not one.
             string tc = raw.SyntaxTypeName is { } name && !IsBaseSyntax(name) && IsDescriptor(name) ? name : string.Empty;
+            var numbers = SmiParser.NamedNumbers(syntax);
+            // Typed by a convention in scope: the object IS the convention's syntax (an INTEGER with its named numbers,
+            // an OCTET STRING), under the convention's name -- so every later step sees what the wire carries.
+            if (numbers.Count == 0 && tc.Length > 0 && conventions is not null && conventions.TryGetValue(tc, out string? convention))
+            {
+                syntax = convention;
+                numbers = SmiParser.NamedNumbers(convention);
+            }
+            string enums = string.Join(",", numbers.Select(n => $"{n.Value.ToString(CultureInfo.InvariantCulture)}={n.Name}"));
             yield return new Entry(raw.Name, oid, raw.Module, kind, syntax, tc, enums, Access(raw.Access), raw.Units ?? string.Empty, string.Empty, raw.Index ?? string.Empty, raw.Augments ?? string.Empty);
         }
 

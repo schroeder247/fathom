@@ -1,0 +1,145 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Security.Cryptography;
+using Xunit;
+
+namespace Fathom.Cli.Tests;
+
+/// <summary>
+/// <b><c>fathom mib</c></b>: MIB text compiled into the caches every later run loads, the caches listed, verified and
+/// pruned, and an assembly built with a key of one's own to ship. One line a module; 0 when everything held.
+/// </summary>
+public sealed class MibCommandTests
+{
+    private const string Acme = """
+        ACME-MIB DEFINITIONS ::= BEGIN
+        IMPORTS MODULE-IDENTITY, OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI;
+
+        acmeMIB MODULE-IDENTITY
+            LAST-UPDATED "202601010000Z"
+            ORGANIZATION "Acme Networks"
+            CONTACT-INFO "noc@example.invalid"
+            DESCRIPTION  "Acme private objects."
+            ::= { enterprises 9999 }
+
+        acmeTemperature OBJECT-TYPE
+            SYNTAX      Integer32
+            UNITS       "celsius"
+            MAX-ACCESS  read-only
+            STATUS      current
+            DESCRIPTION "How warm the chassis is."
+            ::= { acmeMIB 1 }
+        END
+        """;
+
+    private static string Folder(params (string Name, string Text)[] files)
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-cli-mib-").FullName;
+        foreach ((string name, string text) in files) File.WriteAllText(Path.Combine(folder, name), text);
+        return folder;
+    }
+
+    private static string Module(string name) => Acme.Replace("ACME-MIB", name, StringComparison.Ordinal);
+
+    [Fact]
+    public async Task Import_compiles_a_file_and_list_and_verify_say_it_holds()
+    {
+        string file = Path.Combine(Folder(("ACME-IMPORT-MIB.mib", Module("ACME-IMPORT-MIB"))), "ACME-IMPORT-MIB.mib");
+
+        (int imported, string importOut, _) = await Cli.RunAsync("mib", "import", file);
+        (int listed, string listOut, _) = await Cli.RunAsync("mib", "list");
+        (int verified, string verifyOut, _) = await Cli.RunAsync("mib", "verify");
+
+        Assert.Equal(0, imported);
+        Assert.StartsWith("ACME-IMPORT-MIB\tcurrent-user\t", importOut, StringComparison.Ordinal);
+        Assert.Equal(0, listed);
+        Assert.Contains($"ACME-IMPORT-MIB\tcurrent-user\tcurrent\t{file}", listOut, StringComparison.Ordinal);
+        Assert.Equal(0, verified);
+        Assert.Contains(" hold", verifyOut, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_directory_imports_every_file_and_one_that_does_not_compile_is_said_and_fails_the_run()
+    {
+        string folder = Folder(("ACME-DIR-MIB.mib", Module("ACME-DIR-MIB")), ("BROKEN.mib", "BROKEN DEFINITIONS ::= BEGIN this is not a MIB END"));
+
+        (int code, string output, string error) = await Cli.RunAsync("mib", "import", folder);
+
+        Assert.Equal(1, code);
+        Assert.Contains("ACME-DIR-MIB\tcurrent-user", output, StringComparison.Ordinal);
+        Assert.Contains("fathom: BROKEN.mib:", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_tampered_assembly_fails_verify_and_remove_takes_it_away_only_when_told()
+    {
+        string file = Path.Combine(Folder(("ACME-TAMPER-MIB.mib", Module("ACME-TAMPER-MIB"))), "ACME-TAMPER-MIB.mib");
+        (_, string imported, _) = await Cli.RunAsync("mib", "import", file);
+        File.AppendAllText(imported.Split('\t')[2].Trim(), "planted");
+
+        (int verified, _, string verifyError) = await Cli.RunAsync("mib", "verify");
+        (int unasked, _, string unaskedError) = await Cli.RunAsync("mib", "remove", "ACME-TAMPER-MIB");
+
+        Assert.Equal(1, verified);
+        Assert.Contains("refused", verifyError, StringComparison.Ordinal);
+        Assert.Equal(2, unasked);                                                                  // a script cannot answer, so it is told to say --yes
+        Assert.Contains("--yes", unaskedError, StringComparison.Ordinal);
+
+        // A refused entry's manifest does not verify, so it is not a module remove can name; re-import replaces it.
+        (int reimported, _, _) = await Cli.RunAsync("mib", "import", file);
+        (int removed, string removedOut, _) = await Cli.RunAsync("mib", "remove", "ACME-TAMPER-MIB", "--yes");
+        (_, string after, _) = await Cli.RunAsync("mib", "list");
+
+        Assert.Equal(0, reimported);
+        Assert.Equal(0, removed);
+        Assert.StartsWith("removed ACME-TAMPER-MIB", removedOut, StringComparison.Ordinal);
+        Assert.DoesNotContain("ACME-TAMPER-MIB", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_key_and_a_build_make_an_assembly_that_verifies_under_the_printed_public_key()
+    {
+        string folder = Folder(("ACME-SHIP-MIB.mib", Module("ACME-SHIP-MIB")));
+        string key = Path.Combine(folder, "signing.pem");
+        string dist = Path.Combine(folder, "dist");
+
+        (int made, string publicPem, _) = await Cli.RunAsync("mib", "key", "--out", key);
+        (int again, _, string againError) = await Cli.RunAsync("mib", "key", "--out", key);
+        (int built, string builtOut, _) = await Cli.RunAsync("mib", "build", Path.Combine(folder, "ACME-SHIP-MIB.mib"), "--out", dist, "--key", key);
+
+        Assert.Equal(0, made);
+        Assert.StartsWith("-----BEGIN PUBLIC KEY-----", publicPem, StringComparison.Ordinal);
+        Assert.Equal(2, again);                                                                    // a signing key is never overwritten
+        Assert.Contains("never overwritten", againError, StringComparison.Ordinal);
+        Assert.Equal(0, built);
+        Assert.StartsWith("ACME-SHIP-MIB\t", builtOut, StringComparison.Ordinal);
+
+        IReadOnlyList<ECDsa> trusted = MibAssemblyStore.TrustedKeys([publicPem]);
+        Assert.Equal(MibAssemblyState.Current, MibAssemblyStore.Check(dist, [], trusted, out _, out _, out _));
+    }
+
+    /// <summary>A vendor's set: its TC module has no objects, compiles to nothing and is said so, and the module importing it compiles with its enum.</summary>
+    [Fact]
+    public async Task A_vendor_set_with_a_conventions_only_module_imports_cleanly()
+    {
+        const string Tc = """
+            ACME-SET-TC DEFINITIONS ::= BEGIN
+            IMPORTS TEXTUAL-CONVENTION FROM SNMPv2-TC;
+            AcmeState ::= TEXTUAL-CONVENTION
+                STATUS      current
+                DESCRIPTION "A state."
+                SYNTAX      INTEGER { up(1), down(2) }
+            END
+            """;
+        string module = Module("ACME-SET-MIB")
+            .Replace("enterprises FROM SNMPv2-SMI;", "enterprises FROM SNMPv2-SMI\n    AcmeState FROM ACME-SET-TC;", StringComparison.Ordinal)
+            .Replace("SYNTAX      Integer32", "SYNTAX      AcmeState", StringComparison.Ordinal);
+        string folder = Folder(("ACME-SET-TC.mib", Tc), ("ACME-SET-MIB.mib", module));
+
+        (int code, string output, string error) = await Cli.RunAsync("mib", "import", folder);
+
+        Assert.Equal(0, code);
+        Assert.Contains("ACME-SET-MIB\tcurrent-user", output, StringComparison.Ordinal);
+        Assert.Contains("ACME-SET-TC.mib: textual conventions only", error, StringComparison.Ordinal);
+    }
+}

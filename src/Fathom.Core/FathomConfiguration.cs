@@ -162,6 +162,15 @@ public sealed class SnmpMibOptions
     public IList<string> Assemblies { get; } = [];
 
     /// <summary>
+    /// Public keys, besides this machine's and this user's, that an assembly <see cref="Assemblies"/> names may be
+    /// signed with: PEM text (<c>-----BEGIN PUBLIC KEY-----</c>) or the path of a PEM or DER file. For MIB assemblies
+    /// built once and shipped -- by CI, by a vendor -- with <c>fathom mib build</c>. Such an assembly is vouched for by
+    /// its signer, so the MIB text it was built from need not be on this machine; its own hash and the Fathom version
+    /// it was built for are still checked. Removing a key revokes everything it signed.
+    /// </summary>
+    public IList<string> TrustedKeys { get; } = [];
+
+    /// <summary>
     /// Whether a host with a MIB compiler (the PowerShell module, the CLI, or <c>AddSnmpMibCompiler()</c>) compiles
     /// the MIB text <see cref="Modules"/> and <see cref="Directories"/> name into the user's cache at start, when an
     /// entry is missing or stale, so the modules are types as well as names. On by default; a host without a
@@ -177,6 +186,18 @@ public sealed class SnmpMibOptions
 
     /// <summary>How long the files must be quiet before a change is taken, so a burst of writes imports once.</summary>
     public TimeSpan Settle { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Whether net-snmp's MIB directories are searched too, as <c>snmpwalk</c> searches them: <c>MIBDIRS</c> when it is
+    /// set (a leading <c>+</c> adds to the defaults), else <c>~/.snmp/mibs</c>, <c>/usr/local/share/snmp/mibs</c> and
+    /// <c>/usr/share/snmp/mibs</c> -- those that exist. Off by default. Their MIB text is read as names and, with a
+    /// compiler, compiled by Fathom into its own signed cache; nothing in them is ever loaded as code.
+    /// </summary>
+    public bool NetSnmpDirectories { get; set; }
+
+    /// <summary>The directories the corpus is read from: <see cref="Directories"/>, then net-snmp's when <see cref="NetSnmpDirectories"/> is on.</summary>
+    public IReadOnlyList<string> Searched()
+        => NetSnmpDirectories ? [.. Directories, .. MibDirectoryLoader.NetSnmpDirectories().Where(found => !Directories.Contains(found, StringComparer.Ordinal))] : [.. Directories];
 
     /// <summary>
     /// Modules handed over as text in code. Internal because a payload only code can supply is not a

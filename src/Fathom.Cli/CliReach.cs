@@ -81,6 +81,8 @@ internal sealed class CliReach : IAsyncDisposable
             // stays samples only. The configuration's Logging words filter it; the context redacts, so a secret
             // arrives erased.
             services.AddSingleton(mib);
+            // A configuration's MIB text compiles into the user's cache at start, as in the shell (Mibs:Compile).
+            services.AddSnmpMibCompiler();
             services.AddLogging(logging => logging
                 .AddSimpleConsole(console => console.SingleLine = true)
                 .Services.Configure<Microsoft.Extensions.Logging.Console.ConsoleLoggerOptions>(console => console.LogToStandardErrorThreshold = LogLevel.Trace));

@@ -126,7 +126,7 @@ public sealed class SnmpMibSource : IDisposable
         if (mibs is not { Follow: true }) return;
 
         var watches = new List<(PhysicalFileProvider Provider, string Pattern)>();
-        foreach (string word in mibs.Directories)
+        foreach (string word in mibs.Searched())
         {
             (string root, string? pattern) = MibDirectoryLoader.Split(word);
             if (Directory.Exists(root)) watches.Add((new PhysicalFileProvider(System.IO.Path.GetFullPath(root)), pattern ?? "**/*"));
@@ -160,7 +160,7 @@ public sealed class SnmpMibSource : IDisposable
 
         SnmpMib mib = SnmpMib.Default;
 
-        foreach (string directory in mibs.Directories)
+        foreach (string directory in mibs.Searched())
             mib = mib.With(MibDirectoryLoader.Load(directory, mib, _logger));
 
         // A directory is a corpus, and one bad file in it is a diagnostic; a module the configuration names by itself
@@ -180,7 +180,7 @@ public sealed class SnmpMibSource : IDisposable
     // The words that decide the fold, as one string, so a configuration change that touched none of them
     // (a target added) does not import a corpus again.
     private static string? Words(SnmpMibOptions? mibs)
-        => mibs is null ? null : string.Join('\n', [.. mibs.Directories, "|", .. mibs.Modules, "|", .. mibs.Inline.Select(inline => $"{inline.Name}:{inline.Text.Length}"), "|", mibs.Follow.ToString(), mibs.Settle.ToString()]);
+        => mibs is null ? null : string.Join('\n', [.. mibs.Searched(), "|", .. mibs.Modules, "|", .. mibs.Inline.Select(inline => $"{inline.Name}:{inline.Text.Length}"), "|", mibs.Follow.ToString(), mibs.Settle.ToString()]);
 
     /// <inheritdoc/>
     public void Dispose()

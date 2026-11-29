@@ -237,6 +237,27 @@ public static class MibDirectoryLoader
         return matcher.GetResultsInFullPath(root);
     }
 
+    /// <summary>
+    /// The directories net-snmp searches for MIBs, as its tools resolve them, that exist here: <c>MIBDIRS</c> (split on
+    /// the platform's path separator; a leading <c>+</c> appends to the defaults rather than replacing them), else
+    /// <c>~/.snmp/mibs</c>, <c>/usr/local/share/snmp/mibs</c>, <c>/usr/share/snmp/mibs</c> (on Windows, <c>C:\usr\share\snmp\mibs</c>).
+    /// </summary>
+    /// <param name="environment">Reads an environment variable; the process's by default.</param>
+    public static IReadOnlyList<string> NetSnmpDirectories(Func<string, string?>? environment = null)
+    {
+        environment ??= Environment.GetEnvironmentVariable;
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify);
+        string[] defaults = OperatingSystem.IsWindows()
+            ? [Path.Combine(home, ".snmp", "mibs"), @"C:\usr\share\snmp\mibs"]
+            : [Path.Combine(home, ".snmp", "mibs"), "/usr/local/share/snmp/mibs", "/usr/share/snmp/mibs"];
+        string[] chosen = environment("MIBDIRS") is { Length: > 0 } said
+            ? said.StartsWith('+')
+                ? [.. defaults, .. said[1..].Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]
+                : said.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : defaults;
+        return [.. chosen.Where(Directory.Exists).Select(Path.GetFullPath).Distinct(StringComparer.Ordinal)];
+    }
+
     /// <summary>A directory word split into the plain root to walk and the glob beneath it; no glob for a plain directory.</summary>
     /// <param name="directory">The directory, or the glob.</param>
     public static (string Root, string? Pattern) Split(string directory)

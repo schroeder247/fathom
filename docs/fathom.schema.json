@@ -177,7 +177,9 @@
         "Directories": { "type": "array", "items": { "type": "string" } },
         "Follow": { "type": "boolean" },
         "Modules": { "type": "array", "items": { "type": "string" } },
-        "Settle": { "type": "string", "pattern": "^\\d+[.:]" }
+        "NetSnmpDirectories": { "type": "boolean" },
+        "Settle": { "type": "string", "pattern": "^\\d+[.:]" },
+        "TrustedKeys": { "type": "array", "items": { "type": "string" } }
       }
     },
     "SnmpPolicyAddOptions": {

@@ -63,6 +63,11 @@ internal sealed class SnmpEnvironmentGraphValidator : IValidateOptions<FathomCon
             for (int i = 0; i < mibs.Modules.Count; i++)
                 if (!File.Exists(mibs.Modules[i]))
                     problems.Add($"Fathom:Mibs:Modules:{i}: '{mibs.Modules[i]}' is not a file ('{Path.GetFullPath(mibs.Modules[i])}' does not exist)");
+            for (int i = 0; i < mibs.TrustedKeys.Count; i++)
+            {
+                try { foreach (System.Security.Cryptography.ECDsa key in MibAssemblyStore.TrustedKeys([mibs.TrustedKeys[i]])) key.Dispose(); }
+                catch (FormatException bad) { problems.Add($"Fathom:Mibs:TrustedKeys:{i}: {bad.Message}"); }
+            }
         }
 
         // How many cables out an exploration follows: the annotation says 1 to 16, and the graph is where it is read

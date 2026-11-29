@@ -212,7 +212,16 @@ MibModuleTypes fans = types["ACME-FANS-MIB"];          // the class Fathom.Mibs.
 ```
 
 `IMibAssemblyCompiler.Compile(path, scope, progress)` is the same compile on demand, reporting its stages — parse,
-generate, compile, sign — through `IProgress<MibCompileProgress>`; `Import-SnmpMib` is it, with a progress bar.
+generate, compile, sign — through `IProgress<MibCompileProgress>`; `Import-SnmpMib` is it, with a progress bar, and
+`fathom mib import` is it from the [command line](cli.md#compile-vendor-mibs-into-types).
+
+**What a MIB imports.** A vendor's MIBs come as a set: the objects hang under the vendor's SMI module and are typed by
+its TC module. A module the SDK ships, or the base SMI, needs nothing; any other module named in `IMPORTS` is looked
+for among the files beside the one being compiled (a context passes every file its `Mibs` names instead), read, and
+followed for its own imports. Only the file's own modules become classes; a column typed by a convention from
+another file becomes that convention's enum. Every file a module was taken from is hashed into the manifest, so
+editing it recompiles the module too. When definitions hang under a module no file defines, the compile fails
+naming the module and where it looked.
 
 **The cache.** One entry per MIB file: `Fathom.Mibs.<MODULE>.dll`, `manifest.json` (the modules, the SHA-256 of each
 source file and of the assembly, the Fathom and emitter versions) and `manifest.sig`. A changed source, another
@@ -247,6 +256,47 @@ fails to compile.
 This protects against a planted, swapped or tampered DLL, and against anyone who can write the cache without the
 scope's private key. It cannot protect against code already running as the same user: that code can use the user's
 key exactly as Fathom does.
+
+### Build once, ship, trust the key
+
+For a fleet, compile once — in CI — with a key of your own, and ship the folder:
+
+```text
+fathom mib key --out ci-signing.pem
+fathom mib build ./mibs/ACME-MIB.mib --out ./dist/acme --key ci-signing.pem
+```
+
+`mib key` prints the public half; keep the private one as a CI secret. A machine whose configuration names the
+folder and trusts the key loads the assembly without the MIB text or a compiler:
+
+```yaml
+Fathom:
+  Mibs:
+    Assemblies: [ /opt/acme/mibs/acme ]
+    TrustedKeys:
+      - |
+        -----BEGIN PUBLIC KEY-----
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE...
+        -----END PUBLIC KEY-----
+```
+
+A key may also be the path of a PEM or DER file. An assembly signed by a trusted key is vouched for by its signer, so
+its MIB text need not be on the machine; its own hash, the audit and the Fathom version it was built for are still
+checked. Only `Assemblies` entries are trusted this way — each cache stays its own scope's. Removing a key revokes
+everything it signed.
+
+### Following changes
+
+`MibTypes` follows the section as the name corpus does (`MibTypesSource`): a module added to a running context, a MIB
+file edited under `Follow`, or a change to `Assemblies` or `TrustedKeys` composes the set again — compiling what
+became stale — and swaps it in whole (event 2016). The previous set's load contexts unload once nothing holds their
+types; a value already read keeps working. A set that cannot be composed leaves the working one in place (event 2017).
+
+### net-snmp's directories
+
+`Mibs: NetSnmpDirectories: true` adds the folders net-snmp's tools search — `MIBDIRS` when set (a leading `+` adds to
+the defaults), else `~/.snmp/mibs`, `/usr/local/share/snmp/mibs` and `/usr/share/snmp/mibs` — to the corpus and to
+what is compiled. Their text is only read and compiled by Fathom into its own signed cache; nothing in them is loaded.
 
 ## 6. Follow the files
 
