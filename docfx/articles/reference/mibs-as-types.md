@@ -145,6 +145,17 @@ public sealed class FanDashboard([FromKeyedServices("fan-1")] AcmeFanMib.Client 
 }
 ```
 
+A scope is its targets, so a scope's clients are LINQ — there is no client of a scope, as no Azure container client
+performs a blob's operation on every blob. Beside it, the scope's own read asks every target at once and answers once
+per target:
+
+<!-- snippet: mibs-as-types-client-scope -->
+```csharp
+ISnmpScope dallas = context.Environments["lab"]["dallas"];
+Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per target
+IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.TableAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
+```
+
 A name means one device: the target the tree names `fan-1`, or the channel profile `bench` declares (a file's
 `Channels: bench:` says the same), minted by `factory.Create<AcmeFanMib.Client>("bench")` too. A name that is both is
 refused, and one that is neither says so. Registering the client teaches the container's MIB the module, so the

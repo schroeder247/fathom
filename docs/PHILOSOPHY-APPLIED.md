@@ -1141,6 +1141,14 @@ precedent: a `.proto` service compiles to a static `Greeter` with a nested `Gree
   module once (ASP.NET Core's marker-service idiom), and refuses a name that is both. `AddSnmpClient<TClient>("bench", …)`
   declares a device outside the tree, returning its `ISnmpChannelBuilder` for `AddDecorator`, with
   `factory.Create<TClient>("bench")` as `GrpcClientFactory.CreateClient<T>(name)`'s place.
+- **No client of a scope, deliberately.** A generated `ScopeClient` — the module's methods answering once per target —
+  was proposed for "the same architecture all the way up" and dropped against the precedents: no Azure container
+  client performs a blob's operation on every blob, Graph's collection builders return collections, and `HttpClient`
+  code over many endpoints is a loop. A scope is already its targets (`IReadOnlyList<ISnmpTargetNode>`), so its clients
+  are LINQ — `dallas.ToDictionary(t => t.Name, t => t.GetClient<AcmeFanMib.Client>())` — and the scope's own batched
+  read, one answer per target, is the typed read it always had (`dallas.TableAsync(AcmeFanMib.AcmeFanTable)`), the
+  container-level operation in Azure's terms. A second generated type per module would have said what the collection
+  and LINQ already say.
 - **No reflection.** `IMibClient<TSelf>` carries `static abstract Definition` and `static abstract Create(channel)`, so the
   container and the factory mint a client by its type alone; the module class stays `static` because the client is
   nested, as `Greeter.GreeterClient` is.

@@ -102,6 +102,27 @@ public sealed class MibClientTests
         Assert.Equal(["acmeFanSpeed.2.5 = 4200"], await fan.WalkAsync(AcmeFanMib.AcmeFanTable).Select(sample => sample.ToString()).ToListAsync());
     }
 
+    /// <summary>
+    /// <b>A scope is its targets, so its clients are LINQ</b> — no client type of its own, as no Azure container client
+    /// performs a blob's operation on every blob: a client per target from the collection the scope already is, beside
+    /// the scope's own batched read, one answer per target, which the typed reads already give.
+    /// </summary>
+    [Fact]
+    public async Task A_scopes_clients_are_linq_over_its_targets()
+    {
+        await using ISnmpListener one = FanTray(), two = FanTray();
+        using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Scope("dallas",
+            dallas => dallas.Target("fan-1", one.EndPoint.ToString()).Target("fan-2", two.EndPoint.ToString()))));
+        ISnmpScope dallas = context.Environments["lab"]["dallas"];
+
+        Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());
+        IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.TableAsync(AcmeFanMib.AcmeFanTable);
+
+        Assert.Equal(["fan-1", "fan-2"], fans.Keys.Order());
+        Assert.Equal(4200u, (await fans["fan-2"].GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
+        Assert.Equal(4200u, tables["fan-1"][(2, 5)].AcmeFanSpeed);
+    }
+
     /// <summary>A client the tree lends borrows the node's channel: disposing the client leaves the wire the node polls over.</summary>
     [Fact]
     public async Task A_client_minted_by_a_node_leaves_the_nodes_channel_open()

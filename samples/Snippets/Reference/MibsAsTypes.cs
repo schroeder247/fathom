@@ -97,6 +97,15 @@ internal static class MibsAsTypes
         return fan;
     }
 
+    public static async Task ClientsOfAScopeAsync(FathomContext context)
+    {
+        #region mibs-as-types-client-scope
+        ISnmpScope dallas = context.Environments["lab"]["dallas"];
+        Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per target
+        IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.TableAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
+        #endregion
+    }
+
     public static async Task ClientAsync(ISnmpChannel channel)
     {
         #region mibs-as-types-client
