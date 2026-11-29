@@ -33,6 +33,8 @@
          one parser at compile time and at run time, so a MIB file cannot disagree with its generated types. -->
     <Compile Include="../Fathom.Core/SmiVocabulary.cs" Link="Shared/SmiVocabulary.cs" />
     <Compile Include="../Fathom.Core/SmiParser.cs" Link="Shared/SmiParser.cs" />
+    <!-- The corpus row's cells, read as the run time reads them, so an emitted node is the node MibIndex would build. -->
+    <Compile Include="../Fathom.Core/MibIndexCells.cs" Link="Shared/MibIndexCells.cs" />
     <!-- The same corpus index Fathom.Core embeds, so [MibModule("IF-MIB")] types a standard module with no .mib
          file to ship: the build reads the index the runtime reads, and the two cannot disagree. -->
     <EmbeddedResource Include="../Fathom.Core/Resources/mib-index.tsv" Link="Resources/mib-index.tsv" />

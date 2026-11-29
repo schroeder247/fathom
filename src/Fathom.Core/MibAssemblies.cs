@@ -52,7 +52,7 @@ public sealed record MibAssemblyManifest(
     /// The emitter version an assembly compiled now is stamped with. Raised whenever the shape the emitter writes
     /// changes, so every cached assembly built by an older emitter is recompiled rather than loaded.
     /// </summary>
-    public const string CurrentGeneratorVersion = "3";
+    public const string CurrentGeneratorVersion = "4";
 }
 
 /// <summary>One MIB source file a compiled assembly was made from -- the file itself, or one it imports from -- and its SHA-256 then.</summary>

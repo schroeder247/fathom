@@ -37,6 +37,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   say what an object is. The text is vendored in `tools/mib-descriptions` with its provenance, a test checks each
   file's licence and regenerates the column, and `THIRD-PARTY-NOTICES.md` ships in every package and archive. No
   name, OID or enumeration in the corpus changed.
+- **A compiled module names what arrives.** A `[MibModule]` class's `Module` is the collection of the nodes the build
+  placed, so `SnmpMib.Default.With(AcmeFanMib.Module)` — on a hand-built channel's `WithMib`, or in
+  `AddSnmpMib(mib => mib.With(...))` — names a walk, a trap or `"acmeFanSpeed.2.5"` with no `.mib` file at run time.
+  A vendor's NOTIFICATION-TYPE, OBJECT-GROUP and the like now compile with their own kind rather than as plain nodes.
+  Cached run-time compiles are rebuilt once (emitter version 4).
 
 - **Record a device, play it back.** `fathom snapshot` and `Export-SnmpSnapshot` record what a device answers in
   snmpsim's `.snmprec` format; `fathom serve`, `Import-SnmpSnapshot` and `SnmpRecording` read it back and answer as

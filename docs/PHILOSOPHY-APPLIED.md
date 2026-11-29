@@ -358,6 +358,8 @@ split is the one the RFCs already make: **§7.1 fixes an object's type in the mo
 its position in a registration tree that any import may extend.** So the type belongs to the build and the
 position belongs to the corpus, and the generated constant should carry the first and take the second. What
 that looks like at a call site without becoming clumsy is not yet settled, and is not worth guessing.
+*(Settled since: §5.9ab's handles carry the position wherever the build can place it through the corpus's
+anchors, and §5.9u's addendum carries the same placement into the MIB as nodes.)*
 
 ### 5.9y A MIB is composition over a closed set of types (RFC 2578 §7.1)
 
@@ -559,7 +561,8 @@ ever got typed access to one.
 The SDK already had a real SMI parser reading real modules at run time. So the generator now compiles
 `SmiParser.cs` into itself by source link and reads the `.mib` directly. One parser at compile time and at run
 time; the module is the declaration; a MIB and its types cannot disagree, because there is only one statement
-of them. The same file serves both halves — `AdditionalFiles` for types, `Mibs:` for names.
+of them. The compiled module serves both halves — types, and the names of what arrives — and `Mibs:` is for the
+modules nobody compiled (the addendum below; this said "the same file serves both halves" until 2026-11-29).
 
 Three things made it cheap, and one cost is real:
 
@@ -614,6 +617,43 @@ without release tracking, which is the real reason and is Wave 2.7's); and that 
 could not be shared. Each was settled by writing the banned call and reading the compiler's answer. **A
 comment about what the toolchain allows is testable in about ninety seconds, and two of the three were
 wrong.**
+
+**Addendum, 2026-11-29: the compiled module serves both halves.** Asked why a hand-built channel takes the MIB
+with `WithMib(mib)` rather than from a compiled `[MibModule]`, the honest answer was that the build typed a vendor
+module and threw away the rest of what it knew: the emitter placed every object absolutely (§5.9ab), built
+handles from it, and kept none of it as nodes, so the same `.mib` had to be on disk at run time for a walk, a
+trap or `"acmeFanSpeed.2.5"` to read as anything but digits. The maintainer, then: *"I initially started this
+wanting something as simple and as elegant as typed http client factory… the shape should be as elegant as the
+BCL and c# idioms allow."*
+
+Two facts settle the shape. **On the wire the OID is the name** — RFC 3416's `VarBind` is `name ObjectName`, an
+OBJECT IDENTIFIER — so a typed read needs no MIB at all: the handle matches by OID and carries the type, which is
+`GetFromJsonAsync<T>` exactly, with the handle as the `JsonTypeInfo<T>`. What the MIB adds is the descriptor and
+what the BER tag does not carry (that `2` is `failing`, that `4200` is rpm), and only data with no class at the
+call site needs it. **And the BCL's own answer for generated metadata used by untyped data is to register it
+explicitly** — System.Text.Json under AOT inserts the generated context into `TypeInfoResolverChain`; protobuf
+builds a `TypeRegistry` from generated descriptors. So:
+
+- **The module is the collection of its nodes.** `MibModuleReference` (what `sysORTable` names) is an
+  `IReadOnlyCollection<MibNode>`, built on first enumeration — a typed read never builds one. `AcmeFanMib.Module`
+  folds into any MIB through the existing `SnmpMib.With` and its per-field law: `SnmpMib.Default.With(AcmeFanMib.Module)`,
+  `channel.WithMib(…)`, `services.AddSnmpMib(mib => mib.With(AcmeFanMib.Module))`. No new verb, no `.mib` at run
+  time; a shipped module folded into the corpus changes nothing (the law's "a module the node already names" case).
+- **One reader, pinned.** The emitter writes each node from the corpus row's cells through `MibIndexCells`, the
+  reader `MibIndex` itself uses, linked into both builds of the emitter as `SmiParser` is.
+  `A_compiled_module_and_its_runtime_import_are_one_model` holds a compiled module to the same file imported at
+  run time, and `A_shipped_module_is_the_corpus_it_was_compiled_from` holds the seven shipped modules to the
+  corpus, field by field. DESCRIPTION is the one fact not carried: documentation names and renders nothing, and
+  it is what would spend a large `[MibModules]` directory's string heap.
+- **The first test found a defect.** `Placed` wrote every macro it did not emit a handle for as `node`, so a
+  vendor's NOTIFICATION-TYPE compiled as a plain node where the importer said `Notification`. Every macro keeps
+  its word now; an OBJECT-IDENTITY root still groups the scalars beneath it, so no generated class changed.
+
+**Refused: registering compiled modules automatically.** A generated `[ModuleInitializer]` in the application's
+compilation, writing into a process-wide list a context would fold, was proposed, agreed, and withdrawn before
+it was built. It has no BCL precedent (no generated context registers itself), CA2255 forbids it in a library so
+a library's modules would be silently missed, and a test project's fixtures would leak into every context it
+built. Explicit composition is one line, and it is the line a System.Text.Json user already writes.
 
 ### 5.9t The module adapts to the SDK, never the other way (general VI.2; DOCS-PLAN §2)
 
@@ -1130,6 +1170,7 @@ Each entry was built, measured or reviewed in this repository, and removed.
 | a skipped test, or a test that swallows an environment exception | "a green tick that means 'I did nothing'" | a conditional fact that skips with reason and remedy |
 | a cosmetic sweep as a warm-up task (`Array.Empty<T>()` → `[]` across 66 files) | looks like progress, carries exactly one trap | leave it; do the finding with a reason |
 | `Aspire.AddServiceDefaults()` or `IStartupFilter` in a non-web library | their value is orchestration; a web dependency | `IHostedLifecycleService` |
+| a generated `[ModuleInitializer]` registering compiled MIB modules into a process-wide list | no BCL precedent; CA2255 in libraries, so a library's modules go missing; test fixtures leak into every context | the module is the collection of its nodes, composed explicitly with `SnmpMib.With` (§5.9u) |
 
 ---
 

@@ -28,7 +28,7 @@ public static class FathomMibServiceCollectionExtensions
     /// <summary>Register the MIB provider, optionally shaped.</summary>
     /// <param name="services">The collection.</param>
     /// <param name="configure">
-    /// What to add to the corpus, e.g. <c>mib =&gt; mib.With(AcmeMib.Nodes)</c>. Composes with every other
+    /// What to add to the corpus, e.g. <c>mib =&gt; mib.With(AcmeFanMib.Module)</c>, a module the build compiled. Composes with every other
     /// MIB verb, in registration order. A delegate, because a MIB is immutable and composing one returns a
     /// new one — and because what code hands over here a configuration could never carry.
     /// </param>

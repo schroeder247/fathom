@@ -152,7 +152,7 @@ public static class SmiImporter
                 Units = d.Units,
                 Description = d.Description,
                 Enumeration = SmiParser.NamedNumbers(labelled),
-                Index = MibIndex.ParseIndex(d.Index),
+                Index = MibIndexCells.Index(d.Index),
                 Augments = d.Augments,
             });
         }

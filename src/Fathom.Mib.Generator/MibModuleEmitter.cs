@@ -120,12 +120,20 @@ internal static class MibModuleEmitter
         var rows = new HashSet<string>(placed.Where(p => p.Raw.Kind == MibNodeKind.Row).Select(p => p.Raw.Name), StringComparer.Ordinal);
         foreach ((SmiRawDefinition raw, string oid) in placed)
         {
+            // Every macro the parser read keeps its word, in the index's own vocabulary (MibIndexCells.Kind reads
+            // it back): a compiled module's nodes say NOTIFICATION-TYPE where the module did, as an import does.
             string kind = raw.Kind switch
             {
                 MibNodeKind.Scalar => rows.Contains(raw.Anchor) ? "column" : "scalar",
                 MibNodeKind.Table => "table",
                 MibNodeKind.Row => "row",
                 MibNodeKind.ModuleIdentity => "identity",
+                MibNodeKind.Notification => "notification",
+                MibNodeKind.ObjectIdentity => "object-identity",
+                MibNodeKind.ObjectGroup => "group",
+                MibNodeKind.NotificationGroup => "notification-group",
+                MibNodeKind.ModuleCompliance => "compliance",
+                MibNodeKind.AgentCapabilities => "agent-capabilities",
                 _ => "node",
             };
             string syntax = raw.Syntax ?? string.Empty;
@@ -365,8 +373,9 @@ internal static class MibModuleEmitter
             snapshotTables.Add((tableProperty, rowType, keyType));
         }
 
-        // Groups: a plain node with scalars directly beneath it is a set of scalars read together.
-        foreach (Entry node in mine.Where(e => e.Kind == "node" || e.IsIdentity))
+        // Groups: a plain node with scalars directly beneath it is a set of scalars read together -- an OBJECT-IDENTITY
+        // registration is one too, a plain node that also says what it is.
+        foreach (Entry node in mine.Where(e => e.Kind is "node" or "object-identity" || e.IsIdentity))
         {
             List<Entry> scalars = [.. mine.Where(e => e.IsScalar && e.Parent == node.Oid).OrderBy(e => e.Arc)];
             if (scalars.Count == 0) continue;
@@ -415,9 +424,13 @@ internal static class MibModuleEmitter
             text.AppendLine();
         }
 
-        // Last, so the handles it lists are initialised before it.
-        text.AppendLine($"{inner}/// <summary>The module: what a device's <c>sysORTable</c> names when it implements it.</summary>");
-        text.AppendLine($"{inner}public static global::Fathom.MibModuleReference Module {{ get; }} = new({Lit(hook.Module)}, {(identity is { } id ? OidExpr(id.Oid) : "null")}) {{ Scalars = [{string.Join(", ", mine.Where(e => e.IsScalar && e.Accessible).Select(e => propertyOf[e.Name]))}] }};");
+        // Last, so the handles it lists are initialised before it. The nodes are a lambda, so they are built when a MIB
+        // first folds the module in, never by a typed read that touches a handle.
+        text.AppendLine($"{inner}/// <summary>The module: what a device's <c>sysORTable</c> names when it implements it, and the nodes it registers.</summary>");
+        text.AppendLine($"{inner}public static global::Fathom.MibModuleReference Module {{ get; }} = new({Lit(hook.Module)}, {(identity is { } id ? OidExpr(id.Oid) : "null")}, static () =>");
+        text.AppendLine($"{inner}[");
+        foreach (Entry e in mine) text.AppendLine($"{inner}    {NodeExpr(e)},");
+        text.AppendLine($"{inner}]) {{ Scalars = [{string.Join(", ", mine.Where(e => e.IsScalar && e.Accessible).Select(e => propertyOf[e.Name]))}] }};");
 
         text.AppendLine($"{pad}}}");
         if (hook.Namespace.Length > 0) text.AppendLine("}");
@@ -430,6 +443,33 @@ internal static class MibModuleEmitter
             if (Descriptor(member) != e.Name) text.AppendLine($"{inner}    [global::Fathom.MibName({Lit(e.Name)})]");
             text.AppendLine($"{inner}    public {Nullable(TypeOf(e, enumOf))} {member} {{ get; init; }}");
         }
+    }
+
+    // ── the node a row is ──────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <b>One entry as the <c>MibNode</c> the run time would read from the same row</b>: the cells read by
+    /// <see cref="MibIndexCells"/>, the reader <c>MibIndex</c> uses, and the base syntax reduced as the handles' is.
+    /// Only what the row says is written, so a node is as long as what is known about it.
+    /// </summary>
+    private static string NodeExpr(Entry e)
+    {
+        var text = new StringBuilder();
+        text.Append($"new() {{ Name = {Lit(e.Name)}, Oid = {OidExpr(e.Oid)}, Module = {Lit(e.Modules)}");
+        MibNodeKind kind = MibIndexCells.Kind(e.Kind);
+        if (kind != MibNodeKind.Node) text.Append($", Kind = global::Fathom.MibNodeKind.{kind}");
+        if (SyntaxExpr(e) is var syntax && syntax != "null") text.Append($", Syntax = {syntax}");
+        if (e.Tc.Length > 0) text.Append($", SyntaxName = {Lit(e.Tc)}");
+        SmiAccess access = MibIndexCells.Access(e.Access);
+        if (access != SmiAccess.NotAccessible) text.Append($", Access = global::Fathom.SmiAccess.{access}");
+        if (e.Units.Length > 0) text.Append($", Units = {Lit(e.Units)}");
+        if (e.Hint.Length > 0) text.Append($", DisplayHint = {Lit(e.Hint)}");
+        if (MibIndexCells.Enumeration(e.Enums) is { Count: > 0 } named)
+            text.Append($", Enumeration = [{string.Join(", ", named.Select(n => $"new({Lit(n.Name)}, {n.Value.ToString(CultureInfo.InvariantCulture)})"))}]");
+        if (MibIndexCells.Index(e.Index) is { Count: > 0 } index)
+            text.Append($", Index = [{string.Join(", ", index.Select(i => i.Implied ? $"new({Lit(i.Name)}, Implied: true)" : $"new({Lit(i.Name)})"))}]");
+        if (e.Augments.Length > 0) text.Append($", Augments = {Lit(e.Augments)}");
+        return text.Append(" }").ToString();
     }
 
     // ── the type a syntax and its convention mean ──────────────────────────────────────────────────
