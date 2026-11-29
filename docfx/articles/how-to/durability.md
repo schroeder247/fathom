@@ -6,9 +6,10 @@ them back as the same `SnmpVariableSample` records everything above the environm
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context` with a `Watches:`
-section so `context.Plane` exists, plus the `Fathom.Store` package, an EF Core provider
-(`Microsoft.EntityFrameworkCore.Sqlite` here) and `using Microsoft.EntityFrameworkCore;`.
+The Setup block from [Compose a request](compose-a-request.md#prerequisites), its `FathomConfiguration` named
+`configuration` and given a `Watches:` section so `context.Plane` exists, plus the `Fathom.Store` package, an EF
+Core provider (`Microsoft.EntityFrameworkCore.Sqlite` here), `using Microsoft.EntityFrameworkCore;`,
+`using Microsoft.Extensions.DependencyInjection;` and `using System.Net;`.
 
 - **Minimum:** `new SnmpSampleStore(factory)` over an `IDbContextFactory<SnmpStoreDbContext>`.
 - **Fits into:** the data plane as the source, a twin or a plane as the reader, and a hosted service that
@@ -16,6 +17,7 @@ section so `context.Plane` exists, plus the `Fathom.Store` package, an EF Core p
 
 ## 1. Create the store
 
+<!-- snippet: durability-create -->
 ```csharp
 FathomContext context = FathomContext.From(configuration, services => services
     .AddDbContextFactory<SnmpStoreDbContext>(options => options.UseSqlite("Data Source=fathom.db"))
@@ -35,6 +37,7 @@ works the same way; the context is an ordinary `DbContext`.
 `WriteAsync` takes any `IAsyncEnumerable<SnmpVariableSample>` and runs until the stream ends or the token
 stops it; what was taken by then is flushed, never lost to the cancellation.
 
+<!-- snippet: durability-keep -->
 ```csharp
 using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(5));
 await store.WriteAsync(context.Plane!, stop.Token);
@@ -58,16 +61,19 @@ not a positive count or duration is refused at start, naming its key.
 `ReadAsync` is the stream again, oldest first. The filter is an expression over `SampleRecord` and reaches
 the database as SQL; the MIB deserializes each row into a named sample.
 
+<!-- snippet: durability-read -->
 ```csharp
-await foreach (SnmpVariableSample sample in store.ReadAsync(row => row.Target == "core-1" && row.At > DateTimeOffset.UtcNow.AddHours(-1), context.Mib))
+DateTimeOffset since = DateTimeOffset.UtcNow.AddHours(-1);
+await foreach (SnmpVariableSample sample in store.ReadAsync(row => row.Target == "core-1" && row.At > since, context.Mib))
     Console.WriteLine($"{sample.At:HH:mm:ss} {sample.Target} {sample}");
 ```
 
 Output:
 
 ```text
-10:14:02 core-1 ifInOctets.1 = 18161
-10:14:03 core-1 ifInOctets.1 = 18161
+18:08:59 core-1 ifInOctets.1 = 18161
+18:08:59 core-1 ifInOctets.1 = 18161
+...
 ```
 
 `SampleRecord` carries `Target`, `Scope`, `Environment`, `Oid`, `Type`, `Number` or `Bytes`, and `At`.
@@ -76,6 +82,7 @@ Output:
 
 A twin fed from the store is yesterday's device, and a plane over the read is yesterday's poll:
 
+<!-- snippet: durability-as-a-device -->
 ```csharp
 await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161") }, context.Mib);
 await foreach (SnmpVariableSample sample in store.ReadAsync(row => row.Target == "core-1", context.Mib))

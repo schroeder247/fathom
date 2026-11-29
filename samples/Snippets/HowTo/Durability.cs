@@ -1,0 +1,56 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Net;
+using Fathom.Snmp;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Fathom.Samples.Snippets.HowTo;
+
+// docfx/articles/how-to/durability.md: the EF Core store as a sink of the plane and a source of it again.
+internal static class Durability
+{
+    public static async Task<FathomContext> CreateAsync(FathomConfiguration configuration)
+    {
+        #region durability-create
+        FathomContext context = FathomContext.From(configuration, services => services
+            .AddDbContextFactory<SnmpStoreDbContext>(options => options.UseSqlite("Data Source=fathom.db"))
+            .AddSingleton(provider => new SnmpSampleStore(
+                provider.GetRequiredService<IDbContextFactory<SnmpStoreDbContext>>(),
+                new SnmpStoreOptions { BatchSize = 500, Retention = TimeSpan.FromDays(30) })));
+
+        SnmpSampleStore store = context.Services.GetRequiredService<SnmpSampleStore>();
+        await store.EnsureCreatedAsync();
+        #endregion
+        return context;
+    }
+
+    public static async Task KeepAsync(FathomContext context, SnmpSampleStore store)
+    {
+        #region durability-keep
+        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        await store.WriteAsync(context.Plane!, stop.Token);
+        Console.WriteLine($"{store.Written} samples kept");
+        #endregion
+    }
+
+    public static async Task ReadAsync(FathomContext context, SnmpSampleStore store)
+    {
+        #region durability-read
+        DateTimeOffset since = DateTimeOffset.UtcNow.AddHours(-1);
+        await foreach (SnmpVariableSample sample in store.ReadAsync(row => row.Target == "core-1" && row.At > since, context.Mib))
+            Console.WriteLine($"{sample.At:HH:mm:ss} {sample.Target} {sample}");
+        #endregion
+    }
+
+    public static async Task AsADeviceAsync(FathomContext context, SnmpSampleStore store)
+    {
+        #region durability-as-a-device
+        await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161") }, context.Mib);
+        await foreach (SnmpVariableSample sample in store.ReadAsync(row => row.Target == "core-1", context.Mib))
+            await twin.WriteAsync(sample);
+
+        await using SnmpDataPlane replay = SnmpDataPlane.Over(store.ReadAsync(mib: context.Mib).Paced());
+        #endregion
+    }
+}
