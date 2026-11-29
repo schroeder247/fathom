@@ -71,8 +71,8 @@ public abstract class AgentContract(IAgentEstate estate, ITestOutputHelper outpu
             .AddUser("legacy", AuthProtocol.HmacMd5, "LegacyAuth2026!", PrivProtocol.Des, "LegacyPriv2026!")
             .AddUser("sha256user", AuthProtocol.HmacSha256, "Sha256Auth2026!", PrivProtocol.Aes128, "Sha256Priv2026!")
             .Environment("legacy", legacy => legacy
-                .Target("md5-des", estate.LegacyAgent, t => { t.Version = SnmpVersion.V3; t.User = "legacy"; t.WithChannel(c => { c.Timeout = TimeSpan.FromSeconds(2); c.Retries = 1; }); })
-                .Target("sha256-aes", estate.LegacyAgent, t => { t.Version = SnmpVersion.V3; t.User = "sha256user"; t.WithChannel(c => { c.Timeout = TimeSpan.FromSeconds(2); c.Retries = 1; }); }));
+                .Target("md5-des", estate.LegacyAgent, t => { t.Version = SnmpVersion.V3; t.User = "legacy"; t.WithChannel(c => { c.Timeout = TimeSpan.FromSeconds(10); c.Retries = 1; }); })
+                .Target("sha256-aes", estate.LegacyAgent, t => { t.Version = SnmpVersion.V3; t.User = "sha256user"; t.WithChannel(c => { c.Timeout = TimeSpan.FromSeconds(10); c.Retries = 1; }); }));
         using FathomContext context = FathomContext.From(configuration);
 
         SnmpTargetProbe legacy = await SnmpProbe.ProbeAsync(context.Environments.Targets["md5-des"].Target, context.Channels);

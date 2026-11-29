@@ -358,7 +358,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
                 system: { Objects: [ sysName.0 ], Interval: 00:00:01, Rules: [ { When: 'Object.Name == "sysName.0"', Level: Warning, Message: RULE-FIRED sysName seen } ] }
             """);
 
-        (string output, string error) = await RunBinaryUntilAsync("RULE-FIRED", "watch", "--config", path);
+        (string output, string error) = await RunBinaryUntilAsync("RULE-FIRED", "sysName.0 = core-1", "watch", "--config", path);
 
         Assert.Contains("RULE-FIRED sysName seen: acme/", error, StringComparison.Ordinal);
         Assert.Contains("core-1\tsysName.0 = core-1", output, StringComparison.Ordinal);
@@ -373,7 +373,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     [Fact]
     public async Task A_read_that_answers_writes_nothing_to_stderr()
     {
-        (string output, string error) = await RunBinaryUntilAsync(null, "get", $"127.0.0.1:{_device.EndPoint.Port}", "sysName.0");
+        (string output, string error) = await RunBinaryUntilAsync(null, null, "get", $"127.0.0.1:{_device.EndPoint.Port}", "sysName.0");
 
         Assert.Equal("sysName.0 = core-1", output.Trim());
         Assert.Equal("", error.Trim());
@@ -393,7 +393,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
                     - { Name: core-1, Address: "127.0.0.1:{{_device.EndPoint.Port}}", Community: {{Secret}} }
             """);
 
-        (string output, string error) = await RunBinaryUntilAsync(null, "identify", "--config", path);
+        (string output, string error) = await RunBinaryUntilAsync(null, null, "identify", "--config", path);
 
         Assert.Contains("core-1", output, StringComparison.Ordinal);
         Assert.Contains("[1020]", error, StringComparison.Ordinal);                // Identified: the target, logged as structured state
@@ -403,9 +403,11 @@ public sealed class ConfigOptionTests : IAsyncLifetime
 
     /// <summary>
     /// Run the built <c>fathom</c> as its own process, until it exits or <paramref name="until"/> shows on
-    /// stderr (then stopped), and return what it wrote to each stream.
+    /// stderr -- and <paramref name="untilOutput"/> on stdout, when given -- (then stopped), and return what it
+    /// wrote to each stream. Both, because the two streams arrive independently: stopping at the first sign on
+    /// stderr lost a sample still on its way through stdout (seen on Windows).
     /// </summary>
-    private static async Task<(string Out, string Error)> RunBinaryUntilAsync(string? until, params string[] args)
+    private static async Task<(string Out, string Error)> RunBinaryUntilAsync(string? until, string? untilOutput, params string[] args)
     {
         string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet";
         var start = new System.Diagnostics.ProcessStartInfo(dotnet) { RedirectStandardOutput = true, RedirectStandardError = true };
@@ -415,7 +417,13 @@ public sealed class ConfigOptionTests : IAsyncLifetime
         var output = new System.Text.StringBuilder();
         var error = new System.Text.StringBuilder();
         var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        process.OutputDataReceived += (_, e) => { lock (output) output.AppendLine(e.Data); };
+        var printed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (untilOutput is null) printed.TrySetResult();
+        process.OutputDataReceived += (_, e) =>
+        {
+            lock (output) output.AppendLine(e.Data);
+            if (untilOutput is not null && e.Data?.Contains(untilOutput, StringComparison.Ordinal) == true) printed.TrySetResult();
+        };
         process.ErrorDataReceived += (_, e) =>
         {
             lock (error) error.AppendLine(e.Data);
@@ -426,7 +434,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try
         {
-            await (until is null ? process.WaitForExitAsync(timeout.Token) : seen.Task.WaitAsync(timeout.Token));
+            await (until is null ? process.WaitForExitAsync(timeout.Token) : Task.WhenAll(seen.Task, printed.Task).WaitAsync(timeout.Token));
         }
         finally
         {

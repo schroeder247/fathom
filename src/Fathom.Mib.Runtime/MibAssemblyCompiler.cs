@@ -191,9 +191,24 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
     {
         string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
         IEnumerable<string> framework = Directory.EnumerateFiles(runtime, "*.dll")
-            .Where(file => Path.GetFileName(file) is var name && (name.StartsWith("System.", StringComparison.Ordinal) || name is "netstandard.dll" or "mscorlib.dll"));
+            .Where(file => Path.GetFileName(file) is var name && (name.StartsWith("System.", StringComparison.Ordinal) || name is "netstandard.dll" or "mscorlib.dll"))
+            .Where(CarriesMetadata);
         IEnumerable<string> fathom = new[] { typeof(MibTypes).Assembly, typeof(Snmp.Oid).Assembly }.Select(assembly => assembly.Location).Distinct(StringComparer.Ordinal);
         return [.. framework.Concat(fathom).Select(file => (MetadataReference)MetadataReference.CreateFromFile(file))];
+    }
+
+    // On Windows the runtime directory also holds native libraries named like assemblies (System.IO.Compression.Native.dll),
+    // and a native image is no reference: Roslyn refuses it with CS0009 and the whole compile fails. Linux and macOS name
+    // theirs .so and .dylib, which is why this surfaced only when CI first ran on Windows. The PE header says which is which.
+    private static bool CarriesMetadata(string file)
+    {
+        try
+        {
+            using FileStream stream = File.OpenRead(file);
+            using var image = new PEReader(stream);
+            return image.HasMetadata;
+        }
+        catch (BadImageFormatException) { return false; }
     }
 }
 

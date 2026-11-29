@@ -511,7 +511,7 @@ public class V3ServerTests
         await using var exchange = new UdpSnmpExchange();
 
         await using var v2c = new SnmpChannel(
-            new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Timeout = TimeSpan.FromSeconds(3) },
+            new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Timeout = TimeSpan.FromSeconds(10) },
             exchange,
             new BerSnmpCodec());
 

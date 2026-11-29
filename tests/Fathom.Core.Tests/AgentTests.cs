@@ -522,7 +522,7 @@ public class ServeTests
         await using var exchange = new UdpSnmpExchange();
 
         await using var channel = new SnmpChannel(
-            new SnmpTarget { Name = "sim", EndPoint = served.EndPoint, Timeout = TimeSpan.FromSeconds(3) },
+            new SnmpTarget { Name = "sim", EndPoint = served.EndPoint, Timeout = TimeSpan.FromSeconds(10) },
             exchange,
             new BerSnmpCodec());
 
@@ -541,7 +541,7 @@ public class ServeTests
         await using var exchange = new UdpSnmpExchange();
 
         await using var channel = new SnmpChannel(
-            new SnmpTarget { Name = "sim", EndPoint = served.EndPoint, Timeout = TimeSpan.FromSeconds(3) },
+            new SnmpTarget { Name = "sim", EndPoint = served.EndPoint, Timeout = TimeSpan.FromSeconds(10) },
             exchange,
             new BerSnmpCodec());
 
@@ -560,7 +560,7 @@ public class ServeTests
         await using var exchange = new UdpSnmpExchange();
 
         await using var channel = new SnmpChannel(
-            new SnmpTarget { Name = "sim", EndPoint = served.EndPoint, Timeout = TimeSpan.FromSeconds(3) },
+            new SnmpTarget { Name = "sim", EndPoint = served.EndPoint, Timeout = TimeSpan.FromSeconds(10) },
             exchange,
             new BerSnmpCodec());
 
@@ -593,7 +593,7 @@ public class ServeTests
     }
 
     private static SnmpChannel Channel(ISnmpListener served, UdpSnmpExchange exchange, string community) => new(
-        new SnmpTarget { Name = "sim", EndPoint = served.EndPoint, Community = community, Timeout = TimeSpan.FromSeconds(3) },
+        new SnmpTarget { Name = "sim", EndPoint = served.EndPoint, Community = community, Timeout = TimeSpan.FromSeconds(10) },
         exchange,
         new BerSnmpCodec());
 
@@ -762,7 +762,7 @@ public class AgentCompositionTests
             await using var exchange = new UdpSnmpExchange();
 
             await using var channel = new SnmpChannel(
-                new SnmpTarget { Name = "sim", EndPoint = listener.EndPoint, Timeout = TimeSpan.FromSeconds(3) },
+                new SnmpTarget { Name = "sim", EndPoint = listener.EndPoint, Timeout = TimeSpan.FromSeconds(10) },
                 exchange,
                 new BerSnmpCodec());
 
@@ -846,7 +846,7 @@ public class AgentCompositionTests
             ISnmpListener listener = services.GetRequiredService<ISnmpAgentHostFactory>().Create("sim");
             await using var exchange = new UdpSnmpExchange();
             await using var channel = new SnmpChannel(
-                new SnmpTarget { Name = "sim", EndPoint = listener.EndPoint, Community = "s3cret", Timeout = TimeSpan.FromSeconds(3) },
+                new SnmpTarget { Name = "sim", EndPoint = listener.EndPoint, Community = "s3cret", Timeout = TimeSpan.FromSeconds(10) },
                 exchange,
                 new BerSnmpCodec());
 

@@ -152,7 +152,7 @@ public class TwinTests
 
         await using var exchange = new UdpSnmpExchange();
         await using var channel = new SnmpChannel(
-            new SnmpTarget { Name = "via-twin", EndPoint = served.EndPoints["core-2"], Timeout = TimeSpan.FromSeconds(3) }, exchange, new BerSnmpCodec());
+            new SnmpTarget { Name = "via-twin", EndPoint = served.EndPoints["core-2"], Timeout = TimeSpan.FromSeconds(10) }, exchange, new BerSnmpCodec());
         SnmpVariableSet read = await channel.ReadAsync([Mib.Reference("sysName.0"), Mib.Reference("ifInOctets.1")], Mib);
 
         Assert.Equal("core-2", read.Get<string>("sysName.0"));

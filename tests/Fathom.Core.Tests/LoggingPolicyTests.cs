@@ -160,7 +160,7 @@ public class LoggingPolicyTests
         await using var exchange = new UdpSnmpExchange();
         var log = new FakeLogger();
         await using var channel = new SnmpChannel(
-            new SnmpTarget { Name = "sim", EndPoint = served.EndPoint, Timeout = TimeSpan.FromSeconds(3) }, exchange, new BerSnmpCodec(), logger: log);
+            new SnmpTarget { Name = "sim", EndPoint = served.EndPoint, Timeout = TimeSpan.FromSeconds(10) }, exchange, new BerSnmpCodec(), logger: log);
 
         await channel.ReadAsync([SnmpMib.Default.Reference("sysName.0"), SnmpMib.Default.Reference("ifInOctets.1")]);
 

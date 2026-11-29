@@ -69,7 +69,8 @@ try {
     Assert-That ("$read" -like '*core-1*') "the CLI reads sysName.0 from the lab (said '$read')"
 
     # 4. The module: import it from the zip as a user would, and read the same object.
-    Expand-Archive (Get-ChildItem $Release -Filter 'Fathom-*.zip' | Select-Object -First 1).FullName (Join-Path $work 'module')
+    # By its exact name: Windows matches names without case, so a pattern like Fathom-*.zip also finds the CLI's zip.
+    Expand-Archive (Join-Path $Release "Fathom-$version.zip") (Join-Path $work 'module')
     $manifest = Join-Path $work 'module' 'Fathom' 'Fathom.psd1'
     $declared = (Import-PowerShellDataFile $manifest).CmdletsToExport
     $module = Import-Module $manifest -PassThru -Force

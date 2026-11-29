@@ -24,19 +24,22 @@ jobs:
       - name: Run the lab facts in the workspace
         run: docker compose exec -T workspace tests/Fathom.Integration.Tests/lab/test.sh --report-trx --results-directory artifacts/lab-results
 
+      # Beside the test results, not among them: the workspace writes artifacts/ as root, and this step runs as the runner.
       - name: Collect the lab's logs
         if: always()
         run: |
-          mkdir -p artifacts/lab-results
-          docker compose --profile lab ps -a > artifacts/lab-results/services.txt
-          docker compose --profile lab logs --no-color > artifacts/lab-results/services.log
+          mkdir -p lab-logs
+          docker compose --profile lab ps -a > lab-logs/services.txt
+          docker compose --profile lab logs --no-color > lab-logs/services.log
 
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lab-results
-          path: artifacts/lab-results/
+          path: |
+            artifacts/lab-results/
+            lab-logs/
 
       - name: Take the lab down
         if: always()
