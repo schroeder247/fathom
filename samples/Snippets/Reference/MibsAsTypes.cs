@@ -5,6 +5,7 @@ using System.Net.NetworkInformation;
 using Fathom;
 using Fathom.Mibs;
 using Fathom.Snmp;
+using Microsoft.Extensions.DependencyInjection;
 
 // The directory example: ACME-FAN-MIB, the one module given to this compiler, is declared by AcmeFanMib below and
 // so stays that class's; the attribute compiles any other module dropped into Mibs/ into Acme.Mibs.
@@ -70,6 +71,15 @@ internal static class MibsAsTypes
 
         IReadOnlyDictionary<string, IfMib.Snapshot> site = await context.Environments["lab"]["dallas"].SnapshotAsync<IfMib.Snapshot>();
         #endregion
+    }
+
+    public static ISnmpChannel CompiledNames(ISnmpChannel channel, IServiceCollection services)
+    {
+        #region mibs-as-types-compiled-names
+        ISnmpChannel named = channel.WithMib(SnmpMib.Default.With(AcmeFanMib.Module));   // a walk of AcmeFanMib.AcmeFanTable reads acmeFanSpeed.2.5 = 4200
+        services.AddSnmpMib(mib => mib.With(AcmeFanMib.Module));                          // a container's MIB, the same way
+        #endregion
+        return named;
     }
 
     public static async Task ServeRecordsAsync(SnmpV2Mib.SystemGroup system)

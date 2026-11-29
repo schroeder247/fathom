@@ -39,7 +39,7 @@ A `MibNode` carries `Name`, `Oid`, `Module`, `Kind` (`Node`, `Scalar`, `Table`, 
 
 ## Where a corpus comes from
 
-Three sources, all producing `MibNode` values that `With` folds into the corpus:
+Four sources, all producing `MibNode` values that `With` folds into the corpus:
 
 1. **Embedded.** `SnmpMib.Default` needs no file.
 2. **Imported in code.** `SmiImporter.Import(sources)` parses SMIv1 and SMIv2 text and returns a
@@ -49,6 +49,8 @@ Three sources, all producing `MibNode` values that `With` folds into the corpus:
    or `AddMibDirectory`, `AddMibModuleFile`, `AddMibModule` in DI) is read by `SnmpMibSource`, which holds the
    `Current` corpus and, when `Follow` is on, watches the directories and publishes a new generation when a
    file changes. The environment's `Mib` and every channel the factory mints follow it.
+4. **Compiled.** A `[MibModule]` class's `Module` is the nodes the build placed, so `SnmpMib.Default.With(AcmeFanMib.Module)`
+   names that module's objects with no file at run time ([MIBs as types](../reference/mibs-as-types.md#the-module-names-what-arrives)).
 
 An import that fails does not throw by default; the diagnostics are logged as events 20xx
 ([Diagnostics](../reference/diagnostics.md)) and the nodes that did parse are kept. A caller who wants an

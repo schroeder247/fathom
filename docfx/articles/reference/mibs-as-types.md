@@ -112,6 +112,25 @@ its rows and their typed keys, and its `Snapshot`. Dropping a vendor's MIB into 
 takes; a module a class already declares with `[MibModule]` stays that class's. The INDEX, AUGMENTS, UNITS and
 named numbers come from the module's own text, the same way a runtime import reads them.
 
+## The module names what arrives
+
+A typed read needs no MIB: on the wire the OID is the object's name, and the handle carries the OID, the type and
+the definition. What arrives with no class at the call site — a walk of a subtree, a trap, a name written as a
+string in a configuration, the shell or the CLI — is named by the MIB, and a compiled module is also the nodes the
+build placed: `AcmeFanMib.Module` is an `IReadOnlyCollection<MibNode>`, which `SnmpMib.With` folds in exactly as
+it folds a module read from text.
+
+<!-- snippet: mibs-as-types-compiled-names -->
+```csharp
+ISnmpChannel named = channel.WithMib(SnmpMib.Default.With(AcmeFanMib.Module));   // a walk of AcmeFanMib.AcmeFanTable reads acmeFanSpeed.2.5 = 4200
+services.AddSnmpMib(mib => mib.With(AcmeFanMib.Module));                          // a container's MIB, the same way
+```
+
+`channel` is any channel, one built by hand included, and `services` an `IServiceCollection`. No `.mib` file is
+needed at run time. Composing is explicit, as registering a generated System.Text.Json context is: a module joins
+the MIB it is given to, and no other. Its nodes carry every fact the module states except its DESCRIPTION; the
+configuration's `Mibs:` is for a module nobody compiled, and adds its descriptions to one that was.
+
 ## What a handle is
 
 | Handle | Says statically | In a plan it names |
