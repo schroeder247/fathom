@@ -79,7 +79,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - The cookbook page had drifted from its program (recipe 2's variable) and was missing recipe 25.
 - The effective view rendered a target named with dots (an address, a host name) as a path split at every dot.
 - Two MIB compiles at once with no signing key yet could each write one, leaving one's private key and the other's
-  public key, after which every manifest was refused. A new key is now claimed atomically.
+  public key, after which every manifest was refused. A scope's key is now made under a named lock, one compile at a
+  time across processes: the move-into-place first used for it replaces an existing file on Linux and macOS. A cache
+  the race already damaged is repaired by its next compile.
 - The `polling every Ns` event (1007) was logged just before the poll's timer existed; it is logged once it does.
 - `SnmpProbe` crashed on a host without a `ping` utility (a slim container, a locked-down server) instead of falling
   back to the SNMP answer. Found by the lab's first run in a container.

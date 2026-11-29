@@ -184,7 +184,9 @@ public sealed class MibImportTests
     /// <summary>
     /// Two first compiles at once -- two shells importing -- must agree on one signing key. They used to write one's
     /// private key and the other's public key, after which every manifest was refused. Found by this class running
-    /// beside the other compiler tests.
+    /// beside the other compiler tests; then found again, failing two runs in three on macOS, because the "atomic"
+    /// move-into-place it relied on is lstat-then-rename on Unix and lets two movers both win. The key is now made
+    /// under a named lock.
     /// </summary>
     [Fact]
     public void Concurrent_first_compiles_into_an_empty_cache_agree_on_one_key()
@@ -205,6 +207,34 @@ public sealed class MibImportTests
 
             Assert.All(sources, source => Assert.Equal(MibAssemblyState.Current,
                 MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out _)));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", home);
+        }
+    }
+
+    /// <summary>
+    /// A cache whose public key is not its private key's -- what the old race left behind -- is repaired by the next
+    /// compile, so its manifests verify again instead of being refused for good.
+    /// </summary>
+    [Fact]
+    public void A_public_key_that_is_not_the_private_key_s_is_repaired_by_the_next_compile()
+    {
+        string home = Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME")!;
+        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", Directory.CreateTempSubdirectory("fathom-mibs-mismatched-").FullName);
+        try
+        {
+            string folder = Folder(("ACME-SMI.mib", Smi), ("ACME-TC.mib", Tc), ("ACME-FAN-MIB.mib", Fans));
+            string fans = Path.Combine(folder, "ACME-FAN-MIB.mib");
+            new MibAssemblyCompiler().Compile(fans);
+            using (var stranger = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256))
+                File.WriteAllBytes(Path.Combine(MibAssemblyStore.Directory(MibAssemblyScope.CurrentUser), MibAssemblyStore.PublicKeyFile), stranger.ExportSubjectPublicKeyInfo());
+            Assert.Equal(MibAssemblyState.Refused, MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, fans), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out _));
+
+            new MibAssemblyCompiler().Compile(fans);
+
+            Assert.Equal(MibAssemblyState.Current, MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, fans), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out _));
         }
         finally
         {

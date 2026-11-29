@@ -296,7 +296,7 @@ public sealed class CmdletTests : IAsyncLifetime
         Collection<PSObject> probed = Run($"Test-SnmpTarget {Address}");
 
         PSObject probe = Assert.Single(probed);
-        Assert.Equal("True", Text(probe, "Answers"));
+        Assert.True(Text(probe, "Answers") == "True", $"the probe says the agent did not answer: {Text(probe, "Error")}");   // the probe's own reason, when it fails
         Assert.Equal("core-1", Text(probe, "SysName"));
         Assert.Equal("", Text(probe, "Error"));
     }
