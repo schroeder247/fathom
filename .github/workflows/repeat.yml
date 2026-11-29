@@ -1,0 +1,48 @@
+# A test that fails one run in twenty passes almost every push, so the gate alone never shows it. Nightly, the
+# fast and loopback tiers run five times over on every OS from one build, and every run finishes before the
+# job is judged: a red night names each run that failed and keeps its results, so a flake is caught where it
+# shows -- Windows and macOS timing differ from Linux -- not after it has failed someone's pull request.
+# Failed tests are never retried here: a retry would hide exactly what this workflow exists to find.
+name: Repeat
+
+on:
+  schedule:
+    - cron: '47 5 * * *'
+  workflow_dispatch:
+
+jobs:
+  repeat:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - name: Check out Fathom
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build the whole solution
+        run: dotnet build Fathom.slnx --configuration Release -warnaserror
+
+      - name: Run the suite five times
+        shell: pwsh
+        run: |
+          $failed = @()
+          foreach ($run in 1..5) {
+            dotnet test --solution Fathom.slnx --configuration Release --no-build --results-directory "trx/run-$run" -- --report-trx
+            if ($LASTEXITCODE -ne 0) { $failed += $run }
+          }
+          if ($failed) { Write-Error "runs that failed: $($failed -join ', ') of 5"; exit 1 }
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repeat-results-${{ matrix.os }}
+          path: trx/

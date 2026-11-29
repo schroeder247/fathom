@@ -149,11 +149,7 @@ public sealed class ZabbixLabTests(ITestOutputHelper output)
             case SmiType.OctetString:
                 {
                     byte[] bytes = ours.As<byte[]>();
-                    string text = Encoding.UTF8.GetString(bytes);
-                    string hex = Convert.ToHexString(bytes).ToLowerInvariant();
-                    string colons = string.Join(':', Enumerable.Range(0, bytes.Length).Select(i => hex.Substring(i * 2, 2)));
-                    string spaced = string.Join(' ', Enumerable.Range(0, bytes.Length).Select(i => hex.Substring(i * 2, 2)));
-                    return new[] { text, colons, spaced }.Any(candidate => string.Equals(candidate, theirs.Trim(), StringComparison.OrdinalIgnoreCase));
+                    return string.Equals(Encoding.UTF8.GetString(bytes), theirs.Trim(), StringComparison.Ordinal) || SameOctets(bytes, theirs);
                 }
             case SmiType.Integer:
             case SmiType.Gauge32:
@@ -169,6 +165,15 @@ public sealed class ZabbixLabTests(ITestOutputHelper output)
             default:
                 return string.Equals(ours.ToString(), theirs, StringComparison.Ordinal);
         }
+    }
+
+    // net-snmp prints a DISPLAY-HINT "1x:" string (a MAC) one octet at a time with %x, so 0f reads as f
+    // (2e:50:a3:c7:a0:f): the octets agree when each group, colon- or space-separated, parses to the same byte.
+    private static bool SameOctets(byte[] bytes, string theirs)
+    {
+        string[] groups = theirs.Split([':', ' '], StringSplitOptions.RemoveEmptyEntries);
+        return groups.Length == bytes.Length && bytes.Length > 0
+            && groups.Zip(bytes).All(pair => pair.First.Length <= 2 && byte.TryParse(pair.First, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out byte octet) && octet == pair.Second);
     }
 
     private static async Task<List<JsonElement>> ItemsAsync(ZabbixApi api, string hostId)

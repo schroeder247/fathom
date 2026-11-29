@@ -76,6 +76,8 @@ Three tiers, sorted by what a test may touch, not by what it is about:
 - **Wait for the event, never for a duration.** Drive time with `FakeTimeProvider`; where something real must
   happen, `Eventually.TrueAsync` (`tests/Shared`) waits for it by elapsed time. A sleep followed by "it happened"
   asserts the machine was fast.
+- **Flakes are hunted nightly.** The Repeat workflow runs the fast and loopback tiers five times on every OS and
+  never retries a failure; a red night names the runs that failed and keeps their results.
 - **Exporter output is pinned.** A change to what an exporter writes shows as a diff of `Golden/`; record a deliberate
   one with `FATHOM_GOLDEN_WRITE=1` and review it. The lab hands those same files to the real tools.
 

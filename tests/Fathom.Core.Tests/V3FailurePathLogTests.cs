@@ -80,6 +80,11 @@ public sealed class V3FailurePathLogTests
     /// counted in <see cref="UsmEngine.Stats"/> AND logged, by the counter's name and the source — as the
     /// receiver logs its refusals (1506) — and never with a secret.
     /// </summary>
+    /// <remarks>
+    /// The read gets ten seconds, as engine discovery's does: with one, a full parallel run timed the client out
+    /// during discovery and key derivation, before the agent ever saw the request it was meant to refuse. The
+    /// refusal ends the read as soon as the agent's report arrives, so the long timeout costs a passing run nothing.
+    /// </remarks>
     [Fact]
     public async Task A_request_the_agent_s_engine_refuses_is_logged_by_its_reason_without_a_secret()
     {
@@ -90,7 +95,7 @@ public sealed class V3FailurePathLogTests
         UsmUser wrong = UsmUsers.Define("operator", u => u.WithAuth(AuthProtocol.HmacSha256, "not-the-passphrase"));
         await using var channel = new V3SnmpChannel(
             exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
-            new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Version = SnmpVersion.V3, User = wrong, Retries = 0, Timeout = TimeSpan.FromSeconds(1) });
+            new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Version = SnmpVersion.V3, User = wrong, Retries = 0, Timeout = TimeSpan.FromSeconds(10) });
 
         await Assert.ThrowsAnyAsync<SnmpException>(async () => await channel.ReadAsync([Mib.Reference("sysName.0")], Mib));
 
