@@ -50,6 +50,17 @@ public sealed class DocumentationExampleTests
     private static readonly Regex ClockTime = new(@"\b\d{1,4}[-/]\d{1,2}[-/]\d{1,4}[ T]\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?: ?[AP]M)?(?: ?(?:Z|[+-]\d{2}:\d{2}))?", RegexOptions.Compiled, TimeSpan.FromSeconds(5));
     private static readonly Regex Spaces = new(@"[ \t]+", RegexOptions.Compiled, TimeSpan.FromSeconds(5));
 
+    // A path as PowerShell prints it on Windows: .\folder\file, or a drive's (C:\..., Fathom:\...). Only these tokens.
+    private static readonly Regex WindowsPath = new(@"(?<![\w\\])(?:\.{1,2}|[A-Za-z][A-Za-z0-9]*:)\\[^\s""')]*", RegexOptions.Compiled, TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    /// The pages write paths with <c>/</c>, which PowerShell accepts on every OS and most readers type; on Windows
+    /// PowerShell prints them back with <c>\</c>. The comparison is neutral about that one difference, in path
+    /// tokens only, so a backslash anywhere else in the output still has to match the page.
+    /// </summary>
+    private static string Separators(string printed)
+        => OperatingSystem.IsWindows() ? WindowsPath.Replace(printed, path => path.Value.Replace('\\', '/')) : printed;
+
     /// <summary>The pages that opted in, relative to the repository root.</summary>
     public static TheoryData<string> Pages() => [.. TestedPages()];
 
@@ -108,8 +119,8 @@ public sealed class DocumentationExampleTests
             string actual1 = core1.EndPoint.ToString(), actual2 = core2.EndPoint.ToString();
             string In(string s) => s.Replace(LabCore1, actual1, StringComparison.Ordinal).Replace(LabCore2, actual2, StringComparison.Ordinal);
             // The working folder is the reader's current folder: a path beneath it reads as ./more-mibs, not a temp path.
-            string Out(string s) => s.Replace(actual1, LabCore1, StringComparison.Ordinal).Replace(actual2, LabCore2, StringComparison.Ordinal)
-                .Replace("/private" + folder, ".", StringComparison.Ordinal).Replace(folder, ".", StringComparison.Ordinal);
+            string Out(string s) => Separators(s.Replace(actual1, LabCore1, StringComparison.Ordinal).Replace(actual2, LabCore2, StringComparison.Ordinal)
+                .Replace("/private" + folder, ".", StringComparison.Ordinal).Replace(folder, ".", StringComparison.Ordinal));
 
             // The reader's working folder: the repository, with the lab's configuration where the pages say it is.
             Directory.CreateDirectory(Path.Combine(folder, "samples", "Lab"));
