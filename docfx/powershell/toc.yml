@@ -76,3 +76,7 @@
       href: ConvertTo-SnmpUsmKey.md
     - name: Export-SnmpTemplate
       href: Export-SnmpTemplate.md
+    - name: Export-SnmpSnapshot
+      href: Export-SnmpSnapshot.md
+    - name: Import-SnmpSnapshot
+      href: Import-SnmpSnapshot.md

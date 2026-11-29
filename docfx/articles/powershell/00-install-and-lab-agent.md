@@ -47,6 +47,7 @@ Add-SnmpTarget
 Add-SnmpWatch
 ConvertTo-SnmpUsmKey
 Export-FathomConfiguration
+Export-SnmpSnapshot
 Export-SnmpTemplate
 Find-SnmpDevice
 Get-FathomConfiguration
@@ -61,6 +62,7 @@ Get-SnmpTable
 Get-SnmpValue
 Import-FathomConfiguration
 Import-SnmpMib
+Import-SnmpSnapshot
 Invoke-SnmpWalk
 New-FathomConfiguration
 Resolve-SnmpName

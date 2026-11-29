@@ -8,7 +8,7 @@ Turn the cmdlet pages into the help Get-Help reads: src/Fathom.PowerShell/en-US.
 
 .DESCRIPTION
 The pages under docfx/powershell are the one source of the module's help. platyPS (Microsoft.PowerShell.PlatyPS)
-compiles the 29 cmdlet pages into Fathom.PowerShell.dll-Help.xml; about_Fathom.md becomes the plain-text
+compiles every cmdlet page into Fathom.PowerShell.dll-Help.xml; about_Fathom.md becomes the plain-text
 about_Fathom.help.txt, its markdown fences and the examples marker dropped. Both are committed beside the module
 and copied to its output, so `Get-Help Get-SnmpValue -Full` shows the page, examples and all. Run this after
 editing a page; HelpTests fails while the committed help says something the pages no longer do.

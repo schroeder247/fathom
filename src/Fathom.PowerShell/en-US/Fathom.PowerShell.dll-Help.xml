@@ -2445,6 +2445,270 @@ Get-Content -Path ./running.yaml</dev:code>
   </command:command>
   <command:command>
     <command:details>
+      <command:name>Export-SnmpSnapshot</command:name>
+      <maml:description>
+        <maml:para>Record what a device answers as a `.snmprec` file, which `fathom serve`, snmpsim and LibreNMS play back.</maml:para>
+      </maml:description>
+      <command:verb>Export</command:verb>
+      <command:noun>SnmpSnapshot</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Export-SnmpSnapshot walks -Subtree on the device (everything beneath `internet`, `1.3.6.1`, when not given) and writes
+what it answered to -Path in snmpsim's `.snmprec` format: one variable a line, `OID|TAG|VALUE`, the tag the value's
+BER type number, an `x` after it when the value is hex. A recording is a fixture: Import-SnmpSnapshot reads it back as
+the variables it holds, and `fathom serve` answers as the device did, as do snmpsim and LibreNMS's test suite, which
+keep their devices in the same format. The walk shows its progress; -WhatIf says what would be recorded and walks
+nothing. Like Export-Csv, it writes the file and nothing to the pipeline; -Verbose says how many objects it recorded.
+
+Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Export-SnmpSnapshot</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+          <maml:name>Target</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
+          <dev:type>
+            <maml:name>Object</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+          <maml:name>Path</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Subtree</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Community</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="TimeoutSeconds">
+          <maml:name>Timeout</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Version</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
+          <dev:type>
+            <maml:name>SnmpVersion</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="UserName">
+          <maml:name>User</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>WhatIf</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Confirm</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Community</maml:name>
+        <maml:description>
+          <maml:para>The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this recording.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="cf">
+        <maml:name>Confirm</maml:name>
+        <maml:description>
+          <maml:para>Ask before recording.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+        <maml:name>Path</maml:name>
+        <maml:description>
+          <maml:para>The `.snmprec` file to write; a relative path is taken from the current location, and a file already there is replaced.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Subtree</maml:name>
+        <maml:description>
+          <maml:para>The subtree to record: a MIB name or a dotted OID; names tab-complete. Everything beneath `internet` (`1.3.6.1`) when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+        <maml:name>Target</maml:name>
+        <maml:description>
+          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
+        <dev:type>
+          <maml:name>Object</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="TimeoutSeconds">
+        <maml:name>Timeout</maml:name>
+        <maml:description>
+          <maml:para>How long one exchange of the walk may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
+        <maml:name>User</maml:name>
+        <maml:description>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Version</maml:name>
+        <maml:description>
+          <maml:para>The protocol version for the walk: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SnmpVersion</command:parameterValue>
+        <dev:type>
+          <maml:name>SnmpVersion</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="wi">
+        <maml:name>WhatIf</maml:name>
+        <maml:description>
+          <maml:para>Say what would be recorded, and where, instead of walking.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A target's name or address.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.Snmp.SnmpTarget</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A target.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.ISnmpTargetNode</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A node of the context's tree.</maml:para>
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>None</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>The recording is written to -Path.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para>The SDK's side is `channel.SnapshotAsync(subtree, mib)` and then `set.SaveSnmprec(path)` (`SnmpRecording`); the CLI's is `fathom snapshot &lt;target&gt; --out &lt;file&gt;`.</maml:para>
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Export-SnmpSnapshot -Target core-1 -Path ./core-1.snmprec -Subtree ifDescr
+Get-Content ./core-1.snmprec</dev:code>
+        <dev:remarks>
+          <maml:para>1.3.6.1.2.1.2.2.1.2.1|4|Gi1/0/1
+1.3.6.1.2.1.2.2.1.2.2|4|Gi1/0/2</maml:para>
+          <maml:para>The interfaces' names, as core-1 answered them; a value that is not text would be written as hex, with a tag such as `4x`.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Export-SnmpSnapshot -Target core-2 -Path ./core-2.snmprec -WhatIf</dev:code>
+        <dev:remarks>
+          <maml:para>What if: Performing the operation "Record what core-2 answers beneath 1.3.6.1" on target "./core-2.snmprec".</maml:para>
+          <maml:para>What would be recorded, and where; nothing is walked or written.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Import-SnmpSnapshot</maml:linkText>
+        <maml:uri>Import-SnmpSnapshot.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Invoke-SnmpWalk</maml:linkText>
+        <maml:uri>Invoke-SnmpWalk.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Fathom</maml:linkText>
+        <maml:uri>about_Fathom.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
       <command:name>Export-SnmpTemplate</command:name>
       <maml:description>
         <maml:para>Walk a device and export what it implements as a Zabbix or Prometheus template, or project a scope of the context as one.</maml:para>
@@ -6102,6 +6366,113 @@ AcmeFanEntry, ValueTuple`2</maml:para>
       <maml:navigationLink>
         <maml:linkText>Set-FathomContext</maml:linkText>
         <maml:uri>Set-FathomContext.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Fathom</maml:linkText>
+        <maml:uri>about_Fathom.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
+      <command:name>Import-SnmpSnapshot</command:name>
+      <maml:description>
+        <maml:para>Read a `.snmprec` recording — Export-SnmpSnapshot's, snmpsim's or LibreNMS's — as the variables it holds.</maml:para>
+      </maml:description>
+      <command:verb>Import</command:verb>
+      <command:noun>SnmpSnapshot</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Import-SnmpSnapshot reads a recording in snmpsim's `.snmprec` format and returns what it holds as one SnmpVariableSet:
+the variables by OID, named through the context's MIB, read by name with `Get[T]` as any read's set is. A recording made
+by Export-SnmpSnapshot, by `fathom snapshot`, by snmpsim's `snmprec` or kept in LibreNMS's test data reads the same
+way. A path that does not exist is a non-terminating error (`PathNotFound`) naming it; a line that is not
+`OID|TAG|VALUE`, or names one of snmpsim's variation modules (whose values move, where a recording here is a still
+picture), is a non-terminating error (`RecordingNotReadable`) naming the line. To answer as the recorded device,
+serve the file with `fathom serve`.
+
+Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Import-SnmpSnapshot</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="FullName">
+          <maml:name>Path</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="0" aliases="FullName">
+        <maml:name>Path</maml:name>
+        <maml:description>
+          <maml:para>The recording; a relative path is taken from the current location. Pipes in from Get-ChildItem, which binds by FullName.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>The recording's path.</maml:para>
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.SnmpVariableSet</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>The variables the recording holds.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para>The SDK's side is `SnmpRecording.LoadSnmprec(path, mib)`; served, `set.Serve(endpoint, community)` answers as the recorded device.</maml:para>
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Export-SnmpSnapshot -Target core-1 -Path ./core-1.snmprec -Subtree system
+$recorded = Import-SnmpSnapshot -Path ./core-1.snmprec
+$recorded.Get[string]('sysName.0')
+$recorded.Get[string]('sysLocation.0')</dev:code>
+        <dev:remarks>
+          <maml:para>core-1
+dc-a, rack 4</maml:para>
+          <maml:para>What core-1 said its name and location were when it was recorded, read from the file rather than the device.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Import-SnmpSnapshot -Path ./missing.snmprec</dev:code>
+        <dev:remarks>
+          <maml:para>Import-SnmpSnapshot: Cannot find path './missing.snmprec' because it does not exist.</maml:para>
+          <maml:para>A path that is not there is the shell's own error, naming it.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Export-SnmpSnapshot</maml:linkText>
+        <maml:uri>Export-SnmpSnapshot.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>about_Fathom</maml:linkText>

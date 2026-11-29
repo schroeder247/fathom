@@ -117,6 +117,29 @@ public sealed class EffectiveConfigurationTests
         Assert.Contains("Policies:pages", words.Keys);
     }
 
+    /// <summary>
+    /// A target nobody declared but a sweep found is settled too, as the running tree settles it: its address and the
+    /// words its Discover block gives name the discovery, and the levels above it name themselves as for any row.
+    /// </summary>
+    [Fact]
+    public async Task A_discovered_target_is_settled_with_the_discovery_as_its_origin()
+    {
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab
+            .WithTimeout(TimeSpan.FromSeconds(5))
+            .Scope("branch", branch => branch.Discover("10.99.7.0/30", d => { d.Community = "sweep-s3cret"; d.WithTags("candidate"); }))));
+        await context.StartAsync();
+        Assert.True(await Eventually.TrueAsync(() => context.Environments.Targets.Count == 2), "the sweep did not resolve");
+
+        Dictionary<string, FathomEffectiveSetting> words = context.GetEffectiveSettings("10.99.7.1").ToDictionary(setting => setting.Setting, StringComparer.Ordinal);
+
+        Assert.Equal("lab/branch/10.99.7.1", words["Path"].Value);
+        Assert.Equal("discovery 10.99.7.0/30", words["Address"].Origin);
+        Assert.Equal(("***", "discovery 10.99.7.0/30"), (words["Community"].Value, words["Community"].Origin));
+        Assert.Equal(("00:00:05", "environment lab"), (words["Timeout"].Value, words["Timeout"].Origin));
+        Assert.Equal("discovery 10.99.7.0/30", words["Tags:candidate"].Origin);
+        await context.StopAsync();
+    }
+
     /// <summary>A target nobody declares is refused naming the ones that are.</summary>
     [Fact]
     public async Task A_target_nobody_declares_is_refused_naming_the_declared_ones()

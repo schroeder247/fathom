@@ -82,6 +82,7 @@ public static class SnmpEnvironmentComposition
             LastOptions = options,
         };
         built = root;
+        root.Discovered = Lookup;
         // Composition is reconciliation: the same walk, handed what stands so it can keep what did not change
         // -- over the corpus as it stands now, so a node whose names changed is composed afresh.
         root.Recomposer = next => Assemble(next, corpus?.Invoke() ?? mib, channels, clock, loggers, configuration, Lookup, metrics, resolve, root, identities);
@@ -289,6 +290,9 @@ public static class SnmpEnvironmentComposition
     {
         /// <summary>Why each watch in <see cref="Watches"/> is in force at it: everywhere, its Where, assigned at a level, or a policy.</summary>
         public IReadOnlyDictionary<string, string> WatchOrigins { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The Discover service that found it, for a target nobody declared; <see langword="null"/> for a declared row.</summary>
+        public string? Discovery { get; init; }
     }
 
     /// <summary>
@@ -365,7 +369,7 @@ public static class SnmpEnvironmentComposition
             IConfiguration discoverSection = section.GetSection("Discover");
             foreach (System.Net.EndPoint endpoint in context.Discovered(discover.Service))
                 if (Settle(Discovered(discover, endpoint), environment, environmentKey, path, $"{here}:Discover", discoverSection, reach, variables, levels, watches, context) is { } settled
-                    && leaf(settled, context) is { } node)
+                    && leaf(settled with { Discovery = discover.Service }, context) is { } node)
                     children.Add(node);
         }
 
@@ -555,13 +559,18 @@ public static class SnmpEnvironmentComposition
     /// </summary>
     /// <param name="options">The graph.</param>
     /// <param name="mib">How names resolve.</param>
-    internal static IReadOnlyList<(string Path, SnmpSettled Settled)> Settled(FathomConfiguration options, SnmpMib mib)
+    /// <param name="discovered">
+    /// What each Discover answers now -- the running tree's own lookup (<see cref="SnmpEnvironments.Discovered"/>) --
+    /// so the targets a sweep, a service or an exploration found are settled beside the declared ones.
+    /// </param>
+    internal static IReadOnlyList<(string Path, SnmpSettled Settled)> Settled(FathomConfiguration options, SnmpMib mib, Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered = null)
     {
         List<(string, SnmpSettled)> settled = [];
-        Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), null, null, null);
+        Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), discovered, null, null);
         Walk(options, context, (one, _) =>
         {
-            settled.Add((Path(one.Parent, one.Shaped.Target.Name).Replace('.', '/'), one));
+            // The tree's separators become slashes, never the dots in a name (an address, a host name): 10.0.0.1 stays itself.
+            settled.Add((one.Parent.Length == 0 ? one.Shaped.Target.Name : $"{one.Parent.Replace('.', '/')}/{one.Shaped.Target.Name}", one));
             return null;
         });
         return settled;

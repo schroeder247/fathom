@@ -165,6 +165,16 @@ internal sealed class CliSyntax
 
     public Argument<string?> ExportSubtree { get; } = new("subtree") { Description = "For a device: the subtree to walk (default: mib-2).", Arity = ArgumentArity.ZeroOrOne };
 
+    public Argument<string?> SnapshotSubtree { get; } = new("subtree") { Description = "The subtree to record (default: everything beneath internet, 1.3.6.1).", Arity = ArgumentArity.ZeroOrOne };
+
+    public Option<string?> SnapshotOut { get; } = new("--out") { Description = "The .snmprec file to write; standard output when omitted." };
+
+    public Argument<string> Recording { get; } = new("recording") { Description = "A .snmprec file: fathom snapshot's, snmpsim's or LibreNMS's." };
+
+    public Option<string> Listen { get; } = new("--listen") { Description = "Where to answer, address:port.", DefaultValueFactory = _ => "127.0.0.1:1161" };
+
+    public Option<string> ServeCommunity { get; } = new("--community") { Description = "The community it answers.", DefaultValueFactory = _ => "public" };
+
     public Argument<string> MibSource { get; } = new("path") { Description = "A MIB file, or a directory of them." };
 
     public Argument<string> MibFile { get; } = new("file") { Description = "A MIB file." };
@@ -252,6 +262,15 @@ internal sealed class CliSyntax
             "fathom export 10.0.0.1 --format prometheus --template-name edge",
             "fathom export acme --config fathom.yaml --template-name Acme");
 
+        Command snapshot = Define("snapshot", "Record what a device answers, as a .snmprec file that fathom serve, snmpsim or LibreNMS plays back.", verbs.SnapshotAsync,
+            [Target, SnapshotSubtree], [SnapshotOut, .. reach, Config, Mibs],
+            "fathom snapshot 10.0.0.1 --out edge-1.snmprec",
+            "fathom snapshot 10.0.0.1 1.3.6.1.2.1.2 > interfaces.snmprec");
+        Command serve = Define("serve", "Answer as a recorded device until Ctrl-C: a .snmprec file served over SNMP, for tests and demos.", verbs.ServeAsync,
+            [Recording], [Listen, ServeCommunity],
+            "fathom serve edge-1.snmprec",
+            "fathom serve edge-1.snmprec --listen 0.0.0.0:16100 --community lab");
+
         Command show = Define("show", "The configuration in force: every key with the source that supplied it, or one target's settled words with where each came from (Get-FathomConfiguration).", verbs.ConfigShowAsync,
             [], [ShowTarget, Config, Mibs, Output],
             "fathom config show --config fathom.yaml",
@@ -296,11 +315,11 @@ internal sealed class CliSyntax
             if (result.GetValue(ExportTarget) is null && result.GetResult(Config) is null)
                 result.AddError("export needs a target to walk, or a configuration to export from: fathom export <target>, or --config fathom.yaml");
         });
-        foreach (Command reaching in new[] { get, walk, table, set, probe, export })
+        foreach (Command reaching in new[] { get, walk, table, set, probe, export, snapshot })
             reaching.Validators.Add(CheckSecurity);
         foreach (Argument<string[]> words in new[] { Objects, Targets })
             words.Validators.Add(NoOptions);
-        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor })
+        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor, Recording })
             word.Validators.Add(NoOptions);
         Assignments.Validators.Add(NoOptionsInObjects);
         Format.AcceptOnlyFromAmong("zabbix", "prometheus");
@@ -312,7 +331,7 @@ internal sealed class CliSyntax
 
         Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom configuration.")
         {
-            get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, export, config, mib, explain,
+            get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, export, snapshot, serve, config, mib, explain,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
             Removed("bulkget", "bulkget is not a command; use fathom walk --page-size"),
             Removed("translate", "translate is not a command; use fathom resolve"),

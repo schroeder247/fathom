@@ -31,6 +31,20 @@ using FathomContext context = FathomContext.From(new FathomConfiguration()
     .Environment("test", test => test.Target("fixture", $"127.0.0.1:{device.EndPoint.Port}", t => t.WithCommunity("public"))));
 ```
 
+### Record a real device, and replay it
+
+A served set needs writing by hand; a recording does not. `fathom snapshot 10.0.0.1 --out edge-1.snmprec` (or
+`Export-SnmpSnapshot`, or `channel.SnapshotAsync(...)` and `set.SaveSnmprec(path)`) records what a real device
+answers in snmpsim's `.snmprec` format, and the recording is served the same way:
+
+```csharp
+await using ISnmpListener edge = SnmpRecording.LoadSnmprec("fixtures/edge-1.snmprec", mib).Serve();
+```
+
+The device's real tables, real vendor objects and real oddities are then a fixture that runs on every push — and
+snmpsim's and LibreNMS's recordings (LibreNMS keeps over a thousand) read the same way. `fathom serve edge-1.snmprec`
+answers as the device from the command line, for anything that is not a .NET test.
+
 ## 2. Fake the channel
 
 A node takes any `ISnmpQueryable`, so a class that yields samples is a device that never touches a socket:

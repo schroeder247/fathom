@@ -405,8 +405,10 @@ every device, reads the seed's LLDP neighbours, and the management address each 
 discovered target spoken to with this block's words — then the tree composes again, and the next hop starts
 from the devices that arrived. A `Deny` policy over `In(...)` keeps an exploration inside the address space
 it belongs to; the `Channel` says which port the neighbours answer on when it is not 161. A neighbour the tree
-already holds — a target with the system name LLDP reports, or one at the address and port the neighbour would
-be read at — is that target, not a second one. A seed that names no target in its environment explores nothing,
+already holds — a target with the system name LLDP reports, one at the address and port the neighbour would be
+read at, or one that claims the chassis id LLDP reports it by (`lldpLocChassisId`, whatever it is named here and
+whichever of its addresses the neighbour advertises) — is that target, not a second one; and a new device two seeds
+hear at two of its addresses is discovered once, as one target per chassis. A seed that names no target in its environment explores nothing,
 and says so (warning 1029, naming the seed and the targets the environment holds).
 
 ## `Targets`

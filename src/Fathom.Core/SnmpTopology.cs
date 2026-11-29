@@ -131,9 +131,7 @@ public static class SnmpTopology
         {
             try
             {
-                byte[]? chassis = await node.GetValueAsync(LldpMib.LldpLocChassisId, cancellationToken).ConfigureAwait(false);
-                LldpMib.LldpChassisIdSubtype subtype = await node.GetValueAsync(LldpMib.LldpLocChassisIdSubtype, cancellationToken).ConfigureAwait(false);
-                if (chassis is { Length: > 0 }) claims[Render(chassis, (int)subtype)] = node.Target.Name;
+                if (await node.ChassisAsync(cancellationToken).ConfigureAwait(false) is { } chassis) claims[chassis.Id] = node.Target.Name;
                 foreach (SnmpNeighbor neighbor in await node.NeighborsAsync(cancellationToken).ConfigureAwait(false))
                     heard.Add((node.Target.Name, neighbor));
             }
@@ -156,6 +154,28 @@ public static class SnmpTopology
         }
 
         return links;
+    }
+
+    /// <summary>
+    /// <b>Which chassis a device says it is</b> (<c>lldpLocChassisId</c> and its subtype, in one request): the identity
+    /// LLDP neighbours report it by, whatever it is named or wherever it is reached. <see langword="null"/> for a
+    /// device without LLDP.
+    /// </summary>
+    /// <param name="device">The device.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
+    /// <returns>The chassis id as <see cref="Render"/> writes it, with its subtype; what a neighbour's <see cref="SnmpNeighbor.ChassisId"/> matches.</returns>
+    public static async ValueTask<(string Id, LldpMib.LldpChassisIdSubtype Subtype)?> ChassisAsync(this ISnmpQueryable device, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        var asked = new List<SnmpVariableSample>();
+        await foreach (SnmpVariableSample sample in device.GetAsync([LldpMib.LldpLocChassisIdSubtype, LldpMib.LldpLocChassisId], cancellationToken).ConfigureAwait(false))
+            asked.Add(sample);
+        SnmpVariableSet read = SnmpVariableSet.From(asked);
+        if (!read.TryGetValue(LldpMib.LldpLocChassisId.Instance.ToOid(), out SnmpValue id) || id.IsException
+            || !read.TryGetValue(LldpMib.LldpLocChassisIdSubtype.Instance.ToOid(), out SnmpValue subtype) || subtype.IsException)
+            return null;
+        byte[] bytes = id.As<byte[]>();
+        return bytes.Length == 0 ? null : (Render(bytes, (int)subtype.As<long>()), (LldpMib.LldpChassisIdSubtype)subtype.As<long>());
     }
 
     /// <summary>

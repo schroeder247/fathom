@@ -25,7 +25,8 @@ public sealed record FathomEffectiveValue(string Key, string? Value, string Sour
 /// <param name="Setting">The word: <c>Timeout</c>, <c>Community</c>, <c>Tags:role</c>, <c>Watches:system</c>, <c>Policies:lldp</c>.</param>
 /// <param name="Value">What it settled to; a secret as the host's redactor renders it.</param>
 /// <param name="Origin">
-/// Where it came from: <c>default</c>, <c>environment &lt;name&gt;</c>, <c>scope &lt;path&gt;</c>, <c>target row</c>, or
+/// Where it came from: <c>default</c>, <c>environment &lt;name&gt;</c>, <c>scope &lt;path&gt;</c>, <c>target row</c>,
+/// <c>discovery &lt;service&gt;</c> (a target a <c>Discover</c> found, and the words its block gives), or
 /// <c>policy &lt;name&gt;</c>; for a watch or a policy, why it is in force there.
 /// </param>
 public sealed record FathomEffectiveSetting(string Setting, string? Value, string Origin);
@@ -73,25 +74,28 @@ public sealed partial class FathomContext
     /// a scope, the target's own row, or a policy — exactly as composition settled them: the reach words carry their
     /// origins through the cascade, a policy says which words it set, and a watch says why it is in force.
     /// </summary>
-    /// <param name="target">The target's name (<c>core-1</c>) or its path (<c>lab/dc-a/core-1</c>).</param>
-    /// <exception cref="KeyNotFoundException">No target the configuration declares has that name; the message lists the ones it does.</exception>
+    /// <param name="target">The target's name (<c>core-1</c>, or a discovered target's address) or its path (<c>lab/dc-a/core-1</c>).</param>
+    /// <exception cref="KeyNotFoundException">No target the configuration declares or discovery found has that name; the message lists the ones there are.</exception>
     public IReadOnlyList<FathomEffectiveSetting> GetEffectiveSettings(string target)
     {
         ArgumentException.ThrowIfNullOrEmpty(target);
-        IReadOnlyList<(string Path, SnmpEnvironmentComposition.SnmpSettled Settled)> all = SnmpEnvironmentComposition.Settled(Configuration, Mib);
+        // The running tree's own discovery answers, so a target a sweep, a service or an exploration found is settled too.
+        IReadOnlyList<(string Path, SnmpEnvironmentComposition.SnmpSettled Settled)> all = SnmpEnvironmentComposition.Settled(Configuration, Mib, Environments.Discovered);
         (string path, SnmpEnvironmentComposition.SnmpSettled settled) = all.FirstOrDefault(one =>
             string.Equals(one.Path, target, StringComparison.OrdinalIgnoreCase)
             || string.Equals(one.Settled.Shaped.Target.Name, target, StringComparison.OrdinalIgnoreCase));
         if (settled is null)
             throw new KeyNotFoundException(all.Count == 0
                 ? $"no target named '{target}': the configuration declares none"
-                : $"no target named '{target}'; the configuration declares {string.Join(", ", all.Select(one => one.Path))}");
+                : $"no target named '{target}'; there are {string.Join(", ", all.Select(one => one.Path))}");
 
         Microsoft.Extensions.Compliance.Redaction.Redactor? redactor = Redactor;
         Snmp.SnmpTarget settledTarget = settled.Shaped.Target;
         IReadOnlyDictionary<string, string> reach = settled.Reach.Origins;
         IReadOnlyDictionary<string, string> enforced = settled.Shaped.SetBy;
-        string Origin(string word) => enforced.GetValueOrDefault(word) ?? reach.GetValueOrDefault(word) ?? "default";
+        // A discovered target's row is its Discover block: what the row says, the discovery said.
+        string row = settled.Discovery is { } service ? $"discovery {service}" : SnmpReach.Row;
+        string Origin(string word) => enforced.GetValueOrDefault(word) ?? (reach.GetValueOrDefault(word) is { } said ? (said == SnmpReach.Row ? row : said) : "default");
         static string? Text(object? value) => value switch
         {
             null => null,
@@ -103,7 +107,7 @@ public sealed partial class FathomContext
         List<FathomEffectiveSetting> settings =
         [
             new("Path", path, "the tree"),
-            new("Address", settledTarget.EndPoint.ToString(), SnmpReach.Row),
+            new("Address", settledTarget.EndPoint.ToString(), row),
             new(nameof(Snmp.SnmpTarget.Version), settledTarget.Version.ToString(), Origin(nameof(Snmp.SnmpTarget.Version))),
             new(nameof(Snmp.SnmpTarget.Community), settledTarget.User is null ? "***" : null, Origin(nameof(Snmp.SnmpTarget.Community))),
             new(nameof(Snmp.SnmpTarget.User), settledTarget.User?.UserName, Origin(nameof(Snmp.SnmpTarget.User))),
@@ -132,7 +136,7 @@ public sealed partial class FathomContext
         }
 
         foreach ((string tag, string value) in settledTarget.Tags.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-            settings.Add(new($"Tags:{tag}", value, enforced.GetValueOrDefault($"Tags:{tag}") ?? SnmpReach.Row));
+            settings.Add(new($"Tags:{tag}", value, enforced.GetValueOrDefault($"Tags:{tag}") ?? row));
         foreach ((string watch, string why) in settled.WatchOrigins.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
             settings.Add(new($"Watches:{watch}", "in force", why));
         foreach (string policy in settled.Shaped.Applied)

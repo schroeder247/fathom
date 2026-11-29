@@ -99,6 +99,12 @@ public sealed class SnmpEnvironments : SnmpScope
     /// <summary>The scheme a <c>Discover</c> uses to name a seed device whose LLDP neighbours become targets: <c>lldp://core-1</c>, or <c>lldp://*</c> for every device already in the scope.</summary>
     public const string NeighborScheme = "lldp://";
 
+    /// <summary>
+    /// What each Discover answers right now, as the tree composes with it: what an exploration learned for a neighbour
+    /// source, else the resolver's answer for a service. The effective view settles discovered targets with it.
+    /// </summary>
+    internal Func<string, IReadOnlyList<System.Net.EndPoint>>? Discovered { get; set; }
+
     /// <summary>The configuration the tree last composed from, so the tree can compose from it again when it learns something.</summary>
     internal FathomConfiguration? LastOptions { get; set; }
 
@@ -186,6 +192,17 @@ public sealed class SnmpEnvironments : SnmpScope
                 HashSet<string> heldNames = new(held.Select(target => target.Name), StringComparer.OrdinalIgnoreCase);
                 HashSet<string> heldAt = [.. held.Select(target => target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) ? at.ToString() : null).OfType<string>()];
 
+                // And the chassis each held device says it is: LLDP reports a neighbour by its chassis id, which stays
+                // the same whatever the device is named here and whichever of its addresses a neighbour advertises.
+                HashSet<string> heldChassis = new(StringComparer.Ordinal);
+                foreach (SnmpTargetNode node in TargetNodes.Where(node => held.Contains(node.Target)))
+                {
+                    try { if (await node.ChassisAsync(cancellationToken).ConfigureAwait(false) is { } chassis) heldChassis.Add(ChassisKey(chassis.Id, chassis.Subtype)); }
+                    catch (SnmpException) { /* a device without LLDP, or not answering, claims no chassis */ }
+                }
+
+                var reachedChassis = new HashSet<string>(StringComparer.Ordinal);
+
                 var reached = new List<System.Net.EndPoint>();
                 foreach (SnmpTargetNode node in seeds)
                 {
@@ -194,6 +211,9 @@ public sealed class SnmpEnvironments : SnmpScope
                         foreach (SnmpNeighbor neighbor in await node.NeighborsAsync(cancellationToken).ConfigureAwait(false))
                         {
                             if (neighbor.SystemName is { Length: > 0 } name && heldNames.Contains(name)) continue;
+                            string? chassis = neighbor.ChassisId.Length > 0 ? ChassisKey(neighbor.ChassisId, neighbor.ChassisIdSubtype) : null;
+                            if (chassis is not null && heldChassis.Contains(chassis)) continue;              // the device it already is
+                            if (chassis is not null && !reachedChassis.Add(chassis)) continue;               // one target per chassis, however many seeds hear it
                             foreach (System.Net.IPAddress address in neighbor.ManagementAddresses.OrderBy(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1).Take(1))
                                 if (!heldAt.Contains(new System.Net.IPEndPoint(address, port).ToString()))
                                     reached.Add(new System.Net.IPEndPoint(address, 0));
@@ -241,6 +261,8 @@ public sealed class SnmpEnvironments : SnmpScope
                 foreach (ISnmpScopeWords deeper in Descend(scope)) yield return deeper;
         }
     }
+
+    private static string ChassisKey(string id, Fathom.Mibs.LldpMib.LldpChassisIdSubtype subtype) => $"{(int)subtype}:{id}";
 
     private static string EnvironmentOf(SnmpTargetNode node)
         => node.Path.IndexOf('.', StringComparison.Ordinal) is var dot and > 0 ? node.Path[..dot] : node.Path;

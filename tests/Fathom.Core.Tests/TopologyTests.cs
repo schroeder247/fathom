@@ -155,6 +155,42 @@ public sealed class TopologyTests
         Assert.Equal(2, await root.ExploreAsync());
     }
 
+    /// <summary>
+    /// The same device under another name and another address -- declared here as <c>edge</c>, advertised by its
+    /// neighbour as <c>core-2-mgmt</c> at a management address nobody declared -- is recognised by the chassis LLDP
+    /// reports it by, which it claims itself, and is not discovered a second time.
+    /// </summary>
+    [Fact]
+    public async Task A_neighbour_held_under_another_name_and_address_is_recognised_by_its_chassis()
+    {
+        await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2-mgmt", IPAddress.Parse("10.99.99.2")).Serve();
+        await using SnmpEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "edge", "Address": "{{b.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://core-1" } } } } }
+            """));
+
+        Assert.Equal(2, await root.ExploreAsync());
+        Assert.Equal(["core-1", "edge"], root.Targets.Select(node => node.Target.Name).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Two seeds that hear the same new device at two of its addresses discover it once: one target per chassis.</summary>
+    [Fact]
+    public async Task Two_seeds_hearing_one_new_chassis_at_two_addresses_discover_it_once()
+    {
+        byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("10.99.99.3")).Serve();
+        await using ISnmpListener b = Switch("core-2", ChassisB, 2, "Gi1/0/2", chassisC, "Gi1/0/2", "core-3", IPAddress.Parse("10.99.99.4")).Serve();
+        await using SnmpEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "core-2", "Address": "{{b.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://*" } } } } }
+            """));
+
+        Assert.Equal(3, await root.ExploreAsync());
+    }
+
     /// <summary>A seed that names no target explores nothing, and says so naming the seed, rather than nothing at all.</summary>
     [Fact]
     public async Task A_seed_that_names_no_target_is_a_warning_naming_it()

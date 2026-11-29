@@ -38,8 +38,18 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   file's licence and regenerates the column, and `THIRD-PARTY-NOTICES.md` ships in every package and archive. No
   name, OID or enumeration in the corpus changed.
 
+- **Record a device, play it back.** `fathom snapshot` and `Export-SnmpSnapshot` record what a device answers in
+  snmpsim's `.snmprec` format; `fathom serve`, `Import-SnmpSnapshot` and `SnmpRecording` read it back and answer as
+  the device did, so a real device becomes a fixture. snmpsim's and LibreNMS's recordings read the same way.
+- **Discovery knows a device by its chassis.** An LLDP exploration recognises a device it already holds by the
+  chassis id it claims, whatever it is named or whichever address a neighbour advertises, and discovers a new device
+  two seeds hear at two addresses once.
+- **Discovered targets in the effective view.** `config show --target` and `Get-FathomConfiguration -Target` settle a
+  target a sweep, a service or an exploration found, its words attributed to `discovery <service>`.
+
 ## Fixed
 
+- The effective view rendered a target named with dots (an address, a host name) as a path split at every dot.
 - Two MIB compiles at once with no signing key yet could each write one, leaving one's private key and the other's
   public key, after which every manifest was refused. A new key is now claimed atomically.
 - The `polling every Ns` event (1007) was logged just before the poll's timer existed; it is logged once it does.

@@ -3,7 +3,7 @@
 `fathom` is the SDK at a terminal. Its commands are named for the task and mirror the
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
 reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
-MIB says of an object, `resolve` turns a name into an OID and back, and `export` writes a monitoring template.
+MIB says of an object, `resolve` turns a name into an OID and back, and `export` writes a monitoring template, and `snapshot` and `serve` record a device and play it back.
 With a configuration, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
 `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
@@ -558,6 +558,31 @@ Every command that prints records takes `--output` the same way (all but `export
 `config validate`, which answers with its exit code): `fathom identify --config samples/Lab/lab.yaml --output table`
 aligns the identities under `target  answered  model  vendor  modules`.
 
+## Record a device, and play it back
+
+`snapshot` records what a device answers — everything beneath `internet` by default, or a subtree — in snmpsim's
+`.snmprec` format, one variable a line; `serve` answers as the recording until Ctrl-C:
+
+```text
+fathom snapshot 127.0.0.1:1161 ifDescr
+```
+
+Output:
+
+```text
+1.3.6.1.2.1.2.2.1.2.1|4|Gi1/0/1
+1.3.6.1.2.1.2.2.1.2.2|4|Gi1/0/2
+```
+
+```text
+fathom snapshot 10.0.0.1 --out edge-1.snmprec
+fathom serve edge-1.snmprec --listen 127.0.0.1:16100
+fathom get 127.0.0.1:16100 sysName.0
+```
+
+A recording is a fixture any test can talk to, and the format is snmpsim's, so a recording made here plays in snmpsim
+and LibreNMS's recordings play here. A value that is not text is written as hex, with an `x` after its tag (`4x`).
+
 ## Read the configuration back
 
 `config show` prints every key in force and the source that supplied it — the file (by its full path), environment
@@ -607,6 +632,9 @@ Stagger                          default
 ```
 
 The columns are `key  value  source` without `--target`, `setting  value  origin` with it, in every `--output`.
+A target a `Discover` found — a sweep, a service, an exploration — is shown too, by its address: its address and
+the words its `Discover` block gives say `discovery <service>`, and the levels above it name themselves as they do
+for a declared row.
 
 `config validate` composes the configuration and says so — exit `0` — or exits `2` with what is wrong and the key it
 is at, the same words a context or a host refuses it with:

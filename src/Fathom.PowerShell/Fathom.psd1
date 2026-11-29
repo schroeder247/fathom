@@ -50,7 +50,9 @@
         'Get-SnmpMibNode',
         'Import-SnmpMib',
         'Resolve-SnmpName',
-        'Export-SnmpTemplate'
+        'Export-SnmpTemplate',
+        'Export-SnmpSnapshot',
+        'Import-SnmpSnapshot'
     )
     FunctionsToExport = @()
     VariablesToExport = @()
