@@ -457,7 +457,8 @@ same), and a word said in both is refused at start, naming both keys.
 ## `Channels`
 
 Named ways to reach a device, minted on demand by `ISnmpChannelFactory.Create(name)` and as keyed services
-(`[FromKeyedServices("uplink")] ISnmpChannel`); not polled.
+(`[FromKeyedServices("uplink")] ISnmpChannel`); not polled. A keyed channel may also name a target in the tree, which
+lends its own channel; a name that is both a profile and a target is refused.
 
 | Key | Type | Meaning |
 | --- | --- | --- |

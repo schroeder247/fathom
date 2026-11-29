@@ -70,12 +70,22 @@ public static class MibClients
         Justification = "the lent channel becomes the client's inner channel, which the client disposes; disposing a lent channel closes nothing")]
     public static TClient GetClient<TClient>(this ISnmpTargetNode node)
         where TClient : ISnmpChannel, IMibClient<TClient>
+        => TClient.Create(Lend(node));
+
+    /// <summary>
+    /// A target node's own channel, lent: reads go over the node's wire, and disposing what is lent closes nothing. What a
+    /// module client minted by the node reads through, and what <c>[FromKeyedServices("core-1")] ISnmpChannel</c> is for a
+    /// target in the tree — a container scope disposes what it resolved, and must not close the tree's wire.
+    /// </summary>
+    /// <param name="node">The target.</param>
+    /// <exception cref="NotSupportedException">The node reaches its device through something that is not a channel.</exception>
+    internal static ISnmpChannel Lend(ISnmpTargetNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
         while (node is SnmpDecoratedTargetNode decorated) node = decorated.Undecorated;
         ISnmpChannel wire = (node as SnmpTargetNode)?.Wire
-            ?? throw new NotSupportedException($"'{node.Name}' reaches its device through something that is not a channel, so it has no channel to lend a client");
-        return TClient.Create(new Lent(wire));
+            ?? throw new NotSupportedException($"'{node.Name}' reaches its device through something that is not a channel, so it has no channel to lend");
+        return new Lent(wire);
     }
 
     // A channel the client reads through and leaves to its owner to close.

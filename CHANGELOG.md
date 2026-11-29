@@ -53,6 +53,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   is refused. A scope's clients are LINQ over its targets (`dallas.ToDictionary(t => t.Name, t => t.GetClient<T>())`).
   The run-time compiler's audit admits the client's `CancellationToken` and `ValueTask<T>`, and nothing else from
   `System.Threading`.
+- **A keyed channel names a device in the tree too.** `[FromKeyedServices("core-1")] ISnmpChannel` resolves a channel
+  profile or, now, a target in the tree, whose own channel is lent; the keyed channel and a keyed module client share
+  one answer, and a name that is both a profile and a target is refused.
 - **Untyped reads name with what they run on.** `TableAsync(name)`, `ReadAsync(names)` and `SnapshotAsync` given no MIB
   use the source's own — a tier's, or the nearest a channel's decorators name with (a module client's includes its
   module) — rather than the standard corpus, so a name the source knows resolves without passing its MIB again.

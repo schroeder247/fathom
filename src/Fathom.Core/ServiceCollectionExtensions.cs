@@ -339,12 +339,13 @@ public static class SnmpServiceCollectionExtensions
         // open, when the host starts -- never when the first consumer happens to ask.
         services.AddHostedService<FathomHostedConfiguration>();
 
-        // Named things are keyed services. One registration answers any key, resolved through the same
-        // factory that answers by name, so [FromKeyedServices("uplink")] ISnmpChannel injects a profile and
-        // [FromKeyedServices("core-1")] ISnmpTargetNode injects a node -- both from the live configuration. An
-        // unknown name is the factory's clear error at resolution; the container cannot validate a key it
-        // has never seen, which the framework's own guidance notes.
-        services.TryAddKeyedTransient<ISnmpChannel>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<ISnmpChannelFactory>().Create(Named(key)));
+        // Named things are keyed services. One registration answers any key, from the live configuration:
+        // [FromKeyedServices("core-1")] ISnmpTargetNode injects a node, and [FromKeyedServices(name)] ISnmpChannel the
+        // channel of whatever the name means -- a profile the factory mints, or a target in the tree, which lends its
+        // own (Reached, the one answer a module client of that name gets too). An unknown name, or one that is both, is
+        // a clear error at resolution; the container cannot validate a key it has never seen, which the framework's own
+        // guidance notes.
+        services.TryAddKeyedTransient<ISnmpChannel>(KeyedService.AnyKey, (provider, key) => Reached(provider, Named(key)));
         services.TryAddKeyedSingleton<ISnmpListener>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<ISnmpAgentHostFactory>().Create(Named(key)));
         services.TryAddKeyedSingleton<ISnmpNotificationReceiver>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<ISnmpNotificationReceiverFactory>().Create(Named(key)));
         services.TryAddKeyedTransient<ISnmpTargetNode>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<SnmpEnvironments>().Targets[Named(key)]);
@@ -511,20 +512,27 @@ public static class SnmpServiceCollectionExtensions
         return services;
     }
 
-    // The device a name means: a channel profile, minted by the factory, or a target in the tree, which lends its channel.
+    // A module client of the device a name means.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "the channel becomes the client's inner channel, which the client disposes")]
     private static TClient Minted<TClient>(IServiceProvider provider, object? key)
         where TClient : ISnmpChannel, IMibClient<TClient>
+        => TClient.Create(Reached(provider, key as string
+            ?? throw new InvalidOperationException($"a module client is keyed by a device's name; '{key}' is not a name")));
+
+    // The device a name means, as a channel -- one answer for every keyed face, the channel's and a module client's: a
+    // channel profile, minted by the factory, or a target in the tree, which lends its own channel. A name means one
+    // device, so one that is both is refused, and one that is neither says so.
+    private static ISnmpChannel Reached(IServiceProvider provider, string name)
     {
-        string name = key as string
-            ?? throw new InvalidOperationException($"a module client is keyed by a device's name; '{key}' is not a name");
         bool profile = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Channels.ContainsKey(name);
-        bool target = provider.GetRequiredService<SnmpEnvironments>().TryGet(name, out ISnmpTargetNode? node);
+        bool target = provider.GetRequiredService<SnmpEnvironments>().Targets.TryGetValue(name, out ISnmpTargetNode? node);
         return (profile, target) switch
         {
             (true, true) => throw new InvalidOperationException($"'{name}' is both a channel profile and a target in the tree; a name means one device, so rename one of them"),
-            (true, false) => TClient.Create(provider.GetRequiredService<ISnmpChannelFactory>().Create(name)),
-            (false, true) => node!.GetClient<TClient>(),
-            _ => throw new InvalidOperationException($"no channel profile and no target in the tree is named '{name}'"),
+            (true, false) => provider.GetRequiredService<ISnmpChannelFactory>().Create(name),
+            (false, true) => MibClients.Lend(node!),
+            _ => throw new InvalidOperationException($"no channel profile named '{name}' is registered, and no target in the tree is named '{name}'"),
         };
     }
 
