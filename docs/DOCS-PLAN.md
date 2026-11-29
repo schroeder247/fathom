@@ -215,10 +215,22 @@ Variable names in every example, always the same: `mib` (an `SnmpMib`), `target`
 
 ## 4. C# examples are usage, copied from programs that build
 
-No tool expands a region into a page and no test runs a page's C#. A C# example is copied from a program in
-`samples/` that builds with the solution (`dotnet build Fathom.slnx` in CI builds all five; none is run there),
-so a renamed member breaks that program, not silently the page — and the page must then be copied again by
-hand. Its output is what a run of that program printed:
+A C# example is a `#region` of a program in `samples/` that builds with the solution (`dotnet build Fathom.slnx`
+in CI builds all five; none is run there) — the Azure SDK's snippet convention. On the page, the fence is headed
+by a marker naming its region, and its code is the region word for word:
+
+````markdown
+<!-- snippet: read-one-value -->
+```csharp
+…the region's lines, dedented…
+```
+````
+
+`SnippetTests` (`tests/Fathom.Core.Tests`) compares every marked fence with its region, fails on a fence that
+drifted, a marker that names no region, and a region no page shows; `FATHOM_WRITE_SNIPPETS=1` writes the fences
+from the regions. So a renamed member breaks the program, and the program's fix reaches the page — never the page
+alone. A fence with no marker is not checked, and is the exception to justify. Its output is what a run of that
+program printed:
 
 - **Recipes:** every recipe on `cookbook.md` is a `#region` in `samples/Cookbook/Program.cs`, named for the
   recipe; the outputs are from `dotnet run --project samples/Cookbook` (its README).
@@ -237,7 +249,7 @@ string name = read.Get<string>("sysName.0");
 Print($"sysName.0 = {name}; sysUpTime.0 = {read["sysUpTime.0"]}");    // printing: outside the region
 ```
 
-Rules (a review checks them; nothing in the build does):
+Rules (a review checks them; `SnippetTests` checks only that a marked fence is its region):
 
 - A region never contains `[Fact]`, `[Theory]`, `Assert.`, a method signature, or a program's own helpers
   (`Recipe`, `Print`, `Serve`).
@@ -309,4 +321,9 @@ The reader must be able to SEE the components and use each one at the smallest l
   `_site`, not an archive folder) and fails on a test a page claims as evidence ("verified by", "pinned by",
   "tested by", "proven by", "covered by") that no test file names, and on a `src/…` or `tests/…`
   `file.cs:line` citation to a missing file or past the end of one.
-- Nothing checks C# examples, region drift, dead links, TOC coverage or YAML style; those are review's (§4).
+- `SnippetTests` (`tests/Fathom.Core.Tests`) fails on a marked C# fence that differs from its `#region` (§4), a
+  marker naming no region, and a region no page shows; `FATHOM_WRITE_SNIPPETS=1` renders the fences.
+- `MirroredPageTests` (`tests/Fathom.Core.Tests`) renders the design documents the site publishes
+  (`reference/coverage.md`, `reference/rfc-conformance.md`) from `docs/` and fails on a copy that drifted;
+  `FATHOM_WRITE_PAGES=1` renders them. Edit the file in `docs/`, never the copy.
+- Nothing checks unmarked C#, dead links, TOC coverage or YAML style; those are review's.

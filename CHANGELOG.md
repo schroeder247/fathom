@@ -47,8 +47,17 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Discovered targets in the effective view.** `config show --target` and `Get-FathomConfiguration -Target` settle a
   target a sweep, a service or an exploration found, its words attributed to `discovery <service>`.
 
+- **The docs' C# cannot drift from the code.** A page's C# fence headed `<!-- snippet: name -->` is checked word for
+  word against the `#region` of a sample that builds (`SnippetTests`, `FATHOM_WRITE_SNIPPETS=1`), the Azure SDK's
+  convention; the cookbook's recipes all are. The site's copies of `docs/COVERAGE.md` and `docs/RFC-CONFORMANCE.md`
+  are rendered from them (`MirroredPageTests`) instead of kept by hand.
+
 ## Fixed
 
+- Composition's section dispatch was a switch statement, which C# does not check for a missing case, so the
+  guarantee its comments described -- a new configuration section does not compile without an arm -- never held;
+  `Identify`, `Sinks` and `Api` had none. It is a switch expression now, where CS8509 makes it hold.
+- The cookbook page had drifted from its program (recipe 2's variable) and was missing recipe 25.
 - The effective view rendered a target named with dots (an address, a host name) as a path split at every dot.
 - Two MIB compiles at once with no signing key yet could each write one, leaving one's private key and the other's
   public key, after which every manifest was refused. A new key is now claimed atomically.

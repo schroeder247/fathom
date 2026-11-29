@@ -1,4 +1,4 @@
-<!-- Generated from docs/RFC-CONFORMANCE.md — edit that file, not this one. -->
+<!-- Generated from docs/RFC-CONFORMANCE.md by MirroredPageTests (FATHOM_WRITE_PAGES=1) — edit that file, not this one. -->
 # Fathom — the RFC, mated to C#
 
 This is the load-bearing document: Fathom is an implementation of the SNMP RFCs, and every operation here

@@ -415,6 +415,7 @@ static void Recipe(string title)
 static void Print(string text) => Console.WriteLine($"   {text}");
 
 /// <summary>A row type binds itself: the MIB's shape becomes the C# type.</summary>
+#region interface-record
 internal sealed record Interface(int Index, string Description, uint InOctets, bool Up) : IMibRowBound<Interface>
 {
     public static string Table => "ifTable";
@@ -425,3 +426,4 @@ internal sealed record Interface(int Index, string Description, uint InOctets, b
         row.Get<uint>("ifInOctets"),
         row.Get<int>("ifOperStatus") is 1);
 }
+#endregion

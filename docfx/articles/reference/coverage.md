@@ -1,4 +1,4 @@
-<!-- Generated from docs/COVERAGE.md — edit that file, not this one. -->
+<!-- Generated from docs/COVERAGE.md by MirroredPageTests (FATHOM_WRITE_PAGES=1) — edit that file, not this one. -->
 # Coverage ledger — what exists, and what proves it
 
 [`FEATURES.md`](feature-catalog.md) answers *"what problem does this solve"*. This file answers a narrower question:

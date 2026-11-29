@@ -134,50 +134,64 @@ public static class SnmpEnvironmentComposition
         // them. Stated once, on the section.
         foreach (FathomConfigurationSection section in FathomConfigurationSections.InOrder)
         {
-            // CS8524 is the UNNAMED value case -- someone casting an integer that is not a member -- and is
-            // suppressed because that is not a design gap. CS8509, a declared member with no arm, stays an
-            // error: that one is the guarantee.
+            // A switch EXPRESSION, because only an expression is checked for exhaustiveness: a declared member with no
+            // arm is CS8509, an error under -warnaserror, so a new [OptionsSection] type -- a new member of the
+            // generated enum -- does not compile until an arm names what composes it, "nothing here" included, as a
+            // named method. (A switch statement says nothing about a missing case; this was one, and the guarantee
+            // its comments described did not hold.) CS8524 is the UNNAMED value -- an integer cast to the enum that
+            // is no member -- which is not a design gap, so it alone is suppressed.
 #pragma warning disable CS8524
-            switch (section)
+            Action compose = section switch
             {
                 // Composed before this method is ever called: the corpus has to exist to resolve the names
                 // every other section uses, so it is folded where the MIB service is built.
-                case FathomConfigurationSection.Mibs: ComposedWithTheMib(); break;
+                FathomConfigurationSection.Mibs => ComposedWithTheMib,
 
                 // Folded into the user table the context holds, before any target that names one is built.
-                case FathomConfigurationSection.Security: AlreadyFolded(); break;
+                FathomConfigurationSection.Security => AlreadyFolded,
+
+                // Identification asks the devices once the host is up -- and again on its schedule -- and the tree
+                // composes again with the answers (FathomHostedConfiguration): a question to the network, not a node.
+                FathomConfigurationSection.Identify => AskedOnceTheHostRuns,
 
                 // A policy composes nothing of its own: it is in force where it is assigned, and applied where a
                 // row becomes a target (Walk).
-                case FathomConfigurationSection.Policies: AppliedWhereAssigned(); break;
+                FathomConfigurationSection.Policies => AppliedWhereAssigned,
 
                 // The tree: every environment, its scopes and its targets, each target settled by the one walk.
-                case FathomConfigurationSection.Environments: environments = Walk(options, context, Target); break;
+                FathomConfigurationSection.Environments => () => environments = Walk(options, context, Target),
 
                 // Named profiles are minted on demand by ISnmpChannelFactory, not polled: a profile is a
                 // way to reach a device, not a declaration that the environment watches it.
-                case FathomConfigurationSection.Channels: MintedOnDemand(); break;
+                FathomConfigurationSection.Channels => MintedOnDemand,
 
                 // A receiver owns a bound socket and is a stream in its own right, not a node of the polled
                 // tree: nothing is beneath it and no plan travels to it. ISnmpNotificationReceiverFactory
                 // opens them.
-                case FathomConfigurationSection.Receivers: BoundSeparately(); break;
+                FathomConfigurationSection.Receivers => BoundSeparately,
 
                 // An agent is served, not polled: it is the other end of the conversation, so it has no
                 // place in a tree of things this process reads. ISnmpAgentHostFactory binds them.
-                case FathomConfigurationSection.Agents: BoundSeparately(); break;
+                FathomConfigurationSection.Agents => BoundSeparately,
 
                 // A watch is not a node: it is a plan the root observes over the targets it is in force at,
                 // and the plane that observes it is registered beside the root (AddSnmp) so every consumer
                 // shares one poll. Which targets it is in force at is decided per target, in the walk.
-                case FathomConfigurationSection.Watches: ObservedNotComposed(); break;
+                FathomConfigurationSection.Watches => ObservedNotComposed,
 
-                    // NO discard arm, deliberately. A new [OptionsSection] type adds a member to the generated
-                    // enum, and this switch stops compiling (CS8509) until an arm names what composes it --
-                    // including "nothing here" as a named method. That is the rule as a compiler error rather
-                    // than as a test somebody has to remember to write.
-            }
+                // A sink reads the data plane and writes elsewhere -- a store, a log -- so the hosted service starts
+                // each one beside the plane (FathomHostedConfiguration); nothing of it is in the tree.
+                FathomConfigurationSection.Sinks => ReadFromThePlane,
+
+                // The HTTP surface is mapped by the web host (Fathom.AspNetCore's MapFathom), reading this section per
+                // request; the tree it serves is the one composed here.
+                FathomConfigurationSection.Api => MappedByTheWebHost,
+
+                // NO discard arm, deliberately: a discard would make the expression exhaustive by swallowing the
+                // very section this exists to catch.
+            };
 #pragma warning restore CS8524
+            compose();
         }
 
         return new SnmpAssembly(environments, context.Reused, mib);
@@ -190,6 +204,9 @@ public static class SnmpEnvironmentComposition
         static void AppliedWhereAssigned() { }
         static void BoundSeparately() { }
         static void ObservedNotComposed() { }
+        static void AskedOnceTheHostRuns() { }
+        static void ReadFromThePlane() { }
+        static void MappedByTheWebHost() { }
     }
 
     // ── the one walk ───────────────────────────────────────────────────────────────────────────────
