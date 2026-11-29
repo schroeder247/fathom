@@ -42,9 +42,9 @@ internal static class Components
     {
         #region components-channel
         await using var exchange = new UdpSnmpExchange();
-        await using var channel = new SnmpChannel(target, exchange, new BerSnmpCodec());
+        await using ISnmpChannel channel = new SnmpChannel(target, exchange, new BerSnmpCodec()).WithMib(mib);
         await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName.0")]))
-            Console.WriteLine($"{sample.Object.Name} = {sample.Value}");   // prints: 1.3.6.1.2.1.1.5.0 = core-1
+            Console.WriteLine($"{sample.Object.Name} = {sample.Value}");   // prints: sysName.0 = core-1
         #endregion
     }
 

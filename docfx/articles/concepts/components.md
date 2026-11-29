@@ -9,7 +9,7 @@ identifier exists in `Fathom.Wire` and `Fathom.Core`.
 flowchart LR
     V["Oid · SnmpValue · Varbind"] -->|GetAsync| C["ISnmpChannel"]
     T["SnmpTarget"] -->|factory.Create| C
-    M["SnmpMib"] -->|names on reception| C
+    M["SnmpMib"] -->|WithMib| C
     C -->|ReadAsync / SnapshotAsync| S["SnmpVariableSet"]
     C -->|WalkAsync| W["a walk: IAsyncEnumerable of SnmpVariableSample"]
     W -->|SnmpTable.Shape| TB["SnmpTable"]
@@ -69,13 +69,14 @@ which from the target's `Version`.
 <!-- snippet: components-channel -->
 ```csharp
 await using var exchange = new UdpSnmpExchange();
-await using var channel = new SnmpChannel(target, exchange, new BerSnmpCodec());
+await using ISnmpChannel channel = new SnmpChannel(target, exchange, new BerSnmpCodec()).WithMib(mib);
 await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName.0")]))
-    Console.WriteLine($"{sample.Object.Name} = {sample.Value}");   // prints: 1.3.6.1.2.1.1.5.0 = core-1
+    Console.WriteLine($"{sample.Object.Name} = {sample.Value}");   // prints: sysName.0 = core-1
 ```
 
-A channel built by hand has no MIB, so it names what it reads by OID; the factory's channels carry the MIB and
-print `sysName.0`.
+`WithMib(mib)` composes the MIB into the channel: names are resolved on the way out, and every sample is named
+and defined on the way in. It is the first thing the factory does to every channel it mints; a channel without it
+names what it reads by OID (`1.3.6.1.2.1.1.5.0`).
 
 **Composes into** a variable set (`ReadAsync`, `SnapshotAsync`), a table (`TableAsync`), a target node of the
 tree, a decorated channel (`AsReadOnly()`, `WithinSubtree(...)`).
@@ -91,8 +92,8 @@ Console.WriteLine(mib.Reference("ifInOctets.3").Oid);            // prints: 1.3.
 Console.WriteLine(mib.Describe(Oid.Parse("1.3.6.1.2.1.1.5.0")));  // prints: sysName.0
 ```
 
-**Composes into** every channel the factory mints (names are decoded on reception), the tree (`WithNames`),
-the configuration (`Mibs:`), and `SnmpMibSource`, which follows its directories.
+**Composes into** a channel (`channel.WithMib(mib)`, which every channel the factory mints already carries), the
+tree (`WithNames`), the configuration (`Mibs:`), and `SnmpMibSource`, which follows its directories.
 
 ## 5. `SnmpVariableSet`: one device, one moment
 
