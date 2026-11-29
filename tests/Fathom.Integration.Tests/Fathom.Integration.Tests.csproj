@@ -1,14 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    The lab: real net-snmp agents and a real Zabbix, in the user's rootless podman network. Every fact here
-    is opt-in (FATHOM_LAB=1, inside the lab's network namespace: lab/run-lab.sh) and skips, not passes,
-    anywhere else, so the suite stays green on a laptop and honest on the workstation that has the lab. A
-    skipped fact does not count toward the platform's minimum-expected-tests, so the pin lives in run-lab.sh,
-    where every fact runs; and a run in which every fact skipped is "zero tests" to the platform (exit code 8),
-    which is the expected outcome anywhere but the lab.
+    Two tiers in one project. The AgentContract runs against in-process twins of the lab on every run, so the
+    gate pins those 6. The same contract against the lab's real agents, and the facts only a real network or
+    another implementation can settle (a subnet sweep, net-snmp's traps, Zabbix, snmp_exporter), are opt-in
+    (FATHOM_LAB=1) and skip anywhere else; a skipped fact does not count toward the pin, so lab/test.sh pins
+    all 18 where every one of them runs.
   -->
   <PropertyGroup>
-    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 6</TestingPlatformCommandLineArguments>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Fathom.Core/Fathom.Core.csproj" />

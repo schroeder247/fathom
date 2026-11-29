@@ -36,11 +36,7 @@ public sealed class FlushTests : IAsyncLifetime
     private static SnmpVariableSample Sample(int i)
         => new(Oid.Parse($"1.3.6.1.2.1.1.5.{i}"), SnmpValue.Integer(i), DateTimeOffset.UnixEpoch.AddMinutes(i)) { Target = "core-1" };
 
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        for (int i = 0; i < 300 && !condition(); i++) await Task.Delay(10);
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     [Fact]
     public void The_flush_interval_has_a_default_that_keeps_a_slow_plane_s_samples_minutes_not_hours()
@@ -96,10 +92,10 @@ public sealed class FlushTests : IAsyncLifetime
         Task keeping = sink.RunAsync(plane.Reader.ReadAllAsync(), stop.Token);
 
         await plane.Writer.WriteAsync(Sample(1));
-        await Task.Delay(100);
-        clock.Advance(TimeSpan.FromSeconds(2));
 
-        Assert.True(await Until(() => store.Written == 1), $"written: {store.Written}");
+        // The clock moves an interval at a time until the sample is written, rather than once after a sleep that
+        // bets the sink has already taken the sample in.
+        Assert.True(await Eventually.AdvanceUntilAsync(clock, TimeSpan.FromSeconds(2), () => store.Written == 1), $"written: {store.Written}");
         await stop.CancelAsync();
         await keeping;
     }

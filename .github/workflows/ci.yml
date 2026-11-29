@@ -7,6 +7,8 @@
 #    --minimum-expected-tests, so a run that quietly discovered nothing is a failure, not a green tick.
 #  * Pack the libraries: package validation runs at pack time and is what freezes the public surface.
 #  * dotnet format --verify-no-changes: style is a build gate, not a review comment.
+#  * Every OS the release ships for: the build and the suite on Linux, Windows and macOS, and then the shipped
+#    files themselves (tools/smoke.ps1): the CLI for that platform and the module, unpacked and reading a device.
 name: CI
 
 on:
@@ -17,7 +19,11 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Check out Fathom
         uses: actions/checkout@v4
@@ -39,22 +45,56 @@ jobs:
       # The build above is Release only, so without this the workspace has no generator, FathomConfigurationSection
       # is never emitted, and format fails on CS0246 for a solution that compiled cleanly a step earlier.
       - name: Build the source generators for the format workspace
+        if: matrix.os == 'ubuntu-latest'
         run: |
           dotnet build src/Fathom.Configuration.Generator/Fathom.Configuration.Generator.csproj --no-restore
           dotnet build src/Fathom.Mib.Generator/Fathom.Mib.Generator.csproj --no-restore
 
       - name: Formatting is a build gate
+        if: matrix.os == 'ubuntu-latest'
         run: dotnet format Fathom.slnx --verify-no-changes --no-restore
 
       - name: Test
-        run: dotnet test --solution Fathom.slnx --configuration Release --no-build --results-directory trx -- --report-trx
+        # Coverage once, on Linux: it shows what no test reaches, which is where the next test belongs.
+        run: dotnet test --solution Fathom.slnx --configuration Release --no-build --results-directory trx -- --report-trx ${{ matrix.os == 'ubuntu-latest' && '--coverage --coverage-output-format cobertura' || '' }}
 
       - name: Pack the libraries (package validation runs here)
+        if: matrix.os == 'ubuntu-latest'
         run: dotnet pack Fathom.slnx --configuration Release --no-build -warnaserror --output packages
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: test-results-${{ matrix.os }}
           path: trx/
+
+  # The files a user downloads, not the source: built the way the release builds them, for this OS only.
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+          - os: macos-latest
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out Fathom
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build the release for this platform
+        shell: pwsh
+        run: ./tools/release.ps1 -Runtime ${{ matrix.rid }} -Output artifacts/release
+
+      - name: Smoke-test the shipped files
+        shell: pwsh
+        run: ./tools/smoke.ps1 -Release artifacts/release

@@ -30,11 +30,7 @@ public sealed class UdpSnmpNotificationReceiverTests
 
     private const int Traps = 10;
 
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        for (int i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     /// <summary>
     /// Ten traps then one inform, numbered by their payload. The inform comes last and its acknowledgement is

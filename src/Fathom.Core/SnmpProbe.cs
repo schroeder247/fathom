@@ -75,6 +75,11 @@ public static class SnmpProbe
         {
             // No ICMP from here -- a container without the capability, a host that forbids it. The SNMP answer decides.
         }
+        catch (PlatformNotSupportedException)
+        {
+            // Unprivileged on Unix, .NET pings through the system's ping utility, and a slim container or a locked-down
+            // host has none: the same "no ICMP from here", said differently. Found by the lab's runner, which has none.
+        }
 
         long started = clock.GetTimestamp();
         try

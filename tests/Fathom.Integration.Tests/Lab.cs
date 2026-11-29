@@ -18,9 +18,9 @@ public sealed class LabFactAttribute : FactAttribute
         : base(sourceFilePath, sourceLineNumber)
     {
         if (Environment.GetEnvironmentVariable("FATHOM_LAB") != "1")
-            Skip = "the lab is opt-in: tests/Fathom.Integration.Tests/lab/run-lab.sh (sets FATHOM_LAB=1 inside the lab's network namespace)";
+            Skip = "the lab is opt-in: tests/Fathom.Integration.Tests/lab/test.sh (runs the facts with FATHOM_LAB=1 on the lab's network)";
         else if (!Lab.IsReachable)
-            Skip = $"the lab agent at {Lab.Agents[0]} does not answer; is the lab up, and is this process inside its network namespace?";
+            Skip = $"the lab agent at {Lab.Agents[0]} does not answer; is the lab up, and is this process on the lab's network (docker compose exec workspace ...)?";
     }
 }
 
@@ -65,8 +65,11 @@ public static class Lab
     /// <summary>A second kind of agent, started beside the lab for diversity: a v3 user on MD5 and DES (<c>FATHOM_LAB_LEGACY_AGENT</c>), and one on SHA-256 and AES.</summary>
     public static string LegacyAgent { get; } = Env("FATHOM_LAB_LEGACY_AGENT", "10.99.7.121");
 
+    /// <summary>The snmp_exporter compose.yaml starts with the golden module, built by snmp_exporter's own generator (<c>FATHOM_LAB_SNMP_EXPORTER</c>).</summary>
+    public static Uri SnmpExporter { get; } = new(Env("FATHOM_LAB_SNMP_EXPORTER", "http://10.99.7.20:9116"));
+
     /// <summary>The address this process has on the lab's network, where an agent can send a trap to (<c>FATHOM_LAB_SELF</c>).</summary>
-    public static string Self { get; } = Env("FATHOM_LAB_SELF", "10.99.7.1");
+    public static string Self { get; } = Env("FATHOM_LAB_SELF", "10.99.7.2");
 
     /// <summary>Whether the first agent answers a v2c read right now.</summary>
     public static bool IsReachable => s_reachable.Value;
@@ -88,15 +91,18 @@ public static class Lab
 
     /// <summary>The configuration the lab is: the six agents as one scope, v2c.</summary>
     public static FathomConfiguration Configuration(TimeSpan? interval = null, TimeSpan? stagger = null)
-        => new FathomConfiguration().Environment("lab", lab =>
-        {
-            lab.WithInterval(interval ?? TimeSpan.FromSeconds(10)).WithTimeout(TimeSpan.FromSeconds(3)).WithRetries(1);
-            if (stagger is { } spread) lab.WithStagger(spread);
-            lab.Scope("agents", scope =>
-            {
-                for (int i = 0; i < Agents.Count; i++) scope.Target($"agent-{i + 1:00}", Agents[i], t => t.WithCommunity(Community));
-            });
-        });
+        => new LabEstate().Configuration(interval, stagger);
+}
+
+/// <summary>
+/// The Zabbix facts run one at a time: both import into the template group <c>Templates/Fathom lab</c>, and two
+/// imports creating the same group at once collide in Zabbix's own database (a duplicate <c>hstgrp</c> insert).
+/// A standing lab where the group already existed never showed it; a fresh one does on the first run.
+/// </summary>
+public static class ZabbixLab
+{
+    /// <summary>The xUnit collection the Zabbix facts share, so they do not run in parallel.</summary>
+    public const string Collection = "zabbix";
 }
 
 /// <summary>The Zabbix JSON-RPC API, the two calls a test needs: log in, and call.</summary>

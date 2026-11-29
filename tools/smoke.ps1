@@ -1,0 +1,84 @@
+#
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+<#
+.SYNOPSIS
+Prove a built release works on this machine: the checksums match, the CLI for this platform runs and reads
+a device, and the PowerShell module imports, exports every cmdlet it declares and reads the same device.
+
+.DESCRIPTION
+What the test suite proves is the source; this proves the shipped files. It unpacks the archives
+tools/release.ps1 wrote, starts the documentation lab (samples/Lab: core-1 on 127.0.0.1:1161), and reads
+sysName.0 through the CLI and through the module. CI runs it on Linux, Windows and macOS.
+
+.EXAMPLE
+./tools/release.ps1 -Runtime osx-arm64; ./tools/smoke.ps1
+#>
+[CmdletBinding()]
+param(
+    # The folder tools/release.ps1 built.
+    [string] $Release = (Join-Path $PSScriptRoot '..' 'artifacts' 'release')
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Resolve-Path (Join-Path $PSScriptRoot '..')
+$Release = Resolve-Path $Release
+$work = Join-Path ([System.IO.Path]::GetTempPath()) "fathom-smoke-$PID"
+$null = New-Item -ItemType Directory -Force -Path $work
+
+function Assert-That([bool] $Condition, [string] $Message) {
+    if (-not $Condition) { throw "smoke: $Message" }
+    Write-Host "ok  $Message"
+}
+
+# 1. Every file is the one the checksum file names.
+foreach ($line in Get-Content (Join-Path $Release 'SHA256SUMS.txt')) {
+    $hash, $name = $line -split '\s+\*?', 2
+    $actual = (Get-FileHash (Join-Path $Release $name) -Algorithm SHA256).Hash
+    if ($actual -ne $hash.ToUpperInvariant()) { throw "smoke: $name does not match its checksum" }
+}
+Assert-That $true 'every file matches SHA256SUMS.txt'
+
+# 2. The CLI for this platform: unpack it and ask its version.
+$rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+$archive = Get-ChildItem $Release -Filter "fathom-*-$rid.*" | Select-Object -First 1
+Assert-That ($null -ne $archive) "a CLI archive for $rid"
+$version = $archive.Name -replace ('^fathom-(.+)-' + [regex]::Escape($rid) + '\..*$'), '$1'
+$cliDir = Join-Path $work 'cli'
+$null = New-Item -ItemType Directory -Force -Path $cliDir
+if ($archive.Extension -eq '.zip') { Expand-Archive $archive.FullName $cliDir } else { tar -xzf $archive.FullName -C $cliDir }
+$fathom = Get-ChildItem $cliDir -Recurse -File | Where-Object { $_.BaseName -eq 'fathom' } | Select-Object -First 1
+Assert-That ($null -ne $fathom) 'the archive holds the fathom executable'
+$reported = & $fathom.FullName --version
+Assert-That ("$reported" -like "*$version*") "fathom --version reports $version (said '$reported')"
+
+# 3. The documentation lab, for something to read.
+# Built first and started as its own process: `dotnet run` would leave the lab running as an orphan when stopped.
+& dotnet build (Join-Path $root 'samples' 'Lab') --configuration Release --nologo -v q
+if ($LASTEXITCODE -ne 0) { throw 'smoke: the documentation lab did not build' }
+$labDll = Join-Path $root 'samples' 'Lab' 'bin' 'Release' 'net10.0' 'Lab.dll'
+$lab = Start-Process dotnet -ArgumentList $labDll -PassThru `
+    -RedirectStandardOutput (Join-Path $work 'lab.out') -RedirectStandardError (Join-Path $work 'lab.err')
+try {
+    $deadline = [DateTime]::UtcNow.AddMinutes(3)
+    do {
+        Start-Sleep -Seconds 2
+        $read = & $fathom.FullName get 127.0.0.1:1161 sysName.0 2>$null
+    } until ($LASTEXITCODE -eq 0 -or [DateTime]::UtcNow -gt $deadline -or $lab.HasExited)
+    Assert-That ("$read" -like '*core-1*') "the CLI reads sysName.0 from the lab (said '$read')"
+
+    # 4. The module: import it from the zip as a user would, and read the same object.
+    Expand-Archive (Get-ChildItem $Release -Filter 'Fathom-*.zip' | Select-Object -First 1).FullName (Join-Path $work 'module')
+    $manifest = Join-Path $work 'module' 'Fathom' 'Fathom.psd1'
+    $declared = (Import-PowerShellDataFile $manifest).CmdletsToExport
+    $module = Import-Module $manifest -PassThru -Force
+    Assert-That ($module.ExportedCmdlets.Count -eq $declared.Count) "the module exports all $($declared.Count) cmdlets it declares"
+    $value = Get-SnmpValue -Target 127.0.0.1:1161 -Object sysName.0
+    Assert-That ("$value" -like '*core-1*') "Get-SnmpValue reads sysName.0 from the lab (said '$value')"
+}
+finally {
+    if (-not $lab.HasExited) { Stop-Process -Id $lab.Id -Force }
+    Remove-Module Fathom -ErrorAction SilentlyContinue
+}
+Write-Host "smoke: the $rid release works"

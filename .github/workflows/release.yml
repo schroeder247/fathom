@@ -15,7 +15,12 @@ permissions:
   contents: write    # create the release and upload its files
 
 jobs:
+  # The real systems, before anything is published: the same lab the nightly workflow runs.
+  lab:
+    uses: ./.github/workflows/lab.yml
+
   release:
+    needs: lab
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

@@ -201,14 +201,10 @@ public sealed class TypedMibTests
             }
         });
 
-        await Task.Delay(200);                                      // the reader attaches; the poll starts
-        for (int tick = 0; tick < 6 && !reading.IsCompleted; tick++)
-        {
-            // Each tick walks the table; the rows of one tick are yielded once the next tick's walk has passed them.
-            clock.Advance(TimeSpan.FromSeconds(10));
-            await Task.Delay(100);
-        }
-        await reading.WaitAsync(TimeSpan.FromSeconds(10));
+        // Each tick walks the table; the rows of one tick are yielded once the next tick's walk has passed them. The
+        // clock moves a tick at a time for as long as the reader needs, not a fixed six ticks a slow machine falls behind.
+        Assert.True(await Eventually.AdvanceUntilAsync(clock, TimeSpan.FromSeconds(10), () => reading.IsCompleted), $"rows read: {rows.Count}");
+        await reading;
         stop.Cancel();
 
         Assert.Equal(2, rows.Count);

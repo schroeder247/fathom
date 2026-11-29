@@ -181,16 +181,7 @@ public sealed class InventoryTests
     // ── a source of devices, rather than a device ──────────────────────────────────────────────────
 
     /// <summary>Poll until a sweep has resolved: discovery runs off the composition, not inside it.</summary>
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        for (int i = 0; i < 200; i++)
-        {
-            if (condition()) return true;
-            await Task.Delay(10);
-        }
-
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     /// <summary>
     /// <b>A swept range explodes into individually addressable devices, and the labels come with them.</b>

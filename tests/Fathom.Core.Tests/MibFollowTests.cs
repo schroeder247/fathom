@@ -38,16 +38,7 @@ public sealed class MibFollowTests : IDisposable
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
-    private static async Task<bool> Until(Func<bool> condition, int seconds = 15)
-    {
-        for (int i = 0; i < seconds * 20; i++)
-        {
-            if (condition()) return true;
-            await Task.Delay(50);
-        }
-
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     [Fact]
     public async Task A_module_written_into_a_named_directory_reaches_the_corpus_and_the_tree()

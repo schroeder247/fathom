@@ -37,7 +37,7 @@ The output is a `modules:` document for `snmp_exporter`'s generator, with `looku
 The lab suite (`tests/Fathom.Integration.Tests/ZabbixLabTests.cs`) exports the plan above, imports it through
 the Zabbix API, links it to a lab host, waits for Zabbix to poll, then reads the same plan with Fathom on the
 same agent and compares the two readings value by value. Counters are compared monotonically because the two
-engines read seconds apart; everything else exactly. Run it with `tests/Fathom.Integration.Tests/lab/run-lab.sh`.
+engines read seconds apart; everything else exactly. Run it with the lab in the repository's `compose.yaml` (see [Verify a template in Zabbix](../how-to/verify-in-zabbix.md)).
 
 ## Next steps
 

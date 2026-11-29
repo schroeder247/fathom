@@ -65,12 +65,14 @@ public sealed class SocketSetTests
     {
         await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
         await using var exchange = new UdpSnmpExchange();
-        var manager = new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint, Retries = 1, Timeout = TimeSpan.FromSeconds(2) };
+        // The assertion is that an acknowledgement arrives, not how fast: a budget a full-solution run on a busy
+        // machine cannot miss (it failed at 2s x 2 attempts), and a green run is as quick as the loopback.
+        var manager = new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint, Retries = 2, Timeout = TimeSpan.FromSeconds(10) };
         var sender = new SnmpNotificationSender(exchange, new BerSnmpCodec(), RandomRequestIds.Shared, manager);
 
         Task<bool> acknowledged = SnmpNotifications.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender).SendAsync();
 
-        using var give_up = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var give_up = new CancellationTokenSource(Eventually.Patience);
         await foreach (SnmpNotification notification in receiver.WithCancellation(give_up.Token))
         {
             Assert.Equal(PduType.InformRequest, notification.Kind);

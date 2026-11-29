@@ -1,0 +1,43 @@
+# The large tier: Fathom against real systems -- net-snmp agents, a Zabbix stack, Prometheus's snmp_exporter
+# built by its own generator -- started from the repository's compose.yaml, with the facts run in the same
+# workspace container a contributor's dev container is. Too slow for every push, so nightly, on demand, and
+# before every release (release.yml calls it). Red when any lab fact skips: test.sh pins all of them.
+name: Lab
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out Fathom
+        uses: actions/checkout@v4
+
+      - name: Bring the lab up
+        run: docker compose --profile lab up -d --build
+
+      - name: Run the lab facts in the workspace
+        run: docker compose exec -T workspace tests/Fathom.Integration.Tests/lab/test.sh --report-trx --results-directory artifacts/lab-results
+
+      - name: Collect the lab's logs
+        if: always()
+        run: |
+          mkdir -p artifacts/lab-results
+          docker compose --profile lab ps -a > artifacts/lab-results/services.txt
+          docker compose --profile lab logs --no-color > artifacts/lab-results/services.log
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lab-results
+          path: artifacts/lab-results/
+
+      - name: Take the lab down
+        if: always()
+        run: docker compose --profile lab down --volumes

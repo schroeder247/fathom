@@ -2,6 +2,34 @@
 This Source Code Form is subject to the terms of the Mozilla Public
 License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 -->
+# Unreleased
+
+## Added
+
+- **One environment for every contributor.** The repository's `compose.yaml` defines a `workspace` container (the
+  pinned .NET SDK, PowerShell 7.6, net-snmp's tools) that the new dev container opens in VS Code, JetBrains,
+  Codespaces or the `devcontainer` CLI, and, under the profile `lab`, the real systems the lab tests against:
+  net-snmp agents, a Zabbix 7.4 stack, and Prometheus's snmp_exporter built by its own generator. Docker or
+  Podman; the facts run in the workspace on the lab's network, so they behave the same on every engine and OS.
+- **Test tiers, written down.** Fast and loopback tests gate every push on Linux, Windows and macOS; the lab runs
+  nightly, on demand, and before every release (`release.yml` now waits for it). CONTRIBUTING says which tier a
+  test belongs in.
+- **The agent contract.** The facts about how the SDK treats an agent run against in-process twins in every gate
+  and against net-snmp in the lab, so a twin that drifts from the real agent fails nightly.
+- **Golden files for the exporters.** The Prometheus module and the Zabbix template are pinned in
+  `tests/Fathom.Templates.Tests/Golden`; the lab hands the same files to the real tools.
+- **The shipped files are tested.** `tools/smoke.ps1` unpacks a release on each OS and reads a device through the CLI
+  and the module; CI runs it on Linux, Windows and macOS, and collects coverage on Linux.
+
+## Fixed
+
+- `SnmpProbe` crashed on a host without a `ping` utility (a slim container, a locked-down server) instead of falling
+  back to the SNMP answer. Found by the lab's first run in a container.
+- The two Zabbix lab facts raced to create the same template group on a fresh Zabbix; they now run one at a time.
+- The PowerShell tests could stall a full-solution run for half an hour: they host pipelines synchronously on
+  thread-pool threads, and the pool now gets a floor sized for that. Waits across the suite are by elapsed time
+  (`tests/Shared/Eventually.cs`) rather than by counted polls or fixed sleeps.
+
 # Fathom 0.1.0-alpha.6
 
 The first public release built and published by the release workflow. MIBs now come back as the C# types they

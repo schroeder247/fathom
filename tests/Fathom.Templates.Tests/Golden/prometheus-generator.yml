@@ -1,0 +1,9 @@
+modules:
+  lab:
+    walk:
+    - 1.3.6.1.2.1.2.1
+    - 1.3.6.1.2.1.2.2
+    lookups:
+    - source_indexes:
+      - ifIndex
+      lookup: ifDescr

@@ -127,7 +127,7 @@ public sealed class TooBigTests
         await using var node = new SnmpTargetNode(Target, channel, clock: TimeProvider.System);
 
         await using SnmpMonitor monitor = node.Observe(new SnmpPollPlan(Objects(5), TimeSpan.FromMilliseconds(50)));
-        await Task.Delay(300);
+        Assert.True(await Eventually.TrueAsync(() => monitor.Status.Ticks >= 1 && monitor.Current.Count() == 5), monitor.Status.ToString());
 
         Assert.Equal(0, monitor.Status.Failures);
         Assert.True(monitor.Status.Ticks >= 1);

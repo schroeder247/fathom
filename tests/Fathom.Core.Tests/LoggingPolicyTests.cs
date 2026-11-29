@@ -43,11 +43,7 @@ public class LoggingPolicyTests
         return (provider.Collector, new LoggerFactory([provider]));
     }
 
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        for (int i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     private const string Lab = """
     { "Fathom": {

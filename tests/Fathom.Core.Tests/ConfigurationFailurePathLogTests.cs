@@ -32,11 +32,7 @@ public sealed class ConfigurationFailurePathLogTests
         return (provider.Collector, new LoggerFactory([provider]));
     }
 
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        for (int i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     private static IConfigurationSection Section(string json)
         => new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json))).Build().GetSection("Fathom");

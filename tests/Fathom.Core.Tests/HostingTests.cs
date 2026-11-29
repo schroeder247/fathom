@@ -160,9 +160,9 @@ public sealed class HostingTests
         Assert.Null(context.Plane);                                                       // nothing watched, no plane
 
         context.Set("Watches:system:Objects:0", "sysName.0");
-        await Task.Delay(TimeSpan.FromSeconds(2));                                        // several intervals, nobody asking
 
-        Assert.True(context.Status.Ticks >= 1, $"the plane should have been polling since the write: {context.Status}");
+        // Nobody asks; the plane polls on its own once the write lands.
+        Assert.True(await Eventually.TrueAsync(() => context.Status.Ticks >= 1), $"the plane should have been polling since the write: {context.Status}");
     }
     /// <summary>
     /// <b>A composition root with two agents, access control and a trap receiver builds under the container's

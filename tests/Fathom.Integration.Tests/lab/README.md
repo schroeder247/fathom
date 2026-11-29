@@ -3,39 +3,46 @@
 Two labs, opt-in, both real: a podman network of net-snmp agents and a Zabbix stack for the SNMP facts, and
 a directory for `Fathom.Ldap`. What a served twin cannot prove, a real agent does.
 
-## The SNMP lab — `run-lab.sh`
+## The SNMP lab — `compose.yaml`, profile `lab`
 
-A rootless podman network (10.99.7.0/24): six net-snmp agents at .101–.106, a Zabbix stack behind a load
-balancer at .10:8080. The host's own namespace cannot reach it, so the script runs the test host *inside* the
-namespace with `podman unshare --rootless-netns` and sets `FATHOM_LAB=1`.
+The repository's [`compose.yaml`](../../../compose.yaml) defines the lab and the workspace the facts run in, on one
+network (10.99.7.0/24):
+
+| | |
+|---|---|
+| `workspace` | .2: the dev container (`.devcontainer/`): the .NET SDK, PowerShell, net-snmp's tools |
+| `agent-01`…`agent-06` | net-snmp agents at .101–.106 (`agent/`): v2c `public`, v3 user `zbxmon` (SHA/AES) |
+| `legacy` | .121: v3 users `legacy` (MD5/DES) and `sha256user` (SHA-256/AES) |
+| `zabbix-web` / `-server` / `-db` | Zabbix 7.4 at .10:8080 (the API), .11, .12 |
+| `snmp-generator` | runs once: Prometheus's generator over the golden module, with the IETF MIBs in `mibs/` |
+| `snmp-exporter` | .20:9116, serving what the generator built |
 
 ```sh
-./tests/Fathom.Integration.Tests/lab/run-lab.sh
+docker compose --profile lab up -d --build
+docker compose exec workspace tests/Fathom.Integration.Tests/lab/test.sh
+docker compose exec workspace tests/Fathom.Integration.Tests/lab/test.sh --filter-class '*Zabbix*'
+docker compose --profile lab down
 ```
 
-### The Zabbix round-trip needs a fixture that is not code
+`podman compose` takes the same arguments (it needs `docker-compose` or `podman-compose` on the PATH). In the dev
+container, `test.sh` runs directly: the workspace is already on the lab's network. **That is the point of running
+the facts there rather than on the host**: the agents are reachable at their own addresses on every engine --
+rootless Podman, a VM on macOS or Windows, native Docker on Linux -- so the subnet sweep and the trap facts stay
+real. A port-mapped lab would reduce them to localhost. The nightly `Lab` workflow, and every release, run exactly
+the commands above.
+
+`test.sh` waits for the first agent and for a Zabbix login that works, creates the Zabbix host the round-trip links
+to when it is missing, then runs every fact pinned at 18: the `AgentContract` against the in-process twins and against
+these agents, and the lab-only facts. A skipped fact fails the run.
+
+### The Zabbix round-trip's fixture
 
 `ZabbixLabTests` exports a plan as a template, imports it through the API as an administrator would, links it
 to a **pre-existing** Zabbix host, and compares what Zabbix polls against what Fathom reads on the same agent.
 Everything it creates it deletes; the host it links to is the one thing it expects to find and does not make.
 
-If that host is missing the fact now **skips and says so**. It used to fail with "Sequence contains no
-elements", which named neither the host nor the lab — found by running the lab, not by reading the code.
-
-To recreate it (the group `Lab SNMP` already exists in the standing lab):
-
-```sh
-podman unshare --rootless-netns sh -c '
-API=http://10.99.7.10:8080/api_jsonrpc.php
-call() { curl -s -X POST -H "Content-Type: application/json-rpc" ${TOKEN:+-H "Authorization: Bearer $TOKEN"} -d "$1" $API; }
-TOKEN=$(call "{\"jsonrpc\":\"2.0\",\"method\":\"user.login\",\"params\":{\"username\":\"Admin\",\"password\":\"zabbix\"},\"id\":1}" | sed -n "s/.*\"result\":\"\([^\"]*\)\".*/\1/p")
-call "{\"jsonrpc\":\"2.0\",\"method\":\"host.create\",\"params\":{
-  \"host\":\"lab-fw-edge-06\",
-  \"groups\":[{\"groupid\":\"22\"}],
-  \"interfaces\":[{\"type\":2,\"main\":1,\"useip\":1,\"ip\":\"10.99.7.106\",\"dns\":\"\",\"port\":\"161\",
-    \"details\":{\"version\":2,\"community\":\"public\",\"bulk\":1}}]
-},\"id\":3}"'
-```
+`runner/run.sh` creates that host (`lab-fw-edge-06`, SNMP interface on the last agent) when it is missing.
+If it is missing anyway, the fact **skips and says so** rather than failing with "Sequence contains no elements".
 
 The host name and the agent must agree: `FATHOM_LAB_ZABBIX_HOST` names the host, its SNMP interface must be
 one of `FATHOM_LAB_AGENTS`, and the test finds Fathom's matching target by that address's position in the
@@ -131,7 +138,7 @@ export FATHOM_LDAP_SCHEMA=fathom
 export FATHOM_LDAP_SERVER=LAB-SRV01:50010
 export FATHOM_LDAP_BASE='ou=Fathom,dc=acme,dc=local'
 export FATHOM_LDAP_BIND=                # empty: bind as me
-./tests/Fathom.Integration.Tests/lab/run-lab.sh
+docker compose exec workspace tests/Fathom.Integration.Tests/lab/test.sh
 ```
 
 `LAB-SRV01` is the name to use: the short one resolves from the workstation and `ldap/LAB-SRV01` is a

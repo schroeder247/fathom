@@ -42,16 +42,7 @@ public sealed class DiscoveryTests : IAsyncLifetime
         return builder;
     }
 
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        for (int i = 0; i < 200; i++)
-        {
-            if (condition()) return true;
-            await Task.Delay(10);
-        }
-
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     [Fact]
     public async Task A_scope_that_names_a_service_has_the_targets_the_service_resolves_to_and_reads_through_them()

@@ -1,0 +1,21 @@
+// The same environment for every contributor: VS Code, JetBrains Gateway, GitHub Codespaces or the devcontainer
+// CLI open the `workspace` service of the repository's compose.yaml. The lab is opt-in on top of it
+// (docker compose --profile lab up -d, from any terminal on the host); the workspace is already on its network.
+{
+  "name": "Fathom",
+  "dockerComposeFile": "../compose.yaml",
+  "service": "workspace",
+  "runServices": ["workspace"],
+  "workspaceFolder": "/workspaces/fathom",
+  "remoteUser": "vscode",
+  "postCreateCommand": "dotnet restore Fathom.slnx",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-dotnettools.csdevkit",
+        "ms-vscode.powershell",
+        "redhat.vscode-yaml"
+      ]
+    }
+  }
+}

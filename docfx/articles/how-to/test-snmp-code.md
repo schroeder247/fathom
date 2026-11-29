@@ -113,7 +113,7 @@ using var ticks = new MetricCollector<long>(meters, SnmpMetrics.MeterName, "fath
 
 The lab facts in `tests/Fathom.Integration.Tests` run against net-snmp agents in podman containers: a
 served set walked by `snmpwalk`, and a real agent read by Fathom, so the serializer is audited against an
-independent implementation rather than against itself. `bash tests/Fathom.Integration.Tests/lab/run-lab.sh`
+independent implementation rather than against itself. `docker compose --profile lab up -d` then `docker compose exec workspace tests/Fathom.Integration.Tests/lab/test.sh`
 runs them; without the lab they skip.
 
 ## The shape of a good Fathom test

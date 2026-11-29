@@ -7,10 +7,10 @@ the test created is removed. It is a test in the repository, so it runs the same
 
 ## Prerequisites
 
-- The repository built, and podman.
+- The repository, and Docker or Podman.
 - A Zabbix lab: a Zabbix 7.x server reachable over HTTP, and SNMP agents it can poll. The reference lab is
-  a rootless-podman network with Zabbix behind a load balancer and six net-snmp containers; any Zabbix and
-  any agents work if you set the keys below.
+  what the repository's `compose.yaml` starts (profile `lab`): one network with Zabbix 7.4 and six net-snmp agents. Any Zabbix
+  and any agents work if you set the keys below.
 - The SDK ships no Zabbix client. The test talks JSON-RPC through a small `HttpClient` wrapper of its own;
   the SDK's job ends at the document Zabbix imports.
 
@@ -24,27 +24,19 @@ the test created is removed. It is a test in the repository, so it runs the same
 | A Zabbix host | `lab-fw-edge-06`, SNMP interface `10.99.7.106` | where the template is linked |
 | The network | `10.99.7.96/27` | what a sweep names |
 
-## The network-namespace trick
-
-A rootless-podman network is not reachable from the host's own network namespace: `curl` and `dotnet` on
-the host cannot see `10.99.7.x`. A host process can run inside that namespace:
-
-```text
-podman unshare --rootless-netns snmpget -v2c -c public 10.99.7.101 sysName.0
-```
-
-The lab script runs the test executable the same way, so the test process sees the lab and nothing else
-changes.
-
 ## Run it
 
 ```text
-bash tests/Fathom.Integration.Tests/lab/run-lab.sh
+docker compose --profile lab up -d --build
+docker compose exec workspace tests/Fathom.Integration.Tests/lab/test.sh
 ```
 
-The script builds the project and runs its executable under `podman unshare --rootless-netns` with
-`FATHOM_LAB=1`. The lab facts are `[LabFact]`s: they skip unless that variable is set and the Zabbix API
-answers, so the ordinary test run stays green on a machine without a lab.
+The first command starts the lab with Docker or Podman (`podman compose` takes the same arguments). The second runs
+the facts **in the `workspace` container, which is on the lab network**, so the agents are reachable at their own
+addresses whatever the engine: rootless, in a VM on macOS or Windows, or native on Linux. It waits for Zabbix,
+creates the host the round-trip links to when it is missing, and sets `FATHOM_LAB=1`. The lab facts skip unless
+that variable is set and the first agent answers, so the ordinary test run stays green on a machine without a lab.
+The nightly `Lab` workflow runs exactly these two commands; `docker compose --profile lab down` stops the lab.
 
 Output (abridged):
 
@@ -120,11 +112,11 @@ Every value is an environment variable with the reference lab's default. Set wha
 | `FATHOM_LAB_NETWORK` | `10.99.7.96/27` | the network the sweep fact names |
 | `FATHOM_LAB_COMMUNITY` | `public` | the v2c community |
 | `FATHOM_LAB_V3_USER`, `FATHOM_LAB_V3_AUTH`, `FATHOM_LAB_V3_PRIV` | `zbxmon` and its passphrases | the v3 user the agents know |
-| `FATHOM_LAB_SELF` | `10.99.7.1` | this process's address on the lab network, where traps are sent |
-| `FATHOM_LAB_NETNS` | `1` | `0` runs the executable directly, without `podman unshare` |
+| `FATHOM_LAB_SELF` | `10.99.7.2` | this process's address on the lab network, where traps are sent |
+| `FATHOM_LAB_SNMP_EXPORTER` | `http://10.99.7.20:9116` | the snmp_exporter serving the module the CLI exported |
 
-Do not put a real password in a script committed to source control; export it in the shell that runs the
-script. The Zabbix host must be monitored by a server or proxy that can reach the agents; "execute now"
+Pass a variable into the workspace with `docker compose exec -e NAME=value workspace ...`. Do not put a real
+password in a script committed to source control; export it in the shell that runs the script. The Zabbix host must be monitored by a server or proxy that can reach the agents; "execute now"
 works only for server-monitored hosts, and the test falls back to waiting for the plan's own delay where it
 is declined.
 

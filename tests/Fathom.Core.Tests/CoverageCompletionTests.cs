@@ -104,22 +104,7 @@ public class CoverageCompletionTests
 
         static async Task Settle() { for (int i = 0; i < 40; i++) await Task.Yield(); await Task.Delay(30); }
 
-        // Wait for the CONDITION, not for a duration. A fixed sleep asserts how fast a continuation chain
-        // runs, which is a property of the machine and the rest of the suite running beside it -- this test
-        // failed roughly half the time under full-suite load and never in isolation, which is the signature.
-        // The deadline is generous because it is only ever paid by a genuine failure; a passing run returns
-        // on the first poll that sees the read.
-        static async Task<bool> Until(Func<bool> condition)
-        {
-            for (int i = 0; i < 200; i++)
-            {
-                if (condition()) return true;
-                await Task.Yield();
-                await Task.Delay(10);
-            }
-
-            return condition();
-        }
+        static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
     }
 
     /// <summary>A branch is a leaf: the wire is beneath it, not another node.</summary>

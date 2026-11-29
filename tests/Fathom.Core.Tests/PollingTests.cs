@@ -332,17 +332,7 @@ public class PollingTests
     }
 
     /// <summary>Wait for a condition the poll must make true — never for a duration.</summary>
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        while (!condition())
-        {
-            if (deadline.IsCancellationRequested) return false;
-            await Task.Yield();
-            await Task.Delay(1);
-        }
-        return true;
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     private static async Task<List<SnmpVariableSample>> TakeAsync(SnmpMonitor monitor, int count)
     {

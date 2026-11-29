@@ -24,11 +24,7 @@ public class TwinTests
 
     private static SnmpValue Text(string text) => SnmpValue.OctetString(System.Text.Encoding.UTF8.GetBytes(text));
 
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        for (int i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     private sealed class Device : ISnmpQueryable
     {

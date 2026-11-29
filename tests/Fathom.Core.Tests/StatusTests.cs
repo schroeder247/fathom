@@ -26,16 +26,7 @@ public sealed class StatusTests
         public IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken ct = default) => GetAsync([root], ct);
     }
 
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        for (int i = 0; i < 300; i++)
-        {
-            if (condition()) return true;
-            await Task.Delay(10);
-        }
-
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     [Fact]
     public async Task A_status_folds_up_from_every_poll_beneath()

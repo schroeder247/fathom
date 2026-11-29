@@ -29,11 +29,7 @@ public sealed class FailurePathLogTests
         return (provider.Collector, new LoggerFactory([provider]).CreateLogger("Fathom"));
     }
 
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        for (int i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     /// <summary>A port nothing is bound to, so a datagram sent there is never answered.</summary>
     private static IPEndPoint Unserved()

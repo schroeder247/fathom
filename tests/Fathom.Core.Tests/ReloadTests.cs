@@ -117,20 +117,7 @@ public sealed class ReloadTests
         }
     }
 
-    // Wait for the CONDITION, not for a duration: a fixed sleep asserts how fast a continuation chain runs.
-    // Ten seconds at most: a full suite in parallel can hold a reader's pump back for a while, and the wait
-    // only ends early when the condition holds.
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        for (int i = 0; i < 1000; i++)
-        {
-            if (condition()) return true;
-            await Task.Yield();
-            await Task.Delay(10);
-        }
-
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     [Fact]
     public async Task A_cadence_written_into_the_configuration_re_paces_the_running_poll()

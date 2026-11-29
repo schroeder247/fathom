@@ -15,6 +15,7 @@ namespace Fathom.Integration.Tests;
 /// Fathom on the same agent, and the two readings compared value by value. What Zabbix shows is what
 /// Fathom read, or the template is wrong.
 /// </summary>
+[Collection(ZabbixLab.Collection)]
 public sealed class ZabbixLabTests(ITestOutputHelper output)
 {
     private const string TemplateName = "Fathom lab round-trip";

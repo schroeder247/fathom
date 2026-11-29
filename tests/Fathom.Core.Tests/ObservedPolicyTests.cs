@@ -37,12 +37,7 @@ public sealed class ObservedPolicyTests
     private static IConfigurationSection Section(string json)
         => new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json))).Build().GetSection("Fathom");
 
-    private static async Task<bool> Until(Func<bool> condition)
-    {
-        // Fifteen seconds, not five: a full-solution run shares the machine, and a poll tick under load can take a while to be seen.
-        for (int i = 0; i < 1500 && !condition(); i++) await Task.Delay(10);
-        return condition();
-    }
+    private static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
 
     private const string Down = "Object.Name == \\\"ifOperStatus.1\\\" && Value.ToInt64() == 2";
 

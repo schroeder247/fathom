@@ -1,0 +1,5 @@
+# The snmp_exporter auth the lab's scrape names (?auth=public_v2): Fathom exports a module, not credentials.
+auths:
+  public_v2:
+    version: 2
+    community: public

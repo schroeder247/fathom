@@ -34,8 +34,15 @@ If something cannot be expressed within the conventions, say so in the issue bef
   and cannot satisfy `global.json`; put the .NET 10 SDK first, e.g. `export PATH="$HOME/.dotnet:$PATH"` when it
   was installed with Microsoft's `dotnet-install` script.
 - **PowerShell 7.6+** for the module and its tests (`tests/Fathom.PowerShell.Tests`, the documentation examples).
-- Optional: Podman or Docker for the lab suite (`tests/Fathom.Integration.Tests/lab/run-lab.sh` — real net-snmp
-  agents and a real Zabbix). Those facts skip anywhere else.
+- Optional: Docker or Podman, for the dev container and the lab (below).
+
+### Or: the dev container
+
+The repository is a [dev container](https://containers.dev): open it in VS Code ("Reopen in Container"), JetBrains
+Gateway, GitHub Codespaces or the `devcontainer` CLI, and you get the pinned SDK, PowerShell 7.6 and net-snmp's tools
+with nothing installed on your machine. It is the `workspace` service of [`compose.yaml`](compose.yaml), the same
+container CI runs the lab in. Its builds go to `artifacts/linux`, so they never collide with a build on your host.
+With Podman, `podman compose` needs a compose provider (`docker-compose` or `podman-compose`) on the PATH.
 
 ## The gate
 
@@ -50,6 +57,39 @@ dotnet build Fathom.slnx -warnaserror && dotnet test --solution Fathom.slnx && d
   tests it runs. Adding or deleting a test means updating that number in the same commit — a deleted test is a
   deliberate edit, never a silent shrink.
 - New behaviour comes with tests. The suite runs against agents Fathom serves on loopback, so no hardware is needed.
+
+## Where a test belongs
+
+Three tiers, sorted by what a test may touch, not by what it is about:
+
+| Tier | May touch | Runs | Where |
+|---|---|---|---|
+| **Fast** | one process: fakes, `FakeTimeProvider`, no sleeps, no real clock | every push, Linux, Windows and macOS | most of every test project |
+| **Loopback** | this machine only: in-process agents on 127.0.0.1, recorded data, golden files | every push, every OS (the same gate) | in-process twins; `tests/Fathom.Templates.Tests/Golden` |
+| **Lab** | the real systems: net-snmp agents, Zabbix, snmp_exporter | nightly, on demand, and before every release (Linux) | `tests/Fathom.Integration.Tests`, `[LabFact]` |
+
+- **Behaviour goes in the fast tiers.** The lab proves one thing per boundary -- that a real agent, a real Zabbix,
+  a real snmp_exporter agree with Fathom -- never a feature the fast tiers can test.
+- **A twin is only as good as its contract.** `AgentContract` runs the same facts against the in-process twins in the
+  gate and against net-snmp in the lab, so a twin that drifts from the real agent fails nightly. A fact about how
+  the SDK treats an agent goes there, and gains both runs.
+- **Wait for the event, never for a duration.** Drive time with `FakeTimeProvider`; where something real must
+  happen, `Eventually.TrueAsync` (`tests/Shared`) waits for it by elapsed time. A sleep followed by "it happened"
+  asserts the machine was fast.
+- **Exporter output is pinned.** A change to what an exporter writes shows as a diff of `Golden/`; record a deliberate
+  one with `FATHOM_GOLDEN_WRITE=1` and review it. The lab hands those same files to the real tools.
+
+### Running the lab
+
+```bash
+docker compose --profile lab up -d --build
+docker compose exec workspace tests/Fathom.Integration.Tests/lab/test.sh
+docker compose --profile lab down
+```
+
+`podman compose` takes the same arguments. The facts run inside the `workspace` container on the lab's network, so
+the agents are reachable at their own addresses whatever the engine or OS. See
+[`tests/Fathom.Integration.Tests/lab/README.md`](tests/Fathom.Integration.Tests/lab/README.md).
 
 ## Documentation
 

@@ -1,0 +1,149 @@
+# Fathom's development environment and test lab, for Docker Compose or `podman compose`.
+#
+#   workspace      the contributor's container: the pinned .NET SDK, PowerShell 7.6, net-snmp's tools. The dev
+#                  container (.devcontainer/devcontainer.json) opens this; CI runs the lab facts in it.
+#   profile "lab"  the real systems the lab facts test against, on the same network as the workspace:
+#                  net-snmp agents, a Zabbix stack, and Prometheus's snmp_exporter built by its own generator.
+#
+#   docker compose --profile lab up -d --build                      start the lab (idempotent)
+#   docker compose exec workspace tests/Fathom.Integration.Tests/lab/test.sh
+#   docker compose --profile lab down                               stop it
+#
+# The workspace is ON the lab network, so the facts reach every agent at its own address on any engine and
+# any OS -- rootless Podman, a VM on macOS or Windows, native Docker on Linux. A port-mapped lab would reduce
+# the network sweep and the trap facts to localhost; this keeps them real. (tests/Fathom.Integration.Tests/lab/README.md)
+name: fathom
+
+networks:
+  lab:
+    ipam:
+      config:
+        - subnet: 10.99.7.0/24
+          gateway: 10.99.7.1
+
+x-agent: &agent
+  image: fathom-lab-agent
+  build: tests/Fathom.Integration.Tests/lab/agent
+  profiles: [lab]
+  healthcheck:
+    test: ["CMD", "snmpget", "-v2c", "-c", "public", "-t", "1", "-r", "0", "127.0.0.1", "1.3.6.1.2.1.1.5.0"]
+    interval: 5s
+    retries: 12
+
+x-zabbix-db: &zabbix-db
+  POSTGRES_USER: zabbix
+  POSTGRES_PASSWORD: zabbix
+  POSTGRES_DB: zabbix
+  DB_SERVER_HOST: 10.99.7.12
+
+services:
+  workspace:
+    image: fathom-workspace
+    build: .devcontainer
+    command: sleep infinity
+    working_dir: /workspaces/fathom
+    volumes:
+      - .:/workspaces/fathom:cached
+    environment:
+      # Everything the container builds lands under artifacts/linux, inside the repository (the tests find it by
+      # walking up from their binaries) and apart from a host build's bin/ and obj/, so the two never collide.
+      ArtifactsPath: /workspaces/fathom/artifacts/linux
+      NUGET_PACKAGES: /workspaces/fathom/artifacts/linux/nuget
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      FATHOM_LAB_SELF: 10.99.7.2
+    networks:
+      lab:
+        ipv4_address: 10.99.7.2
+
+  # Six agents like modern devices: v2c "public" and the v3 user zbxmon (SHA/AES), each with its own sysName.
+  agent-01:
+    <<: *agent
+    environment: { SYSNAME: lab-agent-01 }
+    networks: { lab: { ipv4_address: 10.99.7.101 } }
+  agent-02:
+    <<: *agent
+    environment: { SYSNAME: lab-agent-02 }
+    networks: { lab: { ipv4_address: 10.99.7.102 } }
+  agent-03:
+    <<: *agent
+    environment: { SYSNAME: lab-agent-03 }
+    networks: { lab: { ipv4_address: 10.99.7.103 } }
+  agent-04:
+    <<: *agent
+    environment: { SYSNAME: lab-agent-04 }
+    networks: { lab: { ipv4_address: 10.99.7.104 } }
+  agent-05:
+    <<: *agent
+    environment: { SYSNAME: lab-agent-05 }
+    networks: { lab: { ipv4_address: 10.99.7.105 } }
+  agent-06:
+    <<: *agent
+    environment: { SYSNAME: lab-fw-edge-06 }
+    networks: { lab: { ipv4_address: 10.99.7.106 } }
+
+  # The protocols an older estate still speaks: MD5 with DES, and SHA-256 with AES.
+  legacy:
+    <<: *agent
+    environment: { SYSNAME: lab-legacy-md5, PROFILE: legacy }
+    networks: { lab: { ipv4_address: 10.99.7.121 } }
+
+  zabbix-db:
+    image: docker.io/library/postgres:16-alpine
+    profiles: [lab]
+    environment: *zabbix-db
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "zabbix"]
+      interval: 5s
+      retries: 24
+    networks: { lab: { ipv4_address: 10.99.7.12 } }
+
+  zabbix-server:
+    image: docker.io/zabbix/zabbix-server-pgsql:alpine-7.4-latest
+    profiles: [lab]
+    depends_on:
+      zabbix-db: { condition: service_healthy }
+    environment:
+      <<: *zabbix-db
+      ZBX_CACHEUPDATEFREQUENCY: "5"
+    networks: { lab: { ipv4_address: 10.99.7.11 } }
+
+  zabbix-web:
+    image: docker.io/zabbix/zabbix-web-nginx-pgsql:alpine-7.4-latest
+    profiles: [lab]
+    depends_on: [zabbix-server]
+    environment:
+      <<: *zabbix-db
+      ZBX_SERVER_HOST: 10.99.7.11
+      PHP_TZ: UTC
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      retries: 60
+    networks: { lab: { ipv4_address: 10.99.7.10 } }
+
+  # Prometheus's own generator, run once on the module Fathom exports (a golden file the gate checks), with the
+  # IETF MIBs it resolves names through. Published for amd64 only; an arm64 engine runs it emulated.
+  snmp-generator:
+    image: docker.io/prom/snmp-generator:latest
+    platform: linux/amd64
+    profiles: [lab]
+    command: ["generate", "-m", "/mibs", "-g", "/in/generator.yml", "-o", "/out/snmp.yml"]
+    volumes:
+      - ./tests/Fathom.Templates.Tests/Golden/prometheus-generator.yml:/in/generator.yml:ro
+      - ./tests/Fathom.Integration.Tests/lab/mibs:/mibs:ro
+      - prometheus:/out
+
+  snmp-exporter:
+    image: docker.io/prom/snmp-exporter:latest
+    profiles: [lab]
+    depends_on:
+      snmp-generator: { condition: service_completed_successfully }
+    command: ["--config.file=/out/snmp.yml", "--config.file=/lab/auth.yml"]
+    volumes:
+      - prometheus:/out:ro
+      - ./tests/Fathom.Integration.Tests/lab/prometheus-auth.yml:/lab/auth.yml:ro
+    networks: { lab: { ipv4_address: 10.99.7.20 } }
+
+volumes:
+  prometheus:

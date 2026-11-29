@@ -15,6 +15,7 @@ namespace Fathom.Integration.Tests;
 /// API as an administrator would; then Zabbix polls all six, and what it reads is what Fathom reads through
 /// the tree, host by host. The export read back is the plan again.
 /// </summary>
+[Collection(ZabbixLab.Collection)]
 public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
 {
     private const string TemplateName = "Fathom lab projection";
