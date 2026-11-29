@@ -110,6 +110,18 @@ FATHOM_DOCS_WRITE=1 FATHOM_DOCS_PAGE=Get-SnmpValue.md dotnet test --project test
 Review the diff it leaves. A block the test cannot run (installing the module) carries `<!-- not run: why -->` on the
 line above it.
 
+**C# examples are compiled, not trusted.** A `csharp` fence on a page is headed `<!-- snippet: name -->` and is the
+`#region name` of a program under `samples/` (the Cookbook's recipes in `samples/Cookbook`, every other page's in
+`samples/Snippets`, one file per page), word for word. Change the region, never the page, and render:
+
+```bash
+FATHOM_WRITE_SNIPPETS=1 dotnet test --project tests/Fathom.Core.Tests
+```
+
+`SnippetTests` fails on a fence that differs from its region, a marker that names no region, and a region no page
+shows. The few fences that cannot be regions are listed, with the reason, in
+[docs/DOCS-PLAN.md §4](docs/DOCS-PLAN.md).
+
 **The cmdlet pages are the module's `Get-Help`.** After editing anything under `docfx/powershell/`, run
 `./tools/build-help.ps1` (PowerShell 7.6+, with platyPS:
 `Install-PSResource -Name Microsoft.PowerShell.PlatyPS -Version 1.0.3 -Scope CurrentUser`). It compiles the pages into

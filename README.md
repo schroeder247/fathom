@@ -140,7 +140,7 @@ the same objects (`sysName.0`, `ifTable`) and resolve through the same MIB, and 
 | `src/Fathom.Analysis` | spikes and change points over the plane with ML.NET, and the `spikes` sink |
 | `src/Fathom.AspNetCore` | `MapFathom()`: the control plane and the data plane as minimal API endpoints, where the configuration's `Api` says |
 | `src/Fathom.Configuration.Generator`, `src/Fathom.Mib.Generator` | the source generators behind the configuration and MIBs as types (`[MibModule("IF-MIB")]`; the standard modules ship typed in `Fathom.Mibs`) |
-| `samples/` | `Tour`, `Cookbook`, `Configured`, `Service` — each runs with `dotnet run`; its README pairs the code with the output of a run |
+| `samples/` | `Tour`, `Cookbook`, `Configured`, `Service` — each runs with `dotnet run`; its README pairs the code with the output of a run. `Snippets` is the documentation site's C#, compiled: every example on a page is a region there |
 | `tests/` | one project per module; `Fathom.Integration.Tests` holds the agent contract (in-process twins every push, real net-snmp nightly) and the lab facts against Zabbix and snmp_exporter (`compose.yaml`, profile `lab`) |
 
 ## Build and test
