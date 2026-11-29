@@ -37,4 +37,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Fathom.Mib.Runtime.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The corpus carries BSD-licensed MIB descriptions, whose notices travel with every package. -->
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
 </Project>

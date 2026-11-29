@@ -32,6 +32,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Types follow the configuration.** `MibTypesSource` composes the types again when the `Mibs` section or its MIB
   text changes, and swaps them in (events 2016, 2017).
 - **net-snmp's directories, on request.** `Mibs:NetSnmpDirectories` reads `MIBDIRS` or net-snmp's standard folders.
+- **Descriptions in the built-in corpus.** 884 nodes from permissively licensed modules (IETF modules carrying the
+  IETF Trust BSD grant, and net-snmp's own) now carry their DESCRIPTION, so `fathom describe` and `Get-SnmpMibNode`
+  say what an object is. The text is vendored in `tools/mib-descriptions` with its provenance, a test checks each
+  file's licence and regenerates the column, and `THIRD-PARTY-NOTICES.md` ships in every package and archive. No
+  name, OID or enumeration in the corpus changed.
 
 ## Fixed
 

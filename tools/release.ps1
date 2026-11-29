@@ -51,14 +51,14 @@ $staging = Join-Path $Output '.staging'
 # the DLL (CopyLocalLockFileAssemblies), in a folder named for the module.
 $module = Join-Path $staging 'Fathom'
 Invoke-Dotnet publish (Join-Path $root 'src/Fathom.PowerShell/Fathom.PowerShell.csproj') --configuration Release --output $module -warnaserror
-Copy-Item (Join-Path $root 'LICENSE') $module
+Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD-PARTY-NOTICES.md') $module
 Compress-Archive -Path $module -DestinationPath (Join-Path $Output "Fathom-$version.zip")
 
 # The CLI: one self-contained, single-file executable per platform, so a machine needs no .NET to run it.
 foreach ($rid in $Runtime) {
     $cli = Join-Path $staging "fathom-$rid"
     Invoke-Dotnet publish (Join-Path $root 'src/Fathom.Cli/Fathom.Cli.csproj') --configuration Release --runtime $rid --self-contained --output $cli '-p:PublishSingleFile=true' '-p:IncludeAllContentForSelfExtract=true' '-p:DebugType=none' '-p:PublishDocumentationFiles=false' '-p:PublishReferencesDocumentationFiles=false'
-    Copy-Item (Join-Path $root 'LICENSE') $cli
+    Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD-PARTY-NOTICES.md') $cli
     $name = "fathom-$version-$rid"
     if ($rid -like 'win-*') {
         Compress-Archive -Path (Join-Path $cli '*') -DestinationPath (Join-Path $Output "$name.zip")

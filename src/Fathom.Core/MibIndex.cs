@@ -71,6 +71,7 @@ public static class MibIndex
                 DisplayHint = Field(fields, 9),
                 Index = ParseIndex(Field(fields, 10)),
                 Augments = Field(fields, 11),
+                Description = Field(fields, 14),
             });
         }
 

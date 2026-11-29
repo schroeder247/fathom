@@ -37,4 +37,8 @@
          file to ship: the build reads the index the runtime reads, and the two cannot disagree. -->
     <EmbeddedResource Include="../Fathom.Core/Resources/mib-index.tsv" Link="Resources/mib-index.tsv" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The corpus carries BSD-licensed MIB descriptions, whose notices travel with every package. -->
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
 </Project>
