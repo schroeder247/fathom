@@ -174,86 +174,91 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
 
     // The scope's private key: made on the first compile, read on every one after. Two first compiles at once --
     // two shells importing, two tests -- must agree on ONE key, or one's private key and the other's public key end
-    // up on disk and every manifest after is refused. So the pair is made under an exclusive lock on signing.key.lock,
-    // which .NET enforces between threads and processes on every OS, and whoever takes it second finds the key made.
-    // (A move that "does not overwrite" is not enough: on Unix, File.Move(overwrite: false) checks and then renames,
-    // so two callers can both pass the check -- which the concurrent-compile test caught, most runs, on macOS.)
+    // up on disk and every manifest the other signed is refused. So the key is made, read and published under the
+    // scope's lock (KeyLock), one compile at a time across every process of the user, and each after the first reads
+    // the key the first one made.
+    //
+    // §0a, why a lock and not an atomic create. File.Move(overwrite: false) is not one on Unix: the runtime lstat()s
+    // the destination and then rename()s, and rename replaces (dotnet/runtime FileSystem.Unix.cs, MoveFile) -- so two
+    // compiles that both found no key both "won", and the later replaced a key the earlier had already signed with.
+    // Eight threads moving into one path, 300 times on macOS: 290 rounds had more than one winner. FileMode.CreateNew
+    // (O_EXCL) does pick one winner, but a loser can then read the winner's file before it is whole, and FileShare.None
+    // is a try-lock (a non-blocking flock on Unix), so waiting on either is a retry loop (SnmpEngineIdentity's lock
+    // file is one). A named Mutex is the platform's own cross-process wait: no retry, no sleep, and a holder that dies
+    // releases it.
     private static ECDsa SigningKey(MibAssemblyScope scope, string cache, string source)
+    {
+        using Mutex gate = KeyLock(scope, cache, source);
+        try { gate.WaitOne(); }
+        catch (AbandonedMutexException) { /* held now; the compile that died holding it left no half-made key, as both are moved into place whole */ }
+
+        try { return ReadOrMakeKey(scope, cache, source); }
+        finally { gate.ReleaseMutex(); }
+    }
+
+    // Under the scope's lock: read the private key, or make it when there is none, and see that the public key beside
+    // it is its own. The key is the caller's on success and disposed here on any failure.
+    private static ECDsa ReadOrMakeKey(MibAssemblyScope scope, string cache, string source)
     {
         string privatePath = Path.Combine(cache, MibAssemblyStore.PrivateKeyFile);
         string publicPath = Path.Combine(cache, MibAssemblyStore.PublicKeyFile);
-        string lockPath = Path.Combine(cache, MibAssemblyStore.PrivateKeyFile + ".lock");
         IDataProtector? protector = scope is MibAssemblyScope.CurrentUser ? Protector(cache, source) : null;
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        if (!File.Exists(privatePath) || !File.Exists(publicPath))
+        try
         {
-            Writable(scope, cache, source, () =>
+            if (!File.Exists(privatePath))
             {
-                Directory.CreateDirectory(cache);
-                using FileStream held = Exclusive(lockPath);
-                if (!File.Exists(privatePath))
+                // Written aside and moved into place, so a compile killed mid-write never leaves a truncated key that
+                // every compile after would fail to read.
+                Writable(scope, cache, source, () =>
                 {
+                    Directory.CreateDirectory(cache);
+                    string aside = privatePath + "." + Guid.NewGuid().ToString("N");
                     byte[] secret = key.ExportPkcs8PrivateKey();
-                    Place(privatePath, protector is null ? secret : protector.Protect(secret), file =>
-                    {
-                        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                        else if (scope is MibAssemblyScope.AllUsers) AdministratorsOnly(file);
-                    });
-                }
+                    File.WriteAllBytes(aside, protector is null ? secret : protector.Protect(secret));
+                    if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(aside, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                    else if (scope is MibAssemblyScope.AllUsers) AdministratorsOnly(aside);
+                    File.Move(aside, privatePath);
+                });
+            }
 
-                // The public key is the private key's: written once, beside it, by whoever holds the lock -- never
-                // replaced while others may be reading it (Windows refuses to replace a file another thread holds open).
-                if (!File.Exists(publicPath)) Place(publicPath, PublicOf(privatePath, protector), null);
-            });
-        }
+            byte[] stored;
+            try { stored = File.ReadAllBytes(privatePath); }
+            catch (UnauthorizedAccessException denied) { throw NotWritable(scope, cache, source, denied); }
+            key.ImportPkcs8PrivateKey(protector is null ? stored : protector.Unprotect(stored), out _);
 
-        byte[] stored;
-        try { stored = File.ReadAllBytes(privatePath); }
-        catch (UnauthorizedAccessException denied) { throw NotWritable(scope, cache, source, denied); }
-        key.ImportPkcs8PrivateKey(protector is null ? stored : protector.Unprotect(stored), out _);
-
-        // A public key that is not this private key's -- left by the race above in a cache an earlier Fathom wrote --
-        // would refuse every manifest for good; it is made the private key's again, under the same lock.
-        byte[] published = key.ExportSubjectPublicKeyInfo();
-        if (!File.ReadAllBytes(publicPath).AsSpan().SequenceEqual(published))
-        {
+            // The public key is the private key's: placed when missing, replaced only when it is not the private key's
+            // (left from a cache whose private key was replaced), and never rewritten when it already holds -- loaders in
+            // other processes read it without the lock, and Windows refuses to replace a file another process holds open.
+            byte[] published = key.ExportSubjectPublicKeyInfo();
             Writable(scope, cache, source, () =>
             {
-                using FileStream held = Exclusive(lockPath);
-                if (!File.ReadAllBytes(publicPath).AsSpan().SequenceEqual(published)) Place(publicPath, published, null);
+                if (File.Exists(publicPath) && File.ReadAllBytes(publicPath).AsSpan().SequenceEqual(published)) return;
+                string aside = publicPath + "." + Guid.NewGuid().ToString("N");
+                File.WriteAllBytes(aside, published);
+                File.Move(aside, publicPath, overwrite: true);
             });
+
+            return key;
         }
-
-        return key;
-    }
-
-    // The public half of the private key on disk.
-    private static byte[] PublicOf(string privatePath, IDataProtector? protector)
-    {
-        byte[] stored = File.ReadAllBytes(privatePath);
-        using var key = ECDsa.Create();
-        key.ImportPkcs8PrivateKey(protector is null ? stored : protector.Unprotect(stored), out _);
-        return key.ExportSubjectPublicKeyInfo();
-    }
-
-    // Written aside and renamed into place, so a reader sees all of the file or none of it.
-    private static void Place(string path, byte[] bytes, Action<string>? secure)
-    {
-        string aside = path + "." + Guid.NewGuid().ToString("N");
-        File.WriteAllBytes(aside, bytes);
-        secure?.Invoke(aside);
-        File.Move(aside, path, overwrite: true);
-    }
-
-    // An exclusive hold on a lock file: FileShare.None, which .NET enforces between threads and processes on every OS;
-    // a holder keeps it for the few milliseconds a key pair takes, so a waiter retries briefly.
-    private static FileStream Exclusive(string path)
-    {
-        long started = System.Diagnostics.Stopwatch.GetTimestamp();
-        while (true)
+        catch
         {
-            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(30)) { Thread.Sleep(20); }
+            key.Dispose();
+            throw;
+        }
+    }
+
+    // A scope's key lock: one named Mutex per cache, for the current user, across every session -- on Unix each shell is
+    // a session of its own, and two shells importing must still take turns. CurrentUserOnly keeps another user from
+    // opening or holding it. The machine's cache is written as root (one user) or by a Windows administrator; a second
+    // administrator compiling into it at the same moment is denied the first one's lock and refused, rather than racing.
+    private static Mutex KeyLock(MibAssemblyScope scope, string cache, string source)
+    {
+        string name = "Fathom.Mib.SigningKey." + Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(cache))))[..32];
+        try { return new Mutex(initiallyOwned: false, name, new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = false }); }
+        catch (Exception failed) when (failed is WaitHandleCannotBeOpenedException or IOException or UnauthorizedAccessException)
+        {
+            throw new MibCompileException(source, $"the {scope} MIB cache's signing key at {cache} cannot be locked for this compile (mutex {name}): {failed.Message}", failed);
         }
     }
 

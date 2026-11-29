@@ -162,7 +162,9 @@ public sealed class MibImportTests
     /// <summary>
     /// Two first compiles at once -- two shells importing -- must agree on one signing key. They used to write one's
     /// private key and the other's public key, after which every manifest was refused. Found by this class running
-    /// beside the other compiler tests.
+    /// beside the other compiler tests; then found again, failing two runs in three on macOS, because the "atomic"
+    /// move-into-place it relied on is lstat-then-rename on Unix and lets two movers both win. The key is now made
+    /// under a named lock.
     /// </summary>
     [Fact]
     public void Concurrent_first_compiles_into_an_empty_cache_agree_on_one_key()
