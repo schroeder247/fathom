@@ -22,13 +22,11 @@ and how to run it.
 
 ## Setup
 
-Every step starts from the same three devices, served in-process:
+Every step starts from the same three devices, served in-process by a `Program.cs` that opens with
+`using System.Net; using Fathom; using Fathom.Snmp;`:
 
+<!-- snippet: tutorial-index-setup -->
 ```csharp
-using System.Net;
-using Fathom;
-using Fathom.Snmp;
-
 static ISnmpListener Serve(string name, int port, int interfaces)
 {
     var varbinds = new List<Varbind>

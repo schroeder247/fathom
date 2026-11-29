@@ -4,13 +4,15 @@ A walk is a stream of samples; a table is those samples shaped into rows by what
 
 ## Prerequisites
 
-[Step 2](02-read-by-name.md): `channel` to `core-1`, whose `ifTable` has two rows.
+[Step 2](02-read-by-name.md): `mib`, and `channel` to `core-1`, whose `ifTable` has two rows. The last two
+sections also use `core` and `environment` from [step 4](04-the-environment.md).
 
 ## Walk
 
 `WalkAsync` yields every object beneath a root as it arrives — GETBULK under the hood for v2c and v3 — so
 a query over the walk is async LINQ.
 
+<!-- snippet: tutorial-walk-and-tables-walk -->
 ```csharp
 await foreach (SnmpVariableSample sample in channel.WalkAsync(mib.Reference("ifTable")))
     Console.WriteLine($"{sample.Object.Name} = {sample.Value}");
@@ -38,6 +40,7 @@ interfaces up: 2
 The MIB says where the entry is, which arc names the column and which arcs are the index; shaping the
 walk is a group-by. On a node of the tree, `TableAsync` does the walk and the shaping in one verb.
 
+<!-- snippet: tutorial-walk-and-tables-table -->
 ```csharp
 var walk = new List<SnmpVariableSample>();
 await foreach (SnmpVariableSample sample in channel.WalkAsync(mib.Reference("ifTable"))) walk.Add(sample);
@@ -56,6 +59,7 @@ ifTable: 2 rows; first ifDescr = eth0
 A record that says which table it is and how a row becomes it is a typed table. `IMibRowBound<T>` is the
 whole contract.
 
+<!-- snippet: tutorial-walk-and-tables-row-type -->
 ```csharp
 internal sealed record Interface(int Index, string Description, uint InOctets, bool Up) : IMibRowBound<Interface>
 {
@@ -63,7 +67,12 @@ internal sealed record Interface(int Index, string Description, uint InOctets, b
     public static Interface Bind(SnmpRow row) => new(
         row.Get<int>("ifIndex"), row.Get<string>("ifDescr"), row.Get<uint>("ifInOctets"), row.Get<int>("ifOperStatus") is 1);
 }
+```
 
+A node of the tree reads its table as those records:
+
+<!-- snippet: tutorial-walk-and-tables-rows -->
+```csharp
 IReadOnlyList<Interface> interfaces = await core.TableAsync<Interface>();
 foreach (Interface port in interfaces) Console.WriteLine($"{port.Description}: {port.InOctets} octets in, {(port.Up ? "up" : "down")}");
 ```
@@ -82,6 +91,7 @@ above.
 
 `SnapshotAsync` walks a branch into an `SnmpVariableSet`; two sets diff.
 
+<!-- snippet: tutorial-walk-and-tables-diff -->
 ```csharp
 SnmpVariableSet before = await core.SnapshotAsync("system");
 SnmpVariableSet other = await environment.Scopes["dc-a"]["core-2"].SnapshotAsync("system");
