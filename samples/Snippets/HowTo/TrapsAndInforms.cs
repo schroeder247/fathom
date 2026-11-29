@@ -18,7 +18,7 @@ internal static class TrapsAndInforms
             .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
         Oid linkDown = Oid.Parse("1.3.6.1.6.3.1.1.5.3");
-        await Fathom.SnmpNotifications.Trap(linkDown, sender)
+        await SnmpNotifications.Trap(linkDown, sender)
             .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))         // ifIndex.7
             .SendAsync();
 
@@ -54,7 +54,7 @@ internal static class TrapsAndInforms
     public static async Task<bool> InformAsync(ISnmpNotificationSender sender, Oid linkDown)
     {
         #region traps-and-informs-inform
-        bool acknowledged = await Fathom.SnmpNotifications.Inform(linkDown, sender)
+        bool acknowledged = await SnmpNotifications.Inform(linkDown, sender)
             .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))
             .SendAsync();
 
@@ -71,7 +71,7 @@ internal static class TrapsAndInforms
         SnmpNotificationSenderCollection managers = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
             .CreateSenders([primary, secondary]);
 
-        IReadOnlyList<(SnmpTarget Target, bool Ok)> results = await Fathom.SnmpNotifications.Inform(linkDown).SendAsync(managers);
+        IReadOnlyList<(SnmpTarget Target, bool Ok)> results = await SnmpNotifications.Inform(linkDown).SendAsync(managers);
         foreach ((SnmpTarget manager, bool ok) in results)
             Console.WriteLine($"{manager.Name}: {(ok ? "acknowledged" : "silent")}");
         #endregion
@@ -99,7 +99,7 @@ internal static class TrapsAndInforms
             Version = SnmpVersion.V3,
             User = ops,
         });
-        await Fathom.SnmpNotifications.Trap(linkDown, secure).SendAsync();
+        await SnmpNotifications.Trap(linkDown, secure).SendAsync();
         #endregion
     }
 }

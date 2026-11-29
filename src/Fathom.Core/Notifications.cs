@@ -10,13 +10,20 @@ using Fathom.Snmp;
 
 namespace Fathom;
 
-/// <summary>Well-known OIDs for the notification varbind preamble (RFC 3418).</summary>
+/// <summary>
+/// Outbound notifications begin here: <see cref="Trap(Oid)"/> and <see cref="Inform(Oid)"/> start the fluent
+/// builder, and the two OIDs of the RFC 3416 §4.2.6 preamble it assembles are named here too. This is the
+/// only public <c>SnmpNotifications</c> in any Fathom namespace, so <c>using Fathom; using Fathom.Snmp;</c>
+/// leaves it unambiguous.
+/// </summary>
 public static class SnmpNotifications
 {
+    // The wire defines these once, because its v1 translation reads and writes them. This is their public name.
+
     /// <summary><c>sysUpTime.0</c> — the first varbind of every SNMPv2 notification.</summary>
-    public static readonly Oid SysUpTime0 = Oid.Parse("1.3.6.1.2.1.1.3.0");
+    public static readonly Oid SysUpTime0 = SnmpNotificationPreamble.SysUpTime0;
     /// <summary><c>snmpTrapOID.0</c> — the second varbind; its value is the notification's identity.</summary>
-    public static readonly Oid SnmpTrapOid0 = Oid.Parse("1.3.6.1.6.3.1.1.4.1.0");
+    public static readonly Oid SnmpTrapOid0 = SnmpNotificationPreamble.SnmpTrapOid0;
 
     /// <summary>
     /// How long this process has been up: the <c>sysUpTime.0</c> a notification carries when its builder is

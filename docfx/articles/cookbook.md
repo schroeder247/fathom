@@ -446,7 +446,7 @@ ISnmpNotificationSender sender = services.GetRequiredService<ISnmpNotificationSe
     .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
 Oid linkDown = Oid.Parse("1.3.6.1.6.3.1.1.5.3");
-await Fathom.SnmpNotifications.Trap(linkDown, sender)
+await SnmpNotifications.Trap(linkDown, sender)
     .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))
     .SendAsync();
 
@@ -691,7 +691,7 @@ foreach (ISnmpVariableScope branch in coreOne.Variables)
 await Task.Delay(TimeSpan.FromMilliseconds(2600));
 Print($"status  {fluent.Status}");                                                       // the state of everything beneath, folded
 await using ISnmpNotificationReceiver traps = fluent.Receivers.Create("traps");
-await Fathom.SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), fluent.Senders.Create(new SnmpTarget { Name = "manager", EndPoint = traps.EndPoint })).SendAsync();
+await SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), fluent.Senders.Create(new SnmpTarget { Name = "manager", EndPoint = traps.EndPoint })).SendAsync();
 await foreach (SnmpNotification notification in traps.Take(1))
     Print($"trap    {notification.TrapOid} from {notification.Source}");
 await fluent.StopAsync();

@@ -57,7 +57,7 @@ internal static class ServeAndProxy
         ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
             .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
-        await Fathom.SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender)             // linkDown
+        await SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender)             // linkDown
             .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))
             .SendAsync();
 
