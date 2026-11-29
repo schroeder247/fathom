@@ -2,9 +2,10 @@
 
 Nine steps, each adding one idea, from reading one value off one device to a service that keeps history.
 Every step runs on loopback against devices Fathom serves itself; the same code runs against a real
-environment by changing addresses. The complete programs the steps are drawn from are `samples/Tour`,
-`samples/Cookbook`, `samples/Configured` and `samples/Service`, each with a README that says what it runs
-and how to run it.
+environment by changing addresses. Every step's code is compiled in `samples/Snippets/Tutorial`, one file per
+step, and its output is from a run against the devices below. The complete programs that do the same things
+end to end are `samples/Tour`, `samples/Cookbook`, `samples/Configured` and `samples/Service`, each with a README
+that says what it runs and how to run it.
 
 ## What you will build
 

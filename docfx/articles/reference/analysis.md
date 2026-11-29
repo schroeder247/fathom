@@ -66,6 +66,12 @@ public sealed class ParquetSink(string name, SnmpSinkOptions options, IHostEnvir
             ...
     }
 }
+```
+
+Registered, its `Kind` is a name the configuration's `Sinks:` can use:
+
+<!-- snippet: analysis-register-sink -->
+```csharp
 builder.Services.AddSnmpSink<ParquetSink>();
 ```
 

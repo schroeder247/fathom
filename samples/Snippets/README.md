@@ -12,6 +12,9 @@ fails when a page and its region differ; `FATHOM_WRITE_SNIPPETS=1` re-renders th
 - One method per example. The method's parameters are what the page's Setup block or an earlier example
   defined; they stay outside the region, so the region is the usage alone.
 - Region names start with the page's name (`components-channel`), so they stay unique across the repository.
+- The files are `namespace Snippets.*`, outside `Fathom`, with the `using` lines a reader writes, so a region
+  compiles here only if it compiles in a reader's program.
+- The three fences on the site that are not regions, and why, are listed in DOCS-PLAN §4.
 - `Program.cs` is the landing page's example, a whole program that serves its own device:
 
 ```bash

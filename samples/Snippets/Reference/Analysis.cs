@@ -34,4 +34,24 @@ internal static class Analysis
         builder.Services.AddSnmpAnalysis();                                            // registers the spikes kind
         #endregion
     }
+
+    // The page shows this type with the summary's use elided (`...`): writing Parquet is the reader's. This stand-in
+    // has the page's members, so the registration below compiles against the same shape.
+    public sealed class ParquetSink(string name, SnmpSinkOptions options, IHostEnvironment env) : ISnmpSink, ISnmpSinkKind
+    {
+        public static string Kind => "parquet";
+
+        public async Task RunAsync(IAsyncEnumerable<SnmpVariableSample> samples, CancellationToken stop)
+        {
+            await foreach (SnmpSeriesSummary summary in samples.Rates().Summaries(TimeSpan.FromMinutes(5)).WithCancellation(stop))
+                Console.WriteLine($"{name} ({options.Kind}, {env.EnvironmentName}): {summary}");
+        }
+    }
+
+    public static void RegisterSink(HostApplicationBuilder builder)
+    {
+        #region analysis-register-sink
+        builder.Services.AddSnmpSink<ParquetSink>();
+        #endregion
+    }
 }
