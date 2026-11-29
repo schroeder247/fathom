@@ -143,8 +143,8 @@ public class RoundTripTests
                 Type = PduType.TrapV2,
                 Varbinds =
                 [
-                    new Varbind(SnmpNotifications.SysUpTime0, SnmpValue.TimeTicks(4242)),
-                    new Varbind(SnmpNotifications.SnmpTrapOid0, SnmpValue.ObjectIdentifier(Oid.Parse("1.3.6.1.6.3.1.1.5.3"))),
+                    new Varbind(SnmpNotificationPreamble.SysUpTime0, SnmpValue.TimeTicks(4242)),
+                    new Varbind(SnmpNotificationPreamble.SnmpTrapOid0, SnmpValue.ObjectIdentifier(Oid.Parse("1.3.6.1.6.3.1.1.5.3"))),
                 ],
             },
         };

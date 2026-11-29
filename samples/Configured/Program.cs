@@ -138,7 +138,7 @@ ISnmpNotificationReceiver traps = services.GetRequiredKeyedService<ISnmpNotifica
 Print($"traps bound at {traps.EndPoint}");
 ISnmpNotificationSender toManager = new ServiceCollection().AddSnmpNotificationSender().BuildServiceProvider()
     .GetRequiredService<ISnmpNotificationSenderFactory>().Create(new SnmpTarget { Name = "manager", EndPoint = traps.EndPoint });
-await Fathom.SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.4"), toManager).Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.3"), SnmpValue.Integer(3)).SendAsync();
+await SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.4"), toManager).Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.3"), SnmpValue.Integer(3)).SendAsync();
 await foreach (SnmpNotification trap in traps)
 {
     Print($"received {SnmpMib.Default.Describe(trap.TrapOid)}: {string.Join(", ", trap.Varbinds.Select(v => $"{SnmpMib.Default.Describe(v.Oid)} = {v.Value}"))}");

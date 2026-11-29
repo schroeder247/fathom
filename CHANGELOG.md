@@ -89,6 +89,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - The PowerShell tests could stall a full-solution run for half an hour: they host pipelines synchronously on
   thread-pool threads, and the pool now gets a floor sized for that. Waits across the suite are by elapsed time
   (`tests/Shared/Eventually.cs`) rather than by counted polls or fixed sleeps.
+- `SnmpNotifications.Trap(...)` did not compile in a program that opens with `using Fathom; using Fathom.Snmp;`, as
+  every page tells it to: both namespaces declared a public `SnmpNotifications` (CS0104), so the samples and pages
+  had to write `Fathom.SnmpNotifications`. Now there is one, and a conformance test fails on any public name
+  declared in two Fathom namespaces.
+
+## Breaking changes
+
+- `Fathom.Snmp.SnmpNotifications` is gone. Its two OIDs are `SnmpNotifications.SysUpTime0` and
+  `SnmpNotifications.SnmpTrapOid0` in `Fathom`, with the same values.
 
 # Fathom 0.1.0-alpha.6
 

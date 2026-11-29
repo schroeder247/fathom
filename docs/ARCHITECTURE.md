@@ -44,7 +44,7 @@ Dependencies point one way: `Core -> Wire -> Asn`. Nothing points back.
 | `SnmpSecrets.cs`, `UsmCrypto.cs` | USM keys, localization, auth/priv. |
 | `SnmpException.cs` | The exception family every caller filters on: `SnmpUnreachableException`, `SnmpOverloadedException`, `SnmpErrorException`, `SnmpProtocolException`. |
 | `SnmpText.cs`, `DisplayHint.cs` | RFC 2579 DISPLAY-HINT rendering. |
-| `SnmpAddress.cs`, `TrapV1Translation.cs`, `SnmpNotifications.cs` | Endpoint description, and RFC 3584 v1→v2c trap translation. |
+| `SnmpAddress.cs`, `TrapV1Translation.cs`, `SnmpNotificationPreamble.cs` | Endpoint description, and RFC 3584 v1→v2c trap translation (the preamble OIDs are internal; their public name is `Fathom.SnmpNotifications`). |
 
 ## Fathom.Core — the tree
 

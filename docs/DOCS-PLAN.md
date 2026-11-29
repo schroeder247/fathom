@@ -265,8 +265,10 @@ Rules (a review checks them; `SnippetTests` checks only that a marked fence is i
   `IMibRowBound<T>` record, a `[MibModule]` class — is usage, and is a region of its own. C# cannot put a type and
   statements in one region, so a page never shows them in one fence: the type's fence, a sentence, then its use.
 - A snippet compiles the way a reader's program does: the files are in `namespace Snippets.*`, outside `Fathom`,
-  with the `using` lines the page names. Inside a `Fathom.*` namespace the enclosing namespace wins every lookup,
-  which hid that `SnmpNotifications` is in both `Fathom` and `Fathom.Snmp`; the pages say `Fathom.SnmpNotifications`.
+  with the `using` lines the page names. Inside a `Fathom.*` namespace the enclosing namespace wins every lookup.
+  That once hid a `SnmpNotifications` in both `Fathom` and `Fathom.Snmp`, and every page had to qualify it. The fix
+  was in the library, not on the pages: `DesignConformanceTests` now fails on any public name declared in two Fathom
+  namespaces.
 - When a piece built by hand seems to lack something (names, a credential, a clock), the example composes the piece
   that supplies it — `new SnmpChannel(…).WithMib(mib)`, a v3 target from the sender factory — rather than the prose
   explaining the gap or the output showing it.

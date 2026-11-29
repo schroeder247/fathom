@@ -199,7 +199,7 @@ until it is acknowledged.
 <!-- snippet: components-notifications -->
 ```csharp
 await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
-bool acknowledged = await Fathom.SnmpNotifications.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender).SendAsync();
+bool acknowledged = await SnmpNotifications.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender).SendAsync();
 await foreach (SnmpNotification notification in receiver) Console.WriteLine(notification.TrapOid);
 ```
 
