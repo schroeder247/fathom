@@ -34,6 +34,7 @@
     <Project Path="samples/Cookbook/Cookbook.csproj" />
     <Project Path="samples/Lab/Lab.csproj" />
     <Project Path="samples/Service/Service.csproj" />
+    <Project Path="samples/Snippets/Snippets.csproj" />
     <Project Path="samples/Tour/Tour.csproj" />
   </Folder>
 </Solution>

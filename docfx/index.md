@@ -16,7 +16,9 @@ site runs on loopback with no hardware.
 Read one device by name. The device here is served by the same SDK; in production `16161` is `161` on a
 switch.
 
+<!-- snippet: index-read-one-device -->
 ```csharp
+using System.Net;
 using Fathom;
 using Fathom.Snmp;
 
@@ -56,8 +58,8 @@ Fathom lab core router
 
 ## Every example here runs
 
-The code on this site is the code of the samples (`samples/Tour`, `samples/Cookbook`, `samples/Configured`,
-`samples/Service`) and the tests, which run against agents Fathom serves on loopback in CI, and against real
+The code on this site is the code of the samples (`samples/Snippets`, `samples/Tour`, `samples/Cookbook`,
+`samples/Configured`, `samples/Service`) and the tests, which run against agents Fathom serves on loopback in CI, and against real
 net-snmp agents and a real Zabbix in the lab suite. The output shown under an example is what a run printed.
 
 ## License and warranty

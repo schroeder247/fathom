@@ -6,11 +6,12 @@ Prometheus `snmp_exporter` module. A variable set exports the same way.
 
 ## Prerequisites
 
-[Step 5](05-watch.md): `mib`, a plan. The exporters are `src/Fathom.Templates` (`using Fathom;` — the
-exporters share the root namespace).
+[Step 5](05-watch.md): `mib`, a plan; `core` from [step 4](04-the-environment.md). The exporters are
+`src/Fathom.Templates` (`using Fathom;` — the exporters share the root namespace).
 
 ## Zabbix
 
+<!-- snippet: tutorial-export-a-template-zabbix -->
 ```csharp
 var plan = new SnmpPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
 string yaml = new ZabbixTemplateExporter("Fathom lab round-trip", "Templates/Fathom lab").Export(plan, mib);
@@ -19,12 +20,13 @@ Console.WriteLine(yaml);
 
 The output is a `zabbix_export` document an administrator imports unchanged (Data collection → Templates →
 Import): a scalar becomes an item polling its instance (`sysName`, `1.3.6.1.2.1.1.5.0`, `SNMP_AGENT`, delay
-`30s`); a table becomes a discovery rule (`ifTable.discovery`, `discovery[{#SNMPINDEX},...]`) with one item
+`30s`); a table becomes a discovery rule (`ifTable.discovery`, `discovery[{#SNMPVALUE},...]`) with one item
 prototype per column (`ifDescr[{#SNMPINDEX}]`) — never one item per row, which is what hand-written
 templates get wrong the moment an interface is added.
 
 ## Prometheus
 
+<!-- snippet: tutorial-export-a-template-prometheus -->
 ```csharp
 SnmpVariableSet walked = await core.SnapshotAsync("system");
 string module = new PrometheusTemplateExporter("acme").Export(walked, mib);

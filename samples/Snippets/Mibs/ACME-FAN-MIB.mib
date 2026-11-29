@@ -1,0 +1,89 @@
+-- A vendor MIB of the shape a real one has: a scalar, an indexed table, and a table that AUGMENTS it.
+-- A copy of tests/Fathom.Core.Tests/Mibs/ACME-FAN-MIB.mib: the vendor module the typed-MIB pages compile.
+ACME-FAN-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    OBJECT-TYPE, Integer32, Gauge32, enterprises
+        FROM SNMPv2-SMI
+    DisplayString
+        FROM SNMPv2-TC;
+
+acmeFan OBJECT IDENTIFIER ::= { enterprises 99999 7 }
+
+acmeFanChassis OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The chassis the fans cool."
+    ::= { acmeFan 1 }
+
+acmeFanTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF AcmeFanEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "One row per fan."
+    ::= { acmeFan 2 }
+
+acmeFanEntry OBJECT-TYPE
+    SYNTAX      AcmeFanEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "A fan."
+    INDEX       { acmeFanTray, acmeFanSlot }
+    ::= { acmeFanTable 1 }
+
+AcmeFanEntry ::= SEQUENCE {
+    acmeFanTray   Integer32,
+    acmeFanSlot   Integer32,
+    acmeFanSpeed  Gauge32
+}
+
+acmeFanTray OBJECT-TYPE
+    SYNTAX      Integer32 (1..16)
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "The tray."
+    ::= { acmeFanEntry 1 }
+
+acmeFanSlot OBJECT-TYPE
+    SYNTAX      Integer32 (1..8)
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "The slot in the tray."
+    ::= { acmeFanEntry 2 }
+
+acmeFanSpeed OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "rpm"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "How fast it turns."
+    ::= { acmeFanEntry 3 }
+
+acmeFanHealthTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF AcmeFanHealthEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "Health, one row per fan."
+    ::= { acmeFan 3 }
+
+acmeFanHealthEntry OBJECT-TYPE
+    SYNTAX      AcmeFanHealthEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "A fan's health."
+    AUGMENTS    { acmeFanEntry }
+    ::= { acmeFanHealthTable 1 }
+
+AcmeFanHealthEntry ::= SEQUENCE {
+    acmeFanHealthy  INTEGER
+}
+
+acmeFanHealthy OBJECT-TYPE
+    SYNTAX      INTEGER { ok(1), failing(2) }
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Whether it is healthy."
+    ::= { acmeFanHealthEntry 1 }
+
+END

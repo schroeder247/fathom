@@ -39,14 +39,18 @@ A decorator derives from `SnmpChannelDecorator`, holds an `Inner`, and overrides
 base forwards `Target`, `GetAsync`, `WalkAsync`, `SetAsync` and `DisposeAsync`, and exposes the inner
 breaker's `Circuit` when there is one, so a decorator that only cares about writes overrides one method:
 
+<!-- snippet: channels-and-decorators-audited -->
 ```csharp
-sealed class Audited(ISnmpChannel inner, ILogger logger) : SnmpChannelDecorator(inner)
+sealed partial class Audited(ISnmpChannel inner, ILogger logger) : SnmpChannelDecorator(inner)
 {
     public override IAsyncEnumerable<SnmpVariableSample> SetAsync(IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
     {
-        logger.LogInformation("SET {Count} on {Target}", values.Count, Target.Name);
+        LogSet(values.Count, Target.Name);
         return base.SetAsync(values, cancellationToken);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "SET {Count} on {Target}")]
+    private partial void LogSet(int count, string target);
 }
 ```
 

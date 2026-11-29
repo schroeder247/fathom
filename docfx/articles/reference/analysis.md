@@ -8,11 +8,14 @@ takes it from there.
 
 ## The operators
 
+`plane` is any `SnmpDataPlane`: `context.Plane`, or one over a stream ([Build a pipeline over the plane](../how-to/dataflow.md)).
+
+<!-- snippet: analysis-operators -->
 ```csharp
-IAsyncEnumerable<SnmpMeasurement>   quantities = plane.Measurements();            // integers, gauges, counters; ticks as seconds; text left out
-IAsyncEnumerable<SnmpMeasurement>   rates      = plane.Rates();                   // counters as change per second, wrap-aware; the rest unchanged
-IAsyncEnumerable<SnmpSeriesSummary> summaries  = plane.Rates().Summaries(TimeSpan.FromMinutes(1));   // per series, per window: count, min, max, mean, last
-IAsyncEnumerable<SnmpSeriesSummary> same       = plane.Windows(TimeSpan.FromMinutes(1)).Summaries();
+IAsyncEnumerable<SnmpMeasurement> quantities = plane.Measurements();            // integers, gauges, counters; ticks as seconds; text left out
+IAsyncEnumerable<SnmpMeasurement> rates = plane.Rates();                        // counters as change per second, wrap-aware; the rest unchanged
+IAsyncEnumerable<SnmpSeriesSummary> summaries = plane.Rates().Summaries(TimeSpan.FromMinutes(1));   // per series, per window: count, min, max, mean, last
+IAsyncEnumerable<SnmpSeriesSummary> same = plane.Windows(TimeSpan.FromMinutes(1)).Summaries();
 ```
 
 A `SnmpMeasurement` is a number with a unit and a `Series` (`environment/scope/target/object`). A replay from
@@ -24,9 +27,10 @@ because nothing here reads a clock.
 `Fathom.Analysis` scores measurements per series as they flow, with ML.NET's IID spike and change-point
 detectors, one engine per series in constant memory:
 
+<!-- snippet: analysis-spikes -->
 ```csharp
 await foreach (SnmpAnomaly spike in plane.Rates().Spikes(new SnmpAnomalyOptions(Confidence: 99)))
-    Console.WriteLine(spike);                                   // spike at lab/dc-a/core-1/ifInOctets.3 = 9200000 1/s @ 10:42:07 (p = 0.0001)
+    Console.WriteLine(spike);                                   // spike at lab/dc-a/core-1/ifInOctets.3 = 9200000 1/s @ 10:42:07 (p = 0)
 ```
 
 ML.NET is a consumer of the plane, not a member of it. Anything ML.NET does — `LoadFromEnumerable` over
@@ -44,6 +48,9 @@ Fathom:
     odd:     { Kind: spikes, Settings: { Confidence: 99, Rates: true, Level: Warning } }
 ```
 
+On the host's `builder` (a `HostApplicationBuilder`):
+
+<!-- snippet: analysis-sinks -->
 ```csharp
 builder.Services.AddSnmpStore(db => db.UseSqlite("Data Source=history.db"));   // registers the store kind
 builder.Services.AddSnmpAnalysis();                                            // registers the spikes kind
@@ -59,6 +66,12 @@ public sealed class ParquetSink(string name, SnmpSinkOptions options, IHostEnvir
             ...
     }
 }
+```
+
+Registered, its `Kind` is a name the configuration's `Sinks:` can use:
+
+<!-- snippet: analysis-register-sink -->
+```csharp
 builder.Services.AddSnmpSink<ParquetSink>();
 ```
 

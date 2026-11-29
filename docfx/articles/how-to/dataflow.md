@@ -7,8 +7,8 @@ This page is how the SDK's streams meet those.
 ## Prerequisites
 
 The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context` with a `Watches:`
-section so `context.Plane` exists, plus `using System.Threading.Channels;` and, for §4, the
-`System.Threading.Tasks.Dataflow` package.
+section so `context.Plane` exists, plus `using System.Threading.Channels;` and, for §4,
+`using System.Threading.Tasks.Dataflow;` (TPL Dataflow ships with .NET; no package).
 
 - **Minimum:** one `SnmpDataPlane` and async LINQ.
 - **Fits into:** every consumer of the plane in a process, which all share one poll — see
@@ -16,6 +16,7 @@ section so `context.Plane` exists, plus `using System.Threading.Channels;` and, 
 
 ## 1. The plane is the head
 
+<!-- snippet: dataflow-head -->
 ```csharp
 SnmpDataPlane plane = context.Plane!;
 
@@ -40,6 +41,7 @@ however many readers there are: `plane.Leaves` is the polls, `plane.Readers` the
 `Windows(width)` groups the stream into time windows, each an `SnmpVariableSampleBatch` with its targets and
 a per-target set; a detector is a `Select`:
 
+<!-- snippet: dataflow-windows -->
 ```csharp
 await foreach (SnmpVariableSampleBatch window in plane.Windows(TimeSpan.FromSeconds(1)).Take(1))
     Console.WriteLine($"{window}: {string.Join("; ", window.Targets.Select(t => $"{t} " + string.Join(", ", window.For(t).Entries)))}");
@@ -52,7 +54,7 @@ await foreach (var alert in plane.Select(sample => (sample, score: score(sample)
 Output:
 
 ```text
-[03:24:13.000, 03:24:14.000) 12 sample(s) from 3 target(s): core-2 ifOperStatus.1 = 1, ifInOctets.1 = 18162; core-1 ifOperStatus.1 = 1, ifInOctets.1 = 18161; edge-1 ifOperStatus.1 = 2, ifInOctets.1 = 18163
+[18:08:21.000, 18:08:22.000) 12 sample(s) from 3 target(s): core-1 ifOperStatus.1 = 1, ifInOctets.1 = 18161; core-2 ifOperStatus.1 = 1, ifInOctets.1 = 18162; edge-1 ifOperStatus.1 = 2, ifInOctets.1 = 18163
 anomaly 0.91: dc-b/edge-1 ifInOctets.1 = 18163
 ```
 
@@ -63,6 +65,7 @@ An ML.NET `PredictionEngine.Predict` slots into `score` unchanged.
 A presentation layer — a cmdlet's `-Filter`, an HTTP query string, an alert rule — hands the plane text,
 and `Where(string)` compiles it with the framework's dynamic LINQ:
 
+<!-- snippet: dataflow-filter-from-text -->
 ```csharp
 await foreach (SnmpVariableSample sample in plane.Where("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 18161").Take(1))
     Console.WriteLine($"{sample.Target} {sample}");
@@ -76,6 +79,7 @@ level (event 1010) — see the [Cookbook](../cookbook.md), recipe 24.
 A `Channel<T>` is a queue between the plane and a consumer that must not slow it; a TPL Dataflow block is a
 stage with its own concurrency. Either takes the plane as an `await foreach`:
 
+<!-- snippet: dataflow-fan-out -->
 ```csharp
 var toSink = new ActionBlock<SnmpVariableSample>(
     async sample => await sink.WriteAsync(sample),

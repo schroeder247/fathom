@@ -11,6 +11,7 @@ inheriting 10 s.
 
 ## Observe
 
+<!-- snippet: tutorial-watch-observe -->
 ```csharp
 var plan = new SnmpPollPlan(["sysName.0", "sysUpTime.0", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
 await using SnmpMonitor monitor = environment.Observe(plan);
@@ -24,10 +25,10 @@ Output:
 
 ```text
 5 leaves polling
-dc-a/core-1 sysName.0 = core-1 at 06.919
-dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000 at 06.919
-dc-a/core-1 ifInOctets.1 = 18161 at 06.920
-dc-a/core-1 ifOperStatus.1 = 1 at 06.920
+dc-a/core-1 ifInOctets.1 = 18161 at 02.894
+dc-a/core-1 ifOperStatus.1 = 1 at 02.894
+dc-a/core-2 ifInOctets.1 = 18162 at 03.862
+dc-a/core-2 ifOperStatus.1 = 1 at 03.862
 ```
 
 Five leaves: core-1 and core-2 each have a system branch and an ifTable branch that the plan covers, and
@@ -35,6 +36,7 @@ edge-1 has system only. A branch that covers none of the plan polls nothing.
 
 ## The stream is LINQ
 
+<!-- snippet: tutorial-watch-linq -->
 ```csharp
 await foreach (SnmpVariableSample sample in monitor
     .Where(sample => sample.Scope == "dc-a" && sample.Object.Name.StartsWith("ifInOctets", StringComparison.Ordinal))
@@ -45,6 +47,7 @@ await foreach (SnmpVariableSample sample in monitor
 `Current` is the latest sample of every object, true with or without a reader; `Status` is what the polls
 know about themselves, folded up the tree.
 
+<!-- snippet: tutorial-watch-current -->
 ```csharp
 foreach (SnmpVariableSample sample in monitor.Current.OrderBy(s => s.Target).ThenBy(s => s.Object.Oid))
     Console.WriteLine($"{sample.Scope}/{sample.Target} {sample.Object.Name} = {sample.Value}");
@@ -56,8 +59,11 @@ Output:
 ```text
 dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000
 dc-a/core-1 sysName.0 = core-1
-...
-SnmpPollStatus { Polls = 5, Answering = 5, Broken = 0, Ticks = 5, Failures = 0, LastTickAt = ..., LastDuration = ..., LastFailureAt = , LastFailure =  }
+dc-a/core-1 ifOperStatus.1 = 1
+dc-a/core-1 ifInOctets.1 = 18161
+dc-a/core-2 ifOperStatus.1 = 1
+dc-a/core-2 ifInOctets.1 = 18162
+SnmpPollStatus { Polls = 5, Answering = 3, Broken = 0, Ticks = 5, Failures = 0, LastTickAt = 11/29/2026 18:14:05 +00:00, LastDuration = 00:00:00.0011827, LastFailureAt = , LastFailure =  }
 ```
 
 Two consumers of one node are two polls; each gets the whole stream. A branch observed alone polls alone.
@@ -67,8 +73,9 @@ Two consumers of one node are two polls; each gets the whole stream. A branch ob
 The data plane is the one shared poll every consumer plugs into: windows on the time axis, rules written as
 text, and a detector as a `Select`.
 
+<!-- snippet: tutorial-watch-plane -->
 ```csharp
-await using var plane = new SnmpDataPlane(environment, new SnmpPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)));
+await using var plane = new SnmpDataPlane(environment, new SnmpPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
 
 await foreach (SnmpVariableSampleBatch window in plane.Windows(TimeSpan.FromSeconds(1)).Take(2))
     Console.WriteLine($"{window}: {string.Join("; ", window.Targets.Select(t => $"{t} " + string.Join(", ", window.For(t).Entries)))}");
@@ -80,13 +87,16 @@ await foreach (SnmpVariableSample sample in plane.Where("Object.Name == \"ifInOc
 Output:
 
 ```text
-[03:24:17.000, 03:24:18.000) 8 sample(s) from 2 target(s)
+[18:14:06.000, 18:14:07.000) 4 sample(s) from 1 target(s): core-1 ifOperStatus.1 = 1, ifInOctets.1 = 18161
+[18:14:07.000, 18:14:08.000) 8 sample(s) from 2 target(s): core-2 ifOperStatus.1 = 1, ifInOctets.1 = 18162; core-1 ifOperStatus.1 = 1, ifInOctets.1 = 18161
 filtered core-2 ifInOctets.1 = 18162
 ```
 
 In a configuration, the `Watches` are this plane, started with the host and handed to every consumer that asks
-(`context.Plane`, or `SnmpDataPlane` from the container); a watch's `Rules` log a matching sample at a level.
+(`context.Plane`, or `SnmpDataPlane` from the container); a watch's `Rules` log a matching sample at a level, a
+`LogLevel` from `Microsoft.Extensions.Logging`.
 
+<!-- snippet: tutorial-watch-rules -->
 ```csharp
 FathomConfiguration configuration = /* step 4 */ new FathomConfiguration()
     .Watch("ports", w => w.WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("ifOperStatus.1")
@@ -96,7 +106,8 @@ FathomConfiguration configuration = /* step 4 */ new FathomConfiguration()
 Output, when a port is down:
 
 ```text
-warn: Fathom.Rules[1010] port 1 is down: lab/dc-a/edge-9 ifOperStatus.1 = 2 at 2026-09-08T03:24:20.9679453+00:00
+warn: Fathom.Rules[1010]
+      port 1 is down: lab/dc-a/edge-9 ifOperStatus.1 = 2 at 2026-11-29T18:05:39.2781990+00:00
 ```
 
 ## Next steps

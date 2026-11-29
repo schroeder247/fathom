@@ -14,8 +14,10 @@ it writes; the source is `src/Fathom.Core/FathomConfigurationExtensions.cs`, and
 `With` (`WithInterval` writes `Interval`), so a reader of the YAML finds the C# and the reverse. The prefix is
 C#'s: a method may not share its name with a property on the same type, and `RouteHandlerBuilder` answers the
 same constraint the same way (`WithName`, `WithTags`). Two words are not keys because they already have a
-native name: `Where` selects, as in LINQ, and writes a policy's `When` (a watch's key is `Where` itself).
+native name: `Where` selects, as in LINQ, and writes a policy's `When` (a watch's key is `Where` itself). Below,
+`services` is an application's `IServiceCollection`.
 
+<!-- snippet: fluent-surface-configuration -->
 ```csharp
 services.AddSnmp(snmp =>
 {

@@ -12,6 +12,7 @@ The [Setup](index.md#setup) block: `core1` served on `127.0.0.1:17161`.
 A channel speaks to one target over the exchange, the one socket set every channel shares. Nothing is
 registered and nothing is resolved by name yet: the object is its OID.
 
+<!-- snippet: tutorial-read-one-value-smallest-read -->
 ```csharp
 await using var exchange = new UdpSnmpExchange();
 var target = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("127.0.0.1:17161"), Community = "public" };
@@ -37,10 +38,11 @@ filters on.
 
 An application does not build exchanges. `AddSnmp()` registers the exchange, the codec, the MIB corpus and
 the channel factory; the factory mints a channel over the shared substrate, with the target's resilience
-words applied.
+words applied. The container needs `using Microsoft.Extensions.DependencyInjection;`.
 
+<!-- snippet: tutorial-read-one-value-container -->
 ```csharp
-using ServiceProvider provider = new ServiceCollection().AddSnmp().BuildServiceProvider();
+await using ServiceProvider provider = new ServiceCollection().AddSnmp().BuildServiceProvider();
 ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
 
 await using ISnmpChannel channel = factory.Create(target);

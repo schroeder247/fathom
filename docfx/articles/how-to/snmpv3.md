@@ -17,6 +17,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 
 ## 1. Read with authPriv
 
+<!-- snippet: snmpv3-read -->
 ```csharp
 UsmUser user = UsmUsers.Define("ops", u => u
     .WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234")
@@ -90,6 +91,7 @@ replayed Report). Nothing is taken from that Report itself; the clock is learned
 exchange that follows, and a signed *answer* behind the window is still refused as a replay. Other managers
 may stay locked out of such an agent until they restart, so persist the identity anyway.
 
+<!-- snippet: snmpv3-engine-identity -->
 ```csharp
 SnmpEngineIdentity identity = SnmpEngineIdentity.FromFile("/var/lib/fathom/engine.state", enterpriseNumber: 32473);
 Console.WriteLine(identity);
@@ -98,7 +100,7 @@ Console.WriteLine(identity);
 Output:
 
 ```text
-80001F8880010203... boots=8
+80007ED905952799E7307432DE930A61749869D753 boots=8
 ```
 
 `SnmpEngineIdentity.Create(enterpriseNumber)` mints a fresh RFC 3411 §5 engine id for a process that
@@ -106,6 +108,7 @@ never restarts, such as a test.
 
 ## 4. Serve v3
 
+<!-- snippet: snmpv3-serve -->
 ```csharp
 await using var listener = new UdpSnmpListener(
     new SnmpAgent(values),

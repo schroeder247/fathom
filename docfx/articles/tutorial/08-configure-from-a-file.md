@@ -50,24 +50,24 @@ Fathom:
 
 ## Bind it
 
+<!-- snippet: tutorial-configure-from-a-file-bind-it -->
 ```csharp
 IConfiguration configuration = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml").Build();
 
 using FathomContext context = FathomContext.From(configuration.GetSection("Fathom"));   // a context over the section
 // or, in a container:
-await using ServiceProvider services = new ServiceCollection().AddSnmp(configuration.GetSection("Fathom")).BuildServiceProvider();
-SnmpEnvironment environment = services.GetRequiredService<SnmpEnvironments>()["lab"];
+await using ServiceProvider provider = new ServiceCollection().AddSnmp(configuration.GetSection("Fathom")).BuildServiceProvider();
+SnmpEnvironment environment = provider.GetRequiredService<SnmpEnvironments>()["lab"];
 ```
 
 In a host, `AddSnmp()` with no section binds the host's own `Fathom` section: `appsettings.json`,
 environment variables (`Fathom__Environments__lab__Scopes__dc-a__Interval`), the command line, an `AddKeyPerFile` secrets
 directory, layered as the host layers them.
 
-The binder is strict: a key the graph does not have stops the start, naming the path.
+The binder is strict: a key the graph does not have stops the start, naming the key.
 
 ```text
-the Fathom configuration is not usable:
-  • 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.SnmpScopeOptions: 'Intervl'
+'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.SnmpScopeOptions: 'Intervl'
 ```
 
 ## The cascade, seen

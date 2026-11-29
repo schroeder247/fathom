@@ -5,7 +5,9 @@ says which site a switch is in, which customer owns it and who may read it — s
 directory onto the configuration, it *reads the configuration out of the directory*. The distinguished name is the
 path, the attributes are the words, and group membership is the assignment.
 
+<!-- snippet: directory-estate -->
 ```csharp
+HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
 builder.Configuration
     .AddFathomDirectory(ldap =>                    // the estate: environments, scopes, devices — the organisation's
     {
@@ -95,9 +97,10 @@ startup, naming the level it was assigned at — a mistake in the directory, sai
 A USM user is an entry of class `fathomUsmUser`: its name, its protocols, its passphrases. Two ways to use
 them, and the second keeps passphrases out of the configuration altogether:
 
+<!-- snippet: directory-identities -->
 ```csharp
 // 1. Rendered into Security:Users:, as a JSON file would carry them.
-builder.Configuration.AddFathomDirectory(ldap => { … });
+builder.Configuration.AddFathomDirectory(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = "OU=Fathom,DC=acme,DC=local"; });
 
 // 2. Read at use, by the engine, and never written into the configuration.
 builder.Services.AddSnmpDirectoryUsers(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = "OU=Fathom,DC=acme,DC=local"; });
@@ -107,8 +110,10 @@ builder.Services.AddSnmpDirectoryUsers(ldap => { ldap.Server = "adlds.example"; 
 
 The estate is a *configuration source* and is built before the container exists, so the three consumers
 cannot share a registration — they share the options object instead. Every one of them takes an
-`LdapDirectoryOptions` as well as a lambda:
+`LdapDirectoryOptions` as well as a lambda (`twin` is the `SnmpTwin` the agent serves, as in
+[Serve and proxy](../tutorial/06-serve-and-proxy.md#replay-history-through-a-twin)):
 
+<!-- snippet: directory-described-once -->
 ```csharp
 var directory = new LdapDirectoryOptions
 {
@@ -119,7 +124,7 @@ var directory = new LdapDirectoryOptions
 
 builder.Configuration.AddFathomDirectory(directory);
 builder.Services.AddSnmpDirectoryUsers(directory);
-builder.Services.AddSnmpAgent("sim", _ => twin).AddDirectoryVacm(directory);
+builder.Services.AddSnmpAgent("sim", _ => new SnmpAgent(twin)).AddDirectoryVacm(directory);
 ```
 
 Written out three times instead, the server, base DN, bind, TLS and certificate words drift apart — and the
@@ -177,8 +182,9 @@ fathomViewExclude: ifPhysAddress
 fathomCommunity: public
 ```
 
+<!-- snippet: directory-vacm-from-groups -->
 ```csharp
-builder.Services.AddSnmpAgent("sim", _ => twin).AddDirectoryVacm(ldap => { … });
+builder.Services.AddSnmpAgent("sim", _ => new SnmpAgent(twin)).AddDirectoryVacm(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = "OU=Fathom,DC=acme,DC=local"; });
 ```
 
 `fathomVacmWrite: TRUE` grants writes as well. Because VACM decides what each community may see, a
@@ -215,6 +221,9 @@ almost every internal one. Three ways to say otherwise, in the order they are co
 | any certificate at all | `AllowUntrustedServerCertificate` | A lab. It accepts anything, so the connection is private against a passive listener and against nothing else — the same shape, and the same warning, as `AllowCleartextPassword`. |
 | this rule of mine | `ValidateServerCertificate` | A pinned thumbprint, a corporate chain policy. A configuration cannot carry a delegate, so this is the code-side seam and the two above are the configuration-side ones. |
 
+Said in code, `ldap` is the `LdapDirectoryOptions` every `ldap => …` above is handed, or the shared `directory`:
+
+<!-- snippet: directory-server-certificate -->
 ```csharp
 ldap.Tls = LdapTls.Ldaps;
 ldap.CaCertificateFile = "/etc/fathom/lab-ca.cer";      // or: ldap.AllowUntrustedServerCertificate = true;
@@ -223,6 +232,7 @@ ldap.CaCertificateFile = "/etc/fathom/lab-ca.cer";      // or: ldap.AllowUntrust
 The bind with no password anywhere is a client certificate, through SASL EXTERNAL: the TLS handshake proves
 who Fathom is and the directory maps the certificate to an identity.
 
+<!-- snippet: directory-client-certificate -->
 ```csharp
 ldap.Authentication = LdapAuthentication.Certificate;
 ldap.ClientCertificateFile = "/etc/fathom/fathom.pfx";

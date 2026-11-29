@@ -63,8 +63,9 @@ passed Fathom.Integration.Tests.ZabbixLabTests.A_plan_exported_to_zabbix_polls_t
 (`Discover: 10.99.7.96/27`) finds exactly those six, and `context.Status.Answering` says so.
 
 **The plan and its export.** A plan of `sysUpTime.0`, `sysName.0` and `ifTable` every thirty seconds,
-exported with its interval:
+exported with its interval (`mib` is the context's, from the Setup block of [Compose a request](compose-a-request.md#prerequisites)):
 
+<!-- snippet: verify-in-zabbix-export-the-plan -->
 ```csharp
 var plan = new SnmpPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
 string yaml = new ZabbixTemplateExporter("Fathom lab round-trip", "Templates/Fathom lab").Export(plan, mib);

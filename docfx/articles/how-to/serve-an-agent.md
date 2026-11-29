@@ -15,6 +15,7 @@ plus `using System.Net;`.
 
 ## 1. Serve a set
 
+<!-- snippet: serve-an-agent-serve-a-set -->
 ```csharp
 SnmpVariableSet values = SnmpVariableSet.From(
 [
@@ -37,6 +38,7 @@ the community whose SET it applies (and which may read too), the way net-snmp's 
 under any other community is refused with `authorizationError` (`noSuchName` to a v1 manager), and the value
 is left alone. A lab that wants its read community to write says so in both words:
 
+<!-- snippet: serve-an-agent-write-community -->
 ```csharp
 await using ISnmpListener lab = values.Serve(new IPEndPoint(IPAddress.Loopback, 0), community: "public", writeCommunity: "public");
 ```
@@ -50,6 +52,7 @@ the repository does. Binding 161 needs elevation on most systems.
 A set is a moment; an `SnmpTwin` is a target's latest value of every object, and serving it serves whatever
 was written last:
 
+<!-- snippet: serve-an-agent-twin -->
 ```csharp
 await using var twin = new SnmpTwin(new SnmpTarget { Name = "app-1", EndPoint = IPEndPoint.Parse("127.0.0.1:161") }, mib);
 await using ISnmpListener live = twin.Serve(community: "public");
@@ -65,6 +68,7 @@ The twin is also an `ISnmpChannel`, so it stands as a target's channel inside an
 
 `Serve` is a verb on `ISnmpAgent`, so the agent vocabulary chains before the socket opens:
 
+<!-- snippet: serve-an-agent-decorate -->
 ```csharp
 ISnmpAgent guarded = new SnmpAgent(values, community: "public")
     .WithVacm(new Vacm()
@@ -111,6 +115,7 @@ Fathom:
 With `Serves`, `context.Agents.Create("sim")` (or the host starting) binds it with no code at all. State richer
 than a saved set — a live twin, an implementation of your own — is supplied in code instead of `Serves`:
 
+<!-- snippet: serve-an-agent-configuration -->
 ```csharp
 FathomContext context = FathomContext.From(configuration.GetSection("Fathom"),
     services => services.AddSnmpAgent("sim", _ => new SnmpAgent(values, community: "public")));
@@ -126,6 +131,7 @@ configuration does not declare is refused with the names it does.
 
 `UdpSnmpListener` is the general form, and `SnmpListenerOptions` is how it copes with a flood:
 
+<!-- snippet: serve-an-agent-listener-options -->
 ```csharp
 await using var listener = new UdpSnmpListener(
     new SnmpAgent(values, community: "public"),
@@ -147,6 +153,7 @@ blocks reception. `DisposeAsync` lets accepted requests answer before the socket
 The data plane's samples served: one twin per target on its own socket, fed for as long as the plane runs.
 Managers read the twins; the devices see one poll.
 
+<!-- snippet: serve-an-agent-twins -->
 ```csharp
 await using SnmpServedTwins proxies = context.Plane!.Serve();
 IPEndPoint core1 = proxies.EndPoints["core-1"];
@@ -162,6 +169,7 @@ authentication and privacy under each user's localized keys. A user the engine s
 write only if the agent names it among `writeUsers`, the way net-snmp's `rwuser` does — every other user's
 SET is refused with `authorizationError`, as a read community's is:
 
+<!-- snippet: serve-an-agent-v3 -->
 ```csharp
 UsmUser user = UsmUsers.Define("ops", u => u.WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234").WithPriv(PrivProtocol.Aes128, "priv-pass-1234"));
 SnmpEngineIdentity identity = SnmpEngineIdentity.FromFile("/var/lib/fathom/engine.state", enterpriseNumber: 32473);

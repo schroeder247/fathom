@@ -145,12 +145,14 @@ Policies:
 ## Topology is a query
 
 An environment is an address space; what devices report about each other is a view over typed tables
-([MIBs as types](../reference/mibs-as-types.md)), called at whatever scope is the blast radius:
+([MIBs as types](../reference/mibs-as-types.md)), called at whatever scope is the blast radius — `root` is
+`context.Environments`, and `acme` is `root["acme"]`:
 
+<!-- snippet: where-a-fact-is-said-topology -->
 ```csharp
-IReadOnlyList<SnmpNeighbor> heard = await acme["core-1"].NeighborsAsync();   // who is on each port, and how they are reached
-IReadOnlyList<SnmpLink> links     = await acme.LinksAsync();                 // every device's neighbours, joined to the devices of the scope
-int devices                       = await root.ExploreAsync(hops: 2);        // follow the cables: neighbours become targets
+IReadOnlyList<SnmpNeighbor> heard = await acme.Targets["core-1"].NeighborsAsync();   // who is on each port, and how they are reached
+IReadOnlyList<SnmpLink> links = await acme.LinksAsync();                             // every device's neighbours, joined to the devices of the scope
+int devices = await root.ExploreAsync(hops: 2);                                      // follow the cables: neighbours become targets
 ```
 
 No node holds the topology and nothing manages it: `LinksAsync` is LLDP-MIB's remote table joined to the

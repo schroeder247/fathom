@@ -6,10 +6,11 @@ a simulator.
 
 ## Prerequisites
 
-[Step 5](05-watch.md): `core`, `plane`, `factory`.
+[Step 5](05-watch.md): `context`, `core`, `plane`, `factory`.
 
 ## Serve a snapshot
 
+<!-- snippet: tutorial-serve-and-proxy-snapshot -->
 ```csharp
 SnmpVariableSet snapshot = await core.SnapshotAsync("system");
 await using ISnmpListener proxy = snapshot.Serve(new IPEndPoint(IPAddress.Loopback, 17170), community: "public");
@@ -43,8 +44,10 @@ Only code can supply what an agent serves: `services.AddSnmpAgent("sim", _ => ne
 
 ## Serve the plane
 
+<!-- snippet: tutorial-serve-and-proxy-plane -->
 ```csharp
 await using SnmpServedTwins twins = plane.Serve();                                 // one twin per target, on its own socket
+for (int i = 0; i < 300 && twins.Count < 2; i++) await Task.Delay(10);             // a twin is bound when its target first reports
 ISnmpChannel viaTwin = factory.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = twins.EndPoints["core-1"] });
 SnmpVariableSet read = await viaTwin.ReadAsync(["ifInOctets.1", "sysUpTime.0"]);
 Console.WriteLine($"{twins.Count} twins; core-1's twin answers ifInOctets.1 = {read["ifInOctets.1"]}");
@@ -61,6 +64,7 @@ Output:
 A twin is a channel: a target node over it stands in an environment like any other, so yesterday's samples
 read like today's.
 
+<!-- snippet: tutorial-serve-and-proxy-replay -->
 ```csharp
 SnmpVariableSample[] yesterday =
 [
@@ -88,12 +92,13 @@ yesterday/archive/core-9 ifInOctets.1 = 31337 (from 2026-09-07)
 A receiver is a stream of notifications; a sender is minted for a manager. An inform is retransmitted until
 acknowledged, and Fathom's receiver acknowledges by the socket the inform arrived on.
 
+<!-- snippet: tutorial-serve-and-proxy-traps -->
 ```csharp
 await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
-ISnmpNotificationSender sender = provider.GetRequiredService<ISnmpNotificationSenderFactory>()
+ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
     .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
-await SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender)             // linkDown
+await Fathom.SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender)             // linkDown
     .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))
     .SendAsync();
 
@@ -110,8 +115,8 @@ Output:
 linkDown from 127.0.0.1:58491: ifIndex.7 = 7
 ```
 
-`AddSnmpNotificationSender()` registers the factory; the configuration's `Receivers` section opens receivers
-with the host.
+The context registers the sender factory (`AddSnmpNotificationSender()` does it in a container of your own); the
+configuration's `Receivers` section opens receivers with the host.
 
 ## Next steps
 

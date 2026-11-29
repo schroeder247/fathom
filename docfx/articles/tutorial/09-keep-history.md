@@ -5,24 +5,28 @@ database EF Core reaches; read it back and it is the stream it was, typed as it 
 
 ## Prerequisites
 
-[Step 5](05-watch.md): `plane` or `monitor`. A project reference to `src/Fathom.Store/Fathom.Store.csproj`
-and an EF Core provider (`Microsoft.EntityFrameworkCore.Sqlite` here).
+[Step 5](05-watch.md): `plane` or `monitor`; `mib` from [step 2](02-read-by-name.md). A project reference to
+`src/Fathom.Store/Fathom.Store.csproj` and an EF Core provider (`Microsoft.EntityFrameworkCore.Sqlite` here), with
+`using Microsoft.Data.Sqlite;` and `using Microsoft.EntityFrameworkCore;`.
 
 ## The store
 
+A factory of database contexts over one connection, then the store over it:
+
+<!-- snippet: tutorial-keep-history-factory -->
 ```csharp
-using Fathom;
-using Microsoft.EntityFrameworkCore;
-
-var connection = new SqliteConnection("Data Source=history.db");
-IDbContextFactory<SnmpStoreDbContext> databases = new Factory(connection);         // any IDbContextFactory: pooled from DI in a host
-var store = new SnmpSampleStore(databases, new SnmpStoreOptions { BatchSize = 100, Retention = TimeSpan.FromDays(30) });
-await store.EnsureCreatedAsync();
-
 sealed class Factory(SqliteConnection connection) : IDbContextFactory<SnmpStoreDbContext>
 {
     public SnmpStoreDbContext CreateDbContext() => new(new DbContextOptionsBuilder<SnmpStoreDbContext>().UseSqlite(connection).Options);
 }
+```
+
+<!-- snippet: tutorial-keep-history-store -->
+```csharp
+using var connection = new SqliteConnection("Data Source=history.db");
+IDbContextFactory<SnmpStoreDbContext> databases = new Factory(connection);         // any IDbContextFactory: pooled from DI in a host
+var store = new SnmpSampleStore(databases, new SnmpStoreOptions { BatchSize = 100, Retention = TimeSpan.FromDays(30) });
+await store.EnsureCreatedAsync();
 ```
 
 `SnmpStoreDbContext` is an ordinary `DbContext` with one set, `Samples`, of `SampleRecord`: target, scope,
@@ -31,6 +35,7 @@ environment, OID, SMI type, the number or the bytes, and the instant. A host reg
 
 ## Keep a stream
 
+<!-- snippet: tutorial-keep-history-keep -->
 ```csharp
 await store.WriteAsync(plane.Take(50));                                                // any stream, until it ends
 Console.WriteLine($"{store.Written} samples kept");
@@ -50,6 +55,7 @@ is swept as new samples arrive; without one nothing is discarded.
 
 The `where` reaches the database as SQL; the samples come back typed and described by the corpus.
 
+<!-- snippet: tutorial-keep-history-read-back -->
 ```csharp
 await foreach (SnmpVariableSample sample in store.ReadAsync(where: r => r.Target == "core-1" && r.Oid == "1.3.6.1.2.1.2.2.1.10.1", mib))
     Console.WriteLine($"{sample.At:HH:mm:ss} {sample.Target} {sample.Object.Name} = {sample.Value}");
@@ -58,8 +64,9 @@ await foreach (SnmpVariableSample sample in store.ReadAsync(where: r => r.Target
 Output:
 
 ```text
-03:24:17 core-1 ifInOctets.1 = 18161
-03:24:17 core-1 ifInOctets.1 = 18161
+18:14:32 core-1 ifInOctets.1 = 18161
+18:14:34 core-1 ifInOctets.1 = 18161
+...
 ```
 
 A counter written as a counter reads back as a counter: the SMI type is kept, so a `Counter32` is still the
@@ -70,6 +77,7 @@ thing you graph as a rate.
 Feed the read stream into a twin ([step 6](06-serve-and-proxy.md)) and yesterday is a target in an
 environment, read with every verb the live one has.
 
+<!-- snippet: tutorial-keep-history-as-a-device -->
 ```csharp
 await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-1", EndPoint = SnmpAddress.Parse("10.0.0.1") });
 await twin.WriteAsync(store.ReadAsync(where: r => r.Target == "core-1", mib));
