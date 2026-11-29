@@ -23,11 +23,17 @@ public sealed class BuilderTests
         new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.1"), SnmpValue.OctetString("eth0"u8.ToArray())),
     ], SnmpMib.Default);
 
-    private static async Task<SnmpVariableSet> ReadAsync(ISnmpListener listener, string community, params string[] objects)
+    // A read the agent answers gets ten seconds: one second timed out on a loopback agent under a full parallel
+    // run on macOS (the nightly Repeat run). An answer ends it at once, so only a read meant to meet silence says
+    // its own, short, timeout.
+    private static Task<SnmpVariableSet> ReadAsync(ISnmpListener listener, string community, params string[] objects)
+        => ReadAsync(listener, community, TimeSpan.FromSeconds(10), objects);
+
+    private static async Task<SnmpVariableSet> ReadAsync(ISnmpListener listener, string community, TimeSpan timeout, params string[] objects)
     {
         await using var exchange = new UdpSnmpExchange();
         await using var channel = new SnmpChannel(
-            new SnmpTarget { Name = "sim", EndPoint = listener.EndPoint, Community = community, Timeout = TimeSpan.FromSeconds(1), Retries = 0 },
+            new SnmpTarget { Name = "sim", EndPoint = listener.EndPoint, Community = community, Timeout = timeout, Retries = 0 },
             exchange,
             new BerSnmpCodec());
         return await channel.ReadAsync([.. objects.Select(name => SnmpMib.Default.Reference(name))]);
@@ -61,7 +67,7 @@ public sealed class BuilderTests
         ISnmpListener listener = provider.GetRequiredService<ISnmpAgentHostFactory>().Create("sim");
 
         Assert.Equal("simulated", (await ReadAsync(listener, "ops", "sysName.0")).Get<string>("sysName.0"));
-        await Assert.ThrowsAsync<SnmpUnreachableException>(() => ReadAsync(listener, "public", "sysName.0"));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(() => ReadAsync(listener, "public", TimeSpan.FromSeconds(1), "sysName.0"));
     }
 
     /// <summary>

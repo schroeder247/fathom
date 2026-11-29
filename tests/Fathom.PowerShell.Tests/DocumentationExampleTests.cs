@@ -35,7 +35,14 @@ namespace Fathom.PowerShell.Tests;
 /// The page rules of <c>docs/DOCS-PLAN.md</c> §5 are checked over each block's syntax tree too: full command
 /// and parameter names, no positional parameters to a Fathom cmdlet, no backtick continuations.
 /// </para>
+/// <para>
+/// The examples run on their own (<see cref="DocumentationIsolation"/>). Their timeout is the lab's two seconds, two
+/// attempts, which the pages print, so unlike the suite's other loopback facts they cannot be given a longer one;
+/// beside the module's other tests, a synchronous host each, the in-process lab missed that budget on macOS in the
+/// nightly Repeat run.
+/// </para>
 /// </remarks>
+[Collection(nameof(DocumentationIsolation))]
 public sealed class DocumentationExampleTests
 {
     /// <summary>The line that opts a page in: its examples run against the lab, so the build runs them.</summary>
@@ -299,3 +306,7 @@ public sealed class DocumentationExampleTests
         return here?.FullName ?? throw new InvalidOperationException("no repository root above " + AppContext.BaseDirectory);
     }
 }
+
+/// <summary>The pages fix the examples' timeout at the lab's own, so the examples run with no other test beside them.</summary>
+[CollectionDefinition(nameof(DocumentationIsolation), DisableParallelization = true)]
+public sealed class DocumentationIsolation;
