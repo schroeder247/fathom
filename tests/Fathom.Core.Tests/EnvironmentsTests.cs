@@ -72,6 +72,74 @@ public sealed class EnvironmentsTests
         Assert.Equal("via-own-door", sample.Value.As<string>());
     }
 
+    /// <summary>
+    /// <b>An environment's own sockets close with the container.</b> The channel factory mints them the first time
+    /// a channel names the environment, so the factory owns them, and the container closes them when it disposes
+    /// the factory. A channel the caller still holds over them then refuses, as one over the shared substrate
+    /// does. The shared substrate here refuses everything, so the first read can only have gone through the
+    /// environment's own sockets.
+    /// </summary>
+    [Fact]
+    public async Task An_environments_own_sockets_close_with_the_container()
+    {
+        await using ISnmpListener device = Serve("via-own-door");
+        ServiceProvider provider = Contained(new Handed(), device.EndPoint);
+        await using ISnmpChannel channel = provider.GetRequiredService<ISnmpChannelFactory>().Create(Reached(device.EndPoint), "own.d");
+        Assert.Equal("via-own-door", (await channel.ReadAsync(["sysName.0"]))["sysName.0"].As<string>());
+
+        await provider.DisposeAsync();
+
+        ObjectDisposedException refused = await Assert.ThrowsAsync<ObjectDisposedException>(async () => await channel.ReadAsync(["sysName.0"]));
+        Assert.Equal(typeof(UdpSnmpExchange).FullName, refused.ObjectName);
+    }
+
+    /// <summary>
+    /// <b>The factory closes what it minted, and nothing it was handed.</b> The shared substrate belongs to whoever
+    /// registered it. Here that is the caller, so neither the container nor the factory may close it, even though
+    /// channels were minted over it and over the environment's own sockets beside it.
+    /// </summary>
+    [Fact]
+    public async Task The_channel_factory_leaves_the_shared_substrate_to_whoever_registered_it()
+    {
+        await using ISnmpListener device = Serve("via-own-door");
+        var shared = new Handed();
+        ServiceProvider provider = Contained(shared, device.EndPoint);
+        ISnmpChannelFactory channels = provider.GetRequiredService<ISnmpChannelFactory>();
+        await using (channels.Create(Reached(device.EndPoint))) { }
+        await using (channels.Create(Reached(device.EndPoint), "own.d")) { }
+
+        await provider.DisposeAsync();
+
+        Assert.False(shared.Disposed);
+    }
+
+    // One environment with sockets of its own, beside a shared substrate the test hands the container.
+    private static ServiceProvider Contained(ISnmpExchange shared, IPEndPoint device) => new ServiceCollection()
+        .AddSingleton(shared)
+        .AddSnmp(snmp => snmp.Environment("own", own => own
+            .WithExchange(x => { x.Bind = IPAddress.Loopback.ToString(); x.Sockets = 1; })
+            .Target("d", device.ToString())))
+        .BuildServiceProvider();
+
+    private static SnmpTarget Reached(IPEndPoint device) => new() { Name = "d", EndPoint = device, Timeout = TimeSpan.FromSeconds(2), Retries = 0 };
+
+    /// <summary>A shared substrate the container did not make, which answers nothing and records whether anyone closed it.</summary>
+    private sealed class Handed : ISnmpExchange
+    {
+        public bool Disposed { get; private set; }
+
+        public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, CancellationToken cancellationToken = default)
+            => throw new SnmpUnreachableException($"'{target}' is not reached over the shared substrate");
+
+        public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+
     /// <summary>A bind that is not an address is a configuration fault, named where it is.</summary>
     [Fact]
     public void A_bind_that_is_not_an_address_is_refused_where_it_is()
