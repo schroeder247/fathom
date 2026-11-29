@@ -44,6 +44,9 @@ public abstract class SnmpChannelDecorator : ISnmpChannel, ISnmpCircuit
     /// <summary>The channel beneath this one.</summary>
     protected ISnmpChannel Inner { get; }
 
+    // The same, for the SDK's own walk down a chain: a module client asks which MIB its channel already names with.
+    internal ISnmpChannel Beneath => Inner;
+
     /// <inheritdoc/>
     public virtual SnmpTarget Target => Inner.Target;
 

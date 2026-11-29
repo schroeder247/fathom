@@ -50,7 +50,9 @@ Four sources, all producing `MibNode` values that `With` folds into the corpus:
    `Current` corpus and, when `Follow` is on, watches the directories and publishes a new generation when a
    file changes. The environment's `Mib` and every channel the factory mints follow it.
 4. **Compiled.** A `[MibModule]` class's `Module` is the nodes the build placed, so `SnmpMib.Default.With(AcmeFanMib.Module)`
-   names that module's objects with no file at run time ([MIBs as types](../reference/mibs-as-types.md#the-module-names-what-arrives)).
+   names that module's objects with no file at run time, and its generated client (`AcmeFanMib.Client`, registered
+   with `AddSnmpClient<T>`) does so for its own channel and the container's MIB
+   ([MIBs as types](../reference/mibs-as-types.md#a-module-is-a-client)).
 
 An import that fails does not throw by default; the diagnostics are logged as events 20xx
 ([Diagnostics](../reference/diagnostics.md)) and the nodes that did parse are kept. A caller who wants an

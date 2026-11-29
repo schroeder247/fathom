@@ -237,7 +237,7 @@ internal static class MibModuleEmitter
             return text.ToString();
         }
 
-        var taken = new HashSet<string>(StringComparer.Ordinal) { hook.Name, "Module", "Snapshot" };
+        var taken = new HashSet<string>(StringComparer.Ordinal) { hook.Name, "Module", "Snapshot", "Client" };
         Entry? identity = mine.Where(e => e.IsIdentity).Select(e => (Entry?)e).FirstOrDefault();
 
         // Enums first, so a property can name one. A textual convention with named numbers is one enum, named
@@ -287,6 +287,11 @@ internal static class MibModuleEmitter
         // What the module's Snapshot holds of each table: its property, its row type, and -- when the INDEX can
         // be a dictionary key (every part a value-equal type) -- the key's type.
         var snapshotTables = new List<(string Property, string RowType, string? KeyType)>();
+
+        // What the module's Client reads of each table and group: the handle, the shape, and for an indexed row the
+        // INDEX as typed parameters, so a row is asked for as GetUserTodosAsync(userId) asks for its rows.
+        var clientTables = new List<(string Property, string RowType, string? KeyType, string? Parameters, string? Arguments, string[] ParameterDocs)>();
+        var clientGroups = new List<(string Property, string GroupType)>();
 
         // Tables: the columns' handles, the table's (which carries the metadata a row is bound from), and the
         // row's shape -- properties and nothing else.
@@ -359,18 +364,26 @@ internal static class MibModuleEmitter
 
             // The row an operator means, named by its INDEX values -- typed and named as the clause names them.
             string KeyName(Entry c) => memberOf.TryGetValue(c.Name, out string? own) ? own : Pascal(c.Name);
+            string? keyParameters = null, keyArguments = null;
+            string[] keyDocs = [];
             if (indexed)
             {
                 var parameters = new HashSet<string>(StringComparer.Ordinal);
                 string[] names = [.. keyed.Select(c => Unique(Camel(KeyName(c)), parameters))];
                 text.AppendLine($"{inner}    /// <summary>The row these INDEX values name: <c>{Doc(string.Join(", ", keyNames))}</c>.</summary>");
                 text.AppendLine($"{inner}    public static global::Fathom.MibRowKey<{rowType}> Key({string.Join(", ", keyed.Select((c, i) => $"{TypeOf(c, enumOf)} {names[i]}"))}) => KeyOf({string.Join(", ", names)});");
+                keyParameters = string.Join(", ", keyed.Select((c, i) => $"{Qualified(TypeOf(c, enumOf))} {names[i]}"));
+                keyArguments = string.Join(", ", names);
+                keyDocs = [.. keyed.Select((c, i) => $"/// <param name=\"{names[i].TrimStart('@')}\"><c>{Doc(c.Name)}</c>, part of the INDEX.</param>")];
             }
 
             text.AppendLine($"{inner}}}");
             text.AppendLine();
 
             snapshotTables.Add((tableProperty, rowType, keyType));
+            clientTables.Add((tableProperty, rowType,
+                keyType is null ? null : keyed.Length == 1 ? Qualified(TypeOf(keyed[0], enumOf)) : "(" + string.Join(", ", keyed.Select(c => Qualified(TypeOf(c, enumOf)))) + ")",
+                keyParameters, keyArguments, keyDocs));
         }
 
         // Groups: a plain node with scalars directly beneath it is a set of scalars read together -- an OBJECT-IDENTITY
@@ -383,6 +396,7 @@ internal static class MibModuleEmitter
             string groupType = Unique(Pascal(node.Name) + "Group", taken);
             text.AppendLine($"{inner}/// <summary><c>{Doc(node.Name)}</c> — the scalars beneath it, read together as one <see cref=\"{groupType}\"/>.</summary>");
             text.AppendLine($"{inner}public static global::Fathom.MibGroup<{groupType}> {groupProperty} {{ get; }} = new({Lit(node.Name)}, {OidExpr(node.Oid)}, {Lit(hook.Module)}) {{ Objects = [{string.Join(", ", scalars.Where(s => s.Accessible).Select(s => propertyOf[s.Name]))}] }};");
+            clientGroups.Add((groupProperty, groupType));
             text.AppendLine();
 
             var members = new HashSet<string>(StringComparer.Ordinal) { groupType, "Definition", "Objects", "Bind", "ToVarbinds", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
@@ -424,6 +438,74 @@ internal static class MibModuleEmitter
             text.AppendLine();
         }
 
+        // The module as a client, as a gRPC service compiles to its client: one target's channel, the module's objects
+        // read as methods, and what arrives named by the module. It is a channel (MibClient is a decorator), so the
+        // methods below are conveniences over the typed reads every channel already has, and nothing more.
+        {
+            const string Ct = "global::System.Threading.CancellationToken cancellationToken = default";
+            var members = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "Client", "Definition", "Create", "Target", "Circuit", "Inner", "Beneath", "GetAsync", "GetNextAsync", "GetBulkAsync",
+                "WalkAsync", "SetAsync", "DisposeAsync", "GetSnapshotAsync", "Equals", "GetHashCode", "GetType", "ToString", "MemberwiseClone", "Finalize",
+            };
+            string Method(string name) { string method = $"Get{name}Async"; while (!members.Add(method)) method = $"Get{name = name + "_"}Async"; return method; }
+
+            text.AppendLine($"{inner}/// <summary><b>{Doc(hook.Module)} as a client</b>: one target's channel, the module's objects read as methods, and what arrives named by the module.</summary>");
+            text.AppendLine($"{inner}{GeneratedCode}");
+            text.AppendLine($"{inner}public sealed partial class Client : global::Fathom.MibClient, global::Fathom.IMibClient<Client>");
+            text.AppendLine($"{inner}{{");
+            text.AppendLine($"{inner}    /// <summary>A client over <paramref name=\"channel\"/>, which then names what arrives with this module as well as with whatever it named with before.</summary>");
+            text.AppendLine($"{inner}    /// <param name=\"channel\">The target's channel; the client owns it from here.</param>");
+            text.AppendLine($"{inner}    public Client(global::Fathom.ISnmpChannel channel) : base(channel, {hook.Name}.Module) {{ }}");
+            text.AppendLine();
+            text.AppendLine($"{inner}    /// <summary>The module this client reads.</summary>");
+            text.AppendLine($"{inner}    public static global::Fathom.MibModuleReference Definition => {hook.Name}.Module;");
+            text.AppendLine();
+            text.AppendLine($"{inner}    /// <summary>A client over <paramref name=\"channel\"/>.</summary>");
+            text.AppendLine($"{inner}    /// <param name=\"channel\">The target's channel; the client owns it from here.</param>");
+            text.AppendLine($"{inner}    public static Client Create(global::Fathom.ISnmpChannel channel) => new(channel);");
+            foreach (Entry e in mine.Where(e => e.IsScalar && e.Accessible))
+            {
+                text.AppendLine();
+                text.AppendLine($"{inner}    /// <summary>Read <c>{Doc(e.Name)}</c> — {Readable(e.Syntax, e.Tc)}{Units(e)}.</summary>");
+                text.AppendLine($"{inner}    /// <param name=\"cancellationToken\">A cancellation token, which reaches the socket.</param>");
+                text.AppendLine($"{inner}    public global::System.Threading.Tasks.ValueTask<{Qualified(TypeOf(e, enumOf))}> {Method(propertyOf[e.Name])}({Ct})");
+                text.AppendLine($"{inner}        => global::Fathom.SnmpTypedObjects.GetValueAsync(this, {hook.Name}.{propertyOf[e.Name]}, cancellationToken);");
+            }
+            foreach ((string property, string groupType) in clientGroups)
+            {
+                text.AppendLine();
+                text.AppendLine($"{inner}    /// <summary>Read the scalars of <see cref=\"{hook.Name}.{property}\"/> together, as one GET.</summary>");
+                text.AppendLine($"{inner}    /// <param name=\"cancellationToken\">A cancellation token, which reaches the socket.</param>");
+                text.AppendLine($"{inner}    public global::System.Threading.Tasks.ValueTask<{hook.Name}.{groupType}> {Method(property)}({Ct})");
+                text.AppendLine($"{inner}        => global::Fathom.SnmpTypedObjects.GetValueAsync(this, {hook.Name}.{property}, cancellationToken);");
+            }
+            foreach ((string property, string rowType, string? keyType, string? parameters, string? arguments, string[] parameterDocs) in clientTables)
+            {
+                text.AppendLine();
+                text.AppendLine($"{inner}    /// <summary>Read <see cref=\"{hook.Name}.{property}\"/>{(keyType is null ? ", its rows in index order" : ", its rows by INDEX")}.</summary>");
+                text.AppendLine($"{inner}    /// <param name=\"cancellationToken\">A cancellation token, which reaches the socket.</param>");
+                text.AppendLine(keyType is null
+                    ? $"{inner}    public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<{hook.Name}.{rowType}>> {Method(property)}({Ct})"
+                    : $"{inner}    public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyDictionary<{keyType}, {hook.Name}.{rowType}>> {Method(property)}({Ct})");
+                text.AppendLine($"{inner}        => global::Fathom.SnmpTypedObjects.TableAsync(this, {hook.Name}.{property}, cancellationToken);");
+                if (parameters is null) continue;
+                text.AppendLine();
+                text.AppendLine($"{inner}    /// <summary>Read one row of <see cref=\"{hook.Name}.{property}\"/>, by its INDEX.</summary>");
+                foreach (string doc in parameterDocs) text.AppendLine($"{inner}    {doc}");
+                text.AppendLine($"{inner}    /// <param name=\"cancellationToken\">A cancellation token, which reaches the socket.</param>");
+                text.AppendLine($"{inner}    public global::System.Threading.Tasks.ValueTask<{hook.Name}.{rowType}> {Method(rowType)}({parameters}, {Ct})");
+                text.AppendLine($"{inner}        => global::Fathom.SnmpTypedObjects.RowAsync(this, {hook.Name}.{rowType}.Key({arguments}), cancellationToken);");
+            }
+            text.AppendLine();
+            text.AppendLine($"{inner}    /// <summary>Read the whole module into its <see cref=\"{hook.Name}.Snapshot\"/>: one GET for the scalars, a walk per table.</summary>");
+            text.AppendLine($"{inner}    /// <param name=\"cancellationToken\">A cancellation token, which reaches the socket.</param>");
+            text.AppendLine($"{inner}    public global::System.Threading.Tasks.ValueTask<{hook.Name}.Snapshot> GetSnapshotAsync({Ct})");
+            text.AppendLine($"{inner}        => global::Fathom.SnmpSnapshot.SnapshotAsync<{hook.Name}.Snapshot>(this, cancellationToken);");
+            text.AppendLine($"{inner}}}");
+            text.AppendLine();
+        }
+
         // Last, so the handles it lists are initialised before it. The nodes are a lambda, so they are built when a MIB
         // first folds the module in, never by a typed read that touches a handle.
         text.AppendLine($"{inner}/// <summary>The module: what a device's <c>sysORTable</c> names when it implements it, and the nodes it registers.</summary>");
@@ -435,6 +517,13 @@ internal static class MibModuleEmitter
         text.AppendLine($"{pad}}}");
         if (hook.Namespace.Length > 0) text.AppendLine("}");
         return text.ToString();
+
+        // A type as the Client names it: a generated one through its module class, since inside the client an
+        // inherited member (Target, Circuit) would otherwise be found first; a BCL one as it is.
+        string Qualified(string type)
+            => type.StartsWith("global::", StringComparison.Ordinal) || type is "int" or "uint" or "long" or "string" or "byte[]" or "bool"
+                ? type
+                : $"{hook.Name}.{type}";
 
         // One property of a shape: its summary, its [MibName] when the convention does not round-trip, its type.
         void Property(Entry e, string member)

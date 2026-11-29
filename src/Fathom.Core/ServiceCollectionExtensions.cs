@@ -460,6 +460,65 @@ public static class SnmpServiceCollectionExtensions
     }
 
     /// <summary>
+    /// <b>A module's client, registered by its type</b> — <c>AddHttpClient&lt;TClient&gt;</c>'s and
+    /// <c>AddGrpcClient&lt;TClient&gt;</c>'s shape: <c>services.AddSnmpClient&lt;AcmeFanMib.Client&gt;(target =&gt; target.Address = "10.0.0.5")</c>,
+    /// then <c>AcmeFanMib.Client</c> in any constructor. Its channel profile is named for its module
+    /// (<c>Channels:ACME-FAN-MIB</c>, which a file can declare instead), and the container's MIB learns the module, so a
+    /// configuration, the plane and the shell name its objects too.
+    /// </summary>
+    /// <remarks>
+    /// Transient, as a typed <c>HttpClient</c> is and as the channel beneath it is: a client is a façade over the shared
+    /// sockets, minted per resolution. A second registration of the same client replaces the first, as
+    /// <c>AddHttpClient&lt;TClient&gt;</c>'s does.
+    /// </remarks>
+    /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
+    /// <param name="services">The collection.</param>
+    /// <param name="configure">Where the target is and how it is spoken to; a profile a file already declares needs nothing here.</param>
+    /// <returns>The profile's builder, so <c>AddDecorator</c> wraps this client's channels only.</returns>
+    public static ISnmpChannelBuilder AddSnmpClient<TClient>(
+        this IServiceCollection services,
+        Action<SnmpChannelProfileOptions>? configure = null)
+        where TClient : class, ISnmpChannel, IMibClient<TClient>
+    {
+        ISnmpChannelBuilder builder = services.AddSnmpClient<TClient>(TClient.Definition.Name, configure);
+        string name = builder.Name;
+        services.AddTransient(provider => TClient.Create(provider.GetRequiredService<ISnmpChannelFactory>().Create(name)));
+        return builder;
+    }
+
+    /// <summary>
+    /// <b>A module's client for one named target</b> — <c>AddGrpcClient&lt;TClient&gt;("name", …)</c>'s shape, for many
+    /// targets of one kind: <c>[FromKeyedServices("fan-1")] AcmeFanMib.Client</c>, or
+    /// <c>factory.Create&lt;AcmeFanMib.Client&gt;("fan-1")</c>. Never injected by its bare type, which names no target.
+    /// </summary>
+    /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
+    /// <param name="services">The collection.</param>
+    /// <param name="name">The channel profile's name, and the key the client is injected by.</param>
+    /// <param name="configure">Where the target is and how it is spoken to; a profile a file already declares needs nothing here.</param>
+    /// <returns>The profile's builder, so <c>AddDecorator</c> wraps this client's channels only.</returns>
+    public static ISnmpChannelBuilder AddSnmpClient<TClient>(
+        this IServiceCollection services,
+        string name,
+        Action<SnmpChannelProfileOptions>? configure = null)
+        where TClient : class, ISnmpChannel, IMibClient<TClient>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        ISnmpChannelBuilder builder = services.AddSnmpChannel(name, configure);
+        // The module joins the container's MIB once, however many targets of its kind are registered: a fold of the
+        // corpus is the cost, and the merge law makes a second fold of the same module the first.
+        if (!services.Any(descriptor => descriptor.ServiceType == typeof(MibClientRegistration<TClient>)))
+        {
+            services.AddSingleton<MibClientRegistration<TClient>>();
+            services.AddSnmpMib(mib => mib.With(TClient.Definition));
+        }
+
+        services.AddKeyedTransient(name, (provider, _) => TClient.Create(provider.GetRequiredService<ISnmpChannelFactory>().Create(name)));
+        return builder;
+    }
+
+    /// <summary>
     /// A named notification receiver — where traps and informs are listened for — written to the
     /// <c>Receivers</c> section a file can also declare; injected as <c>[FromKeyedServices(name)]
     /// ISnmpNotificationReceiver</c>.

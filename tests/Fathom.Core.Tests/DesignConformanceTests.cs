@@ -218,6 +218,18 @@ public sealed class DesignConformanceTests
         Assert.Equal("log", Assert.Single(provider.GetServices<SnmpSinkKind>()).Kind);
     }
 
+    /// <summary>The generic client verb, over a module the SDK ships: the same two facts as every other verb.</summary>
+    [Fact]
+    public void The_client_verb_registers_the_graph_validator_and_builds_a_validated_container()
+    {
+        var services = new ServiceCollection();
+
+        services.AddSnmpClient<Fathom.Mibs.SnmpV2Mib.Client>();
+        using ServiceProvider provider = services.BuildValidated();
+
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfiguration>));
+    }
+
     // ---- the reflection beneath the rules ----
 
     private static IEnumerable<MethodInfo> Methods()

@@ -52,6 +52,13 @@ internal sealed record SnmpAgentBuilder(string Name, IServiceCollection Services
 
 internal sealed record SnmpChannelBuilder(string Name, IServiceCollection Services) : ISnmpChannelBuilder;
 
+/// <summary>
+/// That <typeparamref name="TClient"/>'s module has joined the container's MIB — ASP.NET Core's marker-service idiom, so
+/// a hundred named clients of one module fold it in once. Never resolved.
+/// </summary>
+/// <typeparam name="TClient">The module client.</typeparam>
+internal sealed class MibClientRegistration<TClient>;
+
 internal sealed record SnmpNotificationReceiverBuilder(string Name, IServiceCollection Services) : ISnmpNotificationReceiverBuilder;
 
 /// <summary>

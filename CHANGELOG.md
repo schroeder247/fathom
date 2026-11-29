@@ -41,7 +41,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   placed, so `SnmpMib.Default.With(AcmeFanMib.Module)` — on a hand-built channel's `WithMib`, or in
   `AddSnmpMib(mib => mib.With(...))` — names a walk, a trap or `"acmeFanSpeed.2.5"` with no `.mib` file at run time.
   A vendor's NOTIFICATION-TYPE, OBJECT-GROUP and the like now compile with their own kind rather than as plain nodes.
-  Cached run-time compiles are rebuilt once (emitter version 4).
+  Cached run-time compiles are rebuilt once (emitter version 5, which also writes the module client below).
+- **A module is a client.** Every compiled module also compiles to `AcmeFanMib.Client`, as a gRPC service compiles to
+  its client: the module's objects as methods (`GetAcmeFanTableAsync()`, `GetAcmeFanEntryAsync(tray, slot)`,
+  `GetSnapshotAsync()`), what arrives named by the module with no MIB registered beside it, and every channel verb
+  still on it for what the module does not know. `services.AddSnmpClient<AcmeFanMib.Client>(target => ...)` registers
+  it as `AddHttpClient<T>` and `AddGrpcClient<T>` do — a channel profile named for the module, the container's MIB
+  taught the module, `AddDecorator` on the returned builder — and `AddSnmpClient<T>("name", ...)` with
+  `factory.Create<T>("name")` is the form for many targets of one kind. The run-time compiler's audit admits the
+  client's `CancellationToken` and `ValueTask<T>`, and nothing else from `System.Threading`.
 
 - **Record a device, play it back.** `fathom snapshot` and `Export-SnmpSnapshot` record what a device answers in
   snmpsim's `.snmprec` format; `fathom serve`, `Import-SnmpSnapshot` and `SnmpRecording` read it back and answer as

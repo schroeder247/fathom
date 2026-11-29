@@ -653,7 +653,8 @@ builds a `TypeRegistry` from generated descriptors. So:
 compilation, writing into a process-wide list a context would fold, was proposed, agreed, and withdrawn before
 it was built. It has no BCL precedent (no generated context registers itself), CA2255 forbids it in a library so
 a library's modules would be silently missed, and a test project's fixtures would leak into every context it
-built. Explicit composition is one line, and it is the line a System.Text.Json user already writes.
+built. Explicit composition is one line, and it is the line a System.Text.Json user already writes — and a module's
+generated client (§5.9ah) writes it for its own channel, so a consumer of the client writes none.
 
 ### 5.9t The module adapts to the SDK, never the other way (general VI.2; DOCS-PLAN §2)
 
@@ -1099,6 +1100,50 @@ The directory followed: an OU deeper than a site is folded onto the devices bene
 the nearest still wins, and the OUs between site and device become the device's `ou` label (5.9ae's mapping,
 one level shallower). `PathTests`, `ConfigurationTests.A_scope_inside_a_scope_is_refused_where_the_configuration_says_it`
 and `DirectoryTests.An_ou_below_a_site_folds_its_words_onto_the_devices_beneath_it_and_the_nearest_wins` pin it.
+### 5.9ah A module is a client: the typed client factory's shape (general C0, II.1, III.1, VI.1)
+
+The maintainer, 2026-11-29, after §5.9u's addendum: *"it looks like we have gone through several iterations over
+time and they all end up looking the same. I am thinking when I am writing code with http typed clients and
+factories it looks different"* — and, before it, *"I initially started this wanting something as simple and as
+elegant as typed http client factory."*
+
+The diagnosis was the shape of every iteration, not its content. Each pass added to the **descriptor** — handles
+(§5.9z), rows and groups, snapshots, keys (§5.9ab), nodes (§5.9u) — and every pass kept the same call shape: a verb
+on a channel with a descriptor passed in (`channel.TableAsync(AcmeFanMib.AcmeFanTable)`), a channel picked by a
+string key, and the schema registered on a line of its own. Read against Microsoft Learn's own examples, the HTTP
+shapes have three pieces and Fathom had two: the transport (`HttpClient` ≈ the channel) and the descriptor
+(`JsonTypeInfo<T>` ≈ the handle), but no **client type** — the object a consumer injects and calls. gRPC is the exact
+precedent: a `.proto` service compiles to a static `Greeter` with a nested `Greeter.GreeterClient`, registered with
+`AddGrpcClient<T>(o => o.Address = …)`; a MIB module is SNMP's service description, so it compiles the same way.
+
+- **`AcmeFanMib.Client`, generated beside the handles.** The module's objects as methods — `GetAcmeFanChassisAsync()`,
+  `GetAcmeFanTableAsync()`, `GetAcmeFanEntryAsync(int tray, int slot)` with the INDEX as typed parameters (the row
+  asked for as `GetUserTodosAsync(userId)` asks), `GetSnapshotAsync()` — each one line over the typed reads every
+  channel already has. Nothing new under the methods.
+- **A client is a channel.** `MibClient` is a `SnmpChannelDecorator`, so one abstraction per role holds
+  (`ISnmpChannel` is *the* client; a module specialises it), every verb and typed read stays on it, and the question
+  *"how would this work with things that are unknown?"* answers itself: what no module defines is read on the same
+  client, named as far as the MIB knows — the untyped call on the same object, as `GetStringAsync` is on a typed
+  HttpClient's, beside a named channel for the device nobody compiled anything for (`AddHttpClient("name")`'s place).
+- **The schema rides with the client.** The client folds its module into the MIB its channel names with — the
+  nearest one in the decorator chain, the corpus when there is none — once per MIB and module
+  (`ConditionalWeakTable`), and leaves a channel whose MIB already knows the module as it is. So
+  `new AcmeFanMib.Client(channel)` names what arrives with no line beside it, and keeps every name the channel had.
+- **Registered as typed clients are.** `AddSnmpClient<TClient>(target => …)` writes a channel profile named for the
+  module (`Channels:ACME-FAN-MIB`, as `AddHttpClient<T>` names its client after the type), teaches the container's MIB
+  the module once however many targets register it (ASP.NET Core's marker-service idiom), registers the client
+  transient by type, and returns the profile's `ISnmpChannelBuilder`, so `AddDecorator` chains as `AddHttpMessageHandler`
+  does. `AddSnmpClient<TClient>("fan-2", …)` is the named form — keyed, and minted by `factory.Create<TClient>("fan-2")`
+  as `GrpcClientFactory.CreateClient<T>(name)` is — never injected by its bare type, which names no target.
+- **No reflection.** `IMibClient<TSelf>` carries `static abstract Definition` and `static abstract Create(channel)`, so the
+  container and the factory mint a client by its type alone; the module class stays `static` because the client is
+  nested, as `Greeter.GreeterClient` is.
+
+One rule moved to admit it: the run-time compiler's audit refused all of `System.Threading`, and a client takes a
+`CancellationToken` and answers a `ValueTask<T>`. Those two inert types are admitted by name and nothing else there is;
+a member whose signature hands back a `Task` names `Task`, so `ValueTask.AsTask` is still refused —
+`The_audit_admits_a_clients_token_and_value_task_and_nothing_else_of_threading` pins both directions.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health

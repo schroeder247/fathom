@@ -73,6 +73,40 @@ internal static class MibsAsTypes
         #endregion
     }
 
+    public static void ClientServices(IServiceCollection services)
+    {
+        #region mibs-as-types-client-services
+        services.AddSnmpClient<AcmeFanMib.Client>(target => target.Address = "10.0.0.5")   // Channels:ACME-FAN-MIB, which a file can say instead
+            .AddDecorator(channel => channel.AsReadOnly());
+        #endregion
+    }
+
+    #region mibs-as-types-client-consumer
+    public sealed class FanDashboard(AcmeFanMib.Client fans)
+    {
+        public async Task<uint> SpeedAsync(int tray, int slot) => (await fans.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
+    }
+    #endregion
+
+    public static async Task ClientAsync(ISnmpChannel channel)
+    {
+        #region mibs-as-types-client
+        await using var fans = new AcmeFanMib.Client(channel);                                           // any channel, one built by hand included
+        IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry> rows = await fans.GetAcmeFanTableAsync();   // keyed by (tray, slot)
+        AcmeFanMib.AcmeFanEntry fan = await fans.GetAcmeFanEntryAsync(2, 5);                             // one row, by its INDEX
+        await foreach (SnmpVariableSample sample in fans.WalkAsync(AcmeFanMib.AcmeFanTable))
+            Console.WriteLine(sample);                                                                   // prints: acmeFanSpeed.2.5 = 4200
+        #endregion
+    }
+
+    public static async Task ClientUnknownAsync(AcmeFanMib.Client fans)
+    {
+        #region mibs-as-types-client-unknown
+        await foreach (SnmpVariableSample sample in fans.WalkAsync("1.3.6.1.4.1.99999.9"))
+            Console.WriteLine(sample);                                                                   // prints: enterprises.99999.9.0 = rev-b
+        #endregion
+    }
+
     public static ISnmpChannel CompiledNames(ISnmpChannel channel, IServiceCollection services)
     {
         #region mibs-as-types-compiled-names

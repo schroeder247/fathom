@@ -112,13 +112,65 @@ its rows and their typed keys, and its `Snapshot`. Dropping a vendor's MIB into 
 takes; a module a class already declares with `[MibModule]` stays that class's. The INDEX, AUGMENTS, UNITS and
 named numbers come from the module's own text, the same way a runtime import reads them.
 
+## A module is a client
+
+As a gRPC service compiles to `Greeter.GreeterClient`, every module compiles to a client. `AcmeFanMib.Client` reads
+the module's objects as methods — `GetAcmeFanChassisAsync()`, `GetAcmeFanTableAsync()`, `GetAcmeFanEntryAsync(tray, slot)`
+with the INDEX as typed parameters, `GetSnapshotAsync()` — and names what arrives with the module itself, so nothing
+is registered beside it. It is registered the way `AddHttpClient<T>` and `AddGrpcClient<T>` are, and injected by its
+type:
+
+<!-- snippet: mibs-as-types-client-services -->
+```csharp
+services.AddSnmpClient<AcmeFanMib.Client>(target => target.Address = "10.0.0.5")   // Channels:ACME-FAN-MIB, which a file can say instead
+    .AddDecorator(channel => channel.AsReadOnly());
+```
+
+<!-- snippet: mibs-as-types-client-consumer -->
+```csharp
+public sealed class FanDashboard(AcmeFanMib.Client fans)
+{
+    public async Task<uint> SpeedAsync(int tray, int slot) => (await fans.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
+}
+```
+
+`AddSnmpClient<T>` writes a channel profile named for the module, so `Channels: ACME-FAN-MIB:` in a file says the same;
+it returns the profile's builder, so `AddDecorator` wraps this client's channels only; and it teaches the container's
+MIB the module, so the configuration, the plane and the shell name its objects too. For many targets of one kind,
+name each: `AddSnmpClient<AcmeFanMib.Client>("fan-2", …)` is injected as `[FromKeyedServices("fan-2")] AcmeFanMib.Client`
+and minted by `factory.Create<AcmeFanMib.Client>("fan-2")`. Without a container, a client is built over any channel,
+and owns it:
+
+<!-- snippet: mibs-as-types-client -->
+```csharp
+await using var fans = new AcmeFanMib.Client(channel);                                           // any channel, one built by hand included
+IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry> rows = await fans.GetAcmeFanTableAsync();   // keyed by (tray, slot)
+AcmeFanMib.AcmeFanEntry fan = await fans.GetAcmeFanEntryAsync(2, 5);                             // one row, by its INDEX
+await foreach (SnmpVariableSample sample in fans.WalkAsync(AcmeFanMib.AcmeFanTable))
+    Console.WriteLine(sample);                                                                   // prints: acmeFanSpeed.2.5 = 4200
+```
+
+**What the module does not know.** A client is a channel, so everything a channel does stays on it: an object no
+compiled module defines is read as any channel reads it, named as far as the MIB knows — the untyped call on the same
+client, as `GetStringAsync` is on a typed `HttpClient`'s. Against a device that also answers a board revision under
+ACME's arc:
+
+<!-- snippet: mibs-as-types-client-unknown -->
+```csharp
+await foreach (SnmpVariableSample sample in fans.WalkAsync("1.3.6.1.4.1.99999.9"))
+    Console.WriteLine(sample);                                                                   // prints: enterprises.99999.9.0 = rev-b
+```
+
+A table's typed rows hold the columns its module declares; a walk of the table on the same client
+(`fans.WalkAsync(AcmeFanMib.AcmeFanTable)`) returns every cell the device answers, named as far as the MIB knows.
+
 ## The module names what arrives
 
 A typed read needs no MIB: on the wire the OID is the object's name, and the handle carries the OID, the type and
-the definition. What arrives with no class at the call site — a walk of a subtree, a trap, a name written as a
-string in a configuration, the shell or the CLI — is named by the MIB, and a compiled module is also the nodes the
-build placed: `AcmeFanMib.Module` is an `IReadOnlyCollection<MibNode>`, which `SnmpMib.With` folds in exactly as
-it folds a module read from text.
+the definition. A client names what arrives by itself. Without one — a channel that reads several modules, or a
+container whose configuration and plane should name a module's objects with no client registered — the module joins
+a MIB as any module does: `AcmeFanMib.Module` is an `IReadOnlyCollection<MibNode>`, the nodes the build placed, which
+`SnmpMib.With` folds in exactly as it folds a module read from text.
 
 <!-- snippet: mibs-as-types-compiled-names -->
 ```csharp
