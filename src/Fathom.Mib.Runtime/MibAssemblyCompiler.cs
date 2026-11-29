@@ -202,17 +202,28 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         catch (UnauthorizedAccessException denied) { throw NotWritable(scope, cache, source, denied); }
         key.ImportPkcs8PrivateKey(protector is null ? stored : protector.Unprotect(stored), out _);
 
-        // The public key is the private key's, whoever wrote it: written aside and moved over, so a reader never sees half.
+        // The public key is the private key's, whoever wrote it, so it too is written aside and moved into place only if
+        // none is there: concurrent compiles derive the same bytes, and the first to land is everyone's. Never replaced
+        // while others may be reading it -- Windows refuses to replace a file another thread holds open (access denied),
+        // which a replace-always here did, now and then, in the concurrent-compile test. Only a public key that is not the
+        // private key's (left from a cache whose private key was replaced) is overwritten, and that writer is alone.
         byte[] published = key.ExportSubjectPublicKeyInfo();
-        if (!File.Exists(publicPath) || !File.ReadAllBytes(publicPath).AsSpan().SequenceEqual(published))
+        Writable(scope, cache, source, () =>
         {
-            Writable(scope, cache, source, () =>
+            if (File.Exists(publicPath))
             {
-                string aside = publicPath + "." + Guid.NewGuid().ToString("N");
-                File.WriteAllBytes(aside, published);
-                File.Move(aside, publicPath, overwrite: true);
-            });
-        }
+                if (File.ReadAllBytes(publicPath).AsSpan().SequenceEqual(published)) return;
+                string stale = publicPath + "." + Guid.NewGuid().ToString("N");
+                File.WriteAllBytes(stale, published);
+                File.Move(stale, publicPath, overwrite: true);
+                return;
+            }
+
+            string aside = publicPath + "." + Guid.NewGuid().ToString("N");
+            File.WriteAllBytes(aside, published);
+            try { File.Move(aside, publicPath, overwrite: false); }
+            catch (IOException) when (File.Exists(publicPath)) { File.Delete(aside); }   // another compile placed the same key first
+        });
 
         return key;
     }
