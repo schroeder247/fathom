@@ -58,7 +58,9 @@ public sealed partial class FathomConfiguration
     /// <param name="mib">How names resolve; the standard corpus by default.</param>
     /// <param name="channels">
     /// How a target becomes something readable. Defaults to a real <see cref="SnmpChannel"/> over
-    /// <paramref name="exchange"/>; a test or a simulator substitutes here.
+    /// <paramref name="exchange"/>; a test or a simulator substitutes here. Called once per target the tree
+    /// composes, and the tree owns what it returns: the root disposes it when reconciliation drops the target and
+    /// when the root itself is disposed, so return a fresh source per call, as a factory mints one.
     /// </param>
     /// <param name="exchange">The substrate the default channels sit on.</param>
     /// <param name="clock">The clock the tree polls by; the system clock by default.</param>

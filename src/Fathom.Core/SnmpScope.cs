@@ -146,7 +146,14 @@ public class SnmpScope : SnmpContainer, ISnmpScope
     public ISnmpScope Where(Func<SnmpTarget, bool> predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);
-        return Prune(this, predicate) as SnmpScope ?? new SnmpScope(Name, [], Tier, PollOverrides, Mib, null, owns: false);
+        return Prune(this, predicate) switch
+        {
+            // A target narrowed to itself is still a view: handing back the node would hand the caller the owner of
+            // its channel. The view stamps nothing and refines nothing of its own; the node beneath does both.
+            SnmpTargetNode target => new SnmpScope(Name, [target], SnmpTier.None, null, Mib, null, owns: false),
+            SnmpScope view => view,
+            _ => new SnmpScope(Name, [], Tier, PollOverrides, Mib, null, owns: false),
+        };
     }
 
     /// <summary>
@@ -201,6 +208,14 @@ public class SnmpScope : SnmpContainer, ISnmpScope
 /// that owns the one channel its variables share — which is what lets a target's branches batch into one
 /// PDU rather than one datagram each.
 /// </summary>
+/// <remarks>
+/// <b>It owns the channel it is handed.</b> Disposing the node disposes its branches, which leave the shared
+/// channel alone, and then the channel, once. A node the configuration composed (<see cref="SnmpEnvironments"/>)
+/// belongs to the root instead: the root closes the node's channel when reconciliation drops the node and when the
+/// root itself is disposed, so a caller holding a node the tree handed out — <c>Targets["core-1"]</c>, or a
+/// container scope that resolved it by name and disposes what it resolved — cannot close a wire the tree still
+/// polls over. A <see cref="SnmpScope.Where(Func{SnmpTarget, bool})"/> over a node is a view and owns nothing.
+/// </remarks>
 public sealed class SnmpTargetNode : SnmpScope, ISnmpTargetNode
 {
     /// <summary>The whole subtree, when a target names no variables.</summary>
@@ -272,6 +287,34 @@ public sealed class SnmpTargetNode : SnmpScope, ISnmpTargetNode
     private readonly ISnmpQueryable _channel;
     private readonly TimeProvider _clock;
     private readonly Lazy<SnmpVariableScopeCollection> _variables;
+    private int _closed;
+
+    /// <summary>
+    /// Whether disposing this node leaves its channel open — <see cref="StreamReader"/>'s <c>leaveOpen</c>, for a
+    /// node. Set by the composition: a node it builds is the root's, and the root closes the channel itself.
+    /// </summary>
+    internal bool LeaveOpen { get; init; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The branches first, then the channel, once — unless the node is the root's (<see cref="LeaveOpen"/>), whose
+    /// channel the root closes when it is done with the node.
+    /// </remarks>
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync().ConfigureAwait(false);
+        if (!LeaveOpen) await CloseAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Close the channel this node was handed, once — what the root does for a node it composed.</summary>
+    internal async ValueTask CloseAsync()
+    {
+        if (Interlocked.Exchange(ref _closed, 1) != 0) return;
+        // The container's own order: an asynchronous release where there is one, else a synchronous one. A source
+        // that is neither holds nothing to release.
+        if (_channel is IAsyncDisposable asynchronous) await asynchronous.DisposeAsync().ConfigureAwait(false);
+        else (_channel as IDisposable)?.Dispose();
+    }
 
     /// <summary>Which target this node speaks for.</summary>
     public SnmpTarget Target { get; }

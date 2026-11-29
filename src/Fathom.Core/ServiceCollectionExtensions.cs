@@ -62,6 +62,12 @@ public static class SnmpServiceCollectionExtensions
     /// Add the SDK, bound to a section of configuration — the configuration, wherever it lives. A bad key is a
     /// startup failure naming it, not a device that mysteriously never answers.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Dispose the container with <c>await using</c>; <see cref="AddSnmp(IServiceCollection, Func{SnmpMib, SnmpMib})"/>
+    /// says why.
+    /// </para>
+    /// </remarks>
     /// <param name="services">The collection.</param>
     /// <param name="section">The configuration's root — a <c>Fathom</c> section, a context, a manager.</param>
     /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
@@ -99,6 +105,10 @@ public static class SnmpServiceCollectionExtensions
     /// and beneath a property the chain descends the tree it describes. What only code can hand over — an
     /// agent's state, a channel decorator — has a verb of its own beside this.
     /// </para>
+    /// <para>
+    /// Dispose the container with <c>await using</c>; <see cref="AddSnmp(IServiceCollection, Func{SnmpMib, SnmpMib})"/>
+    /// says why.
+    /// </para>
     /// </remarks>
     /// <param name="services">The collection.</param>
     /// <param name="configuration">The chain: the environment, and everything beside it.</param>
@@ -123,6 +133,20 @@ public static class SnmpServiceCollectionExtensions
     /// line, and whatever the host added, layered as the host layers them, re-bound as the host reloads them.
     /// Without one, the graph is what the fluent verbs write in code.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Dispose the container with <c>await using</c>.</b> What this composes releases asynchronously: the
+    /// shared socket set waits for its receive loops, the data plane for its polls, the tree for its channels.
+    /// The framework's own service discovery, composed here so a target may be named rather than addressed, holds
+    /// a <see cref="Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver"/>, which implements
+    /// <see cref="IAsyncDisposable"/> alone. <see cref="ServiceProvider.Dispose"/> refuses such a graph by the
+    /// container's own design, naming the type and saying "Use DisposeAsync to dispose the container", so
+    /// <c>await using ServiceProvider provider = …</c> is the disposal this supports, and making Fathom's own
+    /// types synchronous would not change it. A host already disposes its provider asynchronously (the generic
+    /// host's <see cref="IDisposable.Dispose"/> waits on its <see cref="IAsyncDisposable.DisposeAsync"/>), and
+    /// so does <see cref="FathomContext"/>.
+    /// </para>
+    /// </remarks>
     /// <param name="services">The collection.</param>
     /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
     public static IServiceCollection AddSnmp(

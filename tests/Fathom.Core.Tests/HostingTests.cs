@@ -193,4 +193,51 @@ public sealed class HostingTests
         Assert.NotNull(provider.GetRequiredService<SnmpEnvironments>());
     }
 
+    private static readonly SnmpTarget Somewhere = new() { Name = "core-1", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161) };
+
+    /// <summary>
+    /// <b>A container over the graph is disposed with <c>await using</c>, and that is the framework's word.</b>
+    /// <c>AddSnmp</c> composes the framework's service discovery, whose resolver implements
+    /// <see cref="IAsyncDisposable"/> alone, so <see cref="ServiceProvider.Dispose"/> refuses the graph as soon as
+    /// anything has resolved through it, whatever Fathom's own types implement. The documentation pass found it:
+    /// tutorial step 1 wrote <c>using ServiceProvider</c> and threw on the way out, naming
+    /// <see cref="SnmpDiscovery"/>. Discovery's own release is synchronous, so it is <see cref="IDisposable"/> and
+    /// is released before the refusal: the container disposes in reverse order of creation, and discovery is
+    /// created after the resolver it holds.
+    /// </summary>
+    [Fact]
+    public async Task A_container_over_the_graph_refuses_synchronous_disposal_for_the_frameworks_service_discovery()
+    {
+        // The deciding fact: if the resolver ever disposes synchronously, the decision to support only `await using` is open again.
+        Assert.False(typeof(IDisposable).IsAssignableFrom(typeof(Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver)));
+        // A substrate the container did not create, so the refused disposal below leaks no socket.
+        ServiceProvider provider = new ServiceCollection().AddSingleton<ISnmpExchange>(new Silent()).AddSnmp().BuildServiceProvider();
+        await using (provider.GetRequiredService<ISnmpChannelFactory>().Create(Somewhere)) { }
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(provider.Dispose);
+
+        Assert.Contains(typeof(Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver).FullName!, refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The disposal the graph supports: asynchronous, once a channel has been minted over the shared substrate.</summary>
+    [Fact]
+    public async Task A_container_over_the_graph_disposes_asynchronously_once_a_channel_is_minted()
+    {
+        ServiceProvider provider = new ServiceCollection().AddSnmp().BuildServiceProvider();
+        await using (provider.GetRequiredService<ISnmpChannelFactory>().Create(Somewhere)) { }
+
+        await provider.DisposeAsync();
+
+        Assert.Throws<ObjectDisposedException>(() => provider.GetRequiredService<ISnmpChannelFactory>());
+    }
+
+    private sealed class Silent : ISnmpExchange
+    {
+        public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(ReadOnlyMemory<byte> request, int requestId, System.Net.IPEndPoint target, TimeSpan timeout, CancellationToken cancellationToken = default)
+            => throw new SnmpUnreachableException($"'{target}' did not answer");
+
+        public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, System.Net.IPEndPoint target, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }

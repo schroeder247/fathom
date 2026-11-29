@@ -58,6 +58,11 @@ public static class SnmpLogging
     }
 
     /// <summary>Log everything read through this source.</summary>
+    /// <remarks>
+    /// What this returns is <see cref="IAsyncDisposable"/> and disposes <paramref name="inner"/> with itself, as a
+    /// <see cref="SnmpChannelDecorator"/> disposes the channel it wraps, so a node handed the logged source still
+    /// closes the channel beneath it.
+    /// </remarks>
     /// <param name="inner">The source to wrap.</param>
     /// <param name="logger">Where to write.</param>
     /// <param name="name">What to call it in the log.</param>
@@ -140,9 +145,18 @@ public static class SnmpLogging
         }
     }
 
-    private sealed class LoggedQueryable(ISnmpQueryable inner, ILogger logger, string name) : ISnmpQueryable, ISnmpCircuit
+    private sealed class LoggedQueryable(ISnmpQueryable inner, ILogger logger, string name) : ISnmpQueryable, ISnmpCircuit, IAsyncDisposable
     {
         public SnmpCircuit Circuit => (inner as ISnmpCircuit)?.Circuit ?? SnmpCircuit.None;
+
+        // Disposed with what it decorates, as a channel decorator is: whoever owns the logged source owns both. A
+        // target node holds its channel through this when the tree logs, and closes the channel by closing this.
+        public ValueTask DisposeAsync()
+        {
+            if (inner is IAsyncDisposable asynchronous) return asynchronous.DisposeAsync();
+            (inner as IDisposable)?.Dispose();
+            return ValueTask.CompletedTask;
+        }
 
         public IAsyncEnumerable<SnmpVariableSample> GetAsync(
             IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
@@ -194,7 +208,7 @@ public static class SnmpLogging
                 () => monitor.Current);
         }
 
-        public ValueTask DisposeAsync() => inner.DisposeAsync();
+        public ValueTask DisposeAsync() => _queries.DisposeAsync();                       // which disposes the node it logs
     }
 }
 

@@ -23,8 +23,14 @@ namespace Fathom;
 /// has no targets, and the hosted service resolves before it composes so a started host has them. Resolution
 /// failures are logged and leave the last known endpoints in place — a name that stops resolving does not
 /// empty a scope.
+/// <para>
+/// Its release is synchronous — it stops following the network, the configuration and each source's change
+/// token — so it is <see cref="IDisposable"/>, the shape a container disposes either way. The container that
+/// holds it still needs <c>await using</c>: the framework's resolver beneath it releases only asynchronously
+/// (see <see cref="SnmpServiceCollectionExtensions.AddSnmp(Microsoft.Extensions.DependencyInjection.IServiceCollection, Func{SnmpMib, SnmpMib})"/>).
+/// </para>
 /// </remarks>
-public sealed class SnmpDiscovery : IAsyncDisposable
+public sealed class SnmpDiscovery : IDisposable
 {
     private readonly ServiceEndpointResolver _resolver;
     private readonly IOptionsMonitor<FathomConfiguration> _options;
@@ -179,13 +185,12 @@ public sealed class SnmpDiscovery : IAsyncDisposable
         public void Dispose() => action();
     }
 
-    /// <inheritdoc/>
-    public ValueTask DisposeAsync()
+    /// <summary>Stop following: the network, the configuration, and every source's change token. The resolver is the container's.</summary>
+    public void Dispose()
     {
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
         _documentChanges?.Dispose();
         foreach (IDisposable following in _following.Values) following.Dispose();
         _following.Clear();
-        return ValueTask.CompletedTask;                                                  // the resolver is the container's
     }
 }

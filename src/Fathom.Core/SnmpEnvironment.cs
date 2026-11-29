@@ -417,8 +417,9 @@ public sealed class SnmpEnvironments : SnmpScope
                 kept += k;
             }
 
+            // A node the configuration dropped is the root's to end, and its channel with it.
             foreach (SnmpTargetNode gone in before)
-                if (!next.Reused.Contains(gone)) gone.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                if (!next.Reused.Contains(gone)) EndAsync(gone).AsTask().GetAwaiter().GetResult();
 
             SnmpLog.Reconciled(Log, Name, TargetNodes.Length, added, removed, kept);
         }
@@ -458,12 +459,25 @@ public sealed class SnmpEnvironments : SnmpScope
         public SnmpMonitor Live { get; set; } = SnmpMonitor.Empty;
     }
 
+    private static async ValueTask EndAsync(SnmpTargetNode node)
+    {
+        await node.DisposeAsync().ConfigureAwait(false);
+        await node.CloseAsync().ConfigureAwait(false);
+    }
+
     /// <inheritdoc/>
+    /// <remarks>
+    /// The channels the tree composed are the root's, closed after the nodes over them and before the sockets
+    /// beneath them. Idempotent, as a container needs: it holds the root under each face it was registered as,
+    /// and disposes each.
+    /// </remarks>
     public override async ValueTask DisposeAsync()
     {
         _following?.Dispose();
         foreach (IDisposable also in _also) also.Dispose();
+        SnmpTargetNode[] nodes = TargetNodes;
         await base.DisposeAsync().ConfigureAwait(false);
+        foreach (SnmpTargetNode node in nodes) await node.CloseAsync().ConfigureAwait(false);
         if (_owned is not null) await _owned.DisposeAsync().ConfigureAwait(false);
     }
 }
