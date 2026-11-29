@@ -15,6 +15,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 
 ## 1. Choose a stream policy
 
+<!-- snippet: scale-and-buffering-stream-policy -->
 ```csharp
 await using var receiver = new UdpSnmpNotificationReceiver(
     new IPEndPoint(IPAddress.Any, 162),
@@ -37,6 +38,7 @@ A lossy policy is honest about it: `receiver.DroppedCount` is how many notificat
 since the socket opened, exact under every drop mode, and each one is logged as event 1505 with its source
 and trap OID. An inform is acknowledged before it is buffered, so a dropped inform was still acknowledged.
 
+<!-- snippet: scale-and-buffering-count-the-loss -->
 ```csharp
 Console.WriteLine($"{receiver.DroppedCount} dropped");
 ```

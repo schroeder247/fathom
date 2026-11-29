@@ -216,7 +216,7 @@ Variable names in every example, always the same: `mib` (an `SnmpMib`), `target`
 ## 4. C# examples are usage, copied from programs that build
 
 A C# example is a `#region` of a program in `samples/` that builds with the solution (`dotnet build Fathom.slnx`
-in CI builds all five; none is run there) — the Azure SDK's snippet convention. On the page, the fence is headed
+in CI builds all six; none is run there) — the Azure SDK's snippet convention. On the page, the fence is headed
 by a marker naming its region, and its code is the region word for word:
 
 ````markdown
@@ -229,13 +229,18 @@ by a marker naming its region, and its code is the region word for word:
 `SnippetTests` (`tests/Fathom.Core.Tests`) compares every marked fence with its region, fails on a fence that
 drifted, a marker that names no region, and a region no page shows; `FATHOM_WRITE_SNIPPETS=1` writes the fences
 from the regions. So a renamed member breaks the program, and the program's fix reaches the page — never the page
-alone. A fence with no marker is not checked, and is the exception to justify. Its output is what a run of that
-program printed:
+alone. A fence with no marker is not checked, and is the exception to justify (the list is at the end of this
+section). Its output is what a run of that program printed:
 
 - **Recipes:** every recipe on `cookbook.md` is a `#region` in `samples/Cookbook/Program.cs`, named for the
   recipe; the outputs are from `dotnet run --project samples/Cookbook` (its README).
-- **Tutorial:** the steps are drawn from `samples/Tour`, `samples/Cookbook`, `samples/Configured` and
-  `samples/Service`, as `tutorial/index.md` says. The quickstart's blocks are not drawn from any one program.
+- **Every other page:** its C# is in `samples/Snippets`, one file per page in the page's folder
+  (`Concepts/Components.cs` is `concepts/components.md`, `Tutorial/Watch.cs` is `tutorial/05-watch.md`), one method
+  per example; the method's parameters are what the page's Setup block or an earlier example defined, so they
+  stay outside the region. Region names start with the page's name (`components-channel`, `tutorial-watch-plan`).
+  `Program.cs` is the landing page's example, a whole program that serves its own device (`dotnet run --project
+  samples/Snippets`); the rest is built, not run, and an output a page shows for it is what that method printed
+  run against agents served on loopback.
 
 The region is the **usage**, not the program's scaffolding:
 
@@ -256,9 +261,29 @@ Rules (a review checks them; `SnippetTests` checks only that a marked fence is i
 - Setup that the page's Setup block covers (`factory`, `mib`, `target`) stays outside the region.
 - An example's output is copied from a run, never typed.
 - Region names are kebab-case and unique across the repository.
+- A type the page teaches the reader to write — an `ISnmpQueryable` fake, an `ISnmpExchange`, a decorator, an
+  `IMibRowBound<T>` record, a `[MibModule]` class — is usage, and is a region of its own. C# cannot put a type and
+  statements in one region, so a page never shows them in one fence: the type's fence, a sentence, then its use.
+- A snippet compiles the way a reader's program does: the files are in `namespace Snippets.*`, outside `Fathom`,
+  with the `using` lines the page names. Inside a `Fathom.*` namespace the enclosing namespace wins every lookup,
+  which hid that `SnmpNotifications` is in both `Fathom` and `Fathom.Snmp`; the pages say `Fathom.SnmpNotifications`.
+- When a piece built by hand seems to lack something (names, a credential, a clock), the example composes the piece
+  that supplies it — `new SnmpChannel(…).WithMib(mib)`, a v3 target from the sender factory — rather than the prose
+  explaining the gap or the output showing it.
 
 Test-only helpers (`Str(...)`, `Rig(...)`, `_rig.Target(...)`) must not appear inside a region; use the
 public API or hoist the helper call above the region into a named variable.
+
+**The exceptions.** Three of the site's 197 C# fences are not regions, each for a reason a region cannot meet:
+
+| Page | Fence | Why it is not a region |
+| --- | --- | --- |
+| `cookbook.md`, Setup | `using Fathom;` … four `using` directives | directives alone, not code; the cookbook program's own list adds its scaffolding (`Fathom.Cli` for the YAML adapter, `System.Text` for its served devices) |
+| `how-to/extend-fathom.md` §4 | `public sealed class DatadogProfileExporter(string name) : ISnmpTemplateExporter` | its `Export` body is `...`, the format the reader writes; the line that uses it is a region, compiled against a stand-in with the same members |
+| `reference/analysis.md`, Sinks | `public sealed class ParquetSink(…) : ISnmpSink, ISnmpSinkKind` | the summary's use is `...`, the Parquet writer the reader brings; its registration is a region, compiled against a stand-in with the same members |
+
+A new fence is a region unless it is one of these kinds — directives alone, or a type whose body is the reader's to
+write — and a fence of those kinds is added to this table.
 
 ## 5. PowerShell pages
 
@@ -326,4 +351,4 @@ The reader must be able to SEE the components and use each one at the smallest l
 - `MirroredPageTests` (`tests/Fathom.Core.Tests`) renders the design documents the site publishes
   (`reference/coverage.md`, `reference/rfc-conformance.md`) from `docs/` and fails on a copy that drifted;
   `FATHOM_WRITE_PAGES=1` renders them. Edit the file in `docs/`, never the copy.
-- Nothing checks unmarked C#, dead links, TOC coverage or YAML style; those are review's.
+- Nothing checks the unmarked C# (the three fences §4 lists), dead links, TOC coverage or YAML style; those are review's.

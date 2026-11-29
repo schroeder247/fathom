@@ -32,6 +32,9 @@ below exists in `src/Fathom.Wire/SnmpException.cs` and `src/Fathom.Core`.
 
 ## Filtering
 
+`channel` is the one the Setup block of [Compose a request](../how-to/compose-a-request.md#prerequisites) mints.
+
+<!-- snippet: errors-filtering -->
 ```csharp
 try
 {

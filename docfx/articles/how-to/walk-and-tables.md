@@ -18,6 +18,7 @@ and `context`.
 for, and a `break` stops asking. It uses GETBULK at v2c and above and GETNEXT at v1, and stops at the
 subtree's boundary.
 
+<!-- snippet: walk-and-tables-walk -->
 ```csharp
 await foreach (SnmpVariableSample cell in channel.WalkAsync(mib.Reference("ifTable")))
     Console.WriteLine($"{cell.Object.Name} = {cell.Value}");
@@ -30,13 +31,17 @@ ifIndex.1 = 1
 ifIndex.2 = 2
 ifDescr.1 = eth0
 ifDescr.2 = eth1
-...
+ifOperStatus.1 = 1
+ifOperStatus.2 = 2
+ifInOctets.1 = 18161
+ifInOctets.2 = 19161
 ```
 
 ## 2. Filter the walk with LINQ
 
 The walk is a stream, so a question about it is async LINQ — nothing is buffered that you did not ask for:
 
+<!-- snippet: walk-and-tables-filter -->
 ```csharp
 int up = await channel.WalkAsync(mib.Reference("ifOperStatus")).CountAsync(cell => cell.Value.As<int>() == 1);
 ```
@@ -46,6 +51,7 @@ int up = await channel.WalkAsync(mib.Reference("ifOperStatus")).CountAsync(cell 
 `TableAsync` walks the table and hands back an `SnmpTable`: rows in index order, each an `SnmpRow` keyed by
 column name.
 
+<!-- snippet: walk-and-tables-table -->
 ```csharp
 SnmpTable table = await channel.TableAsync("ifTable");
 
@@ -67,9 +73,9 @@ already hold, which is how a stored walk becomes a table again.
 
 ## 4. Read typed rows
 
-A row type that implements `IMibRowBound<TRow>` names its table and binds itself, and `TableAsync<TRow>`
-returns it:
+A row type that implements `IMibRowBound<TRow>` names its table and binds itself:
 
+<!-- snippet: walk-and-tables-row-type -->
 ```csharp
 private sealed record Interface(int Index, string Description, uint InOctets, bool Up) : IMibRowBound<Interface>
 {
@@ -81,7 +87,12 @@ private sealed record Interface(int Index, string Description, uint InOctets, bo
         row.Get<uint>("ifInOctets"),
         row.Get<int>("ifOperStatus") is 1);
 }
+```
 
+and `TableAsync<TRow>` returns it:
+
+<!-- snippet: walk-and-tables-typed-rows -->
+```csharp
 IReadOnlyList<Interface> interfaces = await channel.TableAsync<Interface>();
 foreach (Interface iface in interfaces)
     Console.WriteLine($"{iface.Description}: {iface.InOctets} octets in, {(iface.Up ? "up" : "down")}");
@@ -102,9 +113,10 @@ The MIB source generator writes such records for you from the MIB module itself 
 The same verb on the environment fans out over every target and stamps each sample with its target and
 scope, so one `GroupBy` is the per-device view:
 
+<!-- snippet: walk-and-tables-every-target -->
 ```csharp
 await foreach (var device in context.Environments.WalkAsync("ifTable").GroupBy(cell => cell.Target))
-    Console.WriteLine($"{device.Key}: {await device.CountAsync()} cells");
+    Console.WriteLine($"{device.Key}: {device.Count()} cells");
 ```
 
 ## Next steps

@@ -10,6 +10,7 @@ key the binder refuses (`ErrorOnUnknownConfiguration` is on, so a typo is a star
 
 ## One graph, two faces
 
+<!-- snippet: config-file-two-faces -->
 ```csharp
 // The host's own configuration is the configuration, under its Fathom section, followed as the host reloads it.
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
@@ -18,6 +19,8 @@ builder.Services.AddSnmp();
 // Or a section given explicitly; or a configuration in code; or a hashtable from a shell.
 using FathomContext context = FathomContext.From(configuration.GetSection("Fathom"));
 ```
+
+`configuration` there is any `IConfiguration`, built as in [Configure from a file](../tutorial/08-configure-from-a-file.md).
 
 Keys are case-insensitive. Durations are `TimeSpan` text (`00:00:05`). A list is a sequence; a named thing
 (environments, scopes, watches, policies, channels, receivers, agents) is a map whose key is the name, so a

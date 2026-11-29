@@ -205,6 +205,10 @@ dotnet_diagnostic.CA1305.severity = none
 dotnet_diagnostic.CA1303.severity = none
 dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA1062.severity = none
+# A sample composes the smallest pieces the way the factory does: `new SnmpChannel(...).WithMib(mib)` hands the channel
+# to a decorator, and SnmpChannelDecorator disposes its Inner. Passing a disposable to a method is the transfer; CA2000
+# stays an error for one created and dropped.
+dotnet_code_quality.CA2000.dispose_ownership_transfer_at_method_call = true
 
 # The two EXECUTABLES. Same reasoning as tests and tools, one rung up: an application is the caller, not
 # the library. CA1873 exists to stop a library allocating for a message the host may have disabled — but a

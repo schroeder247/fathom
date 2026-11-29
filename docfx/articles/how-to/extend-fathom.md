@@ -35,6 +35,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 a datagram that does not. Decorate rather than rebuild, so a replacement someone else registered is wrapped
 and not obliterated.
 
+<!-- snippet: extend-fathom-capturing-exchange -->
 ```csharp
 public sealed class Capturing(ISnmpExchange inner) : ISnmpExchange
 {
@@ -48,7 +49,12 @@ public sealed class Capturing(ISnmpExchange inner) : ISnmpExchange
 
     public ValueTask DisposeAsync() => inner.DisposeAsync();
 }
+```
 
+Registered before `AddSnmp()`, it is the exchange every channel the container mints speaks through:
+
+<!-- snippet: extend-fathom-register-exchange -->
+```csharp
 services.AddSingleton<ISnmpExchange>(_ => new Capturing(new UdpSnmpExchange()));
 services.AddSnmp();
 ```
@@ -67,6 +73,7 @@ retransmit as its own call — see [Add resilience](resilience.md).
 `SnmpMib` is immutable and composes: `With(nodes)` is a corpus with more in it, and `AddSnmpMib` takes the
 function that builds the container's one.
 
+<!-- snippet: extend-fathom-add-to-corpus -->
 ```csharp
 services.AddSnmpMib(mib => mib.With(MibDirectoryLoader.Load("./vendor-mibs", mib)));
 ```
@@ -80,6 +87,7 @@ see [Use and author typed MIBs](typed-mibs.md#5-import-vendor-mib-text).
 `ISnmpSampleSink` is one method, `WriteAsync(sample)`, and `SnmpSinks.WriteAsync(sink, stream)` feeds it a
 whole stream:
 
+<!-- snippet: extend-fathom-console-sink -->
 ```csharp
 public sealed class ConsoleSink : ISnmpSampleSink
 {
@@ -89,7 +97,12 @@ public sealed class ConsoleSink : ISnmpSampleSink
         return ValueTask.CompletedTask;
     }
 }
+```
 
+Inside a `BackgroundService`, its `ExecuteAsync(stoppingToken)` feeds it the plane until the host stops:
+
+<!-- snippet: extend-fathom-feed-sink -->
+```csharp
 await new ConsoleSink().WriteAsync(context.Plane!, stoppingToken);
 ```
 
@@ -107,7 +120,12 @@ public sealed class DatadogProfileExporter(string name) : ISnmpTemplateExporter
     public string FileExtension => ".yaml";
     public string Export(SnmpVariableSet data, SnmpMib mib) => ...;
 }
+```
 
+Whatever the format, it exports what a channel reads:
+
+<!-- snippet: extend-fathom-export -->
+```csharp
 string profile = new DatadogProfileExporter("core-1").Export(await channel.SnapshotAsync("1.3.6.1.2.1"), mib);
 ```
 

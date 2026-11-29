@@ -18,9 +18,10 @@ default policy (an authenticated user) when it names none. An HTTP request that 
 makes the context walk LLDP across a network — is an operation, and an anonymous caller should not be able to
 start one because a host forgot a line.
 
+<!-- snippet: serve-over-http-authorize -->
 ```csharp
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken();
 builder.Services.AddAuthorization(policies => policies.AddPolicy("snmp-operators", p => p.RequireRole("netops")));
 builder.Services.AddSnmp();                       // the host's Fathom section; Api: { AuthorizationPolicy: snmp-operators }
 
@@ -46,6 +47,7 @@ The other routes read what the context already holds — the configuration (alwa
 tree, the plane — and send nothing. They follow the host's posture, and `MapFathom()` returns the
 `RouteGroupBuilder`, so the native conventions apply to the whole API at once:
 
+<!-- snippet: serve-over-http-require-authorization -->
 ```csharp
 app.MapFathom().RequireAuthorization("snmp-readers");   // every route; the operating ones still need theirs too
 ```

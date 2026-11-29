@@ -14,6 +14,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 
 ## 1. Write one object
 
+<!-- snippet: write-safely-one-object -->
 ```csharp
 var newName = new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("edge-9"u8.ToArray()));
 
@@ -33,6 +34,7 @@ An agent that refuses answers with an error-status, and the channel raises `Snmp
 status and the index of the varbind that failed. A device that does not answer raises
 `SnmpUnreachableException`. Both are `SnmpException`, which is what a caller filters on.
 
+<!-- snippet: write-safely-refused -->
 ```csharp
 try
 {
@@ -48,6 +50,7 @@ catch (SnmpErrorException refused)
 
 One `SetAsync` call is one PDU, and RFC 3416 §4.2.5 makes a SET atomic: every varbind is applied or none is.
 
+<!-- snippet: write-safely-one-pdu -->
 ```csharp
 await foreach (SnmpVariableSample _ in channel.SetAsync(
 [
@@ -61,6 +64,7 @@ await foreach (SnmpVariableSample _ in channel.SetAsync(
 `AsReadOnly` is a decorator: reads pass through, a SET is refused with `SnmpRefusedException` before it is
 encoded.
 
+<!-- snippet: write-safely-read-only -->
 ```csharp
 ISnmpChannel readOnly = factory.Create(target).AsReadOnly();
 
@@ -88,6 +92,7 @@ policy, and retrying never changes it.
 `WithinSubtree` refuses, rather than filters, anything outside the subtrees it was given — a read, a walk
 or a write:
 
+<!-- snippet: write-safely-subtree -->
 ```csharp
 ISnmpChannel confined = factory.Create(target).WithinSubtree("system");
 
@@ -103,6 +108,9 @@ catch (SnmpRefusedException refused)
 
 ## 6. Apply the rule to every channel the container mints
 
+`services` is the application's `IServiceCollection`, before it is built:
+
+<!-- snippet: write-safely-every-channel -->
 ```csharp
 services.AddSnmp().AddSnmpChannelDecorator(channel => channel.AsReadOnly());
 ```

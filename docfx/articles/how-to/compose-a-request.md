@@ -6,14 +6,12 @@ and the shapes they return.
 
 ## Prerequisites
 
-The Setup block every how-to on this site starts from — a context over one target, and the names it
-answers in:
+The Setup block every how-to on this site starts from — with `using Fathom;` and `using Fathom.Snmp;`, a
+context over one target and the names it answers in:
 
+<!-- snippet: compose-a-request-setup -->
 ```csharp
-using Fathom;
-using Fathom.Snmp;
-
-FathomContext context = FathomContext.From(new FathomConfiguration()
+using FathomContext context = FathomContext.From(new FathomConfiguration()
     .Environment("lab", lab => lab.Target("core-1", "10.0.0.1", target => target.WithCommunity("public"))));
 
 ISnmpChannelFactory factory = context.Channels;        // mints channels over the context's one socket set
@@ -31,6 +29,7 @@ await using ISnmpChannel channel = factory.Create(target);
 `ReadAsync` takes any number of objects, asks for them in one GET, and hands back an `SnmpVariableSet`:
 keyed by OID, typed by the MIB, readable by name.
 
+<!-- snippet: compose-a-request-read-several -->
 ```csharp
 SnmpVariableSet read = await channel.ReadAsync(["sysName.0", "sysUpTime.0", "sysContact.0"]);
 
@@ -59,6 +58,7 @@ will not fit a datagram — one enormous binding, or a SET, which is one transac
 `GetAsync` is the same request as a stream of `SnmpVariableSample`: the first varbind is yours before the
 last is decoded, and every sample carries the object, the value and the time it was read.
 
+<!-- snippet: compose-a-request-stream -->
 ```csharp
 await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName.0"), mib.Reference("ifNumber.0")]))
     Console.WriteLine($"{sample.Object.Name} = {sample.Value} at {sample.At:HH:mm:ss}");
@@ -67,8 +67,8 @@ await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sys
 Output:
 
 ```text
-sysName.0 = core-1 at 10:14:02
-ifNumber.0 = 2 at 10:14:02
+sysName.0 = core-1 at 18:07:46
+ifNumber.0 = 2 at 18:07:46
 ```
 
 `SnmpObjectReference` is what every verb takes: a name (`mib.Reference("sysName.0")`) or an OID, and a
@@ -79,12 +79,13 @@ string converts to it implicitly, which is why `ReadAsync(["sysName.0"])` needs 
 `SnapshotAsync` walks a subtree and materializes it as one `SnmpVariableSet`, the shape you diff, serve or
 export:
 
+<!-- snippet: compose-a-request-snapshot -->
 ```csharp
 SnmpVariableSet system = await channel.SnapshotAsync("system");
 SnmpVariableSet later = await channel.SnapshotAsync("system");
 
 foreach (SnmpVariableDelta change in system.Diff(later).Changed)
-    Console.WriteLine(change);                          // sysUpTime.0: 00:20:34 → 00:20:39
+    Console.WriteLine(change);                          // sysUpTimeInstance: 00:20:34.5700000 → 00:20:34.5800000
 ```
 
 A walk that streams is `WalkAsync` — see [Walk a subtree and read tables](walk-and-tables.md).
@@ -94,11 +95,12 @@ A walk that streams is `WalkAsync` — see [Walk a subtree and read tables](walk
 Every node of the tree is an `ISnmpQueryable`: the target node, its scope, the environment. The verb is the
 same; the request fans out to every target beneath, and each sample is stamped with where it came from.
 
+<!-- snippet: compose-a-request-any-depth -->
 ```csharp
 SnmpEnvironments environment = context.Environments;
 
 await foreach (SnmpVariableSample sample in environment.GetAsync(["sysName.0"]))
-    Console.WriteLine($"{sample.Scope}/{sample.Target}: {sample.Value}");
+    Console.WriteLine($"{sample.Environment}/{sample.Target}: {sample.Value}");
 
 SnmpVariableSetCollection systems = await environment.SnapshotAsync("system");   // one set per target, by name
 Console.WriteLine(systems["core-1"].Get<string>("sysDescr.0"));

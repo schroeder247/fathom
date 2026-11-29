@@ -20,6 +20,7 @@ flowchart LR
 
 **By hand.** Every component is a constructor or a static; nothing is hidden.
 
+<!-- snippet: composition-by-hand -->
 ```csharp
 await using var exchange = new UdpSnmpExchange();
 SnmpMib mib = SnmpMib.Default;
@@ -39,6 +40,7 @@ await using SnmpMonitor monitor = environment.Observe(new SnmpPollPlan(["sysUpTi
 **Through the configuration.** The same words, once, as data. The configuration is `FathomConfiguration`, written
 fluently in code, bound from configuration, or loaded from a file.
 
+<!-- snippet: composition-through-configuration -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
     .Environment("lab", lab => lab.Scope("dc-a", scope => scope
@@ -48,7 +50,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 using FathomContext context = FathomContext.From(configuration);
 await context.StartAsync();
-await foreach (SnmpVariableSample sample in context.Plane) Console.WriteLine(sample);
+await foreach (SnmpVariableSample sample in context.Plane!) Console.WriteLine(sample);
 ```
 
 `FathomContext.From` is the container in one line: it builds a host, calls `AddSnmp`, and hands out what the
@@ -87,8 +89,9 @@ By hand you own the lifetime and the wiring. The container adds five things you 
 
 Every name in the configuration is a key. A target node, a channel profile, an agent and a receiver inject by name:
 
+<!-- snippet: composition-keyed-services -->
 ```csharp
-public sealed class Uplinks([FromKeyedServices("core-1")] ISnmpTargetNode core, [FromKeyedServices("uplink")] ISnmpChannel channel);
+public sealed record Uplinks([FromKeyedServices("core-1")] ISnmpTargetNode Core, [FromKeyedServices("uplink")] ISnmpChannel Channel);
 ```
 
 `context.Channels.Create("uplink")` and `context.Environments.Targets["core-1"]` are the same lookups by hand.

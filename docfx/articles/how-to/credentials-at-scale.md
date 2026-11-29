@@ -6,10 +6,11 @@ secrets out of source, out of logs and out of the environment block.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`; and `values`, the
-`SnmpVariableSet` an agent serves, built in [Serve an agent §1](serve-an-agent.md#1-serve-a-set).
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`; `values`, the
+`SnmpVariableSet` an agent serves, built in [Serve an agent §1](serve-an-agent.md#1-serve-a-set); and `identity`, the
+agent's `SnmpEngineIdentity` from [Use SNMPv3 §3](snmpv3.md#3-persist-the-engine-identity).
 
-- **Minimum:** an `IUsmUserStore` handed to `new UsmEngine(engineId, store)`.
+- **Minimum:** an `IUsmUserStore` handed to `new UsmEngine(identity, store)`.
 - **Fits into:** the configuration's `Security: Users:` (which is itself a store, §2), the service's key-per-file
   secrets, and systemd credentials — see [Run as a service](run-as-a-service.md#3-secrets-as-files).
 
@@ -55,9 +56,10 @@ priv=Aes128
 privPassword=priv-pass-1234
 ```
 
+<!-- snippet: credentials-at-scale-directory -->
 ```csharp
 IUsmUserStore users = UsmUsers.FromDirectory("/etc/fathom/users", prefix: "usm.").WithCache(TimeSpan.FromMinutes(5));
-await using var listener = new UdpSnmpListener(new SnmpAgent(values), bind, usm: new UsmEngine(engineId, users));
+await using var listener = new UdpSnmpListener(new SnmpAgent(values), bind, usm: new UsmEngine(identity, users));
 ```
 
 `WithCache(ttl)` is the decorator that makes a store that reads files or a keyring cheap to ask on every
@@ -71,6 +73,7 @@ cached directory or keyring store re-reads on its TTL. Neither path restarts a s
 
 ## 4. Write your own store
 
+<!-- snippet: credentials-at-scale-own-store -->
 ```csharp
 public sealed class VaultUsmUserStore(VaultClient vault) : IUsmUserStore
 {
