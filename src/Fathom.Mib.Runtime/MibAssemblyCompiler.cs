@@ -174,26 +174,36 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
 
     // The scope's private key: made on the first compile, read on every one after. Two first compiles at once --
     // two shells importing, two tests -- must agree on ONE key, or one's private key and the other's public key end
-    // up on disk and every manifest after is refused. So a new key is written aside and moved into place only if
-    // none is there yet (a move that never overwrites is atomic on every OS); whoever loses takes the winner's.
+    // up on disk and every manifest after is refused. So the pair is made under an exclusive lock on signing.key.lock,
+    // which .NET enforces between threads and processes on every OS, and whoever takes it second finds the key made.
+    // (A move that "does not overwrite" is not enough: on Unix, File.Move(overwrite: false) checks and then renames,
+    // so two callers can both pass the check -- which the concurrent-compile test caught, most runs, on macOS.)
     private static ECDsa SigningKey(MibAssemblyScope scope, string cache, string source)
     {
         string privatePath = Path.Combine(cache, MibAssemblyStore.PrivateKeyFile);
         string publicPath = Path.Combine(cache, MibAssemblyStore.PublicKeyFile);
+        string lockPath = Path.Combine(cache, MibAssemblyStore.PrivateKeyFile + ".lock");
         IDataProtector? protector = scope is MibAssemblyScope.CurrentUser ? Protector(cache, source) : null;
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        if (!File.Exists(privatePath))
+        if (!File.Exists(privatePath) || !File.Exists(publicPath))
         {
             Writable(scope, cache, source, () =>
             {
                 Directory.CreateDirectory(cache);
-                string aside = privatePath + "." + Guid.NewGuid().ToString("N");
-                byte[] secret = key.ExportPkcs8PrivateKey();
-                File.WriteAllBytes(aside, protector is null ? secret : protector.Protect(secret));
-                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(aside, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                else if (scope is MibAssemblyScope.AllUsers) AdministratorsOnly(aside);
-                try { File.Move(aside, privatePath, overwrite: false); }
-                catch (IOException) when (File.Exists(privatePath)) { File.Delete(aside); }   // another compile made it first
+                using FileStream held = Exclusive(lockPath);
+                if (!File.Exists(privatePath))
+                {
+                    byte[] secret = key.ExportPkcs8PrivateKey();
+                    Place(privatePath, protector is null ? secret : protector.Protect(secret), file =>
+                    {
+                        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                        else if (scope is MibAssemblyScope.AllUsers) AdministratorsOnly(file);
+                    });
+                }
+
+                // The public key is the private key's: written once, beside it, by whoever holds the lock -- never
+                // replaced while others may be reading it (Windows refuses to replace a file another thread holds open).
+                if (!File.Exists(publicPath)) Place(publicPath, PublicOf(privatePath, protector), null);
             });
         }
 
@@ -202,30 +212,49 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         catch (UnauthorizedAccessException denied) { throw NotWritable(scope, cache, source, denied); }
         key.ImportPkcs8PrivateKey(protector is null ? stored : protector.Unprotect(stored), out _);
 
-        // The public key is the private key's, whoever wrote it, so it too is written aside and moved into place only if
-        // none is there: concurrent compiles derive the same bytes, and the first to land is everyone's. Never replaced
-        // while others may be reading it -- Windows refuses to replace a file another thread holds open (access denied),
-        // which a replace-always here did, now and then, in the concurrent-compile test. Only a public key that is not the
-        // private key's (left from a cache whose private key was replaced) is overwritten, and that writer is alone.
+        // A public key that is not this private key's -- left by the race above in a cache an earlier Fathom wrote --
+        // would refuse every manifest for good; it is made the private key's again, under the same lock.
         byte[] published = key.ExportSubjectPublicKeyInfo();
-        Writable(scope, cache, source, () =>
+        if (!File.ReadAllBytes(publicPath).AsSpan().SequenceEqual(published))
         {
-            if (File.Exists(publicPath))
+            Writable(scope, cache, source, () =>
             {
-                if (File.ReadAllBytes(publicPath).AsSpan().SequenceEqual(published)) return;
-                string stale = publicPath + "." + Guid.NewGuid().ToString("N");
-                File.WriteAllBytes(stale, published);
-                File.Move(stale, publicPath, overwrite: true);
-                return;
-            }
-
-            string aside = publicPath + "." + Guid.NewGuid().ToString("N");
-            File.WriteAllBytes(aside, published);
-            try { File.Move(aside, publicPath, overwrite: false); }
-            catch (IOException) when (File.Exists(publicPath)) { File.Delete(aside); }   // another compile placed the same key first
-        });
+                using FileStream held = Exclusive(lockPath);
+                if (!File.ReadAllBytes(publicPath).AsSpan().SequenceEqual(published)) Place(publicPath, published, null);
+            });
+        }
 
         return key;
+    }
+
+    // The public half of the private key on disk.
+    private static byte[] PublicOf(string privatePath, IDataProtector? protector)
+    {
+        byte[] stored = File.ReadAllBytes(privatePath);
+        using var key = ECDsa.Create();
+        key.ImportPkcs8PrivateKey(protector is null ? stored : protector.Unprotect(stored), out _);
+        return key.ExportSubjectPublicKeyInfo();
+    }
+
+    // Written aside and renamed into place, so a reader sees all of the file or none of it.
+    private static void Place(string path, byte[] bytes, Action<string>? secure)
+    {
+        string aside = path + "." + Guid.NewGuid().ToString("N");
+        File.WriteAllBytes(aside, bytes);
+        secure?.Invoke(aside);
+        File.Move(aside, path, overwrite: true);
+    }
+
+    // An exclusive hold on a lock file: FileShare.None, which .NET enforces between threads and processes on every OS;
+    // a holder keeps it for the few milliseconds a key pair takes, so a waiter retries briefly.
+    private static FileStream Exclusive(string path)
+    {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(30)) { Thread.Sleep(20); }
+        }
     }
 
     private static IDataProtector Protector(string cache, string source)

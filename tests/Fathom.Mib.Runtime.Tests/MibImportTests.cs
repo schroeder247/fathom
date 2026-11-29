@@ -189,4 +189,32 @@ public sealed class MibImportTests
             Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", home);
         }
     }
+
+    /// <summary>
+    /// A cache whose public key is not its private key's -- what the old race left behind -- is repaired by the next
+    /// compile, so its manifests verify again instead of being refused for good.
+    /// </summary>
+    [Fact]
+    public void A_public_key_that_is_not_the_private_key_s_is_repaired_by_the_next_compile()
+    {
+        string home = Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME")!;
+        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", Directory.CreateTempSubdirectory("fathom-mibs-mismatched-").FullName);
+        try
+        {
+            string folder = Folder(("ACME-SMI.mib", Smi), ("ACME-TC.mib", Tc), ("ACME-FAN-MIB.mib", Fans));
+            string fans = Path.Combine(folder, "ACME-FAN-MIB.mib");
+            new MibAssemblyCompiler().Compile(fans);
+            using (var stranger = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256))
+                File.WriteAllBytes(Path.Combine(MibAssemblyStore.Directory(MibAssemblyScope.CurrentUser), MibAssemblyStore.PublicKeyFile), stranger.ExportSubjectPublicKeyInfo());
+            Assert.Equal(MibAssemblyState.Refused, MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, fans), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out _));
+
+            new MibAssemblyCompiler().Compile(fans);
+
+            Assert.Equal(MibAssemblyState.Current, MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, fans), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out _));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", home);
+        }
+    }
 }
