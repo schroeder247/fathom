@@ -22,6 +22,7 @@ function along one of them. The words are the type's own; the identifiers here e
 | `Varbind` | `Fathom.Snmp` | the wire pair, (`Oid`, `SnmpValue`): what a PDU carries |
 | `Pdu`, `SnmpMessage` | `Fathom.Snmp` | one request or reply (`Type`, a `PduType`; `RequestId`, `ErrorStatus`, `ErrorIndex`, `Varbinds`) and its envelope (`Version`, `Community`) |
 
+<!-- snippet: model-values -->
 ```csharp
 Oid oid = Oid.Parse("1.3.6.1.2.1.1.3.0");
 SnmpValue value = SnmpValue.TimeTicks(4200);
@@ -54,6 +55,9 @@ read all emit samples; a stream is `IAsyncEnumerable<SnmpVariableSample>`.
 | `SnmpVariableDiff`, `SnmpVariableDelta` | what changed between two sets | `set.Diff(later)` |
 | `SnmpVariableSampleBatch` | what arrived in one window: `Start`, `Width`, `Targets`, `For(target)`, `Subtree(branch)` | `samples.Windows(width)` |
 
+With `channel` and `mib` from the Setup block of [Compose a request](../how-to/compose-a-request.md#prerequisites):
+
+<!-- snippet: model-set-and-table -->
 ```csharp
 SnmpVariableSet read = await channel.ReadAsync(["sysName.0", "sysUpTime.0"]);
 Console.WriteLine(read.Get<string>("sysName.0"));                 // prints: core-1

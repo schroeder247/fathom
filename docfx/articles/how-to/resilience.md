@@ -8,7 +8,8 @@ pipeline. Nothing is wrapped by hand.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `factory`.
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `factory`, plus
+`using System.Net;`.
 
 - **Minimum:** an `SnmpTarget` with its words set — §1 needs no environment.
 - **Fits into:** the words at the environment, a scope, a target's `Channel` and a channel profile, in code
@@ -16,6 +17,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 
 ## 1. The words, on one target
 
+<!-- snippet: resilience-words-on-one-target -->
 ```csharp
 var target = new SnmpTarget
 {
@@ -40,6 +42,7 @@ per channel, with the container's logging and meter. A target with none of them 
 At the environment they apply to every target beneath; a scope's word overrides for its targets; a target's
 own `Channel` word wins. In code:
 
+<!-- snippet: resilience-cascade -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
     .WithTimeout(TimeSpan.FromSeconds(2)).WithRetries(1).WithDeadline(TimeSpan.FromSeconds(6))
@@ -79,6 +82,7 @@ Every failure a caller sees is one thing, "this target is not answering": a time
 an open circuit, and a passed deadline all surface as `SnmpUnreachableException`. The state behind it is
 readable at any time.
 
+<!-- snippet: resilience-catch-an-open-circuit -->
 ```csharp
 try
 {
@@ -95,7 +99,7 @@ if (channel is ISnmpCircuit wire) Console.WriteLine(wire.Circuit);   // Closed, 
 Output:
 
 ```text
-'10.0.0.1:161' did not answer within 6s (3 attempts of 2s)
+'10.0.0.1:161' did not answer within 4s (2 attempts of 2s)
 Open
 ```
 

@@ -12,6 +12,7 @@ Fathom's own; it is the worker-service shape with `AddSnmp()` in it.
 
 ## 1. The host
 
+<!-- snippet: run-as-a-service-host -->
 ```csharp
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
 if (Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY") is { Length: > 0 } credentials)
@@ -38,8 +39,10 @@ host's shutdown timeout.
 Output, run by hand:
 
 ```text
-info: Fathom.Polls.site[1005] site: observing 2 object(s) every 2s, offset 0s
-info: Fathom.Samples.Service[0] started: 1 target(s), health under 'fathom', status SnmpPollStatus { Polls = 1, ... }
+info: Fathom.Polls.site.lab.sim-1[1007]
+      sim-1: polling 2 object(s) every 2s, offset 0s
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
 ```
 
 ## 2. The configuration

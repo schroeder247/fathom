@@ -17,6 +17,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 Every failure Fathom raises derives from `SnmpException`. That is the one filter, and the one the SDK uses
 itself wherever a read across many targets must survive one bad one.
 
+<!-- snippet: troubleshoot-catch-the-family -->
 ```csharp
 try
 {
@@ -94,6 +95,7 @@ asking again for less.
 `SnmpProbe.ProbeAsync` asks the two questions in order — does the host answer a ping, does the agent answer
 a GET — and returns both with round trips:
 
+<!-- snippet: troubleshoot-probe -->
 ```csharp
 SnmpTargetProbe probe = await SnmpProbe.ProbeAsync(target, factory);
 Console.WriteLine($"{probe.Target}: reachable={probe.Reachable} ({probe.PingRoundTrip}) answers={probe.Answers} ({probe.RoundTrip}) {probe.SysName}{probe.Error}");
@@ -130,11 +132,12 @@ normal: a row need not implement every column, and `SnmpRow.TryGetValue` is the 
 
 ## 6. Reproduce it without the device
 
-Serve the device's own snapshot and the fault is on loopback:
+Serve what `SnapshotAsync` read from the device, and the fault is on loopback:
 
+<!-- snippet: troubleshoot-reproduce -->
 ```csharp
-SnmpVariableSet snapshot = await channel.SnapshotAsync("system");
-await using ISnmpListener replica = snapshot.Serve();
+SnmpVariableSet set = await channel.SnapshotAsync("system");
+await using ISnmpListener replica = set.Serve();
 ISnmpChannel local = factory.Create(new SnmpTarget { Name = "replica", EndPoint = replica.EndPoint, Community = "public" });
 ```
 
@@ -147,6 +150,7 @@ An `ISnmpExchange` of your own stands in for the socket where the fault is on th
 Every tier reports `SnmpPollStatus`: `Polls`, `Answering`, `Broken` (circuits open right now), `Ticks`,
 `Failures`, the last tick, its duration, and the last failure with its message.
 
+<!-- snippet: troubleshoot-status -->
 ```csharp
 SnmpPollStatus status = context.Status;
 Console.WriteLine($"{status.Answering}/{status.Polls} answering, {status.Broken} broken, last failure: {status.LastFailure}");
@@ -155,7 +159,7 @@ Console.WriteLine($"{status.Answering}/{status.Polls} answering, {status.Broken}
 Output:
 
 ```text
-5/6 answering, 1 broken, last failure: '10.0.0.6:161' did not answer within 3s (3 attempts of 1s)
+5/6 answering, 1 broken, last failure: SnmpUnreachableException: '10.0.0.6:161' did not answer within 3s (3 attempts of 1s)
 ```
 
 The health check named `fathom` reports the same as Degraded when any target is silent, and the meter's
