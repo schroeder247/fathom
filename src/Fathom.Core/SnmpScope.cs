@@ -245,6 +245,7 @@ public sealed class SnmpTargetNode : SnmpScope, ISnmpTargetNode
     {
         Target = target;
         _channel = channel ?? throw new ArgumentNullException(nameof(channel));
+        Wire = channel as ISnmpChannel;
         _clock = clock ?? TimeProvider.System;
         _variables = new Lazy<SnmpVariableScopeCollection>(() => new SnmpVariableScopeCollection(Children.OfType<ISnmpVariableScope>(), Mib));
         // Its loggers are named by where it is in the tree, so a policy at any level above reaches it by prefix.
@@ -256,6 +257,12 @@ public sealed class SnmpTargetNode : SnmpScope, ISnmpTargetNode
 
     /// <summary>Where this node is in the tree: <c>environment.scope.target</c>.</summary>
     public string Path { get; }
+
+    /// <summary>
+    /// The channel beneath whatever the node reads through (the tree logs its reads), when it is one: what a module
+    /// client minted from this node borrows (<see cref="MibClients.GetClient{TClient}(ISnmpTargetNode)"/>).
+    /// </summary>
+    internal ISnmpChannel? Wire { get; init; }
 
     private readonly SnmpMetrics? _metrics;
 

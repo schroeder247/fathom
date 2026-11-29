@@ -138,9 +138,9 @@ Three things worth knowing:
 - **No imports are resolved.** A table's shape is local — the row names the table, each column names the
   row — so a vendor module compiles on its own, without the standard corpus and without its `IMPORTS`.
 - **The module is also a client.** `MyAppMib.Client` reads the module's objects as methods
-  (`GetMyQueueTableAsync()`) and names what arrives with the module, with no `.mib` file at run time;
-  `services.AddSnmpClient<MyAppMib.Client>(…)` registers it as `AddHttpClient<T>` registers a typed client. `Mibs:`
-  (§5) is for a module nobody compiled. See [MIBs as types](../reference/mibs-as-types.md#a-module-is-a-client).
+  (`GetMyQueueTableAsync()`) and names what arrives with the module, with no `.mib` file at run time; a target in the
+  tree mints it (`GetClient<MyAppMib.Client>()`), and `services.AddSnmpClient<MyAppMib.Client>()` injects it by the
+  device's name. `Mibs:` (§5) is for a module nobody compiled. See [MIBs as types](../reference/mibs-as-types.md#a-module-is-a-client).
 
 ## 4. Write a bound type by hand
 

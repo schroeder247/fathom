@@ -18,9 +18,9 @@ namespace Fathom;
 /// role: <see cref="ISnmpChannel"/> is the client, and a module only specialises it.
 /// </para>
 /// <para>
-/// Built by hand (<c>new AcmeFanMib.Client(channel)</c>) or by the container
-/// (<see cref="SnmpServiceCollectionExtensions.AddSnmpClient{TClient}(Microsoft.Extensions.DependencyInjection.IServiceCollection, Action{SnmpChannelProfileOptions}?)"/>);
-/// either way it owns the channel it was given, as any decorator does.
+/// Built by hand (<c>new AcmeFanMib.Client(channel)</c>, which owns the channel as any decorator does), minted by a
+/// target in the tree (<see cref="MibClients.GetClient{TClient}(ISnmpTargetNode)"/>, which borrows the node's), or
+/// injected by a device's name (<see cref="SnmpServiceCollectionExtensions.AddSnmpClient{TClient}(Microsoft.Extensions.DependencyInjection.IServiceCollection)"/>).
 /// </para>
 /// </remarks>
 public abstract class MibClient : SnmpChannelDecorator
@@ -51,11 +51,45 @@ public interface IMibClient<TSelf> where TSelf : ISnmpChannel, IMibClient<TSelf>
 }
 
 /// <summary>
-/// <b>Module clients, minted by the channel factory</b> — <c>GrpcClientFactory.CreateClient&lt;T&gt;(name)</c>'s place:
-/// <c>factory.Create&lt;AcmeFanMib.Client&gt;("fan-1")</c> is the channel the factory mints for that name, as the module's client.
+/// <b>Module clients, minted where a device is</b>: by a target in the tree
+/// (<c>environments.Targets["fan-1"].GetClient&lt;AcmeFanMib.Client&gt;()</c>, as Azure's
+/// <c>BlobContainerClient.GetBlobClient(name)</c> mints a child), or by the channel factory for a profile
+/// (<c>factory.Create&lt;AcmeFanMib.Client&gt;("bench")</c>, <c>GrpcClientFactory.CreateClient&lt;T&gt;(name)</c>'s place).
 /// </summary>
 public static class MibClients
 {
+    /// <summary>
+    /// The client of <typeparamref name="TClient"/>'s module for this target, over the target's own channel — its settled
+    /// reach, its policies, its environment's sockets. The client borrows the channel, as an Azure sub-client shares its
+    /// parent's pipeline: disposing the client leaves the wire the node polls over.
+    /// </summary>
+    /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
+    /// <param name="node">The target.</param>
+    /// <exception cref="NotSupportedException">The node reaches its device through something that is not a channel.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "the lent channel becomes the client's inner channel, which the client disposes; disposing a lent channel closes nothing")]
+    public static TClient GetClient<TClient>(this ISnmpTargetNode node)
+        where TClient : ISnmpChannel, IMibClient<TClient>
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        while (node is SnmpDecoratedTargetNode decorated) node = decorated.Undecorated;
+        ISnmpChannel wire = (node as SnmpTargetNode)?.Wire
+            ?? throw new NotSupportedException($"'{node.Name}' reaches its device through something that is not a channel, so it has no channel to lend a client");
+        return TClient.Create(new Lent(wire));
+    }
+
+    // A channel the client reads through and leaves to its owner to close.
+    private sealed class Lent(ISnmpChannel owned) : SnmpChannelDecorator(owned)
+    {
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2215:Dispose methods should call base class dispose",
+            Justification = "the base disposes the inner channel, which is exactly what a lent channel must not do: its owner, the node, closes it")]
+        public override ValueTask DisposeAsync()
+        {
+            GC.SuppressFinalize(this);
+            return ValueTask.CompletedTask;
+        }
+    }
+
     /// <summary>The client of <typeparamref name="TClient"/>'s module over the channel minted for a named profile.</summary>
     /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
     /// <param name="factory">The channel factory.</param>

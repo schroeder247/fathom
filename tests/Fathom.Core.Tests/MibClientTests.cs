@@ -4,7 +4,6 @@ using Fathom.Core.Tests.Compiled;
 using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Fathom.Core.Tests;
@@ -87,22 +86,72 @@ public sealed class MibClientTests
     }
 
     /// <summary>
-    /// <c>AddHttpClient&lt;TodoService&gt;</c>'s shape: one verb registers the client by its type, configured under its
-    /// module's name in <c>Channels</c> (so a file can say where it is), and the container's MIB learns the module.
+    /// <b>The tree mints its own clients</b>, as Azure's <c>BlobContainerClient.GetBlobClient(name)</c> does: a target the
+    /// configuration declares is a client by its name, over the target's own channel — settled reach, policies, sockets —
+    /// with nothing declared twice.
     /// </summary>
     [Fact]
-    public async Task A_container_registers_a_client_by_type_under_its_module_name()
+    public async Task A_target_in_the_tree_mints_its_client()
+    {
+        await using ISnmpListener tray = FanTray();
+        using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("fan-1", tray.EndPoint.ToString())));
+
+        await using AcmeFanMib.Client fan = context.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();
+
+        Assert.Equal(4200u, (await fan.GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
+        Assert.Equal(["acmeFanSpeed.2.5 = 4200"], await fan.WalkAsync(AcmeFanMib.AcmeFanTable).Select(sample => sample.ToString()).ToListAsync());
+    }
+
+    /// <summary>A client the tree lends borrows the node's channel: disposing the client leaves the wire the node polls over.</summary>
+    [Fact]
+    public async Task A_client_minted_by_a_node_leaves_the_nodes_channel_open()
+    {
+        await using ISnmpListener tray = FanTray();
+        await using var exchange = new UdpSnmpExchange();
+        var wire = new DisposalWitness(new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = tray.EndPoint }, exchange, new BerSnmpCodec()));
+        await using var node = new SnmpTargetNode(wire.Target, wire);
+
+        await using (node.GetClient<AcmeFanMib.Client>())
+        {
+        }
+
+        Assert.False(wire.Disposed);
+    }
+
+    /// <summary>
+    /// Keyed DI by the device's name — Microsoft's current advice over typed clients, and SNMP's case: many devices
+    /// implement one module. <c>AddSnmpClient&lt;T&gt;()</c> makes the client resolvable by the name of any target in the
+    /// tree, and teaches the container's MIB the module.
+    /// </summary>
+    [Fact]
+    public async Task A_target_in_the_tree_is_a_keyed_client_by_its_name()
     {
         await using ISnmpListener tray = FanTray();
         var services = new ServiceCollection();
+        services.AddSnmp(configuration => configuration.Environment("lab", lab => lab.Target("fan-1", tray.EndPoint.ToString())));
 
-        services.AddSnmpClient<AcmeFanMib.Client>(target => target.Address = tray.EndPoint.ToString());
+        services.AddSnmpClient<AcmeFanMib.Client>();
         await using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
-        AcmeFanMib.Client fans = provider.GetRequiredService<AcmeFanMib.Client>();
+        AcmeFanMib.Client fan = provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1");
 
-        Assert.Equal("chassis-7", await fans.GetAcmeFanChassisAsync());
-        Assert.Contains("ACME-FAN-MIB", provider.GetRequiredService<IOptions<FathomConfiguration>>().Value.Channels.Keys);
+        Assert.Equal("chassis-7", await fan.GetAcmeFanChassisAsync());
         Assert.Equal("acmeFanSpeed.2.5", provider.GetRequiredService<SnmpMib>().Describe(AcmeFanMib.AcmeFanSpeed.Oid.Concat(Fan)));
+        Assert.Null(provider.GetService<AcmeFanMib.Client>());                                       // a client names a device; its type alone names none
+    }
+
+    /// <summary>A name means one device: one that is both a channel profile and a target in the tree is refused, never guessed.</summary>
+    [Fact]
+    public async Task A_name_that_is_both_a_profile_and_a_target_is_refused()
+    {
+        await using ISnmpListener tray = FanTray();
+        var services = new ServiceCollection();
+        services.AddSnmp(configuration => configuration.Environment("lab", lab => lab.Target("fan-1", tray.EndPoint.ToString())));
+
+        services.AddSnmpClient<AcmeFanMib.Client>("fan-1", target => target.Address = tray.EndPoint.ToString());
+        await using ServiceProvider provider = services.BuildServiceProvider();
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1"));
+        Assert.Contains("fan-1", refused.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -125,6 +174,18 @@ public sealed class MibClientTests
         Assert.Equal(4200u, (await minted.GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
         await Assert.ThrowsAsync<SnmpRefusedException>(async () => await minted.SetAsync([new Varbind(AcmeFanMib.AcmeFanChassis.Instance.ToOid(), SnmpValue.OctetString("x"u8.ToArray()))]).ToListAsync());
         Assert.Null(provider.GetService<AcmeFanMib.Client>());
+    }
+
+    /// <summary>A channel that says whether it was disposed: the witness the ownership fact reads.</summary>
+    private sealed class DisposalWitness(ISnmpChannel inner) : SnmpChannelDecorator(inner)
+    {
+        public bool Disposed { get; private set; }
+
+        public override ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return base.DisposeAsync();
+        }
     }
 
     /// <summary>The standard modules ship their clients, as they ship their types.</summary>

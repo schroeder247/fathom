@@ -499,7 +499,8 @@ public static class SnmpEnvironmentComposition
         // One channel for the target, shared by every variable beneath it -- which is what lets a target's
         // branches batch into one PDU rather than one datagram each. Named by its path, environment first, so
         // the factory can mint it over the environment's own sockets when it has them.
-        ISnmpQueryable channel = (context.Channels ?? throw new InvalidOperationException("the walk was asked for nodes without a way to reach them"))(target, path);
+        ISnmpQueryable reached = (context.Channels ?? throw new InvalidOperationException("the walk was asked for nodes without a way to reach them"))(target, path);
+        ISnmpQueryable channel = reached;
         // Its reads are logged where it is built, under its own path, so instrumentation arrives by composition.
         if (context.Loggers is { } loggers)
             channel = channel.Logged(loggers.CreateLogger(SnmpLogKind.Category(SnmpLogKind.Reads, path)), target.Name);
@@ -551,7 +552,7 @@ public static class SnmpEnvironmentComposition
             path,
             settled.Section,
             context.Metrics)
-        { CompositionKey = key };
+        { CompositionKey = key, Wire = reached as ISnmpChannel };
         node.Composed(settled.Watches, settled.Shaped.Cadence, settled.Shaped.Armed);
         return node;
     }

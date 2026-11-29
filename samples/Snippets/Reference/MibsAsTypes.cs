@@ -76,17 +76,26 @@ internal static class MibsAsTypes
     public static void ClientServices(IServiceCollection services)
     {
         #region mibs-as-types-client-services
-        services.AddSnmpClient<AcmeFanMib.Client>(target => target.Address = "10.0.0.5")   // Channels:ACME-FAN-MIB, which a file can say instead
+        services.AddSnmpClient<AcmeFanMib.Client>();                                              // any device by its name: a target in the tree
+        services.AddSnmpClient<AcmeFanMib.Client>("bench", target => target.Address = "10.9.0.5")   // a device outside the tree: Channels:bench
             .AddDecorator(channel => channel.AsReadOnly());
         #endregion
     }
 
     #region mibs-as-types-client-consumer
-    public sealed class FanDashboard(AcmeFanMib.Client fans)
+    public sealed class FanDashboard([FromKeyedServices("fan-1")] AcmeFanMib.Client fans)
     {
         public async Task<uint> SpeedAsync(int tray, int slot) => (await fans.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
     }
     #endregion
+
+    public static AcmeFanMib.Client ClientFromTheTree(FathomContext context)
+    {
+        #region mibs-as-types-client-tree
+        AcmeFanMib.Client fan = context.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();   // over the target's own channel, lent
+        #endregion
+        return fan;
+    }
 
     public static async Task ClientAsync(ISnmpChannel channel)
     {

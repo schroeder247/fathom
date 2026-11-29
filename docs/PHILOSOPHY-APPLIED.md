@@ -1129,12 +1129,18 @@ precedent: a `.proto` service compiles to a static `Greeter` with a nested `Gree
   nearest one in the decorator chain, the corpus when there is none — once per MIB and module
   (`ConditionalWeakTable`), and leaves a channel whose MIB already knows the module as it is. So
   `new AcmeFanMib.Client(channel)` names what arrives with no line beside it, and keeps every name the channel had.
-- **Registered as typed clients are.** `AddSnmpClient<TClient>(target => …)` writes a channel profile named for the
-  module (`Channels:ACME-FAN-MIB`, as `AddHttpClient<T>` names its client after the type), teaches the container's MIB
-  the module once however many targets register it (ASP.NET Core's marker-service idiom), registers the client
-  transient by type, and returns the profile's `ISnmpChannelBuilder`, so `AddDecorator` chains as `AddHttpMessageHandler`
-  does. `AddSnmpClient<TClient>("fan-2", …)` is the named form — keyed, and minted by `factory.Create<TClient>("fan-2")`
-  as `GrpcClientFactory.CreateClient<T>(name)` is — never injected by its bare type, which names no target.
+- **The tree mints its clients, as Azure's hierarchy does.** `environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>()`
+  is `BlobContainerClient.GetBlobClient(name)`: the child over the parent's pipeline — here the target's own channel,
+  settled by the tree — and borrowing it (a lent channel's dispose closes nothing), so a client never closes the wire
+  the tree polls over. A device is declared once, in the tree.
+- **Injected by a device's name.** The first build registered the client by type, `AddHttpClient<T>`'s shape, under a
+  profile named for the module. Read against the sources, that was the wrong one of Microsoft's two: its keyed-DI page
+  now advises keyed `HttpClient`s over typed clients, and SNMP is the case it describes — many devices implement one
+  module, so a type names no device. `AddSnmpClient<TClient>()` makes `[FromKeyedServices("fan-1")] AcmeFanMib.Client`
+  the client of whatever `fan-1` names — a target in the tree, or a channel profile — teaches the container's MIB the
+  module once (ASP.NET Core's marker-service idiom), and refuses a name that is both. `AddSnmpClient<TClient>("bench", …)`
+  declares a device outside the tree, returning its `ISnmpChannelBuilder` for `AddDecorator`, with
+  `factory.Create<TClient>("bench")` as `GrpcClientFactory.CreateClient<T>(name)`'s place.
 - **No reflection.** `IMibClient<TSelf>` carries `static abstract Definition` and `static abstract Create(channel)`, so the
   container and the factory mint a client by its type alone; the module class stays `static` because the client is
   nested, as `Greeter.GreeterClient` is.

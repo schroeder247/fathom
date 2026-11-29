@@ -117,29 +117,39 @@ named numbers come from the module's own text, the same way a runtime import rea
 As a gRPC service compiles to `Greeter.GreeterClient`, every module compiles to a client. `AcmeFanMib.Client` reads
 the module's objects as methods — `GetAcmeFanChassisAsync()`, `GetAcmeFanTableAsync()`, `GetAcmeFanEntryAsync(tray, slot)`
 with the INDEX as typed parameters, `GetSnapshotAsync()` — and names what arrives with the module itself, so nothing
-is registered beside it. It is registered the way `AddHttpClient<T>` and `AddGrpcClient<T>` are, and injected by its
-type:
+is registered beside it. A target the configuration declares mints its client, as Azure's `BlobContainerClient` mints
+a `BlobClient`:
+
+<!-- snippet: mibs-as-types-client-tree -->
+```csharp
+AcmeFanMib.Client fan = context.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();   // over the target's own channel, lent
+```
+
+The client reads over the target's own channel — its settled reach, its policies, its environment's sockets — and
+borrows it: disposing the client leaves the wire the tree polls over. In a container, a client is injected by the
+device's name, keyed, as Microsoft now advises for `HttpClient` too; SNMP is that case, since many devices implement
+one module:
 
 <!-- snippet: mibs-as-types-client-services -->
 ```csharp
-services.AddSnmpClient<AcmeFanMib.Client>(target => target.Address = "10.0.0.5")   // Channels:ACME-FAN-MIB, which a file can say instead
+services.AddSnmpClient<AcmeFanMib.Client>();                                              // any device by its name: a target in the tree
+services.AddSnmpClient<AcmeFanMib.Client>("bench", target => target.Address = "10.9.0.5")   // a device outside the tree: Channels:bench
     .AddDecorator(channel => channel.AsReadOnly());
 ```
 
 <!-- snippet: mibs-as-types-client-consumer -->
 ```csharp
-public sealed class FanDashboard(AcmeFanMib.Client fans)
+public sealed class FanDashboard([FromKeyedServices("fan-1")] AcmeFanMib.Client fans)
 {
     public async Task<uint> SpeedAsync(int tray, int slot) => (await fans.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
 }
 ```
 
-`AddSnmpClient<T>` writes a channel profile named for the module, so `Channels: ACME-FAN-MIB:` in a file says the same;
-it returns the profile's builder, so `AddDecorator` wraps this client's channels only; and it teaches the container's
-MIB the module, so the configuration, the plane and the shell name its objects too. For many targets of one kind,
-name each: `AddSnmpClient<AcmeFanMib.Client>("fan-2", …)` is injected as `[FromKeyedServices("fan-2")] AcmeFanMib.Client`
-and minted by `factory.Create<AcmeFanMib.Client>("fan-2")`. Without a container, a client is built over any channel,
-and owns it:
+A name means one device: the target the tree names `fan-1`, or the channel profile `bench` declares (a file's
+`Channels: bench:` says the same), minted by `factory.Create<AcmeFanMib.Client>("bench")` too. A name that is both is
+refused, and one that is neither says so. Registering the client teaches the container's MIB the module, so the
+configuration, the plane and the shell name its objects too; the profile's builder takes `AddDecorator` for that
+device's channels only. Without a container or a tree, a client is built over any channel, and owns it:
 
 <!-- snippet: mibs-as-types-client -->
 ```csharp

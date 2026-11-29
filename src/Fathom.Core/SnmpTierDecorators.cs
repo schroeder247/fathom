@@ -113,6 +113,9 @@ internal sealed class SnmpDecoratedTargetNode(ISnmpTargetNode inner, Func<ISnmpN
 
     /// <inheritdoc/>
     public SnmpPollOverrides? Enforced => inner.Enforced;
+
+    /// <summary>The node this decorates: what a module client is minted from.</summary>
+    internal ISnmpTargetNode Undecorated => inner;
 }
 
 /// <summary>A decorated branch: the leaf, still the leaf, with its verbs wrapped.</summary>
