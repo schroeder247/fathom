@@ -12,6 +12,7 @@ on the way in, so a sample is legible and a request is readable.
 `SnmpMib.Default` is the standard modules, embedded: SNMPv2-MIB, IF-MIB, and the rest of the base set. A
 reference resolves a name to an object; `Describe` goes the other way.
 
+<!-- snippet: tutorial-read-by-name-corpus -->
 ```csharp
 SnmpMib mib = SnmpMib.Default;
 SnmpObjectReference sysName = mib.Reference("sysName.0");
@@ -31,6 +32,7 @@ ifInOctets.3
 A channel the factory minted carries the container's corpus, so `ReadAsync` takes names and every sample
 comes back described.
 
+<!-- snippet: tutorial-read-by-name-read -->
 ```csharp
 await using ISnmpChannel channel = factory.Create(target);
 SnmpVariableSet system = await channel.ReadAsync(["sysName.0", "sysUpTime.0"]);
@@ -52,6 +54,7 @@ The configuration's `Mibs` section names directories, files or globs; the corpus
 and, by default, follows the directories: a module written into one is imported after the files settle and
 the tree composes over the new names.
 
+<!-- snippet: tutorial-read-by-name-vendor-module -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
     .WithMibs(mibs => mibs.Directories.Add("/etc/fathom/mibs/cisco/**"));

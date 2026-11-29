@@ -5,22 +5,25 @@ scalar, table and column that carries the OID, the CLR type its value reads as a
 record per row and per group of scalars; an enum per enumerated INTEGER. Textual conventions resolve to the
 BCL type each one means. The same record reads a device and serves as one.
 
+The examples start from the [Setup block](../how-to/compose-a-request.md#prerequisites)'s `context`: `device` is a
+channel or a target node, `core1` is the target node `context.Environments.Targets["core-1"]`, and `scope` and `site`
+are scopes above it, such as `context.Environments["lab"]["dallas"]`.
+
 ## The standard modules ship typed
 
 `Fathom.Mibs` holds SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB and HOST-RESOURCES-MIB as
-types, generated from the corpus the SDK ships. Nothing to declare, nothing to load:
+types, generated from the corpus the SDK ships. Nothing to declare, nothing to load — `using Fathom.Mibs;` and:
 
+<!-- snippet: mibs-as-types-standard-modules -->
 ```csharp
-using Fathom.Mibs;
+string name = await device.GetValueAsync(SnmpV2Mib.SysName);                                   // MibScalar<string>
+SnmpV2Mib.SystemGroup system = await device.GetValueAsync(SnmpV2Mib.System);                   // one GET, one record
+IReadOnlyDictionary<int, IfMib.IfEntry> ports = await device.TableAsync(IfMib.IfTable);        // rows, keyed by ifIndex
+IfMib.IfEntry port = await device.RowAsync(IfMib.IfEntry.Key(ifIndex: 3));                     // one row, by its INDEX
+PhysicalAddress mac = await device.GetValueAsync(IfMib.IfPhysAddress, IfMib.IfEntry.Key(3));   // one cell
 
-string name                     = await device.GetValueAsync(SnmpV2Mib.SysName);              // MibScalar<string>
-SnmpV2Mib.SystemGroup system    = await device.GetValueAsync(SnmpV2Mib.System);               // one GET, one record
-IReadOnlyDictionary<int, IfMib.IfEntry> ports = await device.TableAsync(IfMib.IfTable);  // rows, keyed by ifIndex
-IfMib.IfEntry port              = await device.RowAsync(IfMib.IfEntry.Key(ifIndex: 3));                  // one row, by its INDEX
-PhysicalAddress mac             = await device.GetValueAsync(IfMib.IfPhysAddress, IfMib.IfEntry.Key(3));   // one cell
-
-string uplink = ports[3].IfDescr;                                                         // a row by its INDEX
-var down = ports.Values.Where(p => p.IfOperStatus == IfMib.IfOperStatusValue.Down);       // LINQ over records
+string? uplink = ports[3].IfDescr;                                                             // a row by its INDEX
+var down = ports.Values.Where(p => p.IfOperStatus == IfMib.IfOperStatusValue.Down);            // LINQ over records
 
 await foreach (SnmpRowSample<IfMib.IfEntry> tick in scope.Observe(IfMib.IfTable, TimeSpan.FromMinutes(1)))
     Console.WriteLine($"{tick.Target} {tick.Row.IfDescr} {tick.Row.IfOperStatus}");
@@ -36,10 +39,11 @@ table's INDEX clause: its parameters are the index columns, named and typed as t
 encodes them into the row's arcs the way RFC 2578 §7.7 says — one arc for an integer, a length then the
 octets for a variable string, the octets alone for a fixed-size one, nothing before an `IMPLIED` last entry.
 
+<!-- snippet: mibs-as-types-row-keys -->
 ```csharp
-IfMib.IfEntry.Key(ifIndex: 3)                                                              // 3
-IpMib.IpNetToPhysicalEntry.Key(3, IpMib.InetAddressType.Ipv4, IPAddress.Parse("10.0.0.1"))  // 3.1.4.10.0.0.1
-BridgeMib.Dot1dTpFdbEntry.Key(PhysicalAddress.Parse("00-1A-2B-3C-4D-5E"))                   // 0.26.43.60.77.94
+Console.WriteLine(IfMib.IfEntry.Key(ifIndex: 3));                                                                // prints: 3
+Console.WriteLine(IpMib.IpNetToPhysicalEntry.Key(3, IpMib.InetAddressType.Ipv4, IPAddress.Parse("10.0.0.1")));   // prints: 3.1.4.10.0.0.1
+Console.WriteLine(BridgeMib.Dot1dTpFdbEntry.Key(PhysicalAddress.Parse("00-1A-2B-3C-4D-5E")));                    // prints: 0.26.43.60.77.94
 ```
 
 The key knows its table, so `RowAsync(key)` needs nothing else, and a column of another table will not take
@@ -49,6 +53,7 @@ decodes the same arcs onto the record (`row.IpAddressAddr` is the `IPAddress` th
 `device` is a channel or a target, and the verbs answer one value, record, table or row. On a scope — an
 environment, a site, the root — the same verbs answer **one per target**, keyed by the target's name:
 
+<!-- snippet: mibs-as-types-scope-reads -->
 ```csharp
 IReadOnlyDictionary<string, string> names = await context.Environments["lab"]["dallas"].GetValueAsync(SnmpV2Mib.SysName);
 IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> ports = await site.TableAsync(IfMib.IfTable);
@@ -65,11 +70,12 @@ Every module also compiles to a `Snapshot`: every scalar a property, every table
 typed INDEX its definition declares. One explicit read fills it — a GET for the scalars, a walk per table —
 and from there it is plain C#, never a property that goes to the wire:
 
+<!-- snippet: mibs-as-types-snapshot -->
 ```csharp
 IfMib.Snapshot ifMib = await core1.SnapshotAsync<IfMib.Snapshot>();
 
-string name = ifMib.IfTable[3].IfDescr;                         // ifTable keyed by ifIndex, an int
-string alias = ifMib.IfXTable[3].IfAlias;                       // ifXTable AUGMENTS ifEntry: the same key
+string? name = ifMib.IfTable[3].IfDescr;                        // ifTable keyed by ifIndex, an int
+string? alias = ifMib.IfXTable[3].IfAlias;                      // ifXTable AUGMENTS ifEntry: the same key
 IpMib.Snapshot ipMib = await core1.SnapshotAsync<IpMib.Snapshot>();
 var arp = ipMib.IpNetToPhysicalTable[(3, IpMib.InetAddressType.Ipv4, IPAddress.Parse("10.0.0.9"))];
 
@@ -82,9 +88,10 @@ INDEX has no value-equal type (an LLDP management address, raw octets) is a list
 
 ## Any module, one line
 
+<!-- snippet: mibs-as-types-any-module -->
 ```csharp
-[MibModule("CISCO-MEMORY-POOL-MIB")]
-public static partial class CiscoMemoryPoolMib;
+[MibModule("ACME-FAN-MIB")]
+public static partial class AcmeFanMib;
 ```
 
 with the `.mib` file given to the compiler as an `<AdditionalFiles Include="Mibs/*.mib" />` item. The build
@@ -94,6 +101,7 @@ unit SMI defines and the unit a device reports implementing (`sysORTable`).
 
 ## A directory, one line
 
+<!-- snippet: mibs-as-types-directory -->
 ```csharp
 [assembly: MibModules(Namespace = "Acme.Mibs")]
 ```
@@ -137,8 +145,9 @@ A column the agent did not report is the type's default — `null` for a referen
 
 ## The record serves as the device
 
+<!-- snippet: mibs-as-types-serve-records -->
 ```csharp
-IfMib.IfEntry[] ports = [ new() { Index = Oid.Parse("1"), IfIndex = 1, IfDescr = "Gi1/0/1", IfOperStatus = IfMib.IfOperStatusValue.Up } ];
+IfMib.IfEntry[] ports = [new() { Index = Oid.Parse("1"), IfIndex = 1, IfDescr = "Gi1/0/1", IfOperStatus = IfMib.IfOperStatusValue.Up }];
 await using ISnmpListener twin = SnmpVariableSet.From(ports).With(SnmpVariableSet.From(system)).Serve(community: "public");
 ```
 

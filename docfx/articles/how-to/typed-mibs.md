@@ -15,6 +15,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 
 ## 1. Explore the corpus
 
+<!-- snippet: typed-mibs-explore-corpus -->
 ```csharp
 MibNode node = mib.Find("ifInOctets")!;
 Console.WriteLine($"{node.Name} {node.Oid} {node.Kind} {node.Syntax} {node.Access} ({node.Module})");
@@ -28,7 +29,7 @@ Output:
 ```text
 ifInOctets 1.3.6.1.2.1.2.2.1.10 Column Counter32 ReadOnly (IF-MIB,RFC1213-MIB)
 ifInOctets.3
-system (14 object(s))
+system (16 object(s))
 IF-MIB (91 node(s))
 ```
 
@@ -50,11 +51,10 @@ older, per-table way, which still works.
 ASN.1 describes classes and data, so a conceptual table already is a record and an enumerated column
 already is an `enum` — written in another language. The source generator reads a MIB module at build time
 and says the same thing in C#. `ifTable` is `IfMib.IfTable`, its rows are `IfMib.IfEntry`, and the enum is
-`IfMib.IfOperStatusValue`:
+`IfMib.IfOperStatusValue`, all in `Fathom.Mibs`:
 
+<!-- snippet: typed-mibs-compiled-types -->
 ```csharp
-using Fathom.Mibs;
-
 IReadOnlyDictionary<int, IfMib.IfEntry> rows = await channel.TableAsync(IfMib.IfTable);   // keyed by ifIndex
 foreach (IfMib.IfEntry row in rows.Values)
     Console.WriteLine($"{row.IfDescr}: {row.IfInOctets} octets in, {row.IfOperStatus}");
@@ -146,6 +146,7 @@ Three things worth knowing:
 The generator is a convenience, not the contract. A bound row is `IMibRowBound<TRow>`: which table, and how
 a shaped row becomes one of these.
 
+<!-- snippet: typed-mibs-bound-type -->
 ```csharp
 public sealed record Uplink(string Name, ulong InOctets) : IMibRowBound<Uplink>
 {
@@ -153,7 +154,12 @@ public sealed record Uplink(string Name, ulong InOctets) : IMibRowBound<Uplink>
 
     public static Uplink Bind(SnmpRow row) => new(row.Get<string>("ifDescr"), row.Get<ulong>("ifInOctets"));
 }
+```
 
+`TableAsync<TRow>` reads the table the type names and binds every row:
+
+<!-- snippet: typed-mibs-bound-type-read -->
+```csharp
 IReadOnlyList<Uplink> uplinks = await channel.TableAsync<Uplink>();
 SnmpTable shaped = await channel.TableAsync("ifTable");            // the same rows, untyped
 ```
@@ -175,6 +181,7 @@ Fathom:
     Follow: true
 ```
 
+<!-- snippet: typed-mibs-import-services -->
 ```csharp
 IServiceCollection services = new ServiceCollection();
 services.AddSnmpMib(mib => mib.With(MibDirectoryLoader.Load("/etc/fathom/mibs", mib)));   // or AddMibDirectory / AddMibModuleFile / AddMibModule
@@ -185,16 +192,17 @@ Without a container, `SmiImporter.Import` and `MibDirectoryLoader.LoadWithDiagno
 Import does not throw by default, because a real vendor corpus produces a handful of warnings and still
 works; `ThrowOnProblems()` is the strict form for CI.
 
+<!-- snippet: typed-mibs-import-diagnostics -->
 ```csharp
 MibImportResult result = MibDirectoryLoader.LoadWithDiagnostics("./vendor-mibs", SnmpMib.Default);
 foreach (SmiDiagnostic diagnostic in result.Diagnostics) Console.WriteLine(diagnostic);
 SnmpMib extended = SnmpMib.Default.With(result);
 ```
 
-Output:
+Output, for a folder whose ACME-FANS-MIB types an object by a convention from a module the folder lacks:
 
 ```text
-ACME-FANS-MIB.mib(41): warning: IMPORTS names 'TruthValue' from SNMPv2-TC and never uses it
+Warning: ACME-FANS-MIB: acmeFanState: SYNTAX 'AcmeFanState' is neither a base type of RFC 2578 §7.1 nor a TEXTUAL-CONVENTION this import defines, so the object has no type: import the module that defines it
 ```
 
 ## 5a. Compile vendor MIB text into types, at run time
@@ -203,6 +211,7 @@ The same emitter the build runs is in `Fathom.Mib.Runtime`: register it and the 
 into types when the context starts, cached, and loaded like a built-in module — `MibTypes` (in the container) then
 knows the module, and the PowerShell module's `Get-SnmpTable`, `Get-SnmpModule` and group reads hand its types back:
 
+<!-- snippet: typed-mibs-compile-at-run-time -->
 ```csharp
 using FathomContext context = FathomContext.From(
     new FathomConfiguration().WithMibs(mibs => mibs.Modules.Add("/etc/fathom/mibs/ACME-FANS-MIB.mib")),

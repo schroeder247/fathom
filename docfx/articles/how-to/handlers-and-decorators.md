@@ -8,10 +8,12 @@ method.
 ## Prerequisites
 
 The Setup block from [Compose a request](compose-a-request.md#prerequisites): `channel`, `factory`,
-`target`, `services` (an `IServiceCollection` with `AddSnmp()`).
+`target`, `context`, `services` (an `IServiceCollection` with `AddSnmp()`); for §4 `loggers`, an `ILoggerFactory`;
+for §5 `values`, the `SnmpVariableSet` an agent serves ([Serve an agent](serve-an-agent.md)).
 
 ## 1. Stack the built-in channel decorators
 
+<!-- snippet: handlers-and-decorators-built-in -->
 ```csharp
 ISnmpChannel careful = factory.Create(target)
     .WithinSubtree("system", "ifTable")          // refuses anything outside
@@ -26,6 +28,7 @@ The last one applied is the outermost, so a request meets `AsReadOnly` first and
 `GetAsync`, `WalkAsync`, `SetAsync`, `DisposeAsync` and the breaker's `Circuit`, so a decorator declares only
 what it changes.
 
+<!-- snippet: handlers-and-decorators-counting -->
 ```csharp
 public sealed class Counting(ISnmpChannel inner) : SnmpChannelDecorator(inner)
 {
@@ -38,8 +41,13 @@ public sealed class Counting(ISnmpChannel inner) : SnmpChannelDecorator(inner)
         return base.GetAsync(objects, cancellationToken);
     }
 }
+```
 
-var counting = new Counting(factory.Create(target));
+Around a channel, it counts the GETs that pass through it:
+
+<!-- snippet: handlers-and-decorators-counting-read -->
+```csharp
+await using var counting = new Counting(factory.Create(target));
 await counting.ReadAsync(["sysName.0"]);
 Console.WriteLine(counting.Reads);              // prints: 1
 ```
@@ -50,6 +58,7 @@ Console.WriteLine(counting.Reads);              // prints: 1
 registered one, in registration order, to every channel it creates — the tree's channels and a channel
 asked for by name alike.
 
+<!-- snippet: handlers-and-decorators-every-channel -->
 ```csharp
 services.AddSnmp()
     .AddSnmpChannelDecorator(channel => new Counting(channel))
@@ -64,9 +73,10 @@ never bare OIDs.
 A node decorator wraps a scope, a target node or the environment and follows navigation: the scope you
 reach through a decorated environment is decorated too.
 
+<!-- snippet: handlers-and-decorators-node -->
 ```csharp
 ISnmpScope logged = context.Environments.Logged(loggers.CreateLogger("reads"));
-await foreach (SnmpVariableSample _ in logged.Scopes["dc-a"]["core-1"].GetAsync(["sysName.0"])) { }
+await foreach (SnmpVariableSample _ in logged["core-1"].GetAsync(["sysName.0"])) { }
 ```
 
 Output:
@@ -83,6 +93,7 @@ dbug: reads[1001] core-1: get yielded 1 sample(s) in 0.1ms
 An `ISnmpAgent` decorator sees the request and its `SnmpRequestContext` — the security model, the
 principal, the source address — and hands on, narrows, or answers with silence. Two ship with the SDK:
 
+<!-- snippet: handlers-and-decorators-agent -->
 ```csharp
 ISnmpAgent agent = new SnmpAgent(values, community: "public");
 
