@@ -50,8 +50,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `services.AddSnmpClient<AcmeFanMib.Client>()` injects it by the device's name (`[FromKeyedServices("fan-1")]`), the
   container's MIB taught the module; `AddSnmpClient<T>("bench", ...)` declares a device outside the tree, with
   `AddDecorator` on the returned builder and `factory.Create<T>("bench")`. A name that is both a profile and a target
-  is refused. The run-time compiler's audit admits the client's `CancellationToken` and `ValueTask<T>`, and nothing
-  else from `System.Threading`.
+  is refused. A scope's clients are LINQ over its targets (`dallas.ToDictionary(t => t.Name, t => t.GetClient<T>())`).
+  The run-time compiler's audit admits the client's `CancellationToken` and `ValueTask<T>`, and nothing else from
+  `System.Threading`.
+- **Untyped reads name with what they run on.** `TableAsync(name)`, `ReadAsync(names)` and `SnapshotAsync` given no MIB
+  use the source's own — a tier's, or the nearest a channel's decorators name with (a module client's includes its
+  module) — rather than the standard corpus, so a name the source knows resolves without passing its MIB again.
 
 - **Record a device, play it back.** `fathom snapshot` and `Export-SnmpSnapshot` record what a device answers in
   snmpsim's `.snmprec` format; `fathom serve`, `Import-SnmpSnapshot` and `SnmpRecording` read it back and answer as

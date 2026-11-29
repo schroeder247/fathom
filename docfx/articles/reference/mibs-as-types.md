@@ -183,7 +183,9 @@ await foreach (SnmpVariableSample sample in fans.WalkAsync("1.3.6.1.4.1.99999.9"
 ```
 
 A table's typed rows hold the columns its module declares; a walk of the table on the same client
-(`fans.WalkAsync(AcmeFanMib.AcmeFanTable)`) returns every cell the device answers, named as far as the MIB knows.
+(`fans.WalkAsync(AcmeFanMib.AcmeFanTable)`) returns every cell the device answers, named as far as the MIB knows. An
+untyped read that takes a name — `fans.TableAsync("acmeFanTable")`, `fans.ReadAsync(["acmeFanChassis.0"])` — resolves it
+with the MIB the client names with, its module included, as a read on a target resolves with the tree's.
 
 ## The module names what arrives
 

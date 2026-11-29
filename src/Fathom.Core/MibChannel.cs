@@ -38,10 +38,7 @@ public static class MibChannelExtensions
     /// <param name="module">The client's module.</param>
     internal static ISnmpChannel Knowing(this ISnmpChannel channel, MibModuleReference module)
     {
-        SnmpMib? nearest = null;
-        for (ISnmpChannel? link = channel; link is not null && nearest is null; link = (link as SnmpChannelDecorator)?.Beneath)
-            if (link is MibChannel named) nearest = named.Mib;
-
+        SnmpMib? nearest = Nearest(channel);
         SnmpMib known = nearest ?? SnmpMib.Default;
         SnmpMib folded = Folds.GetValue(known, static _ => new ConditionalWeakTable<MibModuleReference, SnmpMib>())
             .GetValue(module, compiled => Knows(known, compiled) ? known : known.With(compiled));
@@ -49,6 +46,29 @@ public static class MibChannelExtensions
     }
 
     private static readonly ConditionalWeakTable<SnmpMib, ConditionalWeakTable<MibModuleReference, SnmpMib>> Folds = new();
+
+    /// <summary>
+    /// <b>The MIB <paramref name="source"/> names with</b> — what an untyped read that takes a name resolves it against
+    /// when the caller passes none: a tier's own MIB, or the nearest one a channel's decorators name with (a module
+    /// client's includes its module); the standard corpus when it has none. If every caller had to pass the MIB the
+    /// source already has, the source should know it.
+    /// </summary>
+    /// <param name="source">What the read runs on.</param>
+    internal static SnmpMib NamesWith(this ISnmpQueryable source) => source switch
+    {
+        ISnmpEnvironment environment => environment.Mib,
+        SnmpContainer container => container.NamingMib ?? SnmpMib.Default,
+        ISnmpChannel channel => Nearest(channel) ?? SnmpMib.Default,
+        _ => SnmpMib.Default,
+    };
+
+    // The MIB of the nearest naming decorator down a channel's chain.
+    private static SnmpMib? Nearest(ISnmpChannel channel)
+    {
+        for (ISnmpChannel? link = channel; link is not null; link = (link as SnmpChannelDecorator)?.Beneath)
+            if (link is MibChannel named) return named.Mib;
+        return null;
+    }
 
     // Every node the module registers is already the node this MIB has at that OID, under that name.
     private static bool Knows(SnmpMib mib, MibModuleReference module)

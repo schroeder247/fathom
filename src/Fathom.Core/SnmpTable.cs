@@ -228,7 +228,7 @@ public static class SnmpTables
     /// <summary>Walk a table and shape what comes back into rows.</summary>
     /// <param name="source">What to read — a channel, a branch, a target.</param>
     /// <param name="table">The table's descriptor, e.g. <c>ifTable</c>.</param>
-    /// <param name="mib">How the OIDs are named; the standard corpus by default.</param>
+    /// <param name="mib">How the OIDs are named; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     public static async ValueTask<SnmpTable> TableAsync(
         this ISnmpQueryable source,
@@ -238,7 +238,7 @@ public static class SnmpTables
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(table);
-        mib ??= SnmpMib.Default;
+        mib ??= source.NamesWith();
 
         // Resolved before the walk, so a table nothing defines -- or a name that is not a table -- fails here
         // rather than as an empty result that reads like a device with nothing to say.
@@ -255,7 +255,7 @@ public static class SnmpTables
     /// <summary>Walk the table <typeparamref name="TRow"/> comes from, and bind each row to it.</summary>
     /// <typeparam name="TRow">A type that knows its table and how to bind itself.</typeparam>
     /// <param name="source">What to read.</param>
-    /// <param name="mib">How the OIDs are named; the standard corpus by default.</param>
+    /// <param name="mib">How the OIDs are named; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     public static async ValueTask<IReadOnlyList<TRow>> TableAsync<TRow>(
         this ISnmpQueryable source,

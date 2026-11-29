@@ -1149,6 +1149,10 @@ precedent: a `.proto` service compiles to a static `Greeter` with a nested `Gree
   read, one answer per target, is the typed read it always had (`dallas.TableAsync(AcmeFanMib.AcmeFanTable)`), the
   container-level operation in Azure's terms. A second generated type per module would have said what the collection
   and LINQ already say.
+- **An untyped read names with what it runs on.** `TableAsync("acmeFanTable")`, `ReadAsync([…])` and `SnapshotAsync`
+  took a MIB that defaulted to the standard corpus, so on a client they could not resolve the client's own module, and
+  every caller would have passed the MIB the source already had — the Census audit's defect. They now default to what
+  the source names with: a tier's own MIB, or the nearest one down a channel's decorators.
 - **No reflection.** `IMibClient<TSelf>` carries `static abstract Definition` and `static abstract Create(channel)`, so the
   container and the factory mint a client by its type alone; the module class stays `static` because the client is
   nested, as `Greeter.GreeterClient` is.

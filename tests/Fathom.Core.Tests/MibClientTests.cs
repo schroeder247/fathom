@@ -197,6 +197,25 @@ public sealed class MibClientTests
         Assert.Null(provider.GetService<AcmeFanMib.Client>());
     }
 
+    /// <summary>
+    /// An untyped read names with the MIB of what it runs on — here a client, whose names include its module — so a table
+    /// or an object written as a string resolves with no MIB passed. If every caller had to pass the MIB the source
+    /// already has, the source should know it.
+    /// </summary>
+    [Fact]
+    public async Task An_untyped_read_on_a_client_names_with_the_clients_mib()
+    {
+        await using ISnmpListener tray = FanTray();
+        await using var exchange = new UdpSnmpExchange();
+        await using var fans = new AcmeFanMib.Client(new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = tray.EndPoint }, exchange, new BerSnmpCodec()));
+
+        SnmpTable table = await fans.TableAsync("acmeFanTable");
+        SnmpVariableSet read = await fans.ReadAsync(["acmeFanChassis.0"]);
+
+        Assert.Equal(4200u, Assert.Single(table).Get<uint>("acmeFanSpeed"));
+        Assert.Equal("chassis-7", read.Get<string>("acmeFanChassis.0"));
+    }
+
     /// <summary>A channel that says whether it was disposed: the witness the ownership fact reads.</summary>
     private sealed class DisposalWitness(ISnmpChannel inner) : SnmpChannelDecorator(inner)
     {
