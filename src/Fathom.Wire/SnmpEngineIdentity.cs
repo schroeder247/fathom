@@ -169,11 +169,11 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
     // Same bounded, jittered wait, same give-up message shape.
     private static void Replace(string staging, string destination)
     {
-        long deadline = Environment.TickCount64 + (long)LockTimeout.TotalMilliseconds;
+        long started = TimeProvider.System.GetTimestamp();
         for (int attempt = 0; ; attempt++)
         {
             try { File.Move(staging, destination, overwrite: true); return; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && Environment.TickCount64 < deadline)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && TimeProvider.System.GetElapsedTime(started) < LockTimeout)
             {
                 Backoff(attempt);
             }
@@ -204,17 +204,20 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
     // WALL-CLOCK DEADLINE and then throws a tailored IOException naming the file and what it serialises;
     // Polly models ATTEMPTS, not deadlines, so the equivalent is AddTimeout wrapping AddRetry(int.MaxValue)
     // and catching TimeoutRejectedException to re-shape it — more moving parts for the same twelve lines,
-    // and one more place for the give-up message to get lost. TickCount64 over TimeProvider follows: no seam
-    // exists on a static path, and nothing here is scheduled or windowed that a test would time-travel.
+    // and one more place for the give-up message to get lost. The deadline is read from TimeProvider.System, as
+    // every clock read in the library is: no seam exists on a static path to inject another, and nothing here is
+    // scheduled or windowed that a test would time-travel, but there is still one clock, not two.
+    // A named Mutex is no replacement for the lock file, as it was for the MIB signing key: it is one machine's,
+    // and this file is shared by containers on one volume, which is exactly the case the lock exists for.
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "retry jitter for a file lock — timing spread, not a secret; nothing here is guessable to any advantage")]
     private static FileStream Lock(string path)
     {
-        long deadline = Environment.TickCount64 + (long)LockTimeout.TotalMilliseconds;
+        long started = TimeProvider.System.GetTimestamp();
         for (int attempt = 0; ; attempt++)
         {
             try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (Environment.TickCount64 < deadline)
+            catch (IOException) when (TimeProvider.System.GetElapsedTime(started) < LockTimeout)
             {
                 Backoff(attempt);
             }

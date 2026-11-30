@@ -255,15 +255,25 @@ public sealed class UdpSnmpExchange : ISnmpExchange
     private async Task ReceiveAsync(Socket socket, CancellationToken token)
     {
         byte[] buffer = ArrayPool<byte>.Shared.Rent(65535);
+        // One address for the loop's life, filled in place by the .NET 8 overload of ReceiveFromAsync: a datagram
+        // nobody is waiting for -- a scan, a late reply, a malformed one -- costs no allocation. An endpoint is
+        // made from it only for a reply that is about to be claimed, or for a log line that is enabled.
+        // An endpoint is read back from it in the ADDRESS's family, not the socket's: a dual-mode socket bound to an
+        // IPv4 address is told an IPv4 peer in IPv4 form on some platforms (macOS), and an IPv6 template refuses that
+        // size -- the EndPoint overload this replaced made the same choice inside the framework.
+        var address = new SocketAddress(socket.AddressFamily);
+        int capacity = address.Size;                    // a receive shrinks it to what it filled; the next needs it whole again
+        IPEndPoint anyV4 = new(IPAddress.Any, 0), anyV6 = new(IPAddress.IPv6Any, 0);
+        IPEndPoint Peer() => (IPEndPoint)(address.Family == AddressFamily.InterNetworkV6 ? anyV6 : anyV4).Create(address);
         try
         {
             while (!token.IsCancellationRequested)
             {
-                SocketReceiveFromResult from;
+                int received;
                 try
                 {
-                    from = await socket.ReceiveFromAsync(buffer, new IPEndPoint(SnmpSockets.Any(socket), 0), token)
-                        .ConfigureAwait(false);
+                    address.Size = capacity;
+                    received = await socket.ReceiveFromAsync(buffer, SocketFlags.None, address, token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { return; }
                 catch (SocketException failure)                 // one bad datagram is not the end of the socket
@@ -272,27 +282,28 @@ public sealed class UdpSnmpExchange : ISnmpExchange
                     continue;
                 }
 
-                if (!_codec.TryPeekRequestId(buffer.AsMemory(0, from.ReceivedBytes), out int id))
+                if (!_codec.TryPeekRequestId(buffer.AsMemory(0, received), out int id))
                 {
-                    if (_logger.IsEnabled(LogLevel.Debug)) _logger.DatagramUndecodable(from.RemoteEndPoint?.ToString() ?? "?", from.ReceivedBytes);
+                    if (_logger.IsEnabled(LogLevel.Debug)) _logger.DatagramUndecodable(Peer().ToString(), received);
                     continue;
                 }
 
                 if (!_pending.TryGetValue(id, out Waiting? waiting))
                 {
-                    if (_logger.IsEnabled(LogLevel.Debug)) _logger.ReplyUnmatched(id, from.RemoteEndPoint?.ToString() ?? "?");   // nobody waiting: drop it
+                    if (_logger.IsEnabled(LogLevel.Debug)) _logger.ReplyUnmatched(id, Peer().ToString());   // nobody waiting: drop it
                     continue;
                 }
 
                 // A reply on a dual-mode socket from an IPv4 agent arrives IPv4-mapped; compared as the agent names itself.
-                if (from.RemoteEndPoint is not IPEndPoint source || !SnmpSockets.Unmapped(source.Address).Equals(SnmpSockets.Unmapped(waiting.From)))
+                IPEndPoint source = Peer();
+                if (!SnmpSockets.Unmapped(source.Address).Equals(SnmpSockets.Unmapped(waiting.From)))
                 {
-                    if (_logger.IsEnabled(LogLevel.Warning)) _logger.ReplyFromWrongSource(id, from.RemoteEndPoint?.ToString() ?? "?", waiting.From);
+                    if (_logger.IsEnabled(LogLevel.Warning)) _logger.ReplyFromWrongSource(id, source.ToString(), waiting.From);
                     continue;
                 }
 
                 if (_pending.TryRemove(id, out Waiting? claimed))
-                    claimed.Reply.TrySetResult(buffer.AsSpan(0, from.ReceivedBytes).ToArray());
+                    claimed.Reply.TrySetResult(buffer.AsSpan(0, received).ToArray());
             }
         }
         finally

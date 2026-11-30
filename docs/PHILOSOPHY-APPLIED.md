@@ -1238,86 +1238,117 @@ Each entry was built, measured or reviewed in this repository, and removed.
 ---
 
 
-## 7. Where Fathom stands against the general document (2026-09-06)
+## 7. Where Fathom stands against the general document (2026-11-29)
 
-Verified by grep on `rebuild/composite-architecture` at `52507b8` (2026-09-06). The layout is the
-target one: `Fathom.Asn` (BER, zero-copy over spans) → `Fathom.Wire` (OIDs, SMI values, PDUs, codecs,
-targets, USM) → `Fathom.Core` (the composite, the MIB, both ends of the wire, the DI surface) →
-`Fathom.Store` (history as a pipeline stage), `Fathom.Templates` (Zabbix, Prometheus exports),
-`Fathom.PowerShell`, `Fathom.Cli`, plus two build-time generators (`Fathom.Configuration.Generator`
-for `[OptionsSection]` → the graph enum and analyzers FA1001/FA1002; `Fathom.Mib.Generator` for typed
-row records). The pillars now exist in `Fathom.Core`: `ISnmpQueryable` and `ISnmpPollable`
-(`Composite.cs`), `SnmpVariableScope : ISnmpNode`, `ISnmpChannel` returning
-`IAsyncEnumerable<SnmpVariableSample>`, `SnmpPoll` started by a node inside `Observe` (§5.9a). The
-suite is 311 facts and theories across seven test projects. The shape it builds is
-[`ARCHITECTURE.md`](ARCHITECTURE.md).
-The branch was audited in full against the general document on 2026-09-06; its verdict in one
-line: the design conforms, the implementation drifts in four systematic ways (enforcement is prose,
-silence, docs that describe `main`, hand-maintained lists), and six real defects were hiding under
-the drift.
+Verified on `main` after wave 5 (2026-11-29): 1,800-odd facts across fourteen test projects, every one of them run on
+Linux, Windows and macOS by CI and five times over each night by the Repeat workflow. The layout is unchanged from the
+September audit -- `Fathom.Asn` → `Fathom.Wire` → `Fathom.Core`, with `Store`, `Templates`, `Analysis`, `Ldap`,
+`AspNetCore`, `Mib.Runtime`, the shell surfaces and the two generators around it; the shape it builds is
+[`ARCHITECTURE.md`](ARCHITECTURE.md). The five audits of [`PHILOSOPHY.md`](PHILOSOPHY.md) were run against that code in
+parallel, each by a reader not anchored on the others; §7.3 is their register. The September section this replaces
+recorded a branch (`rebuild/composite-architecture` at `52507b8`, 311 facts) that is long since `main`.
 
 ### 7.1 Where the code stands against the ergonomics catalogue (general Part XII)
 
 | Catalogue item | Fathom today | Verdict |
 | --- | --- | --- |
-| `record` / `readonly record struct` for every value | SMI types are `readonly record struct`s; `Oid` is a `readonly struct` with written-out equality (it is an `IReadOnlyList<uint>`, so structural equality is deliberate) | conforms |
-| `ISpanFormattable` + `ISpanParsable<TSelf>` on value types | the six numeric SMI structs implement both plus `IComparisonOperators<,,>`; `Oid` and `Varbind` implement parse and format but **not** `IComparisonOperators` (operators exist, interface undeclared); `IpAddress` parses but does **not** format (`ToString` allocates an `IPAddress`) and lacks the two-argument `TryParse` its siblings have | mostly conforms — two gaps (corrected 2026-09-06 by the wire audit) |
-| `IUtf8SpanFormattable` / `IUtf8SpanParsable<TSelf>` | none | **gap** — the wire is UTF-8 bytes; add the pair to every SMI value and `Oid` |
-| `TimeProvider` everywhere | 27 files; `SnmpChannel.cs:124` still reads `DateTimeOffset.UtcNow` | **gap** — one site; the conformance test `No_wall_clock_reads_in_library_code` will name it |
-| `System.Threading.Lock` for every lock field | `UsmEngine._refreshGate`, `KeyringUsmUserStore._gate`, `SnmpSecrets.Gate`, `UsmUserStores._gate` are `object`; `SnmpPoll` holds no lock (a `ConcurrentDictionary` of readers, `Interlocked` for once-only completion) | **gap** — four fields; a type change only |
-| `PeriodicTimer` for cadence; `RateLimiter` for admission | 7 and 15 files | conforms |
-| `FrozenDictionary` for build-once tables; `ArrayPool` on the wire | 14 and 14 files | conforms |
-| `SearchValues<T>` for every scan | none in source (the one hit is a generated regex under `obj/`) | `SnmpValue.RenderOctets` control-character scan → `SearchValues<char>` + `IndexOfAny`; review the SMI parser |
-| `PriorityQueue<T,P>` for next-due | none; every poll is its own `PeriodicTimer` | conforms — there is no next-due, so there is no heap (§5.9a) |
-| `Task.WhenEach` | none | review `SnmpSnapshot` fan-in for a `WhenAny` loop |
-| `GetAlternateLookup<ReadOnlySpan<char>>` | none | **gap** — the MIB name index is string-keyed and hit from parsed spans |
-| `UInt128` for `Counter64` arithmetic | none | review `Rates()`/`Diff` on `Counter64` |
-| `Socket.ReceiveFromAsync(Memory<byte>, SocketFlags, SocketAddress, ct)` | `UdpSnmpExchange.cs:199` uses the `EndPoint` overload | **gap** — one `IPEndPoint` allocation per datagram; the .NET 8 overload fills a reusable `SocketAddress` |
-| `[LoggerMessage]` everywhere; `[OptionsValidator]` | 13 and 8 files; CA1848/CA1873 at error | conforms |
-| `ActivitySource` / `Meter` | none | **gap** — the telemetry stack study is designed and not built; `IMeterFactory` and one `ActivitySource` per assembly |
-| `JsonSerializerContext` for exports | none | **gap** — `Fathom.Templates` exports should be source-generated and AOT-safe |
-| `params ReadOnlySpan<T>` on variadic builders | none | review `Poll(params SnmpObjectReference[])` and siblings; keep `T[]` where captured |
-| `[CollectionBuilder]` on SDK collections | 2 files | extend to every public collection type |
-| no `List<T>` on the public surface | the options POCOs expose get-only `IList<T>` / `IDictionary<string, T>` leaves, initialised (the root dictionaries with `OrdinalIgnoreCase`); the binder populates a get-only collection in place, so the FDG shape holds even here (the earlier "exempt by contract" reason was wrong — corrected in Wave 0, 2026-09-06) | conforms |
-| no events, no `*Manager`/`*Helper` types | zero events; zero such names | conforms |
-| the Azure client pattern: mockability by shape (virtual members, protected constructor, model factory) rather than interfaces (general XII.3) | Fathom is interface-first (`ISnmpChannel`, `ISnmpAgent`, `ISnmpTargetScope`) with decorator bases beside them | **kept, recorded** — Fathom authors its own contract, and the decorator seam (`SnmpChannelDecorator`, `Use(handler)`) needs the interface; the shape test is "who authors the contract" (general III.7), and here it is us |
-| `TryAdd*` for defaults, `TryAddEnumerable` for hooks, no `Decorate` (general IV.1) | `ServiceCollectionExtensions.cs` | review each `Add*`: defaults must be `TryAdd*` so a host can `Replace`; multi-contributor seams (`IUsmUserStore`, sinks) must be `TryAddEnumerable` |
-| `BindConfiguration(path)` rather than `Bind` inside a configure lambda (general XII.3) | the options graph is bound by one root | review: reload must reach `IOptionsMonitor<SnmpContextOptions>` through a registered change token |
+| `record` / `readonly record struct` for every value | SMI types are `readonly record struct`s; `Oid` a `readonly struct` with written-out equality | conforms |
+| `ISpanFormattable` + `ISpanParsable<TSelf>` | every SMI value, `Oid`, `Oid<T>`, `Varbind`; `IComparisonOperators` on all of them | conforms |
+| `IUtf8SpanFormattable` / `IUtf8SpanParsable<TSelf>` | on `ISmiValue<TSelf>` itself and every SMI value, `Oid`, `Oid<T>`, `Varbind` (and formatting on `SnmpValue`); the UTF-8 parse is the UTF-16 parser behind a transcode (`Utf8Text`), so the two accept the same text; the CLI's JSON writer formats straight into UTF-8 | **closed in wave 5** -- the maintainer chose to implement over the earlier "until something needs it" |
+| `TimeProvider` everywhere | every clock read in library code goes through one (`TimeProvider.System` where none is injected); `SnmpNotifications.ProcessUptime` is anchored once and counted on the monotonic clock | **closed in wave 5**, held by a conformance row |
+| `System.Threading.Lock` for every lock field | no `object` locks remain | conforms |
+| `PeriodicTimer` for cadence; `RateLimiter` for admission | the identify cadence was the last `Task.Delay` loop; the LDAP refresh is a one-shot timer re-armed after each read, so reads never overlap | **closed in wave 5** |
+| `FrozenDictionary` for build-once tables; `ArrayPool` on the wire | as before -- and *not* where order is the concept: a variable set enumerates in tree order, a row in the agent's column order (`OrderedDictionary`) | conforms (two misuses fixed in wave 5) |
+| `SearchValues<T>` for every scan | the MIB parsers' head scans; `RenderOctets` (`Utf8.IsValid` + `SearchValues`, replacing a `try`/`catch` and a per-character loop) | **closed in wave 5** |
+| `PriorityQueue<T,P>` for next-due | none; every poll is its own `PeriodicTimer` | conforms -- there is no next-due (§5.9a) |
+| `Task.WhenEach` | none needed: no fan-in loop over `WhenAny` exists (the two `WhenAny` calls are two-task races) | **reviewed, nothing to change** |
+| `GetAlternateLookup<ReadOnlySpan<char>>` | the MIB name index | conforms |
+| `UInt128` for `Counter64` arithmetic | none needed: a Counter64 delta is unchecked `ulong` subtraction, which *is* the mod-2⁶⁴ difference | **reviewed, nothing to change** |
+| `Socket.ReceiveFromAsync(Memory<byte>, SocketFlags, SocketAddress, ct)` | the exchange's receive loop reuses one `SocketAddress`, sized back to capacity before each receive, and makes an endpoint only for a reply it claims or a log line it writes; the endpoint's family is the address's, because macOS reports an IPv4 peer to a dual-mode socket bound to IPv4 in IPv4 form. The socket set keeps the `EndPoint` overload: every datagram's endpoint is handed on to the agent, which replies to it | **closed in wave 5** |
+| `[LoggerMessage]` everywhere; `[OptionsValidator]` | as before; one bound is still restated by hand (`SnmpOptionsValidation` repeats `Hops`' `[Range]`, §7.3) | conforms, one open item |
+| `ActivitySource` / `Meter` | `SnmpTracing`, `SnmpMetrics` | conforms |
+| `JsonSerializerContext` for exports | Core's JSON is source-generated; `Templates` writes YAML and opts out of AOT with its reason in the project | conforms |
+| `params ReadOnlySpan<T>` on variadic builders | `SnmpQuery.Get`, both `Instance(...)`s; `SnmpMonitor.Merge` keeps `T[]` because it captures | **closed in wave 5** |
+| `[CollectionBuilder]` on SDK collections | every collection a caller builds from its elements: `Oid`, `SnmpMib`, `SnmpScopeCollection`, `SnmpVariableScopeCollection`, `SnmpNotificationSenderCollection` | **closed in wave 5**, held by a conformance row |
+| no `List<T>` on the public surface | none, in any of the three layers | conforms, held by a conformance row |
+| no events, no `*Manager`/`*Helper` types | none | conforms |
+| interface-first rather than the Azure model factory | kept: Fathom authors its own contracts, and the decorator seam needs the interface (general III.7) | **kept, recorded** |
+| `TryAdd*` for defaults, `TryAddEnumerable` for hooks | every default is `TryAdd*` or registered once behind an explicit guard; the directory's user store replaces on purpose (`RemoveAll` + `Add`); `AddSnmpStore` now `TryAdd`s the store, as EF's factory beside it does | **reviewed in wave 5** |
+| `BindConfiguration(path)` | the options graph is bound by one root, reloaded through registered change tokens | conforms |
 
 ### 7.2 Design-conformance tests Fathom owns (general Part IX.7)
 
-Fathom already turns three rules into build errors that the general document only lists as tests:
-`FA1001` (a composition verb writes the graph, exemption computed from the signature), `FA1002` (a
-`[OptionsSection]` type with no root property on `SnmpContextOptions`) and the exhaustive switch
-over the generated `FathomConfigurationSection` (CS8509). The classified-formatting rule ("a type with
-a classified member must not synthesise its own formatting") is recorded in the
-telemetry research and is not implemented; it is Wave 2 work behind
-`EnableRedaction`. FA1001's exemption is also wider than CONVENTIONS §2a states (any code-typed
-parameter exempts, not every) and neither analyzer has a verifier test — both in Wave 0. The `.editorconfig` holds 28 diagnostic settings
-with eleven at `error` (CA2213, CA2007, CA1032, CA1816, CA5394, CA1848, CA1873, CA1849, CA2231,
-CA1859, CA2263). What the rebuild adds, in this order:
+Build errors: `FA1001`, `FA1002`, and the exhaustive switch over the generated `FathomConfigurationSection` (CS8509),
+plus the `.editorconfig`'s IX.7 set at error under `AnalysisLevel latest-all`. Facts, in `DesignConformanceTests`
+(Core and Wire), over the three layers a reader's program compiles against:
 
-1. **Done (Wave 0, 2026-09-06).** `Directory.Build.props`/`.targets`: `AnalysisLevel latest-all`,
-   `EnforceCodeStyleInBuild`, `CodeAnalysisTreatWarningsAsErrors`, the `WarningsAsErrors` list from
-   general IX.7, `IsAotCompatible` on every library (Store, PowerShell and Templates opt out with the
-   reason in their csproj), `EnablePackageValidation` on the packable projects; `global.json` pins the
-   .NET 10 SDK and selects Microsoft.Testing.Platform; the test projects are xunit v3 executables with a
-   per-project `--minimum-expected-tests`. `.editorconfig` carries the IX.7 set at error, plus the
-   repository's own reasoned exemptions (CA1000, CA1043, CA1720, CA1812; the wire tier's enum rules).
-2. **Done (Wave 0).** `DesignConformanceTests` in `Fathom.Core.Tests` and `Fathom.Wire.Tests`: the rows
-   that are green — forbidden suffixes (`UsmEngine` exempt, RFC 3411), async-enumerable cancellation,
-   token-last, `Async` names, unique event ids, the event-id catalogue diffed against
-   `docs/EVENT-IDS.md`, no events, `I`/`T` prefixes, and every `Add*` verb built into a container with
-   `ValidateScopes` + `ValidateOnBuild` and registering the graph validator (which found the four MIB
-   verbs did not). The rows that fail today (indexer siblings, sealed-or-abstract, mutable-collection
-   constructors, static state, AOT metadata) land in the same commit as their fix, per wave. `tests/Fathom.Configuration.Generator.Tests`
-   pins FA1001 clause by clause and FA1002 through the generator driver.
-3. `Every_documentation_snippet_is_usage_not_a_test`, `Every_written_article_is_in_the_table_of_contents`
-   and the "device"-in-samples check return with the DocFX site (they exist on `main`; the rebuild
-   branch has not carried the docs suite yet).
-4. The two fan-out property tests and `ClockProbeTests` stay as the model for "lock the deciding
-   property with a test".
+- **Names and shapes:** no forbidden suffix; `I`/`T` prefixes; no public type declared in two `Fathom` namespaces; no
+  events; async-enumerable cancellation, token-last, `Async` names; unique event ids and the generated catalogue.
+- **Composition:** every `Add*` verb builds a validated container and registers the graph validator.
+- **Wave 5:** every clock read goes through a `TimeProvider`; every text value speaks both encodings (enums keep
+  `System.Enum`'s UTF-16 pair); every collection a caller builds takes a collection expression; every keyed indexer has
+  a lookup that does not throw (a nullable return, `TryGet*`, or a `Find`); every open class is one its own assembly
+  derives from; no public member takes or returns a mutable collection; no static state but frozen snapshots swapped
+  under a `Lock` and the counter of a `ConditionalWeakTable`; every layer is trimmable.
 
-Each row in 7.1 marked **gap** is one test in step 2 that fails today, in the order written, and each
-becomes green by a change that deletes code or a type — never by a suppression. A suppression is
-another hand-maintained list (general III.8).
+The docs carry their own: every C# fence is a compiled region (`SnippetTests`), every PowerShell example runs against
+the lab (`DocumentationExampleTests`), the mirrored pages and the cookbook are checked against their sources.
+
+### 7.3 The five audits, 2026-11-29
+
+Each audit returned up to fifteen findings, verified at the site. **Fixed in wave 5** -- each with a test that failed
+first:
+
+- *Native:* a v3 inform went out once whatever `Retries` said (the factory now gives its channel the target's
+  resilience, as every v3 channel has); request ids came from `Random.Shared` although RFC 3413 wants them hard to guess
+  (now `RandomNumberGenerator`); `UsmCrypto` left unzeroed copies of AES and DES keys (now `SetKey(span)`); `V3Codec`
+  walked the envelope a second time to find the MAC, with a length that could go negative (the tail-first writer knows
+  the offset, and the decode's field is a slice `Overlaps` locates); LDAP read `\C3\A9` as two characters, not as the
+  UTF-8 of one; the LDAP refresh's periodic callbacks could overlap; the identify cadence was a `Task.Delay` loop.
+- *Flow:* a replay through the plane lost every sample its reader had not caught up to (a single-source tree is now read
+  at the reader's pace); the host stopped its sinks without awaiting them, so the store's last batch raced the
+  container's disposal; one throwing rule ended every rule silently, its fault surfaced in the plane's disposal before
+  the polls stopped, and every reload leaked a reader entry (rules are judged one by one, 1030; a failed reader is
+  logged, 1031; disposal always stops the polls; a disposed reading is forgotten).
+- *Collection:* a variable set enumerated in hash order (now tree order, with a binary-searched `Subtree`); a row's
+  columns came back in hash order (now the agent's); a duplicate scope name was accepted and then never found (now
+  refused where it is added).
+
+**Open, additive or internal** -- the next wave's work, none needing a decision:
+the source-and-poll merge still shares the live readers' latest-wins buffer; `TypedResults.ServerSentEvents` for the
+hand-framed SSE endpoint; `ToListAsync` for ~15 hand loops and the BCL operators for three hand-written iterators; the
+plane's instance `Serve`/`Windows` duplicates; the receiver's unbounded default buffer; `SnmpPollPlan` value equality in
+place of its text signature; `MibSubtree` as a view, `SnmpMib.this[Oid]`/`TryGetValue`, `Subtree` on
+`SnmpVariableSetCollection`; `WaitAsync(timeout, TimeProvider)` in the exchange; `HashData`/`HmacData` into stack
+buffers; `[OptionsValidator]` for `Hops`; the reason `System.Formats.Asn1` was declined, written at `BerReader`;
+`GetValueAsync<T>(name)`, `SnmpValue.OctetString(string)`, defaulted codec and bind address on hand-built pieces,
+`ISnmpListener.Target`, a `--config` default from `FATHOM_CONFIG`; samples rewritten on the typed modules.
+
+**Open, needing the maintainer** -- breaking, or reversing a recorded word:
+
+| Audit | Finding | Proposed |
+| --- | --- | --- |
+| Vocabulary | "device" survives in identifiers (`SnmpDeviceIdentity`, `DeviceClasses`, a `Device` parameter set) and 343 doc lines, against CONVENTIONS §6 | `SnmpSystemIdentity`, `TargetClasses`, `Target` |
+| Vocabulary | `Find-SnmpDevice` changes the context; `Find` must not | `Find-SnmpTarget`, side-effect free, or a verb that says what it changes |
+| Vocabulary | `IDictionary<string,T>.Add(name)` returns the existing row; the BCL's `Add` throws | `GetOrAdd` |
+| Vocabulary | three `Try*` methods throw (`ZabbixTriggers.TryTranslate`, `BerReader.TryReadHeader`, `SnmpVariableSet.TryGet<T>`) | `bool` + `out`, or the plain verb |
+| Vocabulary | `Observe` reused for registering an engine, mutating a policy (`Observed`), and a cold stream without `Async` | `Register`, `Evaluate`, `ObserveRowsAsync` |
+| Vocabulary | `ToVarbinds()` is deferred; `ISnmpListener` is also `IDisposable`; `SnmpCircuit` names states | `Varbind[]`; `IAsyncDisposable` only; `SnmpCircuitState` |
+| Vocabulary, Census | `Fathom.Wire`'s types live in `Fathom.Snmp`, so 123 of 129 test files need a second `using` | move them into `Fathom`, or rename the assembly |
+| Vocabulary | verbs as nouns (`Set-SnmpIdentify`, `SnmpIdentifyOptions`, `SnmpDiscoverOptions`, `SnmpServe`) -- the `Identify:`/`Discover:` keys are §5.9ab's | the noun forms, keys by decision |
+| Vocabulary | factory names (`ISnmpAgentHostFactory` makes listeners; the sender factory lacks `Create(name)`); §3's diff/series names; the snapshot has three names across surfaces | per finding |
+| Flow | two push interfaces (`ISnmpSampleSink` per sample, `ISnmpSink` per stream) where §5.9f settled on one | the stream form |
+| Flow | a wide read ends on the first target's failure, so five callers hand-roll the fan-out | per-target failure as data in the stream |
+| Flow | `SnmpDiscovery.OnChange(Action)`; `SnmpQuery.WithCancellation` hides the BCL operator | `IChangeToken`; drop or rename |
+| Native | the v1/v2c inform's own retransmit loop (the v3 one now rides the exchange's) | one loop, at the exchange, for both |
+| Native | `ISnmpSecretProtector` is the data-protection shape without being it; `DirectoryUsmUserStore` polls the folder; `Oid.TryParse` accepts `1.3. +6` | `IDataProtector`; an `IChangeToken`; `NumberStyles.None` |
+| Collection | parallel spans in `SplitIndex`/`JoinIndex`; a batch's `Latest` loses its verbs; two per-target result shapes; watches and VACM views as lists; `Current` re-evaluated; LDAP's hand-rolled lookup; `SendAsync`'s tuple list | `MibIndexPart`; the batch; one shape; dictionaries and sets; the collection; `ILookup`; a dictionary |
+| Census | traps written and read as raw OIDs (9 of 9 sends, 6 of 6 receives) | resolve names on send, deserialize on receipt (§5.9d) |
+| Census | MIB import resolves against nothing by default; exporters are handed the MIB and configuration their argument already holds | default to `SnmpMib.Default`; read them from the argument |
+
+**A flake still open:** one macOS CI run of `48b452f` saw the documentation lab silent for fifteen seconds in
+`Get-SnmpNeighbor`'s eighth example, while five nightly Repeat runs of the same commit on macOS passed; the Repeat
+workflow is what will say whether it recurs.
+
+Each finding marked open becomes green the way the rows in §7.2 did: by a change that deletes code or a type, never by
+a suppression. A suppression is another hand-maintained list (general III.8).

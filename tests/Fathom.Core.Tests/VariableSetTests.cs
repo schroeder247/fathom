@@ -18,6 +18,25 @@ namespace Fathom.Core.Tests;
 /// </remarks>
 public class VariableSetTests
 {
+    /// <summary>
+    /// <b>A variable set is a region of the tree, so it reads in tree order.</b> Its keys, values and pairs came out in
+    /// whatever order its frozen dictionary hashed them -- 1.10 before 1.2 one run, after it the next -- while its own
+    /// Entries were sorted. A preorder region enumerates as one, and a subtree of it is a range, still in order.
+    /// </summary>
+    [Fact]
+    public void A_set_enumerates_in_tree_order_and_its_subtree_keeps_it()
+    {
+        string[] scrambled = ["1.3.6.1.2.1.2.2.1.2.10", "1.3.6.1.2.1.1.5.0", "1.3.6.1.2.1.2.2.1.2.2", "1.3.6.1.2.1.2.2.1.2.1", "1.3.6.1.2.1.1.3.0", "1.3.6.1.2.1.2.2.1.2.12", "1.3.6.1.2.1.2.2.1.10.1"];
+        SnmpVariableSet set = SnmpVariableSet.From(scrambled.Select((oid, i) => new Varbind(Oid.Parse(oid, null), SnmpValue.Integer(i))));
+        Oid[] treeOrder = [.. scrambled.Select(oid => Oid.Parse(oid, null)).Order()];
+
+        Assert.Equal(treeOrder, set.Keys);
+        Assert.Equal(treeOrder, set.Select(pair => pair.Key));
+        Assert.Equal(treeOrder.Select(oid => set[oid]), set.Values);
+        Assert.Equal(treeOrder.Where(oid => oid.StartsWith(Oid.Parse("1.3.6.1.2.1.2.2.1.2", null))), set.Subtree("1.3.6.1.2.1.2.2.1.2").Keys);
+        Assert.Empty(set.Subtree("1.3.6.1.2.1.4").Keys);
+    }
+
     private static readonly SnmpMib Mib = SnmpMib.Default;
 
     private static readonly SnmpTarget Core1 = new()

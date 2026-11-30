@@ -17,13 +17,17 @@ public interface IRequestIdSource
 /// question by nothing else — and random also means a reply to someone else's long-dead request cannot be
 /// mistaken for ours.
 /// </summary>
+/// <remarks>
+/// Drawn from <see cref="System.Security.Cryptography.RandomNumberGenerator"/>, not <see cref="Random"/>: RFC 3413
+/// wants request-ids that are hard to guess, because on v1 and v2c the id is all that stands between a reply and a
+/// forged one from someone who cannot see the request. <see cref="Random.Shared"/> is a fast generator whose state
+/// can be recovered from what it has produced; the cryptographic one costs nothing a round trip would notice.
+/// </remarks>
 public sealed class RandomRequestIds : IRequestIdSource
 {
     /// <summary>The shared source.</summary>
     public static RandomRequestIds Shared { get; } = new();
 
     /// <inheritdoc/>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness",
-        Justification = "a request id is a correlation token, not a secret — RFC 3416 asks only that it be unique among what is in flight, and it travels in cleartext in the PDU it identifies")]
-    public int NextId() => Random.Shared.Next(1, int.MaxValue);
+    public int NextId() => System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, int.MaxValue);
 }

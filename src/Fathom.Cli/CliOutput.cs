@@ -138,7 +138,7 @@ internal abstract class CliRecordWriter : IAsyncDisposable
                         case ulong number: json.WriteNumberValue(number); break;
                         case int number: json.WriteNumberValue(number); break;
                         case double number: json.WriteNumberValue(number); break;
-                        case var other: json.WriteStringValue(Text(other)); break;
+                        case var other: WriteText(json, other); break;
                     }
                 }
 
@@ -148,6 +148,18 @@ internal abstract class CliRecordWriter : IAsyncDisposable
             await output.WriteAsync(_started ? ",\n" : "[\n").ConfigureAwait(false);
             _started = true;
             await output.WriteAsync(Encoding.UTF8.GetString(_buffer.WrittenSpan)).ConfigureAwait(false);
+        }
+
+        // A value that writes UTF-8 itself (every SMI value, Oid, Varbind, IPAddress, TimeSpan) goes straight into the
+        // writer's encoding, with no string between the value and the JSON; it is the same text Text() gives, which the
+        // wire's own tests hold it to. Longer than the stack buffer, or without the interface, it is written as Text().
+        private static void WriteText(Utf8JsonWriter json, object value)
+        {
+            Span<byte> utf8 = stackalloc byte[256];
+            if (value is IUtf8SpanFormattable formattable && formattable.TryFormat(utf8, out int written, default, CultureInfo.InvariantCulture))
+                json.WriteStringValue(utf8[..written]);
+            else
+                json.WriteStringValue(Text(value));
         }
 
         public override async ValueTask DisposeAsync()

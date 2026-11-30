@@ -133,14 +133,7 @@ public sealed class SnmpDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsync
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(rules);
         var tap = new SnmpLogTap(logger, [.. rules]);
-        var stop = new CancellationTokenSource();
-        Task reading = Task.Run(async () =>
-        {
-            try { await tap.WriteAsync(this, stop.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException) { /* the rules were stopped */ }
-        });
-        lock (_readers) _readers.Add((stop, reading));
-        return new Reading(stop);
+        return Read("rules", logger, stop => tap.WriteAsync(this, stop));
     }
 
     /// <summary>
@@ -155,15 +148,26 @@ public sealed class SnmpDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsync
     public IDisposable Enforce(SnmpEnvironments root, TimeProvider? clock = null, ILogger? audit = null)
     {
         ArgumentNullException.ThrowIfNull(root);
+        return Read("policies", audit, stop => new SnmpPolicyTap(root, clock ?? TimeProvider.System, audit, stop).WriteAsync(this, stop));
+    }
+
+    // One reader of the plane, beside the others: stopped by the handle it returns, which also forgets it (a reload
+    // asks again, and the plane must not keep every reader it ever had). A reader that fails is said with its name and
+    // ends alone; the plane, its other readers and the plane's own disposal go on.
+    private Reading Read(string name, ILogger? logger, Func<CancellationToken, Task> read)
+    {
         var stop = new CancellationTokenSource();
-        var tap = new SnmpPolicyTap(root, clock ?? TimeProvider.System, audit, stop.Token);
         Task reading = Task.Run(async () =>
         {
-            try { await tap.WriteAsync(this, stop.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException) { /* the plane was stopped */ }
-        });
-        lock (_readers) _readers.Add((stop, reading));
-        return new Reading(stop);
+            try { await read(stop.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { /* stopped */ }
+#pragma warning disable CA1031 // the reader's failure is its own, said here; it must not surface as the plane's, in DisposeAsync
+            catch (Exception failure) { if (logger is not null) SnmpLog.ReaderFailed(logger, failure, name); }
+#pragma warning restore CA1031
+        }, CancellationToken.None);
+        var entry = (stop, reading);
+        lock (_readers) _readers.Add(entry);
+        return new Reading(this, entry);
     }
 
     // One sample to the device it came from; a change in what is in force there re-routes the tree. A denial
@@ -211,9 +215,17 @@ public sealed class SnmpDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsync
         }
     }
 
-    private sealed class Reading(CancellationTokenSource stop) : IDisposable
+    private sealed class Reading(SnmpDataPlane plane, (CancellationTokenSource Stop, Task Reading) entry) : IDisposable
     {
-        public void Dispose() => stop.Cancel();
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            lock (plane._readers) if (!plane._readers.Remove(entry)) return;    // the plane is stopping it itself
+            entry.Stop.Cancel();
+            _ = entry.Reading.ContinueWith(_ => entry.Stop.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
     }
 
     /// <summary>The stream cut into windows of <paramref name="width"/> by the samples' own clock; see <see cref="SnmpVariableSampleStreams.Windows"/>.</summary>
@@ -236,15 +248,25 @@ public sealed class SnmpDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsync
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _following?.Dispose();
         (CancellationTokenSource Stop, Task Reading)[] rules;
-        lock (_readers) rules = [.. _readers];
-        foreach ((CancellationTokenSource stop, Task reading) in rules)
+        lock (_readers)
         {
-            await stop.CancelAsync().ConfigureAwait(false);
-            try { await reading.ConfigureAwait(false); } catch (OperationCanceledException) { /* stopped */ }
-            stop.Dispose();
+            rules = [.. _readers];
+            _readers.Clear();
         }
 
-        await _monitor.DisposeAsync().ConfigureAwait(false);
+        try
+        {
+            foreach ((CancellationTokenSource stop, Task reading) in rules)
+            {
+                await stop.CancelAsync().ConfigureAwait(false);
+                await reading.ConfigureAwait(false);                                     // a reader ends quietly: Read caught its failure
+                stop.Dispose();
+            }
+        }
+        finally
+        {
+            await _monitor.DisposeAsync().ConfigureAwait(false);                         // the polls stop, whatever a reader did
+        }
     }
 
 }

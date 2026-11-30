@@ -150,6 +150,7 @@ public static class V3Codec
         // this block bottom-up to see the wire order: msgVersion, msgGlobalData, msgSecurityParameters, msgData.
         byte[] rent = ArrayPool<byte>.Shared.Rent(65535);
         byte[] full;
+        int afterMac;                                                    // set where the MAC's placeholder is written
         try
         {
             var w = new BerWriter(rent);
@@ -174,6 +175,7 @@ public static class V3Codec
             w.WriteOctetString(privParams);
             Span<byte> authPlaceholder = stackalloc byte[48];   // ≤ SHA-512's HMAC; spliced with the real MAC below
             authPlaceholder[..authLen].Clear();
+            afterMac = w.Length;                                         // tail-first: everything after the MAC is written already
             w.WriteOctetString(authPlaceholder[..authLen]);
             w.WriteOctetString(AdminString.GetBytes(credentials.UserName));
             w.WriteSignedInteger(message.Security.EngineTime);
@@ -202,9 +204,11 @@ public static class V3Codec
 
         if (auth)
         {
-            (int offset, int length) = LocateAuthParams(full);
+            // Written tail-first, the MAC's distance from the END was known when its placeholder went down: what
+            // follows it, then its own octets. No second walk of the envelope to find it again.
+            int offset = full.Length - afterMac - authLen;
             byte[] mac = UsmCrypto.Authenticate(credentials.Auth, credentials.AuthKey.Span, full);
-            if (mac.Length != length) throw new BerException("auth-parameters length mismatch");
+            if (mac.Length != authLen) throw new BerException("auth-parameters length mismatch");
             mac.CopyTo(full, offset);
         }
         return full;
@@ -274,14 +278,18 @@ public static class V3Codec
         int boots = Bounded(PduCodec.ReadInteger(ref usm), "msgAuthoritativeEngineBoots");
         int time = Bounded(PduCodec.ReadInteger(ref usm), "msgAuthoritativeEngineTime");
         string user = SnmpText.DecodeIdentity(ReadUsmField(ref usm, 1, 32, "msgUserName"), "msgUserName");
-        byte[] authParams = ReadUsmField(ref usm, 1, 48, "msgAuthenticationParameters").ToArray();
+        ReadOnlySpan<byte> authField = ReadUsmField(ref usm, 1, 48, "msgAuthenticationParameters");
+        byte[] authParams = authField.ToArray();
         byte[] privParams = ReadUsmField(ref usm, 8, 8, "msgPrivacyParameters").ToArray();
 
         UsmCredentials? credentials = userLookup(engineId, user);
 
         if (auth && credentials is { Auth: not AuthProtocol.None })
         {
-            (int offset, int length) = LocateAuthParams(bytes);
+            // The field the reader returned IS a slice of the datagram, so where it lies in the datagram is where the
+            // sender zeroed it: Overlaps answers that, with no second walk of an envelope the read has just validated.
+            bytes.Overlaps(authField, out int offset);
+            int length = authField.Length;
             // THIS copy is load-bearing and stays: RFC 3414 §6.3.2 computes the MAC over the message exactly
             // as received with msgAuthenticationParameters zeroed, so the digest needs a mutable copy of the
             // received bytes — it cannot be computed over a slice of the immutable original.
@@ -415,52 +423,5 @@ public static class V3Codec
         if (span.Length != 0 && (span.Length < min || span.Length > max))
             throw new FormatException($"{field} must be empty or {min}–{max} octets, found {span.Length}");
         return span;
-    }
-
-    private static (int offset, int length) LocateAuthParams(ReadOnlySpan<byte> message)
-    {
-        int i = 0;
-        (int msgContent, _) = ReadTagLen(message, ref i, Seq);
-        int j = msgContent;
-        SkipTlv(message, ref j);                                    // msgVersion
-        SkipTlv(message, ref j);                                    // msgGlobalData
-        (int secStart, _) = ReadTagLen(message, ref j, OctetString); // msgSecurityParameters
-        int k = secStart;
-        (int usmContent, _) = ReadTagLen(message, ref k, Seq);      // USM SEQUENCE
-        int u = usmContent;                                         // descend into the USM fields
-        SkipTlv(message, ref u);                                    // engineId
-        SkipTlv(message, ref u);                                    // boots
-        SkipTlv(message, ref u);                                    // time
-        SkipTlv(message, ref u);                                    // userName
-        return ReadTagLen(message, ref u, OctetString);            // authParameters content
-    }
-
-    private static (int contentStart, int contentLength) ReadTagLen(ReadOnlySpan<byte> b, ref int i, byte expectedTag)
-    {
-        if (i >= b.Length || b[i] != expectedTag) throw new BerException($"v3: expected tag 0x{expectedTag:X2} at offset {i}");
-        i++;
-        int length = ReadLength(b, ref i);
-        int start = i;
-        i += length;
-        if (i > b.Length) throw new BerException("v3: TLV length exceeds buffer");
-        return (start, length);
-    }
-
-    private static void SkipTlv(ReadOnlySpan<byte> b, ref int i)
-    {
-        i++;
-        int length = ReadLength(b, ref i);
-        i += length;
-    }
-
-    private static int ReadLength(ReadOnlySpan<byte> b, ref int i)
-    {
-        byte first = b[i++];
-        if (first < 0x80) return first;
-        int n = first & 0x7F;
-        if (n is 0 or > 4) throw new BerException("v3: bad length form");
-        int length = 0;
-        for (int k = 0; k < n; k++) length = (length << 8) | b[i++];
-        return length;
     }
 }

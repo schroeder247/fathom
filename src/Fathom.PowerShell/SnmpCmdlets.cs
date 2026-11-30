@@ -1,6 +1,5 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-using System.Diagnostics;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using System.Threading.Channels;
@@ -189,7 +188,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         ArgumentNullException.ThrowIfNull(items);
         IAsyncEnumerator<T> reading = items.GetAsyncEnumerator(StoppingToken);
         long written = 0;
-        long since = Stopwatch.GetTimestamp();
+        long since = TimeProvider.System.GetTimestamp();
         if (activity is not null) WriteProgress(new ProgressRecord(1, activity, "starting"));
         try
         {
@@ -214,9 +213,9 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
                 WriteObject(reading.Current);
                 written++;
 
-                if (activity is not null && Stopwatch.GetElapsedTime(since) > TimeSpan.FromMilliseconds(250))
+                if (activity is not null && TimeProvider.System.GetElapsedTime(since) > TimeSpan.FromMilliseconds(250))
                 {
-                    since = Stopwatch.GetTimestamp();
+                    since = TimeProvider.System.GetTimestamp();
                     WriteProgress(new ProgressRecord(1, activity, Reached(written, reading.Current)) { RecordType = ProgressRecordType.Processing });
                 }
             }
@@ -490,7 +489,7 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
         });
 
         string activity = $"Reading {total:N0} targets, {throttle} at a time";
-        long since = Stopwatch.GetTimestamp();
+        long since = TimeProvider.System.GetTimestamp();
         WriteProgress(new ProgressRecord(1, activity, $"0 of {total:N0} done") { PercentComplete = 0 });
         try
         {
@@ -504,9 +503,9 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
                     else WriteObject(outcome.Item);
                 }
 
-                if (Stopwatch.GetElapsedTime(since) > TimeSpan.FromMilliseconds(250))
+                if (TimeProvider.System.GetElapsedTime(since) > TimeSpan.FromMilliseconds(250))
                 {
-                    since = Stopwatch.GetTimestamp();
+                    since = TimeProvider.System.GetTimestamp();
                     int finished = Volatile.Read(ref done);
                     WriteProgress(new ProgressRecord(1, activity, $"{finished:N0} of {total:N0} done") { PercentComplete = finished * 100 / total });
                 }

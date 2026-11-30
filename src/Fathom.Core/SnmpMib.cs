@@ -25,6 +25,7 @@ namespace Fathom;
 /// </para>
 /// <para>Immutable, and therefore free to share across every node of the tree and every thread polling it.</para>
 /// </remarks>
+[System.Runtime.CompilerServices.CollectionBuilder(typeof(SnmpMib), nameof(SnmpMib.Create))]
 public sealed class SnmpMib : IReadOnlyList<MibNode>
 {
     private static readonly Lazy<SnmpMib> Standard = new(
@@ -39,6 +40,10 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     // dictionary can answer the span itself, so it costs none.
     private readonly FrozenDictionary<string, MibNode>.AlternateLookup<ReadOnlySpan<char>> _byNameSpan;
     private readonly Lazy<FrozenDictionary<string, MibModule>> _modules;
+
+    /// <summary>A MIB of these nodes: what a collection expression <c>[node, node]</c> builds, as the constructor does.</summary>
+    /// <param name="items">The elements, in order.</param>
+    public static SnmpMib Create(ReadOnlySpan<MibNode> items) => new(items.ToArray());
 
     /// <summary>Build a MIB from a set of nodes.</summary>
     /// <param name="nodes">

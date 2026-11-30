@@ -18,6 +18,21 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public class NotificationTests
 {
+    /// <summary>
+    /// <b>The default <c>sysUpTime</c> is the process's age, and it never runs backwards.</b> It is anchored once to
+    /// the operating system's start time and counted on the monotonic clock after that, so a wall clock stepped
+    /// back between two notifications cannot make the second look like it came from a restarted sender.
+    /// </summary>
+    [Fact]
+    public void The_default_uptime_is_the_process_age_and_only_grows()
+    {
+        TimeSpan first = SnmpNotifications.ProcessUptime;
+        TimeSpan second = SnmpNotifications.ProcessUptime;
+
+        Assert.True(first > TimeSpan.Zero, $"a running process has been up for some time, not {first}");
+        Assert.True(second >= first, $"uptime went from {first} back to {second}");
+        Assert.True(first < TimeSpan.FromDays(1), $"{first} is no test process's age");
+    }
 
     /// <summary>
     /// <b>The preamble order is the trap's meaning.</b> RFC 3416 §4.2.6 fixes the first two varbinds of every

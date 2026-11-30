@@ -71,6 +71,7 @@ public sealed class SnmpLogTap : ISnmpSampleSink
 {
     private readonly ILogger _logger;
     private readonly IReadOnlyList<SnmpLogRule> _rules;
+    private readonly bool[] _failed;                                             // which rules have said their failure
 
     /// <summary>A tap for these rules.</summary>
     /// <param name="logger">Where matches are logged — <c>Fathom.Rules.{environment}</c> for the hosted plane.</param>
@@ -79,6 +80,7 @@ public sealed class SnmpLogTap : ISnmpSampleSink
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _rules = rules ?? throw new ArgumentNullException(nameof(rules));
+        _failed = new bool[rules.Count];
     }
 
     /// <summary>Evaluate every rule against the sample and log each match.</summary>
@@ -95,10 +97,23 @@ public sealed class SnmpLogTap : ISnmpSampleSink
     public void Write(SnmpVariableSample sample)
     {
         ArgumentNullException.ThrowIfNull(sample);
-        foreach (SnmpLogRule rule in _rules)
+        for (int i = 0; i < _rules.Count; i++)
         {
-            if (!_logger.IsEnabled(rule.Level) || !rule.When(sample)) continue;
-            SnmpLog.Rule(_logger, rule.Level, rule.Message, sample.Environment, sample.Scope, sample.Target, sample.Object.Name, sample.Value, sample.At);
+            SnmpLogRule rule = _rules[i];
+            bool matched;
+            // Each rule is judged on its own: a When that throws for this sample -- a text rule asking a number of a
+            // string -- is that rule's failure, said once, and neither ends the tap nor silences the rules beside it.
+            try { matched = _logger.IsEnabled(rule.Level) && rule.When(sample); }
+#pragma warning disable CA1031 // a rule is the configuration's code; whatever it throws is reported, never the tap's end
+            catch (Exception failure) when (failure is not OperationCanceledException)
+#pragma warning restore CA1031
+            {
+                if (!_failed[i]) SnmpLog.RuleFailed(_logger, failure, rule.Message, sample.Target, sample.Object.Name);
+                _failed[i] = true;
+                continue;
+            }
+
+            if (matched) SnmpLog.Rule(_logger, rule.Level, rule.Message, sample.Environment, sample.Scope, sample.Target, sample.Object.Name, sample.Value, sample.At);
         }
     }
 }

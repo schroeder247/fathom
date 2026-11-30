@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Collections;
+using System.Collections.Frozen;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
 
@@ -647,13 +648,28 @@ public sealed class SnmpTargetCollection : IReadOnlyList<ISnmpTargetNode>
 /// because a name here means exactly one scope, and the collection is what enforces that rather than a check
 /// somebody has to remember to write.
 /// </summary>
+[System.Runtime.CompilerServices.CollectionBuilder(typeof(SnmpScopeCollection), nameof(SnmpScopeCollection.Create))]
 public sealed class SnmpScopeCollection : IReadOnlyList<ISnmpScope>
 {
-    private readonly ISnmpScope[] _scopes;
+    private readonly ISnmpScope[] _scopes;                                       // the order
+    private readonly FrozenDictionary<string, ISnmpScope> _named;                // the rule: a name is one scope
+
+    /// <summary>The collection of these scopes: what a collection expression <c>[a, b]</c> builds, as the constructor does.</summary>
+    /// <param name="items">The elements, in order.</param>
+    public static SnmpScopeCollection Create(ReadOnlySpan<ISnmpScope> items) => new(items.ToArray());
 
     /// <summary>The collection of these scopes, in this order.</summary>
     /// <param name="scopes">The scopes.</param>
-    public SnmpScopeCollection(IEnumerable<ISnmpScope> scopes) => _scopes = [.. scopes ?? throw new ArgumentNullException(nameof(scopes))];
+    /// <exception cref="ArgumentException">Two of the scopes have one name.</exception>
+    public SnmpScopeCollection(IEnumerable<ISnmpScope> scopes)
+    {
+        _scopes = [.. scopes ?? throw new ArgumentNullException(nameof(scopes))];
+        var named = new Dictionary<string, ISnmpScope>(_scopes.Length, StringComparer.OrdinalIgnoreCase);
+        foreach (ISnmpScope scope in _scopes)
+            if (!named.TryAdd(scope.Name, scope))
+                throw new ArgumentException($"a scope named '{scope.Name}' is here twice; a name means one scope, as '{named[scope.Name].Name}' already is", nameof(scopes));
+        _named = named.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>How many there are.</summary>
     public int Count => _scopes.Length;
@@ -672,8 +688,8 @@ public sealed class SnmpScopeCollection : IReadOnlyList<ISnmpScope>
     /// <param name="scope">What was found.</param>
     public bool TryGet(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ISnmpScope? scope)
     {
-        scope = _scopes.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
-        return scope is not null;
+        ArgumentNullException.ThrowIfNull(name);
+        return _named.TryGetValue(name, out scope);
     }
 
     /// <inheritdoc/>
@@ -687,9 +703,14 @@ public sealed class SnmpScopeCollection : IReadOnlyList<ISnmpScope>
 /// them: <c>Variables["ifTable"]</c>, <c>Variables["1.3.6.1.2.1.2.2"]</c> and <c>Variables["ifInOctets.1"]</c>
 /// are the same branch. A name resolves against the target's MIB.
 /// </summary>
+[System.Runtime.CompilerServices.CollectionBuilder(typeof(SnmpVariableScopeCollection), nameof(SnmpVariableScopeCollection.Create))]
 public sealed class SnmpVariableScopeCollection : IReadOnlyList<ISnmpVariableScope>
 {
     private readonly ISnmpVariableScope[] _branches;
+
+    /// <summary>The collection of these branches over the standard corpus: what a collection expression <c>[a, b]</c> builds.</summary>
+    /// <param name="items">The elements, in order.</param>
+    public static SnmpVariableScopeCollection Create(ReadOnlySpan<ISnmpVariableScope> items) => new(items.ToArray());
 
     /// <summary>The collection of these branches, in this order.</summary>
     /// <param name="branches">The branches.</param>

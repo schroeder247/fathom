@@ -117,8 +117,10 @@ public sealed class FathomDirectoryProvider : ConfigurationProvider, IDisposable
         }
 
         _loaded = true;
+        // One shot, re-armed when a read has finished: a directory slower to answer than the period never has two reads
+        // running at once, each replacing Data under the other, as a periodic timer's overlapping callbacks did.
         if (_options.Refresh is { } period && _refresh is null)
-            _refresh = (_options.Clock ?? TimeProvider.System).CreateTimer(_ => Load(), null, period, period);
+            _refresh = (_options.Clock ?? TimeProvider.System).CreateTimer(_ => { Load(); _refresh?.Change(period, Timeout.InfiniteTimeSpan); }, null, period, Timeout.InfiniteTimeSpan);
     }
 
     private static bool Same(IDictionary<string, string?> before, Dictionary<string, string?> after)

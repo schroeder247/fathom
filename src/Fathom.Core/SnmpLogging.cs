@@ -1,6 +1,5 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-using System.Diagnostics;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
 
@@ -106,7 +105,7 @@ public static class SnmpLogging
     {
         SnmpLog.ReadStarting(logger, node, verb, what);
 
-        long start = Stopwatch.GetTimestamp();
+        long start = TimeProvider.System.GetTimestamp();
         long samples = 0;
         IAsyncEnumerator<SnmpVariableSample> enumerator = stream.GetAsyncEnumerator(cancellationToken);
         try
@@ -139,7 +138,7 @@ public static class SnmpLogging
             await enumerator.DisposeAsync().ConfigureAwait(false);
             if (logger.IsEnabled(LogLevel.Debug))
             {
-                double elapsedMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                double elapsedMilliseconds = TimeProvider.System.GetElapsedTime(start).TotalMilliseconds;
                 SnmpLog.ReadCompleted(logger, node, verb, samples, elapsedMilliseconds);
             }
         }
@@ -320,6 +319,12 @@ internal static partial class SnmpLog
 
     [LoggerMessage(EventId = 1029, Level = LogLevel.Warning, Message = "'{Service}' names no target in {Environment}, so it explores nothing; the environment holds {Targets}")]
     public static partial void SeedUnknown(ILogger logger, string service, string environment, string targets);
+
+    [LoggerMessage(EventId = 1030, Level = LogLevel.Warning, Message = "rule '{Message}' could not be judged against {Target} {ObjectName}; the other rules continue, and this one is still asked of every sample, its later failures unsaid")]
+    public static partial void RuleFailed(ILogger logger, Exception exception, string message, string? target, string objectName);
+
+    [LoggerMessage(EventId = 1031, Level = LogLevel.Error, Message = "the plane's {Reader} stopped on a failure; the plane and its other readers continue")]
+    public static partial void ReaderFailed(ILogger logger, Exception exception, string reader);
 
     [LoggerMessage(EventId = 1010, Message = "{Message}: {Environment}/{Scope}/{Target} {ObjectName} = {Value} at {At:O}")]
     public static partial void Rule(ILogger logger, LogLevel level, string message, string? environment, string? scope, string? target, string objectName, SnmpValue value, DateTimeOffset at);

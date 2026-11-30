@@ -99,7 +99,7 @@ internal sealed class FathomHostedConfiguration(
             }
         }
 
-        Stop();
+        _ = StopFeedingAsync();                                                                 // a reload: the old sinks wind down beside the new
         if (made.Count == 0) return;
         _feeding = new CancellationTokenSource();
         CancellationToken token = _feeding.Token;
@@ -117,12 +117,21 @@ internal sealed class FathomHostedConfiguration(
         }
     }
 
-    private void Stop()
+    // Cancels the sinks and hands back their ending: StopAsync awaits it, so a sink that flushes when it is cancelled
+    // -- the store's last batch, the minute of history it promises to keep -- finishes before the host disposes the
+    // container under it. Each sink catches its own cancellation and failure, so the ending never faults. The token's
+    // source is disposed once its sinks have ended, never while one may still be reading it.
+    // The state is cleared before the first await, so a reload that starts new sinks right after never sees the old source.
+    private async Task StopFeedingAsync()
     {
-        _feeding?.Cancel();
-        _feeding?.Dispose();
-        _feeding = null;
+        _sinks.RemoveAll(sink => sink.IsCompleted);
+        if (_feeding is not { } feeding) return;
+        Task ended = Task.WhenAll(_sinks);
         _sinks.Clear();
+        _feeding = null;
+        await feeding.CancelAsync().ConfigureAwait(false);
+        await ended.ConfigureAwait(false);
+        feeding.Dispose();
     }
 
     private static Both Chain(IDisposable? first, IDisposable? second) => new(first, second);
@@ -141,13 +150,15 @@ internal sealed class FathomHostedConfiguration(
         TimeProvider clock = plane.GetService<TimeProvider>() ?? TimeProvider.System;
         try
         {
-            while (!stopping.IsCancellationRequested)
+            // Once now, then on the cadence: a PeriodicTimer, the core's one shape for a cadence (CONVENTIONS §3), so a
+            // slow pass delays the next tick rather than pushing every later one back by its own length.
+            using PeriodicTimer? cadence = identify.Every is { } every ? new PeriodicTimer(every, clock) : null;
+            do
             {
                 if (SnmpEnvironments.NeighborSources(options.CurrentValue).Any()) await root.ExploreAsync(identify.Hops, stopping).ConfigureAwait(false);
                 else await root.IdentifyAsync(stopping).ConfigureAwait(false);
-                if (identify.Every is not { } every) return;
-                await Task.Delay(every, clock, stopping).ConfigureAwait(false);
             }
+            while (cadence is not null && await cadence.WaitForNextTickAsync(stopping).ConfigureAwait(false));
         }
         catch (OperationCanceledException)
         {
@@ -163,7 +174,9 @@ internal sealed class FathomHostedConfiguration(
     {
         _following?.Dispose();
         _following = null;
-        Stop();
+        // The sinks finish what they hold within the host's shutdown budget, as BackgroundService waits for its work.
+        try { await StopFeedingAsync().WaitAsync(cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException) { /* the host's patience ran out first; it says so itself */ }
         if (_identifying is { } identifying)
         {
             await identifying.CancelAsync().ConfigureAwait(false);

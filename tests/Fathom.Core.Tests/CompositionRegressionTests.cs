@@ -34,6 +34,42 @@ public sealed class CompositionRegressionTests
         await using V3SnmpNotificationSender v3 = Assert.IsType<V3SnmpNotificationSender>(sender);
     }
 
+    /// <summary>
+    /// <b>A v3 inform is retransmitted as its target says.</b> The v3 sender's channel leaves RFC 3413's retransmit loop
+    /// to the resilience at the exchange beneath it, and the factory handed it the bare transport, so a v3 inform went
+    /// out once whatever <see cref="SnmpTarget.Retries"/> said. Against a manager that never answers, two retries are
+    /// three datagrams -- here the engine discovery an inform begins with, sent again until it gives up.
+    /// </summary>
+    [Fact]
+    public async Task A_v3_inform_is_sent_again_as_often_as_its_target_says()
+    {
+        using var silent = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
+        silent.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        var services = new ServiceCollection();
+        services.AddSnmpNotificationSender();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        ISnmpNotificationSender sender = provider.GetRequiredService<ISnmpNotificationSenderFactory>().Create(new SnmpTarget
+        {
+            Name = "nms-1",
+            EndPoint = (IPEndPoint)silent.LocalEndPoint!,
+            Version = SnmpVersion.V3,
+            User = UsmUsers.Define("ops", u => u.WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234")),
+            Timeout = TimeSpan.FromMilliseconds(200),
+            Retries = 2,
+        });
+
+        bool acknowledged;
+        try { acknowledged = await SnmpNotifications.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3")).SendAsync(sender, TestContext.Current.CancellationToken); }
+        catch (SnmpException) { acknowledged = false; }
+
+        int datagrams = 0;
+        byte[] buffer = new byte[2048];
+        while (silent.Available > 0) { silent.Receive(buffer); datagrams++; }
+        Assert.False(acknowledged);
+        Assert.Equal(3, datagrams);
+        await ((IAsyncDisposable)sender).DisposeAsync();
+    }
+
     [Fact]
     public async Task The_users_the_configuration_declares_are_the_default_user_store()
     {

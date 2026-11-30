@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Fathom;
 
@@ -70,7 +71,8 @@ public static class SnmpStoreServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(database);
         services.AddDbContextFactory<SnmpStoreDbContext>(database);
-        services.AddSingleton(provider => new SnmpSampleStore(provider.GetRequiredService<IDbContextFactory<SnmpStoreDbContext>>(), options, provider.GetService<TimeProvider>()));
+        // TryAdd, as EF's AddDbContextFactory beside it is: a second call changes neither, so the store and its database agree.
+        services.TryAddSingleton(provider => new SnmpSampleStore(provider.GetRequiredService<IDbContextFactory<SnmpStoreDbContext>>(), options, provider.GetService<TimeProvider>()));
         services.AddSnmpSink<SnmpStoreSink>();
         return services;
     }

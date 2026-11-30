@@ -1,6 +1,5 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-using System.Diagnostics;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using Fathom.Mibs;
@@ -216,7 +215,7 @@ public sealed class WatchSnmpValueCommand : PSCmdlet, IDisposable
         PowerShellLoggerProvider? log = PowerShellLog.Of(context);
         Task<bool>? logged = null;
         int written = 0;
-        long since = Stopwatch.GetTimestamp();
+        long since = TimeProvider.System.GetTimestamp();
         try
         {
             while (true)
@@ -239,9 +238,9 @@ public sealed class WatchSnmpValueCommand : PSCmdlet, IDisposable
                 WriteObject(SnmpSampleView.From(reading.Current, context.Mib));
                 ++written;
                 // A watch has no end to measure against, so its bar is a count: how many samples, and the last.
-                if (Stopwatch.GetElapsedTime(since) > TimeSpan.FromMilliseconds(250) || written == 1)
+                if (TimeProvider.System.GetElapsedTime(since) > TimeSpan.FromMilliseconds(250) || written == 1)
                 {
-                    since = Stopwatch.GetTimestamp();
+                    since = TimeProvider.System.GetTimestamp();
                     WriteProgress(new ProgressRecord(1, "Watching the plane", $"{written:N0} sample(s), last {reading.Current.Target}: {reading.Current.Object.Name}")
                     {
                         PercentComplete = First is { } of ? (int)Math.Min(100, written * 100L / of) : -1,

@@ -1,6 +1,8 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Globalization;
 using System.Net;
+using System.Text;
 using Fathom.Snmp;
 using Xunit;
 
@@ -19,6 +21,62 @@ namespace Fathom.Wire.Tests;
 /// </remarks>
 public sealed class SmiValueTests
 {
+    /// <summary>
+    /// <b>UTF-8 is the same text, not a second dialect.</b> Each value formats into UTF-8 exactly what it formats into
+    /// UTF-16, refuses a destination one byte short, and its UTF-8 parser accepts and refuses the same text as its
+    /// UTF-16 one -- including invalid UTF-8, which is a failed parse and never a replacement character.
+    /// </summary>
+    [Fact]
+    public void Every_value_writes_and_reads_utf8_as_it_does_utf16()
+    {
+        SpeaksBoth(new Integer32(-42), ["-42", "7", "x", "", " 5", "2147483648"]);
+        SpeaksBoth(new Unsigned32(42), ["42", "-1", "4294967295", "4294967296"]);
+        SpeaksBoth(new Gauge32(1_000_000), ["1000000", "1e6", "+3"]);
+        SpeaksBoth(new Counter32(3_000_000_000), ["3000000000", "0x10"]);
+        SpeaksBoth(new Counter64(ulong.MaxValue), ["18446744073709551615", "18446744073709551616"]);
+        SpeaksBoth(new TimeTicks(123_456), ["123456", "00:20:34.56", "1.02:03:04", "-00:00:01", "noon"]);
+        SpeaksBoth(IpAddress.Parse("192.0.2.1", CultureInfo.InvariantCulture), ["192.0.2.1", "::1", "300.1.1.1", "10.0.0"]);
+        SpeaksBoth(Oid.Parse("1.3.6.1.2.1.1.5.0", CultureInfo.InvariantCulture), ["1.3.6.1", "1..3", ".1.3", "", "1.3.x"]);
+        Varbind varbind = new(Oid.Parse("1.3.6.1.2.1.1.5.0", CultureInfo.InvariantCulture), SnmpValue.OctetString("héllo"u8.ToArray()));
+        SpeaksBoth(varbind, [varbind.ToString(), "1.3.6.1.2.1.1.3.0 = Timeticks: (5) 0:00:00.05", "= INTEGER: 1"]);
+        SpeaksBoth(new Oid<Counter32>(Oid.Parse("1.3.6.1.2.1.2.2.1.10.1", CultureInfo.InvariantCulture)), ["1.3.6.1.2.1.2.2.1.10.1", "a.b"]);
+
+        Assert.False(Oid.TryParse([0xFF, (byte)'1'], CultureInfo.InvariantCulture, out _));
+        Assert.Throws<FormatException>(() => Oid.Parse([0xC3], CultureInfo.InvariantCulture));
+    }
+
+    /// <summary><see cref="SnmpValue"/> formats only; its octets render as text with non-ASCII characters intact.</summary>
+    [Fact]
+    public void An_snmp_value_writes_utf8_as_it_does_utf16()
+    {
+        foreach (SnmpValue value in new[] { SnmpValue.OctetString("héllo"u8.ToArray()), SnmpValue.Integer(-7), SnmpValue.Counter64(5), SnmpValue.Null })
+            WritesBoth(value);
+    }
+
+    private static void SpeaksBoth<T>(T value, string[] texts)
+        where T : ISpanFormattable, IUtf8SpanFormattable, ISpanParsable<T>, IUtf8SpanParsable<T>
+    {
+        WritesBoth(value);
+        foreach (string text in texts)
+        {
+            bool utf16 = T.TryParse(text, CultureInfo.InvariantCulture, out T? fromChars);
+            bool utf8 = T.TryParse(Encoding.UTF8.GetBytes(text), CultureInfo.InvariantCulture, out T? fromBytes);
+            Assert.True(utf16 == utf8, $"{typeof(T).Name} '{text}': UTF-16 parse {utf16}, UTF-8 parse {utf8}");
+            if (utf16) Assert.Equal(fromChars, fromBytes);
+        }
+    }
+
+    private static void WritesBoth<T>(T value) where T : ISpanFormattable, IUtf8SpanFormattable
+    {
+        string utf16 = value.ToString(null, CultureInfo.InvariantCulture);
+        Span<byte> utf8 = stackalloc byte[512];
+        Assert.True(value.TryFormat(utf8, out int written, default, CultureInfo.InvariantCulture), $"{typeof(T).Name} {utf16} did not format into 512 bytes");
+        Assert.Equal(utf16, Encoding.UTF8.GetString(utf8[..written]));
+        if (written == 0) return;
+        Assert.False(value.TryFormat(utf8[..(written - 1)], out int partial, default, CultureInfo.InvariantCulture), $"{typeof(T).Name} {utf16} claimed to fit one byte short");
+        Assert.Equal(0, partial);
+    }
+
     /// <summary>
     /// A boxed SMI value sorts by its number, as a BCL number does: a non-generic sorter (PowerShell's
     /// <c>Sort-Object</c>) asks <see cref="IComparable"/>, and without it falls back to text — "500" before "70".

@@ -664,6 +664,7 @@ public sealed class DirectoryTests
     [InlineData("CN=edge,OU=acme,OU=Fathom,DC=acme,DC=local", "", "edge")]
     [InlineData("CN=Smith\\, John,OU=acme,OU=Fathom,DC=acme,DC=local", "", "Smith, John")]
     [InlineData("CN=a\\2Cb,OU=x,OU=acme,OU=Fathom,DC=acme,DC=local", "x", "a,b")]
+    [InlineData("CN=op\\C3\\A9rateur,OU=acme,OU=Fathom,DC=acme,DC=local", "", "opérateur")]   // RFC 4514 §2.4: hex pairs are UTF-8 octets
     public void A_distinguished_name_is_a_path(string dn, string path, string name)
     {
         Assert.Equal(path.Length == 0 ? [] : path.Split(','), LdapNames.PathUnder(dn, "OU=acme,OU=Fathom,DC=acme,DC=local"));

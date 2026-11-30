@@ -375,7 +375,7 @@ public static class UsmCrypto
         // padding bytes feed nothing back. Pad, run the framework's mode, keep the input's length.
         // The feedback/segment size is 128 bits for every AES key length here (the draft keeps CFB128).
         using var aes = Aes.Create();
-        aes.Key = key.ToArray();
+        aes.SetKey(key);   // from the span: no copy of the key left behind for the GC (.NET 9); Dispose zeroes the algorithm's own
         byte[] block = new byte[(input.Length + 15) / 16 * 16];
         input.CopyTo(block);
         byte[] output = encrypting
@@ -399,7 +399,7 @@ public static class UsmCrypto
         Span<byte> buffer = padded <= 512 ? stackalloc byte[padded] : new byte[padded];
         scopedPdu.CopyTo(buffer);
         using var des = DES.Create();
-        des.Key = privLocalizedKey[..8].ToArray();
+        des.SetKey(privLocalizedKey[..8]);   // from the span, as the AES path: no unzeroed copy of the key
         return des.EncryptCbc(buffer, iv, PaddingMode.None);
     }
 
@@ -412,7 +412,7 @@ public static class UsmCrypto
         Span<byte> iv = stackalloc byte[8];
         BuildDesIv(privLocalizedKey, salt8, iv);
         using var des = DES.Create();
-        des.Key = privLocalizedKey[..8].ToArray();
+        des.SetKey(privLocalizedKey[..8]);   // from the span, as the AES path: no unzeroed copy of the key
         return des.DecryptCbc(cipher, iv, PaddingMode.None);
     }
 

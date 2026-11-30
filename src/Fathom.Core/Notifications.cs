@@ -5,6 +5,8 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Polly;
+using Polly.CircuitBreaker;
 
 using Fathom.Snmp;
 
@@ -27,14 +29,18 @@ public static class SnmpNotifications
 
     /// <summary>
     /// How long this process has been up: the <c>sysUpTime.0</c> a notification carries when its builder is
-    /// given none. The operating system's record of when the process started, read once.
+    /// given none. The operating system's record of when the process started is read once; from then on the
+    /// uptime is counted on the monotonic clock, so it never steps back when the wall clock is adjusted -- a
+    /// receiver reads a <c>sysUpTime</c> that goes backwards as the sender having restarted (RFC 3418).
     /// </summary>
-    public static TimeSpan ProcessUptime => DateTimeOffset.UtcNow - ProcessStarted.Value;
+    public static TimeSpan ProcessUptime => Started.Value.UpThen + TimeProvider.System.GetElapsedTime(Started.Value.Then);
 
-    private static readonly Lazy<DateTimeOffset> ProcessStarted = new(() =>
+    private static readonly Lazy<(TimeSpan UpThen, long Then)> Started = new(() =>
     {
         using var self = System.Diagnostics.Process.GetCurrentProcess();
-        return new DateTimeOffset(self.StartTime.ToUniversalTime(), TimeSpan.Zero);
+        long then = TimeProvider.System.GetTimestamp();
+        TimeSpan up = TimeProvider.System.GetUtcNow() - new DateTimeOffset(self.StartTime.ToUniversalTime(), TimeSpan.Zero);
+        return (up > TimeSpan.Zero ? up : TimeSpan.Zero, then);
     });
 
     /// <summary>Begin a fluent <c>SNMPv2-Trap</c> (unacknowledged) for the given notification OID.</summary>
@@ -331,7 +337,14 @@ public sealed class SnmpNotificationSenderFactory : ISnmpNotificationSenderFacto
         {
             if (_salt is null || _engines is null)
                 throw new NotSupportedException("this factory was built without the v3 pieces — compose it through AddSnmpNotificationSender, or construct V3SnmpNotificationSender directly");
-            return new V3SnmpNotificationSender(_transport, _ids, _salt, _engines, _identity.Value, target, _loggerFactory);
+            // The v3 sender's channel leaves RFC 3413's retransmit -- the same bytes, the same msgID, again -- to the
+            // resilience at the exchange beneath it, as every v3 channel does; handed the bare transport, an inform went
+            // out once whatever Retries said. The pipeline is the one the target's words build for a channel.
+            CircuitBreakerStateProvider? circuit = target.Breaker is null ? null : new CircuitBreakerStateProvider();
+            ISnmpExchange exchange = SnmpResilience.Wanted(target)
+                ? new ResilientSnmpExchange(_transport, SnmpResilience.For(new ResiliencePipelineBuilder(), target, _loggerFactory?.CreateLogger<V3SnmpNotificationSender>(), circuit: circuit), circuit)
+                : _transport;
+            return new V3SnmpNotificationSender(exchange, _ids, _salt, _engines, _identity.Value, target, _loggerFactory);
         }
         return new SnmpNotificationSender(_transport, _codec, _ids, target, _loggerFactory?.CreateLogger<SnmpNotificationSender>());
     }
@@ -351,6 +364,7 @@ public sealed class SnmpNotificationSenderFactory : ISnmpNotificationSenderFacto
 /// <see cref="SnmpNotificationBuilder.SendAsync(SnmpNotificationSenderCollection, CancellationToken)"/> delivers it to
 /// every manager concurrently, reporting which acknowledged (informs) or accepted (traps) it.
 /// </summary>
+[System.Runtime.CompilerServices.CollectionBuilder(typeof(SnmpNotificationSenderCollection), nameof(SnmpNotificationSenderCollection.Create))]
 public sealed class SnmpNotificationSenderCollection : IReadOnlyList<ISnmpNotificationSender>
 {
     private readonly IReadOnlyList<ISnmpNotificationSender> _notifiers;
@@ -363,6 +377,10 @@ public sealed class SnmpNotificationSenderCollection : IReadOnlyList<ISnmpNotifi
     /// <summary>Enumerate the senders.</summary>
     public IEnumerator<ISnmpNotificationSender> GetEnumerator() => _notifiers.GetEnumerator();
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <summary>The collection of these senders: what a collection expression <c>[a, b]</c> builds, as the constructor does.</summary>
+    /// <param name="items">The elements, in order.</param>
+    public static SnmpNotificationSenderCollection Create(ReadOnlySpan<ISnmpNotificationSender> items) => new(items.ToArray());
 
     /// <summary>Create a collection over the given senders.</summary>
     public SnmpNotificationSenderCollection(IEnumerable<ISnmpNotificationSender> senders)

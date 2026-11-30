@@ -73,6 +73,19 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   word against the `#region` of a sample that builds (`SnippetTests`, `FATHOM_WRITE_SNIPPETS=1`), the Azure SDK's
   convention; the cookbook's recipes all are. The site's copies of `docs/COVERAGE.md` and `docs/RFC-CONFORMANCE.md`
   are rendered from them (`MirroredPageTests`) instead of kept by hand.
+- **UTF-8 text on every wire value.** `ISmiValue<TSelf>` and every SMI value, `Oid`, `Oid<T>` and `Varbind` implement
+  `IUtf8SpanFormattable` and `IUtf8SpanParsable<TSelf>` beside their UTF-16 pair (`SnmpValue` formats), so JSON, HTTP
+  and the exporters write them without a string between. The UTF-8 parse is the UTF-16 parser behind a transcode, so
+  the two accept exactly the same text. The CLI's `--output json` writes them this way.
+- **Collection expressions.** `SnmpMib`, `SnmpScopeCollection`, `SnmpVariableScopeCollection` and
+  `SnmpNotificationSenderCollection` take `[a, b]`, as `Oid` already did.
+- **The Repeat workflow** runs the fast and loopback tiers five times on every OS each night and never retries a
+  failure; its first runs found two macOS flakes, both fixed.
+- **Eight more design-conformance facts:** every clock read goes through a `TimeProvider`; every text value speaks both
+  encodings; every buildable collection takes a collection expression; every keyed indexer has a lookup that does not
+  throw; every open class is one its assembly derives from; no public mutable collections; no static state but frozen
+  snapshots and weak identity; every layer is trimmable. `docs/PHILOSOPHY-APPLIED.md` §7 is rewritten against today's
+  code, with the register of the five audits run for wave 5.
 
 ## Fixed
 
@@ -96,9 +109,33 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   every page tells it to: both namespaces declared a public `SnmpNotifications` (CS0104), so the samples and pages
   had to write `Fathom.SnmpNotifications`. Now there is one, and a conformance test fails on any public name
   declared in two Fathom namespaces.
+- **A v3 inform was sent once, whatever `Retries` said.** The v3 sender's channel leaves retransmission to the
+  resilience beneath it, and the notification factory gave it the bare transport. It now gets the target's pipeline.
+- **A replay through the data plane lost samples.** A plane over one finite source (a store's history, a recording)
+  was pumped into the live readers' latest-wins buffer, so a replay longer than 1,024 samples, read slower than it was
+  produced, lost its middle without a word. A single-source tree is now read at the reader's pace.
+- **Stopping the host did not wait for its sinks.** The store's last batch raced the container's disposal; the host
+  now awaits its sinks within its shutdown budget.
+- **One throwing rule stopped every rule.** Rules are judged one by one (event 1030); a reader of the plane that fails
+  is logged (1031) instead of surfacing in the plane's disposal, which now always stops the polls; a disposed rule
+  reading is forgotten, so reloads no longer accumulate them.
+- **Request ids are drawn from `RandomNumberGenerator`**, not `Random.Shared`: RFC 3413 wants them hard to guess.
+- **AES and DES keys are set from spans** (`SetKey`), leaving no unzeroed copy for the collector.
+- **`V3Codec` no longer walks a message twice to find its MAC**; the second walker's length could go negative.
+- **LDAP names decode `\XX` escapes as UTF-8**, so `op\C3\A9rateur` is `opérateur`, not `opÃ©rateur`; the directory
+  refresh no longer overlaps a read still running.
+- **A variable set enumerates in tree order** and a row in the agent's column order; both came back in hash order.
+  `SnmpVariableSet.Subtree` is a binary-searched range.
+- **A duplicate scope name is refused** by `SnmpScopeCollection` instead of hidden behind the first.
+- **The default notification `sysUpTime` never runs backwards**: it is anchored to the process start once and counted
+  on the monotonic clock.
+- The exchange's receive loop reuses one `SocketAddress` and allocates nothing for a datagram it drops.
 
 ## Breaking changes
 
+- `ISmiValue<TSelf>` now includes `IUtf8SpanFormattable` and `IUtf8SpanParsable<TSelf>`; a value type implementing it
+  outside the SDK adds the two (the SDK's `Utf8Text` shows the transcoding shape). `Oid<T>.Instance` and
+  `MibColumn<TRow, T>.Instance` take `params ReadOnlySpan<uint>`: source-compatible, but a compiled caller rebuilds.
 - `Fathom.Snmp.SnmpNotifications` is gone. Its two OIDs are `SnmpNotifications.SysUpTime0` and
   `SnmpNotifications.SnmpTrapOid0` in `Fathom`, with the same values.
 

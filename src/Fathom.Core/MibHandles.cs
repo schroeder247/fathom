@@ -90,7 +90,7 @@ public sealed record MibColumn<TRow, T>(string Name, Oid Oid, string Module, Smi
 
     /// <summary>The cell of the row with this INDEX.</summary>
     /// <param name="index">The row's INDEX, as its arcs.</param>
-    public Oid<T> Instance(params uint[] index) => new(Oid.Concat(Oid.Create(index)));
+    public Oid<T> Instance(params ReadOnlySpan<uint> index) => new(Oid.Concat(Oid.Create(index)));
 
     /// <summary>A column in a plan names the whole column: every row's cell, walked.</summary>
     /// <param name="column">The column.</param>

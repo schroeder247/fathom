@@ -68,8 +68,11 @@ public static class DateAndTime
 /// </para>
 /// <para>
 /// The member list is deliberately small and should be settled before 1.0 — adding a member to a shipped
-/// interface breaks every implementer outside this assembly. <see cref="IUtf8SpanFormattable"/> is the
-/// obvious next one and is left out until something needs it.
+/// interface breaks every implementer outside this assembly. It carries the BCL's text interfaces in both
+/// encodings, <see cref="IUtf8SpanFormattable"/> and <see cref="IUtf8SpanParsable{TSelf}"/> beside their UTF-16
+/// pair, as the BCL's own numbers do: JSON, HTTP and the exporters write UTF-8, and a value that formats there
+/// directly never makes a string first. The UTF-8 parse is the UTF-16 parser behind a transcode, so the two
+/// accept the same text (<c>Utf8Text</c>).
 /// </para>
 /// </remarks>
 /// <typeparam name="TSelf">The implementing type itself, in the BCL's self-constrained form.</typeparam>
@@ -79,7 +82,9 @@ public interface ISmiValue<TSelf> :
     IComparable<TSelf>,
     IComparisonOperators<TSelf, TSelf, bool>,
     ISpanParsable<TSelf>,
-    ISpanFormattable
+    ISpanFormattable,
+    IUtf8SpanParsable<TSelf>,
+    IUtf8SpanFormattable
     where TSelf : ISmiValue<TSelf>
 {
     /// <summary>The SMI syntax this type is (RFC 2578 §7.1) — the tag a wire value must carry to be one.</summary>
@@ -168,6 +173,13 @@ public readonly record struct Integer32(int Value) : ISmiValue<Integer32>, IComp
     public string ToString(string? format, IFormatProvider? formatProvider) => Value.ToString(format, formatProvider);
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => Value.TryFormat(destination, out charsWritten, format, provider);
+    /// <inheritdoc/>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => Value.TryFormat(utf8Destination, out bytesWritten, format, provider);
+    /// <inheritdoc/>
+    public static Integer32 Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Utf8Text.Parse<Integer32>(utf8Text, provider);
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Integer32 result) => Utf8Text.TryParse(utf8Text, provider, out result);
 }
 
 /// <summary>SMI Unsigned32 (RFC 2578): a non-negative 32-bit integer.</summary>
@@ -245,6 +257,13 @@ public readonly record struct Unsigned32(uint Value) : ISmiValue<Unsigned32>, IC
     public string ToString(string? format, IFormatProvider? formatProvider) => Value.ToString(format, formatProvider);
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => Value.TryFormat(destination, out charsWritten, format, provider);
+    /// <inheritdoc/>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => Value.TryFormat(utf8Destination, out bytesWritten, format, provider);
+    /// <inheritdoc/>
+    public static Unsigned32 Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Utf8Text.Parse<Unsigned32>(utf8Text, provider);
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Unsigned32 result) => Utf8Text.TryParse(utf8Text, provider, out result);
 }
 
 /// <summary>SMI Gauge32 (RFC 2578): a non-negative value that may rise or fall and latches at its maximum.</summary>
@@ -322,6 +341,13 @@ public readonly record struct Gauge32(uint Value) : ISmiValue<Gauge32>, ICompara
     public string ToString(string? format, IFormatProvider? formatProvider) => Value.ToString(format, formatProvider);
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => Value.TryFormat(destination, out charsWritten, format, provider);
+    /// <inheritdoc/>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => Value.TryFormat(utf8Destination, out bytesWritten, format, provider);
+    /// <inheritdoc/>
+    public static Gauge32 Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Utf8Text.Parse<Gauge32>(utf8Text, provider);
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Gauge32 result) => Utf8Text.TryParse(utf8Text, provider, out result);
 }
 
 /// <summary>SMI Counter32 (RFC 2578): a non-negative integer that only increases and wraps at 2^32.</summary>
@@ -405,6 +431,13 @@ public readonly record struct Counter32(uint Value) : ISmiValue<Counter32>, ICom
     public string ToString(string? format, IFormatProvider? formatProvider) => Value.ToString(format, formatProvider);
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => Value.TryFormat(destination, out charsWritten, format, provider);
+    /// <inheritdoc/>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => Value.TryFormat(utf8Destination, out bytesWritten, format, provider);
+    /// <inheritdoc/>
+    public static Counter32 Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Utf8Text.Parse<Counter32>(utf8Text, provider);
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Counter32 result) => Utf8Text.TryParse(utf8Text, provider, out result);
 }
 
 /// <summary>SMI Counter64 (RFC 2578): a non-negative integer that only increases and wraps at 2^64.</summary>
@@ -485,6 +518,13 @@ public readonly record struct Counter64(ulong Value) : ISmiValue<Counter64>, ICo
     public string ToString(string? format, IFormatProvider? formatProvider) => Value.ToString(format, formatProvider);
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => Value.TryFormat(destination, out charsWritten, format, provider);
+    /// <inheritdoc/>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => Value.TryFormat(utf8Destination, out bytesWritten, format, provider);
+    /// <inheritdoc/>
+    public static Counter64 Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Utf8Text.Parse<Counter64>(utf8Text, provider);
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Counter64 result) => Utf8Text.TryParse(utf8Text, provider, out result);
 }
 
 /// <summary>SMI TimeTicks (RFC 2578): time in hundredths of a second — usable as a <see cref="TimeSpan"/>.</summary>
@@ -572,6 +612,13 @@ public readonly record struct TimeTicks(uint Ticks) : ISmiValue<TimeTicks>, ICom
     public string ToString(string? format, IFormatProvider? formatProvider) => ToTimeSpan().ToString(format, formatProvider);
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => ToTimeSpan().TryFormat(destination, out charsWritten, format, provider);
+    /// <inheritdoc/>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => ToTimeSpan().TryFormat(utf8Destination, out bytesWritten, format, provider);
+    /// <inheritdoc/>
+    public static TimeTicks Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Utf8Text.Parse<TimeTicks>(utf8Text, provider);
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out TimeTicks result) => Utf8Text.TryParse(utf8Text, provider, out result);
 }
 
 /// <summary>SMI IpAddress (RFC 2578): a 4-octet IPv4 address — usable as an <see cref="System.Net.IPAddress"/>.</summary>
@@ -633,6 +680,13 @@ public readonly record struct IpAddress : ISmiValue<IpAddress>, IComparable<IpAd
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
         => ToIPAddress().TryFormat(destination, out charsWritten);
+    /// <inheritdoc/>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => ToIPAddress().TryFormat(utf8Destination, out bytesWritten);
+    /// <inheritdoc/>
+    public static IpAddress Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Utf8Text.Parse<IpAddress>(utf8Text, provider);
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out IpAddress result) => Utf8Text.TryParse(utf8Text, provider, out result);
 
     /// <summary>Numeric (network-order) comparison — sorts addresses the way subnets read.</summary>
     public int CompareTo(IpAddress other) => _packed.CompareTo(other._packed);

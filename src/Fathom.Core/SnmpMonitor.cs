@@ -180,6 +180,17 @@ public sealed class SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsyncDi
     {
         if (IsEmpty) yield break;
 
+        // A tree that comes down to one finite source -- a replay, a store's history, a recording -- is read at the
+        // reader's pace, its stamps applied as a merge applies them. The buffer below is the LIVE readers': a slow
+        // reader of samples that keep coming wants the latest, so it drops the oldest. Pumped into it, a replay lost
+        // every sample its reader had not caught up to, and said nothing.
+        if (SingleSource(null) is ({ } leaf, var stamp))
+        {
+            await foreach (SnmpVariableSample sample in leaf.ReadSourceAsync(cancellationToken).ConfigureAwait(false))
+                yield return stamp?.Invoke(sample) ?? sample;
+            yield break;
+        }
+
         Channel<SnmpVariableSample> reader = Channel.CreateBounded<SnmpVariableSample>(
             new BoundedChannelOptions(Buffer) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
         var completion = new Completion(() => reader.Writer.TryComplete());
@@ -200,6 +211,35 @@ public sealed class SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsyncDi
         }
     }
 
+    // A child's stamp is applied before its parent's — the same order the query path stamps in.
+    private Func<SnmpVariableSample, SnmpVariableSample>? Beneath(Func<SnmpVariableSample, SnmpVariableSample>? stamp)
+        => _stamp is { } own
+            ? (stamp is null ? sample => sample.StampedBy(own.Node, own.Tier) : sample => stamp(sample.StampedBy(own.Node, own.Tier)))
+            : stamp;
+
+    // The one leaf beneath this node and the stamps on the way down to it, when the tree's only leaf is a source.
+    private (SnmpMonitor? Leaf, Func<SnmpVariableSample, SnmpVariableSample>? Stamp) SingleSource(Func<SnmpVariableSample, SnmpVariableSample>? stamp)
+    {
+        Func<SnmpVariableSample, SnmpVariableSample>? mine = Beneath(stamp);
+        if (_source is not null) return (this, mine);
+        return _poll is null && _live is null && _children is [var only] ? only.SingleSource(mine) : (null, null);
+    }
+
+    // A source leaf read directly, counted among its readers as a pump is.
+    private async IAsyncEnumerable<SnmpVariableSample> ReadSourceAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _pumps);
+        try
+        {
+            await foreach (SnmpVariableSample sample in _source!.WithCancellation(cancellationToken).ConfigureAwait(false))
+                yield return sample;
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _pumps);
+        }
+    }
+
     private void Attach(
         ChannelWriter<SnmpVariableSample> writer,
         Func<SnmpVariableSample, SnmpVariableSample>? stamp,
@@ -207,10 +247,7 @@ public sealed class SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsyncDi
         Completion completion,
         CancellationToken pumps)
     {
-        // A child's stamp is applied before its parent's — the same order the query path stamps in.
-        Func<SnmpVariableSample, SnmpVariableSample>? mine = _stamp is { } own
-            ? (stamp is null ? sample => sample.StampedBy(own.Node, own.Tier) : sample => stamp(sample.StampedBy(own.Node, own.Tier)))
-            : stamp;
+        Func<SnmpVariableSample, SnmpVariableSample>? mine = Beneath(stamp);
 
         if (_poll is not null) attachments.Add(_poll.Attach(writer, mine, completion.Done));
         else if (_source is not null) attachments.Add(Pump(_source, writer, mine, completion, pumps));

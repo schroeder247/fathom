@@ -18,6 +18,26 @@ namespace Fathom.Core.Tests;
 /// </remarks>
 public class ScopeTests
 {
+    /// <summary>
+    /// <b>A name means one scope, and the collection is what says so.</b> Its documentation promised that, but it was an
+    /// array searched for the first match, so a second scope of a name was accepted and then never found. Now the second
+    /// is refused where it is added, and a name is looked up, not scanned for.
+    /// </summary>
+    [Fact]
+    public async Task A_second_scope_of_a_name_is_refused_where_it_is_added()
+    {
+        await using SnmpScope first = SnmpScope.Of("dc-a", []);
+        await using SnmpScope second = SnmpScope.Of("DC-A", []);
+        await using SnmpScope other = SnmpScope.Of("dc-b", []);
+
+        ArgumentException refused = Assert.Throws<ArgumentException>(() => new SnmpScopeCollection([first, second]));
+        Assert.Contains("DC-A", refused.Message, StringComparison.Ordinal);
+
+        SnmpScopeCollection scopes = [first, other];
+        Assert.Same(other, scopes["DC-B"]);
+        Assert.False(scopes.TryGet("dc-c", out _));
+    }
+
     private sealed class Wire(string name) : ISnmpQueryable
     {
         public async IAsyncEnumerable<SnmpVariableSample> GetAsync(

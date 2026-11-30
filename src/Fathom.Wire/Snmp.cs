@@ -30,7 +30,7 @@ public enum SnmpVersion : byte
 /// </summary>
 [CollectionBuilder(typeof(Oid), nameof(Create))]
 [DebuggerDisplay("{ToString(),nq}")]
-public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOperators<Oid, Oid, bool>, IReadOnlyList<uint>, IParsable<Oid>, ISpanParsable<Oid>, ISpanFormattable
+public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOperators<Oid, Oid, bool>, IReadOnlyList<uint>, IParsable<Oid>, ISpanParsable<Oid>, ISpanFormattable, IUtf8SpanParsable<Oid>, IUtf8SpanFormattable
 {
     private readonly uint[]? _arcs;
 
@@ -210,6 +210,30 @@ public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOpera
 
         return true;
     }
+    /// <inheritdoc/>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        // The same walk as the UTF-16 form, into bytes: an OID's text is ASCII digits and dots, so nothing transcodes.
+        bytesWritten = 0;
+        ReadOnlySpan<uint> arcs = Arcs;
+        for (int i = 0; i < arcs.Length; i++)
+        {
+            if (i > 0)
+            {
+                if (bytesWritten >= utf8Destination.Length) { bytesWritten = 0; return false; }
+                utf8Destination[bytesWritten++] = (byte)'.';
+            }
+
+            if (!arcs[i].TryFormat(utf8Destination[bytesWritten..], out int arcBytes)) { bytesWritten = 0; return false; }
+            bytesWritten += arcBytes;
+        }
+
+        return true;
+    }
+    /// <inheritdoc/>
+    public static Oid Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Utf8Text.Parse<Oid>(utf8Text, provider);
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Oid result) => Utf8Text.TryParse(utf8Text, provider, out result);
 }
 
 /// <summary>The SMI base types a value can carry (RFC 2578 + the SNMPv2 exception markers).</summary>
@@ -272,7 +296,7 @@ public static class SmiTypeExtensions
 /// common numeric/exception values are allocation-free.
 /// </summary>
 [DebuggerDisplay("{Type}: {ToString(),nq}")]
-public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFormattable
+public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFormattable, IUtf8SpanFormattable
 {
     private readonly long _num;
     private readonly object? _ref;   // byte[] for OctetString/Opaque/IpAddress; uint[] for OID
@@ -495,6 +519,10 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         charsWritten = 0;
         return false;
     }
+    /// <inheritdoc/>
+    /// <remarks>The rendering is the one string <see cref="TryFormat(Span{char}, out int, ReadOnlySpan{char}, IFormatProvider?)"/> copies, encoded once.</remarks>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => System.Text.Encoding.UTF8.TryGetBytes(ToString(format.IsEmpty ? null : new string(format)), utf8Destination, out bytesWritten);
 
     // An OCTET STRING is bytes, and the useful rendering depends on whether they are text. The test used to
     // be "any byte above 0x7E means binary", which makes every non-English device name a hex blob: a
@@ -503,17 +531,17 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     // Valid UTF-8 is the better signal, because that is what RFC 3411's SnmpAdminString says these objects
     // carry and what devices send. Genuinely binary octets — a MAC address, a raw blob — are almost never
     // valid UTF-8, and a control character says "not text" whatever the encoding, so both still render hex.
+    // Utf8.IsValid is the strict decoder's own test, asked without an exception; SearchValues is the scan, vectorised,
+    // built from char.IsControl itself so the set is exactly the one the per-character loop it replaced asked about.
     private static string RenderOctets(ReadOnlySpan<byte> bytes)
     {
-        string text;
-        try { text = SnmpText.AdminString.GetString(bytes); }   // strict here as a TEST for text, not as a rule about identity
-        catch (ArgumentException) { return "0x" + Convert.ToHexString(bytes); }   // not UTF-8 → not text
-
-        foreach (char c in text)
-            if (char.IsControl(c) && c is not ('\t' or '\n' or '\r'))
-                return "0x" + Convert.ToHexString(bytes);
-        return text;
+        if (!System.Text.Unicode.Utf8.IsValid(bytes)) return "0x" + Convert.ToHexString(bytes);   // not UTF-8 → not text
+        string text = SnmpText.AdminString.GetString(bytes);
+        return text.AsSpan().ContainsAny(NotText) ? "0x" + Convert.ToHexString(bytes) : text;
     }
+
+    private static readonly System.Buffers.SearchValues<char> NotText = System.Buffers.SearchValues.Create(
+        [.. Enumerable.Range(0, 0xA0).Select(code => (char)code).Where(c => char.IsControl(c) && c is not ('\t' or '\n' or '\r'))]);
 
     // ---- casting IN (target → CLR): SnmpValue knows its type, so these reinterpret its payload ----
 
@@ -772,7 +800,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
 /// <param name="Value">The bound value.</param>
 [DebuggerDisplay("{ToString(),nq}")]
 public readonly record struct Varbind(Oid Oid, SnmpValue Value)
-    : ISpanFormattable, IParsable<Varbind>, ISpanParsable<Varbind>, IComparable<Varbind>, IComparisonOperators<Varbind, Varbind, bool>
+    : ISpanFormattable, IParsable<Varbind>, ISpanParsable<Varbind>, IUtf8SpanFormattable, IUtf8SpanParsable<Varbind>, IComparable<Varbind>, IComparisonOperators<Varbind, Varbind, bool>
 {
     /// <summary>Order by OID — a shuffled varbind list sorts into MIB tree order natively.</summary>
     public int CompareTo(Varbind other) => Oid.CompareTo(other.Oid);
@@ -818,6 +846,13 @@ public readonly record struct Varbind(Oid Oid, SnmpValue Value)
         charsWritten = oidChars + tail.Length;
         return true;
     }
+    /// <inheritdoc/>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => Utf8Text.TryFormat(this, utf8Destination, out bytesWritten, format, provider);
+    /// <inheritdoc/>
+    public static Varbind Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Utf8Text.Parse<Varbind>(utf8Text, provider);
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Varbind result) => Utf8Text.TryParse(utf8Text, provider, out result);
 
     /// <summary>Parse the <c>&lt;oid&gt; = &lt;Type&gt;: &lt;value&gt;</c> form back into a <see cref="Varbind"/>.</summary>
     public static Varbind Parse(string s, IFormatProvider? provider = null)
@@ -925,7 +960,7 @@ public readonly record struct Varbind(Oid Oid, SnmpValue Value)
 [DebuggerDisplay("{ToString(),nq}")]
 public readonly struct Oid<T> :
     IEquatable<Oid<T>>, IComparable<Oid<T>>, IComparisonOperators<Oid<T>, Oid<T>, bool>, IReadOnlyList<uint>,
-    IParsable<Oid<T>>, ISpanParsable<Oid<T>>, ISpanFormattable
+    IParsable<Oid<T>>, ISpanParsable<Oid<T>>, ISpanFormattable, IUtf8SpanParsable<Oid<T>>, IUtf8SpanFormattable
 {
     /// <summary>Wrap an OID with its read type.</summary>
     public Oid(Oid value) => Value = value;
@@ -972,7 +1007,7 @@ public readonly struct Oid<T> :
     }
 
     /// <summary>The instance OID formed by appending index arcs (a scalar's <c>.0</c> or a table cell).</summary>
-    public Oid<T> Instance(params uint[] index)
+    public Oid<T> Instance(params ReadOnlySpan<uint> index)
     {
         Oid oid = [.. Value.Arcs, .. index];   // one allocation via the CollectionBuilder (vs O(n²) repeated Append)
         return new(oid);
@@ -1072,4 +1107,16 @@ public readonly struct Oid<T> :
     /// <inheritdoc/>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
         => Value.TryFormat(destination, out charsWritten, format, provider);
+    /// <inheritdoc/>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => Value.TryFormat(utf8Destination, out bytesWritten, format, provider);
+    /// <inheritdoc/>
+    public static Oid<T> Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => new(Fathom.Snmp.Oid.Parse(utf8Text, provider));
+    /// <inheritdoc/>
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Oid<T> result)
+    {
+        bool ok = Fathom.Snmp.Oid.TryParse(utf8Text, provider, out Oid value);
+        result = ok ? new(value) : default;
+        return ok;
+    }
 }

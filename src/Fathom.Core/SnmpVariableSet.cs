@@ -76,12 +76,18 @@ public sealed record SnmpVariableDiff(
 /// </remarks>
 public sealed partial class SnmpVariableSet : IReadOnlyDictionary<Oid, SnmpValue>
 {
-    private readonly FrozenDictionary<Oid, SnmpValue> _values;
+    private readonly FrozenDictionary<Oid, SnmpValue> _values;                 // lookup
+    private readonly Lazy<KeyValuePair<Oid, SnmpValue>[]> _ordered;              // enumeration: the region in tree order
     private readonly Lazy<SnmpVariableEntry[]> _entries;
+
+    private static readonly IComparer<KeyValuePair<Oid, SnmpValue>> ByOid = Comparer<KeyValuePair<Oid, SnmpValue>>.Create((a, b) => a.Key.CompareTo(b.Key));
 
     private SnmpVariableSet(FrozenDictionary<Oid, SnmpValue> values, SnmpMib mib, SnmpTarget? target)
     {
         _values = values;
+        // A frozen dictionary answers a key; it does not keep one order. The set is a preorder region of the tree, so it
+        // enumerates as one, sorted once on first use -- and a subtree is then a range of it, found by binary search.
+        _ordered = new Lazy<KeyValuePair<Oid, SnmpValue>[]>(() => [.. values.Order(ByOid)]);
         Mib = mib;
         Target = target;
         _entries = new Lazy<SnmpVariableEntry[]>(() =>
@@ -232,9 +238,13 @@ public sealed partial class SnmpVariableSet : IReadOnlyDictionary<Oid, SnmpValue
     public SnmpVariableSet Subtree(SnmpObjectReference branch)
     {
         Oid root = Mib.Resolve(branch).Oid;
+        KeyValuePair<Oid, SnmpValue>[] ordered = _ordered.Value;
+        int first = Array.BinarySearch(ordered, new KeyValuePair<Oid, SnmpValue>(root, default), ByOid);
+        if (first < 0) first = ~first;                                            // a region begins at its root, or just after
+        int end = first;
+        while (end < ordered.Length && ordered[end].Key.StartsWith(root)) end++;  // and is contiguous in tree order
 
-        return new SnmpVariableSet(
-            _values.Where(entry => entry.Key.StartsWith(root)).ToFrozenDictionary(), Mib, Target);
+        return new SnmpVariableSet(ordered.AsSpan(first, end - first).ToArray().ToFrozenDictionary(), Mib, Target);
     }
 
     /// <summary>What changed between this instant and <paramref name="later"/>.</summary>
@@ -259,10 +269,10 @@ public sealed partial class SnmpVariableSet : IReadOnlyDictionary<Oid, SnmpValue
         => Entries.ToFrozenDictionary(entry => entry.Name, entry => entry.Value, StringComparer.Ordinal);
 
     /// <inheritdoc/>
-    public IEnumerable<Oid> Keys => _values.Keys;
+    public IEnumerable<Oid> Keys => _ordered.Value.Select(pair => pair.Key);
 
     /// <inheritdoc/>
-    public IEnumerable<SnmpValue> Values => _values.Values;
+    public IEnumerable<SnmpValue> Values => _ordered.Value.Select(pair => pair.Value);
 
     /// <inheritdoc/>
     public bool ContainsKey(Oid key) => _values.ContainsKey(key);
@@ -271,7 +281,7 @@ public sealed partial class SnmpVariableSet : IReadOnlyDictionary<Oid, SnmpValue
     public bool TryGetValue(Oid key, out SnmpValue value) => _values.TryGetValue(key, out value);
 
     /// <inheritdoc/>
-    public IEnumerator<KeyValuePair<Oid, SnmpValue>> GetEnumerator() => _values.GetEnumerator();
+    public IEnumerator<KeyValuePair<Oid, SnmpValue>> GetEnumerator() => ((IEnumerable<KeyValuePair<Oid, SnmpValue>>)_ordered.Value).GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 

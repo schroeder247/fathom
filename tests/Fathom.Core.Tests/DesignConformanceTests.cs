@@ -3,6 +3,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Fathom.Snmp;
 using Fathom.Tests;
 using Microsoft.Extensions.Configuration;
@@ -19,7 +20,7 @@ namespace Fathom.Core.Tests;
 /// makes an error (CS8425, CA1848, CS1591, IDE1006 …) is not repeated here; a rule that needs the running
 /// program (a validated container) or a whole-assembly view (event ids) is.
 /// </summary>
-public sealed class DesignConformanceTests
+public sealed partial class DesignConformanceTests
 {
     private static readonly Assembly Library = typeof(SnmpScope).Assembly;
 
@@ -64,6 +65,157 @@ public sealed class DesignConformanceTests
             .Where(sameName => sameName.Select(type => type.Namespace).Distinct(StringComparer.Ordinal).Count() > 1)
             .Select(sameName => $"{sameName.Key}: {string.Join(", ", sameName.Select(type => type.FullName).Order(StringComparer.Ordinal))}")
             .ToList();
+
+        Assert.Empty(offenders);
+    }
+
+    // CONVENTIONS §0a and PHILOSOPHY-APPLIED §7.1: every clock read goes through a TimeProvider, so a test can
+    // time-travel it with FakeTimeProvider and a reader finds one clock, not five. The BCL's own readers
+    // (DateTime.Now, Stopwatch, Environment.TickCount) are what TimeProvider.System wraps; library code names that
+    // instead. A line's comment is not code, so it may still name them.
+    [Fact]
+    public void Library_code_reads_the_clock_only_through_a_time_provider()
+    {
+        string source = Path.Combine(Repository.Root, "src");
+        string separator = Path.DirectorySeparatorChar.ToString();
+        List<string> offenders = [.. Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{separator}obj{separator}", StringComparison.Ordinal) && !file.Contains($"{separator}bin{separator}", StringComparison.Ordinal))
+            .SelectMany(file => File.ReadLines(file).Select((line, index) => (file, line: index + 1, code: line.Split("//", 2)[0])))
+            .Where(site => ClockRead().IsMatch(site.code))
+            .Select(site => $"{Path.GetRelativePath(Repository.Root, site.file).Replace('\\', '/')}:{site.line}: {site.code.Trim()}")];
+
+        Assert.True(offenders.Count == 0, "read the clock through a TimeProvider (TimeProvider.System where none is injected):\n  " + string.Join("\n  ", offenders));
+    }
+
+    [GeneratedRegex(@"\b(?:DateTime|DateTimeOffset)\.(?:UtcNow|Now|Today)\b|\bStopwatch\.(?:GetTimestamp|GetElapsedTime|StartNew)\b|\bnew\s+Stopwatch\b|\bEnvironment\.TickCount(?:64)?\b")]
+    private static partial Regex ClockRead();
+
+    // PHILOSOPHY's Collection audit, and §7.1's [CollectionBuilder] row: a collection a caller can build from its
+    // elements -- a public constructor whose first parameter is the elements, the rest optional -- takes a collection
+    // expression too, as the BCL's immutable collections do, so `[a, b]` builds it where a list literal would.
+    [Fact]
+    public void Every_collection_a_caller_builds_takes_a_collection_expression()
+    {
+        List<string> offenders = new[] { typeof(Fathom.Asn.AsnTag).Assembly, typeof(Oid).Assembly, Library }
+            .SelectMany(assembly => assembly.GetExportedTypes())
+            .Where(type => !type.IsAbstract && !type.IsDefined(typeof(CollectionBuilderAttribute), false))
+            .Where(type => ElementType(type) is { } element && type.GetConstructors().Any(constructor =>
+                constructor.GetParameters() is [var first, .. var rest]
+                && first.ParameterType.IsGenericType && first.ParameterType.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+                && first.ParameterType.GetGenericArguments()[0] == element
+                && rest.All(parameter => parameter.IsOptional)))
+            .Select(type => type.FullName!)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Empty(offenders);
+
+        // And the builder builds: an expression the compiler lowers to Create, read back.
+        SnmpMib mib = [.. SnmpMib.Default.Take(3)];
+        SnmpScopeCollection none = [];
+        Assert.Equal(SnmpMib.Default.Take(3), mib);
+        Assert.Empty(none);
+
+        static Type? ElementType(Type type) => type.GetInterfaces()
+            .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GetGenericArguments()[0];
+    }
+
+    // The three layers a reader's program compiles against, as the namespace-collision row reads them.
+    private static IEnumerable<Assembly> Layers => [typeof(Fathom.Asn.AsnTag).Assembly, typeof(Oid).Assembly, Library];
+
+    // §7.2's five rows (general Part IX.7), each over the three layers a reader's program compiles against.
+
+    // A keyed indexer has a sibling that does not throw, as Dictionary's has TryGetValue: an indexer that answers null
+    // for a missing key (IConfiguration's shape) is its own; otherwise TryGet*(key, out value), or a lookup that takes
+    // the key and answers null (List<T>.Find's shape). An int indexer is a list's, and a missing index is a bug.
+    [Fact]
+    public void Every_keyed_indexer_has_a_lookup_that_does_not_throw()
+    {
+        var nullability = new NullabilityInfoContext();
+        List<string> offenders = [.. Layers.SelectMany(assembly => assembly.GetExportedTypes())
+            .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(indexer => indexer.GetIndexParameters() is [var key] && key.ParameterType != typeof(int) && key.ParameterType != typeof(Index) && key.ParameterType != typeof(Range))
+                .Where(indexer => nullability.Create(indexer).ReadState != NullabilityState.Nullable && !type.GetMethods(BindingFlags.Public | BindingFlags.Instance).Any(method =>
+                    method.GetParameters() is [var k, ..] && k.ParameterType == indexer.GetIndexParameters()[0].ParameterType
+                    && ((method.Name.StartsWith("TryGet", StringComparison.Ordinal) && method.GetParameters() is [_, { IsOut: true }])
+                        || (method.GetParameters().Length == 1 && nullability.Create(method.ReturnParameter).ReadState == NullabilityState.Nullable
+                            && indexer.PropertyType.IsAssignableFrom(method.ReturnType)))))
+                .Select(indexer => $"{type.FullName}[{indexer.GetIndexParameters()[0].ParameterType.Name}]"))];
+
+        Assert.Empty(offenders);
+    }
+
+    // A public class is sealed, abstract or static, or its own assembly derives from it: open for inheritance by a
+    // decision the code itself shows (SnmpScope is the base of every node), never by omission.
+    [Fact]
+    public void Every_open_class_is_one_its_assembly_derives_from()
+    {
+        List<string> offenders = [.. Layers.SelectMany(assembly => assembly.GetExportedTypes()
+                .Where(type => type.IsClass && !type.IsSealed && !type.IsAbstract && !typeof(Delegate).IsAssignableFrom(type))
+                .Where(open => !assembly.GetTypes().Any(other => other != open && other.BaseType is { } parent
+                    && (parent == open || (parent.IsGenericType && parent.GetGenericTypeDefinition() == open))))
+                .Select(type => type.FullName!))];
+
+        Assert.Empty(offenders);
+    }
+
+    // No public member takes or returns a mutable concrete collection: the surface says IEnumerable/IReadOnly*, or an
+    // SDK collection, so what a caller hands over is not changed under it and what it gets back is not a shared list.
+    [Fact]
+    public void No_public_member_takes_or_returns_a_mutable_collection()
+    {
+        Type[] mutable = [typeof(List<>), typeof(Dictionary<,>), typeof(HashSet<>), typeof(SortedSet<>), typeof(SortedDictionary<,>), typeof(Queue<>), typeof(Stack<>), typeof(LinkedList<>)];
+        bool Mutable(Type type) => type.IsGenericType && mutable.Contains(type.GetGenericTypeDefinition());
+        List<string> offenders = [];
+        foreach (Type type in Layers.SelectMany(assembly => assembly.GetExportedTypes()))
+        {
+            const BindingFlags Surface = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            offenders.AddRange(type.GetConstructors().SelectMany(c => c.GetParameters()).Where(p => Mutable(p.ParameterType)).Select(p => $"{type.FullName}..ctor({p.Name})"));
+            foreach (MethodInfo method in type.GetMethods(Surface).Where(method => !method.IsSpecialName))
+            {
+                if (Mutable(method.ReturnType)) offenders.Add($"{type.FullName}.{method.Name} returns {method.ReturnType.Name}");
+                offenders.AddRange(method.GetParameters().Where(p => Mutable(p.ParameterType)).Select(p => $"{type.FullName}.{method.Name}({p.Name})"));
+            }
+            offenders.AddRange(type.GetProperties(Surface).Where(p => Mutable(p.PropertyType)).Select(p => $"{type.FullName}.{p.Name}"));
+        }
+
+        Assert.Empty(offenders);
+    }
+
+    // No mutable static state, save the two shapes CONVENTIONS §3 allows for facts about code: a frozen snapshot
+    // published by a volatile write (SnmpSecrets' keys), with any mutable registry beside it guarded by a Lock; and the
+    // counter that numbers a ConditionalWeakTable's keys (the composition's corpus identities). Anything else static
+    // and writable is a global a test cannot isolate.
+    [Fact]
+    public void No_static_state_but_snapshots_and_weak_identity()
+    {
+        static bool Snapshot(FieldInfo field) => field.GetRequiredCustomModifiers().Contains(typeof(IsVolatile))
+            && (field.FieldType.Namespace is "System.Collections.Frozen" or "System.Collections.Immutable");
+        static bool Statics(Type type, Func<Type, bool> kind) => type.GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly)
+            .Any(field => field.IsInitOnly && kind(field.FieldType));
+        Type[] mutable = [typeof(List<>), typeof(Dictionary<,>), typeof(HashSet<>)];
+
+        List<string> offenders = [.. Layers.SelectMany(assembly => assembly.GetTypes())
+            .Where(type => !type.IsDefined(typeof(CompilerGeneratedAttribute), false))
+            .SelectMany(type => type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                .Where(field => !field.IsLiteral && !field.IsDefined(typeof(CompilerGeneratedAttribute), false))
+                .Where(field => field.IsInitOnly
+                    ? field.FieldType.IsGenericType && mutable.Contains(field.FieldType.GetGenericTypeDefinition()) && !Statics(type, t => t == typeof(Lock))
+                    : !Snapshot(field) && !((field.FieldType == typeof(long) || field.FieldType == typeof(int))
+                        && Statics(type, t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(ConditionalWeakTable<,>))))
+                .Select(field => $"{type.FullName}.{field.Name}"))];
+
+        Assert.Empty(offenders);
+    }
+
+    // Every layer a reader compiles against is trimmable and AOT-safe: IsAotCompatible in its project stamps
+    // AssemblyMetadata("IsTrimmable", "True"), and the analyzers it turns on have already run over it.
+    [Fact]
+    public void Every_layer_is_trimmable()
+    {
+        List<string> offenders = [.. Layers
+            .Where(assembly => !assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Any(metadata => metadata is { Key: "IsTrimmable", Value: "True" }))
+            .Select(assembly => assembly.GetName().Name!)];
 
         Assert.Empty(offenders);
     }

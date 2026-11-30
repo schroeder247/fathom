@@ -11,6 +11,87 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public class DataPlaneTests
 {
+    /// <summary>
+    /// <b>A reader that fails is said, and ends alone.</b> When what the plane reads throws -- a replay whose store went
+    /// away -- the rules reading it stop with their failure logged (1031), and the plane's disposal is quiet: the fault
+    /// used to surface there, before the polls beneath were stopped.
+    /// </summary>
+    [Fact]
+    public async Task A_reader_whose_source_fails_is_logged_and_the_plane_still_disposes()
+    {
+        static async IAsyncEnumerable<SnmpVariableSample> Failing()
+        {
+            yield return new SnmpVariableSample(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(1), DateTimeOffset.UnixEpoch);
+            await Task.Yield();
+            throw new IOException("the store went away");
+        }
+
+        var logger = new Microsoft.Extensions.Logging.Testing.FakeLogger();
+        var plane = SnmpDataPlane.Over(Failing());
+        using IDisposable rules = plane.Log(logger, new SnmpLogRule(_ => true, Microsoft.Extensions.Logging.LogLevel.Information, "every"));
+
+        Assert.True(await Eventually.TrueAsync(() => logger.Collector.GetSnapshot().Any(record => record.Id.Id == 1031), TimeSpan.FromSeconds(10)),
+            "the reader's failure is logged");
+        await plane.DisposeAsync();
+    }
+
+    /// <summary>
+    /// <b>A rule that throws is that rule's failure, not every rule's.</b> A text rule asking a number of a string throws
+    /// for some samples; it used to end the one reader all the rules share, silently, and its fault then escaped the
+    /// plane's disposal before the polls were stopped. Now the rule beside it matches every sample, the failing rule is
+    /// reported once (1030) and still asked of the rest, and disposing the plane is quiet.
+    /// </summary>
+    [Fact]
+    public async Task A_rule_that_throws_neither_stops_nor_silences_the_rules_beside_it()
+    {
+        static async IAsyncEnumerable<SnmpVariableSample> Samples()
+        {
+            for (int i = 0; i < 20; i++)
+                yield return new SnmpVariableSample(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks((uint)i), DateTimeOffset.UnixEpoch.AddSeconds(i));
+            await Task.CompletedTask;
+        }
+
+        var logger = new Microsoft.Extensions.Logging.Testing.FakeLogger();
+        var plane = SnmpDataPlane.Over(Samples());
+        using (plane.Log(logger,
+            new SnmpLogRule(sample => sample.Value.AsInt64() % 2 == 0 ? throw new FormatException("not a number") : false, Microsoft.Extensions.Logging.LogLevel.Warning, "odd"),
+            new SnmpLogRule(_ => true, Microsoft.Extensions.Logging.LogLevel.Information, "every")))
+        {
+            Assert.True(await Eventually.TrueAsync(() => logger.Collector.GetSnapshot().Count(record => record.Id.Id == 1010) == 20, TimeSpan.FromSeconds(10)),
+                "the rule beside the failing one matched every sample");
+        }
+
+        Assert.Single(logger.Collector.GetSnapshot(), record => record.Id.Id == 1030);
+        await plane.DisposeAsync();
+    }
+
+    /// <summary>
+    /// <b>A replay through the plane loses nothing.</b> A monitor over one finite source -- a store's history, a
+    /// recording -- is read at the reader's pace. It used to be pumped into the live readers' latest-wins buffer, so a
+    /// replay longer than that buffer, read slower than it was produced, lost its middle and counted none of it.
+    /// </summary>
+    [Fact]
+    public async Task A_replay_longer_than_the_live_buffer_arrives_whole_however_slowly_it_is_read()
+    {
+        const int Replayed = 5_000;                                                   // several times the live buffer
+        static async IAsyncEnumerable<SnmpVariableSample> History()
+        {
+            for (int i = 0; i < Replayed; i++)
+                yield return new SnmpVariableSample(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks((uint)i), DateTimeOffset.UnixEpoch.AddSeconds(i));
+            await Task.CompletedTask;
+        }
+
+        var plane = SnmpDataPlane.Over(History());
+        var seen = new List<uint>();
+        await using IAsyncEnumerator<SnmpVariableSample> reading = plane.GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        Assert.True(await reading.MoveNextAsync());
+        seen.Add((uint)reading.Current.Value.AsInt64());
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);   // a reader that falls behind
+        while (await reading.MoveNextAsync()) seen.Add((uint)reading.Current.Value.AsInt64());
+
+        Assert.Equal(Enumerable.Range(0, Replayed).Select(i => (uint)i), seen);
+    }
+
     private static readonly DateTimeOffset T0 = new(2026, 9, 7, 12, 0, 0, TimeSpan.Zero);
     private static readonly Oid SysName = Oid.Parse("1.3.6.1.2.1.1.5.0");
     private static readonly Oid InOctets = Oid.Parse("1.3.6.1.2.1.2.2.1.10.1");

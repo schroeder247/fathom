@@ -13,6 +13,26 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public class TableTests
 {
+    /// <summary>
+    /// <b>A row's columns are in the order the agent sent them</b>, as the table's own documentation says. They were
+    /// frozen into a dictionary that keeps no order, so a row whose columns the MIB does not name -- a vendor's, known
+    /// by their arcs -- came back 3, 4, 5, 6, 7, 1, 2.
+    /// </summary>
+    [Fact]
+    public void A_rows_columns_come_back_in_the_order_the_agent_sent_them()
+    {
+        Oid entry = SnmpMib.Default.Resolve("ifEntry").Oid;
+        uint[] arcs = [.. Enumerable.Range(30, 22).Select(arc => (uint)arc)];          // columns no MIB in the corpus names
+        IEnumerable<SnmpVariableSample> walk = arcs.Select(arc => new SnmpVariableSample(entry.Append(arc).Append(1), SnmpValue.Integer(arc), DateTimeOffset.UnixEpoch));
+
+        SnmpRow row = Assert.Single(SnmpTable.Shape(SnmpMib.Default, "ifTable", walk));
+
+        string[] sent = [.. arcs.Select(arc => arc.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+        Assert.Equal(sent, row.Keys);
+        Assert.Equal(sent, row.Select(cell => cell.Key));
+        Assert.Equal(arcs.Select(arc => (long)arc), row.Values.Select(value => value.AsInt64()));
+    }
+
     private static readonly SnmpMib Mib = SnmpMib.Default;
 
     /// <summary>An agent whose ifTable has two interfaces, walked column-major as a real agent returns it.</summary>

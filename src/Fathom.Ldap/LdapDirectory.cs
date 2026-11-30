@@ -164,25 +164,36 @@ public static class LdapNames
         return Unescape(value.Trim());
     }
 
+    // \\XX is one OCTET of the value's UTF-8 (RFC 4514 §2.4, §3), so a run of them is gathered and decoded together:
+    // \\C3\\A9 is "é", where reading each pair as a character of its own gave "Ã©". \\, \\+ \\" and the rest are the
+    // character itself.
     private static string Unescape(string value)
     {
         if (!value.Contains('\\', StringComparison.Ordinal)) return value;
         var text = new System.Text.StringBuilder(value.Length);
+        var octets = new List<byte>();
         for (int i = 0; i < value.Length; i++)
         {
-            if (value[i] != '\\' || i + 1 >= value.Length) { text.Append(value[i]); continue; }
-            // \\XX is a hex pair (RFC 4514 §3); \\, \\+ \\" and the rest are the character itself.
-            if (i + 2 < value.Length && Uri.IsHexDigit(value[i + 1]) && Uri.IsHexDigit(value[i + 2]))
+            if (value[i] == '\\' && i + 2 < value.Length && Uri.IsHexDigit(value[i + 1]) && Uri.IsHexDigit(value[i + 2]))
             {
-                text.Append((char)int.Parse(value.AsSpan(i + 1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+                octets.Add(byte.Parse(value.AsSpan(i + 1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
                 i += 2;
                 continue;
             }
 
-            text.Append(value[++i]);
+            Decode();
+            text.Append(value[i] == '\\' && i + 1 < value.Length ? value[++i] : value[i]);
         }
 
+        Decode();
         return text.ToString();
+
+        void Decode()
+        {
+            if (octets.Count == 0) return;
+            text.Append(System.Text.Encoding.UTF8.GetString(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(octets)));
+            octets.Clear();
+        }
     }
 }
 

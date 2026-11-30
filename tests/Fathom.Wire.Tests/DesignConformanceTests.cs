@@ -106,6 +106,26 @@ public sealed class DesignConformanceTests
         Assert.Empty(offenders);
     }
 
+    // "Native interfaces implemented all the way down" (CLAUDE.md): a public value that writes or reads text in UTF-16
+    // does so in UTF-8 too, as the BCL's own numbers do -- the writers its text ends up in (JSON, HTTP, the exporters)
+    // are UTF-8. A new value type that implements one pair and not the other is named here.
+    [Fact]
+    public void Every_text_value_speaks_both_encodings()
+    {
+        static bool Has(Type[] interfaces, Type open) => interfaces.Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == open);
+        List<string> offenders = [];
+        foreach (Type type in PublicTypes.Where(type => type.IsValueType && !type.IsEnum))   // an enum keeps System.Enum's pair, which is UTF-16 only
+        {
+            Type[] interfaces = type.GetInterfaces();
+            if (interfaces.Contains(typeof(ISpanFormattable)) && !interfaces.Contains(typeof(IUtf8SpanFormattable)))
+                offenders.Add($"{type.FullName}: ISpanFormattable without IUtf8SpanFormattable");
+            if (Has(interfaces, typeof(ISpanParsable<>)) && !Has(interfaces, typeof(IUtf8SpanParsable<>)))
+                offenders.Add($"{type.FullName}: ISpanParsable without IUtf8SpanParsable");
+        }
+
+        Assert.Empty(offenders);
+    }
+
     [Fact]
     public void Interfaces_and_type_parameters_are_prefixed()
     {

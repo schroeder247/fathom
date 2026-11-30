@@ -17,13 +17,15 @@ namespace Fathom;
 /// </remarks>
 public sealed class SnmpRow : IReadOnlyDictionary<string, SnmpValue>
 {
-    private readonly FrozenDictionary<string, SnmpValue> _columns;
+    // Ordered, not frozen: a row's columns are in the order the agent sent them, and a frozen dictionary keeps no order
+    // (a row of columns the MIB does not name came back 3, 4, 5, 6, 7, 1, 2). MibTableRows keeps the same for the same reason.
+    private readonly OrderedDictionary<string, SnmpValue> _columns;
 
-    internal SnmpRow(string table, Oid index, IDictionary<string, SnmpValue> columns)
+    internal SnmpRow(string table, Oid index, IEnumerable<KeyValuePair<string, SnmpValue>> columns)
     {
         Table = table;
         Index = index;
-        _columns = columns.ToFrozenDictionary(StringComparer.Ordinal);
+        _columns = new OrderedDictionary<string, SnmpValue>(columns, StringComparer.Ordinal);
     }
 
     /// <summary>Which table this row belongs to.</summary>
@@ -193,7 +195,7 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
                     .GroupBy(cell => cell.Index)
                     .Select(cells =>
                     {
-                        var columns = new Dictionary<string, SnmpValue>(StringComparer.Ordinal);
+                        var columns = new OrderedDictionary<string, SnmpValue>(StringComparer.Ordinal);   // the agent's order
                         foreach ((string name, _, object? value) in cells)
                             columns[name] = value as SnmpValue? ?? SnmpValue.From(value, null);
 
