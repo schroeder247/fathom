@@ -120,7 +120,7 @@ jobs:
           if (@(Get-Products).Count -ne 1 -or -not (Test-Path "$pf86\NuGet\Config\Fathom.Snmp.Offline.config")) { throw 'the upgrade left two products or dropped a feature' }
           if (-not (Test-Path $mib)) { throw 'the upgrade removed the all-users MIB cache' }
           $down = Start-Process msiexec.exe -ArgumentList '/i', "`"$old`"", '/qn', '/l*v', 'downgrade.log' -Wait -PassThru
-          if ($down.ExitCode -eq 0 -or -not (Select-String downgrade.log -SimpleMatch 'A newer version of Fathom' -Quiet)) { throw 'the downgrade was not refused' }
+          if ($down.ExitCode -eq 0 -or -not (Select-String -Path downgrade.log -Pattern 'A newer version of Fathom SNMP' -SimpleMatch -Quiet)) { throw 'the downgrade was not refused' }
 
           # Each optional feature removed through a change, taking only its own files.
           $cached = $installer.ProductInfo((Get-Products), 'LocalPackage')

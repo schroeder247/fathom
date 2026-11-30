@@ -62,7 +62,7 @@ overrides:
 contents:
   # type tree: every folder of the module becomes a directory the package owns, and every file keeps its mode, which
   # the script sets first (folders 0755, files 0644: the module is managed code only).
-  - src: ${FATHOM_STAGING}/module/Fathom
+  - src: ${FATHOM_STAGING}/module/Fathom.Snmp
     dst: /usr/local/share/powershell/Modules/Fathom.Snmp/${FATHOM_MODULE_VERSION}
     type: tree
     expand: true

@@ -31,7 +31,7 @@ MIB cache Fathom writes at run time; an upgrade keeps it (see the Cli feature).
       keeps the features installed now, unless the upgrade's command line names its own (MigrateFeatureStates action).
     -->
     <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
-                  DowngradeErrorMessage="A newer version of Fathom is already installed." />
+                  DowngradeErrorMessage="A newer version of Fathom SNMP is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <!--

@@ -87,6 +87,14 @@ done
 # The all-users MIB cache (the assemblies fathom mib and Import-SnmpMib -Scope AllUsers compile, and their signing.key):
 # no receipt lists it, as Fathom wrote it as it ran, but it is Fathom's alone, so it goes whole; only as the folder it
 # makes, never through a link to somewhere else.
+# The command's link, which pkgutil --only-files does not list (it lists regular files): taken while it still names
+# Fathom's folder, as the loop above takes a link, and kept otherwise -- Homebrew's fathom, say.
+link="$(base "${first%% *}")/usr/local/bin/fathom"
+if [ -L "$link" ]; then
+    if [ "$(readlink "$link")" = ../lib/fathom-snmp/fathom ]; then rm -f "$link"
+    else echo "kept $link: the package installed a link to Fathom's folder there, not this"; fi
+fi
+
 cache="$(base "${first%% *}")/Library/Application Support/Fathom SNMP"
 if [ -d "$cache" ] && [ ! -L "$cache" ]; then rm -rf "$cache"; fi
 
