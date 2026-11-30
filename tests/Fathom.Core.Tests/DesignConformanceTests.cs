@@ -195,8 +195,10 @@ public sealed partial class DesignConformanceTests
             .Any(field => field.IsInitOnly && kind(field.FieldType));
         Type[] mutable = [typeof(List<>), typeof(Dictionary<,>), typeof(HashSet<>)];
 
+        // Fathom's own types: a run with coverage on injects the collector's tracker types, statics and all, into the
+        // assemblies it instruments, and they are the collector's state, not the SDK's.
         List<string> offenders = [.. Layers.SelectMany(assembly => assembly.GetTypes())
-            .Where(type => !type.IsDefined(typeof(CompilerGeneratedAttribute), false))
+            .Where(type => !type.IsDefined(typeof(CompilerGeneratedAttribute), false) && type.Namespace?.StartsWith("Fathom", StringComparison.Ordinal) == true)
             .SelectMany(type => type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
                 .Where(field => !field.IsLiteral && !field.IsDefined(typeof(CompilerGeneratedAttribute), false))
                 .Where(field => field.IsInitOnly
