@@ -164,6 +164,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A configuration read from a file releases its watchers.** .NET disposes a file source's provider but not the file
+  provider it reads through, so every file read with reload kept a watcher -- on Linux an inotify instance, of which a
+  user has 128 -- for the life of the process: a PowerShell session that set its context from files over and over
+  stopped with "the configured user limit (128) on the number of inotify instances has been reached". A file and its
+  environment's overlay now share one file provider, the configuration disposes the file providers with itself, and
+  the module ends the configuration a context was read from when the context is replaced.
 - Composition's section dispatch was a switch statement, which C# does not check for a missing case, so the
   guarantee its comments described -- a new configuration section does not compile without an arm -- never held;
   `Identify`, `Sinks` and `Api` had none. It is a switch expression now, where CS8509 makes it hold.

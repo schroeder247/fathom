@@ -20,6 +20,9 @@ internal static class FathomContexts
 {
     private static readonly ConditionalWeakTable<Runspace, FathomContext> Contexts = [];
 
+    // The configuration each context was read from, where reading it made one: ended with the context.
+    private static readonly ConditionalWeakTable<FathomContext, IDisposable> ReadFrom = [];
+
     /// <summary>The runspace's context, realised from the empty configuration the first time it is asked for.</summary>
     public static FathomContext Current(Runspace? runspace)
     {
@@ -42,8 +45,36 @@ internal static class FathomContexts
         }
         catch
         {
-            context.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            End(context);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// The context ends the configuration it was read from: a file's is followed by a watcher for each folder it reads,
+    /// an inotify instance on Linux, until it is disposed, and a session that sets context after context from files
+    /// would otherwise hold one for every file it ever read.
+    /// </summary>
+    public static FathomContext Owning(FathomContext context, IDisposable configuration)
+    {
+        ReadFrom.AddOrUpdate(context, configuration);
+        return context;
+    }
+
+    /// <summary>End a context: its polls, its sockets, and the configuration it was read from.</summary>
+    public static void End(FathomContext context)
+    {
+        try
+        {
+            context.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        finally
+        {
+            if (ReadFrom.TryGetValue(context, out IDisposable? configuration))
+            {
+                ReadFrom.Remove(context);
+                configuration.Dispose();
+            }
         }
     }
 
@@ -54,7 +85,7 @@ internal static class FathomContexts
         if (Contexts.TryGetValue(runspace, out FathomContext? previous))
         {
             Contexts.Remove(runspace);
-            previous.DisposeAsync().AsTask().GetAwaiter().GetResult();                     // the old root ends its polls before the new one starts
+            End(previous);                                                               // the old root ends its polls before the new one starts
         }
         else
         {
@@ -70,7 +101,7 @@ internal static class FathomContexts
         runspace.StateChanged -= Release;
         if (!Contexts.TryGetValue(runspace, out FathomContext? context)) return;
         Contexts.Remove(runspace);
-        context.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        End(context);
     }
 }
 
@@ -152,14 +183,24 @@ public sealed class SetFathomContextCommand : PSCmdlet, IDynamicParameters
         }
         else
         {
-            context = FathomContext.From(given, PowerShellLog.Compose);
+            try
+            {
+                context = FathomContext.From(given, PowerShellLog.Compose);
+            }
+            catch
+            {
+                if (ParameterSetName == "File") (given as IDisposable)?.Dispose();
+                throw;
+            }
+
+            if (ParameterSetName == "File" && given is IDisposable read) FathomContexts.Owning(context, read);   // the file's root: the session's now
             try
             {
                 if (keys.Count > 0) context.Set(keys);
             }
             catch
             {
-                context.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                FathomContexts.End(context);
                 throw;
             }
 

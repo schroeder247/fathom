@@ -377,6 +377,31 @@ public sealed class BuilderTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A session sets its context from a file as often as it likes. Each context ends the configuration it was read from,
+    /// whose watcher -- an inotify instance on Linux, where a user has 128 -- would otherwise outlive it, until a set
+    /// failed with "the configured user limit (128) on the number of inotify instances has been reached".
+    /// </summary>
+    [Fact]
+    public void A_session_sets_its_context_from_a_file_more_often_than_linux_has_watchers()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "fathom.yaml");
+            File.WriteAllText(path, "Fathom:\n  Watches:\n    system:\n      Objects: [ sysName ]\n");
+            Run($"1..150 | ForEach-Object {{ Set-FathomContext -Path '{path}' }}");
+
+            PSObject objects = Run("Get-FathomConfiguration -Effective | Where-Object Key -eq 'Watches:system:Objects:0'").Single();
+            Assert.Equal(("sysName", $"file {path}"), (Text(objects, "Value"), Text(objects, "Source")));
+        }
+        finally
+        {
+            Run("Set-FathomContext -Properties @{}");
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// A configuration with an <c>Agents</c> section exports redacted (M10): its per-network communities are a map of
     /// secrets, which the redaction used to replace with one string and then fail to write as a map.
     /// </summary>

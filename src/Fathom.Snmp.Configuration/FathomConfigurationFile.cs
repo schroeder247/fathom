@@ -1,6 +1,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.KeyPerFile;
+using Microsoft.Extensions.FileProviders;
 
 namespace Fathom;
 
@@ -28,35 +31,45 @@ public static class FathomConfigurationFile
     /// <param name="path">The file, or a key-per-file directory.</param>
     /// <param name="reloadOnChange">Whether the files are followed as they are saved — on, as a host's are.</param>
     /// <exception cref="ArgumentException">The path is an environment file, or its extension names no format.</exception>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "the folder's file provider is handed to the FileProviders source added after the files, which disposes it with the configuration")]
     public static IConfigurationBuilder AddFathomConfiguration(this IConfigurationBuilder builder, string path, bool reloadOnChange = true)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(path);
 
         string full = Path.GetFullPath(path);
+        int first = builder.Sources.Count;
         if (Directory.Exists(full))
         {
             builder.AddKeyPerFile(full, optional: false, reloadOnChange: reloadOnChange);
         }
         else
         {
-            Action<IConfigurationBuilder, string, bool> add = Format(full);
-            add(builder, full, false);
-            string overlay = Path.Combine(Path.GetDirectoryName(full) ?? ".", $"{Path.GetFileNameWithoutExtension(full)}.{EnvironmentName}{Path.GetExtension(full)}");
-            add(builder, overlay, true);
+            // The file and its overlay are one folder's, so one file provider reads and follows both: one watcher where a
+            // provider each -- what a full path gives a source -- would be two. Its filters are the ones a full path gets.
+            Action<IConfigurationBuilder, IFileProvider, string, bool> add = Format(full);
+            var folder = new PhysicalFileProvider(Path.GetDirectoryName(full)!);
+            add(builder, folder, Path.GetFileName(full), false);
+            add(builder, folder, $"{Path.GetFileNameWithoutExtension(full)}.{EnvironmentName}{Path.GetExtension(full)}", true);
         }
 
         builder.AddEnvironmentVariables();
         if (Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY") is { Length: > 0 } credentials)
             builder.AddKeyPerFile(credentials, optional: true, reloadOnChange: reloadOnChange);
+        builder.Add(new FileProviders([.. builder.Sources.Skip(first).Select(source => source switch
+        {
+            FileConfigurationSource file => file.FileProvider,
+            KeyPerFileConfigurationSource directory => directory.FileProvider,
+            _ => null,
+        }).OfType<IDisposable>().Distinct()]));
         return builder;
 
-        // The provider each format's file is read by, required or optional.
-        Action<IConfigurationBuilder, string, bool> Format(string file) => Path.GetExtension(file).ToUpperInvariant() switch
+        // The provider each format's file is read by, required or optional, from the folder's file provider.
+        Action<IConfigurationBuilder, IFileProvider, string, bool> Format(string file) => Path.GetExtension(file).ToUpperInvariant() switch
         {
-            ".YAML" or ".YML" => (into, at, optional) => into.AddYamlFile(at, optional, reloadOnChange),
-            ".JSON" => (into, at, optional) => into.AddJsonFile(at, optional, reloadOnChange),
-            ".INI" => (into, at, optional) => into.AddIniFile(at, optional, reloadOnChange),
+            ".YAML" or ".YML" => (into, files, at, optional) => into.AddYamlFile(files, at, optional, reloadOnChange),
+            ".JSON" => (into, files, at, optional) => into.AddJsonFile(files, at, optional, reloadOnChange),
+            ".INI" => (into, files, at, optional) => into.AddIniFile(files, at, optional, reloadOnChange),
             ".ENV" => throw new ArgumentException(
                 $"'{path}' is an environment file: it is read by the process it starts (docker run --env-file, systemd's EnvironmentFile), "
                 + "not as a file. Set its variables, and they are read over the configuration", nameof(path)),
@@ -68,7 +81,8 @@ public static class FathomConfigurationFile
     /// <b>Read a Fathom configuration file</b> into a root of its own, with what is laid over it
     /// (<see cref="AddFathomConfiguration"/>) — what the CLI's <c>--config</c> and the module's <c>-Path</c> read. A file that
     /// does not parse is refused; one saved broken later is not thrown on the watcher, and reloads to nothing, so a context
-    /// following it keeps its last good configuration and says so.
+    /// following it keeps its last good configuration and says so. Dispose the root to stop following the files: that
+    /// releases their watchers.
     /// </summary>
     /// <param name="path">The file, or a key-per-file directory.</param>
     /// <param name="reloadOnChange">Whether the files are followed as they are saved.</param>
@@ -77,10 +91,20 @@ public static class FathomConfigurationFile
     public static IConfigurationRoot Read(string path, bool reloadOnChange = true)
     {
         bool loaded = false;
-        IConfigurationRoot root = new ConfigurationBuilder()
+        IConfigurationBuilder builder = new ConfigurationBuilder()
             .SetFileLoadExceptionHandler(failure => failure.Ignore = loaded)
-            .AddFathomConfiguration(path, reloadOnChange)
-            .Build();
+            .AddFathomConfiguration(path, reloadOnChange);
+        IConfigurationRoot root;
+        try
+        {
+            root = builder.Build();
+        }
+        catch
+        {
+            foreach (FileProviders files in builder.Sources.OfType<FileProviders>()) files.Release();   // a file that does not parse is not followed
+            throw;
+        }
+
         loaded = true;
 
         // A file with no Fathom: at its root is not a configuration that says nothing; it is not a configuration. Refused
@@ -89,6 +113,7 @@ public static class FathomConfigurationFile
         if (!root.GetSection(FathomConfiguration.Section).Exists())
         {
             string[] found = [.. root.Providers.First().GetChildKeys([], null).Distinct(StringComparer.OrdinalIgnoreCase)];
+            (root as IDisposable)?.Dispose();                                             // its watchers with it
             throw new InvalidDataException(
                 $"'{path}' has no '{FathomConfiguration.Section}:' section at its root, so it describes no context"
                 + (found.Length == 0 ? " (the file is empty)" : $" (its root holds: {string.Join(", ", found)})")
@@ -103,4 +128,25 @@ public static class FathomConfigurationFile
         => Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") is { Length: > 0 } dotnet ? dotnet
             : Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") is { Length: > 0 } aspnet ? aspnet
             : "Production";
+
+    /// <summary>
+    /// <b>The file providers a configuration's file sources read through, released with it.</b> A source keeps the file
+    /// provider it is given or resolves, and disposing the configuration disposes the source's provider but never that
+    /// file provider -- so its watcher, an inotify instance on Linux, where a user has 128, would follow the file for the
+    /// life of the process. Added after the sources it holds the providers of; it holds no keys.
+    /// </summary>
+    private sealed class FileProviders(IDisposable[] files) : IConfigurationSource
+    {
+        public IConfigurationProvider Build(IConfigurationBuilder builder) => new Owner(this);
+
+        public void Release()
+        {
+            foreach (IDisposable file in files) file.Dispose();
+        }
+
+        private sealed class Owner(FileProviders files) : ConfigurationProvider, IDisposable
+        {
+            public void Dispose() => files.Release();
+        }
+    }
 }

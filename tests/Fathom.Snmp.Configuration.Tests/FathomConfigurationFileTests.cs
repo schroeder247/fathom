@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.Configuration.Ini;
 using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.Configuration.KeyPerFile;
+using Microsoft.Extensions.FileProviders;
 using Xunit;
 
 namespace Fathom.Configuration.Tests;
@@ -52,7 +53,58 @@ public sealed class FathomConfigurationFileTests : IDisposable
 
         Assert.Equal(("00:00:10", "00:00:02", "3", "from-credentials"), (lab["Interval"], lab["Timeout"], lab["Retries"], lab["Community"]));
         Assert.Equal([typeof(YamlConfigurationProvider), typeof(YamlConfigurationProvider), typeof(EnvironmentVariablesConfigurationProvider), typeof(KeyPerFileConfigurationProvider)],
-            root.Providers.Select(provider => provider.GetType()));
+            root.Providers.Take(4).Select(provider => provider.GetType()));
+        // And last, holding no key, what releases the files' providers with the configuration.
+        Assert.Empty(root.Providers.Skip(4).Single().GetChildKeys([], null));
+    }
+
+    [Fact]
+    public void A_file_and_its_overlay_are_followed_through_one_file_provider()
+    {
+        string file = Write("fathom.yaml", "Fathom:\n  Watches:\n    system:\n      Objects: [ sysName ]\n");
+        Write("fathom.Production.yaml", "Fathom:\n  Watches:\n    system:\n      Interval: 00:00:30\n");
+
+        IConfigurationRoot root = FathomConfigurationFile.Read(file);
+        try
+        {
+            // One folder, one provider, one watcher: an inotify instance on Linux, where a user has 128.
+            IFileProvider[] providers = [.. root.Providers.OfType<FileConfigurationProvider>().Select(provider => provider.Source.FileProvider!)];
+            Assert.Equal(2, providers.Length);
+            Assert.Same(providers[0], providers[1]);
+            Assert.Equal("00:00:30", root["Fathom:Watches:system:Interval"]);
+        }
+        finally
+        {
+            ((IDisposable)root).Dispose();
+        }
+    }
+
+    [Fact]
+    public void Disposing_the_configuration_stops_following_its_files()
+    {
+        string file = Write("fathom.yaml", "Fathom:\n  Watches:\n    system:\n      Objects: [ sysName ]\n");
+        string credentials = Directory.CreateDirectory(Path.Combine(_folder, "credentials")).FullName;
+        Environment.SetEnvironmentVariable("CREDENTIALS_DIRECTORY", credentials);
+
+        IConfigurationBuilder builder = new ConfigurationBuilder().AddFathomConfiguration(file);
+        IFileProvider[] followed =
+        [
+            .. builder.Sources.Select(source => source switch
+            {
+                FileConfigurationSource each => each.FileProvider,
+                KeyPerFileConfigurationSource directory => directory.FileProvider,
+                _ => null,
+            }).OfType<IFileProvider>().Distinct(),
+        ];
+        Assert.Equal(2, followed.Length);                                                // the file's folder, and the credentials directory
+        IConfigurationRoot root = builder.Build();
+        Assert.All(followed, provider => provider.Watch("fathom.yaml"));                 // followed while the configuration lives
+
+        ((IDisposable)root).Dispose();
+
+        // The framework disposes a source's provider but not its file provider, whose watcher would follow the folder for
+        // the life of the process; the configuration releases them with it.
+        Assert.All(followed, provider => Assert.Throws<ObjectDisposedException>(() => provider.Watch("fathom.yaml")));
     }
 
     [Fact]

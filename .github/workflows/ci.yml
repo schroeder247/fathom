@@ -24,6 +24,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # A hang fails in minutes, not at GitHub's six hours: the whole suite takes a quarter of this on the slowest runner.
+    timeout-minutes: 40
     steps:
       - name: Check out Fathom
         uses: actions/checkout@v4
@@ -82,6 +84,8 @@ jobs:
           - os: macos-latest
             rid: osx-arm64
     runs-on: ${{ matrix.os }}
+    # As build-and-test: a hang fails here, not hours later.
+    timeout-minutes: 30
     steps:
       - name: Check out Fathom
         uses: actions/checkout@v4
