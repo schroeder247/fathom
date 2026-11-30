@@ -219,9 +219,13 @@ jobs:
           sudo apt-get purge -y fathom-snmp fathom-snmp-powershell
           [ -z "$(states)" ] || fail "after purge: $(states)"
           present < owned | grep -vxFf before && fail 'removing the packages left these behind'
-          # Debian's checks; the e-mail tags wait for a project address, as the Maintainer field has none yet.
+          # Debian's checks. Held back: no bug closes a first upload, and the Maintainer field has no e-mail until the
+          # project has an address (malformed-contact, or incomplete-mail-address in a later lintian; and the changelog's).
+          # Only the names this lintian knows are passed, as an unknown one stops it.
           sudo apt-get install -y lintian
-          lintian --info --pedantic --fail-on error --suppress-tags initial-upload-closes-no-bugs,incomplete-mail-address,bogus-mail-host-in-debian-changelog "${debs[@]}"
+          held=$(printf '%s\n' initial-upload-closes-no-bugs malformed-contact incomplete-mail-address bogus-mail-host-in-debian-changelog \
+            | grep -Fx -f <(lintian --list-tags) | paste -sd, -)
+          lintian --info --pedantic --fail-on error ${held:+--suppress-tags "$held"} "${debs[@]}"
       - name: Install, use and remove the rpm packages, and leave the machine as it was (Fedora)
         run: |
           cat > rpm-check.sh <<'SH'
