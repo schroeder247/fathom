@@ -41,7 +41,8 @@ For 0.1.0-alpha.6:
   fathom-snmp-sdk_0.1.0-alpha.6-1_all.deb              fathom-snmp-sdk-0.1.0-alpha.6-1.noarch.rpm
   fathom-snmp-sdk-0.1.0alpha.6-1-any.pkg.tar.zst
   PKGBUILD                                        fathom-snmp-bin for the AUR: the linux-x64 and linux-arm64 tarballs from
-                                                  the GitHub release, with their sha256 sums
+                                                  the GitHub release and the licence texts from its tag, with their sha256
+                                                  sums
   fathom-snmp-bin.install                              its install script, which removes /var/lib/fathom-snmp with the package
 
 .EXAMPLE
@@ -165,6 +166,11 @@ try {
     # in the machine-readable format -- rendered with THIRD-PARTY-NOTICES.md from what the release ships, so it is whole
     # as it stands.
     Copy-Item -Path (Join-Path $installer 'copyright') -Destination (Join-Path $legal 'copyright')
+    # Each licence's own text, for Arch, which keeps a package's uncommon licences in /usr/share/licenses/<package> beside
+    # its notices (namcap's licensepkg counts one file per licence): tools/licenses, the texts the notices are rendered from.
+    $licenceTexts = @(Get-ChildItem (Join-Path $root 'tools' 'licenses') -Filter '*.txt' -File | Sort-Object Name)
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $legal 'licenses')
+    Copy-Item -Path $licenceTexts.FullName -Destination (Join-Path $legal 'licenses')
 
     # The module, whose manifest must carry the version its folder will be named for, or PowerShell will not load it,
     # and which must be managed code only, as a package for any architecture.
@@ -249,17 +255,22 @@ try {
         Move-Item -Force $package.FullName (Join-Path $Release $package.Name.Replace('~', '-'))
     }
 
-    # The AUR's fathom-snmp-bin, which downloads the tarballs from the GitHub release: their sums are this folder's. Its
-    # install script is the fathom-snmp package's post_remove, wrapped as nfpm wraps it for that package's .INSTALL.
+    # The AUR's fathom-snmp-bin, which downloads the tarballs from the GitHub release: their sums are this folder's. The
+    # licence texts the Arch packages carry come from the repository at the release's tag, as tools/licenses holds them
+    # here. Its install script is the fathom-snmp package's post_remove, wrapped as nfpm wraps it for that package's .INSTALL.
     $sha256 = @{}
     foreach ($arch in $cliTarballs.Keys) {
         $sha256[$arch] = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $Release $cliTarballs[$arch])).Hash.ToLowerInvariant()
     }
+    $licenceSources = ($licenceTexts | ForEach-Object { "`"fathom-snmp-`${_version}-$($_.Name)::`${url}/raw/v`${_version}/tools/licenses/$($_.Name)`"" }) -join "`n        "
+    $licenceSums = ($licenceTexts | ForEach-Object { "'$((Get-FileHash -Algorithm SHA256 -Path $_.FullName).Hash.ToLowerInvariant())'" }) -join "`n            "
     $pkgbuild = (Get-Content -Raw (Join-Path $installer 'PKGBUILD.in')).ReplaceLineEndings("`n").
         Replace('@VERSION@', $Version).
         Replace('@PKGVER@', $pkgver).
         Replace('@SHA256_X86_64@', $sha256['amd64']).
         Replace('@SHA256_AARCH64@', $sha256['arm64']).
+        Replace('@LICENCE_SOURCES@', $licenceSources).
+        Replace('@LICENCE_SHA256SUMS@', $licenceSums).
         Replace('@MAINTAINER@', $maintainer)
     if ($pkgbuild -match '@[A-Z0-9_]+@') { throw "installer/linux/PKGBUILD.in has a placeholder this script does not fill: $($Matches[0])" }
     Set-Content -Path (Join-Path $Release 'PKGBUILD') -Value $pkgbuild -NoNewline

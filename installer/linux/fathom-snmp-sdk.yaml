@@ -140,3 +140,11 @@ contents:
     expand: true
     file_info:
       mode: 0644
+  # Each licence's own text beside them, as Arch keeps a package's uncommon licences (namcap's licensepkg counts a file
+  # for each): the texts the notices are rendered from, tools/licenses.
+  - src: ${FATHOM_STAGING}/legal/licenses/*.txt
+    dst: /usr/share/licenses/fathom-snmp-sdk/
+    packager: archlinux
+    expand: true
+    file_info:
+      mode: 0644
