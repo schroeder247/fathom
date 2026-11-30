@@ -421,6 +421,15 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
   `parseCidr`: `firstUsable`, `lastUsable`, `broadcast`. Those are now the names, and the /31 and /32 case
   reads as the exception to *usable* that RFC 3021 makes it, rather than as an unexplained adjustment to a
   `to`.
+- **`Snmp` names what SNMP defines; `Fathom` names the rest** (added 2026-11-29). The prefix that qualifies a type
+  says whose concept it is. A thing that exists because SNMP defines it — a target (RFC 3413), a value, a varbind, a
+  table, a trap or inform, an agent, a channel to one, USM and VACM, the MIB — is `Snmp*`. A concept that is Fathom's
+  own and would mean the same over any protocol — the composite tree, the data plane, monitors and polls as a
+  schedule, policies, sinks, rules, problems, alerts, compute, the cluster, the configuration and its context — is
+  `Fathom*`, as `FathomContext` and `FathomConfiguration` already are. Still qualified either way (never a bare
+  `Aggregate` or `Node`), and the RFC or Microsoft word inside the qualifier as the two rules above say. A Fathom
+  concept is never called a *notification*: in SNMP that word is a trap or an inform (RFC 3416). New code follows
+  this now; renaming the SDK's existing product types is a decision recorded in PHILOSOPHY-APPLIED §7.3.
 - SNMP vocabulary, never HTTP: *agent*/*manager*, *varbind*, *PDU*, *community*/*USM*, *context*, *VACM*.
 - **A specific SNMP endpoint is a *target*, never a *device* — in the API.** Use `SnmpTarget`,
   `ISnmpTargetNode`, `.Target(...)`: no "device" in an identifier, a namespace, or the XML doc comment on an

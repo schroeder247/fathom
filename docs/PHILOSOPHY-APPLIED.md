@@ -74,6 +74,9 @@ because every step addresses the same space.
 
 - **RFC noun first, .NET role on top.** `Varbind`, `Pdu`, `GetNextRequest`, `Community`, `Usm`,
   `Vacm`, `Counter32`, `TimeTicks` keep their spec spelling, then PascalCase / `I` / `Async`.
+- **`Snmp` names SNMP's concepts, `Fathom` names Fathom's** (the maintainer, 2026-11-29; CONVENTIONS §6). The server's
+  types are `Fathom*` from the start (`IFathomAggregate`, `IFathomCompute`, `IFathomAlertChannel`); the SDK's existing
+  product types keep their names until the rename in §7.3 is decided, so the rule is not applied halfway.
 - **The value side is `SnmpVariable*`** (RFC 3416 §2.1): `SnmpVariableSet`, `SnmpVariableEntry`,
   `SnmpVariableSample`, `SnmpVariableSampleSeries`, `SnmpVariableSampleBatch`,
   `SnmpVariableSampleHistory`, `SnmpVariableSetCollection`, `SnmpVariableSampleDiff`. `MibNode`
@@ -1344,6 +1347,7 @@ buffers; `[OptionsValidator]` for `Hops`; the reason `System.Formats.Asn1` was d
 | Native | `ISnmpSecretProtector` is the data-protection shape without being it; `DirectoryUsmUserStore` polls the folder; `Oid.TryParse` accepts `1.3. +6` | `IDataProtector`; an `IChangeToken`; `NumberStyles.None` |
 | Collection | parallel spans in `SplitIndex`/`JoinIndex`; a batch's `Latest` loses its verbs; two per-target result shapes; watches and VACM views as lists; `Current` re-evaluated; LDAP's hand-rolled lookup; `SendAsync`'s tuple list | `MibIndexPart`; the batch; one shape; dictionaries and sets; the collection; `ILookup`; a dictionary |
 | Census | traps written and read as raw OIDs (9 of 9 sends, 6 of 6 receives) | resolve names on send, deserialize on receipt (§5.9d) |
+| Vocabulary (2026-11-29) | `Snmp` qualifies Fathom's own concepts too. Under CONVENTIONS §6's rule they are `Fathom*`: the tree (`ISnmpNode`, `ISnmpScope`, `ISnmpEnvironment`, `SnmpScope`, `SnmpEnvironment(s)`, `SnmpContainer`, `SnmpTier`, `SnmpTargetNode`), the plane and its schedule (`SnmpDataPlane`, `SnmpMonitor`, `SnmpPollPlan`, `SnmpPollStatus`, `SnmpPollOverrides`, `SnmpWatch`, `ISnmpPollable`), policy (`SnmpPolicy*`), sinks and logging (`ISnmpSink`, `ISnmpSampleSink`, `SnmpSink*`, `SnmpLog*`, `SnmpLogging`), analysis (`SnmpAnalysis`, `SnmpAnomal*`, `SnmpSeriesSummary`, `SnmpMeasurement`), the store (`SnmpSampleStore`, `SnmpStore*`), telemetry and resilience (`SnmpMetrics`, `SnmpTracing`, `SnmpHealthCheck`, `SnmpResilience`, `SnmpBreakerOptions`, `SnmpRateLimits`, `SnmpCircuit`), discovery and queries (`SnmpDiscovery`, `SnmpQuery`, `SnmpPredicates`), and the `AddSnmp*` verbs that compose them. They stay `Snmp*`: the wire, the MIB, values and variables, tables and rows, targets, agents, channels, notifications, USM/VACM, `SnmpTwin` and `SnmpRecording`. Borderline: `ISnmpQueryable` (a source of SNMP objects), `SnmpIdentification` and `SnmpTopology` (facts read only through SNMP) | rename by decision, as one change across code, configuration keys where they carry the word, PowerShell nouns, the CLI and the docs |
 | Census | MIB import resolves against nothing by default; exporters are handed the MIB and configuration their argument already holds | default to `SnmpMib.Default`; read them from the argument |
 
 **A flake still open:** one macOS CI run of `48b452f` saw the documentation lab silent for fifteen seconds in
