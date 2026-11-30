@@ -64,7 +64,7 @@ try {
         '--label', 'org.opencontainers.image.title=fathom-snmp',
         '--label', 'org.opencontainers.image.description=SNMP from the command line: read, walk, tabulate and write devices by name',
         '--label', "org.opencontainers.image.version=$Version",
-        '--label', 'org.opencontainers.image.licenses=MPL-2.0',
+        '--label', 'org.opencontainers.image.licenses=MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU',
         '--label', 'org.opencontainers.image.source=https://github.com/schroeder247/fathom',
         '--label', 'org.opencontainers.image.documentation=https://schroeder247.github.io/fathom/')
     foreach ($name in $Tag) { $arguments += '--tag', $name }

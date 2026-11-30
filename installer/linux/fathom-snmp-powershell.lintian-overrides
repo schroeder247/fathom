@@ -9,3 +9,9 @@
 # every user. See fathom-snmp-powershell.yaml.
 fathom-snmp-powershell: dir-in-usr-local
 fathom-snmp-powershell: file-in-usr-local
+
+# The copyright file reproduces word for word the third-party notices the bundled libraries carry, as their licences
+# ask, and ASP.NET Core's (the THIRD-PARTY-NOTICES.TXT of Microsoft.AspNetCore.DataProtection and the packages built
+# with it) quotes the Apache License in full. Fathom's own paragraph for Apache-2.0 refers to
+# /usr/share/common-licenses/Apache-2.0.
+fathom-snmp-powershell: copyright-file-contains-full-apache-2-license

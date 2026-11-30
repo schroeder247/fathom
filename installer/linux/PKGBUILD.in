@@ -19,7 +19,9 @@ pkgrel=1
 pkgdesc="Fathom's SNMP command line, self-contained (needs no .NET runtime)"
 arch=('x86_64' 'aarch64')
 url='https://github.com/schroeder247/fathom'
-license=('MPL-2.0')
+# Fathom's and the licence of the third-party work in the command line, as one SPDX expression, the form Arch's RFC 16
+# gives a package of several licences (THIRD-PARTY-NOTICES.md, installed below, has their texts).
+license=('MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU')
 # libgcc and libstdc++, not gcc-libs, which is now only a meta package for them, libgfortran and the sanitizers.
 depends=('glibc' 'libgcc' 'libstdc++' 'openssl')
 optdepends=('ca-certificates: TLS certificate validation')

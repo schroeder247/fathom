@@ -83,6 +83,18 @@ What it publishes, and what each channel needs:
 
 A channel without its secret is skipped with a notice, so a release never waits on one.
 
+**The third-party notices are rendered, not written.** `THIRD-PARTY-NOTICES.md` (below its marker) and the deb's copyright
+file, `installer/linux/copyright`, are rendered from what the command line and the module ship: each one's `*.deps.json`,
+and each package's `.nuspec` and notice files. Adding or updating a dependency fails `ThirdPartyNoticesTests` until they
+are rendered again, and it holds every installer's licence field to the SPDX expression of what that installer installs:
+
+```bash
+FATHOM_WRITE_NOTICES=1 dotnet test --project tests/Fathom.Snmp.Core.Tests
+```
+
+Review the diff. A licence no component was under before needs its text in `tools/licenses` (its README says where
+from), and the test names it. The MIB text's section above the marker is written by hand.
+
 ## Where a test belongs
 
 Three tiers, sorted by what a test may touch, not by what it is about:

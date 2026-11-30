@@ -31,7 +31,10 @@ priority: optional
 maintainer: ${FATHOM_MAINTAINER}
 vendor: Fathom contributors
 homepage: https://github.com/schroeder247/fathom
-license: MPL-2.0
+# What the package holds, as one SPDX expression: Fathom's MPL-2.0 and the licences of the MIB text and the libraries
+# in it (THIRD-PARTY-NOTICES.md), as rpm's License and Arch's license say it; a deb says it in its copyright file.
+# ThirdPartyNoticesTests holds it to what the release ships.
+license: MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU
 umask: 0o022
 description: |-
   Fathom's SNMP module for PowerShell

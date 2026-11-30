@@ -18,6 +18,10 @@
     <ToolCommandName>fathom</ToolCommandName>
     <PackageId>Fathom.Snmp.Cli</PackageId>
   </PropertyGroup>
+  <ItemGroup Condition="'$(FathomTool)' == 'true'">
+    <!-- The tool carries every library the command line does, whose licences ask that their notices travel with them. -->
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
   <ItemGroup>
     <!-- The parser: the .NET SDK's own (dotnet's commands are built on it), stable since 2.0, on the .NET 10 band. -->
     <PackageReference Include="System.CommandLine" Version="2.0.11" />

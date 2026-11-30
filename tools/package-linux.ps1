@@ -161,9 +161,10 @@ try {
         Move-Item -Force -Path (Join-Path $cli 'LICENSE'), (Join-Path $cli 'THIRD-PARTY-NOTICES.md') -Destination $legal
     }
 
-    # The deb's copyright file (Debian Policy 12.5): Fathom's copyright and license, then the third-party notices.
-    $copyright = (Get-Content -Raw (Join-Path $installer 'copyright')) + (Get-Content -Raw (Join-Path $legal 'THIRD-PARTY-NOTICES.md'))
-    Set-Content -Path (Join-Path $legal 'copyright') -Value $copyright.ReplaceLineEndings("`n") -NoNewline
+    # The deb's copyright file (Debian Policy 12.5): the copyright and licence of every file, with the third-party notices,
+    # in the machine-readable format -- rendered with THIRD-PARTY-NOTICES.md from what the release ships, so it is whole
+    # as it stands.
+    Copy-Item -Path (Join-Path $installer 'copyright') -Destination (Join-Path $legal 'copyright')
 
     # The module, whose manifest must carry the version its folder will be named for, or PowerShell will not load it,
     # and which must be managed code only, as a package for any architecture.
