@@ -148,7 +148,7 @@ contents:
     file_info:
       mode: 0644
   # The lintian overrides, each with its reason (installer/linux/fathom-snmp.lintian-overrides).
-  - src: ${FATHOM_STAGING}/lintian/fathom
+  - src: ${FATHOM_STAGING}/lintian/fathom-snmp
     dst: /usr/share/lintian/overrides/fathom-snmp
     packager: deb
     expand: true

@@ -36,13 +36,14 @@ base() {
     printf '%s' "${path%/}"
 }
 
-# Whatever a receipt lists, only Fathom's own paths are removed: those with a folder or file named fathom (the command,
-# its doc and share folders, the module) and NuGet's Fathom.Snmp.Offline.config. A receipt is only as good as the package
-# that wrote it, and one that names another product's file must not cost that product the file.
+# Whatever a receipt lists, only Fathom's own paths are removed: those under a folder Fathom names (fathom-snmp: the
+# program, its share and doc folders; Fathom.Snmp: the module), the command fathom, and NuGet's
+# Fathom.Snmp.Offline.config. A receipt is only as good as the package that wrote it, and one that names another
+# product's file must not cost that product the file.
 ours() {
     case "/$1/" in
         */../*) return 1 ;;
-        */[Ff][Aa][Tt][Hh][Oo][Mm]/* | */Fathom.Snmp.Offline.config/*) return 0 ;;
+        */fathom-snmp/* | */Fathom.Snmp/* | */bin/fathom/ | */Fathom.Snmp.Offline.config/) return 0 ;;
         *) return 1 ;;
     esac
 }

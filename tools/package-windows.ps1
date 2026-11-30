@@ -87,8 +87,11 @@ try {
         $cli = Join-Path $staging "cli-$platform"
         Expand-Archive -Path $cliZip -DestinationPath $cli
         $out = Join-Path $staging "msi-$platform"
+        # Each architecture its own intermediate folder: the second build in a shared one finds the first's outputs up to
+        # date, skips the link, and has no MSI of its own name to copy.
+        $obj = Join-Path $staging "obj-$platform"
         Invoke-Dotnet build (Join-Path $root 'installer/windows/Fathom.Installer.wixproj') --configuration Release --output $out `
-            "-p:InstallerPlatform=$platform" "-p:FathomVersion=$Version" "-p:ProductVersion=$productVersion" "-p:ModuleVersion=$ModuleVersion" `
+            "-p:IntermediateOutputPath=$obj/" "-p:InstallerPlatform=$platform" "-p:FathomVersion=$Version" "-p:ProductVersion=$productVersion" "-p:ModuleVersion=$ModuleVersion" `
             "-p:CliDir=$cli" "-p:ModuleDir=$(Join-Path $staging 'module' 'Fathom.Snmp')" "-p:PackagesDir=$packages" "-p:LicenseRtf=$license"
         Copy-Item (Join-Path $out "fathom-snmp-$Version-win-$platform.msi") $Release
         Write-Host "fathom-snmp-$Version-win-$platform.msi"
