@@ -115,6 +115,9 @@ contents:
   - src: ../lib/fathom-snmp/fathom
     dst: /usr/bin/fathom
     type: symlink
+    # A link's mode is 0777 everywhere; nfpm writes 0 unless told (rpmlint zero-perms).
+    file_info:
+      mode: 0777
 
   # The license and the notices, where each family keeps them: rpm in /usr/share/licenses/fathom-snmp as %license (nfpm's
   # license type, which it gives rpm alone and drops from every other format, hence the plain entries for Arch); Arch
