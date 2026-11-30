@@ -7,6 +7,8 @@
   <PropertyGroup>
     <RootNamespace>Fathom</RootNamespace>
     <AssemblyName>Fathom.Snmp.Core</AssemblyName>
+    <!-- The MIB text the embedded corpus carries is under its modules' own licences (THIRD-PARTY-NOTICES.md). -->
+    <PackageLicenseExpression>MPL-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU</PackageLicenseExpression>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <!-- Binding the options graph reflectively is not AOT- or trim-safe; the framework's configuration
          binding generator (switched on for every project in Directory.Build.props) emits the binding code

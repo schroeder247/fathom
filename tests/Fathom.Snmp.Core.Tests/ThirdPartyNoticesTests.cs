@@ -1,10 +1,12 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyModel;
 using NuGet.Configuration;
@@ -23,8 +25,8 @@ namespace Fathom.Core.Tests;
 /// <c>*.deps.json</c> (<see cref="DependencyContextJsonReader"/>) names its packages, and each package's <c>.nuspec</c>
 /// (<see cref="NuspecReader"/>, in the NuGet global packages folder) gives its licence expression and copyright, and the
 /// package's own notice files are reproduced word for word. From that, <c>THIRD-PARTY-NOTICES.md</c> below its marker and
-/// the Debian copyright file (<c>installer/linux/copyright</c>, DEP-5) are rendered, and each installer's licence field is
-/// held to the SPDX expression of what it installs.
+/// the Debian copyright file (<c>installer/linux/copyright</c>, DEP-5) are rendered, and each installer's licence field and
+/// each NuGet package's licence expression is held to the SPDX expression of what it installs or holds.
 /// </summary>
 /// <remarks>
 /// <c>FATHOM_WRITE_NOTICES=1</c> renders both files, as the other derived files are re-rendered; a licence with no text in
@@ -121,6 +123,31 @@ public sealed partial class ThirdPartyNoticesTests
         Assert.True(wrong.Length == 0, "installers whose licence is not what they install:\n  " + string.Join("\n  ", wrong));
     }
 
+    [Fact]
+    public async Task Every_package_declares_the_licences_of_what_it_holds()
+    {
+        Shipment shipment = Shipment.Read();
+        string configuration = typeof(ThirdPartyNoticesTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
+        string[] projects = [.. Directory.EnumerateFiles(Path.Combine(Repository.Root, "src"), "*.csproj", SearchOption.AllDirectories).Order(StringComparer.Ordinal)];
+
+        IReadOnlyDictionary<string, string>[] evaluated = await Task.WhenAll(projects.Select(project => EvaluateAsync(project, configuration)));
+
+        // A library holds Fathom's code, and the MIB text if its assembly embeds the corpus; a tool holds its project's
+        // whole closure but the runtime, which is the machine's.
+        IReadOnlyDictionary<string, string>[] packages = [.. evaluated.Where(project => project["IsPackable"] == "true")];
+        string[] wrong =
+        [
+            .. packages.Select(package => (Id: package["PackageId"], Declared: package["PackageLicenseExpression"], Holds: package["PackAsTool"] == "true"
+                    ? Expression(shipment.Licences(Parts.Single(part => part.Application == Path.GetFileNameWithoutExtension(package["TargetPath"])).Name, runtime: false))
+                    : Expression(Shipment.EmbedsCorpus(package["TargetPath"]) ? MibLicences : [])))
+                .Where(package => package.Declared != package.Holds)
+                .Select(package => $"{package.Id} declares '{package.Declared}'; what it holds is {package.Holds}"),
+        ];
+
+        Assert.Contains(packages, package => package["PackAsTool"] == "true");
+        Assert.True(wrong.Length == 0, "packages whose licence expression is not what they hold:\n  " + string.Join("\n  ", wrong));
+    }
+
     // ---- What ships -------------------------------------------------------------------------------------------------------
 
     // A folder of third-party code a release ships: the project that builds it, the name of its deps file, and, when it
@@ -141,9 +168,10 @@ public sealed partial class ThirdPartyNoticesTests
         // The runtime first, then the packages by name: the order every list of them is in.
         public Component[] Components => [Runtime, .. Packages];
 
-        // The licences of the third-party work in one part, or in every part, with the MIB text's.
-        public string[] Licences(string? part)
-            => [.. MibLicences, .. Components.Where(component => part is null || component.Parts.Contains(part)).Select(component => component.Licence)];
+        // The licences of the third-party work in one part, or in every part, with the MIB text's; without the runtime's
+        // for what runs on the machine's own .NET.
+        public string[] Licences(string? part, bool runtime = true)
+            => [.. MibLicences, .. Components.Where(component => (runtime || !ReferenceEquals(component, Runtime)) && (part is null || component.Parts.Contains(part))).Select(component => component.Licence)];
 
         public static Shipment Read()
         {
@@ -235,7 +263,7 @@ public sealed partial class ThirdPartyNoticesTests
         }
 
         // Whether a Fathom assembly embeds the built-in corpus, whose MIB text is under the modules' own licences.
-        private static bool EmbedsCorpus(string assembly)
+        public static bool EmbedsCorpus(string assembly)
         {
             using FileStream stream = File.OpenRead(assembly);
             using var pe = new PEReader(stream);
@@ -424,6 +452,29 @@ public sealed partial class ThirdPartyNoticesTests
         => ["MPL-2.0", .. licences.Where(licence => licence != "MPL-2.0").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
     private static string Read(string path) => File.ReadAllText(Path.Combine(Repository.Root, path)).ReplaceLineEndings("\n");
+
+    // A project as MSBuild evaluates it, in the test's own configuration and with the switch that makes the CLI its .NET
+    // tool: `dotnet msbuild -getProperty`, the way tools/release.ps1 reads the version.
+    private static async Task<IReadOnlyDictionary<string, string>> EvaluateAsync(string project, string configuration)
+    {
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = Repository.Root,
+        };
+        foreach (string argument in (string[])["msbuild", project, $"-p:Configuration={configuration}", "-p:FathomTool=true",
+            "-getProperty:IsPackable", "-getProperty:PackAsTool", "-getProperty:PackageId", "-getProperty:PackageLicenseExpression", "-getProperty:TargetPath"])
+            start.ArgumentList.Add(argument);
+
+        using Process process = Process.Start(start)!;
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        string output = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Assert.True(process.ExitCode == 0, $"dotnet msbuild {project} -getProperty failed:\n{await error}{output}");
+        using JsonDocument document = JsonDocument.Parse(output);
+        return document.RootElement.GetProperty("Properties").EnumerateObject().ToDictionary(property => property.Name, property => property.Value.GetString() ?? string.Empty, StringComparer.Ordinal);
+    }
 
     [GeneratedRegex(@"^license: (?<value>.+)$", RegexOptions.Multiline)]
     private static partial Regex YamlLicence();

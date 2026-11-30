@@ -17,6 +17,8 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>fathom</ToolCommandName>
     <PackageId>Fathom.Snmp.Cli</PackageId>
+    <!-- The MIB text and the libraries the tool carries are under their own licences (THIRD-PARTY-NOTICES.md). -->
+    <PackageLicenseExpression>MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup Condition="'$(FathomTool)' == 'true'">
     <!-- The tool carries every library the command line does, whose licences ask that their notices travel with them. -->

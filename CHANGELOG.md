@@ -174,8 +174,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Every installer's licence says what it installs.** The rpm `License`, the Arch `license` (the packages and the AUR's
   PKGBUILD), the Homebrew formula, the Scoop and winget manifests and the container image's label said `MPL-2.0`; each is
   now the SPDX expression of what it installs, such as `MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU` for
-  the command line, and the same test holds each one to it. The deb's copyright file is machine-readable (DEP-5), one
-  paragraph per licence, rendered with the notices. The module's build folder no longer holds a
+  the command line, and the same test holds each one to it. The NuGet packages declared no licence at all; each now has
+  its SPDX expression too -- `MPL-2.0`, with the MIB text's licences for `Fathom.Snmp.Core` and `Fathom.Snmp.Mib.Runtime`
+  and its libraries' for the .NET tool. The deb's copyright file is machine-readable (DEP-5), one paragraph per licence,
+  rendered with the notices. The module's build folder no longer holds a
   `System.Management.Automation.dll` the published module never had (`PowerShellStandard.Library` is reference-only).
 - **A configuration read from a file releases its watchers.** .NET disposes a file source's provider but not the file
   provider it reads through, so every file read with reload kept a watcher -- on Linux an inotify instance, of which a

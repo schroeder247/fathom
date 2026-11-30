@@ -13,8 +13,8 @@ holds other people's work, under their own licences, whose terms ask that these 
 | The .NET tool, `Fathom.Snmp.Cli` | the MIB text, and the libraries the table marks *Command line*; it runs on the machine's own .NET |
 | The SDK's NuGet packages, `Fathom.Snmp.*` | the MIB text; a package they depend on is restored from its own feed, under its own licence |
 
-Each installer's licence field is one SPDX expression for what it installs: `MPL-2.0` and every licence its third-party
-work is under, as each component declares it. A component's own third-party notices, such as the .NET runtime's, are
+Each installer's licence field, and each NuGet package's licence expression, is one SPDX expression for what it installs
+or holds: `MPL-2.0` and every licence its third-party work is under, as each component declares it. A component's own third-party notices, such as the .NET runtime's, are
 reproduced below in full rather than spelled out in that expression.
 
 ## MIB text
