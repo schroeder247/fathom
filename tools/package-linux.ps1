@@ -74,6 +74,11 @@ $installer = Join-Path $root 'installer' 'linux'
 # The packages carry each file's Unix mode as it is on disk here (see Set-UnixModes), which Windows does not keep.
 if ($IsWindows) { throw 'build the Linux packages on Linux or macOS: they take each file''s Unix mode from the staged copy' }
 
+# Every timestamp the packages carry is one fixed time, the commit's, unless the caller fixed one (reproducible-builds.org's
+# SOURCE_DATE_EPOCH, which nfpm reads): a package built twice from one commit is the same package, and no file's time in
+# an Arch package's .MTREE differs from its time in the archive, which pacman -Qkk would report as altered.
+if (-not $env:SOURCE_DATE_EPOCH) { $env:SOURCE_DATE_EPOCH = "$(& git -C $root log -1 --format=%ct)".Trim() }
+
 # The Maintainer of every package, its changelog's author and the PKGBUILD's, said once. Debian Policy 5.6.2 wants a
 # name and an e-mail address ("Name <address>"), as the changelog's trailer and the AUR do; the project has no address
 # yet, so this is the name alone until it has one.

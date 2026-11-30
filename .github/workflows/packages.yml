@@ -270,7 +270,15 @@ jobs:
           pacman -U --noconfirm "${pkgs[@]}"
           fathom --version
           test "$(readlink -f /usr/bin/fathom)" = /usr/lib/fathom-snmp/fathom
-          pacman -Qkk fathom-snmp fathom-snmp-powershell fathom-snmp-sdk
+          # Every file against the packages' .MTREE. nfpm 2.49 writes a folder that comes from a tree with Go's directory
+          # bit still in its mtree mode (files/files.go addTree keeps info.Mode()), so pacman reads those folders as a
+          # permissions mismatch though they are 0755 on disk -- which the stat and the unprivileged run below check;
+          # anything else -Qkk reports fails.
+          audit=$(pacman -Qkk fathom-snmp fathom-snmp-powershell fathom-snmp-sdk 2>&1 || true)
+          echo "$audit"
+          echo "$audit" | grep -E '^(warning|backup file):' | grep -v -E '/ \(Permissions mismatch\)$' | grep . && fail 'pacman -Qkk found files that are not as packaged'
+          test "$(stat -c %a /usr/lib/fathom-snmp)" = 755
+          runuser -u nobody -- fathom --version
           mkdir -p /var/lib/fathom-snmp/mibs && touch /var/lib/fathom-snmp/mibs/x
           pacman -R --noconfirm fathom-snmp fathom-snmp-powershell fathom-snmp-sdk
           present < /owned | grep -vxFf /before && fail 'removing the packages left these behind'
