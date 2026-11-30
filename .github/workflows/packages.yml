@@ -224,7 +224,7 @@ jobs:
           # Only the names this lintian knows are passed, as an unknown one stops it.
           sudo apt-get install -y lintian
           held=$(printf '%s\n' initial-upload-closes-no-bugs malformed-contact incomplete-mail-address bogus-mail-host-in-debian-changelog \
-            | grep -Fx -f <(lintian --list-tags) | paste -sd, -)
+            | grep -Fx -f <(lintian-explain-tags --list-tags) | paste -sd, -)
           lintian --info --pedantic --fail-on error ${held:+--suppress-tags "$held"} "${debs[@]}"
       - name: Install, use and remove the rpm packages, and leave the machine as it was (Fedora)
         run: |
