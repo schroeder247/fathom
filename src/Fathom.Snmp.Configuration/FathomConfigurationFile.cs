@@ -133,12 +133,22 @@ public static class FathomConfigurationFile
     /// <b>The file providers a configuration's file sources read through, released with it.</b> A source keeps the file
     /// provider it is given or resolves, and disposing the configuration disposes the source's provider but never that
     /// file provider -- so its watcher, an inotify instance on Linux, where a user has 128, would follow the file for the
-    /// life of the process. Added after the sources it holds the providers of; it holds no keys.
+    /// life of the process. Added after the sources it holds the providers of; it holds no keys. Every configuration built
+    /// from the sources reads through the same file providers -- a builder built twice, a host's
+    /// <see cref="ConfigurationManager"/> rebuilding every provider when its sources change and disposing the old ones
+    /// after -- so they are released when the last configuration over them is disposed.
     /// </summary>
     private sealed class FileProviders(IDisposable[] files) : IConfigurationSource
     {
-        public IConfigurationProvider Build(IConfigurationBuilder builder) => new Owner(this);
+        private int _configurations;
 
+        public IConfigurationProvider Build(IConfigurationBuilder builder)
+        {
+            Interlocked.Increment(ref _configurations);
+            return new Owner(this);
+        }
+
+        // Release them now: no configuration was built over them, or none is left.
         public void Release()
         {
             foreach (IDisposable file in files) file.Dispose();
@@ -146,7 +156,12 @@ public static class FathomConfigurationFile
 
         private sealed class Owner(FileProviders files) : ConfigurationProvider, IDisposable
         {
-            public void Dispose() => files.Release();
+            private int _disposed;
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) == 0 && Interlocked.Decrement(ref files._configurations) == 0) files.Release();
+            }
         }
     }
 }

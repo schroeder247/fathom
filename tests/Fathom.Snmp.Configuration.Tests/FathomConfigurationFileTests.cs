@@ -122,6 +122,32 @@ public sealed class FathomConfigurationFileTests : IDisposable
         Assert.All(once.OfType<FileConfigurationSource>(), source => Assert.False(source.ReloadOnChange));
     }
 
+    /// <summary>
+    /// A configuration built twice from one builder, or rebuilt -- as a host's <see cref="ConfigurationManager"/> rebuilds
+    /// every provider when its sources change, and disposes the old ones after -- reads through the same file providers, so
+    /// they are released when the last configuration built over them is, not the first.
+    /// </summary>
+    [Fact]
+    public void The_files_are_followed_until_the_last_configuration_over_them_is_disposed()
+    {
+        string file = Write("fathom.yaml", "Fathom:\n  Watches:\n    system:\n      Objects: [ sysName ]\n");
+
+        IConfigurationBuilder builder = new ConfigurationBuilder().AddFathomConfiguration(file);
+        IFileProvider followed = builder.Sources.OfType<FileConfigurationSource>().First().FileProvider!;
+        IConfigurationRoot first = builder.Build(), second = builder.Build();
+        ((IDisposable)first).Dispose();
+        followed.Watch("fathom.yaml");                                                   // the second still follows it
+        ((IDisposable)second).Dispose();
+        Assert.Throws<ObjectDisposedException>(() => followed.Watch("fathom.yaml"));
+
+        using var host = new ConfigurationManager();
+        host.AddFathomConfiguration(file);
+        IFileProvider hosts = host.Sources.OfType<FileConfigurationSource>().First().FileProvider!;
+        host.Sources.Insert(0, new Microsoft.Extensions.Configuration.Memory.MemoryConfigurationSource());   // every provider rebuilt
+        hosts.Watch("fathom.yaml");
+        Assert.Equal("sysName", host["Fathom:Watches:system:Objects:0"]);
+    }
+
     [Fact]
     public void Each_format_is_read_by_its_own_provider()
     {
