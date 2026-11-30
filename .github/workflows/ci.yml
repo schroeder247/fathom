@@ -47,8 +47,8 @@ jobs:
       - name: Build the source generators for the format workspace
         if: matrix.os == 'ubuntu-latest'
         run: |
-          dotnet build src/Fathom.Configuration.Generator/Fathom.Configuration.Generator.csproj --no-restore
-          dotnet build src/Fathom.Mib.Generator/Fathom.Mib.Generator.csproj --no-restore
+          dotnet build src/Fathom.Snmp.Configuration.Generator/Fathom.Snmp.Configuration.Generator.csproj --no-restore
+          dotnet build src/Fathom.Snmp.Mib.Generator/Fathom.Snmp.Mib.Generator.csproj --no-restore
 
       - name: Formatting is a build gate
         if: matrix.os == 'ubuntu-latest'

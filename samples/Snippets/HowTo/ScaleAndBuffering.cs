@@ -14,7 +14,7 @@ internal static class ScaleAndBuffering
         #region scale-and-buffering-stream-policy
         await using var receiver = new UdpSnmpNotificationReceiver(
             new IPEndPoint(IPAddress.Any, 162),
-            policy: SnmpStreamPolicy.DropOldest(10_000));
+            policy: FathomStreamPolicy.DropOldest(10_000));
         #endregion
     }
 
@@ -23,5 +23,18 @@ internal static class ScaleAndBuffering
         #region scale-and-buffering-count-the-loss
         Console.WriteLine($"{receiver.DroppedCount} dropped");
         #endregion
+    }
+
+    [ConfigurationExample("scale-and-buffering-bound-the-wire")]
+    public static FathomConfiguration BoundTheWire()
+    {
+        #region scale-and-buffering-bound-the-wire
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Environment("lab", lab => lab
+                .WithInFlight(2)
+                .WithRate(20)
+                .WithDeadline(TimeSpan.FromSeconds(10)));
+        #endregion
+        return configuration;
     }
 }

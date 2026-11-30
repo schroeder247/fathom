@@ -12,7 +12,7 @@ flowchart LR
     C -->|WithMib| M["names on reception"]
     M -->|AddSnmpChannelDecorator| D["AsReadOnly · WithinSubtree · yours"]
     D -->|profile Decorators| P["the channel a caller holds"]
-    P --> N["SnmpTargetNode"]
+    P --> N["FathomTargetNode"]
 ```
 
 ## The channel
@@ -85,7 +85,7 @@ By hand the order is the order you write: `channel.WithMib(mib).AsReadOnly()` is
 
 Retries, the circuit breaker, the deadline, the in-flight cap and the rate are **the target's words**
 (`SnmpTarget.Retries`, `Breaker`, `Deadline`, `InFlight`, `Rate`), applied at the exchange beneath the
-channel by `ResilientSnmpExchange` and `SnmpRateLimits`. They are not decorators for one reason: a retry is
+channel by `ResilientSnmpExchange` and `FathomRateLimits`. They are not decorators for one reason: a retry is
 RFC 3413 §3's retransmit, the same bytes with the same request id, and only the exchange has the bytes. A
 decorator that retried would mint a new request id and the agent would see two requests.
 

@@ -10,7 +10,7 @@ internal static class VerifyInZabbix
     public static string ExportThePlan(SnmpMib mib)
     {
         #region verify-in-zabbix-export-the-plan
-        var plan = new SnmpPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
+        var plan = new FathomPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
         string yaml = new ZabbixTemplateExporter("Fathom lab round-trip", "Templates/Fathom lab").Export(plan, mib);
         #endregion
         return yaml;

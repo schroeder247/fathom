@@ -3,7 +3,7 @@ The notices below are third parties' texts, reproduced as their licences require
 -->
 # Third-party notices
 
-Fathom's built-in MIB corpus (`Fathom.Core`, `Fathom.Mib.Generator`, `Fathom.Mib.Runtime`) carries DESCRIPTION text
+Fathom's built-in MIB corpus (`Fathom.Snmp.Core`, `Fathom.Snmp.Mib.Generator`, `Fathom.Snmp.Mib.Runtime`) carries DESCRIPTION text
 taken from the MIB modules in `tools/mib-descriptions`. Their licences require these notices in every distribution.
 
 ## IETF Trust (BSD)

@@ -21,7 +21,7 @@ because the standard modules are compiled in.
 Run it from the source tree:
 
 ```text
-dotnet run --project src/Fathom.Cli -- get 127.0.0.1:1161 sysName.0
+dotnet run --project src/Fathom.Snmp.Cli -- get 127.0.0.1:1161 sysName
 ```
 
 Output:
@@ -33,8 +33,8 @@ sysName.0 = core-1
 Or build once and call the binary; put its folder on your `PATH` and the rest of this page reads as written:
 
 ```text
-dotnet build src/Fathom.Cli
-src/Fathom.Cli/bin/Debug/net10.0/fathom get 127.0.0.1:1161 sysName.0
+dotnet build src/Fathom.Snmp.Cli
+src/Fathom.Snmp.Cli/bin/Debug/net10.0/fathom get 127.0.0.1:1161 sysName
 ```
 
 ## The shape of a command
@@ -86,7 +86,7 @@ prints the tool's version.
 | `--timeout <duration>` | `5s` | how long one exchange may take: `2s`, `500ms`, `00:00:02`, or seconds — as the module binds `-Timeout` |
 | `--retries <n>` | `2` | how many times a request is sent again after the first |
 | `--mibs <path>` | none | a MIB file or directory to load before the command resolves names; repeat for more |
-| `--config <file>` | none | the configuration (`fathom.yaml` or `.json`): a target is then a name in it, a scope a path (`lab`, `lab/dc-a`, `*`), a v3 user a name in its `Security` section |
+| `--config <file>` | none | the configuration (`fathom.yaml`, `.json`, `.ini`, or a key-per-file directory), read as every face reads one: the file, its environment overlay, `Fathom__…` environment variables and the credentials directory over it. A target is then a name in it, a scope a path (`lab`, `lab/dc-a`, `*`), a v3 user a name in its `Security` section |
 | `--output text\|table\|json\|csv` | `text` | how the records are written; see [Output formats](#output-formats) |
 | `--user <name>` | none | the SNMPv3 user; see [SNMPv3](#snmpv3) |
 | `--auth-protocol`, `--priv-protocol` | none | the v3 user's protocols, when the configuration does not declare the user |
@@ -100,7 +100,7 @@ A command's own options — `get --next`, `walk --page-size`, `set --yes` and `-
 `get` is `Get-SnmpValue`: the objects, in one request.
 
 ```text
-fathom get 127.0.0.1:1161 sysName.0 sysUpTime.0 sysLocation.0
+fathom get 127.0.0.1:1161 sysName sysUpTime sysLocation
 ```
 
 Output:
@@ -194,7 +194,7 @@ its name or dotted form, a string its text. What the agent says it now holds is 
 A write changes a production device, so on a terminal `set` asks first, as the module's High impact does:
 
 ```text
-fathom set 127.0.0.1:1161 sysLocation.0 "rack 9"
+fathom set 127.0.0.1:1161 sysLocation "rack 9"
 ```
 
 Output:
@@ -207,7 +207,7 @@ sysLocation.0 = rack 9
 Anything but `y` or `yes` writes nothing (`fathom: nothing written`, exit `0`). `--yes` writes without asking:
 
 ```text
-fathom set 127.0.0.1:1161 sysLocation.0 "dc-a, rack 4" ifAdminStatus.2 down --yes
+fathom set 127.0.0.1:1161 sysLocation "dc-a, rack 4" ifAdminStatus.2 down --yes
 ```
 
 Output:
@@ -220,7 +220,7 @@ ifAdminStatus.2 = down
 `--what-if` says what it would write, each value as the MIB reads it, and sends nothing:
 
 ```text
-fathom set 127.0.0.1:1161 sysLocation.0 "rack 9" --what-if
+fathom set 127.0.0.1:1161 sysLocation "rack 9" --what-if
 ```
 
 Output:
@@ -384,7 +384,7 @@ renders it, and the raw value where the rendering is not it — an enumeration's
 number:
 
 ```text
-fathom get 127.0.0.1:1161 sysName.0 ifAdminStatus.1 --output json
+fathom get 127.0.0.1:1161 sysName ifAdminStatus.1 --output json
 ```
 
 Output:
@@ -397,7 +397,7 @@ Output:
 ```
 
 ```text
-fathom get 127.0.0.1:1161 sysName.0 ifAdminStatus.1 --output csv
+fathom get 127.0.0.1:1161 sysName ifAdminStatus.1 --output csv
 ```
 
 Output:
@@ -409,7 +409,7 @@ target,object,oid,type,value,raw
 ```
 
 ```text
-fathom get 127.0.0.1:1161 sysName.0 ifAdminStatus.1 --output table
+fathom get 127.0.0.1:1161 sysName ifAdminStatus.1 --output table
 ```
 
 Output:
@@ -430,7 +430,7 @@ diagnostics and the log go to stderr, so stdout always parses.
 used as declared — its protocols and passphrases come from there:
 
 ```text
-fathom get 10.0.0.9 sysName.0 --config fathom.yaml --user ops
+fathom get 10.0.0.9 sysName --config fathom.yaml --user ops
 ```
 
 Otherwise `--auth-protocol` and `--priv-protocol` say the user's security level — neither is noAuthNoPriv, the
@@ -441,8 +441,8 @@ with neither set, from a prompt that does not echo.
 
 ```text
 export FATHOM_AUTH_PASSPHRASE FATHOM_PRIV_PASSPHRASE     # set from your secret store
-fathom get 10.0.0.9 sysName.0 --user ops --auth-protocol SHA-256 --priv-protocol AES
-fathom set 10.0.0.9 sysLocation.0 "rack 9" --user ops --auth-protocol SHA-256 --priv-protocol AES --yes
+fathom get 10.0.0.9 sysName --user ops --auth-protocol SHA-256 --priv-protocol AES
+fathom set 10.0.0.9 sysLocation "rack 9" --user ops --auth-protocol SHA-256 --priv-protocol AES --yes
 ```
 
 The output is a read's, as above. `--engine-id 80001f8880…` names the agent's engine ID when it is known, so the
@@ -457,7 +457,7 @@ Hand the CLI the same configuration the SDK and PowerShell read, and a target is
 and the commands that work over a tree exist. Every line then names its target:
 
 ```text
-fathom get core-1 sysName.0 --config samples/Lab/lab.yaml
+fathom get core-1 sysName --config samples/Lab/lab.yaml
 ```
 
 Output:
@@ -577,7 +577,7 @@ Output:
 ```text
 fathom snapshot 10.0.0.1 --out edge-1.snmprec
 fathom serve edge-1.snmprec --listen 127.0.0.1:16100
-fathom get 127.0.0.1:16100 sysName.0
+fathom get 127.0.0.1:16100 sysName
 ```
 
 A recording is a fixture any test can talk to, and the format is snmpsim's, so a recording made here plays in snmpsim
@@ -673,8 +673,8 @@ Output (the cache paths abridged), for a vendor's three files — its SMI module
 both:
 
 ```text
-ACME-FAN-MIB	current-user	~/.local/share/fathom/mibs/b1f6f186f2458356/Fathom.Mibs.ACME-FAN-MIB.dll
-ACME-SMI	current-user	~/.local/share/fathom/mibs/124be738b65682ca/Fathom.Mibs.ACME-SMI.dll
+ACME-FAN-MIB	current-user	~/.local/share/fathom-snmp/mibs/b1f6f186f2458356/Fathom.Mibs.ACME-FAN-MIB.dll
+ACME-SMI	current-user	~/.local/share/fathom-snmp/mibs/124be738b65682ca/Fathom.Mibs.ACME-SMI.dll
 ```
 
 and on stderr, for the TC module, which defines no objects of its own:

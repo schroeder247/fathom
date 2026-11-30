@@ -16,8 +16,8 @@ This topic holds the rules that are the same for every cmdlet, so that each cmdl
 
 ```
 The context               Set-FathomContext, Get-FathomContext, Get-FathomConfiguration
-The configuration         New-FathomConfiguration, Add-SnmpEnvironment, Add-SnmpScope,
-                          Add-SnmpTarget, Add-SnmpWatch, Add-SnmpPolicy, Add-SnmpSink,
+The configuration         New-FathomConfiguration, Add-FathomEnvironment, Add-FathomScope,
+                          Add-SnmpTarget, Add-FathomWatch, Add-FathomPolicy, Add-FathomSink,
                           Set-SnmpIdentify, Export-FathomConfiguration, Import-FathomConfiguration
 Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue,
                           Test-SnmpTarget
@@ -47,6 +47,13 @@ A second runspace — a job, a ForEach-Object -Parallel worker, a hosted PowerSh
 ## THE CONTEXT IS THE CONFIGURATION
 The context is the configuration, live. It reads like configuration — $ctx['Environments:lab:Interval'], $ctx['Environments:lab:Scopes:dc-a:Targets:0:Address'], $ctx.GetSection('Watches') — and $ctx.Options is the same configuration bound and validated. What the configuration made is on the context: Environments (the tree — every environment, scope and target node: $ctx.Environments.Targets, $ctx.Environments.Targets['core-1']), Plane (the observation the configuration's Watches section declares; $null without one), Status (what the plane's polls know about themselves: polls, answering, broken, ticks, failures, the last tick and the last failure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), and Mib (the corpus names resolve against). Get-FathomConfiguration -Effective lists every key in force with the source that supplied it (the file, the environment, a key set in place, a default), and -Target one target's settled words with the level of the tree or the policy each came from. A key written through Set-FathomContext, or a saved change to the file -Path named, reaches the tree without a restart: a target added to a scope reads at once, an interval changed is the next tick's. A saved change that does not validate is not taken: the last good configuration stays live, $ctx.ConfigurationError names the key, and Get-FathomContext warns until a good save arrives; a followed file deleted keeps its targets the same way.
 
+## ONE CONFIGURATION, EVERY WAY IN AND OUT
+A configuration reaches the context however it is held, and every way in is read by its own provider into the one .NET configuration, then bound and checked as a file is. A file in any format .NET reads — YAML, JSON, INI or a key-per-file directory — is read where it lies by Set-FathomContext -Path or Import-FathomConfiguration -Path, the way a host reads its own and the CLI reads --config: the file, its environment overlay (fathom.Production.yaml), Fathom__… environment variables and the credentials directory CREDENTIALS_DIRECTORY names, farthest to closest, each followed as it is saved. A hashtable you declare is in the configuration's own shape: Set-FathomContext -Properties takes it, and because Set-FathomContext's parameters are the configuration's keys, splatting it (Set-FathomContext @configuration) is the same call. JSON text goes in with -Json.
+
+Out again, Get-FathomConfiguration -AsHashtable is that hashtable: ConvertTo-Json writes it and ConvertFrom-Json -AsHashtable reads it back. Export-FathomConfiguration writes the session's configuration in any of the formats, including an environment file (.env) for docker run --env-file. Both withhold secrets unless -IncludeSecret is given.
+
+A call's own words are parameters, so PowerShell's own tools carry them too. Splat a hashtable of them ($reach = @{ Community = 'private'; Timeout = '1s' }; Set-SnmpValue -Target core-1 -Object sysLocation -Value 'rack 9' @reach), or set them for the session with $PSDefaultParameterValues ($PSDefaultParameterValues['*-Snmp*:Timeout'] = '5s').
+
 ## WHICH TARGET A CALL ADDRESSES
 The device cmdlets — Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue, Test-SnmpTarget, Export-SnmpTemplate, Export-SnmpSnapshot — take -Target in one of four forms, dispatched by type:
 
@@ -64,8 +71,8 @@ The device cmdlets — Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpMo
    context's Security section declares; passphrases are never parameters.
 3. A target, a node of the tree or a neighbour, from the pipeline. An
    SnmpTarget, an SnmpNeighbor from Get-SnmpNeighbor, or an
-   ISnmpTargetNode: (Get-FathomContext).Environments | Get-SnmpValue -Object
-   sysName.0 reads every target of the tree, and each sample carries the
+   IFathomTargetNode: (Get-FathomContext).Environments | Get-SnmpValue -Object
+   sysName reads every target of the tree, and each sample carries the
    Target it came from. Pipe the environments or a scope: one target node
    piped alone is enumerated by PowerShell into its branches and reads
    nothing, so pipe its name or its .Target instead.
@@ -107,7 +114,7 @@ The SDK decides which fields are secrets — a community, a v3 user's AuthPasswo
 An OID (a Fathom.Snmp.Oid — a MibNode's Oid, a sample's Object.Oid, a row's Index) is a list of its arcs: $oid[0] is the first, $oid[-1] the last, $oid.Count how many, and foreach walks them. Every view prints it dotted, 1.3.6.1.2.1.1.5. Because it is a list, PowerShell itself joins it with spaces when it is put in a string or cast — "$oid" and [string]$oid are 1 3 6 1 2 1 1 5 — so for the dotted text name it: $oid.Text, or $oid.ToString(), as in "sysName is at $($oid.Text)".
 
 ## INTERVALS
-Every interval the configuration has — Interval, Timeout, Stagger, Deadline, and the same words in a Watch, a scope or a target — binds the way an operator writes one: a bare number is seconds (-Interval 30), a suffix is its unit (30s, 5m, 1h, 1d), and a literal 00:00:30 or a real [timespan] binds as itself. PowerShell's own conversion would make 30 ticks and '30' days; the module fixes that at binding. Inside a hashtable, '30s' and '00:00:30' both bind; write one of them, because a bare number in Add-SnmpPolicy -Set reads as days.
+Every interval the configuration has — Interval, Timeout, Stagger, Deadline, and the same words in a Watch, a scope or a target — binds the way an operator writes one: a bare number is seconds (-Interval 30), a suffix is its unit (30s, 5m, 1h, 1d), and a literal 00:00:30 or a real [timespan] binds as itself. PowerShell's own conversion would make 30 ticks and '30' days; the module fixes that at binding. Inside a hashtable, '30s' and '00:00:30' both bind; write one of them, because a bare number in Add-FathomPolicy -Set reads as days.
 
 ## A WRITE ASKS FIRST
 Set-SnmpValue changes a production device, so it asks — even when $ConfirmPreference has not been lowered, because its impact is High. -WhatIf describes the write instead of doing it; -Confirm:$false does it without asking. Import-SnmpMib honours -WhatIf and -Confirm too, since it realises the context again.
@@ -117,9 +124,9 @@ Set-SnmpValue changes a production device, so it asks — even when $ConfirmPref
 The three ways to say which target: an address, a name in the context, and the tree piped.
 
 ```powershell
-Get-SnmpValue -Target 127.0.0.1:1161 -Object sysName.0
-Get-SnmpValue -Target core-1 -Object sysName.0
-(Get-FathomContext).Environments | Get-SnmpValue -Object sysName.0 | Sort-Object -Property Target
+Get-SnmpValue -Target 127.0.0.1:1161 -Object sysName
+Get-SnmpValue -Target core-1 -Object sysName
+(Get-FathomContext).Environments | Get-SnmpValue -Object sysName | Sort-Object -Property Target
 ```
 
 ```Output
@@ -134,7 +141,7 @@ core-2             sysName.0                    core-2
 The value is typed; cast it to the type you want.
 
 ```powershell
-([timespan](Get-SnmpValue -Target core-1 -Object sysUpTime.0).Value).TotalHours
+([timespan](Get-SnmpValue -Target core-1 -Object sysUpTime).Value).TotalHours
 ```
 
 ```Output
@@ -154,10 +161,34 @@ Set-FathomContext -Environments @{ lab = @{ Interval = '30s' } }
 00:00:30
 ```
 
+The same configuration as a file says it: the lab's file with the key written in place, which Set-FathomContext -Path reads as the same context.
+
+```powershell
+Get-FathomConfiguration | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Interval: 00:00:30
+      Timeout: 00:00:02
+      Retries: 1
+      Community: public
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+```
+
 A device that does not answer is a non-terminating error; -ErrorAction Stop makes it one you can catch.
 
 ```powershell
-try { Get-SnmpValue -Target 127.0.0.1:1 -Object sysName.0 -Timeout 1s -ErrorAction Stop }
+try { Get-SnmpValue -Target 127.0.0.1:1 -Object sysName -Timeout 1s -ErrorAction Stop }
 catch { $_.Exception.Message }
 ```
 
@@ -168,7 +199,7 @@ catch { $_.Exception.Message }
 # SEE ALSO
 Get-Help Get-SnmpValue -Full — every cmdlet's own help: synopsis, description, parameters, inputs, outputs and examples, the same text as the cmdlet reference on the documentation site (docfx/powershell).
 
-Get-Command -Module Fathom — the twenty-nine cmdlets.
+Get-Command -Module Fathom.Snmp — the twenty-nine cmdlets.
 
 The PowerShell cookbook on the documentation site — short recipes, one task each, run against the lab.
 

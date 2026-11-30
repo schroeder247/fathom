@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -24,7 +24,7 @@ Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The i
 
 Each file is also compiled into the module's types, by the same emitter the SDK's build uses for the modules it ships: parse, generate, compile, sign, each a stage of the progress bar, naming the module. The compiled assembly, `Fathom.Mibs.<MODULE>.dll`, goes into the -Scope's cache beside a manifest signed with that scope's key, and its path joins the configuration's `Mibs.Assemblies`. From then on Get-SnmpTable hands back the module's tables as their compiled records, Get-SnmpValue its groups as their records, and Get-SnmpModule the module as its snapshot — exactly as for IF-MIB. The next session, or a service reading the same configuration file, loads the cached assembly without compiling; a change to the MIB file, or a new Fathom, makes it stale, and it is compiled again rather than loaded. A file that parses but does not compile is an error (`MibCompileFailed`, InvalidData) naming the module, and the context stays as it was; in a directory it is a warning and the rest import.
 
-The caches: CurrentUser is `~/.local/share/fathom/mibs` on Linux, `~/Library/Application Support/fathom/mibs` on macOS and `%LOCALAPPDATA%\fathom\mibs` on Windows; AllUsers is `/usr/local/share/fathom/mibs`, or `%ProgramData%\Fathom\mibs` on Windows, and writing it needs elevation. A module the user compiled replaces the machine's, which replaces the SDK's.
+The caches: CurrentUser is `~/.local/share/fathom-snmp/mibs` on Linux, `~/Library/Application Support/fathom-snmp/mibs` on macOS and `%LOCALAPPDATA%\fathom-snmp\mibs` on Windows; AllUsers is `/var/lib/fathom-snmp/mibs` on Linux, `/Library/Application Support/Fathom SNMP/mibs` on macOS and `%ProgramData%\Fathom SNMP\mibs` on Windows, and writing it needs elevation. A module the user compiled replaces the machine's, which replaces the SDK's.
 
 Security: Fathom loads a compiled MIB assembly only from its own caches, found from a MIB file the configuration names, or from a path `Mibs.Assemblies` names — never by scanning a folder — and only when its manifest verifies under the scope's public key, the assembly hashes to what the manifest signed, and the MIB sources hash to what they were; the bytes loaded are the bytes checked. MIB text is data: every string from a module is written as a C# literal by Roslyn's own formatter, and the compiled assembly is audited before it is signed, so one that reaches for the file system, a process, the network, reflection emit or native code is refused. This protects against a planted, swapped or tampered DLL and against anyone who can write the cache but does not hold the scope's private key. It cannot protect against code already running as the same user, which can use that user's key. The how-to on typed MIBs says how each key is kept.
 
@@ -203,7 +203,7 @@ Every node the imported module defines, in OID order.
 ### EXAMPLE 5
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object sysName.0, acmeFanChassis.0
+Get-SnmpValue -Target core-1 -Object sysName, acmeFanChassis
 ```
 
 ```Output

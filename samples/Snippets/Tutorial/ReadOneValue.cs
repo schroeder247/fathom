@@ -26,7 +26,7 @@ internal static class ReadOneValue
     public static async Task ContainerAsync(SnmpTarget target)
     {
         #region tutorial-read-one-value-container
-        await using ServiceProvider provider = new ServiceCollection().AddSnmp().BuildServiceProvider();
+        await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
         ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
 
         await using ISnmpChannel channel = factory.Create(target);

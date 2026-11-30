@@ -5,7 +5,7 @@ the address for a real switch's and nothing else changes.
 
 ## Prerequisites
 
-- [Install](install.md): a project referencing `src/Fathom.Core/Fathom.Core.csproj`.
+- [Install](install.md): a project referencing `src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj`.
 - `using Fathom; using Fathom.Snmp; using System.Net;` at the top of `Program.cs`.
 
 ## 1. A device to talk to
@@ -24,16 +24,38 @@ await using ISnmpListener device = SnmpVariableSet.From(
 
 ## 2. Read it by name
 
-The configuration names the target; the context composes it; the read is by MIB name.
+The configuration names the target — in code, or as the YAML a file says for the same thing:
 
-<!-- snippet: quickstart-read-by-name -->
+# [C#](#tab/csharp)
+
+<!-- snippet: quickstart-configuration -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
     .Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
+```
 
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: quickstart-configuration -->
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Targets:
+        - Name: core-1
+          Address: 127.0.0.1:16161
+          Community: public
+```
+
+---
+
+The context composes it, and the read is by MIB name — `sysName` is the scalar's one instance, `sysName.0`:
+
+<!-- snippet: quickstart-read-by-name -->
+```csharp
 using FathomContext context = FathomContext.From(configuration);
-SnmpVariableSet read = await context.Environments.Targets["core-1"].ReadAsync(["sysName.0"]);
-Console.WriteLine(read.Get<string>("sysName.0"));
+SnmpVariableSet read = await context.Environments.Targets["core-1"].ReadAsync(["sysName"]);
+Console.WriteLine(read.Get<string>("sysName"));
 ```
 
 Output:
@@ -63,7 +85,7 @@ the monitor is the stream.
 
 <!-- snippet: quickstart-watch -->
 ```csharp
-await using SnmpMonitor monitor = context.Environments.Observe(new SnmpPollPlan(["sysName.0", "ifInOctets.1"], TimeSpan.FromSeconds(2)));
+await using FathomMonitor monitor = context.Environments.Observe(new FathomPollPlan(["sysName", "ifInOctets.1"], TimeSpan.FromSeconds(2)));
 await foreach (SnmpVariableSample sample in monitor.Take(2))
     Console.WriteLine($"{sample.Environment}/{sample.Target} {sample.Object.Name} = {sample.Value}");
 Console.WriteLine(monitor.Status);
@@ -74,23 +96,24 @@ Output:
 ```text
 lab/core-1 sysName.0 = core-1
 lab/core-1 ifInOctets.1 = 18161
-SnmpPollStatus { Polls = 1, Answering = 1, Broken = 0, Ticks = 1, Failures = 0, LastTickAt = 11/29/2026 18:02:57 +00:00, LastDuration = 00:00:00.0012911, LastFailureAt = , LastFailure =  }
+FathomPollStatus { Polls = 1, Answering = 1, Broken = 0, Ticks = 1, Failures = 0, LastTickAt = 11/30/2026 16:01:15 +00:00, LastDuration = 00:00:00.0014340, LastFailureAt = , LastFailure =  }
 ```
 
 ## 5. The same, in a host
 
-Inside any host the host's configuration is the configuration: `AddSnmp()` binds the `Fathom` section of
-`appsettings.json`, and what the configuration declares starts with the host. This step also needs the
+Inside any host the host's configuration is the configuration: `AddFathom()` binds the `Fathom` section of
+`appsettings.json` — step 2's configuration, the keys of its fathom.yaml tab written as JSON — and what the
+configuration declares starts with the host. This step also needs the
 `Microsoft.Extensions.Hosting` package and `using Microsoft.Extensions.DependencyInjection;` and
 `using Microsoft.Extensions.Hosting;`.
 
 <!-- snippet: quickstart-host -->
 ```csharp
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddSnmp();
+builder.Services.AddFathom();
 using IHost host = builder.Build();
 await host.StartAsync();
-SnmpEnvironments environments = host.Services.GetRequiredService<SnmpEnvironments>();
+FathomEnvironments environments = host.Services.GetRequiredService<FathomEnvironments>();
 ```
 
 ## Next steps

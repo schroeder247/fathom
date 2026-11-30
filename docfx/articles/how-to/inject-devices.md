@@ -9,10 +9,10 @@ as `[FromKeyedServices("github")] HttpClient` is.
 
 - A host with a service collection: `WebApplication.CreateBuilder(args)`, `Host.CreateApplicationBuilder(args)`, or a
   bare `ServiceCollection`.
-- The `Fathom` package (and `Fathom.AspNetCore` for `MapFathom()` in §6), with `using Fathom;`, `using Fathom.Mibs;`
+- The `Fathom` package (and `Fathom.Snmp.AspNetCore` for `MapFathom()` in §6), with `using Fathom;`, `using Fathom.Mibs;`
   and `using Microsoft.Extensions.DependencyInjection;`.
 - For the typed client: a compiled module, `AcmeFanMib`, declared as in [MIBs as types](../reference/mibs-as-types.md#any-module-one-line).
-- **Minimum:** `AddSnmp()` and one target; every other line on this page is optional.
+- **Minimum:** `AddFathom()` and one target; every other line on this page is optional.
 - **Fits into:** any class the container builds — a controller, a minimal API handler, a hosted service.
 
 ## 1. Declare the devices in appsettings.json
@@ -43,11 +43,11 @@ The host's configuration is the configuration: a `Fathom` section beside the hos
 <!-- snippet: inject-devices-appsettings -->
 ```csharp
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
-builder.Services.AddSnmp();                                    // the tree: appsettings.json's Fathom section
+builder.Services.AddFathom();                                    // the tree: appsettings.json's Fathom section
 builder.Services.AddSnmpClient<AcmeFanMib.Client>();           // ACME-FAN-MIB's client, keyed by any device's name
 ```
 
-`AddSnmp()` binds the host's `Fathom` section and follows it as the host reloads it; `AddSnmpClient<T>()` makes the
+`AddFathom()` binds the host's `Fathom` section and follows it as the host reloads it; `AddSnmpClient<T>()` makes the
 module's client injectable by the name of any device the section declares.
 
 ## 2. Or declare them in code
@@ -57,7 +57,7 @@ layer — a file for the estate, code for what one deployment adds:
 
 <!-- snippet: inject-devices-in-code -->
 ```csharp
-services.AddSnmp(snmp => snmp.Environment("lab", lab => lab
+services.AddFathom(snmp => snmp.Environment("lab", lab => lab
     .Scope("dallas", dallas => dallas
         .Target("fan-1", "10.0.0.5")
         .Target("fan-2", "10.0.0.6"))
@@ -87,7 +87,7 @@ Its channel, untyped — any object, named as far as the MIB knows; the device n
 ```csharp
 public sealed class Inventory([FromKeyedServices("core-1")] ISnmpChannel core)
 {
-    public async Task<string> NameAsync() => (await core.ReadAsync(["sysName.0"])).Get<string>("sysName.0");
+    public async Task<string> NameAsync() => (await core.ReadAsync(["sysName"])).Get<string>("sysName");
 }
 ```
 
@@ -95,9 +95,9 @@ Its node in the tree — the device as the tree settled it (reach, policies, bra
 
 <!-- snippet: inject-devices-node -->
 ```csharp
-public sealed class FanWatch([FromKeyedServices("fan-1")] ISnmpTargetNode fan)
+public sealed class FanWatch([FromKeyedServices("fan-1")] IFathomTargetNode fan)
 {
-    public SnmpMonitor Observe() => fan.Observe(new SnmpPollPlan([AcmeFanMib.AcmeFanTable], TimeSpan.FromSeconds(30)));
+    public FathomMonitor Observe() => fan.Observe(new FathomPollPlan([AcmeFanMib.AcmeFanTable], TimeSpan.FromSeconds(30)));
 }
 ```
 
@@ -111,7 +111,7 @@ read that answers once per target:
 
 <!-- snippet: inject-devices-site -->
 ```csharp
-public sealed class SiteReport([FromKeyedServices("lab")] ISnmpEnvironment lab)
+public sealed class SiteReport([FromKeyedServices("lab")] IFathomEnvironment lab)
 {
     public async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>>> FansAsync()
         => await lab["dallas"].TableAsync(AcmeFanMib.AcmeFanTable);                                       // one read, one answer per fan
@@ -125,7 +125,7 @@ The root is every environment at once — one read across the whole estate, answ
 
 <!-- snippet: inject-devices-everything -->
 ```csharp
-public sealed class Estate(SnmpEnvironments environments)
+public sealed class Estate(FathomEnvironments environments)
 {
     public async Task<IReadOnlyDictionary<string, string>> NamesAsync() => await environments.GetValueAsync(SnmpV2Mib.SysName);   // every target, by name
 }
@@ -157,15 +157,15 @@ WebApplication app = builder.Build();
 app.MapFathom();                                               // the built-in tree, reads and data plane
 
 app.MapGet("/core/name", async ([FromKeyedServices("core-1")] ISnmpChannel core) =>
-    (await core.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+    (await core.ReadAsync(["sysName"])).Get<string>("sysName"));
 
-app.MapGet("/fans/{name}/{tray:int}/{slot:int}", async (string name, int tray, int slot, SnmpEnvironments environments) =>
-    environments.Targets.TryGetValue(name, out ISnmpTargetNode? node)
+app.MapGet("/fans/{name}/{tray:int}/{slot:int}", async (string name, int tray, int slot, FathomEnvironments environments) =>
+    environments.Targets.TryGetValue(name, out IFathomTargetNode? node)
         ? Results.Ok((await node.GetClient<AcmeFanMib.Client>().GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed)
         : Results.NotFound());
 
-app.MapGet("/sites/{site}/speeds", async (string site, [FromKeyedServices("lab")] ISnmpEnvironment lab) =>
-    lab.TryGetValue(site, out ISnmpScope? scope)
+app.MapGet("/sites/{site}/speeds", async (string site, [FromKeyedServices("lab")] IFathomEnvironment lab) =>
+    lab.TryGetValue(site, out IFathomScope? scope)
         ? Results.Ok((await scope.TableAsync(AcmeFanMib.AcmeFanTable)).ToDictionary(fan => fan.Key, fan => fan.Value.Values.Select(row => row.AcmeFanSpeed).ToArray()))
         : Results.NotFound());
 

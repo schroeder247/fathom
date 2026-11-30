@@ -1,0 +1,128 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# fathom-snmp-powershell: the PowerShell module, for every user of the machine. Managed code only, so one package serves
+# every architecture (deb all, rpm noarch, Arch any). It stands alone: the module carries its own assemblies and needs
+# neither the fathom command nor the SDK packages, only PowerShell 7.6 or later -- recommended rather than required,
+# since PowerShell is often installed outside the package manager (a tarball, a container image, the dotnet tool).
+# tools/package-linux.ps1 builds it; see fathom-snmp.yaml for the variables and the working directory, and
+# FATHOM_MODULE_VERSION is the module's own ModuleVersion (0.1.0), which names its folder as PowerShell requires.
+#
+# The module goes in /usr/local/share/powershell/Modules/Fathom.Snmp/<ModuleVersion>: PowerShell 7's AllUsers module path on
+# Linux, where Install-Module -Scope AllUsers puts a module and which pwsh puts on $env:PSModulePath itself
+# (about_PSModulePath). Debian Policy 9.1.2 keeps packages out of /usr/local, and the FHS, Fedora's and Arch's
+# guidelines say the same (lintian dir-in-usr-local and file-in-usr-local, rpmlint dir-or-file-in-usr-local), but no
+# other path works without a step by the user: the one alternative pwsh searches, $PSHOME/Modules, is inside
+# PowerShell's own installation (/opt/microsoft/powershell/7) and belongs to its package, and its AllUsers
+# powershell.config.json, which could add a path, is PowerShell's file too. So this vendor package installs where
+# PowerShell looks, as the Windows MSI installs in Program Files\PowerShell\Modules, and says so to lintian
+# (fathom-snmp-powershell.lintian-overrides).
+# yaml-language-server: $schema=https://nfpm.goreleaser.com/schema.json
+
+name: fathom-snmp-powershell
+arch: all
+platform: linux
+version: ${FATHOM_VERSION}
+version_schema: none
+prerelease: ${FATHOM_PRERELEASE}
+release: "1"
+section: net
+priority: optional
+maintainer: ${FATHOM_MAINTAINER}
+vendor: Fathom contributors
+homepage: https://github.com/schroeder247/fathom
+license: MPL-2.0
+umask: 0o022
+description: |-
+  Fathom's SNMP module for PowerShell
+  The Fathom module for PowerShell 7.6 and later, installed for every user of the
+  machine: Import-Module Fathom.
+# See fathom-snmp.yaml.
+changelog: changelog.yaml
+
+# PowerShell is the package powershell in Microsoft's deb and rpm repositories; on Arch it comes from the AUR.
+recommends:
+  - powershell
+# The all-users MIB cache the module compiles into, as fathom-snmp's (fathom-snmp.yaml): each script takes /var/lib/fathom-snmp
+# once neither package is left.
+overrides:
+  deb:
+    scripts:
+      postremove: fathom-snmp.postrm
+  rpm:
+    scripts:
+      postremove: fathom-snmp.postun
+  archlinux:
+    # Arch has no recommends: nfpm writes these as optdepends.
+    recommends:
+      - "powershell: to import the module"
+    scripts:
+      postremove: fathom-snmp.post_remove
+
+contents:
+  # type tree: every folder of the module becomes a directory the package owns, and every file keeps its mode, which
+  # the script sets first (folders 0755, files 0644: the module is managed code only).
+  - src: ${FATHOM_STAGING}/module/Fathom
+    dst: /usr/local/share/powershell/Modules/Fathom.Snmp/${FATHOM_MODULE_VERSION}
+    type: tree
+    expand: true
+  # The folders above it, owned too: rpm removes only the directories a package owns, and no package this one depends
+  # on owns these (PowerShell is only recommended), so Fedora's guidelines (File and Directory Ownership) have it own
+  # them, as every package that puts a module there may. rpm, dpkg and pacman remove a directory only once it is empty
+  # and no other installed package owns it, so a module installed beside this one keeps them.
+  - dst: /usr/local/share/powershell
+    type: dir
+    file_info:
+      mode: 0755
+  - dst: /usr/local/share/powershell/Modules
+    type: dir
+    file_info:
+      mode: 0755
+  - dst: /usr/local/share/powershell/Modules/Fathom.Snmp
+    type: dir
+    file_info:
+      mode: 0755
+
+  # The license and the notices, where each family keeps them (as fathom-snmp.yaml): the module's own copies, inside it,
+  # are the module's, as every other install of it has them.
+  - src: ${FATHOM_STAGING}/legal/LICENSE
+    dst: /usr/share/licenses/fathom-snmp-powershell/LICENSE
+    type: license
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${FATHOM_STAGING}/legal/THIRD-PARTY-NOTICES.md
+    dst: /usr/share/licenses/fathom-snmp-powershell/THIRD-PARTY-NOTICES.md
+    type: license
+    expand: true
+    file_info:
+      mode: 0644
+  - dst: /usr/share/licenses/fathom-snmp-powershell
+    type: dir
+    packager: rpm
+    file_info:
+      mode: 0755
+  - src: ${FATHOM_STAGING}/legal/copyright
+    dst: /usr/share/doc/fathom-snmp-powershell/copyright
+    packager: deb
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${FATHOM_STAGING}/lintian/fathom-snmp-powershell
+    dst: /usr/share/lintian/overrides/fathom-snmp-powershell
+    packager: deb
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${FATHOM_STAGING}/legal/LICENSE
+    dst: /usr/share/licenses/fathom-snmp-powershell/LICENSE
+    packager: archlinux
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${FATHOM_STAGING}/legal/THIRD-PARTY-NOTICES.md
+    dst: /usr/share/licenses/fathom-snmp-powershell/THIRD-PARTY-NOTICES.md
+    packager: archlinux
+    expand: true
+    file_info:
+      mode: 0644

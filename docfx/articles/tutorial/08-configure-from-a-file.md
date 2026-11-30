@@ -5,17 +5,44 @@ environment variables, a secrets directory — and the tree follows the file whi
 
 ## Prerequisites
 
-[Step 4](04-the-environment.md). A YAML provider is not in the framework; the samples carry a small
-`AddYamlFile` over YamlDotNet (`src/Fathom.Cli/YamlConfiguration.cs`, linked into each sample project); JSON needs nothing.
+[Step 4](04-the-environment.md). .NET has no YAML provider: add the `Fathom.Snmp.Configuration` package for `AddYamlFile`, which
+reads YAML as JSON is read (YAML 1.2, so any JSON document is a valid file). JSON needs nothing.
 
 ## The file
 
+# [C#](#tab/csharp)
+
+<!-- snippet: tutorial-configure-from-a-file-the-file -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Watch("counters", counters => counters.WithInterval(TimeSpan.FromSeconds(1)).WithObjects("sysUpTime", "ifInOctets.1"))
+    .Environment("lab", lab => lab
+        .WithInterval(TimeSpan.FromSeconds(10))         // the environment's word
+        .WithStagger(TimeSpan.FromSeconds(4))
+        .WithTimeout(TimeSpan.FromSeconds(2))
+        .WithRetries(1)
+        .Scope("dc-a", dc => dc
+            .WithInterval(TimeSpan.FromSeconds(5))
+            .WithStagger(TimeSpan.FromSeconds(2))
+            .Variable("system")
+            .Variable("ifTable", ifTable => ifTable.WithInterval(TimeSpan.FromSeconds(2)))   // the deepest word wins
+            .Target("core-1", "127.0.0.1:17161", core1 => core1.WithCommunity("public"))
+            .Target("core-2", "127.0.0.1:17162", core2 => core2
+                .WithCommunity("public")
+                .WithChannel(channel => channel.WithTimeout(TimeSpan.FromSeconds(1)))))
+        .Scope("dc-b", dc => dc
+            .Target("edge-1", "127.0.0.1:17163", edge1 => edge1.WithCommunity("public").Variable("system"))));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: tutorial-configure-from-a-file-the-file -->
 ```yaml
 Fathom:
   Watches:
     counters:
       Interval: 00:00:01
-      Objects: [ sysUpTime.0, ifInOctets.1 ]
+      Objects: [ sysUpTime, ifInOctets.1 ]
   Environments:
     lab:
       Interval: 00:00:10        # the environment's word
@@ -48,26 +75,28 @@ Fathom:
                 - OidPrefix: system
 ```
 
+---
+
 ## Bind it
 
 <!-- snippet: tutorial-configure-from-a-file-bind-it -->
 ```csharp
-IConfiguration configuration = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml").Build();
+IConfiguration configuration = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml", optional: false, reloadOnChange: true).Build();
 
 using FathomContext context = FathomContext.From(configuration.GetSection("Fathom"));   // a context over the section
 // or, in a container:
-await using ServiceProvider provider = new ServiceCollection().AddSnmp(configuration.GetSection("Fathom")).BuildServiceProvider();
-SnmpEnvironment environment = provider.GetRequiredService<SnmpEnvironments>()["lab"];
+await using ServiceProvider provider = new ServiceCollection().AddFathom(configuration.GetSection("Fathom")).BuildServiceProvider();
+FathomEnvironment environment = provider.GetRequiredService<FathomEnvironments>()["lab"];
 ```
 
-In a host, `AddSnmp()` with no section binds the host's own `Fathom` section: `appsettings.json`,
+In a host, `AddFathom()` with no section binds the host's own `Fathom` section: `appsettings.json`,
 environment variables (`Fathom__Environments__lab__Scopes__dc-a__Interval`), the command line, an `AddKeyPerFile` secrets
 directory, layered as the host layers them.
 
 The binder is strict: a key the graph does not have stops the start, naming the key.
 
 ```text
-'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.SnmpScopeOptions: 'Intervl'
+'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomScopeOptions: 'Intervl'
 ```
 
 ## The cascade, seen
@@ -88,6 +117,21 @@ Save the file and the options re-bind; the environment composes itself again, ke
 words did not change, with its poll untouched; a reader attached to the plane sees a new target's samples
 on the stream it already holds. Discovery follows the same way.
 
+# [C#](#tab/csharp)
+
+<!-- snippet: tutorial-configure-from-a-file-discovery -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Environment("lab", lab => lab
+        .Scope("switches", switches => switches
+            .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [ ... ] in configuration, or DNS SRV _snmp._udp.switches
+        .Scope("campus", campus => campus
+            .Discover("10.20.0.0/24", sweep => sweep.WithCommunity("public"))));        // a sweep: a target per host address
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: tutorial-configure-from-a-file-discovery -->
 ```yaml
 Fathom:
   Environments:
@@ -102,6 +146,8 @@ Fathom:
             Service: 10.20.0.0/24          # a sweep: a target per host address
             Community: public
 ```
+
+---
 
 A target addressed by host name resolves through the same discovery before the tree composes, and again
 when the host's addresses change.

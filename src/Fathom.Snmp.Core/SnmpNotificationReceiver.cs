@@ -1,0 +1,442 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Buffers;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading.Channels;
+using Fathom.Snmp;
+using Microsoft.Extensions.Logging;
+
+namespace Fathom;
+
+/// <summary>
+/// <b>A source of inbound notifications, which IS the stream.</b> No <c>Open</c>, no <c>Start</c>, no
+/// subscription object: <c>await foreach</c> over the receiver, and query it with LINQ like anything else
+/// that arrives over time.
+/// </summary>
+public interface ISnmpNotificationReceiver : IAsyncEnumerable<SnmpNotification>, IAsyncDisposable
+{
+    /// <summary>Where it is listening.</summary>
+    IPEndPoint EndPoint { get; }
+
+    /// <summary>How many notifications were dropped because the buffer was full under a lossy policy.</summary>
+    long DroppedCount { get; }
+}
+
+/// <summary>
+/// Listens for traps and informs on a UDP port, decodes each datagram where it arrives, and hands the
+/// notifications to one reader.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>One stream out, per the faucet.</b> A second concurrent enumeration is refused rather than served,
+/// because the only thing this type could do to honour it is duplicate every notification — which is the
+/// broadcast the architecture does not do. A consumer that needs two destinations fans out itself, and
+/// knows what that costs.
+/// </para>
+/// <para>
+/// <b>The clock stops at the socket.</b> Each notification is stamped when its datagram is decoded, not when
+/// a consumer gets round to reading it, so a burst that waited in the buffer keeps the times it actually
+/// arrived at. A stamp applied at the reader would compress a real burst into whatever shape the consumer's
+/// pace happened to have.
+/// </para>
+/// <para>
+/// The buffer is lossless by default, so a slow reader back-pressures nothing but itself and the OS decides
+/// what to drop — which is what a UDP listener's queue is for. A drop policy is opt-in and counts what it
+/// discarded, because a stream that silently loses traps is indistinguishable from a quiet network: every
+/// notification the channel discards is counted in <see cref="DroppedCount"/> and logged (event 1505).
+/// </para>
+/// <para>
+/// <b>An inform is acknowledged when it arrives, under every policy.</b> Under <c>Wait</c> a full buffer
+/// must not stop the receive loop, or the informs behind it go unanswered and their senders time out; so
+/// what the loop has decoded and acknowledged waits in a bounded backlog behind the buffer, and only when
+/// that is full too does the loop wait and the kernel's receive buffer take the back-pressure.
+/// </para>
+/// <para>
+/// <b>SNMPv3, with a <see cref="UsmEngine"/> beside it</b> — as one beside a listener makes an agent speak v3.
+/// RFC 3412 §6.4 splits the two notifications by who is authoritative. A <b>trap's sender</b> is: its keys
+/// are localized from each user's expanded keys to the engine ID the datagram itself names — net-snmp's
+/// <c>createUser -e</c>, with no engine to declare — and its timeliness is judged against what has been
+/// learned of that sender's clock. An <b>inform's receiver</b> is: discovery is answered with this engine's
+/// id, boots and time, and the inform is acknowledged by a v3 Response under the same user. Whatever USM
+/// refuses — an unknown user, a wrong digest, a level the user lacks or is above, a stale clock, a payload
+/// that does not decrypt — is counted in <see cref="UsmEngine.Stats"/>, logged (event 1506) and not delivered.
+/// </para>
+/// </remarks>
+public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
+{
+    private readonly SnmpSocketSet _sockets;
+    /// <summary>What this receiver promised about losing things — asked at every write, not just at construction.</summary>
+    private readonly FathomStreamPolicy _policy;
+    private readonly Channel<SnmpNotification> _buffer;
+    /// <summary>Where the receive loop writes: the buffer itself, or under <c>Wait</c> the backlog in front of it.</summary>
+    private readonly ChannelWriter<SnmpNotification> _arrivals;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly ISnmpCodec _codec;
+    private readonly TimeProvider _time;
+    private readonly ILogger? _logger;
+    private readonly UsmEngine? _usm;
+    private readonly Task _receiving;
+    private readonly Task _handingOn;
+    private long _dropped;
+    private int _readers;
+    private int _disposed;
+
+    /// <summary>
+    /// How many received datagrams, or acknowledged notifications, may wait in the process for the stage
+    /// above. One number for both, so the receiver's memory is bounded by the same figure at each stage.
+    /// </summary>
+    private const int Backlog = 1024;
+
+    /// <summary>Begin listening.</summary>
+    /// <param name="bind">Where to listen; port 162 is the RFC 3417 default.</param>
+    /// <param name="codec">How a datagram becomes a message.</param>
+    /// <param name="policy">How the buffer behaves; lossless by default.</param>
+    /// <param name="timeProvider">The clock that stamps each arrival.</param>
+    /// <param name="logger">Where a malformed datagram, an unacknowledged inform and every dropped notification are reported.</param>
+    /// <param name="usm">
+    /// The USM engine that makes this receiver take v3 traps and informs, or <see langword="null"/> for v1 and
+    /// v2c only: its users are who may notify, and its identity is the engine an inform is addressed to.
+    /// </param>
+    public UdpSnmpNotificationReceiver(
+        IPEndPoint bind,
+        ISnmpCodec? codec = null,
+        FathomStreamPolicy? policy = null,
+        TimeProvider? timeProvider = null,
+        ILogger? logger = null,
+        UsmEngine? usm = null)
+    {
+        ArgumentNullException.ThrowIfNull(bind);
+        _usm = usm;
+
+        _codec = codec ?? new BerSnmpCodec();
+        _time = timeProvider ?? TimeProvider.System;
+        _logger = logger;
+
+        _policy = policy ??= FathomStreamPolicy.Unbounded;
+        // The drop is the channel's, so the count is too: under DropOldest, DropNewest and DropWrite the
+        // writer's TryWrite answers true whether or not the item was kept, and the only thing told what was
+        // discarded is the itemDropped callback. Counting TryWrite's false counted nothing (H5).
+        _buffer = policy.Capacity is { } capacity
+            ? Channel.CreateBounded<SnmpNotification>(
+                new BoundedChannelOptions(capacity)
+                {
+                    FullMode = policy.WhenFull,
+                    SingleReader = true,
+                    SingleWriter = true,
+                },
+                Dropped)
+            : Channel.CreateUnbounded<SnmpNotification>(
+                new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+
+        // Under Wait, the loop that acknowledges informs must not be the one that waits for the reader (M2):
+        // it writes into a bounded backlog, and a second loop hands the backlog on to the buffer at the
+        // reader's pace. Every other policy never waits on a write, so the loop writes to the buffer itself.
+        if (policy is { Capacity: not null, IsLossy: false })
+        {
+            Channel<SnmpNotification> backlog = Channel.CreateBounded<SnmpNotification>(
+                new BoundedChannelOptions(Backlog) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true, SingleWriter = true });
+            _arrivals = backlog.Writer;
+            _handingOn = Task.Run(() => HandOnAsync(backlog.Reader, _stop.Token));
+        }
+        else
+        {
+            _arrivals = _buffer.Writer;
+            _handingOn = Task.CompletedTask;
+        }
+
+        // One socket per address the bind names, so an inform is acknowledged from the address it was sent to.
+        _sockets = new SnmpSocketSet(bind, Backlog, logger);
+        EndPoint = _sockets.EndPoint;
+
+        // The loop starts now, not on first enumeration: a listener that only listens once somebody reads
+        // would lose every trap sent before the reader arrived, which is exactly when a deployment is
+        // starting and things are most likely to be trapping.
+        _receiving = Task.Run(() => ReceiveAsync(_stop.Token));
+    }
+
+    /// <inheritdoc/>
+    public IPEndPoint EndPoint { get; }
+
+    /// <inheritdoc/>
+    public long DroppedCount => Interlocked.Read(ref _dropped);
+
+    /// <inheritdoc/>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "the closing source is handed to the Reader, whose DisposeAsync disposes it")]
+    public IAsyncEnumerator<SnmpNotification> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+    {
+        // Claimed here rather than inside the iterator, so a second reader is refused when it ASKS rather
+        // than when it first moves -- otherwise the mistake surfaces one await later, somewhere else.
+        if (Interlocked.Increment(ref _readers) != 1)
+        {
+            Interlocked.Decrement(ref _readers);
+            throw new InvalidOperationException(
+                "this receiver already has a reader. One stream out per consumer is deliberate — the SDK "
+                + "never multiplies data on anyone's behalf. Fan out from the one stream if several "
+                + "destinations need it.");
+        }
+
+        var closing = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        return new Reader(this, ReadAsync(closing.Token), closing);
+    }
+
+    // The token is passed explicitly rather than through [EnumeratorCancellation], which only applies to a
+    // method returning IAsyncEnumerable; this one returns the enumerator, because the reader is claimed
+    // before iteration begins.
+    private async IAsyncEnumerator<SnmpNotification> ReadAsync(CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource linked =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
+
+        await foreach (SnmpNotification notification in
+            _buffer.Reader.ReadAllAsync(linked.Token).ConfigureAwait(false))
+            yield return notification;
+    }
+
+    /// <summary>
+    /// Holds the claim, and gives it back on dispose.
+    /// </summary>
+    /// <remarks>
+    /// The release cannot live in the iterator's <c>finally</c>: an async iterator's body does not run until
+    /// the first <c>MoveNextAsync</c>, so taking an enumerator and dropping it without iterating would leave
+    /// the claim held and the receiver unreadable for the rest of its life. Claim and release have to be
+    /// symmetric, and disposal is the only thing that always happens.
+    /// <para>
+    /// Closing is always safe, even with a move in flight -- a reader that wrapped <c>MoveNextAsync</c> in a
+    /// timeout and gave up. The compiler's iterator refuses to dispose mid-move (<see cref="NotSupportedException"/>),
+    /// so the pending move is cancelled and awaited first, and only then is the iterator disposed.
+    /// </para>
+    /// </remarks>
+    private sealed class Reader(UdpSnmpNotificationReceiver owner, IAsyncEnumerator<SnmpNotification> inner, CancellationTokenSource closing)
+        : IAsyncEnumerator<SnmpNotification>
+    {
+        private int _released;
+        private Task<bool>? _moving;
+
+        public SnmpNotification Current => inner.Current;
+
+        public ValueTask<bool> MoveNextAsync()
+        {
+            ValueTask<bool> move = inner.MoveNextAsync();
+            if (move.IsCompleted) return move;
+            Task<bool> moving = move.AsTask();
+            _moving = moving;
+            return new ValueTask<bool>(moving);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _released, 1) != 0) return;
+            await closing.CancelAsync().ConfigureAwait(false);
+            if (_moving is { IsCompleted: false } moving)
+            {
+                try { await moving.ConfigureAwait(false); }
+                catch (OperationCanceledException) { /* the move we just cancelled */ }
+            }
+
+            try { await inner.DisposeAsync().ConfigureAwait(false); }
+            finally
+            {
+                closing.Dispose();
+                Interlocked.Decrement(ref owner._readers);
+            }
+        }
+    }
+
+    private async Task ReceiveAsync(CancellationToken token)
+    {
+        try
+        {
+            await foreach (SnmpSocketSet.Received received in _sockets.Datagrams.ReadAllAsync(token).ConfigureAwait(false))
+            {
+                // A v3 datagram is the engine's to open: its scoped PDU is authenticated and may be encrypted.
+                if (_codec.TryPeekVersion(received.Datagram, out SnmpVersion version) && version is SnmpVersion.V3)
+                {
+                    await ReceiveV3Async(received, token).ConfigureAwait(false);
+                    continue;
+                }
+
+                // Stamped HERE, at the socket, not at the reader.
+                SnmpMessage message;
+                SnmpNotification? notification;
+                try
+                {
+                    message = _codec.Parse(received.Datagram);
+                    // The clock is handed to the decoder, so ReceivedAt is read at THIS point -- the one
+                    // place reception time is read -- rather than anywhere downstream.
+                    notification = SnmpNotification.From(message, received.From, _time);
+                }
+                catch (Exception failure) when (failure is SnmpException or Fathom.Asn.BerException)
+                {
+                    // A malformed datagram is one sender's problem. Ending the listener over it would let
+                    // anyone who can reach the port silence every trap in the environment.
+                    _logger?.NotificationUndecodable(received.From.ToString(), failure.Message);
+                    continue;
+                }
+
+                // An inform is acknowledged (RFC 3416 §4.2.7): the same varbinds back as a Response, by the
+                // socket it arrived on, before it is queued -- the sender is waiting, and its retransmits are
+                // the cost of silence. Acknowledged whether or not a reader will ever take it: the sender's
+                // question is "did it arrive", and it did.
+                if (message.Pdu.Type == PduType.InformRequest)
+                {
+                    try
+                    {
+                        var buffer = new ArrayBufferWriter<byte>();
+                        _codec.Encode(message with { Pdu = message.Pdu with { Type = PduType.Response, ErrorStatus = 0, ErrorIndex = 0 } }, buffer);
+                        await SnmpSocketSet.SendAsync(received.Via, buffer.WrittenMemory, received.From, token).ConfigureAwait(false);
+                        if (_logger?.IsEnabled(LogLevel.Debug) == true) _logger.InformAcknowledged(received.From.ToString(), message.Pdu.RequestId);
+                    }
+                    catch (SocketException failure)
+                    {
+                        _logger?.InformNotAcknowledged(failure, received.From.ToString());
+                    }
+                }
+
+                if (notification is not null)
+                {
+                    // WriteAsync, under every policy, because each mode then does exactly what it names: a drop
+                    // mode completes at once and reports what it discarded through Dropped; Unbounded never
+                    // waits; and Wait waits only once the backlog behind the buffer is full too. (TryWrite in
+                    // Wait mode returns false the instant the buffer is full, which once made the lossless
+                    // policy the one that dropped -- A16.)
+                    //
+                    // Waiting here does not reintroduce C3's unbounded growth: both stages are bounded and the
+                    // backpressure lands on the socket's own receive buffer, where the kernel accounts for it
+                    // (and `fathom.host.udp.undelivered` already reports it). A drop the OS makes is visible;
+                    // one this loop made silently was not.
+                    await _arrivals.WriteAsync(notification, token).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // stopping
+        }
+        finally
+        {
+            _arrivals.TryComplete();
+        }
+    }
+
+    /// <summary>
+    /// One v3 datagram, through the engine: an inform is acknowledged (or discovery answered) by the socket it
+    /// arrived on before the notification is queued, as at v2c; a refusal is logged; a notification that
+    /// passed USM is queued like any other.
+    /// </summary>
+    private async Task ReceiveV3Async(SnmpSocketSet.Received received, CancellationToken token)
+    {
+        if (_usm is null)
+        {
+            _logger?.NotificationUndecodable(received.From.ToString(), "an SNMPv3 message, and this receiver has no USM engine to open it");
+            return;
+        }
+
+        var notified = new Notified(received.From, _time);
+        UsmEngine.UsmOutcome outcome = await _usm.ReceiveAsync(received.Datagram, notified, sendersEngines: true, token).ConfigureAwait(false);
+
+        if (outcome.Answer is { } answer)
+        {
+            try
+            {
+                await SnmpSocketSet.SendAsync(received.Via, answer, received.From, token).ConfigureAwait(false);
+                if (notified.Notification is { IsInform: true } && _logger?.IsEnabled(LogLevel.Debug) == true)
+                    _logger.InformAcknowledged(received.From.ToString(), notified.RequestId);
+            }
+            catch (SocketException failure)
+            {
+                _logger?.InformNotAcknowledged(failure, received.From.ToString());
+            }
+        }
+
+        if (outcome.Refusal is { } refusal) _logger?.NotificationRefused(received.From.ToString(), refusal);
+        if (notified.Notification is { } notification) await _arrivals.WriteAsync(notification, token).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The notification receiver as the engine's application (RFC 3413 §4): it takes a trap or an inform the
+    /// engine let through, and answers an inform with its own varbinds as a Response — the acknowledgement
+    /// the engine then signs under the inform's user and level. Anything else is not a notification, and
+    /// gets nothing.
+    /// </summary>
+    private sealed class Notified(IPEndPoint source, TimeProvider time) : ISnmpAgent
+    {
+        public SnmpNotification? Notification { get; private set; }
+
+        public int RequestId { get; private set; }
+
+        public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
+        {
+            if (request.Pdu.Type is not (PduType.TrapV2 or PduType.InformRequest)) return ValueTask.FromResult<SnmpMessage?>(null);
+
+            Notification = SnmpNotification.From(request, source, time);
+            RequestId = request.Pdu.RequestId;
+            return ValueTask.FromResult<SnmpMessage?>(request.Pdu.Type == PduType.InformRequest
+                ? request with { Pdu = request.Pdu with { Type = PduType.Response, ErrorStatus = 0, ErrorIndex = 0 } }
+                : null);
+        }
+    }
+
+    /// <summary>
+    /// Under <c>Wait</c>, moves what has been acknowledged into the buffer at the reader's pace, and completes
+    /// the buffer when the backlog is done. Order is kept: one reader, one writer, first in first out.
+    /// </summary>
+    private async Task HandOnAsync(ChannelReader<SnmpNotification> backlog, CancellationToken token)
+    {
+        try
+        {
+            await foreach (SnmpNotification notification in backlog.ReadAllAsync(token).ConfigureAwait(false))
+                await _buffer.Writer.WriteAsync(notification, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // stopping
+        }
+        finally
+        {
+            _buffer.Writer.TryComplete();
+        }
+    }
+
+    /// <summary>The buffer's item-dropped callback: the one place a policy's discard is seen, so it is counted and said here.</summary>
+    private void Dropped(SnmpNotification notification)
+    {
+        Interlocked.Increment(ref _dropped);
+        _logger?.NotificationDropped(notification.Source?.ToString() ?? "an unknown source", notification.TrapOid.ToString(), _policy.ToString());
+    }
+
+    /// <summary>Stop listening and complete the reader.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+
+        // Cancel, close the sockets (which completes their queue), then wait for the loop that drains it.
+        await _stop.CancelAsync().ConfigureAwait(false);
+        await _sockets.DisposeAsync().ConfigureAwait(false);
+        try { await _receiving.ConfigureAwait(false); } catch (OperationCanceledException) { /* stopping */ }
+        try { await _handingOn.ConfigureAwait(false); } catch (OperationCanceledException) { /* stopping */ }
+
+        _buffer.Writer.TryComplete();
+        _stop.Dispose();
+    }
+}
+
+/// <summary>What a listener has to say for itself.</summary>
+internal static partial class NotificationLog
+{
+    [LoggerMessage(EventId = 1502, Level = LogLevel.Warning, Message = "A datagram from {Source} could not be decoded as a notification and was dropped: {Reason}")]
+    public static partial void NotificationUndecodable(this ILogger logger, string source, string reason);
+
+    [LoggerMessage(EventId = 1503, Level = LogLevel.Debug, Message = "An inform from {Source} (request-id {RequestId}) was acknowledged")]
+    public static partial void InformAcknowledged(this ILogger logger, string source, int requestId);
+
+    [LoggerMessage(EventId = 1504, Level = LogLevel.Warning, Message = "An inform from {Source} could not be acknowledged; the sender will send it again")]
+    public static partial void InformNotAcknowledged(this ILogger logger, Exception failure, string source);
+
+    [LoggerMessage(EventId = 1505, Level = LogLevel.Warning, Message = "A notification {TrapOid} from {Source} was dropped: the buffer was full under {Policy}")]
+    public static partial void NotificationDropped(this ILogger logger, string source, string trapOid, string policy);
+
+    [LoggerMessage(EventId = 1506, Level = LogLevel.Warning, Message = "An SNMPv3 message from {Source} was refused by USM and not delivered: {Reason}")]
+    public static partial void NotificationRefused(this ILogger logger, string source, string reason);
+}

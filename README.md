@@ -23,12 +23,22 @@ in one engine, so every example in this repository runs on loopback with no hard
 
 ## Install
 
-Every [release](https://github.com/schroeder247/fathom/releases) carries the PowerShell module
-(`Fathom-<version>.zip`, PowerShell 7.6+), the self-contained `fathom` CLI for macOS, Linux and Windows
-(`fathom-<version>-<rid>.tar.gz`, `.zip` on Windows), the NuGet packages and `SHA256SUMS.txt`. Fathom is not on
-nuget.org or the PowerShell Gallery yet.
+Every [release](https://github.com/schroeder247/fathom/releases) installs the way each platform installs software:
 
-The current alpha is **0.1.0-alpha.6** (alphas are marked as pre-releases, so name the tag). Download in a browser
+- **Windows:** an MSI (x64, arm64).
+- **macOS:** a `.pkg` (Apple silicon, Intel).
+- **Linux:** deb, rpm and Arch packages (x64, arm64), and a `PKGBUILD`.
+- **Anywhere:** a bundle with an install script, for a system-wide or per-user install; a .NET tool
+  (`Fathom.Snmp.Cli`); and Homebrew, Scoop and winget manifests.
+
+Each installs the `fathom` command line, the PowerShell module (PowerShell 7.6+) and, if you ask, the SDK's NuGet
+packages as a local package source. The bare files are there too: the module (`Fathom.Snmp-<version>.zip`), the
+self-contained CLI per platform (`fathom-snmp-<version>-<rid>.tar.gz`, `.zip` on Windows), the NuGet packages, and
+`SHA256SUMS.txt`. The installers are unsigned for now. Fathom is not on nuget.org or the PowerShell Gallery yet.
+
+The current alpha is **0.1.0-alpha.6** (alphas are marked as pre-releases, so name the tag). It predates the
+installers and the `Fathom.Snmp` names, so its files are the module (`Fathom-<version>.zip`), the CLI
+(`fathom-<version>-<rid>.tar.gz`) and the NuGet packages (`Fathom.Core` and the rest). Download in a browser
 from the [release page](https://github.com/schroeder247/fathom/releases/tag/v0.1.0-alpha.6) — for example
 [the module](https://github.com/schroeder247/fathom/releases/download/v0.1.0-alpha.6/Fathom-0.1.0-alpha.6.zip) or
 [the Linux x64 CLI](https://github.com/schroeder247/fathom/releases/download/v0.1.0-alpha.6/fathom-0.1.0-alpha.6-linux-x64.tar.gz) —
@@ -40,67 +50,180 @@ gh release download v0.1.0-alpha.6 --repo schroeder247/fathom --pattern 'fathom-
 gh release download v0.1.0-alpha.6 --repo schroeder247/fathom --pattern 'SHA256SUMS.txt'
 ```
 
-[Install](https://schroeder247.github.io/fathom/articles/get-started/install.html) has the full steps: unpacking the
-module onto `$env:PSModulePath`, the CLI, the packages as a local NuGet source, checksums, and building from source.
+[Install](https://schroeder247.github.io/fathom/articles/get-started/install.html) has the full steps for each
+platform: the installers and where they put things, silent installs, the bundle, the .NET tool, checksums, and
+building from source.
 
-## The shortest examples
+## Quickstart: one configuration, three faces
 
-**C#** — a device on loopback, so this runs anywhere:
+<!-- examples: run against samples/Lab by DocumentationExampleTests -->
 
-```csharp
-using System.Net;
-using Fathom;
-using Fathom.Mibs;
-
-// A device on loopback, so this runs anywhere: its system group, as the record SNMPv2-MIB says it is.
-await using ISnmpListener device = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1", SysLocation = "rack 4" })
-    .Serve(new IPEndPoint(IPAddress.Loopback, 16161), community: "public");
-
-// The configuration: one environment, one site, one target, one word about cadence. The same words in YAML are the same tree.
-FathomConfiguration configuration = new FathomConfiguration()
-    .Environment("lab", lab => lab.WithInterval(TimeSpan.FromSeconds(5))
-        .Scope("dc-a", site => site.Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public"))));
-
-using FathomContext context = FathomContext.From(configuration);
-
-// Typed: the handle names the object and its instance, and the value arrives as what the MIB says it is.
-string name = await context.Environments["lab"]["dc-a"]["core-1"].GetValueAsync(SnmpV2Mib.SysName);
-Console.WriteLine(name);                                                // prints: core-1
-
-// Across a site, one typed answer per target, by name.
-IReadOnlyDictionary<string, string> locations = await context.Environments["lab"]["dc-a"].GetValueAsync(SnmpV2Mib.SysLocation);
-Console.WriteLine(locations["core-1"]);                                 // prints: rack 4
-```
-
-
-**PowerShell** — point the session at a configuration, then read by name:
-
-```powershell
-Import-Module -Name Fathom
-Set-FathomContext -Path ./samples/Lab/lab.yaml
-Get-SnmpValue -Target core-1 -Object sysName.0, sysUpTime.0
-```
-
-**CLI** — an address, or with `--config` a name from the configuration:
+The C# SDK, the PowerShell module and the `fathom` CLI are three faces of one engine, and they read one configuration:
+a `fathom.yaml`, or the same words in code. Every step below runs against the repository's lab, two switches served on
+loopback, so start it first, from a clone, with the .NET 10 SDK:
 
 ```bash
-fathom get 127.0.0.1:1161 sysName.0 --community public
-fathom get core-1 sysName.0 --config samples/Lab/lab.yaml
+dotnet run --project samples/Lab
 ```
 
-The PowerShell and CLI examples read the repository's lab (`dotnet run --project samples/Lab`), two switches served on
-loopback. Strings are for the places a person types — a YAML configuration, the PowerShell prompt, the CLI; they name
-the same objects (`sysName.0`, `ifTable`) and resolve through the same MIB, and in C# the generated types say it once.
+The lab's configuration, [`samples/Lab/lab.yaml`](samples/Lab/lab.yaml): one environment, the words its targets share,
+one site, two switches.
+
+<!-- configuration: readme-code-first -->
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Community: public          # said once: every target beneath inherits it
+      Timeout: 00:00:02
+      Retries: 1
+      Scopes:
+        dc-a:
+          Targets:
+            - Name: core-1
+              Address: 127.0.0.1:1161
+            - Name: core-2
+              Address: 127.0.0.1:1162
+```
+
+### C#
+
+From the file. `AddYamlFile` is the [`Fathom.Snmp.Configuration`](src/Fathom.Snmp.Configuration) package, read as JSON is read, so a JSON document
+is a valid file too (`using Fathom;` and `using Microsoft.Extensions.Configuration;`):
+
+<!-- snippet: readme-from-the-file -->
+```csharp
+IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("samples/Lab/lab.yaml")).Build();
+using FathomContext context = FathomContext.From(file);
+
+SnmpVariableSet system = await context.Environments.Targets["core-1"].ReadAsync(["sysName", "sysUpTime"]);
+Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
+```
+
+Output:
+
+```text
+core-1 up 3.04:05:06
+```
+
+Or code first, with no file. This is the same configuration, word for word, and a test holds the two to one graph:
+
+<!-- snippet: readme-code-first -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Environment("lab", lab => lab.WithCommunity("public").WithTimeout(TimeSpan.FromSeconds(2)).WithRetries(1)
+        .Scope("dc-a", site => site
+            .Target("core-1", "127.0.0.1:1161")
+            .Target("core-2", "127.0.0.1:1162")));
+```
+
+`FathomContext.From(configuration)` makes the same context, and the read above is unchanged.
+
+### PowerShell
+
+<!-- not run: the build already imported the module into the runspace the examples run in -->
+```powershell
+Import-Module -Name Fathom.Snmp
+```
+
+From the file:
+
+```powershell
+Set-FathomContext -Path ./samples/Lab/lab.yaml
+Get-SnmpValue -Target core-1 -Object sysName, sysUpTime
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+core-1             sysUpTimeInstance            3.04:05:06
+```
+
+Or with the cmdlets, and no file:
+
+```powershell
+$configuration = New-FathomConfiguration | Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1
+Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1 -Address 127.0.0.1:1161 | Out-Null
+Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-2 -Address 127.0.0.1:1162 | Out-Null
+Set-FathomContext -Properties $configuration
+Get-SnmpValue -Target core-1 -Object sysName, sysUpTime
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+core-1             sysUpTimeInstance            3.04:05:06
+```
+
+What the cmdlets built is the file's configuration, and `Export-FathomConfiguration` writes it back, with the community
+withheld: a secret never leaves in an exported file.
+
+```powershell
+Export-FathomConfiguration -Path ./fathom.yaml -Configuration $configuration
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:02
+      Retries: 1
+      Community: '***'
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+```
+
+### CLI
+
+A target's name or a scope's path from the file, or an address and its words with no file:
+
+```bash
+fathom get core-1 sysName sysUpTime --config samples/Lab/lab.yaml
+fathom get lab/dc-a sysLocation --config samples/Lab/lab.yaml
+fathom get 127.0.0.1:1161 sysName sysUpTime --community public
+```
+
+Output (a scope's targets answer together, in whatever order they reply):
+
+```text
+core-1	sysName.0 = core-1
+core-1	sysUpTimeInstance = 3.04:05:06
+core-2	sysLocation.0 = dc-a, rack 5
+core-1	sysLocation.0 = dc-a, rack 4
+sysName.0 = core-1
+sysUpTimeInstance = 3.04:05:06
+```
+
+### What one file gives you
+
+- **Every face reads it.** The same `fathom.yaml` drives the SDK, the module, the CLI and a service host.
+- **Any source, layered.** In a host the same keys also come from `appsettings.json`, environment variables
+  (`Fathom__Environments__lab__Timeout=00:00:05`), a mounted secret or the command line, and the last source to say a
+  key wins it: [what is in force, and who said it](docfx/articles/reference/config-file.md#what-is-in-force-and-who-said-it).
+- **Said once, inherited.** `Community`, `Timeout` and `Retries` said at the environment reach every target; the nearest
+  level that speaks wins, and `context.GetEffectiveSettings("core-1")` says which level that was.
+- **A typo names itself.** Binding is strict: `Intervl: 5s` stops the start, naming the key, rather than being ignored.
+- **The tree follows the file.** With `reloadOnChange: true`, a save recomposes only what changed, and readers stay
+  attached.
+- **Names, not instances.** `sysName` reads its one instance; `ifTable` reads every row.
 
 ## What it is
 
-- **One tree, one verb.** `SnmpEnvironments` (the context's root) → `SnmpEnvironment` → a site (`SnmpScope`, one
-  level, optional) → `SnmpTargetNode` → `SnmpVariableScope`, indexed as a path:
+- **One tree, one verb.** `FathomEnvironments` (the context's root) → `FathomEnvironment` → a site (`FathomScope`, one
+  level, optional) → `FathomTargetNode` → `SnmpVariableScope`, indexed as a path:
   `context.Environments["lab"]["dc-a"]["core-1"]`, with `Targets["core-1"]` reaching a target wherever it sits. Every node reads (`GetAsync`, `WalkAsync`, `ReadAsync`,
   `SnapshotAsync`, `TableAsync`) and watches (`Observe`). Samples come up merged and stamped with the
   environment, scope and target they came from.
 - **The configuration is the tree.** `FathomConfiguration` is one options graph: the fluent verbs write it,
-  `fathom.yaml` or `appsettings.json` binds it, `FathomContext.From(...)` or `AddSnmp()` composes it, and a
+  `fathom.yaml` or `appsettings.json` binds it, `FathomContext.From(...)` or `AddFathom()` composes it, and a
   change to the configuration re-composes only what changed while the readers stay attached.
 - **Three layers, three questions.** `Environments` is the tree: an address space and how it is reached —
   `Community`, `User`, `Timeout`, `Retries` cascade down, nearest wins. `Watches` is the ask: what to
@@ -108,11 +231,11 @@ the same objects (`sysName.0`, `ifTable`) and resolve through the same MIB, and 
   enforcement: *if the device is this, then this must hold*, over whatever the row said, the nearest
   assignment speaking last.
 - **Streams, not callbacks.** A monitor is `IAsyncEnumerable<SnmpVariableSample>`; a query over it is LINQ;
-  the data plane (`SnmpDataPlane`) is the one shared poll every consumer plugs into, with `Where(string)`
+  the data plane (`FathomDataPlane`) is the one shared poll every consumer plugs into, with `Where(string)`
   for rules written as text.
 - **Discovery.** A scope may `Discover` a service: the `Services:` section of configuration, DNS SRV, a host
   name, or a network in CIDR notation, followed as the source changes.
-- **Telemetry at every layer.** `context.Status` folds every poll's state; one meter (`Fathom.Core`), one
+- **Telemetry at every layer.** `context.Status` folds every poll's state; one meter (`Fathom.Snmp.Core`), one
   `ActivitySource`, one health check (`fathom`); `Logging.Buffer` holds the wire trace until a poll fails.
 - **The other side.** `SnmpVariableSet.Serve(...)` is an agent; a plane's `Serve()` is a twin per target; the
   receiver acknowledges informs; a community can be the source network's.
@@ -130,18 +253,19 @@ the same objects (`sysName.0`, `ifTable`) and resolve through the same MIB, and 
 
 | Project | What it holds |
 | --- | --- |
-| `src/Fathom.Asn`, `src/Fathom.Wire` | the wire: BER over spans; `Oid`, `SnmpValue`, `Varbind`, `Pdu`, the v1/v2c and v3 codecs, USM, `SnmpTarget` |
-| `src/Fathom.Core` | the tree, the configuration, the exchange, the MIB corpus, discovery, resilience, telemetry, agents (with VACM) and receivers |
-| `src/Fathom.Templates` | `ZabbixTemplateExporter`, `PrometheusTemplateExporter` |
-| `src/Fathom.Store` | `SnmpSampleStore`: a sample stream kept in any EF Core database |
-| `src/Fathom.PowerShell` | the cmdlets |
-| `src/Fathom.Cli` | the command line |
-| `src/Fathom.Ldap` | the estate from an LDAP directory (AD LDS, Active Directory, OpenLDAP): the OU tree is the environment tree, attributes are the words, groups are the assignments, and USM identities come from the directory |
-| `src/Fathom.Analysis` | spikes and change points over the plane with ML.NET, and the `spikes` sink |
-| `src/Fathom.AspNetCore` | `MapFathom()`: the control plane and the data plane as minimal API endpoints, where the configuration's `Api` says |
-| `src/Fathom.Configuration.Generator`, `src/Fathom.Mib.Generator` | the source generators behind the configuration and MIBs as types (`[MibModule("IF-MIB")]`; the standard modules ship typed in `Fathom.Mibs`) |
+| `src/Fathom.Snmp.Asn`, `src/Fathom.Snmp.Wire` | the wire: BER over spans; `Oid`, `SnmpValue`, `Varbind`, `Pdu`, the v1/v2c and v3 codecs, USM, `SnmpTarget` |
+| `src/Fathom.Snmp.Core` | the tree, the configuration, the exchange, the MIB corpus, discovery, resilience, telemetry, agents (with VACM) and receivers |
+| `src/Fathom.Snmp.Configuration` | `AddYamlFile`: YAML as a configuration source for any host, JSON-compliant — the one provider the CLI, the module and the samples read `fathom.yaml` through |
+| `src/Fathom.Snmp.Templates` | `ZabbixTemplateExporter`, `PrometheusTemplateExporter` |
+| `src/Fathom.Snmp.Store` | `FathomSampleStore`: a sample stream kept in any EF Core database |
+| `src/Fathom.Snmp.PowerShell` | the cmdlets |
+| `src/Fathom.Snmp.Cli` | the command line |
+| `src/Fathom.Snmp.Ldap` | the estate from an LDAP directory (AD LDS, Active Directory, OpenLDAP): the OU tree is the environment tree, attributes are the words, groups are the assignments, and USM identities come from the directory |
+| `src/Fathom.Snmp.Analysis` | spikes and change points over the plane with ML.NET, and the `spikes` sink |
+| `src/Fathom.Snmp.AspNetCore` | `MapFathom()`: the control plane and the data plane as minimal API endpoints, where the configuration's `Api` says |
+| `src/Fathom.Snmp.Configuration.Generator`, `src/Fathom.Snmp.Mib.Generator` | the source generators behind the configuration and MIBs as types (`[MibModule("IF-MIB")]`; the standard modules ship typed in `Fathom.Mibs`) |
 | `samples/` | `Tour`, `Cookbook`, `Configured`, `Service` — each runs with `dotnet run`; its README pairs the code with the output of a run. `Snippets` is the documentation site's C#, compiled: every example on a page is a region there |
-| `tests/` | one project per module; `Fathom.Integration.Tests` holds the agent contract (in-process twins every push, real net-snmp nightly) and the lab facts against Zabbix and snmp_exporter (`compose.yaml`, profile `lab`) |
+| `tests/` | one project per module; `Fathom.Snmp.Integration.Tests` holds the agent contract (in-process twins every push, real net-snmp nightly) and the lab facts against Zabbix and snmp_exporter (`compose.yaml`, profile `lab`) |
 
 ## Build and test
 

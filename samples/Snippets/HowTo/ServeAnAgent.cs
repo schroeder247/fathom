@@ -55,10 +55,27 @@ internal static class ServeAnAgent
         #endregion
     }
 
-    public static async Task FromConfigurationAsync(IConfiguration configuration, SnmpVariableSet values)
+    [ConfigurationExample("serve-an-agent-agents")]
+    public static FathomConfiguration Agents()
+    {
+        #region serve-an-agent-agents
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Agent("sim", sim => sim
+                .WithBind("0.0.0.0:1161")
+                .WithServes("captures/core-1.json")                     // File.WriteAllText("captures/core-1.json", set.ToJson())
+                .WithCommunity("public")
+                .WithWriteCommunity("private")                          // rwcommunity; WithWriteUsers("ops") is rwuser
+                .WithConcurrency(4)
+                .WithNetworkCommunity("10.0.0.0/8", "ops")              // optional: a community per source network
+                .WithNetworkWriteCommunity("10.0.0.0/8", "ops-rw"));    // optional: a listed network writes only with its own entry
+        #endregion
+        return configuration;
+    }
+
+    public static async Task FromConfigurationAsync(IConfiguration settings, SnmpVariableSet values)
     {
         #region serve-an-agent-configuration
-        FathomContext context = FathomContext.From(configuration.GetSection("Fathom"),
+        FathomContext context = FathomContext.From(settings.GetSection("Fathom"),     // the agent's section, without Serves
             services => services.AddSnmpAgent("sim", _ => new SnmpAgent(values, community: "public")));
 
         await using ISnmpListener sim = context.Agents.Create("sim");

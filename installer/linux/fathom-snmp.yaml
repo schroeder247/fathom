@@ -1,0 +1,169 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# fathom-snmp: the command line, as a deb, an rpm and an Arch package, one per architecture. nfpm (2.49.0, the version these
+# files are written against) builds every format from this one file; tools/package-linux.ps1 runs it, from its staging
+# folder as the working directory (nfpm expands no variables in `changelog` or `scripts`, so those are paths relative
+# to it), and sets:
+#   FATHOM_STAGING     the folder it unpacked the release into; cli/<arch>/ holds the files of the linux-x64 or
+#                      linux-arm64 tarball but the license and the notices, which it moved to legal/
+#   FATHOM_ARCH        amd64 or arm64; nfpm names it per format (deb amd64/arm64, rpm and Arch x86_64/aarch64)
+#   FATHOM_VERSION     0.1.0 for deb and rpm; 0.1.0alpha.6 for Arch (see below)
+#   FATHOM_PRERELEASE  alpha.6 for deb and rpm; empty for Arch
+#   FATHOM_MAINTAINER  the Maintainer of every package, said once in the script
+# version_schema none: the script has already split the version, so nfpm uses both parts as given. deb and rpm write
+# them as 0.1.0~alpha.6, and a tilde sorts before the release in dpkg and rpm (4.10 and later). nfpm's Arch packager
+# drops the prerelease from .PKGINFO unless an epoch is set, so for Arch the script folds it into the version instead:
+# 0.1.0alpha.6, which pacman's vercmp sorts before 0.1.0 (1.0alpha < 1.0) and makes no hyphen pkgver forbids.
+#
+# The self-contained CLI needs only what a .NET 10 app with InvariantGlobalization needs from the system
+# (dotnet/core release-notes/10.0/os-packages.json): libc (glibc 2.27 or later on x64 and arm64, supported-os.md),
+# libgcc and libstdc++ always, OpenSSL (1.1.1 or later) for its cryptography -- SNMPv3 authentication and privacy. Not
+# ICU: the invariant mode replaces it. Not zlib: .NET 10 carries its own, and os-packages.json no longer lists it.
+# Recommended, not required: CA certificates for TLS, and the time zone database for named zones. Not LTTng: the
+# runtime's libcoreclrtraceptprovider.so links liblttng-ust.so.0, but the runtime loads it only if it can, for tracing.
+# yaml-language-server: $schema=https://nfpm.goreleaser.com/schema.json
+
+name: fathom-snmp
+arch: ${FATHOM_ARCH}
+platform: linux
+version: ${FATHOM_VERSION}
+version_schema: none
+prerelease: ${FATHOM_PRERELEASE}
+release: "1"
+section: net
+priority: optional
+maintainer: ${FATHOM_MAINTAINER}
+vendor: Fathom contributors
+homepage: https://github.com/schroeder247/fathom
+license: MPL-2.0
+umask: 0o022
+# A synopsis that does not start with the package's name (lintian description-starts-with-package-name), and lines of
+# at most 79 characters (rpmlint description-line-too-long; lintian allows 80).
+description: |-
+  SNMP command line: read, walk and write devices from a shell
+  The fathom command, with commands named for the task. Self-contained, so it
+  needs no .NET runtime.
+# The package's changelog -- deb /usr/share/doc/fathom-snmp/changelog.Debian.gz (Debian Policy 12.7: a package with a
+# Debian revision must have one), rpm %changelog (rpmlint no-changelogname-tag) -- which the script writes for the
+# release it packages. Arch has none; nfpm writes it nowhere there.
+changelog: changelog.yaml
+
+# Each format names its own packages: Debian and Ubuntu, Fedora and RHEL, Arch.
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.27)
+      - libgcc-s1
+      - libstdc++6
+      - libssl3t64 | libssl3 | libssl1.1
+    recommends:
+      - ca-certificates
+      - tzdata
+    # Fathom's all-users MIB cache, /var/lib/fathom-snmp (the assemblies and the signing.key that fathom mib and
+    # Import-SnmpMib -Scope AllUsers compile at run time), is state the app made, so no package manager knows its
+    # files: each format's removal script takes it where its convention takes state. Here on purge only, as Debian
+    # keeps a package's state until it is purged (Debian Policy 6.8; 10.8 says the same of log files).
+    scripts:
+      postremove: fathom-snmp.postrm
+  rpm:
+    # The C and C++ runtimes by the sonames the binaries need, as rpmbuild would generate them (readelf: libgcc_s.so.1;
+    # libstdc++.so.6 up to GLIBCXX_3.4.22), not by package name: an unversioned dependency on a lib* package is
+    # rpmlint's explicit-lib-dependency error, and the names differ between Fedora and SUSE. OpenSSL by package: .NET
+    # opens libssl.so.3 or libssl.so.1.1 at run time, whichever is there (RHEL 8 has 1.1), so no one soname is right.
+    depends:
+      - glibc >= 2.27
+      - libgcc_s.so.1()(64bit)
+      - libstdc++.so.6(GLIBCXX_3.4.22)(64bit)
+      - openssl-libs
+    recommends:
+      - ca-certificates
+      - tzdata
+    # The MIB cache on erase only: %postun's $1 is the number of fathom packages left, 1 when an upgrade removes the
+    # old one.
+    scripts:
+      postremove: fathom-snmp.postun
+  archlinux:
+    # libgcc and libstdc++, which gcc-libs is now only a meta package for (with libgfortran and the sanitizers), on
+    # Arch and on Arch Linux ARM alike. tzdata comes with glibc.
+    depends:
+      - glibc
+      - libgcc
+      - libstdc++
+      - openssl
+    # Arch has no recommends: nfpm writes these as optdepends.
+    recommends:
+      - "ca-certificates: TLS certificate validation"
+    # The MIB cache when the package is removed: pacman calls post_upgrade, not post_remove, on an upgrade, and has
+    # no purge, so this is the one point where Arch takes state.
+    scripts:
+      postremove: fathom-snmp.post_remove
+
+contents:
+  # The CLI: the self-contained folder the release's tarball holds -- the apphost fathom, its assemblies, the .NET
+  # runtime's native libraries -- in /usr/lib/fathom-snmp (FHS: an application's internal binaries and libraries), as
+  # PowerShell and dotnet install theirs. Not single-file: a single-file app that self-extracts (the MIB compiler hands
+  # Roslyn its assemblies by path) leaves a copy in every user's ~/.net that no package removal can reach. type tree:
+  # every folder of it becomes a directory the package owns -- rpm removes only the directories a package owns -- and
+  # every file keeps its mode, which the script sets first, per format (see tools/package-linux.ps1).
+  - src: ${FATHOM_STAGING}/cli/${FATHOM_ARCH}
+    dst: /usr/lib/fathom-snmp
+    type: tree
+    expand: true
+  # On PATH as a link, relative because both ends are in /usr (Debian Policy 10.5): the apphost resolves its own real
+  # path, so it finds its assemblies beside it in /usr/lib/fathom-snmp.
+  - src: ../lib/fathom-snmp/fathom
+    dst: /usr/bin/fathom
+    type: symlink
+
+  # The license and the notices, where each family keeps them: rpm in /usr/share/licenses/fathom-snmp as %license (nfpm's
+  # license type, which it gives rpm alone and drops from every other format, hence the plain entries for Arch); Arch
+  # in /usr/share/licenses/fathom-snmp; deb in the one copyright file below.
+  - src: ${FATHOM_STAGING}/legal/LICENSE
+    dst: /usr/share/licenses/fathom-snmp/LICENSE
+    type: license
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${FATHOM_STAGING}/legal/THIRD-PARTY-NOTICES.md
+    dst: /usr/share/licenses/fathom-snmp/THIRD-PARTY-NOTICES.md
+    type: license
+    expand: true
+    file_info:
+      mode: 0644
+  # rpm owns only the directories it is told to, and removes only those.
+  - dst: /usr/share/licenses/fathom-snmp
+    type: dir
+    packager: rpm
+    file_info:
+      mode: 0755
+
+  # Debian Policy 12.5: /usr/share/doc/<package>/copyright, the copyright and the license of everything in the package
+  # -- Fathom's, which refers to /usr/share/common-licenses/MPL-2.0 as 12.5 asks of the MPL, then the third-party
+  # notices -- and no LICENSE beside it (lintian extra-license-file). The script writes it from installer/linux/copyright.
+  - src: ${FATHOM_STAGING}/legal/copyright
+    dst: /usr/share/doc/fathom-snmp/copyright
+    packager: deb
+    expand: true
+    file_info:
+      mode: 0644
+  # The lintian overrides, each with its reason (installer/linux/fathom-snmp.lintian-overrides).
+  - src: ${FATHOM_STAGING}/lintian/fathom
+    dst: /usr/share/lintian/overrides/fathom-snmp
+    packager: deb
+    expand: true
+    file_info:
+      mode: 0644
+
+  - src: ${FATHOM_STAGING}/legal/LICENSE
+    dst: /usr/share/licenses/fathom-snmp/LICENSE
+    packager: archlinux
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${FATHOM_STAGING}/legal/THIRD-PARTY-NOTICES.md
+    dst: /usr/share/licenses/fathom-snmp/THIRD-PARTY-NOTICES.md
+    packager: archlinux
+    expand: true
+    file_info:
+      mode: 0644

@@ -1,0 +1,139 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections.Concurrent;
+using System.Net;
+using Fathom.Snmp;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Fathom;
+
+/// <summary>
+/// Opens the trap receivers a deployment declared, by name.
+/// </summary>
+/// <remarks>
+/// Unlike a channel, a receiver <b>owns a bound socket</b>, so each name is opened once and cached — two
+/// callers asking for <c>"public"</c> get the one listener on that port, because the alternative is a second
+/// bind that fails or, worse, succeeds and splits the traps. That is the same line
+/// <c>DefaultHttpClientFactory</c> draws between its pooled handlers and its minted clients, with the
+/// receiver on the pooled side.
+/// </remarks>
+public interface ISnmpNotificationReceiverFactory : IAsyncDisposable
+{
+    /// <summary>The receiver a registered name describes, opening it on first use.</summary>
+    /// <param name="name">The receiver's name.</param>
+    ISnmpNotificationReceiver Create(string name);
+}
+
+internal sealed class SnmpNotificationReceiverFactory(
+    IOptionsMonitor<FathomConfiguration> options,
+    ISnmpCodec codec,
+    ILoggerFactory? loggers = null,
+    TimeProvider? time = null,
+    IUsmUserStore? users = null) : ISnmpNotificationReceiverFactory
+{
+    // Each name's listener beside the words it was opened from: a name whose words change in place (a new Bind
+    // written through Set-FathomContext -Receivers) describes another socket, and is reopened on it.
+    private readonly ConcurrentDictionary<string, (Words Words, ISnmpNotificationReceiver Receiver)> _open =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lock _opening = new();
+
+    /// <summary>What a receiver was opened from, compared by value.</summary>
+    private readonly record struct Words(string Bind, int? Buffer, System.Threading.Channels.BoundedChannelFullMode WhenFull, string? EngineId, string? EngineIdFile, uint? Enterprise)
+    {
+        public static Words Of(SnmpReceiverOptions receiver) => new(receiver.Bind, receiver.Buffer, receiver.WhenFull, receiver.EngineId, receiver.EngineIdFile, receiver.Enterprise);
+    }
+
+    public ISnmpNotificationReceiver Create(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        IDictionary<string, SnmpReceiverOptions> declared = options.CurrentValue.Receivers;
+
+        if (!declared.TryGetValue(name, out SnmpReceiverOptions? receiver))
+            throw new InvalidOperationException(
+                declared.Count == 0
+                    ? $"no notification receiver named '{name}' is registered; none are"
+                    : $"no notification receiver named '{name}' is registered; the registered names are "
+                      + string.Join(", ", declared.Keys.Order()));
+
+        Words words = Words.Of(receiver);
+        if (_open.TryGetValue(name, out var held) && held.Words == words) return held.Receiver;
+
+        lock (_opening)
+        {
+            if (_open.TryGetValue(name, out held))
+            {
+                if (held.Words == words) return held.Receiver;
+
+                // The old socket is let go first: the new words may name the same port with other settings.
+                // Its reader sees its stream end, which is what a receiver the configuration no longer describes does.
+                held.Receiver.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                _open.TryRemove(name, out _);
+            }
+
+            UdpSnmpNotificationReceiver opened = Open(receiver);
+            _open[name] = (words, opened);
+            return opened;
+        }
+    }
+
+    private UdpSnmpNotificationReceiver Open(SnmpReceiverOptions receiver)
+    {
+        // Parsed here rather than through SnmpAddress.Parse, because port 0 means different things at the
+        // two ends: for a TARGET it means "unspecified, use 162", since nobody addresses an agent on port
+        // zero; for a BIND it means "any free port", which is exactly what an ephemeral listener asks for.
+        // 162 is the RFC 3417 default when an operator wrote only an address.
+        IPEndPoint bind = IPEndPoint.TryParse(receiver.Bind, out IPEndPoint? literal)
+            ? (receiver.Bind.Contains(':', StringComparison.Ordinal) ? literal : new IPEndPoint(literal.Address, 162))
+            : new IPEndPoint(SnmpAddress.ResolveHost(receiver.Bind), 162);
+
+        return new UdpSnmpNotificationReceiver(
+            bind,
+            codec,
+            // The named factories rather than a mode argument, because the mode IS the policy's name and a
+            // reader of the config should see which of the three a deployment chose.
+            (receiver.Buffer, receiver.WhenFull) switch
+            {
+                (null, _) => FathomStreamPolicy.Unbounded,
+                ({ } capacity, System.Threading.Channels.BoundedChannelFullMode.DropOldest)
+                    => FathomStreamPolicy.DropOldest(capacity),
+                ({ } capacity, System.Threading.Channels.BoundedChannelFullMode.DropNewest or System.Threading.Channels.BoundedChannelFullMode.DropWrite)
+                    => FathomStreamPolicy.DropNewest(capacity),
+                ({ } capacity, _) => FathomStreamPolicy.Wait(capacity),
+            },
+            time,
+            loggers?.CreateLogger("Fathom.Notifications"),
+            Usm(receiver));
+    }
+
+    /// <summary>
+    /// <b>The v3 half of a receiver</b>, under the users the host registered — the configuration's own security
+    /// section, a directory, a keyring — exactly as an agent's is. No store, or an empty one, receives v1 and
+    /// v2c only. Unlike an agent, a receiver with users but no configured identity still speaks v3: a trap
+    /// needs no identity of the receiver's, and an inform is answered under one minted for the process.
+    /// </summary>
+    private UsmEngine? Usm(SnmpReceiverOptions receiver)
+    {
+        if (users is null || users.GetUsers().Count == 0) return null;
+
+        SnmpEngineIdentity identity = receiver.EngineId is { Length: > 0 } hex
+            ? SnmpEngineIdentity.FromEngineId(
+                Convert.FromHexString(hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? hex[2..] : hex), boots: 0)
+            : receiver.EngineIdFile is { Length: > 0 } file
+                ? SnmpEngineIdentity.FromFile(file, receiver.Enterprise ?? DocumentationEnterprise)
+                : SnmpEngineIdentity.Create(receiver.Enterprise ?? DocumentationEnterprise);
+        return new UsmEngine(identity, users, timeProvider: time);
+    }
+
+    // The number the documentation's examples use; an organisation with its own says so in Enterprise.
+    private const uint DocumentationEnterprise = 99999;
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach ((_, ISnmpNotificationReceiver receiver) in _open.Values)
+            await receiver.DisposeAsync().ConfigureAwait(false);
+
+        _open.Clear();
+    }
+}

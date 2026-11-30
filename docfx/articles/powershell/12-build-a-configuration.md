@@ -22,18 +22,18 @@ every device what it is when the context starts, which is what the policy select
 ```powershell
 $portDown = @{ When = 'Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
 $configuration = New-FathomConfiguration |
-    Add-SnmpEnvironment -Name lab -Community public -Timeout 2s -Retries 1 |
-    Add-SnmpWatch -Name ports -Objects ifOperStatus.1, ifOperStatus.2 -Interval 1s -Rules $portDown |
-    Add-SnmpScope -Environment lab -Path dc-a -Watches ports |
-    Add-SnmpPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } |
-    Add-SnmpSink -Name down -Kind log -Where 'Value.ToInt64() == 2' |
+    Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 |
+    Add-FathomWatch -Name ports -Objects ifOperStatus -Interval 1s -Rules $portDown |
+    Add-FathomScope -Environment lab -Path dc-a -Watches ports |
+    Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } |
+    Add-FathomSink -Name down -Kind log -Where 'Value.ToInt64() == 2' |
     Set-SnmpIdentify
 ```
 
 A duration is written the way you say it (`2s`, `1s`, `5m`, `1h`). Each verb's parameters, and what it does
-when the configuration already has the name, are on its reference page: [Add-SnmpEnvironment](../../powershell/Add-SnmpEnvironment.md),
-[Add-SnmpWatch](../../powershell/Add-SnmpWatch.md), [Add-SnmpScope](../../powershell/Add-SnmpScope.md),
-[Add-SnmpPolicy](../../powershell/Add-SnmpPolicy.md), [Add-SnmpSink](../../powershell/Add-SnmpSink.md),
+when the configuration already has the name, are on its reference page: [Add-FathomEnvironment](../../powershell/Add-FathomEnvironment.md),
+[Add-FathomWatch](../../powershell/Add-FathomWatch.md), [Add-FathomScope](../../powershell/Add-FathomScope.md),
+[Add-FathomPolicy](../../powershell/Add-FathomPolicy.md), [Add-FathomSink](../../powershell/Add-FathomSink.md),
 [Set-SnmpIdentify](../../powershell/Set-SnmpIdentify.md).
 
 A scope cannot hold scopes: to group targets more finely, tag them and select on the tag with a policy.
@@ -101,8 +101,7 @@ Fathom:
   Watches:
     ports:
       Objects:
-      - ifOperStatus.1
-      - ifOperStatus.2
+      - ifOperStatus
       Interval: 00:00:01
       Rules:
       - When: Value.ToInt64() == 2
@@ -159,7 +158,7 @@ $copy = Import-FathomConfiguration -Path ./fathom.yaml
 $copy.Watches.Keys
 $copy.Policies.Keys
 Set-FathomContext -Path ./fathom.yaml
-Get-SnmpValue -Target core-2 -Object sysName.0
+Get-SnmpValue -Target core-2 -Object sysName
 ```
 
 ```Output

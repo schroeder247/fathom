@@ -15,7 +15,7 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
          stable tag; until then nothing here is a shipped surface. -->
     <VersionPrefix>0.1.0</VersionPrefix>
     <!-- The alpha line: every package, the CLI and the module carry 0.1.0-alpha.N until 0.1.0 ships; the git tag is
-         v$(VersionPrefix)-$(VersionSuffix). Bump the number here and in Fathom.psd1's Prerelease for each alpha. -->
+         v$(VersionPrefix)-$(VersionSuffix). Bump the number here and in Fathom.Snmp.psd1's Prerelease for each alpha. -->
     <VersionSuffix>alpha.6</VersionSuffix>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

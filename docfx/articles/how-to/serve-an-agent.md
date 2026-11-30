@@ -97,6 +97,24 @@ The configuration names an agent, says where it binds and who may read and write
 answers from: a variable set saved with `set.ToJson()`. `Agents:` is a map, so the name is the key and one name is
 one listener.
 
+# [C#](#tab/csharp)
+
+<!-- snippet: serve-an-agent-agents -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Agent("sim", sim => sim
+        .WithBind("0.0.0.0:1161")
+        .WithServes("captures/core-1.json")                     // File.WriteAllText("captures/core-1.json", set.ToJson())
+        .WithCommunity("public")
+        .WithWriteCommunity("private")                          // rwcommunity; WithWriteUsers("ops") is rwuser
+        .WithConcurrency(4)
+        .WithNetworkCommunity("10.0.0.0/8", "ops")              // optional: a community per source network
+        .WithNetworkWriteCommunity("10.0.0.0/8", "ops-rw"));    // optional: a listed network writes only with its own entry
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: serve-an-agent-agents -->
 ```yaml
 Fathom:
   Agents:
@@ -112,12 +130,15 @@ Fathom:
         10.0.0.0/8: ops-rw           # a listed network writes only with its own entry
 ```
 
+---
+
 With `Serves`, `context.Agents.Create("sim")` (or the host starting) binds it with no code at all. State richer
-than a saved set — a live twin, an implementation of your own — is supplied in code instead of `Serves`:
+than a saved set — a live twin, an implementation of your own — is supplied in code instead of `Serves` (an agent
+given both is refused), the rest of its section read as before:
 
 <!-- snippet: serve-an-agent-configuration -->
 ```csharp
-FathomContext context = FathomContext.From(configuration.GetSection("Fathom"),
+FathomContext context = FathomContext.From(settings.GetSection("Fathom"),     // the agent's section, without Serves
     services => services.AddSnmpAgent("sim", _ => new SnmpAgent(values, community: "public")));
 
 await using ISnmpListener sim = context.Agents.Create("sim");

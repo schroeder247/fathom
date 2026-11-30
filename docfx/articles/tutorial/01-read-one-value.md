@@ -36,13 +36,13 @@ filters on.
 
 ## The same read, through the container
 
-An application does not build exchanges. `AddSnmp()` registers the exchange, the codec, the MIB corpus and
+An application does not build exchanges. `AddFathom()` registers the exchange, the codec, the MIB corpus and
 the channel factory; the factory mints a channel over the shared substrate, with the target's resilience
 words applied. The container needs `using Microsoft.Extensions.DependencyInjection;`.
 
 <!-- snippet: tutorial-read-one-value-container -->
 ```csharp
-await using ServiceProvider provider = new ServiceCollection().AddSnmp().BuildServiceProvider();
+await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
 ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
 
 await using ISnmpChannel channel = factory.Create(target);

@@ -14,18 +14,18 @@
   items:
     - name: New-FathomConfiguration
       href: New-FathomConfiguration.md
-    - name: Add-SnmpEnvironment
-      href: Add-SnmpEnvironment.md
-    - name: Add-SnmpScope
-      href: Add-SnmpScope.md
+    - name: Add-FathomEnvironment
+      href: Add-FathomEnvironment.md
+    - name: Add-FathomScope
+      href: Add-FathomScope.md
     - name: Add-SnmpTarget
       href: Add-SnmpTarget.md
-    - name: Add-SnmpWatch
-      href: Add-SnmpWatch.md
-    - name: Add-SnmpPolicy
-      href: Add-SnmpPolicy.md
-    - name: Add-SnmpSink
-      href: Add-SnmpSink.md
+    - name: Add-FathomWatch
+      href: Add-FathomWatch.md
+    - name: Add-FathomPolicy
+      href: Add-FathomPolicy.md
+    - name: Add-FathomSink
+      href: Add-FathomSink.md
     - name: Set-SnmpIdentify
       href: Set-SnmpIdentify.md
     - name: Export-FathomConfiguration

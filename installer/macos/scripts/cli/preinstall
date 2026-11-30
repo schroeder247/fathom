@@ -1,0 +1,11 @@
+#!/bin/sh
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# Runs before the command line is installed. Installer replaces the files a package carries but never removes the ones
+# an earlier version had and this one lacks, and the self-contained folder's files change from release to release (a
+# dependency's DLL comes or goes): one left behind would be in no receipt, as Installer replaces this part's receipt with
+# this package's, and uninstall.sh could never remove it. This empties Fathom's own folder first, and touches nothing
+# else ($3 is the volume being installed on).
+set -eu
+rm -rf "${3%/}/usr/local/lib/fathom-snmp"

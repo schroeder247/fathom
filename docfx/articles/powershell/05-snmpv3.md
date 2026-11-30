@@ -49,18 +49,50 @@ own. `$listener.EndPoint` is where it answers.
 
 ## A first authenticated read
 
-The user goes in `Security.Users`; the target says `Version = 'V3'` and names the user. Both are written
-into the context in place, beside the lab's two switches:
+The user goes in `Security.Users`, written into the context in place beside the lab's two switches. The
+context's configuration, written out with `Export-FathomConfiguration`, is the YAML a file says for it — the
+passphrases as `***`, unless `-IncludeSecret` asks for them:
 
 ```powershell
 Set-FathomContext -Security @{ Users = @( @{ Name = 'operator'; Auth = 'HmacSha256'; AuthPassword = 'auth-pass-2026'; Priv = 'Aes128'; PrivPassword = 'priv-pass-2026' } ) }
+(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Security:
+    Users:
+    - Name: operator
+      Auth: HmacSha256
+      AuthPassword: '***'
+      Priv: Aes128
+      PrivPassword: '***'
+  Environments:
+    lab:
+      Timeout: 00:00:02
+      Retries: 1
+      Community: '***'
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+```
+
+The target says `Version = 'V3'` and names the user — in a file, `Version: V3` and `User: operator` on its row.
+Here it is the agent just served, at whatever port it bound:
+
+```powershell
 $targets = @(
     @{ Name = 'core-1'; Address = '127.0.0.1:1161' }
     @{ Name = 'core-2'; Address = '127.0.0.1:1162' }
     @{ Name = 'core-1-v3'; Address = $listener.EndPoint.ToString(); Version = 'V3'; User = 'operator' }
 )
 Set-FathomContext -Environments @{ lab = @{ Community = 'public'; Timeout = '2s'; Retries = 1; Scopes = @{ 'dc-a' = @{ Targets = $targets } } } }
-Get-SnmpValue -Target core-1-v3 -Object sysName.0, sysLocation.0
+Get-SnmpValue -Target core-1-v3 -Object sysName, sysLocation
 ```
 
 ```Output
@@ -98,7 +130,7 @@ value is left as it was:
 ```powershell
 Set-SnmpValue -Target core-1-v3 -Object sysLocation.0 -Value 'dc-b' -Confirm:$false -ErrorVariable denied -ErrorAction SilentlyContinue
 $denied.Exception.Message
-Get-SnmpValue -Target core-1-v3 -Object sysLocation.0
+Get-SnmpValue -Target core-1-v3 -Object sysLocation
 ```
 
 ```Output
@@ -127,7 +159,7 @@ engine say that the digest did not verify — so it reads as a refused credentia
 
 ```powershell
 Set-FathomContext -Security @{ Users = @( @{ Name = 'operator'; Auth = 'HmacSha256'; AuthPassword = 'wrong-pass-2026'; Priv = 'Aes128'; PrivPassword = 'priv-pass-2026' } ) }
-Get-SnmpValue -Target core-1-v3 -Object sysName.0 -Timeout 1s -ErrorVariable failed -ErrorAction SilentlyContinue
+Get-SnmpValue -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable failed -ErrorAction SilentlyContinue
 $failed.CategoryInfo.Category
 $failed.Exception.GetType().Name
 ```
@@ -145,7 +177,7 @@ name a user no section declares) and the context would say so as a warning.
 ```powershell
 $targets[2].User = 'nobody'
 Set-FathomContext -Security @{ Users = @( @{ Name = 'nobody' } ) } -Environments @{ lab = @{ Community = 'public'; Timeout = '2s'; Retries = 1; Scopes = @{ 'dc-a' = @{ Targets = $targets } } } }
-Get-SnmpValue -Target core-1-v3 -Object sysName.0 -Timeout 1s -ErrorVariable refused -ErrorAction SilentlyContinue
+Get-SnmpValue -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable refused -ErrorAction SilentlyContinue
 $refused.CategoryInfo.Category
 $refused.Exception.GetType().Name
 ```

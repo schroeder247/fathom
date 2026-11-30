@@ -28,6 +28,35 @@ $receiver.EndPoint.Address.ToString()
 privileges. `Buffer` is how many notifications it holds for a reader that has not caught up, and `WhenFull`
 what it does beyond that. `Create` opens the socket on first use and hands the same receiver back each time.
 
+In a file the receiver is the `Receivers` section, beside the lab's environment; the context's configuration,
+written out, says so:
+
+```powershell
+(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:02
+      Retries: 1
+      Community: '***'
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+  Receivers:
+    traps:
+      Bind: 127.0.0.1:0
+      Buffer: 256
+      WhenFull: Wait
+```
+
 ## Send a trap, and an inform
 
 A **sender** is minted for a manager — a target whose endpoint is where the receiver listens — and the
@@ -39,7 +68,7 @@ $manager = [Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.End
 $sender = (Get-FathomContext).Senders.Create($manager)
 $linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
 $ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
-$uptime = [timespan](Get-SnmpValue -Target core-1 -Object sysUpTime.0).Value
+$uptime = [timespan](Get-SnmpValue -Target core-1 -Object sysUpTime).Value
 
 [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
 [Fathom.SnmpNotifications]::Inform($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()

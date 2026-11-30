@@ -33,7 +33,7 @@ If something cannot be expressed within the conventions, say so in the issue bef
   `dotnet` first on your PATH is another major version (Homebrew's PowerShell formula, for one, installs .NET 11)
   and cannot satisfy `global.json`; put the .NET 10 SDK first, e.g. `export PATH="$HOME/.dotnet:$PATH"` when it
   was installed with Microsoft's `dotnet-install` script.
-- **PowerShell 7.6+** for the module and its tests (`tests/Fathom.PowerShell.Tests`, the documentation examples).
+- **PowerShell 7.6+** for the module and its tests (`tests/Fathom.Snmp.PowerShell.Tests`, the documentation examples).
 - Optional: Docker or Podman, for the dev container and the lab (below).
 
 ### Or: the dev container
@@ -58,6 +58,31 @@ dotnet build Fathom.slnx -warnaserror && dotnet test --solution Fathom.slnx && d
   deliberate edit, never a silent shrink.
 - New behaviour comes with tests. The suite runs against agents Fathom serves on loopback, so no hardware is needed.
 
+## Releasing
+
+A release is a tag. Its workflow (`.github/workflows/release.yml`) tests, runs the lab, builds every package and installs
+each on its own platform (`packages.yml`), then publishes. To cut one:
+
+1. Set the version in `Directory.Build.props` (`VersionPrefix`, `VersionSuffix`) and the module's `Prerelease` in
+   `src/Fathom.Snmp.PowerShell/Fathom.Snmp.psd1`.
+2. Rename `# Unreleased` in `CHANGELOG.md` to `# Fathom <version>`. The release's notes are that section, and a tag
+   without one is refused.
+3. Tag `v<version>` and push the tag. A version with a pre-release part is published as a pre-release.
+
+What it publishes, and what each channel needs:
+
+| Channel | What | Needs |
+| --- | --- | --- |
+| GitHub Release | every file, `SHA256SUMS.txt`, and a provenance attestation per file | nothing |
+| GitHub Packages | the NuGet packages and the .NET tool; the container image `ghcr.io/schroeder247/fathom-snmp` | nothing |
+| nuget.org | the NuGet packages and the .NET tool | secret `NUGET_API_KEY` |
+| PowerShell Gallery | the module | secret `PSGALLERY_API_KEY` |
+| Homebrew, Scoop | the formula to `schroeder247/homebrew-fathom-snmp`, the manifest to `schroeder247/scoop-fathom-snmp` | both repositories, and secret `PACKAGE_MANAGERS_TOKEN` (contents: write on them) |
+| winget | a pull request to `microsoft/winget-pkgs`, stable releases only | secret `WINGET_TOKEN` (`public_repo`) |
+| AUR | `fathom-snmp-bin`'s PKGBUILD and .SRCINFO | an AUR account with the package, and secret `AUR_SSH_PRIVATE_KEY` |
+
+A channel without its secret is skipped with a notice, so a release never waits on one.
+
 ## Where a test belongs
 
 Three tiers, sorted by what a test may touch, not by what it is about:
@@ -65,8 +90,9 @@ Three tiers, sorted by what a test may touch, not by what it is about:
 | Tier | May touch | Runs | Where |
 |---|---|---|---|
 | **Fast** | one process: fakes, `FakeTimeProvider`, no sleeps, no real clock | every push, Linux, Windows and macOS | most of every test project |
-| **Loopback** | this machine only: in-process agents on 127.0.0.1, recorded data, golden files | every push, every OS (the same gate) | in-process twins; `tests/Fathom.Templates.Tests/Golden` |
-| **Lab** | the real systems: net-snmp agents, Zabbix, snmp_exporter | nightly, on demand, and before every release (Linux) | `tests/Fathom.Integration.Tests`, `[LabFact]` |
+| **Loopback** | this machine only: in-process agents on 127.0.0.1, recorded data, golden files | every push, every OS (the same gate) | in-process twins; `tests/Fathom.Snmp.Templates.Tests/Golden` |
+| **Lab** | the real systems: net-snmp agents, Zabbix, snmp_exporter | nightly, on demand, and before every release (Linux) | `tests/Fathom.Snmp.Integration.Tests`, `[LabFact]` |
+| **Packages** | each platform's installers, built, installed, used and removed on that platform's runner | on demand, on a pull request that touches the packaging, and before every release (Windows, Linux, macOS) | `.github/workflows/packages.yml`, `installer/`, `tools/package-*.ps1` |
 
 - **Behaviour goes in the fast tiers.** The lab proves one thing per boundary -- that a real agent, a real Zabbix,
   a real snmp_exporter agree with Fathom -- never a feature the fast tiers can test.
@@ -85,13 +111,13 @@ Three tiers, sorted by what a test may touch, not by what it is about:
 
 ```bash
 docker compose --profile lab up -d --build
-docker compose exec workspace tests/Fathom.Integration.Tests/lab/test.sh
+docker compose exec workspace tests/Fathom.Snmp.Integration.Tests/lab/test.sh
 docker compose --profile lab down
 ```
 
 `podman compose` takes the same arguments. The facts run inside the `workspace` container on the lab's network, so
 the agents are reachable at their own addresses whatever the engine or OS. See
-[`tests/Fathom.Integration.Tests/lab/README.md`](tests/Fathom.Integration.Tests/lab/README.md).
+[`tests/Fathom.Snmp.Integration.Tests/lab/README.md`](tests/Fathom.Snmp.Integration.Tests/lab/README.md).
 
 ## Documentation
 
@@ -101,12 +127,12 @@ followed by its output). Read it before adding or moving a page.
 
 **PowerShell examples are run, not trusted.** A page that carries
 `<!-- examples: run against samples/Lab by DocumentationExampleTests -->` has every `powershell` block run in order
-against the lab by `tests/Fathom.PowerShell.Tests/DocumentationExampleTests.cs`, and the `Output` block under each
+against the lab by `tests/Fathom.Snmp.PowerShell.Tests/DocumentationExampleTests.cs`, and the `Output` block under each
 compared with what it printed. Outputs are generated, never typed:
 
 ```bash
-FATHOM_DOCS_WRITE=1 dotnet test --project tests/Fathom.PowerShell.Tests                                   # every page
-FATHOM_DOCS_WRITE=1 FATHOM_DOCS_PAGE=Get-SnmpValue.md dotnet test --project tests/Fathom.PowerShell.Tests # one page
+FATHOM_DOCS_WRITE=1 dotnet test --project tests/Fathom.Snmp.PowerShell.Tests                                   # every page
+FATHOM_DOCS_WRITE=1 FATHOM_DOCS_PAGE=Get-SnmpValue.md dotnet test --project tests/Fathom.Snmp.PowerShell.Tests # one page
 ```
 
 Review the diff it leaves. A block the test cannot run (installing the module) carries `<!-- not run: why -->` on the
@@ -117,7 +143,7 @@ line above it.
 `samples/Snippets`, one file per page), word for word. Change the region, never the page, and render:
 
 ```bash
-FATHOM_WRITE_SNIPPETS=1 dotnet test --project tests/Fathom.Core.Tests
+FATHOM_WRITE_SNIPPETS=1 dotnet test --project tests/Fathom.Snmp.Core.Tests
 ```
 
 `SnippetTests` fails on a fence that differs from its region, a marker that names no region, and a region no page
@@ -127,7 +153,7 @@ shows. The few fences that cannot be regions are listed, with the reason, in
 **The cmdlet pages are the module's `Get-Help`.** After editing anything under `docfx/powershell/`, run
 `./tools/build-help.ps1` (PowerShell 7.6+, with platyPS:
 `Install-PSResource -Name Microsoft.PowerShell.PlatyPS -Version 1.0.3 -Scope CurrentUser`). It compiles the pages into
-`src/Fathom.PowerShell/en-US/`, which is committed; `HelpTests` fails while the shipped help disagrees with the pages.
+`src/Fathom.Snmp.PowerShell/en-US/`, which is committed; `HelpTests` fails while the shipped help disagrees with the pages.
 
 **The site.** The API reference comes from the XML doc comments in `src/` (every public member is documented;
 CS1591 is an error). To preview the site, install the DocFX version `.github/workflows/docs.yml` pins and run

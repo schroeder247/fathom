@@ -1,0 +1,15 @@
+#!/bin/sh
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# The postrm of the fathom-snmp and fathom-snmp-powershell debs (fathom-snmp.yaml, fathom-snmp-powershell.yaml). /var/lib/fathom-snmp is Fathom's all-users MIB cache -- the assemblies and the
+# signing.key that fathom mib and Import-SnmpMib -Scope AllUsers compile at run time -- which no package lists, so
+# dpkg cannot remove it: this does, on purge only. dpkg calls postrm with remove, purge, upgrade, failed-upgrade,
+# abort-install, abort-upgrade or disappear; remove keeps state for a reinstall, as Debian keeps it until a purge.
+set -e
+# The command line and the PowerShell module share the cache, so it goes only once neither is left: whichever of
+# fathom-snmp and fathom-snmp-powershell goes last takes it (both run this script).
+
+if [ "$1" = purge ]; then
+    [ -e /usr/lib/fathom-snmp/fathom ] || [ -d /usr/local/share/powershell/Modules/Fathom.Snmp ] || rm -rf /var/lib/fathom-snmp
+fi

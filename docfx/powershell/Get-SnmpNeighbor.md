@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -230,7 +230,7 @@ A target's name or address.
 ### Fathom.Snmp.SnmpTarget
 A target.
 
-### Fathom.ISnmpTargetNode
+### Fathom.IFathomTargetNode
 A node of the context's tree.
 
 ### Fathom.SnmpNeighbor

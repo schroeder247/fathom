@@ -1,0 +1,8 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# lintian's overrides for the fathom-snmp-sdk deb, installed as /usr/share/lintian/overrides/fathom-snmp-sdk (fathom-snmp-sdk.yaml).
+
+# /etc/opt/NuGet/Config is the one machine-wide folder NuGet reads on Linux; its path is fixed
+# in NuGet. See fathom-snmp-sdk.yaml.
+fathom-snmp-sdk: dir-or-file-in-etc-opt

@@ -13,8 +13,8 @@ inheriting 10 s.
 
 <!-- snippet: tutorial-watch-observe -->
 ```csharp
-var plan = new SnmpPollPlan(["sysName.0", "sysUpTime.0", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
-await using SnmpMonitor monitor = environment.Observe(plan);
+var plan = new FathomPollPlan(["sysName", "sysUpTime", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
+await using FathomMonitor monitor = environment.Observe(plan);
 Console.WriteLine($"{monitor.Leaves} leaves polling");
 
 await foreach (SnmpVariableSample sample in monitor.Take(4))
@@ -63,7 +63,7 @@ dc-a/core-1 ifOperStatus.1 = 1
 dc-a/core-1 ifInOctets.1 = 18161
 dc-a/core-2 ifOperStatus.1 = 1
 dc-a/core-2 ifInOctets.1 = 18162
-SnmpPollStatus { Polls = 5, Answering = 3, Broken = 0, Ticks = 5, Failures = 0, LastTickAt = 11/29/2026 18:14:05 +00:00, LastDuration = 00:00:00.0011827, LastFailureAt = , LastFailure =  }
+FathomPollStatus { Polls = 5, Answering = 3, Broken = 0, Ticks = 5, Failures = 0, LastTickAt = 11/29/2026 18:14:05 +00:00, LastDuration = 00:00:00.0011827, LastFailureAt = , LastFailure =  }
 ```
 
 Two consumers of one node are two polls; each gets the whole stream. A branch observed alone polls alone.
@@ -75,7 +75,7 @@ text, and a detector as a `Select`.
 
 <!-- snippet: tutorial-watch-plane -->
 ```csharp
-await using var plane = new SnmpDataPlane(environment, new SnmpPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
+await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
 
 await foreach (SnmpVariableSampleBatch window in plane.Windows(TimeSpan.FromSeconds(1)).Take(2))
     Console.WriteLine($"{window}: {string.Join("; ", window.Targets.Select(t => $"{t} " + string.Join(", ", window.For(t).Entries)))}");
@@ -93,8 +93,11 @@ filtered core-2 ifInOctets.1 = 18162
 ```
 
 In a configuration, the `Watches` are this plane, started with the host and handed to every consumer that asks
-(`context.Plane`, or `SnmpDataPlane` from the container); a watch's `Rules` log a matching sample at a level, a
-`LogLevel` from `Microsoft.Extensions.Logging`.
+(`context.Plane`, or `FathomDataPlane` from the container); a watch's `Rules` log a matching sample at a level, a
+`LogLevel` from `Microsoft.Extensions.Logging`. The watch is said in code or in the file, beside step 4's
+environment:
+
+# [C#](#tab/csharp)
 
 <!-- snippet: tutorial-watch-rules -->
 ```csharp
@@ -102,6 +105,24 @@ FathomConfiguration configuration = /* step 4 */ new FathomConfiguration()
     .Watch("ports", w => w.WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("ifOperStatus.1")
         .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 is down"));
 ```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: tutorial-watch-rules -->
+```yaml
+Fathom:
+  # Environments: step 4's
+  Watches:
+    ports:
+      Interval: 00:00:00.5
+      Objects: [ ifOperStatus.1 ]                  # port 1: this rule is about one row
+      Rules:
+        - When: 'Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2'
+          Level: Warning
+          Message: port 1 is down
+```
+
+---
 
 Output, when a port is down:
 

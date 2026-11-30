@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
+using System.Threading.Channels;
 using Fathom;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +30,16 @@ internal static class TrapsAndInforms
         }
         #endregion
         return (sender, linkDown);
+    }
+
+    [ConfigurationExample("traps-and-informs-receiver-configuration")]
+    public static FathomConfiguration ReceiverConfiguration()
+    {
+        #region traps-and-informs-receiver-configuration
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Receiver("traps", traps => traps.WithBind("0.0.0.0:162").WithBuffer(1000, BoundedChannelFullMode.DropOldest));
+        #endregion
+        return configuration;
     }
 
     public static async Task ReceiversAsync(FathomContext context)
@@ -101,5 +112,20 @@ internal static class TrapsAndInforms
         });
         await SnmpNotifications.Trap(linkDown, secure).SendAsync();
         #endregion
+    }
+
+    [ConfigurationExample("traps-and-informs-v3-configuration")]
+    public static FathomConfiguration V3Configuration()
+    {
+        #region traps-and-informs-v3-configuration
+        FathomConfiguration configuration = new FathomConfiguration()
+            .AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")
+            .Receiver("traps", traps =>
+            {
+                traps.WithBind("0.0.0.0:162");
+                traps.EngineIdFile = "/var/lib/fathom/receiver.state";
+            });
+        #endregion
+        return configuration;
     }
 }

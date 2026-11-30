@@ -5,7 +5,7 @@ This README only; each MIB file beside it carries its own copyright and licence,
 -->
 # MIB text for the built-in corpus's descriptions
 
-The built-in corpus (`src/Fathom.Core/Resources/mib-index.tsv`) gives every node a DESCRIPTION when that node comes
+The built-in corpus (`src/Fathom.Snmp.Core/Resources/mib-index.tsv`) gives every node a DESCRIPTION when that node comes
 from one of these files. The files are copied unchanged from upstream. Each one is here because its licence permits
 redistributing it and text taken from it. Two rules decide that, and they are checked by
 `CorpusDescriptionTests` rather than trusted:

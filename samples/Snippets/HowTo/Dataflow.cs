@@ -8,10 +8,10 @@ namespace Snippets.HowTo;
 // docfx/articles/how-to/dataflow.md: the plane at the head of async LINQ, Channels and TPL Dataflow.
 internal static class Dataflow
 {
-    public static async Task<SnmpDataPlane> HeadAsync(FathomContext context)
+    public static async Task<FathomDataPlane> HeadAsync(FathomContext context)
     {
         #region dataflow-head
-        SnmpDataPlane plane = context.Plane!;
+        FathomDataPlane plane = context.Plane!;
 
         await foreach (SnmpVariableSample sample in plane
             .Where(sample => sample.Object.Name.StartsWith("ifInOctets", StringComparison.Ordinal))
@@ -21,7 +21,7 @@ internal static class Dataflow
         return plane;
     }
 
-    public static async Task WindowsAsync(SnmpDataPlane plane)
+    public static async Task WindowsAsync(FathomDataPlane plane)
     {
         #region dataflow-windows
         await foreach (SnmpVariableSampleBatch window in plane.Windows(TimeSpan.FromSeconds(1)).Take(1))
@@ -33,7 +33,7 @@ internal static class Dataflow
         #endregion
     }
 
-    public static async Task FilterFromTextAsync(SnmpDataPlane plane)
+    public static async Task FilterFromTextAsync(FathomDataPlane plane)
     {
         #region dataflow-filter-from-text
         await foreach (SnmpVariableSample sample in plane.Where("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 18161").Take(1))
@@ -41,7 +41,7 @@ internal static class Dataflow
         #endregion
     }
 
-    public static async Task FanOutAsync(SnmpDataPlane plane, ISnmpSampleSink sink)
+    public static async Task FanOutAsync(FathomDataPlane plane, IFathomSampleSink sink)
     {
         #region dataflow-fan-out
         var toSink = new ActionBlock<SnmpVariableSample>(

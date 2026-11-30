@@ -21,7 +21,7 @@ itself wherever a read across many targets must survive one bad one.
 ```csharp
 try
 {
-    await channel.ReadAsync(["sysName.0"]);
+    await channel.ReadAsync(["sysName"]);
 }
 catch (SnmpException failure)
 {
@@ -50,6 +50,21 @@ Logging is a word at a level, like `Interval`: the context's `Logging:` applies 
 environment's, a scope's or a target's narrows it. Four kinds exist — `Reads`, `Polls`, `Wire`, `Rules` — and `Wire` at
 `Trace` prints every varbind that crosses the socket.
 
+# [C#](#tab/csharp)
+
+<!-- snippet: troubleshoot-logging -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .WithLogging(logging => logging.WithLevel(LogLevel.Information))
+    .Environment("lab", lab => lab
+        .Scope("dc-a", dc => dc
+            .Target("edge-9", "10.0.0.9", edge => edge
+                .WithLogging(logging => logging.WithKind("Wire", LogLevel.Trace)))));   // this one target: every PDU and varbind
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: troubleshoot-logging -->
 ```yaml
 Fathom:
   Logging:
@@ -65,6 +80,8 @@ Fathom:
                 Kinds:
                   Wire: Trace         # this one target: every PDU and varbind
 ```
+
+---
 
 Output:
 
@@ -142,17 +159,17 @@ ISnmpChannel local = factory.Create(new SnmpTarget { Name = "replica", EndPoint 
 ```
 
 An `ISnmpExchange` of your own stands in for the socket where the fault is on the wire — the
-`Silent` exchange in `tests/Fathom.Core.Tests/ResilienceTests.cs` is the pattern — and a
+`Silent` exchange in `tests/Fathom.Snmp.Core.Tests/ResilienceTests.cs` is the pattern — and a
 `FakeTimeProvider` makes a timeout happen now. See [Test SNMP code](test-snmp-code.md).
 
 ## 7. Read the status
 
-Every tier reports `SnmpPollStatus`: `Polls`, `Answering`, `Broken` (circuits open right now), `Ticks`,
+Every tier reports `FathomPollStatus`: `Polls`, `Answering`, `Broken` (circuits open right now), `Ticks`,
 `Failures`, the last tick, its duration, and the last failure with its message.
 
 <!-- snippet: troubleshoot-status -->
 ```csharp
-SnmpPollStatus status = context.Status;
+FathomPollStatus status = context.Status;
 Console.WriteLine($"{status.Answering}/{status.Polls} answering, {status.Broken} broken, last failure: {status.LastFailure}");
 ```
 

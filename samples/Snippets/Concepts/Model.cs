@@ -22,8 +22,8 @@ internal static class Model
     public static async Task SetAndTableAsync(ISnmpChannel channel, SnmpMib mib)
     {
         #region model-set-and-table
-        SnmpVariableSet read = await channel.ReadAsync(["sysName.0", "sysUpTime.0"]);
-        Console.WriteLine(read.Get<string>("sysName.0"));                 // prints: core-1
+        SnmpVariableSet read = await channel.ReadAsync(["sysName", "sysUpTime"]);
+        Console.WriteLine(read.Get<string>("sysName"));                 // prints: core-1
         SnmpTable table = await channel.TableAsync("ifTable", mib);
         Console.WriteLine(table[0].Get<string>("ifDescr"));                // prints: eth0
         #endregion

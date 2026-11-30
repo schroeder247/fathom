@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+
+Fathom, installed for every user of the machine. Three features, chosen in the feature tree or by ADDLOCAL:
+  Cli               fathom.exe and the self-contained runtime it runs on, in Program Files\Fathom SNMP\bin, on the system
+                    PATH. Always installed.
+  PowerShellModule  the module in Program Files\PowerShell\Modules\Fathom.Snmp\<version>, PowerShell 7's all-users path,
+                    which pwsh puts on PSModulePath itself. On by default.
+  SdkPackages       the SDK's NuGet packages in Program Files (x86)\Fathom SNMP\packages, registered as a machine-wide
+                    source the way Visual Studio registers its offline packages. Off by default.
+A later version replaces this one (MajorUpgrade); uninstalling removes every file, the PATH entry and the source, and
+every folder the installer created once it is empty. Windows Installer does that itself for a folder no CreateFolder
+row names, and never removes one that still holds someone else's files (CreateFolder table, Remarks), so the shared
+PowerShell\Modules and NuGet\Config need no RemoveFolder. Uninstalling also removes %ProgramData%\Fathom SNMP, the all-users
+MIB cache Fathom writes at run time; an upgrade keeps it (see the Cli feature).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="Fathom SNMP" Manufacturer="Fathom contributors" Version="$(var.ProductVersion)" UpgradeCode="$(var.UpgradeCode)"
+           Scope="perMachine" Language="1033" Compressed="yes">
+    <SummaryInformation Description="Fathom SNMP $(var.FathomVersion): the fathom command line, the PowerShell module and the SDK packages" />
+    <!--
+      afterInstallInitialize: the installed version is removed whole before this one installs (so a file only it had,
+      say a renamed module file, goes with it), but inside this install's transaction, so a failed upgrade rolls back to
+      the old version rather than leaving neither, as the default afterInstallValidate does (MajorUpgrade/@Schedule).
+      AllowSameVersionUpgrades: every build has a new ProductCode, so a rebuilt release would otherwise install beside the
+      first as a second product over the same files; the MSI version carries the whole SemVer in its three fields
+      (tools/package-windows.ps1), so the same version is only ever the same release. MigrateFeatures (on by default)
+      keeps the features installed now, unless the upgrade's command line names its own (MigrateFeatureStates action).
+    -->
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Fathom is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!--
+      The other architecture's MSI installs the same files to the same paths, so the two cannot both be installed: the
+      second would join the first's components (same paths, so the same generated component GUIDs) and, the files being
+      the same version, keep its binaries; an arm64 Fathom could be running the x64 fathom.exe. Each keeps its own
+      upgrade line (neither replaces the other), so detect the other and refuse.
+    -->
+    <Upgrade Id="$(var.OtherUpgradeCode)">
+      <UpgradeVersion Property="FATHOMOTHERARCHITECTURE" Minimum="0.0.0" OnlyDetect="yes" />
+    </Upgrade>
+    <Launch Condition="Installed OR NOT FATHOMOTHERARCHITECTURE"
+            Message="Fathom for another processor architecture is installed. Uninstall it (Settings, Apps) and run this installer again." />
+
+    <!--
+      A silent install closes whatever holds a file it replaces (Using Windows Installer with Restart Manager): here a
+      user's pwsh with the module loaded (perhaps the very shell running winget upgrade) or a running fathom.
+      DisableShutdown (MSIRESTARTMANAGERCONTROL) still finds the files in use, and full UI lists them, but never closes
+      the user's processes: the file is replaced and its old copy deleted at the next restart, exit code 3010.
+    -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
+    <!-- Every install, change and removal logs to %TEMP%\MSI*.LOG, so one started by double-click or from Settings can be
+         diagnosed afterwards; msiexec /l still chooses its own log (MsiLogging). -->
+    <Property Id="MsiLogging" Value="voicewarmup" />
+
+    <Property Id="ARPCOMMENTS" Value="Fathom SNMP $(var.FathomVersion)" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/schroeder247/fathom" />
+    <Property Id="ARPHELPLINK" Value="https://schroeder247.github.io/fathom/" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/schroeder247/fathom/releases" />
+    <!-- InstallLocation in the Uninstall key, which Windows Installer leaves empty unless the package sets it
+         (Configuring Add/Remove Programs with Windows Installer); directories resolve at CostFinalize. -->
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+    <!-- The all-users MIB cache's root, for RemoveFolderEx in the Cli feature: MibAssemblyStore's CommonApplicationData. -->
+    <Property Id="FathomProgramData" Value="%ProgramData%\Fathom SNMP\" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="Fathom SNMP">
+        <Directory Id="BINFOLDER" Name="bin" />
+      </Directory>
+      <Directory Id="POWERSHELLFOLDER" Name="PowerShell">
+        <Directory Id="MODULESFOLDER" Name="Modules">
+          <Directory Id="MODULEFOLDER" Name="Fathom.Snmp">
+            <Directory Id="MODULEVERSIONFOLDER" Name="$(var.ModuleVersion)" />
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramFilesFolder">
+      <Directory Id="NUGETFOLDER" Name="NuGet">
+        <Directory Id="NUGETCONFIGFOLDER" Name="Config" />
+      </Directory>
+      <Directory Id="FEEDFOLDER" Name="Fathom SNMP">
+        <Directory Id="PACKAGESFOLDER" Name="packages" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Cli" Title="Command line" Level="1" AllowAbsent="no" Display="expand"
+             Description="fathom.exe on the system PATH: self-contained, so no .NET is needed to run it.">
+      <!--
+        The command itself, with what lives and dies with it: its PATH entry, and the all-users MIB cache that
+        Import-SnmpMib -Scope AllUsers and fathom mib write to %ProgramData%\Fathom SNMP at run time. RemoveFolderEx deletes
+        that folder and everything under it when this component is removed (On, by default uninstall), but only on a
+        removal of the whole product that is not an upgrade's (util:RemoveFolderEx/@Condition). REMOVE is ALL from the
+        start of a complete uninstall (msiexec /x, Settings, winget); the one exception the REMOVE property page names,
+        a removal by setting the top feature absent, cannot happen here, as Cli cannot be deselected. And
+        UPGRADINGPRODUCTCODE is set only when RemoveExistingProducts removes the old version for a new one
+        (UPGRADINGPRODUCTCODE property), so the cache survives every upgrade. The Property may hold %environment%
+        variables and must be set before CostInitialize, when RemoveFolderEx runs, as a Property table value is. The
+        per-user cache, %LOCALAPPDATA%\fathom-snmp, stays: a per-machine uninstall runs as one user and does not reach into
+        every user's profile.
+      -->
+      <Component Directory="BINFOLDER">
+        <File Source="$(var.CliDir)\fathom.exe" KeyPath="yes" />
+        <Environment Id="FathomOnPath" Name="PATH" Value="[BINFOLDER]" Part="last" Action="set" System="yes" Permanent="no" />
+        <util:RemoveFolderEx Property="FathomProgramData" Condition='REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE' />
+      </Component>
+      <!-- The rest of the self-contained publish beside it (the runtime, the DLLs, the satellite folders), so nothing is
+           extracted at run time; fathom.exe has its own component above, and the notices theirs in INSTALLFOLDER below.
+           An Exclude names its file the way Include does, as the two must match paths (Exclude/@Files). -->
+      <Files Directory="BINFOLDER" Include="$(var.CliDir)\**">
+        <Exclude Files="$(var.CliDir)\fathom.exe" />
+        <Exclude Files="$(var.CliDir)\LICENSE" />
+        <Exclude Files="$(var.CliDir)\THIRD-PARTY-NOTICES.md" />
+      </Files>
+      <Component Directory="INSTALLFOLDER">
+        <File Source="$(var.CliDir)\LICENSE" KeyPath="yes" />
+      </Component>
+      <Component Directory="INSTALLFOLDER">
+        <File Source="$(var.CliDir)\THIRD-PARTY-NOTICES.md" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+    <Feature Id="PowerShellModule" Title="PowerShell module" Level="1"
+             Description="The Fathom module for PowerShell 7.6 and later, for every user: Import-Module -Name Fathom.">
+      <Files Directory="MODULEVERSIONFOLDER" Include="$(var.ModuleDir)\**" />
+    </Feature>
+
+    <Feature Id="SdkPackages" Title="SDK packages" Level="2"
+             Description="The SDK's NuGet packages on disk, registered as the machine-wide package source 'Fathom SNMP (installed)', so a project restores them with no download.">
+      <Files Directory="PACKAGESFOLDER" Include="$(var.PackagesDir)\*.nupkg" />
+      <!-- NuGet's machine-wide folder is Program Files (x86) on every architecture, a 32-bit directory, which ICE80 wants
+           a 32-bit component in. Files cannot say the same of the packages beside it: the project says why ICE80 is off. -->
+      <Component Directory="NUGETCONFIGFOLDER" Bitness="always32">
+        <File Source="Fathom.Snmp.Offline.config" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+    <ui:WixUI Id="WixUI_FeatureTree" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+  </Package>
+</Wix>

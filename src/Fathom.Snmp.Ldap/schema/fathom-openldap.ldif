@@ -1,0 +1,233 @@
+# Fathom's attributes and classes for OpenLDAP (and any server that takes cn=config schema).
+#
+# GENERATED from schema/fathom-adlds.ldif by tools/generate-openldap-schema.py -- do not edit by hand. The
+# two directories Fathom supports must agree about what its own words are, so one file is written and the
+# other is derived from it.
+#
+# BEFORE YOU IMPORT. Replace the OID arc 1.3.6.1.4.1.99999 with your own Private Enterprise Number
+# (https://www.iana.org/assignments/enterprise-numbers). An OID you do not own will collide with whoever does.
+#
+# HOW TO IMPORT:
+#   ldapadd -Y EXTERNAL -H ldapi:/// -f fathom-openldap.ldif
+#
+# CONFIDENTIALITY. fathomAuthPassword, fathomPrivPassword, fathomAuthKey, fathomPrivKey and fathomCommunity
+# carry secrets. OpenLDAP has no equivalent of AD's confidential-attribute flag, so the equivalent protection
+# is an ACL: grant read on them to the account Fathom binds as and to nobody else, e.g.
+#
+#   olcAccess: to attrs=fathomAuthPassword,fathomPrivPassword,fathomAuthKey,fathomPrivKey,fathomCommunity
+#     by dn.exact="cn=fathom,ou=Service,dc=example,dc=com" read
+#     by * none
+#
+# Read them over StartTLS or LDAPS; the default in Fathom.Snmp.Ldap is StartTLS and a cleartext bind with a
+# password is refused.
+
+dn: cn=fathom,cn=schema,cn=config
+objectClass: olcSchemaConfig
+cn: fathom
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.1 NAME 'fathomAddress'
+   DESC 'Where the device is: host, host:port, [::1]:161.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.2 NAME 'fathomName'
+   DESC 'What the device is called in Fathom; its cn when unset.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.3 NAME 'fathomCommunity'
+   DESC 'The community string, for v1 and v2c. Confidential.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.4 NAME 'fathomSnmpVersion'
+   DESC 'V1, V2c or V3.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.5 NAME 'fathomUsmUserName'
+   DESC 'The USM user this device is read as, by name.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.6 NAME 'fathomInterval'
+   DESC 'How often to poll: 30s, 5m, or 00:00:30.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.7 NAME 'fathomTimeout'
+   DESC 'How long to wait for an answer.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.8 NAME 'fathomRetries'
+   DESC 'How many times to ask again.'
+   EQUALITY integerMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.27
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.9 NAME 'fathomTag'
+   DESC 'A label: role=core, site=dc-a, or a bare poe. One per value.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.10 NAME 'fathomWatch'
+   DESC 'A watch assigned here, by name. One per value.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.11 NAME 'fathomPolicy'
+   DESC 'A policy assigned here, by name. One per value.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.12 NAME 'fathomAuthProtocol'
+   DESC 'HmacSha256, HmacSha1, Md5, ... (RFC 3414 and RFC 7860).'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.13 NAME 'fathomAuthPassword'
+   DESC 'The USM authentication passphrase. Confidential; grant CONTROL_ACCESS narrowly.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.14 NAME 'fathomPrivProtocol'
+   DESC 'Aes128, Aes256, Des, ... (RFC 3826).'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.15 NAME 'fathomPrivPassword'
+   DESC 'The USM privacy passphrase. Confidential; grant CONTROL_ACCESS narrowly.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.16 NAME 'fathomAuthKey'
+   DESC 'The USM authentication key as hex (RFC 3414 2.6 Ku), held instead of the passphrase. Confidential.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.17 NAME 'fathomPrivKey'
+   DESC 'The USM privacy key as hex, held instead of the passphrase. Confidential.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.18 NAME 'fathomView'
+   DESC 'A subtree the members of this VACM group may read. One per value.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.19 NAME 'fathomViewExclude'
+   DESC 'A subtree carved out of what this VACM group may read. One per value.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.20 NAME 'fathomVacmWrite'
+   DESC 'Whether this VACM group may write as well as read.'
+   EQUALITY booleanMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.7
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.21 NAME 'fathomObject'
+   DESC 'An object a watch collects, by name or OID: sysUpTime.0, ifTable, 1.3.6.1.2.1.1.5.0.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.22 NAME 'fathomWhere'
+   DESC 'Which targets a watch collects from, as a predicate: Tag("role") == "core".'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.23 NAME 'fathomStagger'
+   DESC 'How wide to spread a watch''s first ticks across the targets it reaches.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.24 NAME 'fathomWhen'
+   DESC 'A rule''s predicate over the SAMPLE -- Value.ToInt64() == 2. Not fathomWhere, which selects targets.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.25 NAME 'fathomLevel'
+   DESC 'At what level a rule''s match is logged: Trace, Debug, Information, Warning, Error, Critical.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcAttributeTypes: ( 1.3.6.1.4.1.99999.1.1.26 NAME 'fathomMessage'
+   DESC 'What a rule says when it matches; the sample''s provenance rides along as properties.'
+   EQUALITY caseIgnoreMatch
+   SUBSTR caseIgnoreSubstringsMatch
+   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15
+   SINGLE-VALUE
+   )
+olcObjectClasses: ( 1.3.6.1.4.1.99999.1.2.1 NAME 'fathomDevice'
+   DESC 'A device Fathom reads. Auxiliary: attach it to the object your directory already uses.'
+   SUP top AUXILIARY
+   MAY ( fathomAddress $ fathomName $ fathomCommunity $ fathomSnmpVersion $ fathomUsmUserName $ fathomInterval $ fathomTimeout $ fathomRetries $ fathomTag $ fathomWatch $ fathomPolicy )
+   )
+olcObjectClasses: ( 1.3.6.1.4.1.99999.1.2.2 NAME 'fathomScope'
+   DESC 'A level of the tree. Auxiliary on an organizationalUnit; its words cascade to everything beneath.'
+   SUP top AUXILIARY
+   MAY ( fathomCommunity $ fathomSnmpVersion $ fathomUsmUserName $ fathomInterval $ fathomTimeout $ fathomRetries $ fathomTag $ fathomWatch $ fathomPolicy )
+   )
+olcObjectClasses: ( 1.3.6.1.4.1.99999.1.2.5 NAME 'fathomWatchDefinition'
+   DESC 'A watch: the objects to collect, how often, and from which targets. Named by its cn.'
+   SUP top STRUCTURAL
+   MUST ( cn )
+   MAY ( fathomObject $ fathomInterval $ fathomStagger $ fathomWhere )
+   )
+olcObjectClasses: ( 1.3.6.1.4.1.99999.1.2.6 NAME 'fathomRule'
+   DESC 'A rule of the watch it sits under: when a sample matches, say this at that level.'
+   SUP top STRUCTURAL
+   MUST ( cn )
+   MAY ( fathomWhen $ fathomLevel $ fathomMessage )
+   )
+olcObjectClasses: ( 1.3.6.1.4.1.99999.1.2.3 NAME 'fathomUsmUser'
+   DESC 'One SNMPv3 USM identity. Give it keys rather than passphrases where you can.'
+   SUP top STRUCTURAL
+   MUST ( cn )
+   MAY ( fathomName $ fathomAuthProtocol $ fathomAuthPassword $ fathomPrivProtocol $ fathomPrivPassword $ fathomAuthKey $ fathomPrivKey )
+   )
+olcObjectClasses: ( 1.3.6.1.4.1.99999.1.2.4 NAME 'fathomVacmGroup'
+   DESC 'What a VACM group may read. Auxiliary on a group whose name starts fathom-vacm-; its members are the group.'
+   SUP top AUXILIARY
+   MAY ( fathomView $ fathomViewExclude $ fathomVacmWrite $ fathomCommunity )
+   )

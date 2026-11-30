@@ -10,7 +10,7 @@ Hand-rolling is the last resort. Reach for `IAsyncEnumerable<T>` and the BCL's a
 on a `TimeProvider`, `System.Threading.Channels`, `FrozenDictionary`, keyed DI, `IOptionsMonitor<T>`,
 `IChangeToken`, Polly through `Microsoft.Extensions.Resilience`, service discovery, `IMeterFactory`,
 `ActivitySource`. A hand-roll is allowed only as a minimal adapter over a built-in interface, with the reason
-written beside it (the engine-id file lock in `Fathom.Wire` is the worked example).
+written beside it (the engine-id file lock in `Fathom.Snmp.Wire` is the worked example).
 
 ## Design around the protocol
 
@@ -35,7 +35,7 @@ turns what the channel let through into a stream of samples, and a reaction is L
 ## Everything is DI-composable
 
 Registration is `Add{Feature}` on `IServiceCollection` in the library's own namespace (`Fathom`):
-`AddSnmp` (with a section, or with `snmp => …` for the configuration in code — the one door), `AddSnmpMib`,
+`AddFathom` (with a section, or with `snmp => …` for the configuration in code — the one door), `AddSnmpMib`,
 `AddSnmpChannelDecorator`, `AddSnmpNotificationSender`, `AddSnmpAgent`. Every verb writes the one options
 graph (`FathomConfiguration`), so a verb and a file compose in either order. Multi-instance surfaces are
 factories with one `Create(string name)` (`ISnmpChannelFactory`, `ISnmpNotificationReceiverFactory`,
@@ -60,19 +60,21 @@ is a record; the approved PowerShell verbs are `Verbs*` constants, so an unappro
 Request/reply (`GET`, `GETNEXT`, `GETBULK`, `SET`) is a direct `await` at the leaf; retransmit and per-attempt
 timeout are substrate concerns at the exchange. A stream (a walk, a poll, the plane, a receiver) is
 `IAsyncEnumerable<T>`; a query over it is LINQ; every reader has its own bounded channel with a declared
-policy (`SnmpStreamPolicy`, lossless by default).
+policy (`FathomStreamPolicy`, lossless by default).
 
 ## Naming
 
 Honour the RFC's name for anything the RFCs name (`Varbind`, `Pdu`, `Community`, `Usm`, `Vacm`, `Counter32`,
 `TimeTicks`), then C# conventions on top. An instance with context is an `SnmpVariable*`
-(`SnmpVariableSample`, `SnmpVariableSet`, `SnmpVariableScope`); the wire pair is `Varbind`. Assembly equals
-root namespace.
+(`SnmpVariableSample`, `SnmpVariableSet`, `SnmpVariableScope`); the wire pair is `Varbind`. What ships is named
+`Fathom.Snmp` (the projects, assemblies and NuGet IDs `Fathom.Snmp.*`, the module `Fathom.Snmp`, the OS packages
+`fathom-snmp`), because "fathom" alone is other projects' name in those registries; the namespace you write is
+`Fathom`, and the command is `fathom`.
 
 ## Testing
 
 Four layers: the wire against `System.Formats.Asn1` and the RFC vectors; the core against served twins on
 loopback with a `FakeTimeProvider`; the tiers (CLI, PowerShell, templates) against a served device; the lab
-(`tests/Fathom.Integration.Tests`) against real net-snmp agents and a real Zabbix, opt-in. Every test project
+(`tests/Fathom.Snmp.Integration.Tests`) against real net-snmp agents and a real Zabbix, opt-in. Every test project
 pins its own case count. Design-conformance tests (`DesignConformanceTests`) lock the event catalogue to the
 attributes, the naming rules to the types, and every `Add*` verb to a container that validates.

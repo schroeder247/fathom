@@ -123,7 +123,7 @@ is answered `authorizationError` and changes nothing. A VACM write view, when th
 
 The SDK knows which of its own fields are secrets. `[Secret]` marks a model property — `SnmpTarget.Community`,
 `UsmUser.AuthPassword`, `UsmUser.PrivPassword`, and the matching keys of the config-file model — and
-`SnmpSecrets` discovers the marks once by reflection, so redaction, encryption and auditing read the mark
+`FathomSecrets` discovers the marks once by reflection, so redaction, encryption and auditing read the mark
 rather than keeping a list. A new secret field is covered by adding the attribute, not by a second edit.
 
 In memory a secret is a **`ProtectedSecret`**: AES-GCM ciphertext under a per-process key, never a plaintext
@@ -135,7 +135,7 @@ value are equal (a `UsmUser` still keys a cache) while the plaintext stays seale
 At rest a secret is either **not in the file** — the configuration providers that already exist lay it over
 the configuration, a key-per-file directory (systemd's `LoadCredential` mounts one at `$CREDENTIALS_DIRECTORY`) or
 an environment variable, under the same key the file would use — or an **`enc.v1.` token** produced by
-`SnmpSecretProtector` (PBKDF2-SHA256 + AES-256-GCM; a wrong passphrase fails the GCM tag, never returns
+`FathomSecretProtector` (PBKDF2-SHA256 + AES-256-GCM; a wrong passphrase fails the GCM tag, never returns
 garbage). An `enc.v1.` token that reaches composition with no protector to read it fails **at composition**,
 naming the key — a token is never sent on the wire as if it were the community.
 

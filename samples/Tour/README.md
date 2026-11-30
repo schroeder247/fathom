@@ -5,7 +5,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 # Tour
 
 The whole SDK in one run, on loopback: three agents served in this process (`core-1`, `core-2`, `edge-1` on
-UDP 16161–16163), the environment `fathom.yaml` describes bound through `AddSnmp`, and then the verbs in the
+UDP 16161–16163), the environment `fathom.yaml` describes bound through `AddFathom`, and then the verbs in the
 order the tutorial teaches them — the tree and its indexers, `Where` narrowing to a scope, one read across
 every target, a walk grouped with async LINQ, a snapshot, a table, and `Observe` with the plan refined from
 environment to scope to target to branch, ending with the cadence each leaf actually polled at.

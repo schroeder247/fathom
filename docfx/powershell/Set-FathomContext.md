@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -30,6 +30,14 @@ Set-FathomContext -Path <String> [-PassThru] [-Exchange <IDictionary>] [-Logging
  [-Watches <IDictionary>] [-Sinks <IDictionary>] [-Api <IDictionary>] [<CommonParameters>]
 ```
 
+### Json
+```
+Set-FathomContext -Json <String> [-PassThru] [-Exchange <IDictionary>] [-Logging <IDictionary>]
+ [-Security <IDictionary>] [-Mibs <IDictionary>] [-Identify <IDictionary>] [-Policies <IDictionary>]
+ [-Environments <IDictionary>] [-Channels <IDictionary>] [-Receivers <IDictionary>] [-Agents <IDictionary>]
+ [-Watches <IDictionary>] [-Sinks <IDictionary>] [-Api <IDictionary>] [<CommonParameters>]
+```
+
 ## DESCRIPTION
 
 A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane its `Watches:` section declares, its receivers, agents and channel profiles, its MIB. Set-FathomContext is how the configuration gets there.
@@ -47,7 +55,7 @@ The lab the examples below run against is described in about_Fathom.
 ### EXAMPLE 1
 ```powershell
 Set-FathomContext -Path ./samples/Lab/lab.yaml
-Get-SnmpValue -Target core-1 -Object sysName.0 | Format-Table -Property Target, Object, Value
+Get-SnmpValue -Target core-1 -Object sysName | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
@@ -60,7 +68,40 @@ The lab's own configuration, read from its file: from here on `core-1` and `core
 
 ### EXAMPLE 2
 ```powershell
-Set-FathomContext -Watches @{ system = @{ Objects = @('sysName.0'); Interval = '1s' } }
+$configuration = New-FathomConfiguration | Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1
+Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1 -Address 127.0.0.1:1161 | Out-Null
+Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-2 -Address 127.0.0.1:1162 | Out-Null
+$configuration | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
+Get-Content -Path ./fathom.yaml
+Set-FathomContext -Properties $configuration
+Get-SnmpValue -Target core-1 -Object sysName | Format-Table -Property Target, Object, Value
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:02
+      Retries: 1
+      Community: public
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+
+Target Object    Value
+------ ------    -----
+core-1 sysName.0 core-1
+```
+
+The same context without the file: the configuration's verbs write the lab's configuration, whose YAML is the tree `samples/Lab/lab.yaml` holds, and -Properties makes it the context.
+
+### EXAMPLE 3
+```powershell
+Set-FathomContext -Watches @{ system = @{ Objects = @('sysName'); Interval = '1s' } }
 (Get-FathomContext).Options.Watches.Keys
 (Get-FathomContext).Environments.Targets.Name
 ```
@@ -71,9 +112,9 @@ core-1
 core-2
 ```
 
-A key alone writes the current context in place: the Watches section is added, the environments are as the file left them, and the plane starts.
+A key alone writes the current context in place: the Watches section is added, the environments are as they were, and the plane starts.
 
-### EXAMPLE 3
+### EXAMPLE 4
 ```powershell
 $configuration = @{
     Environments = @{
@@ -90,7 +131,7 @@ $configuration = @{
             }
         }
     }
-    Watches      = @{ ports = @{ Objects = @('ifOperStatus.1', 'ifOperStatus.2'); Interval = '30s' } }
+    Watches      = @{ ports = @{ Objects = @('ifOperStatus'); Interval = '30s' } }
 }
 Set-FathomContext -Properties $configuration
 (Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, EndPoint, Version, Community, Timeout, Retries
@@ -105,7 +146,7 @@ core-2 127.0.0.1:1162     V2c ***       00:00:02       2
 
 The whole tree as a hashtable: a scope holding two targets, and a watch. It is a new configuration, so the context is a new one; the community renders as `***`.
 
-### EXAMPLE 4
+### EXAMPLE 5
 ```powershell
 Copy-Item -Path ./samples/Lab/lab.yaml -Destination ./fathom.yaml
 Set-FathomContext -Path ./fathom.yaml
@@ -124,21 +165,21 @@ True
 
 A file is followed: the file is saved with a new timeout, and the same context reads it.
 
-### EXAMPLE 5
+### EXAMPLE 6
 ```powershell
-Set-FathomContext -Watches @{ system = @{ Objcets = 'sysName.0' } }
+Set-FathomContext -Watches @{ system = @{ Objcets = 'sysName' } }
 Set-FathomContext -Environments @{ lab = @{ Breaker = @{ FailureRatio = 1.5 } } }
 ```
 
 ```Output
-Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.SnmpWatchOptions: 'Objcets'
+Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomWatchOptions: 'Objcets'
 Set-FathomContext: the Fathom configuration is not usable:
-  • Fathom:Environments:lab:Breaker: FailureRatio: The field SnmpBreakerOptions.FailureRatio must be between 0 and 1.
+  • Fathom:Environments:lab:Breaker: FailureRatio: The field FathomBreakerOptions.FailureRatio must be between 0 and 1.
 ```
 
 A typo in a key, and a value out of range, are each refused at Set-FathomContext, naming the key; the context is as it was.
 
-### EXAMPLE 6
+### EXAMPLE 7
 ```powershell
 Get-FathomContext | Set-FathomContext -Logging @{ Level = 'Warning' } -PassThru | ForEach-Object -Process { $_['Logging:Level']; $_.Environments.Targets.Name }
 ```
@@ -151,9 +192,9 @@ core-2
 
 A context piped in is a configuration to build on: the new context starts from the current configuration with the keys applied, and -PassThru writes it to the pipeline.
 
-### EXAMPLE 7
+### EXAMPLE 8
 ```powershell
-Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-SnmpWatch -Name system -Objects sysUpTime.0 -Interval 1s | Set-FathomContext
+Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysUpTime -Interval 1s | Set-FathomContext
 Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, @{ Name = 'Value'; Expression = { [timespan]$_.Value } }
 ```
 
@@ -165,6 +206,19 @@ core-2 sysUpTimeInstance 3.04:05:06
 ```
 
 A configuration object from the builder verbs, piped in: the file read, a watch added, and the context its plane reads from.
+
+### EXAMPLE 9
+```powershell
+$json = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @(@{ Name = 'core-2'; Address = '127.0.0.1:1162' }) } } } | ConvertTo-Json -Depth 8
+Set-FathomContext -Json $json
+Get-SnmpValue -Target core-2 -Object sysName | ForEach-Object -Process { [string]$_.Value }
+```
+
+```Output
+core-2
+```
+
+JSON text sets the context as a file or a hashtable does: one more way into the same configuration.
 
 ## PARAMETERS
 
@@ -184,7 +238,7 @@ Accept wildcard characters: False
 ```
 
 ### -Path
-A YAML (`.yaml`, `.yml`) or JSON file with a `Fathom:` root. The file is followed with the framework's own reload, so a save reaches the tree without a restart. From the pipeline it binds a file's FullName or PSPath.
+A file with a `Fathom:` root in any format .NET's configuration reads: YAML (`.yaml`, `.yml`), JSON, INI (`.ini`), or a key-per-file directory. Over it, as a host lays its own: the file's environment overlay beside it (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. Every file is followed with the framework's own reload, so a save reaches the tree without a restart. From the pipeline it binds a file's FullName or PSPath.
 
 ```yaml
 Type: String
@@ -195,6 +249,21 @@ Required: True
 Position: Named
 Default value: None
 Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Json
+The configuration as JSON text: its own shape, as `Get-FathomConfiguration -AsHashtable | ConvertTo-Json` writes it, or a whole file's text with its `Fathom` root. It is read by the framework's JSON provider, once.
+
+```yaml
+Type: String
+Parameter Sets: Json
+Aliases:
+
+Required: True
+Position: Named
+Default value: None
+Accept pipeline input: False
 Accept wildcard characters: False
 ```
 

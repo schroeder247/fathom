@@ -151,7 +151,7 @@ per target:
 
 <!-- snippet: mibs-as-types-client-scope -->
 ```csharp
-ISnmpScope dallas = context.Environments["lab"]["dallas"];
+IFathomScope dallas = context.Environments["lab"]["dallas"];
 Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per target
 IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.TableAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
 ```
@@ -250,7 +250,7 @@ simulator, a proxy, a twin of a device that was read. What was bound from a devi
 
 ## Compiled at run time
 
-A vendor module given as text need not wait for a build. With `Fathom.Mib.Runtime` registered
+A vendor module given as text need not wait for a build. With `Fathom.Snmp.Mib.Runtime` registered
 (`services.AddSnmpMibCompiler()`, and always in the PowerShell module), the MIB text the configuration's `Mibs:` names
 is compiled by the same emitter into a signed assembly in the user's cache, and loaded into its own collectible load
 context; `Mibs: Assemblies:` names compiled assemblies to load directly, compiler or not. `MibTypes`, in the

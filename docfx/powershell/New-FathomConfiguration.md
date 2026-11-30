@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -20,7 +20,7 @@ New-FathomConfiguration [[-Properties] <IConfiguration>] [<CommonParameters>]
 
 ## DESCRIPTION
 
-New-FathomConfiguration emits a FathomConfiguration — the configuration, the same object a YAML or JSON file binds to and the SDK's fluent chain writes. It is the head of a builder pipeline: Add-SnmpEnvironment, Add-SnmpScope, Add-SnmpWatch, Add-SnmpPolicy and Add-SnmpSink each take the configuration from the pipeline, write their part of it and hand it on, and Add-SnmpTarget writes devices into it from rows. At the end of the pipeline the configuration goes to Set-FathomContext -Properties to become the runspace's context, or to Export-FathomConfiguration to become a file.
+New-FathomConfiguration emits a FathomConfiguration — the configuration, the same object a YAML or JSON file binds to and the SDK's fluent chain writes. It is the head of a builder pipeline: Add-FathomEnvironment, Add-FathomScope, Add-FathomWatch, Add-FathomPolicy and Add-FathomSink each take the configuration from the pipeline, write their part of it and hand it on, and Add-SnmpTarget writes devices into it from rows. At the end of the pipeline the configuration goes to Set-FathomContext -Properties to become the runspace's context, or to Export-FathomConfiguration to become a file.
 
 With no -Properties the configuration is empty. With -Properties it starts from what it is given: a hashtable in the configuration's shape (`@{ Environments = @{ lab = @{ ... } } }`), the current context (`Get-FathomContext | New-FathomConfiguration`, the context's configuration as a writable copy), or another FathomConfiguration. Whatever the form, it passes through the one flattening every configuration goes through and is bound afresh, so the result is always a new object: writing it never changes the context or the configuration it came from. A section that holds no words is dropped on the way, so an environment declared with no words and no scopes does not survive the copy.
 
@@ -77,8 +77,8 @@ $properties = @{
     }
 }
 $configuration = New-FathomConfiguration -Properties $properties
-$configuration | Export-FathomConfiguration -Path ./lab.yaml
-Get-Content -Path ./lab.yaml
+$configuration | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
 ```
 
 ```Output
@@ -98,15 +98,15 @@ A hashtable in the configuration's shape, bound and written to a file; Export-Fa
 ### EXAMPLE 4
 ```powershell
 $configuration = New-FathomConfiguration |
-    Add-SnmpEnvironment -Name lab -Community public -Timeout 2s |
-    Add-SnmpScope -Environment lab -Path dc-a |
-    Add-SnmpWatch -Name system -Objects sysName.0, sysUpTime.0 -Interval 30s
+    Add-FathomEnvironment -Name lab -Community public -Timeout 2s |
+    Add-FathomScope -Environment lab -Path dc-a |
+    Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 30s
 'core-1,127.0.0.1:1161', 'core-2,127.0.0.1:1162' |
     ConvertFrom-Csv -Header Name, Address |
     Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Watches system |
     Out-Null
 Set-FathomContext -Properties $configuration
-Get-SnmpValue -Target core-2 -Object sysName.0, sysLocation.0 | Format-Table Target, Object, Value
+Get-SnmpValue -Target core-2 -Object sysName, sysLocation | Format-Table Target, Object, Value
 ```
 
 ```Output
@@ -117,6 +117,39 @@ core-2 sysLocation.0 dc-a, rack 5
 ```
 
 The whole builder: an environment, a scope, a Watches entry and two targets written down the pipeline, made the context, and read by name.
+
+### EXAMPLE 5
+```powershell
+$configuration | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:02
+      Community: public
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+            Watches:
+            - system
+          - Address: 127.0.0.1:1162
+            Name: core-2
+            Watches:
+            - system
+  Watches:
+    system:
+      Objects:
+      - sysName
+      - sysUpTime
+      Interval: 00:00:30
+```
+
+The configuration the builder wrote, as the file says it: Set-FathomContext -Path ./fathom.yaml makes the same context. Written with -IncludeSecret, the file keeps the community and works as it stands.
 
 ## PARAMETERS
 
@@ -160,17 +193,17 @@ The configuration holds credentials as they were written. Export-FathomConfigura
 
 ## RELATED LINKS
 
-[Add-SnmpEnvironment](Add-SnmpEnvironment.md)
+[Add-FathomEnvironment](Add-FathomEnvironment.md)
 
-[Add-SnmpScope](Add-SnmpScope.md)
+[Add-FathomScope](Add-FathomScope.md)
 
 [Add-SnmpTarget](Add-SnmpTarget.md)
 
-[Add-SnmpWatch](Add-SnmpWatch.md)
+[Add-FathomWatch](Add-FathomWatch.md)
 
-[Add-SnmpPolicy](Add-SnmpPolicy.md)
+[Add-FathomPolicy](Add-FathomPolicy.md)
 
-[Add-SnmpSink](Add-SnmpSink.md)
+[Add-FathomSink](Add-FathomSink.md)
 
 [Set-FathomContext](Set-FathomContext.md)
 

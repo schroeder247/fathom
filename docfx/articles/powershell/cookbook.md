@@ -13,7 +13,7 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 ## Prerequisites
 
 - The repository is built and the module imported, as in [step 0](00-install-and-lab-agent.md):
-  `Import-Module ./src/Fathom.PowerShell/bin/Debug/net10.0/Fathom.psd1`, in PowerShell 7.6 or later.
+  `Import-Module ./src/Fathom.Snmp.PowerShell/bin/Debug/net10.0/Fathom.Snmp.psd1`, in PowerShell 7.6 or later.
 - The lab is running in a second terminal, from the repository root:
 
   ```bash
@@ -75,7 +75,9 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 ## 1. Point the session at the lab
 
 The session's **context** is the configuration it reads by: which devices exist, what they are called and how
-to reach them. `lab.yaml` declares the lab's two switches under the environment `lab`, scope `dc-a`.
+to reach them. `lab.yaml` declares the lab's two switches under the environment `lab`, scope `dc-a`;
+[recipe 16](#16-build-a-configuration-a-verb-at-a-time) builds the same switches without a file, and
+[recipe 17](#17-save-the-configuration-to-a-file-and-open-it-again) shows the YAML they are.
 
 ```powershell
 Set-FathomContext -Path ./samples/Lab/lab.yaml
@@ -92,7 +94,7 @@ core-2
 ## 2. Read one value by name
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object sysName.0
+Get-SnmpValue -Target core-1 -Object sysName
 ```
 
 ```Output
@@ -106,7 +108,7 @@ core-1             sysName.0                    core-1
 Several objects are one GET, so they cost one round trip.
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object sysName.0, sysLocation.0, sysUpTime.0
+Get-SnmpValue -Target core-1 -Object sysName, sysLocation, sysUpTime
 ```
 
 ```Output
@@ -122,7 +124,7 @@ core-1             sysUpTimeInstance            3.04:05:06
 `Value` is the typed SNMP value; cast it to the .NET type you want.
 
 ```powershell
-$upTime = Get-SnmpValue -Target core-1 -Object sysUpTime.0
+$upTime = Get-SnmpValue -Target core-1 -Object sysUpTime
 $octets = Get-SnmpValue -Target core-1 -Object ifInOctets.1
 "core-1 has been up {0:N0} hours" -f ([timespan]$upTime.Value).TotalHours
 "port 1 has received {0:N0} MB" -f ([long]$octets.Value / 1MB)
@@ -138,7 +140,7 @@ port 1 has received 5 MB
 The context's tree pipes into a read: every target beneath it answers, side by side.
 
 ```powershell
-(Get-FathomContext).Environments | Get-SnmpValue -Object sysLocation.0 | Sort-Object -Property Target
+(Get-FathomContext).Environments | Get-SnmpValue -Object sysLocation | Sort-Object -Property Target
 ```
 
 ```Output
@@ -153,7 +155,7 @@ core-2             sysLocation.0                dc-a, rack 5
 An address works anywhere a name does; the community is `public` unless you say otherwise.
 
 ```powershell
-Get-SnmpValue -Target 127.0.0.1:1162 -Object sysName.0 -Community public
+Get-SnmpValue -Target 127.0.0.1:1162 -Object sysName -Community public
 ```
 
 ```Output
@@ -260,7 +262,7 @@ Target          Answers SysName
 ```powershell
 Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 7' -WhatIf
 Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 7' -Confirm:$false
-Get-SnmpValue -Target core-1 -Object sysLocation.0
+Get-SnmpValue -Target core-1 -Object sysLocation
 ```
 
 ```Output
@@ -299,19 +301,20 @@ sysName.0
 ## 16. Build a configuration a verb at a time
 
 Each verb writes one part of the configuration and hands it down the pipeline; the result sets the context
-like a file would.
+like a file would, and [recipe 17](#17-save-the-configuration-to-a-file-and-open-it-again) writes it as the YAML a
+file says.
 
 ```powershell
 $configuration = New-FathomConfiguration |
-    Add-SnmpEnvironment -Name lab -Community public -Timeout 2s |
-    Add-SnmpScope -Environment lab -Path dc-a
+    Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 |
+    Add-FathomScope -Environment lab -Path dc-a
 $switches = @(
     [pscustomobject]@{ Name = 'core-1'; Address = '127.0.0.1:1161'; Tags = @{ role = 'core' } }
     [pscustomobject]@{ Name = 'core-2'; Address = '127.0.0.1:1162'; Tags = @{ role = 'core' } }
 )
 $switches | Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a | Out-Null
 Set-FathomContext -Properties $configuration
-Get-SnmpValue -Target core-2 -Object sysName.0
+Get-SnmpValue -Target core-2 -Object sysName
 ```
 
 ```Output
@@ -330,7 +333,7 @@ $configuration | Export-FathomConfiguration -Path ./lab-copy.yaml
 Get-Content -Path ./lab-copy.yaml
 $configuration | Export-FathomConfiguration -Path ./lab-copy.yaml -IncludeSecret
 Set-FathomContext -Path ./lab-copy.yaml
-Get-SnmpValue -Target core-1 -Object sysName.0
+Get-SnmpValue -Target core-1 -Object sysName
 ```
 
 ```Output
@@ -338,6 +341,7 @@ Fathom:
   Environments:
     lab:
       Timeout: 00:00:02
+      Retries: 1
       Community: '***'
       Scopes:
         dc-a:
@@ -436,10 +440,11 @@ A `Watches` section in the configuration starts polling; `Watch-SnmpValue` shows
 `-First` stops it.
 
 ```powershell
-Set-FathomContext -Properties @{
+$properties = @{
     Environments = @{ lab = @{ Community = 'public'; Targets = @(@{ Name = 'core-1'; Address = '127.0.0.1:1161' }) } }
-    Watches = @{ uptime = @{ Objects = @('sysName.0'); Interval = '1s' } }
+    Watches      = @{ system = @{ Objects = @('sysName'); Interval = '1s' } }
 }
+Set-FathomContext -Properties $properties
 Watch-SnmpValue -First 1 | Format-Table -Property Target, Object, Value
 ```
 
@@ -447,6 +452,28 @@ Watch-SnmpValue -First 1 | Format-Table -Property Target, Object, Value
 Target Object    Value
 ------ ------    -----
 core-1 sysName.0 core-1
+```
+
+The same configuration as a file says it:
+
+```powershell
+(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Community: '***'
+      Targets:
+      - Address: 127.0.0.1:1161
+        Name: core-1
+  Watches:
+    system:
+      Objects:
+      - sysName
+      Interval: 00:00:01
 ```
 
 ## 24. Turn an SNMPv3 passphrase into a key

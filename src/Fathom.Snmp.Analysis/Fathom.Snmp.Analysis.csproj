@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Analysis over the stream, with ML.NET: a consumer of the data plane, never a member of it. The plane hands
+    over measurements (Fathom.Snmp.Core: FathomAnalysis); this package scores them. A separate package because a
+    consumer who does not score should not carry ML.NET.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Snmp.Analysis</AssemblyName>
+    <Description>Spike and change-point detection over Fathom's data plane, with ML.NET's time-series transforms.</Description>
+    <!-- ML.NET binds columns by reflection and ships native math; it is not trimmable or AOT-compilable. -->
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML" Version="5.0.0" />
+    <PackageReference Include="Microsoft.ML.TimeSeries" Version="5.0.0" />
+  </ItemGroup>
+</Project>

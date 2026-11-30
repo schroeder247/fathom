@@ -24,7 +24,7 @@ public static partial class AcmeFanMib;
 // docfx/articles/reference/mibs-as-types.md: a module is a class the build fills.
 internal static class MibsAsTypes
 {
-    public static async Task<SnmpV2Mib.SystemGroup> StandardModulesAsync(ISnmpChannel device, ISnmpScope scope)
+    public static async Task<SnmpV2Mib.SystemGroup> StandardModulesAsync(ISnmpChannel device, IFathomScope scope)
     {
         #region mibs-as-types-standard-modules
         string name = await device.GetValueAsync(SnmpV2Mib.SysName);                                   // MibScalar<string>
@@ -51,7 +51,7 @@ internal static class MibsAsTypes
         #endregion
     }
 
-    public static async Task ScopeReadsAsync(FathomContext context, ISnmpScope site)
+    public static async Task ScopeReadsAsync(FathomContext context, IFathomScope site)
     {
         #region mibs-as-types-scope-reads
         IReadOnlyDictionary<string, string> names = await context.Environments["lab"]["dallas"].GetValueAsync(SnmpV2Mib.SysName);
@@ -59,7 +59,7 @@ internal static class MibsAsTypes
         #endregion
     }
 
-    public static async Task SnapshotAsync(ISnmpTargetNode core1, FathomContext context)
+    public static async Task SnapshotAsync(IFathomTargetNode core1, FathomContext context)
     {
         #region mibs-as-types-snapshot
         IfMib.Snapshot ifMib = await core1.SnapshotAsync<IfMib.Snapshot>();
@@ -100,7 +100,7 @@ internal static class MibsAsTypes
     public static async Task ClientsOfAScopeAsync(FathomContext context)
     {
         #region mibs-as-types-client-scope
-        ISnmpScope dallas = context.Environments["lab"]["dallas"];
+        IFathomScope dallas = context.Environments["lab"]["dallas"];
         Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per target
         IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.TableAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
         #endregion

@@ -112,7 +112,7 @@ catch (SnmpRefusedException refused)
 
 <!-- snippet: write-safely-every-channel -->
 ```csharp
-services.AddSnmp().AddSnmpChannelDecorator(channel => channel.AsReadOnly());
+services.AddFathom().AddSnmpChannelDecorator(channel => channel.AsReadOnly());
 ```
 
 Every channel from `ISnmpChannelFactory` — the tree's and a cmdlet's alike — is read-only from then on.

@@ -15,10 +15,11 @@ as they arrive). The concepts behind them are in [Watching](../concepts/watching
 ## Declare a watch
 
 The lab's configuration watches nothing, so it has no plane. Writing a `Watches` section into the context starts
-one at once; the entry here polls both ports' operational status on both switches, every second:
+one at once; the entry here polls the operational status of every port on both switches, every second —
+`ifOperStatus` is a column, and its name means every row of it:
 
 ```powershell
-Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.1', 'ifOperStatus.2'); Interval = '1s' } }
+Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus'); Interval = '1s' } }
 (Get-FathomContext).Plane | Format-Table -Property Leaves, Readers
 ```
 
@@ -28,8 +29,37 @@ Leaves Readers
      2       0
 ```
 
-One leaf per target: each switch is asked for both objects in one request, on the watch's interval.
+One leaf per target: on the watch's interval, each switch is walked for the column, one sample per port.
 `Readers` counts who is reading the plane's stream right now: nobody yet.
+
+In a file the watch is the `Watches` section, beside the lab's environment; the context's configuration, written
+out with `Export-FathomConfiguration`, says so:
+
+```powershell
+(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:02
+      Retries: 1
+      Community: '***'
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+  Watches:
+    ports:
+      Objects:
+      - ifOperStatus
+      Interval: 00:00:01
+```
 
 ## The status
 
@@ -117,7 +147,7 @@ $properties = @{
             }
         }
     }
-    Watches      = @{ system = @{ Objects = @('sysUpTime.0'); Interval = '1s' } }
+    Watches      = @{ system = @{ Objects = @('sysUpTime'); Interval = '1s' } }
 }
 Set-FathomContext -Properties $properties
 $ctx = Get-FathomContext
@@ -144,6 +174,36 @@ Three polls, two answering; the dark one's failures are counted and the last one
 value, since it never answered. `Broken` would count targets whose breaker is open, had the configuration
 declared a `Breaker`. When the device comes back, `Answering` climbs again at the next tick, and the polls
 never restart.
+
+The configuration that `-Properties` set, as a file says it:
+
+```powershell
+$ctx.Options | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:01
+      Retries: 0
+      Community: '***'
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+          - Address: 127.0.0.1:1
+            Name: edge-9
+  Watches:
+    system:
+      Objects:
+      - sysUpTime
+      Interval: 00:00:01
+```
 
 ## The stream is the C# side
 

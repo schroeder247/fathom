@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -127,8 +127,8 @@ A device that does not answer is a non-terminating error, and no template is wri
 ```powershell
 $rule = @{ When = 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
 $configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml |
-    Add-SnmpWatch -Name ports -Objects ifTable -Interval 30s -Rules $rule |
-    Add-SnmpScope -Environment lab -Path dc-a -Watches ports
+    Add-FathomWatch -Name ports -Objects ifTable -Interval 30s -Rules $rule |
+    Add-FathomScope -Environment lab -Path dc-a -Watches ports
 Set-FathomContext -Properties $configuration
 (Export-SnmpTemplate -Scope lab -TemplateName Lab) -split '\r?\n' | Where-Object { $_ -match '^\s*(- host|template:|expression|name: port)' }
 ```
@@ -310,7 +310,7 @@ A target's name or address.
 ### Fathom.Snmp.SnmpTarget
 A target.
 
-### Fathom.ISnmpTargetNode
+### Fathom.IFathomTargetNode
 A node of the context's tree.
 
 ### Fathom.SnmpNeighbor

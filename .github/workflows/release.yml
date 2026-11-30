@@ -1,8 +1,10 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 #
-# A tag v<version> publishes a GitHub release of exactly what tools/release.ps1 builds: the PowerShell module,
-# the CLI for each platform, the NuGet packages and SHA256SUMS.txt. A tag with a pre-release part
+# A tag v<version> publishes a GitHub release of exactly what the packages workflow assembles: the PowerShell module,
+# the CLI for each platform, the bundles, the NuGet packages and the .NET tool, the MSIs, the deb, rpm and Arch
+# packages, the macOS pkgs, the Homebrew, Scoop and winget manifests, and SHA256SUMS.txt over all of them -- each
+# installer installed and used on its own platform before anything is published. A tag with a pre-release part
 # (v0.1.0-alpha.2) is published as a pre-release. The tag must match Directory.Build.props, so a release can
 # never carry a version the code does not.
 name: Release
@@ -12,15 +14,15 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write    # create the release and upload its files
+  contents: read     # least privilege by default; the publish job asks for what it writes
 
 jobs:
   # The real systems, before anything is published: the same lab the nightly workflow runs.
   lab:
     uses: ./.github/workflows/lab.yml
 
-  release:
-    needs: lab
+  # The gate: build, test and format, before anything is packaged.
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -32,7 +34,7 @@ jobs:
       - name: The tag is the version the code carries
         shell: pwsh
         run: |
-          $version = (dotnet msbuild src/Fathom.Core/Fathom.Core.csproj -getProperty:Version).Trim()
+          $version = (dotnet msbuild src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj -getProperty:Version).Trim()
           if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "tag $env:GITHUB_REF_NAME does not match the code's version $version" }
 
       - name: Build
@@ -45,22 +47,220 @@ jobs:
       # FathomConfigurationSection and the MIB types are never emitted and format fails on CS0246.
       - name: Build the source generators for the format workspace
         run: |
-          dotnet build src/Fathom.Configuration.Generator/Fathom.Configuration.Generator.csproj --no-restore
-          dotnet build src/Fathom.Mib.Generator/Fathom.Mib.Generator.csproj --no-restore
+          dotnet build src/Fathom.Snmp.Configuration.Generator/Fathom.Snmp.Configuration.Generator.csproj --no-restore
+          dotnet build src/Fathom.Snmp.Mib.Generator/Fathom.Snmp.Mib.Generator.csproj --no-restore
 
       - name: Format
         run: dotnet format Fathom.slnx --verify-no-changes --no-restore
 
-      - name: Build the release
+  packages:
+    needs: [lab, verify]
+    uses: ./.github/workflows/packages.yml
+
+  publish:
+    needs: packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # the release and its files
+      packages: write       # the NuGet packages and the container image on GitHub Packages
+      id-token: write       # the build provenance attestations
+      attestations: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts/release
+
+      # The release's notes are its own section of the changelog, "# Fathom <version>": a tag whose changes were never
+      # named is refused here, before anything is published.
+      - name: The release notes, from CHANGELOG.md
         shell: pwsh
-        run: ./tools/release.ps1 -Output artifacts/release
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $section = [regex]::Match((Get-Content -Raw CHANGELOG.md), "(?ms)^# Fathom $([regex]::Escape($version))[ \t]*\r?\n(?<notes>.*?)(?=^# |\z)")
+          if (-not $section.Success) { throw "CHANGELOG.md has no '# Fathom $version' section: name this release's changes there (rename '# Unreleased') before tagging it" }
+          Set-Content -Path notes.md -Value $section.Groups['notes'].Value.Trim()
+
+      # Every file, attested as built by this workflow from this commit: `gh attestation verify <file> --repo schroeder247/fathom`.
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'artifacts/release/**'
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $arguments = @('release', 'create', $env:GITHUB_REF_NAME, '--title', "Fathom $($env:GITHUB_REF_NAME.TrimStart('v'))", '--notes-file', 'CHANGELOG.md')
+          $arguments = @('release', 'create', $env:GITHUB_REF_NAME, '--verify-tag', '--title', "Fathom $($env:GITHUB_REF_NAME.TrimStart('v'))", '--notes-file', 'notes.md')
           if ($env:GITHUB_REF_NAME -match '-') { $arguments += '--prerelease' }
           $arguments += Get-ChildItem -File -Recurse artifacts/release | ForEach-Object FullName
           gh @arguments
+          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+
+      - name: The NuGet packages and the .NET tool, on GitHub Packages
+        run: |
+          for package in artifacts/release/nuget/*.nupkg artifacts/release/tool/*.nupkg; do
+            dotnet nuget push "$package" --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" --api-key "${{ secrets.GITHUB_TOKEN }}" --skip-duplicate
+          done
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: The container image, on GitHub's registry (linux/amd64 and linux/arm64)
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $image = "ghcr.io/$($env:GITHUB_REPOSITORY_OWNER.ToLowerInvariant())/fathom"
+          $tags = @("${image}:$version") + ($version -match '-' ? @() : @("${image}:latest"))
+          ./tools/package-container.ps1 -Release artifacts/release -Version $version -Tag $tags -Platform linux/amd64, linux/arm64 -Push
+
+  # The package managers' own channels. Each needs an account or a repository only the maintainer can make, so each job
+  # runs only once its secret is set (CONTRIBUTING.md, "Releasing"), and says so and stops otherwise.
+  nuget-org:
+    needs: publish
+    runs-on: ubuntu-latest
+    env:
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+    steps:
+      - if: env.NUGET_API_KEY == ''
+        run: echo "::notice::nuget.org is not configured (no NUGET_API_KEY secret)"
+      - if: env.NUGET_API_KEY != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts/release
+      - if: env.NUGET_API_KEY != ''
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - if: env.NUGET_API_KEY != ''
+        name: The SDK packages and the .NET tool, on nuget.org
+        run: |
+          for package in artifacts/release/nuget/*.nupkg artifacts/release/tool/*.nupkg; do
+            dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+          done
+
+  powershell-gallery:
+    needs: publish
+    runs-on: ubuntu-latest
+    env:
+      PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+    steps:
+      - if: env.PSGALLERY_API_KEY == ''
+        run: echo "::notice::The PowerShell Gallery is not configured (no PSGALLERY_API_KEY secret)"
+      - if: env.PSGALLERY_API_KEY != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts/release
+      - if: env.PSGALLERY_API_KEY != ''
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      # The module needs PowerShell 7.6, which the runner's own may predate: the release of PowerShell as a .NET tool.
+      - if: env.PSGALLERY_API_KEY != ''
+        name: The module, on the PowerShell Gallery
+        run: |
+          dotnet tool install --tool-path "$RUNNER_TEMP/pwsh" PowerShell --version '7.6.*'
+          version="${GITHUB_REF_NAME#v}"
+          unzip -q "artifacts/release/Fathom.Snmp-$version.zip" -d "$RUNNER_TEMP/module"
+          "$RUNNER_TEMP/pwsh/pwsh" -NoProfile -Command "Publish-PSResource -Path '$RUNNER_TEMP/module/Fathom' -Repository PSGallery -ApiKey \$env:PSGALLERY_API_KEY"
+
+  homebrew-and-scoop:
+    needs: publish
+    runs-on: ubuntu-latest
+    env:
+      PACKAGE_MANAGERS_TOKEN: ${{ secrets.PACKAGE_MANAGERS_TOKEN }}
+    steps:
+      - if: env.PACKAGE_MANAGERS_TOKEN == ''
+        run: echo "::notice::The Homebrew tap and Scoop bucket are not configured (no PACKAGE_MANAGERS_TOKEN secret)"
+      - if: env.PACKAGE_MANAGERS_TOKEN != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts/release
+      # The tap (brew tap schroeder247/fathom-snmp) and the bucket (scoop bucket add fathom-snmp ...) are repositories of their
+      # own, as Homebrew and Scoop expect; the formula and the manifest are the release's own, rendered with its checksums.
+      - if: env.PACKAGE_MANAGERS_TOKEN != ''
+        name: The formula to the Homebrew tap, the manifest to the Scoop bucket
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          publish() {   # repository, file, path in it
+            git clone --depth 1 "https://x-access-token:${PACKAGE_MANAGERS_TOKEN}@github.com/${{ github.repository_owner }}/$1.git" "$RUNNER_TEMP/$1"
+            mkdir -p "$(dirname "$RUNNER_TEMP/$1/$3")"
+            cp "$2" "$RUNNER_TEMP/$1/$3"
+            git -C "$RUNNER_TEMP/$1" add "$3"
+            git -C "$RUNNER_TEMP/$1" diff --cached --quiet || git -C "$RUNNER_TEMP/$1" commit -m "fathom-snmp $version"
+            git -C "$RUNNER_TEMP/$1" push
+          }
+          publish homebrew-fathom-snmp artifacts/release/manifests/homebrew/fathom-snmp.rb Formula/fathom-snmp.rb
+          publish scoop-fathom-snmp artifacts/release/manifests/scoop/fathom-snmp.json bucket/fathom-snmp.json
+
+  winget:
+    needs: publish
+    # winget-pkgs carries stable releases; a pre-release is published everywhere else.
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: windows-latest
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - if: env.WINGET_TOKEN == ''
+        run: echo "::notice::winget is not configured (no WINGET_TOKEN secret)"
+      - if: env.WINGET_TOKEN != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts/release
+      - if: env.WINGET_TOKEN != ''
+        name: A pull request to microsoft/winget-pkgs, with the release's manifests
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          Invoke-WebRequest -Uri https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          ./wingetcreate.exe submit --token $env:WINGET_TOKEN "artifacts/release/manifests/winget/$version"
+          if ($LASTEXITCODE -ne 0) { throw 'wingetcreate submit failed' }
+
+  aur:
+    needs: publish
+    runs-on: ubuntu-latest
+    env:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+    steps:
+      - if: env.AUR_SSH_PRIVATE_KEY == ''
+        run: echo "::notice::The AUR is not configured (no AUR_SSH_PRIVATE_KEY secret)"
+      - if: env.AUR_SSH_PRIVATE_KEY != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts/release
+      # The AUR takes a PKGBUILD, the install script it names (fathom-snmp-bin.install, which takes the MIB cache on removal)
+      # and the .SRCINFO makepkg derives from them, pushed to the package's own git repository.
+      - if: env.AUR_SSH_PRIVATE_KEY != ''
+        name: The PKGBUILD to the AUR's fathom-snmp-bin
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p aur && cp artifacts/release/PKGBUILD artifacts/release/fathom-snmp-bin.install aur/
+          docker run --rm -v "$PWD/aur:/aur" archlinux bash -c 'pacman -Sy --noconfirm --needed base-devel >/dev/null && useradd -m builder && chown -R builder /aur && su builder -c "cd /aur && makepkg --printsrcinfo > .SRCINFO"'
+          install -d -m 0700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur && chmod 0600 ~/.ssh/aur
+          ssh-keyscan -t ed25519 aur.archlinux.org >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur -o IdentitiesOnly=yes"
+          git clone ssh://aur@aur.archlinux.org/fathom-snmp-bin.git "$RUNNER_TEMP/aur"
+          sudo cp aur/PKGBUILD aur/fathom-snmp-bin.install aur/.SRCINFO "$RUNNER_TEMP/aur/"
+          sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/aur/PKGBUILD" "$RUNNER_TEMP/aur/fathom-snmp-bin.install" "$RUNNER_TEMP/aur/.SRCINFO"
+          git -C "$RUNNER_TEMP/aur" -c user.name="Fathom release" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" add PKGBUILD fathom-snmp-bin.install .SRCINFO
+          git -C "$RUNNER_TEMP/aur" -c user.name="Fathom release" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "fathom-snmp-bin $version"
+          git -C "$RUNNER_TEMP/aur" push

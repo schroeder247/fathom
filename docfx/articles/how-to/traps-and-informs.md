@@ -6,7 +6,7 @@ stream, sends both through one builder, and acknowledges an inform it receives b
 ## Prerequisites
 
 The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, plus
-`using System.Net;`. Binding UDP/162 needs elevation on most systems; the examples bind loopback port `0`
+`using System.Net;` and `using System.Threading.Channels;`. Binding UDP/162 needs elevation on most systems; the examples bind loopback port `0`
 (any free port) so they run anywhere.
 
 - **Minimum:** `new UdpSnmpNotificationReceiver(bind)` to receive; a sender from
@@ -52,6 +52,17 @@ sender target's community, and v2c. `WithUptime(TimeSpan.Zero)` sends zero, if t
 
 `Receivers:` is a map: the name is the key, and one name is one socket.
 
+# [C#](#tab/csharp)
+
+<!-- snippet: traps-and-informs-receiver-configuration -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Receiver("traps", traps => traps.WithBind("0.0.0.0:162").WithBuffer(1000, BoundedChannelFullMode.DropOldest));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: traps-and-informs-receiver-configuration -->
 ```yaml
 Fathom:
   Receivers:
@@ -61,6 +72,10 @@ Fathom:
       WhenFull: DropOldest
 ```
 
+---
+
+The context opens it by name:
+
 <!-- snippet: traps-and-informs-receivers -->
 ```csharp
 await using ISnmpNotificationReceiver traps = context.Receivers.Create("traps");
@@ -68,9 +83,8 @@ await foreach (SnmpNotification notification in traps)
     Console.WriteLine($"{notification.Kind} {context.Mib.Describe(notification.TrapOid)} from {notification.Source}");
 ```
 
-In code the same words are `.Receiver("traps", r => r.WithBind("0.0.0.0:162").WithBuffer(1000, BoundedChannelFullMode.DropOldest))`
-on the configuration, or `AddSnmp(snmp => snmp.Receivers.Add("traps", …))` on a service collection. The
-receiver is also a keyed singleton: `GetRequiredKeyedService<ISnmpNotificationReceiver>("traps")`.
+On a service collection the same words are `AddFathom(fathom => fathom.Receiver("traps", …))`. The receiver is also a
+keyed singleton: `GetRequiredKeyedService<ISnmpNotificationReceiver>("traps")`.
 A receiver owns its socket, so one name is one listener; when the configuration changes a receiver's words in
 place (a new `Bind`, buffer or engine ID, through `Set-FathomContext -Receivers` or a saved file), the next
 `Receivers.Create("traps")` closes the old socket — its reader's stream ends — and opens the one the words now
@@ -183,6 +197,22 @@ serves — with no other word. Its engine identity is `EngineId` (hex) or `Engin
 neither, one is minted for the process, which is enough for traps and means inform senders re-discover after
 a restart:
 
+# [C#](#tab/csharp)
+
+<!-- snippet: traps-and-informs-v3-configuration -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")
+    .Receiver("traps", traps =>
+    {
+        traps.WithBind("0.0.0.0:162");
+        traps.EngineIdFile = "/var/lib/fathom/receiver.state";
+    });
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: traps-and-informs-v3-configuration -->
 ```yaml
 Fathom:
   Security:
@@ -194,10 +224,12 @@ Fathom:
       EngineIdFile: /var/lib/fathom/receiver.state
 ```
 
+---
+
 ## 7. Bound the stream
 
 A receiver never blocks the socket: notifications are parked in a `Channel<T>` between the socket and the
-reader, and `SnmpStreamPolicy` says how big it is and what happens when it is full — see
+reader, and `FathomStreamPolicy` says how big it is and what happens when it is full — see
 [Scale, buffer and back-pressure](scale-and-buffering.md#1-choose-a-stream-policy).
 
 ## Next steps

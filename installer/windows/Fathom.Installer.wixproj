@@ -1,0 +1,48 @@
+<Project Sdk="WixToolset.Sdk/7.0.1">
+  <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+
+    Fathom on Windows: one MSI per architecture (InstallerPlatform x64 or arm64), per machine, with the command line,
+    the PowerShell module and the SDK's packages as features (Package.wxs). Built by tools/package-windows.ps1 from what
+    tools/release.ps1 made, so the installer carries the same files as the release's zips and packages. WiX builds only
+    on Windows (it writes the MSI through Windows Installer itself), so this project is not in Fathom.slnx; the release
+    builds it on a Windows runner.
+
+    WiX v7's binaries are under the Open Source Maintenance Fee EULA (https://docs.firegiant.com/wix/osmf/), which the
+    maintainer accepted on 2026-11-30 for this project; its source remains MS-RL.
+  -->
+  <PropertyGroup>
+    <AcceptEula>wix7</AcceptEula>
+    <InstallerPlatform Condition="'$(InstallerPlatform)' == ''">x64</InstallerPlatform>
+    <OutputName>fathom-snmp-$(FathomVersion)-win-$(InstallerPlatform)</OutputName>
+    <!-- One upgrade line per architecture: an arm64 install never upgrades or removes an x64 one, nor the reverse. As
+         both install the same files to the same places, each refuses to install beside the other (OtherUpgradeCode). -->
+    <UpgradeCode Condition="'$(InstallerPlatform)' == 'arm64'">{69E77AE7-1874-4902-A38A-23CEC0C71ED0}</UpgradeCode>
+    <UpgradeCode Condition="'$(InstallerPlatform)' != 'arm64'">{D7C91B4F-D0FA-493B-80FD-54BAEC030600}</UpgradeCode>
+    <OtherUpgradeCode Condition="'$(InstallerPlatform)' == 'arm64'">{D7C91B4F-D0FA-493B-80FD-54BAEC030600}</OtherUpgradeCode>
+    <OtherUpgradeCode Condition="'$(InstallerPlatform)' != 'arm64'">{69E77AE7-1874-4902-A38A-23CEC0C71ED0}</OtherUpgradeCode>
+    <DefineConstants>FathomVersion=$(FathomVersion);ProductVersion=$(ProductVersion);ModuleVersion=$(ModuleVersion);UpgradeCode=$(UpgradeCode);OtherUpgradeCode=$(OtherUpgradeCode);CliDir=$(CliDir);ModuleDir=$(ModuleDir);PackagesDir=$(PackagesDir);LicenseRtf=$(LicenseRtf)</DefineConstants>
+    <!--
+      ICE61 warns that MajorUpgrade/@AllowSameVersionUpgrades removes a product of the same version: that is its point
+      (Package.wxs says why). ICE80 fails a 64-bit component in a 32-bit directory, and every SDK package is one: they
+      sit in Program Files (x86) beside NuGet's machine-wide config, which names them by a relative path, and Files, which
+      harvests them, has no Bitness to make its components 32-bit. A file's place comes from its directory, not its
+      component's bitness, which only decides how the component is registered and which registry view it writes
+      (Component table, msidbComponentAttributes64bit; these components write no registry), so a .nupkg installs and
+      uninstalls the same either way.
+    -->
+    <SuppressIces>ICE61;ICE80</SuppressIces>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The feature tree, so an installation chooses its features; and the license it shows. -->
+    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
+    <!-- RemoveFolderEx: Windows Installer's RemoveFile removes one folder's files, not a tree, and the all-users MIB cache
+         is a tree Fathom writes at run time (Package.wxs, the Cli feature). -->
+    <PackageReference Include="WixToolset.Util.wixext" Version="7.0.1" />
+  </ItemGroup>
+  <Target Name="FathomInputs" BeforeTargets="Build">
+    <Error Condition="'$(FathomVersion)' == '' or '$(ProductVersion)' == '' or '$(ModuleVersion)' == '' or '$(CliDir)' == '' or '$(ModuleDir)' == '' or '$(PackagesDir)' == '' or '$(LicenseRtf)' == ''"
+           Text="The installer is built from a release: run tools/package-windows.ps1, which names its inputs (FathomVersion, ProductVersion, ModuleVersion, CliDir, ModuleDir, PackagesDir, LicenseRtf)." />
+  </Target>
+</Project>

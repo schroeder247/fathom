@@ -35,8 +35,8 @@ comes back described.
 <!-- snippet: tutorial-read-by-name-read -->
 ```csharp
 await using ISnmpChannel channel = factory.Create(target);
-SnmpVariableSet system = await channel.ReadAsync(["sysName.0", "sysUpTime.0"]);
-Console.WriteLine($"{system.Get<string>("sysName.0")} up {system.Get<TimeSpan>("sysUpTime.0")}");
+SnmpVariableSet system = await channel.ReadAsync(["sysName", "sysUpTime"]);
+Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
 ```
 
 Output:
@@ -45,8 +45,10 @@ Output:
 core-1 up 00:20:34.5600000
 ```
 
-`Get<T>` converts by the SMI type: `TimeTicks` to `TimeSpan`, counters to `uint`/`ulong`, `OCTET STRING`
-to `string` or `byte[]`, `OBJECT IDENTIFIER` to `Oid`.
+A name means every instance it names: a scalar's is its one instance, so `sysName` reads `sysName.0`, and a column's
+or a table's is every row. The set is looked up by the same names — a scalar's finds its one instance; a column's
+rows are named by their index, `ifDescr.2` — and `Get<T>` converts by the SMI type: `TimeTicks` to `TimeSpan`,
+counters to `uint`/`ulong`, `OCTET STRING` to `string` or `byte[]`, `OBJECT IDENTIFIER` to `Oid`.
 
 ## A vendor module
 
@@ -54,12 +56,17 @@ The configuration's `Mibs` section names directories, files or globs; the corpus
 and, by default, follows the directories: a module written into one is imported after the files settle and
 the tree composes over the new names.
 
+# [C#](#tab/csharp)
+
 <!-- snippet: tutorial-read-by-name-vendor-module -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
     .WithMibs(mibs => mibs.Directories.Add("/etc/fathom/mibs/cisco/**"));
 ```
 
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: tutorial-read-by-name-vendor-module -->
 ```yaml
 Fathom:
   Mibs:
@@ -68,6 +75,8 @@ Fathom:
     Follow: true          # the default: a module dropped in reaches the running tree
     Settle: 00:00:02      # how long the files must be quiet first
 ```
+
+---
 
 In a container, `services.AddMibDirectory("/etc/fathom/mibs")` writes the same word. The LibreNMS corpus,
 4,835 vendor modules, imports whole (`MibCorpusTests`).

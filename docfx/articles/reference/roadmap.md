@@ -6,13 +6,13 @@ every BCL networking type was checked against the seam it would land on.
 
 ## Built in 2026-09, in the order it landed
 
-1. **The host is the context.** `FathomContext` is an `IHost` over the configuration; `AddSnmp()` binds the host's
+1. **The host is the context.** `FathomContext` is an `IHost` over the configuration; `AddFathom()` binds the host's
    own `Fathom` section; the tree follows the configuration through one reconcile.
 2. **Resilience at the exchange.** Retransmit as the framework's retry, breaker, deadline, in-flight and
    rate, cascading from the environment down; found on the way: `Retries` had been dead on both channels.
 3. **Discovered targets.** A scope's `Discover` word over configuration, DNS SRV, a hostname, a swept network.
 4. **Telemetry at every layer.** The meter, the activity source, the health check, the readable
-   `SnmpPollStatus` folded up to `FathomContext.Status`; the breaker's state per target.
+   `FathomPollStatus` folded up to `FathomContext.Status`; the breaker's state per target.
 5. **The corpus follows its directories.** `SnmpMibSource`, `Mibs:Follow`, `Mibs:Settle`.
 6. **The BCL networking pass.** One socket per address for a listener; informs acknowledged; AES-CFB through
    the framework; names resolved through discovery; communities per source network; the probe behind

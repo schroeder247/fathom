@@ -4,6 +4,8 @@ using Fathom;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Snippets.HowTo;
 
@@ -16,7 +18,7 @@ internal static class ServeOverHttp
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
         builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken();
         builder.Services.AddAuthorization(policies => policies.AddPolicy("snmp-operators", p => p.RequireRole("netops")));
-        builder.Services.AddSnmp();                       // the host's Fathom section; Api: { AuthorizationPolicy: snmp-operators }
+        builder.Services.AddFathom();                       // the host's Fathom section; Api: { AuthorizationPolicy: snmp-operators }
 
         WebApplication app = builder.Build();
         app.MapFathom();
@@ -24,10 +26,41 @@ internal static class ServeOverHttp
         #endregion
     }
 
+    [ConfigurationExample("serve-over-http-api")]
+    public static FathomConfiguration Api()
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        #region serve-over-http-api
+        builder.Services.AddFathom(fathom => fathom.WithApi(api =>
+        {
+            api.Path = "/snmp";
+            api.AuthorizationPolicy = "snmp-operators";
+        }));
+        #endregion
+        return Configured(builder.Services);
+    }
+
+    [ConfigurationExample("serve-over-http-anonymous")]
+    public static FathomConfiguration Anonymous()
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        #region serve-over-http-anonymous
+        builder.Services.AddFathom(fathom => fathom.WithApi(api => api.AllowAnonymous = true));
+        #endregion
+        return Configured(builder.Services);
+    }
+
     public static void AuthorizeEverything(WebApplication app)
     {
         #region serve-over-http-require-authorization
         app.MapFathom().RequireAuthorization("snmp-readers");   // every route; the operating ones still need theirs too
         #endregion
+    }
+
+    // The configuration the container holds once the line above has run: what the host resolves at start.
+    private static FathomConfiguration Configured(IServiceCollection services)
+    {
+        using ServiceProvider provider = services.BuildServiceProvider();
+        return provider.GetRequiredService<IOptions<FathomConfiguration>>().Value;
     }
 }
