@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The server's calculation, as values: aggregates that add, so a partial computed on one node, one partition or
+    one window combines with any other (docs/SERVER-DESIGN.md §5, §8). It references no infrastructure — no store,
+    no cluster, no web — so the same arithmetic runs in-process, in the shell, in a test and inside a grain. Its one
+    package is the BCL's own vector kernels, which ship outside the shared framework.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Compute</AssemblyName>
+    <Description>Mergeable aggregates over Fathom's series (moments, correlation), vectorized with TensorPrimitives.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- TensorPrimitives: generic, vectorized span kernels (Average, StdDev, Min, Max, Subtract, Dot), not in the
+         shared framework on net10.0. -->
+    <PackageReference Include="System.Numerics.Tensors" Version="10.0.15" />
+  </ItemGroup>
+</Project>

@@ -6,6 +6,7 @@
     <Project Path="src/Fathom.Store/Fathom.Store.csproj" />
     <Project Path="src/Fathom.Templates/Fathom.Templates.csproj" />
     <Project Path="src/Fathom.Analysis/Fathom.Analysis.csproj" />
+    <Project Path="src/Fathom.Compute/Fathom.Compute.csproj" />
     <Project Path="src/Fathom.AspNetCore/Fathom.AspNetCore.csproj" />
     <Project Path="src/Fathom.Ldap/Fathom.Ldap.csproj" />
     <Project Path="src/Fathom.Mib.Runtime/Fathom.Mib.Runtime.csproj" />
@@ -21,6 +22,7 @@
     <Project Path="tests/Fathom.Store.Tests/Fathom.Store.Tests.csproj" />
     <Project Path="tests/Fathom.Templates.Tests/Fathom.Templates.Tests.csproj" />
     <Project Path="tests/Fathom.Analysis.Tests/Fathom.Analysis.Tests.csproj" />
+    <Project Path="tests/Fathom.Compute.Tests/Fathom.Compute.Tests.csproj" />
     <Project Path="tests/Fathom.AspNetCore.Tests/Fathom.AspNetCore.Tests.csproj" />
     <Project Path="tests/Fathom.Ldap.Tests/Fathom.Ldap.Tests.csproj" />
     <Project Path="tests/Fathom.Integration.Tests/Fathom.Integration.Tests.csproj" />
