@@ -6,3 +6,9 @@
 # The .NET runtime's compression library is Microsoft's build, which links zlib-ng in; .NET
 # 10 opens no system zlib, so there is no shared copy to use instead.
 fathom-snmp: embedded-library zlib [usr/lib/fathom-snmp/*]
+
+# The copyright file reproduces word for word the third-party notices the bundled libraries carry, as their licences
+# ask, and ASP.NET Core's (the THIRD-PARTY-NOTICES.TXT of Microsoft.AspNetCore.DataProtection and the packages built
+# with it) quotes the Apache License in full. Fathom's own paragraph for Apache-2.0 refers to
+# /usr/share/common-licenses/Apache-2.0.
+fathom-snmp: copyright-file-contains-full-apache-2-license

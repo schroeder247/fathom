@@ -15,7 +15,9 @@ class FathomSnmp < Formula
   homepage "https://github.com/schroeder247/fathom"
   # No version: brew reads it from each URL below (fathom-snmp-<version>-<rid>.tar.gz), and audit calls one it can read
   # "redundant".
-  license "MPL-2.0"
+  # Fathom's and the licence of the third-party work in the folder (THIRD-PARTY-NOTICES.md): the MIB text, the libraries
+  # and the .NET runtime.
+  license all_of: ["MPL-2.0", "Apache-2.0", "BSD-3-Clause", "MIT", "MIT-CMU"]
 
   on_macos do
     on_arm do

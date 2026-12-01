@@ -6,3 +6,8 @@
 # /etc/opt/NuGet/Config is the one machine-wide folder NuGet reads on Linux; its path is fixed
 # in NuGet. See fathom-snmp-sdk.yaml.
 fathom-snmp-sdk: dir-or-file-in-etc-opt
+
+# The copyright file is the one fathom-snmp and fathom-snmp-powershell share, which reproduces word for word the
+# third-party notices their libraries carry; ASP.NET Core's quotes the Apache License in full. Fathom's own paragraph
+# for Apache-2.0 refers to /usr/share/common-licenses/Apache-2.0.
+fathom-snmp-sdk: copyright-file-contains-full-apache-2-license

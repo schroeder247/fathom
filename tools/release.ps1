@@ -9,8 +9,9 @@ the NuGet packages, and a SHA256SUMS file over all of them.
 
 .DESCRIPTION
 The version is the repository's own (Directory.Build.props: VersionPrefix-VersionSuffix), so a release built
-here and one built by the release workflow are the same files. Nothing is tested here: run the build and
-test gate first (dotnet build Fathom.slnx -warnaserror; dotnet test --solution Fathom.slnx), as the release
+here and one built by the release workflow are the same files. Nothing is tested here but the one thing the gate
+cannot see -- that the .NET runtime each command line carries has its notice in THIRD-PARTY-NOTICES.md: run the build
+and test gate first (dotnet build Fathom.slnx -warnaserror; dotnet test --solution Fathom.slnx), as the release
 workflow does.
 
   Fathom.Snmp-<version>.zip                       the PowerShell module: a Fathom folder to put on $env:PSModulePath
@@ -66,9 +67,20 @@ Compress-Archive -Path $module -DestinationPath (Join-Path $Output "Fathom.Snmp-
 # compiler hands Roslyn the framework's and Fathom's assemblies by path, which a single file has only once it extracts
 # itself into every user's temp folder -- files no uninstall can reach. A folder is what an installed .NET program is
 # (as PowerShell and dotnet install), what each installer here installs whole, and what removes cleanly.
+# The notices it carries name the .NET runtime by the notice of the packages built with it (ThirdPartyNoticesTests, which
+# has no runtime pack to read), so each folder's own runtime pack -- in NuGet's global packages folder once published --
+# is checked here: a runtime whose notice THIRD-PARTY-NOTICES.md does not reproduce does not ship.
+$globalPackages = ((& dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', '').Trim()
+$notices = (Get-Content -Raw (Join-Path $root 'THIRD-PARTY-NOTICES.md')).ReplaceLineEndings("`n")
 foreach ($rid in $Runtime) {
     $cli = Join-Path $staging "fathom-snmp-$rid"
     Invoke-Dotnet publish (Join-Path $root 'src/Fathom.Snmp.Cli/Fathom.Snmp.Cli.csproj') --configuration Release --runtime $rid --self-contained --output $cli '-p:DebugType=none' '-p:PublishDocumentationFiles=false' '-p:PublishReferencesDocumentationFiles=false'
+    $pack = (Get-Content -Raw (Join-Path $cli 'fathom.deps.json') | ConvertFrom-Json -AsHashtable).libraries.Keys | Where-Object { $_ -like 'runtimepack.*' }
+    $packId, $packVersion = ($pack -replace '^runtimepack\.', '') -split '/'
+    $runtimeNotice = (Get-Content -Raw (Join-Path $globalPackages $packId.ToLowerInvariant() $packVersion 'THIRD-PARTY-NOTICES.TXT')).ReplaceLineEndings("`n").TrimEnd()
+    if (-not $notices.Contains($runtimeNotice)) {
+        throw "THIRD-PARTY-NOTICES.md does not reproduce the notice of $packId $packVersion, the runtime the $rid folder carries: render it again (CONTRIBUTING, Releasing)"
+    }
     Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD-PARTY-NOTICES.md') $cli
     $name = "fathom-snmp-$version-$rid"
     if ($rid -like 'win-*') {

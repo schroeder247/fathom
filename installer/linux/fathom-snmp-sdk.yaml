@@ -26,7 +26,11 @@ priority: optional
 maintainer: ${FATHOM_MAINTAINER}
 vendor: Fathom contributors
 homepage: https://github.com/schroeder247/fathom
-license: MPL-2.0
+# What the package holds, as one SPDX expression: Fathom's MPL-2.0 and the licences of the MIB text its assemblies embed
+# (THIRD-PARTY-NOTICES.md), as rpm's License and Arch's license say it; a deb says it in its copyright file. A package
+# they depend on is restored from its own feed, under its own licence. ThirdPartyNoticesTests holds it to what the
+# release ships.
+license: MPL-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU
 umask: 0o022
 description: |-
   Fathom's SNMP SDK packages for .NET, offline
@@ -132,6 +136,14 @@ contents:
       mode: 0644
   - src: ${FATHOM_STAGING}/legal/THIRD-PARTY-NOTICES.md
     dst: /usr/share/licenses/fathom-snmp-sdk/THIRD-PARTY-NOTICES.md
+    packager: archlinux
+    expand: true
+    file_info:
+      mode: 0644
+  # Each licence's own text beside them, as Arch keeps a package's uncommon licences (namcap's licensepkg counts a file
+  # for each): the texts the notices are rendered from, tools/licenses.
+  - src: ${FATHOM_STAGING}/legal/licenses/*.txt
+    dst: /usr/share/licenses/fathom-snmp-sdk/
     packager: archlinux
     expand: true
     file_info:

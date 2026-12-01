@@ -8,6 +8,8 @@
   <PropertyGroup>
     <RootNamespace>Fathom</RootNamespace>
     <AssemblyName>Fathom.Snmp.Mib.Runtime</AssemblyName>
+    <!-- The MIB text the embedded corpus carries is under its modules' own licences (THIRD-PARTY-NOTICES.md). -->
+    <PackageLicenseExpression>MPL-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU</PackageLicenseExpression>
     <Description>Compile MIB modules into typed, signed assemblies at run time: Import-SnmpMib's compiler.</Description>
     <!-- Roslyn and a compiled plugin are reflection all the way down; a trimmed or AOT host cannot compile or load one. -->
     <IsAotCompatible>false</IsAotCompatible>

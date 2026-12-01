@@ -19,7 +19,9 @@ pkgrel=1
 pkgdesc="Fathom's SNMP command line, self-contained (needs no .NET runtime)"
 arch=('x86_64' 'aarch64')
 url='https://github.com/schroeder247/fathom'
-license=('MPL-2.0')
+# Fathom's and the licence of the third-party work in the command line, as one SPDX expression, the form Arch's RFC 16
+# gives a package of several licences (THIRD-PARTY-NOTICES.md, installed below, has their texts).
+license=('MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU')
 # libgcc and libstdc++, not gcc-libs, which is now only a meta package for them, libgfortran and the sanitizers.
 depends=('glibc' 'libgcc' 'libstdc++' 'openssl')
 optdepends=('ca-certificates: TLS certificate validation')
@@ -39,6 +41,10 @@ source_aarch64=("fathom-snmp-${_version}-aarch64.tar.gz::${url}/releases/downloa
 noextract=("fathom-snmp-${_version}-x86_64.tar.gz" "fathom-snmp-${_version}-aarch64.tar.gz")
 sha256sums_x86_64=('@SHA256_X86_64@')
 sha256sums_aarch64=('@SHA256_AARCH64@')
+# Each licence's own text, from the repository at the release's tag, for /usr/share/licenses beside the notices: Arch
+# keeps a package's uncommon licences there, a file for each (namcap's licensepkg), and the tarball carries the notices.
+source=(@LICENCE_SOURCES@)
+sha256sums=(@LICENCE_SHA256SUMS@)
 
 package() {
   local lib="${pkgdir}/usr/lib/fathom-snmp" licenses="${pkgdir}/usr/share/licenses/${pkgname}" file
@@ -47,6 +53,7 @@ package() {
   # whoever packed the archive.
   bsdtar -xf "fathom-snmp-${_version}-${CARCH}.tar.gz" -C "${lib}" --no-same-owner
   mv "${lib}/LICENSE" "${lib}/THIRD-PARTY-NOTICES.md" "${licenses}/"
+  for file in "fathom-snmp-${_version}-"*.txt; do install -m0644 "${file}" "${licenses}/${file#"fathom-snmp-${_version}-"}"; done
   # Modes as Arch has them, whatever the archive carries (NuGet unpacks the runtime's files 0744): folders and native
   # code -- the apphost, createdump, every .so -- 0755, everything else 0644.
   find "${lib}" -type d -exec chmod 0755 {} +

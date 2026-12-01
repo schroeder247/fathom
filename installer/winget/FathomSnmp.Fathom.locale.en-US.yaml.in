@@ -8,7 +8,7 @@ Publisher: Fathom contributors
 PublisherUrl: https://github.com/schroeder247/fathom
 PackageName: Fathom SNMP
 PackageUrl: https://schroeder247.github.io/fathom/
-License: MPL-2.0
+License: MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU
 LicenseUrl: https://github.com/schroeder247/fathom/blob/main/LICENSE
 ShortDescription: SNMP from the command line, PowerShell and C# - read, walk, tabulate and write devices by name.
 Description: The fathom command line, the Fathom PowerShell module (PowerShell 7.6+) and, optionally, the Fathom SDK's NuGet packages as an offline package source.

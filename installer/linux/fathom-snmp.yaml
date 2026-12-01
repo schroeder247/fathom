@@ -36,7 +36,10 @@ priority: optional
 maintainer: ${FATHOM_MAINTAINER}
 vendor: Fathom contributors
 homepage: https://github.com/schroeder247/fathom
-license: MPL-2.0
+# What the package holds, as one SPDX expression: Fathom's MPL-2.0 and the licences of the MIB text, the libraries and
+# the .NET runtime in it (THIRD-PARTY-NOTICES.md), as rpm's License and Arch's license say it; a deb says it in its
+# copyright file. ThirdPartyNoticesTests holds it to what the release ships.
+license: MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU
 umask: 0o022
 # A synopsis that does not start with the package's name (lintian description-starts-with-package-name), and lines of
 # at most 79 characters (rpmlint description-line-too-long; lintian allows 80).
@@ -142,8 +145,9 @@ contents:
       mode: 0755
 
   # Debian Policy 12.5: /usr/share/doc/<package>/copyright, the copyright and the license of everything in the package
-  # -- Fathom's, which refers to /usr/share/common-licenses/MPL-2.0 as 12.5 asks of the MPL, then the third-party
-  # notices -- and no LICENSE beside it (lintian extra-license-file). The script writes it from installer/linux/copyright.
+  # -- installer/linux/copyright, machine-readable (DEP-5): a paragraph per licence, the MPL and the Apache licence by
+  # reference to /usr/share/common-licenses as 12.5 asks, and the third-party notices word for word -- and no LICENSE
+  # beside it (lintian extra-license-file).
   - src: ${FATHOM_STAGING}/legal/copyright
     dst: /usr/share/doc/fathom-snmp/copyright
     packager: deb
@@ -166,6 +170,14 @@ contents:
       mode: 0644
   - src: ${FATHOM_STAGING}/legal/THIRD-PARTY-NOTICES.md
     dst: /usr/share/licenses/fathom-snmp/THIRD-PARTY-NOTICES.md
+    packager: archlinux
+    expand: true
+    file_info:
+      mode: 0644
+  # Each licence's own text beside them, as Arch keeps a package's uncommon licences (namcap's licensepkg counts a file
+  # for each): the texts the notices are rendered from, tools/licenses.
+  - src: ${FATHOM_STAGING}/legal/licenses/*.txt
+    dst: /usr/share/licenses/fathom-snmp/
     packager: archlinux
     expand: true
     file_info:

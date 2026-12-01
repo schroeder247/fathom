@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- The case count this project runs today. A run that discovers fewer fails (exit 9): a deleted or
          silently undiscovered test is a deliberate edit here, never a quiet shrink (general IX.4a). -->
-    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 1040</TestingPlatformCommandLineArguments>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 1043</TestingPlatformCommandLineArguments>
   </PropertyGroup>
   <PropertyGroup>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
@@ -29,5 +29,15 @@
   <ItemGroup>
     <!-- YAML, so a configuration can be tested in every form it is written in. -->
     <ProjectReference Include="../../src/Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ThirdPartyNoticesTests reads what the command line and the module ship from their own build output, so both are
+         built, and current, before it runs; nothing of theirs is referenced. -->
+    <ProjectReference Include="../../src/Fathom.Snmp.Cli/Fathom.Snmp.Cli.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Fathom.Snmp.PowerShell/Fathom.Snmp.PowerShell.csproj" ReferenceOutputAssembly="false" />
+    <!-- The build's own readers of what it wrote: a *.deps.json (the runtime's DependencyContext), and a package's .nuspec
+         and its place in the global packages folder (NuGet's). -->
+    <PackageReference Include="Microsoft.Extensions.DependencyModel" Version="10.0.11" />
+    <PackageReference Include="NuGet.Packaging" Version="7.0.3" />
   </ItemGroup>
 </Project>
