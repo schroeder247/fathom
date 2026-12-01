@@ -245,6 +245,26 @@ public static class SnmpSnapshot
         return gathered;
     }
 
+    /// <summary>
+    /// <b>A read across a scope, gathered per target</b>: what each target answered -- its values, or its failure, one
+    /// sample for each object asked (PHILOSOPHY-APPLIED §5.9ai) -- keyed by where the tree stamped each sample from on its
+    /// way up (<see cref="Origin"/>), so one name in two environments is two targets.
+    /// </summary>
+    /// <param name="read">The scope's own read.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
+    internal static async ValueTask<ILookup<string, SnmpVariableSample>> PerOriginAsync(IAsyncEnumerable<SnmpVariableSample> read, CancellationToken cancellationToken)
+        => await read.ToLookupAsync(sample => Origin(sample.Environment, sample.Target), StringComparer.OrdinalIgnoreCase, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Where a target's samples come from, as a read through the tree stamps them: its environment, and its name.</summary>
+    /// <param name="environment">The environment stamp; <see langword="null"/> for a read beneath one.</param>
+    /// <param name="target">The target's name.</param>
+    internal static string Origin(string? environment, string? target) => $"{environment}|{target}";
+
+    /// <summary>Why a target's answer is not one, when it is not: the failure its samples carry.</summary>
+    /// <param name="answered">One target's samples.</param>
+    internal static Exception? FailureOf(IEnumerable<SnmpVariableSample> answered)
+        => answered.Select(sample => sample.Failure).FirstOrDefault(failure => failure is not null);
+
     // Every target beneath the scope, in tree order, with what it answered -- grouped by the stamp the tree put
     // on each sample on its way up, so nothing about where a sample came from is guessed.
     private static SnmpVariableSetCollection PerTarget(ISnmpScope scope, List<SnmpVariableSample> samples, SnmpMib mib)

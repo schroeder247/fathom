@@ -128,30 +128,55 @@ public sealed class SnmpEnvironments : SnmpScope
     /// <returns>How many devices answered.</returns>
     public async ValueTask<int> IdentifyAsync(CancellationToken cancellationToken = default)
     {
+        // The tree's own reads, every device at once: the two exchanges one device's IdentifyAsync makes -- a GET of what
+        // every agent has, then a walk of sysORTable on the devices that named a sysObjectID -- each made once across the
+        // tree. A device that does not answer is its failure among the answers (PHILOSOPHY-APPLIED §5.9ai), said and
+        // composed as declared, where each device used to be read alone to get past it.
+        ILookup<string, SnmpVariableSample> said = await SnmpSnapshot.PerOriginAsync(GetAsync(SnmpIdentification.Asked, cancellationToken), cancellationToken).ConfigureAwait(false);
+        var named = new List<(SnmpTargetNode Node, string Origin, Fathom.Mibs.SnmpV2Mib.SystemGroup System)>();
+        foreach ((SnmpTargetNode node, string origin) in Origins())
+        {
+            SnmpVariableSet answered = SnmpVariableSet.From(said[origin]);
+            if (answered.Failure is null && SnmpIdentification.System(answered) is { } system) named.Add((node, origin, system));
+            else SnmpLog.IdentifyFailed(Log, answered.Failure ?? SnmpIdentification.Unidentified(), node.Path);
+        }
+
+        HashSet<SnmpTarget> asking = [.. named.Select(one => one.Node.Target)];
+        ISnmpScope listing = Where(asking.Contains);
+        ILookup<string, SnmpVariableSample> listed;
+        await using (listing.ConfigureAwait(false))
+            listed = await SnmpSnapshot.PerOriginAsync(listing.WalkAsync(Fathom.Mibs.SnmpV2Mib.SysORTable, cancellationToken), cancellationToken).ConfigureAwait(false);
+
         int identified = 0;
-        await Parallel.ForEachAsync(
-            TargetNodes,
-            new ParallelOptions { MaxDegreeOfParallelism = 32, CancellationToken = cancellationToken },
-            async (node, token) =>
+        foreach ((SnmpTargetNode node, string origin, Fathom.Mibs.SnmpV2Mib.SystemGroup system) in named)
+        {
+            // sysORTable is optional (a v1 agent has none): a device that refuses it implements what it implements without
+            // saying so, as one device's read takes it; any other failure leaves the device unidentified.
+            Exception? failure = SnmpSnapshot.FailureOf(listed[origin]);
+            if (failure is not (null or SnmpProtocolException))
             {
-                try
-                {
-                    SnmpDeviceIdentity identity = await node.IdentifyAsync(Mib, token).ConfigureAwait(false);
-                    _identities[$"{EnvironmentOf(node)}|{node.Target.Name}"] = identity;
-                    Interlocked.Increment(ref identified);
-                    string vendor = identity.Vendor is null ? "" : $" ({identity.Vendor})";
-                    string modules = string.Join(", ", identity.Modules);
-                    SnmpLog.Identified(Log, node.Path, identity.Model, vendor, modules, node.Target);
-                }
-                catch (SnmpException failure)
-                {
-                    SnmpLog.IdentifyFailed(Log, failure, node.Path);
-                }
-            }).ConfigureAwait(false);
+                SnmpLog.IdentifyFailed(Log, failure, node.Path);
+                continue;
+            }
+
+            SnmpDeviceIdentity identity = SnmpIdentification.Identity(system, failure is null ? [.. SnmpTypedObjects.Keyed(Fathom.Mibs.SnmpV2Mib.SysORTable, listed[origin]).Values] : [], Mib);
+            _identities[$"{EnvironmentOf(node)}|{node.Target.Name}"] = identity;
+            identified++;
+            string vendor = identity.Vendor is null ? "" : $" ({identity.Vendor})";
+            string modules = string.Join(", ", identity.Modules);
+            SnmpLog.Identified(Log, node.Path, identity.Model, vendor, modules, node.Target);
+        }
 
         if (LastOptions is { } options) Reconcile(options);
         return identified;
     }
+
+    /// <summary>
+    /// Every target node, with where a read from the root says it answered from (<see cref="SnmpSnapshot.Origin"/>): the
+    /// environment it is in, which that environment stamps on its way up, and its name.
+    /// </summary>
+    private IEnumerable<(SnmpTargetNode Node, string Origin)> Origins()
+        => Children.OfType<SnmpEnvironment>().SelectMany(environment => environment.TargetNodes.Select(node => (node, SnmpSnapshot.Origin(environment.Name, node.Target.Name))));
 
     /// <summary>
     /// <b>Explore: identify every device, then follow the cables.</b> For every scope whose <c>Discover</c> names
@@ -193,35 +218,43 @@ public sealed class SnmpEnvironments : SnmpScope
                 HashSet<string> heldAt = [.. held.Select(target => target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) ? at.ToString() : null).OfType<string>()];
 
                 // And the chassis each held device says it is: LLDP reports a neighbour by its chassis id, which stays
-                // the same whatever the device is named here and whichever of its addresses a neighbour advertises.
+                // the same whatever the device is named here and whichever of its addresses a neighbour advertises. One
+                // read across every held device, through the tree: a device without LLDP, or not answering, claims none.
                 HashSet<string> heldChassis = new(StringComparer.Ordinal);
-                foreach (SnmpTargetNode node in TargetNodes.Where(node => held.Contains(node.Target)))
+                ISnmpScope holding = Where(target => held.Contains(target));
+                await using (holding.ConfigureAwait(false))
                 {
-                    try { if (await node.ChassisAsync(cancellationToken).ConfigureAwait(false) is { } chassis) heldChassis.Add(ChassisKey(chassis.Id, chassis.Subtype)); }
-                    catch (SnmpException) { /* a device without LLDP, or not answering, claims no chassis */ }
+                    foreach (IGrouping<string, SnmpVariableSample> said in await SnmpSnapshot.PerOriginAsync(holding.GetAsync(SnmpTopology.ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
+                        if (SnmpTopology.Chassis(SnmpVariableSet.From(said)) is { } chassis) heldChassis.Add(ChassisKey(chassis.Id, chassis.Subtype));
                 }
 
                 var reachedChassis = new HashSet<string>(StringComparer.Ordinal);
 
+                // What every seed hears, read across the seeds at once; taken seed by seed, so the first to hear a chassis
+                // is the one it is reached from. A seed that does not answer is said, and the rest are still followed.
+                HashSet<SnmpTarget> seeded = [.. seeds.Select(node => node.Target)];
+                ISnmpScope seeding = scope.Where(seeded.Contains);
+                IReadOnlyDictionary<string, SnmpTopology.Heard> hearing;
+                await using (seeding.ConfigureAwait(false)) hearing = await SnmpTopology.HeardAsync(seeding, cancellationToken).ConfigureAwait(false);
                 var reached = new List<System.Net.EndPoint>();
                 foreach (SnmpTargetNode node in seeds)
                 {
-                    try
-                    {
-                        foreach (SnmpNeighbor neighbor in await node.NeighborsAsync(cancellationToken).ConfigureAwait(false))
-                        {
-                            if (neighbor.SystemName is { Length: > 0 } name && heldNames.Contains(name)) continue;
-                            string? chassis = neighbor.ChassisId.Length > 0 ? ChassisKey(neighbor.ChassisId, neighbor.ChassisIdSubtype) : null;
-                            if (chassis is not null && heldChassis.Contains(chassis)) continue;              // the device it already is
-                            if (chassis is not null && !reachedChassis.Add(chassis)) continue;               // one target per chassis, however many seeds hear it
-                            foreach (System.Net.IPAddress address in neighbor.ManagementAddresses.OrderBy(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1).Take(1))
-                                if (!heldAt.Contains(new System.Net.IPEndPoint(address, port).ToString()))
-                                    reached.Add(new System.Net.IPEndPoint(address, 0));
-                        }
-                    }
-                    catch (SnmpException failure)
+                    if (!hearing.TryGetValue(SnmpSnapshot.Origin(scope.Name, node.Target.Name), out SnmpTopology.Heard heard)) continue;
+                    if (heard.Failure is { } failure)
                     {
                         SnmpLog.IdentifyFailed(Log, failure, node.Path);
+                        continue;
+                    }
+
+                    foreach (SnmpNeighbor neighbor in heard.Neighbors)
+                    {
+                        if (neighbor.SystemName is { Length: > 0 } name && heldNames.Contains(name)) continue;
+                        string? chassis = neighbor.ChassisId.Length > 0 ? ChassisKey(neighbor.ChassisId, neighbor.ChassisIdSubtype) : null;
+                        if (chassis is not null && heldChassis.Contains(chassis)) continue;              // the device it already is
+                        if (chassis is not null && !reachedChassis.Add(chassis)) continue;               // one target per chassis, however many seeds hear it
+                        foreach (System.Net.IPAddress address in neighbor.ManagementAddresses.OrderBy(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1).Take(1))
+                            if (!heldAt.Contains(new System.Net.IPEndPoint(address, port).ToString()))
+                                reached.Add(new System.Net.IPEndPoint(address, 0));
                     }
                 }
 
