@@ -442,6 +442,12 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
 
     private (int, int)? ProgressIdsOf(SnmpTarget target) => _children.TryGetValue(target, out int child) ? (child, 1) : null;
 
+    // Not a scope's read, deliberately, though a scope's read now goes on past a dark device (PHILOSOPHY-APPLIED §5.9ai):
+    // the devices are the pipeline's -- names, addresses, rows, neighbours -- not a scope's nodes, each on a channel
+    // minted here with this invocation's community, timeout, version and user; -Next and -MaxRepetitions read with
+    // GETNEXT and GETBULK, a channel's verbs that no scope answers; ThrottleLimit bounds how many are in flight; and each
+    // device reports its own progress. So each device's read is its own request and reply, and its failure is that
+    // device's error record.
     private void WriteFannedOut(Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> read)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(StoppingToken);

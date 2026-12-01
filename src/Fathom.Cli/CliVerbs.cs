@@ -25,7 +25,9 @@ internal sealed partial class CliApp
             return await WriteAsync(reach, output, at.Source.GetAsync(objects, cancellationToken)).ConfigureAwait(false);
 
         // A GETNEXT is one PDU on the device's own channel: a name in the configuration reads that target's channel,
-        // a scope each of its targets'.
+        // a scope each of its targets'. It stays a loop over them because GETNEXT is a channel's verb and not a scope's --
+        // a scope answers GET, walks and queries (ISnmpQueryable) -- so there is no read of the scope to hand it to, and a
+        // target that does not answer ends it, as a read of one target does.
         foreach (SnmpTarget target in at.Targets)
         {
             await using ISnmpChannel channel = at.Source as ISnmpChannel ?? reach.Context.Channels.Create(target);
@@ -44,18 +46,13 @@ internal sealed partial class CliApp
         await using CliSource at = reach.At(parse.GetRequiredValue(_syntax.Target), pageSize);
         await using CliRecordWriter output = Samples(parse);
 
-        // A page size given for a name in the configuration walks each of its targets on a channel minted with it; the
-        // tree's own channels walk at the target's own page size.
-        if (pageSize is { } repetitions && at.Source is not ISnmpChannel)
+        // A page size given for a name in the configuration walks each of its targets on a channel minted with it -- the
+        // tree's own channels walk at the target's own page size -- and those channels are a scope of their own, so the
+        // walk is still a scope's: every target at once, a dark one named while the rest print (PHILOSOPHY-APPLIED §5.9ai).
+        if (pageSize is { } repetitions && at.Source is ISnmpScope named)
         {
-            foreach (SnmpTarget target in at.Targets)
-            {
-                await using ISnmpChannel channel = reach.Context.Channels.Create(target with { MaxRepetitions = repetitions });
-                await foreach (SnmpVariableSample sample in channel.WalkAsync(root, cancellationToken).ConfigureAwait(false))
-                    await output.WriteAsync(Record(reach, sample with { Target = sample.Target ?? target.Name })).ConfigureAwait(false);
-            }
-
-            return 0;
+            await using SnmpScope paged = new(named.Name, [.. at.Targets.Select(target => new SnmpTargetNode(target, reach.Context.Channels.Create(target with { MaxRepetitions = repetitions })))]);
+            return await WriteAsync(reach, output, paged.WalkAsync(root, cancellationToken)).ConfigureAwait(false);
         }
 
         return await WriteAsync(reach, output, at.Source.WalkAsync(root, cancellationToken)).ConfigureAwait(false);

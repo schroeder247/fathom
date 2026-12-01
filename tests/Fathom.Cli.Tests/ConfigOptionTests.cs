@@ -342,6 +342,31 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// <c>walk --page-size</c> over a scope is the same read as <c>walk</c>, on channels minted with the page size: a dark
+    /// device first in the scope is named on stderr, and what the rest answered is printed, where the walk used to end on it.
+    /// </summary>
+    [Fact]
+    public async Task Walk_with_a_page_size_over_a_scope_prints_what_answered_and_names_what_did_not()
+    {
+        string path = Path.Combine(_folder, "dark-walk.yaml");
+        File.WriteAllText(path, $$"""
+            Fathom:
+              Environments:
+                acme:
+                  Targets:
+                    - { Name: dark-1, Address: "127.0.0.1:9", Channel: { Timeout: 00:00:00.5, Retries: 0 } }
+                    - { Name: core-1, Address: "127.0.0.1:{{_device.EndPoint.Port}}" }
+            """);
+
+        (int code, string output, string error) = await Cli.RunAsync("walk", "acme", "system", "--page-size", "2", "--config", path);
+
+        Assert.Equal(1, code);
+        Assert.Contains("core-1\tsysName.0", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("dark-1", output, StringComparison.Ordinal);
+        Assert.Contains("dark-1", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// <c>identify</c> over a device that did not answer reports it and exits 1 (M11b), as <c>get</c> does: a
     /// script that identifies before it acts must be able to tell that one of the devices is dark.
     /// </summary>

@@ -94,6 +94,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **Identifying, exploring and finding links read the tree at once.** Each looped over the targets itself, with every
+  read in its own `catch`, because a read across a scope used to end on its first failure. `LinksAsync`, and
+  `ExploreAsync`'s chassis and neighbour reads, went one device after another, so every dark device cost a timeout of its
+  own. Now each is the scope's own read (PHILOSOPHY-APPLIED §5.9ai): one GET or walk across the devices at once, its
+  answers grouped by the environment and target the tree stamps on them, and any second read only of the devices that
+  answered the first. A dark device is logged or left out as before, and the dark devices' timeouts now run side by side,
+  not one after another. `fathom walk --page-size` over a scope walks a scope of the channels it mints, so it names a
+  dark target on stderr and prints the rest, as `walk` does, where before it stopped at the first.
 - The diagnostics page's event tables were a hand copy and had drifted: they lacked 1030, 1031, 2010–2017 and
   `Fathom.Analysis`'s 1400, while `docs/EVENT-IDS.md` covered only `Fathom.Core` and `Fathom.Wire`. Both are rendered
   now from the `[LoggerMessage]` attributes of every assembly that declares one, and a test fails on either copy that

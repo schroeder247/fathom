@@ -1190,7 +1190,8 @@ Both broke the rule §6.1's `PropagateCompletion` row states: a faulted source e
   (`SnmpVariableSet.Failure`); a typed read of every target leaves a failed one out, as absence is said there; the
   store, the log sink and a twin keep what devices said; analysis never measured a NULL; the plane's policy tap skips a
   failure, which says nothing of the value a policy judges; the CLI prints what answered and names the dark on stderr,
-  1; the API's view carries the failure.
+  1; the API's view carries the failure; identifying, exploring and finding links read the tree at once, where each looped
+  over its targets to get past a dark one (§7.3).
 - **Declined.** Outcomes beside the samples: two streams to join for one question, and a failure thrown at the end of a
   read says nothing of when it happened. A failure kind inside `SnmpValue`: that type is SNMP's, not Fathom's.
 
@@ -1358,7 +1359,8 @@ place of its text signature; `MibSubtree` as a view, `SnmpMib.this[Oid]`/`TryGet
 `SnmpVariableSetCollection`; `WaitAsync(timeout, TimeProvider)` in the exchange; `HashData`/`HmacData` into stack
 buffers; `[OptionsValidator]` for `Hops`; the reason `System.Formats.Asn1` was declined, written at `BerReader`;
 `GetValueAsync<T>(name)`, `SnmpValue.OctetString(string)`, defaulted codec and bind address on hand-built pieces,
-`ISnmpListener.Target`, a `--config` default from `FATHOM_CONFIG`; samples rewritten on the typed modules.
+`ISnmpListener.Target`, a `--config` default from `FATHOM_CONFIG`; samples rewritten on the typed modules; `fathom get
+--next` over a scope stops at a dark target where `get` goes on past it (GETNEXT is no scope's verb).
 
 **Open, needing the maintainer** -- breaking, or reversing a recorded word:
 
@@ -1383,7 +1385,16 @@ buffers; `[OptionsValidator]` for `Hops`; the reason `System.Formats.Asn1` was d
 | Census | MIB import resolves against nothing by default; exporters are handed the MIB and configuration their argument already holds | default to `SnmpMib.Default`; read them from the argument |
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
-fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai).
+fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,
+`ExploreAsync`'s two loops (the held devices' chassis, the seeds' neighbours), `LinksAsync`, and the module's read of
+several targets, each a loop over targets with a `catch` around one target's read. The first four now make the scope's
+own reads: each GET or walk is sent once, across the targets at once, and its answers are grouped by the environment and
+target the tree stamps on them, so one name in two environments is two devices. A second read asks only the targets that
+answered the first. The module's loop stays, and says why at the site: its targets are the pipeline's, not a scope's, on
+channels minted with the invocation's own words; `-Next` and `-MaxRepetitions` read with GETNEXT and GETBULK, which no
+scope answers; `-ThrottleLimit` bounds it; and each device reports its own progress. Of the CLI's loops over a scope's
+targets, `walk --page-size` now walks a scope of its own over the channels it mints. `get --next` stays a loop, since
+GETNEXT is a channel's verb and not a scope's.
 
 **A flake still open:** one macOS CI run of `48b452f` saw the documentation lab silent for fifteen seconds in
 `Get-SnmpNeighbor`'s eighth example, while five nightly Repeat runs of the same commit on macOS passed; the Repeat
