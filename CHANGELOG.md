@@ -169,6 +169,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A host whose DNS resolver could not start could not read even an address.** The framework's DNS resolver, which
+  discovery uses for the names a configuration lists, throws "At least one DNS server is required" from its
+  constructor on a host where it finds no server -- a Windows 11 host that lists one did -- and discovery built it
+  whenever a host composed or opened a channel, so the shipped `fathom get 127.0.0.1:1161 sysName.0` failed there.
+  Discovery now builds it when a configured name first needs resolving: an address never does, and a name that cannot
+  be resolved fails as that resolution, logged, its scope empty and the host running.
 - **The notices say what ships.** `THIRD-PARTY-NOTICES.md` named only the MIB text in the corpus, while the command
   line, the module and the .NET tool carry some sixty libraries under MIT, Apache-2.0 and BSD-3-Clause, and the command
   line the .NET runtime too. It now lists every one with its version, licence, copyright and source, gives each

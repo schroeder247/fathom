@@ -61,6 +61,36 @@ public sealed class DiscoveryTests : IAsyncLifetime
         await host.StopAsync();
     }
 
+    /// <summary>
+    /// <b>A host whose DNS resolver cannot be built still reads an address.</b> On a Windows 11 host the framework's DNS
+    /// resolver found no server where Windows lists one, and threw "At least one DNS server is required" from its
+    /// constructor; discovery took the resolver eagerly, so composing any host built it, and the shipped command line
+    /// could not read <c>127.0.0.1:1161</c>. The resolver is discovery's to build when a configured name needs it: a
+    /// literal address never does, and a name that cannot be resolved fails as a resolution, logged, leaving its scope
+    /// empty and the host running.
+    /// </summary>
+    [Fact]
+    public async Task A_host_whose_dns_resolver_cannot_be_built_still_reads_an_address()
+    {
+        HostApplicationBuilder builder = Builder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Fathom:Environments:lab:Scopes:dc-b:Targets:0:Address"] = Address,
+            ["Fathom:Environments:lab:Scopes:dc-b:Targets:0:Community"] = "public",
+        });
+        builder.Services.AddSingleton<Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver>(
+            _ => throw new ArgumentException("At least one DNS server is required. (Parameter 'options')"));
+        using IHost host = builder.Build();
+
+        await host.StartAsync();
+
+        FathomEnvironments environment = host.Services.GetRequiredService<FathomEnvironments>();
+        SnmpTarget target = Assert.Single(environment.Targets.Select(node => node.Target));       // dc-b's; dc-a discovered nothing
+        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(target).ReadAsync(["sysName.0"]);
+        Assert.Equal("discovered-1", read.Get<string>("sysName.0"));
+        await host.StopAsync();
+    }
+
     /// <summary>The source changes — a second endpoint in the Services section — and the scope follows.</summary>
     [Fact]
     public async Task A_target_that_appears_at_the_source_appears_in_the_scope()
