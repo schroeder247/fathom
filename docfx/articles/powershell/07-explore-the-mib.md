@@ -54,12 +54,12 @@ Syntax : Counter32
 Access : ReadOnly
 ```
 
-Each node is a `MibNode`: `Kind` is `Scalar` (read it at `.0`), `Column` (read it per row), `Table`, `Row`,
-`Notification`, one of the structural kinds (`ModuleIdentity`, `ObjectIdentity`, `ObjectGroup`,
-`NotificationGroup`, `ModuleCompliance`, `AgentCapabilities`) or `Node` (a branch with no value of its own);
-`Module` names the module or modules that define it; `SyntaxName` is the textual convention the SYNTAX
-clause named (`DisplayString`, `InterfaceIndex`); `Description`, `Units` and `DisplayHint` carry what the
-module said when it was imported from text.
+Each node is a `MibNode`: `Kind` is `Scalar` (one instance, `.0`; its name reads it), `Column` (an instance per
+row; its name reads them all), `Table`, `Row`, `Notification`, one of the structural kinds (`ModuleIdentity`,
+`ObjectIdentity`, `ObjectGroup`, `NotificationGroup`, `ModuleCompliance`, `AgentCapabilities`) or `Node` (a branch
+with no value of its own); `Module` names the module or modules that define it; `SyntaxName` is the textual
+convention the SYNTAX clause named (`DisplayString`, `InterfaceIndex`); `Description`, `Units` and `DisplayHint`
+carry what the module said when it was imported from text.
 
 ## List a subtree
 
@@ -161,7 +161,7 @@ A device that implements the module answers by the new names. The lab's switches
 so core-1 answers the exception, by name — but the name resolved:
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object acmeSerial.0
+Get-SnmpValue -Target core-1 -Object acmeSerial
 ```
 
 ```Output

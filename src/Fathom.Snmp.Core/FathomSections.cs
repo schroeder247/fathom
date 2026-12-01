@@ -1,0 +1,118 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+
+namespace Fathom;
+
+/// <summary>
+/// <b>The section of the one configuration an options type is</b>: <c>[FathomSection("Store")]</c> on the store's
+/// options says they are <c>Fathom:Store</c>. The type declares it once, as the core's own options declare theirs with
+/// <c>[OptionsSection]</c> (CONVENTIONS §2a), and <c>AddFathomSection</c> claims it.
+/// </summary>
+/// <param name="name">The section under <c>Fathom</c>: <c>Store</c>, <c>Directory</c>, <c>Silo</c>.</param>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class FathomSectionAttribute(string name) : Attribute
+{
+    /// <summary>The section under <c>Fathom</c>.</summary>
+    public string Name { get; } = name;
+}
+
+/// <summary>
+/// <b>A section of the one configuration that a part of Fathom beyond the core reads</b> (CONVENTIONS §2b): the store's
+/// <c>Fathom:Store</c>, a directory's, the server's. A part claims its section where it is added and binds its own
+/// options from it — the way .NET configures any library it hosts, the options pattern — and the core binds the rest of
+/// <c>Fathom</c> strictly, so one file says both and a typo on either side is refused naming the key.
+/// </summary>
+public static class FathomSectionServiceCollectionExtensions
+{
+    /// <summary>
+    /// <b>Claim the section <typeparamref name="TOptions"/> declares</b> (<see cref="FathomSectionAttribute"/>): bound
+    /// from the same <c>Fathom</c> section the core binds — a host's, a context's, a file's — followed as it reloads, and
+    /// left out of the core's own strict binding.
+    /// </summary>
+    /// <remarks>
+    /// The owner binds its own type in <paramref name="bind"/> — <c>(section, options) =&gt; section.Bind(options,
+    /// binder =&gt; binder.ErrorOnUnknownConfiguration = true)</c> — because binding is generated at the call that names
+    /// the type, and only the owner's call does; the core supplies where the section is, the claim, and the reload. The
+    /// returned builder is the framework's, for what the owner adds: <c>ValidateOnStart()</c>, a validator, a default.
+    /// </remarks>
+    /// <typeparam name="TOptions">The owner's options, marked with the section they are.</typeparam>
+    /// <param name="services">The collection.</param>
+    /// <param name="bind">Binds the owner's options from its section.</param>
+    /// <exception cref="InvalidOperationException">
+    /// <typeparamref name="TOptions"/> declares no section, or one of the core's, or one another owner claimed.
+    /// </exception>
+    public static OptionsBuilder<TOptions> AddFathomSection<TOptions>(this IServiceCollection services, Action<IConfiguration, TOptions> bind)
+        where TOptions : class
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(bind);
+
+        string name = (typeof(TOptions).GetCustomAttributes(typeof(FathomSectionAttribute), inherit: false).SingleOrDefault() as FathomSectionAttribute)?.Name
+            ?? throw new InvalidOperationException($"{typeof(TOptions).Name} declares no section: mark it [FathomSection(\"Name\")] with the section under Fathom it is");
+
+        if (typeof(FathomConfiguration).GetProperties().FirstOrDefault(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } core)
+            throw new InvalidOperationException($"{typeof(TOptions).Name} declares Fathom:{core.Name}, the core's own section; a part beyond the core claims a name of its own");
+
+        if (FathomClaimedSection.In(services).FirstOrDefault(claim => claim.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } claimed)
+        {
+            if (claimed.Owner != typeof(TOptions))
+                throw new InvalidOperationException($"Fathom:{claimed.Name} is claimed by {claimed.Owner.Name}, so {typeof(TOptions).Name} cannot claim it too: one section has one owner");
+            return services.AddOptions<TOptions>();                                       // the same owner added twice: one claim
+        }
+
+        services.AddSingleton(new FathomClaimedSection(name, typeof(TOptions)));
+        services.AddSingleton<IConfigureOptions<TOptions>>(provider => new ConfigureNamedOptions<TOptions>(Options.DefaultName, options => bind(Section(provider, name), options)));
+        services.AddSingleton<IOptionsChangeTokenSource<TOptions>>(provider => new ConfigurationChangeTokenSource<TOptions>(Options.DefaultName, Section(provider, name)));
+        return services.AddOptions<TOptions>();
+    }
+
+    // The part's section of the Fathom section the core reads: the one AddFathom registered by name, else the host's.
+    private static IConfiguration Section(IServiceProvider provider, string name)
+    {
+        IConfiguration fathom = provider.GetKeyedService<IConfiguration>(FathomConfiguration.Section)
+            ?? (IConfiguration?)provider.GetService<IConfiguration>()?.GetSection(FathomConfiguration.Section)
+            ?? new ConfigurationBuilder().Build();
+        return fathom.GetSection(name);
+    }
+}
+
+/// <summary>One part's claim on a section of <c>Fathom</c>: its name, and whose options it binds.</summary>
+/// <param name="Name">The section under <c>Fathom</c>.</param>
+/// <param name="Owner">The options type bound from it.</param>
+internal sealed record FathomClaimedSection(string Name, Type Owner)
+{
+    /// <summary>The claims a collection holds — read from its descriptors, so before any provider is built.</summary>
+    public static IEnumerable<FathomClaimedSection> In(IServiceCollection services)
+        => services.Where(descriptor => descriptor.ServiceType == typeof(FathomClaimedSection))
+            .Select(descriptor => (FathomClaimedSection)descriptor.ImplementationInstance!);
+
+    /// <summary>
+    /// The <c>Fathom</c> section as the core binds it: every child but the claimed ones. The framework's strict binder
+    /// refuses a child the graph has no property for, so a claimed section left in would be refused as a typo; a minimal
+    /// view over <see cref="IConfiguration"/>, because the framework has no filtered configuration of its own.
+    /// </summary>
+    public static IConfiguration Unclaimed(IConfiguration section, IEnumerable<string> claimed)
+    {
+        HashSet<string> names = new(claimed, StringComparer.OrdinalIgnoreCase);
+        return names.Count == 0 ? section : new UnclaimedView(section, names);
+    }
+
+    private sealed class UnclaimedView(IConfiguration section, HashSet<string> claimed) : IConfiguration
+    {
+        public string? this[string key]
+        {
+            get => section[key];
+            set => section[key] = value;
+        }
+
+        public IEnumerable<IConfigurationSection> GetChildren() => section.GetChildren().Where(child => !claimed.Contains(child.Key));
+
+        public IChangeToken GetReloadToken() => section.GetReloadToken();
+
+        public IConfigurationSection GetSection(string key) => section.GetSection(key);
+    }
+}

@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -36,8 +36,8 @@ Which target a call addresses, and the lab the examples below run against, are w
 ```powershell
 Export-SnmpSnapshot -Target core-1 -Path ./core-1.snmprec -Subtree system
 $recorded = Import-SnmpSnapshot -Path ./core-1.snmprec
-$recorded.Get[string]('sysName.0')
-$recorded.Get[string]('sysLocation.0')
+$recorded.Get[string]('sysName')
+$recorded.Get[string]('sysLocation')
 ```
 
 ```Output

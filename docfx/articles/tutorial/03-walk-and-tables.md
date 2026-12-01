@@ -84,7 +84,7 @@ eth0: 18161 octets in, up
 eth1: 19161 octets in, up
 ```
 
-`core` here is a node of the tree (`ISnmpTargetNode`, from step 4); on a bare channel, shape the walk as
+`core` here is a node of the tree (`IFathomTargetNode`, from step 4); on a bare channel, shape the walk as
 above.
 
 ## Snapshot and diff

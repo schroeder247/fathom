@@ -23,11 +23,12 @@ internal static class ReadByName
     {
         #region tutorial-read-by-name-read
         await using ISnmpChannel channel = factory.Create(target);
-        SnmpVariableSet system = await channel.ReadAsync(["sysName.0", "sysUpTime.0"]);
-        Console.WriteLine($"{system.Get<string>("sysName.0")} up {system.Get<TimeSpan>("sysUpTime.0")}");
+        SnmpVariableSet system = await channel.ReadAsync(["sysName", "sysUpTime"]);
+        Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
         #endregion
     }
 
+    [ConfigurationExample("tutorial-read-by-name-vendor-module")]
     public static FathomConfiguration VendorModule()
     {
         #region tutorial-read-by-name-vendor-module

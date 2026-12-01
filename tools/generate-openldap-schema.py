@@ -7,7 +7,7 @@ other is derived. Run this after any change to the AD LDS file; the result is co
 import re
 import pathlib
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent / "src" / "Fathom.Ldap" / "schema"
+ROOT = pathlib.Path(__file__).resolve().parent.parent / "src" / "Fathom.Snmp.Ldap" / "schema"
 SYNTAX = {
     "2.5.5.12": ("1.3.6.1.4.1.1466.115.121.1.15", "caseIgnoreMatch", "caseIgnoreSubstringsMatch"),
     "2.5.5.9": ("1.3.6.1.4.1.1466.115.121.1.27", "integerMatch", None),
@@ -34,7 +34,7 @@ HEADER = """# Fathom's attributes and classes for OpenLDAP (and any server that 
 #     by dn.exact="cn=fathom,ou=Service,dc=example,dc=com" read
 #     by * none
 #
-# Read them over StartTLS or LDAPS; the default in Fathom.Ldap is StartTLS and a cleartext bind with a
+# Read them over StartTLS or LDAPS; the default in Fathom.Snmp.Ldap is StartTLS and a cleartext bind with a
 # password is refused.
 
 dn: cn=fathom,cn=schema,cn=config

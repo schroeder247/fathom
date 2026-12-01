@@ -24,10 +24,23 @@ internal static class Snmpv3
             User = user,
         });
 
-        SnmpVariableSet read = await channel.ReadAsync(["sysName.0"]);
-        Console.WriteLine(read.Get<string>("sysName.0"));
+        SnmpVariableSet read = await channel.ReadAsync(["sysName"]);
+        Console.WriteLine(read.Get<string>("sysName"));
         #endregion
         return user;
+    }
+
+    [ConfigurationExample("snmpv3-configuration")]
+    public static FathomConfiguration Configuration()
+    {
+        #region snmpv3-configuration
+        FathomConfiguration configuration = new FathomConfiguration()
+            .AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")
+            .Environment("lab", lab => lab
+                .Scope("secure", secure => secure
+                    .Target("vault-1", "10.0.0.5", vault => vault.WithVersion(SnmpVersion.V3).WithUser("ops"))));
+        #endregion
+        return configuration;
     }
 
     public static SnmpEngineIdentity EngineIdentity()

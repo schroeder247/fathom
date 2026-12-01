@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -44,7 +44,7 @@ The lab's configuration names no lldp:// seed, so nothing new is found, but ever
 
 ### EXAMPLE 2
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-SnmpScope -Environment lab -Path dc-a -Discover 'lldp://core-1'
+$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomScope -Environment lab -Path dc-a -Discover 'lldp://core-1'
 Set-FathomContext -Properties $configuration
 Find-SnmpDevice
 Get-ChildItem -Path Fathom:\lab\dc-a -Name
@@ -59,7 +59,7 @@ With core-1 as a seed, the neighbour it hears is core-2 — LLDP reports that sy
 
 ### EXAMPLE 3
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-SnmpScope -Environment lab -Path dc-a -Discover 'lldp://nosuch'
+$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomScope -Environment lab -Path dc-a -Discover 'lldp://nosuch'
 Set-FathomContext -Properties $configuration
 Find-SnmpDevice
 ```

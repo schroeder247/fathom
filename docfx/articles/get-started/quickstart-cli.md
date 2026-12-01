@@ -6,7 +6,7 @@ the same ones the PowerShell module has. Five minutes, no hardware: the lab serv
 ## Prerequisites
 
 - [Install](install.md): the `fathom` binary from a release, or a built checkout, where
-  `fathom …` means `dotnet run --project src/Fathom.Cli -- …`. The lines below show the tool's own command line.
+  `fathom …` means `dotnet run --project src/Fathom.Snmp.Cli -- …`. The lines below show the tool's own command line.
 - The lab, in a second terminal:
 
   ```text
@@ -25,7 +25,7 @@ the same ones the PowerShell module has. Five minutes, no hardware: the lab serv
 read in one request:
 
 ```text
-fathom get 127.0.0.1:1161 sysName.0 sysUpTime.0 sysLocation.0
+fathom get 127.0.0.1:1161 sysName sysUpTime sysLocation
 ```
 
 Output:
@@ -118,7 +118,7 @@ Hand the CLI the same configuration the SDK and PowerShell read, and a target is
 the commands that work over a tree exist:
 
 ```bash
-fathom get core-1 sysName.0 --config samples/Lab/lab.yaml     # a name from the configuration, with its words
+fathom get core-1 sysName --config samples/Lab/lab.yaml       # a name from the configuration, with its words
 fathom walk lab/dc-a ifDescr --config samples/Lab/lab.yaml    # a scope path: every target beneath it
 fathom identify --config samples/Lab/lab.yaml                 # what every target is, which modules it implements
 fathom neighbors core-1 --config samples/Lab/lab.yaml         # who is on each port (LLDP)
@@ -135,7 +135,7 @@ samples/Lab/lab.yaml` still reads the device at that address.
 A device that does not answer is one clean line, and exit code `1`; a command that is wrong is exit code `2`:
 
 ```text
-fathom get 127.0.0.1:9 sysName.0 --timeout 1s
+fathom get 127.0.0.1:9 sysName --timeout 1s
 ```
 
 Output:

@@ -1,13 +1,13 @@
 # Serve the context over HTTP
 
-`Fathom.AspNetCore` mounts the context in an ASP.NET Core host as minimal API endpoints: the configuration, the
+`Fathom.Snmp.AspNetCore` mounts the context in an ASP.NET Core host as minimal API endpoints: the configuration, the
 tree, reads through it, identify and explore, and the data plane as server-sent events. Who may call them is
 ASP.NET Core's authorization, composed the way every endpoint is; this page wires it.
 
 ## Prerequisites
 
-- An ASP.NET Core host (`WebApplication`) with `AddSnmp()` in it — the [Run as a service](run-as-a-service.md) shape, as a web host.
-- The `Fathom.AspNetCore` package, and an authentication scheme for your users (JWT bearer, cookies, Negotiate, certificates — any `AddAuthentication` handler).
+- An ASP.NET Core host (`WebApplication`) with `AddFathom()` in it — the [Run as a service](run-as-a-service.md) shape, as a web host.
+- The `Fathom.Snmp.AspNetCore` package, and an authentication scheme for your users (JWT bearer, cookies, Negotiate, certificates — any `AddAuthentication` handler).
 
 ## 1. Authorize the routes that reach devices
 
@@ -23,19 +23,37 @@ start one because a host forgot a line.
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken();
 builder.Services.AddAuthorization(policies => policies.AddPolicy("snmp-operators", p => p.RequireRole("netops")));
-builder.Services.AddSnmp();                       // the host's Fathom section; Api: { AuthorizationPolicy: snmp-operators }
+builder.Services.AddFathom();                       // the host's Fathom section; Api: { AuthorizationPolicy: snmp-operators }
 
 WebApplication app = builder.Build();
 app.MapFathom();
 app.Run();
 ```
 
+The policy is the configuration's `Api` word — said in code in place of the bare `AddFathom()`, or in the host's file:
+
+# [C#](#tab/csharp)
+
+<!-- snippet: serve-over-http-api -->
+```csharp
+builder.Services.AddFathom(fathom => fathom.WithApi(api =>
+{
+    api.Path = "/snmp";
+    api.AuthorizationPolicy = "snmp-operators";
+}));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: serve-over-http-api -->
 ```yaml
 Fathom:
   Api:
     Path: /snmp
     AuthorizationPolicy: snmp-operators
 ```
+
+---
 
 No user is `401` and nothing is sent; a user the policy refuses is `403`. A host with no authorization at all
 cannot mount these routes by accident: `MapFathom()` throws at startup, naming `AddAuthorization` and the way
@@ -56,12 +74,25 @@ app.MapFathom().RequireAuthorization("snmp-readers");   // every route; the oper
 
 ## 3. A lab on loopback
 
-A lab bound to `127.0.0.1` may serve every route to anyone. The configuration says so; nothing in code changes:
+A lab bound to `127.0.0.1` may serve every route to anyone. The configuration says so; nothing else in the host
+changes:
 
+# [C#](#tab/csharp)
+
+<!-- snippet: serve-over-http-anonymous -->
+```csharp
+builder.Services.AddFathom(fathom => fathom.WithApi(api => api.AllowAnonymous = true));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: serve-over-http-anonymous -->
 ```yaml
 Fathom:
   Api: { AllowAnonymous: true }
 ```
+
+---
 
 ## 4. What a caller gets wrong
 

@@ -10,7 +10,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 section so `context.Plane` exists, plus `using System.Threading.Channels;` and, for §4,
 `using System.Threading.Tasks.Dataflow;` (TPL Dataflow ships with .NET; no package).
 
-- **Minimum:** one `SnmpDataPlane` and async LINQ.
+- **Minimum:** one `FathomDataPlane` and async LINQ.
 - **Fits into:** every consumer of the plane in a process, which all share one poll — see
   [How watching works](../concepts/watching.md).
 
@@ -18,7 +18,7 @@ section so `context.Plane` exists, plus `using System.Threading.Channels;` and, 
 
 <!-- snippet: dataflow-head -->
 ```csharp
-SnmpDataPlane plane = context.Plane!;
+FathomDataPlane plane = context.Plane!;
 
 await foreach (SnmpVariableSample sample in plane
     .Where(sample => sample.Object.Name.StartsWith("ifInOctets", StringComparison.Ordinal))
@@ -96,7 +96,7 @@ toSink.Complete();
 await toSink.Completion;
 ```
 
-`sink` is any `ISnmpSampleSink` — a twin, or your own — and `SnmpSinks.WriteAsync(sink, plane)` is this
+`sink` is any `IFathomSampleSink` — a twin, or your own — and `FathomSinks.WriteAsync(sink, plane)` is this
 loop in one call when no block is needed.
 
 ## 5. Serve what came out

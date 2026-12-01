@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The case count this project runs today. A run that discovers fewer fails (exit 9): a deleted or
+         silently undiscovered test is a deliberate edit here, never a quiet shrink (general IX.4a). -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 34</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj" />
+  </ItemGroup>
+</Project>

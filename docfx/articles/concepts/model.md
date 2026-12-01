@@ -2,8 +2,8 @@
 
 Everything the SDK reads, polls, serves or stores is one function: **a value is `f(target, oid, time)`**.
 The three axes are the three things a sample carries, and every type on this page is a slice of that
-function along one of them. The words are the type's own; the identifiers here exist in `Fathom.Wire` and
-`Fathom.Core`.
+function along one of them. The words are the type's own; the identifiers here exist in `Fathom.Snmp.Wire` and
+`Fathom.Snmp.Core`.
 
 ## The three axes
 
@@ -32,7 +32,7 @@ Console.WriteLine(value.As<TimeSpan>());     // prints: 00:00:42
 
 ## A reference
 
-`SnmpObjectReference` is the one currency every verb takes for "which object": a name (`"sysName.0"`), an
+`SnmpObjectReference` is the one currency every verb takes for "which object": a name (`"sysName"`), an
 OID, or both once resolved (`Oid`, `IsResolved`). Strings and `Oid`s convert implicitly, a `MibNode` converts
 too, and `mib.Reference("ifInOctets.3")` resolves one. A channel resolves what it is asked against the corpus
 it was given, so a reference by name is answered by name.
@@ -59,15 +59,15 @@ With `channel` and `mib` from the Setup block of [Compose a request](../how-to/c
 
 <!-- snippet: model-set-and-table -->
 ```csharp
-SnmpVariableSet read = await channel.ReadAsync(["sysName.0", "sysUpTime.0"]);
-Console.WriteLine(read.Get<string>("sysName.0"));                 // prints: core-1
+SnmpVariableSet read = await channel.ReadAsync(["sysName", "sysUpTime"]);
+Console.WriteLine(read.Get<string>("sysName"));                 // prints: core-1
 SnmpTable table = await channel.TableAsync("ifTable", mib);
 Console.WriteLine(table[0].Get<string>("ifDescr"));                // prints: eth0
 ```
 
 ## A plan
 
-`SnmpPollPlan(Objects, Interval)` with `Stagger`, `Offset` and `IntervalFixed` is **what** to poll, as
+`FathomPollPlan(Objects, Interval)` with `Stagger`, `Offset` and `IntervalFixed` is **what** to poll, as
 data, before anything runs it. It travels down the tree and each node refines it (`With(overrides)`); a
 configuration's `Watches` section is one; `ZabbixTemplateExporter.Export(plan, mib)` exports one.
 
@@ -79,9 +79,9 @@ configuration's `Watches` section is one; `ZabbixTemplateExporter.Export(plan, m
 
 ## The tree
 
-`ISnmpNode` is every node: `GetAsync` and `WalkAsync` now, `Observe(plan)` from now on, `Children`,
-`Configuration`. `ISnmpScope` adds names (`this[name]`, `Where`, `Scopes`, `Targets`); `ISnmpTargetNode` adds the
-`Target` and its `Variables`; `ISnmpEnvironment` is the root with its `Mib`. See
+`IFathomNode` is every node: `GetAsync` and `WalkAsync` now, `Observe(plan)` from now on, `Children`,
+`Configuration`. `IFathomScope` adds names (`this[name]`, `Where`, `Scopes`, `Targets`); `IFathomTargetNode` adds the
+`Target` and its `Variables`; `IFathomEnvironment` is the root with its `Mib`. See
 [Composition](composition.md) and [Components](components.md).
 
 ## Next

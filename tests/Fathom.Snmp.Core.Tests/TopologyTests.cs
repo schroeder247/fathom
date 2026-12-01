@@ -1,0 +1,266 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Net;
+using Fathom.Mibs;
+using Fathom.Snmp;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace Fathom.Core.Tests;
+
+/// <summary>
+/// <b>Topology is a query.</b> A device reports who is on each port (LLDP-MIB); a scope joins every device's
+/// neighbours to its devices by chassis id; a <c>Discover</c> that names a seed follows the cables and the
+/// neighbours become targets. No node in the tree, no engine: typed tables and LINQ.
+/// </summary>
+public sealed class TopologyTests
+{
+    private static readonly byte[] ChassisA = [0xAA, 0x00, 0x00, 0x00, 0x00, 0x01];
+    private static readonly byte[] ChassisB = [0xBB, 0x00, 0x00, 0x00, 0x00, 0x02];
+
+    // A switch as LLDP-MIB describes it: its own chassis and ports, and the one neighbour it hears.
+    private static SnmpVariableSet Switch(string name, byte[] chassis, int port, string portId, byte[] remoteChassis, string remotePortId, string remoteName, IPAddress? remoteAddress)
+    {
+        SnmpVariableSet lldp = SnmpVariableSet.From(
+        [
+            new Varbind(LldpMib.LldpLocChassisIdSubtype.Instance.ToOid(), SnmpValue.Integer((long)LldpMib.LldpChassisIdSubtype.MacAddress)),
+            new Varbind(LldpMib.LldpLocChassisId.Instance.ToOid(), SnmpValue.OctetString(chassis)),
+            new Varbind(LldpMib.LldpLocSysName.Instance.ToOid(), SnmpValue.OctetString(System.Text.Encoding.ASCII.GetBytes(name))),
+        ]);
+        string index = port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        SnmpVariableSet local = SnmpVariableSet.From([new LldpMib.LldpLocPortEntry { Index = Oid.Parse(index), LldpLocPortIdSubtype = LldpMib.LldpPortIdSubtype.InterfaceName, LldpLocPortId = System.Text.Encoding.ASCII.GetBytes(portId), LldpLocPortDesc = $"port {port}" }]);
+        SnmpVariableSet remote = SnmpVariableSet.From([new LldpMib.LldpRemEntry
+        {
+            Index = Oid.Parse($"0.{index}.1"),
+            LldpRemChassisIdSubtype = LldpMib.LldpChassisIdSubtype.MacAddress,
+            LldpRemChassisId = remoteChassis,
+            LldpRemPortIdSubtype = LldpMib.LldpPortIdSubtype.InterfaceName,
+            LldpRemPortId = System.Text.Encoding.ASCII.GetBytes(remotePortId),
+            LldpRemPortDesc = "uplink",
+            LldpRemSysName = remoteName,
+        }]);
+        SnmpVariableSet managed = remoteAddress is null ? SnmpVariableSet.Empty() : SnmpVariableSet.From([new LldpMib.LldpRemManAddrEntry
+        {
+            Index = Oid.Parse($"0.{index}.1.1.4.{remoteAddress}"),                    // subtype ipV4, length 4, the octets
+            LldpRemManAddrIfSubtype = LldpMib.LldpManAddrIfSubtype.IfIndex,
+            LldpRemManAddrIfId = 1,
+        }]);
+        return IdentityTests.Twin(name, LldpMib.Module.Identity!.Value).With(lldp).With(local).With(remote).With(managed);
+    }
+
+    private static IConfigurationSection Section(string json)
+        => new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json))).Build().GetSection("Fathom");
+
+    /// <summary>One device's neighbours: who is on which port, rendered as a person reads it, and how they are reached.</summary>
+    [Fact]
+    public async Task A_device_reports_who_is_on_each_port_and_how_to_reach_them()
+    {
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", IPAddress.Parse("10.40.0.2")).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", a.EndPoint.ToString())));
+
+        SnmpNeighbor neighbor = Assert.Single(await context.Environments["lab"].Targets["core-1"].NeighborsAsync());
+
+        Assert.Equal(new SnmpPort("core-1", 1, "Gi1/0/1", "port 1"), neighbor.Local);
+        Assert.Equal("BB:00:00:00:00:02", neighbor.ChassisId);
+        Assert.Equal(LldpMib.LldpChassisIdSubtype.MacAddress, neighbor.ChassisIdSubtype);
+        Assert.Equal("Gi1/0/24", neighbor.PortId);
+        Assert.Equal("core-2", neighbor.SystemName);
+        Assert.Equal([IPAddress.Parse("10.40.0.2")], neighbor.ManagementAddresses);
+        Assert.Equal("core-1:Gi1/0/1 -> core-2:Gi1/0/24", neighbor.ToString());
+    }
+
+    /// <summary>A scope's links: each device's neighbours joined to the devices of the scope by the chassis id each claims; one link per cable.</summary>
+    [Fact]
+    public async Task A_scope_joins_neighbours_to_its_own_devices_into_links()
+    {
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", null).Serve();
+        await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
+        await using ISnmpListener c = IdentityTests.Twin("printer", IfMib.Module.Identity!.Value).Serve();   // no LLDP at all
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab
+            .Target("core-1", a.EndPoint.ToString())
+            .Target("core-2", b.EndPoint.ToString())
+            .Target("printer", c.EndPoint.ToString())));
+
+        IReadOnlyList<SnmpLink> links = await context.Environments["lab"].LinksAsync();
+
+        SnmpLink link = Assert.Single(links);                                          // both ends report it; it is one cable
+        Assert.Equal("core-1", link.A.Target);
+        Assert.Equal("Gi1/0/1", link.A.Id);
+        Assert.Equal("core-2", link.B.Target);
+        Assert.Equal("Gi1/0/24", link.B.Id);
+    }
+
+    /// <summary>
+    /// <b>A dark device has no links to give, and costs the rest none.</b> The scope is read at once, so the device that
+    /// does not answer is a failure among the answers, and the cable between the two that do is still one link.
+    /// </summary>
+    [Fact]
+    public async Task A_dark_device_leaves_the_links_between_the_devices_that_answer()
+    {
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", null).Serve();
+        await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab
+            .Target("dark-1", "127.0.0.1:9", IdentityTests.Dark)
+            .Target("core-1", a.EndPoint.ToString())
+            .Target("core-2", b.EndPoint.ToString())));
+
+        SnmpLink link = Assert.Single(await context.Environments["lab"].LinksAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(("core-1", "Gi1/0/1", "core-2", "Gi1/0/24"), (link.A.Target, link.A.Id, link.B.Target, link.B.Id));
+    }
+
+    /// <summary>A dark device asked for its links alone has none: the answer is an empty list, not the device's failure.</summary>
+    [Fact]
+    public async Task A_dark_device_asked_alone_has_no_links()
+    {
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("dark-1", "127.0.0.1:9", IdentityTests.Dark)));
+
+        Assert.Empty(await context.Environments["lab"].Targets["dark-1"].LinksAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    /// <b>Let's also check the connected neighbours.</b> A <c>Discover</c> naming a seed follows its cables:
+    /// the neighbours' management addresses become the scope's discovered targets, spoken to with the
+    /// block's words, and the tree composes again with them in it.
+    /// </summary>
+    [Fact]
+    public async Task Exploring_from_a_seed_makes_its_neighbours_targets()
+    {
+        await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", b.EndPoint.Address).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://core-1", "Channel": { "Port": {{b.EndPoint.Port}} }, "Tags": { "found": "by-lldp" } } } } } }
+            """));
+        Assert.Single(root.Targets);
+
+        int count = await root.ExploreAsync();
+
+        Assert.Equal(2, count);
+        SnmpTarget found = Assert.Single(root.Targets.Select(node => node.Target), target => target.Name != "core-1");
+        Assert.Equal(b.EndPoint, found.ResolvedEndPoint);
+        Assert.Equal("by-lldp", found.Tag("found"));
+        Assert.True(root.Identity("lab", "core-1")!.Implements("LLDP-MIB"));            // exploring identifies as it goes
+        Assert.Equal("core-2", await root["lab"].Targets[found.Name].GetValueAsync(SnmpV2Mib.SysName));   // and the neighbour answers through the tree
+    }
+
+    /// <summary>
+    /// <b>A dark seed is one failure among the seeds.</b> Every seed is asked at once: the one that does not answer is
+    /// said (1021), and the cables of the ones that do are still followed.
+    /// </summary>
+    [Fact]
+    public async Task Exploring_past_a_dark_seed_follows_the_cables_of_the_rest()
+    {
+        await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", b.EndPoint.Address).Serve();
+        await using FathomContext context = FathomContext.From(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "dark-1", "Address": "127.0.0.1:9", "Channel": { "Timeout": "00:00:00.5", "Retries": 0 } },
+                             { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://*", "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
+            """), services => Microsoft.Extensions.DependencyInjection.FakeLoggerServiceCollectionExtensions.AddFakeLogging(services));
+        var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(context.Services);
+
+        int count = await context.Environments.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, count);
+        SnmpTarget found = Assert.Single(context.Environments.Targets.Select(node => node.Target), target => target.Name is not ("core-1" or "dark-1"));
+        Assert.Equal(b.EndPoint, found.ResolvedEndPoint);
+        Assert.Contains(log.GetSnapshot(), record => record.Id.Id == 1021 && record.Message.Contains("dark-1", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// <b>A neighbour the tree already holds is not discovered again.</b> core-1's cable leads to core-2, which the
+    /// configuration declares on its own port: exploring used to add it a second time, under the address LLDP gave
+    /// and the Discover's default port — a duplicate that never answered. It is recognised by its name (the
+    /// sysName LLDP reports) or by the address it would be read at.
+    /// </summary>
+    [Fact]
+    public async Task A_neighbour_already_in_the_tree_is_recognised_and_not_added_again()
+    {
+        await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", b.EndPoint.Address).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "core-2", "Address": "{{b.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://core-1" } } } } }
+            """));
+
+        int count = await root.ExploreAsync();
+
+        Assert.Equal(2, count);
+        Assert.Equal(["core-1", "core-2"], root.Targets.Select(node => node.Target.Name).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>The same neighbour, unnamed by LLDP, is recognised by the address and port it would be read at.</summary>
+    [Fact]
+    public async Task A_neighbour_at_a_declared_target_s_address_is_not_added_again()
+    {
+        await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "", b.EndPoint.Address).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "edge", "Address": "{{b.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://core-1", "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
+            """));
+
+        Assert.Equal(2, await root.ExploreAsync());
+    }
+
+    /// <summary>
+    /// The same device under another name and another address -- declared here as <c>edge</c>, advertised by its
+    /// neighbour as <c>core-2-mgmt</c> at a management address nobody declared -- is recognised by the chassis LLDP
+    /// reports it by, which it claims itself, and is not discovered a second time.
+    /// </summary>
+    [Fact]
+    public async Task A_neighbour_held_under_another_name_and_address_is_recognised_by_its_chassis()
+    {
+        await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2-mgmt", IPAddress.Parse("10.99.99.2")).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "edge", "Address": "{{b.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://core-1" } } } } }
+            """));
+
+        Assert.Equal(2, await root.ExploreAsync());
+        Assert.Equal(["core-1", "edge"], root.Targets.Select(node => node.Target.Name).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Two seeds that hear the same new device at two of its addresses discover it once: one target per chassis.</summary>
+    [Fact]
+    public async Task Two_seeds_hearing_one_new_chassis_at_two_addresses_discover_it_once()
+    {
+        byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("10.99.99.3")).Serve();
+        await using ISnmpListener b = Switch("core-2", ChassisB, 2, "Gi1/0/2", chassisC, "Gi1/0/2", "core-3", IPAddress.Parse("10.99.99.4")).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "core-2", "Address": "{{b.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://*" } } } } }
+            """));
+
+        Assert.Equal(3, await root.ExploreAsync());
+    }
+
+    /// <summary>A seed that names no target explores nothing, and says so naming the seed, rather than nothing at all.</summary>
+    [Fact]
+    public async Task A_seed_that_names_no_target_is_a_warning_naming_it()
+    {
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", null).Serve();
+        await using FathomContext context = FathomContext.From(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://nosuch" } } } } }
+            """), services => Microsoft.Extensions.DependencyInjection.FakeLoggerServiceCollectionExtensions.AddFakeLogging(services));
+        var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(context.Services);
+
+        await context.Environments.ExploreAsync();
+
+        Microsoft.Extensions.Logging.Testing.FakeLogRecord warning = Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1029);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, warning.Level);
+        Assert.Contains("lldp://nosuch", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("core-1", warning.Message, StringComparison.Ordinal);
+    }
+}

@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -10,17 +10,32 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Read a configuration from a YAML or JSON file, to write further or to set as the context.
+Read a configuration from a file in any format .NET's configuration reads, a hashtable or JSON text, to write further or to set as the context.
 
 ## SYNTAX
 
+### Path (Default)
 ```
 Import-FathomConfiguration [-Path] <String> [<CommonParameters>]
 ```
 
+### Properties
+```
+Import-FathomConfiguration -Properties <IConfiguration> [<CommonParameters>]
+```
+
+### Json
+```
+Import-FathomConfiguration -Json <String> [<CommonParameters>]
+```
+
 ## DESCRIPTION
 
-Import-FathomConfiguration reads the `Fathom:` section of a file (YAML when it ends in `.yaml` or `.yml`, JSON otherwise; the same file the SDK, the CLI and Set-FathomContext -Path read) and binds it to the SDK's FathomConfiguration: the configuration as an object. The configuration's verbs (Add-SnmpEnvironment, Add-SnmpTarget, Add-SnmpWatch, Set-SnmpIdentify and the rest) write it further down the pipeline, Export-FathomConfiguration writes it back to a file, and Set-FathomContext -Properties realises it as the context.
+Import-FathomConfiguration reads a configuration however it is held and binds it to the SDK's FathomConfiguration: the configuration as an object. Each way in is read by its own provider into the one configuration, then bound and checked as a file is:
+
+- -Path reads the `Fathom:` section of a file where it lies, in any format .NET's configuration reads: YAML (`.yaml`, `.yml`), JSON (`.json`), INI (`.ini`), or a key-per-file directory (one file per key, named `Fathom__…`, as Docker and Kubernetes mount secrets). Over it, as a host lays its own: its environment overlay, `Fathom__…` environment variables and the credentials directory. It is the same file, read the same way, as the SDK, the CLI and Set-FathomContext -Path read it.
+- -Properties takes a hashtable in the configuration's own shape, the one Set-FathomContext -Properties takes and Get-FathomConfiguration -AsHashtable returns.
+- -Json takes JSON text: the configuration's own shape, as `Get-FathomConfiguration -AsHashtable | ConvertTo-Json` writes it, or a whole file's text with its `Fathom` root. The configuration's verbs (Add-FathomEnvironment, Add-SnmpTarget, Add-FathomWatch, Set-SnmpIdentify and the rest) write it further down the pipeline, Export-FathomConfiguration writes it back to a file, and Set-FathomContext -Properties realises it as the context.
 
 The configuration is read once: it does not follow the file. To have a context follow a file as it is saved, give the file to Set-FathomContext -Path instead.
 
@@ -40,7 +55,7 @@ Security     :
 Mibs         :
 Identify     :
 Policies     : {}
-Environments : {[lab, Fathom.SnmpEnvironmentOptions]}
+Environments : {[lab, Fathom.FathomEnvironmentOptions]}
 Channels     : {}
 Receivers    : {}
 Agents       : {}
@@ -74,7 +89,7 @@ The configuration is an object: the environment's words, and the targets its sco
 
 ### EXAMPLE 3
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-SnmpWatch -Name system -Objects sysName.0 -Interval 1s
+$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysName -Interval 1s
 Set-FathomContext -Properties $configuration
 Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
 ```
@@ -110,20 +125,76 @@ FileNotFoundException
 
 A file that is not there is a terminating error: a FileNotFoundException, whose message names the full path it looked for, and nothing is written to the pipeline.
 
+### EXAMPLE 6
+```powershell
+$declared = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @(@{ Name = 'core-1'; Address = '127.0.0.1:1161' }) } } }
+(Import-FathomConfiguration -Properties $declared).Environments['lab'].Targets | Format-Table -Property Name, Address
+```
+
+```Output
+Name   Address
+----   -------
+core-1 127.0.0.1:1161
+```
+
+A configuration declared in the shell: a hashtable in the configuration's own shape, read through the same binder and checks a file is.
+
+### EXAMPLE 7
+```powershell
+$json = @{ Environments = @{ lab = @{ Targets = @(@{ Name = 'core-2'; Address = '127.0.0.1:1162' }) } } } | ConvertTo-Json -Depth 8
+(Import-FathomConfiguration -Json $json).Environments['lab'].Targets.Name
+```
+
+```Output
+core-2
+```
+
+JSON text, as ConvertTo-Json writes it or a service returns it: read by the framework's JSON provider, its `Fathom` root optional.
+
 ## PARAMETERS
 
 ### -Path
-The file to read: YAML for `.yaml` and `.yml`, JSON for any other extension. A relative path is relative to the current location. From the pipeline it binds a string or a file's FullName or PSPath.
+The file to read: YAML for `.yaml` and `.yml`, JSON for `.json`, INI for `.ini`, or a key-per-file directory. A relative path is relative to the current location. Over it, as a host lays its own: its environment overlay (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. From the pipeline it binds a string or a file's FullName or PSPath.
 
 ```yaml
 Type: String
-Parameter Sets: (All)
+Parameter Sets: Path
 Aliases: PSPath, FullName
 
 Required: True
 Position: 0
 Default value: None
 Accept pipeline input: True (ByPropertyName, ByValue)
+Accept wildcard characters: False
+```
+
+### -Properties
+The configuration as a hashtable, in the shape Set-FathomContext -Properties takes: `@{ Environments = @{ lab = @{ … } } }`.
+
+```yaml
+Type: IConfiguration
+Parameter Sets: Properties
+Aliases:
+
+Required: True
+Position: Named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Json
+The configuration as JSON text: its own shape, or a whole file's with its `Fathom` root.
+
+```yaml
+Type: String
+Parameter Sets: Json
+Aliases:
+
+Required: True
+Position: Named
+Default value: None
+Accept pipeline input: False
 Accept wildcard characters: False
 ```
 

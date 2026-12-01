@@ -24,15 +24,22 @@ internal static class Quickstart
         await steps();
     }
 
-    public static async Task ReadByNameAsync(Func<FathomContext, Task> steps)
+    [ConfigurationExample("quickstart-configuration")]
+    public static FathomConfiguration Configuration()
     {
-        #region quickstart-read-by-name
+        #region quickstart-configuration
         FathomConfiguration configuration = new FathomConfiguration()
             .Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
+        #endregion
+        return configuration;
+    }
 
+    public static async Task ReadByNameAsync(FathomConfiguration configuration, Func<FathomContext, Task> steps)
+    {
+        #region quickstart-read-by-name
         using FathomContext context = FathomContext.From(configuration);
-        SnmpVariableSet read = await context.Environments.Targets["core-1"].ReadAsync(["sysName.0"]);
-        Console.WriteLine(read.Get<string>("sysName.0"));
+        SnmpVariableSet read = await context.Environments.Targets["core-1"].ReadAsync(["sysName"]);
+        Console.WriteLine(read.Get<string>("sysName"));
         #endregion
         await steps(context);
     }
@@ -48,7 +55,7 @@ internal static class Quickstart
     public static async Task WatchAsync(FathomContext context)
     {
         #region quickstart-watch
-        await using SnmpMonitor monitor = context.Environments.Observe(new SnmpPollPlan(["sysName.0", "ifInOctets.1"], TimeSpan.FromSeconds(2)));
+        await using FathomMonitor monitor = context.Environments.Observe(new FathomPollPlan(["sysName", "ifInOctets.1"], TimeSpan.FromSeconds(2)));
         await foreach (SnmpVariableSample sample in monitor.Take(2))
             Console.WriteLine($"{sample.Environment}/{sample.Target} {sample.Object.Name} = {sample.Value}");
         Console.WriteLine(monitor.Status);
@@ -59,10 +66,10 @@ internal static class Quickstart
     {
         #region quickstart-host
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
-        builder.Services.AddSnmp();
+        builder.Services.AddFathom();
         using IHost host = builder.Build();
         await host.StartAsync();
-        SnmpEnvironments environments = host.Services.GetRequiredService<SnmpEnvironments>();
+        FathomEnvironments environments = host.Services.GetRequiredService<FathomEnvironments>();
         #endregion
     }
 }

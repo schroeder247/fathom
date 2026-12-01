@@ -1,0 +1,565 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections;
+using System.Net;
+using System.Net.Sockets;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Polly;
+using Polly.CircuitBreaker;
+
+using Fathom.Snmp;
+
+namespace Fathom;
+
+/// <summary>
+/// Outbound notifications begin here: <see cref="Trap(Oid)"/> and <see cref="Inform(Oid)"/> start the fluent
+/// builder, and the two OIDs of the RFC 3416 §4.2.6 preamble it assembles are named here too. This is the
+/// only public <c>SnmpNotifications</c> in any Fathom namespace, so <c>using Fathom; using Fathom.Snmp;</c>
+/// leaves it unambiguous.
+/// </summary>
+public static class SnmpNotifications
+{
+    // The wire defines these once, because its v1 translation reads and writes them. This is their public name.
+
+    /// <summary><c>sysUpTime.0</c> — the first varbind of every SNMPv2 notification.</summary>
+    public static readonly Oid SysUpTime0 = SnmpNotificationPreamble.SysUpTime0;
+    /// <summary><c>snmpTrapOID.0</c> — the second varbind; its value is the notification's identity.</summary>
+    public static readonly Oid SnmpTrapOid0 = SnmpNotificationPreamble.SnmpTrapOid0;
+
+    /// <summary>
+    /// How long this process has been up: the <c>sysUpTime.0</c> a notification carries when its builder is
+    /// given none. The operating system's record of when the process started is read once; from then on the
+    /// uptime is counted on the monotonic clock, so it never steps back when the wall clock is adjusted -- a
+    /// receiver reads a <c>sysUpTime</c> that goes backwards as the sender having restarted (RFC 3418).
+    /// </summary>
+    public static TimeSpan ProcessUptime => Started.Value.UpThen + TimeProvider.System.GetElapsedTime(Started.Value.Then);
+
+    private static readonly Lazy<(TimeSpan UpThen, long Then)> Started = new(() =>
+    {
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        long then = TimeProvider.System.GetTimestamp();
+        TimeSpan up = TimeProvider.System.GetUtcNow() - new DateTimeOffset(self.StartTime.ToUniversalTime(), TimeSpan.Zero);
+        return (up > TimeSpan.Zero ? up : TimeSpan.Zero, then);
+    });
+
+    /// <summary>Begin a fluent <c>SNMPv2-Trap</c> (unacknowledged) for the given notification OID.</summary>
+    /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
+    public static SnmpNotificationBuilder Trap(Oid trapOid) => new(PduType.TrapV2, trapOid, null);
+    /// <summary>Begin a fluent <c>InformRequest</c> (acknowledged) for the given notification OID.</summary>
+    /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
+    public static SnmpNotificationBuilder Inform(Oid trapOid) => new(PduType.InformRequest, trapOid, null);
+
+    /// <summary>
+    /// Begin a fluent trap <b>bound to</b> <paramref name="sender"/>, so the builder can send itself.
+    /// <para>
+    /// This is the seam a third-party <see cref="ISnmpNotificationSender"/> implements <see cref="ISnmpNotificationSender.Trap"/>
+    /// with. The interface configurations outside implementations — "test doubles and third-party senders
+    /// handed to <see cref="SnmpNotificationSenderCollection"/>" — but the only way to bind a builder to a sender was an
+    /// internal constructor, so an implementation outside this assembly could return only an UNBOUND
+    /// builder, whose <c>SendAsync()</c> throws. A collection fanned out over such senders therefore failed on
+    /// the send, not at composition, and the collection\'s own error handling catches timeouts rather than that.
+    /// </para>
+    /// </summary>
+    /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
+    /// <param name="sender">The sender the built notification is sent through.</param>
+    public static SnmpNotificationBuilder Trap(Oid trapOid, ISnmpNotificationSender sender)
+        => new(PduType.TrapV2, trapOid, sender ?? throw new ArgumentNullException(nameof(sender)));
+
+    /// <summary>
+    /// The one statement of what each version can carry: v1 has traps but no acknowledged notification
+    /// (RFC 1157 defines no InformRequest), v2c has both. Checked where a version becomes known — at
+    /// <c>Build()</c> for an explicit <c>WithVersion</c>, at send time when the target's version stamps on.
+    /// </summary>
+    /// <param name="version">The version the notification will be sent at.</param>
+    /// <param name="kind">The notification kind.</param>
+    public static void RequireSendable(SnmpVersion version, PduType kind)
+    {
+        if (version == SnmpVersion.V1 && kind == PduType.InformRequest)
+            throw new NotSupportedException("RFC 1157 has no InformRequest — an acknowledged notification needs v2c or v3");
+    }
+
+    /// <summary>Begin a fluent inform bound to <paramref name="sender"/> — see <see cref="Trap(Oid, ISnmpNotificationSender)"/>.</summary>
+    /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
+    /// <param name="sender">The sender the built notification is sent through.</param>
+    public static SnmpNotificationBuilder Inform(Oid trapOid, ISnmpNotificationSender sender)
+        => new(PduType.InformRequest, trapOid, sender ?? throw new ArgumentNullException(nameof(sender)));
+}
+
+/// <summary>
+/// A fluent builder for an outbound <see cref="SnmpNotification"/>. It keeps the RFC 3416 preamble
+/// (<c>sysUpTime.0</c>, <c>snmpTrapOID.0</c>) as the notification's own properties and appends your payload
+/// varbinds — so you name the event and its data, never the wire layout:
+/// <c>SnmpNotifications.Trap(oid).WithUptime(t).Add(..).Build()</c>. Send the built notification through one
+/// sender (<see cref="SendAsync(ISnmpNotificationSender, CancellationToken)"/>), through every sender of a
+/// collection (<see cref="SendAsync(SnmpNotificationSenderCollection, CancellationToken)"/>), or — when minted from a
+/// sender's own <see cref="ISnmpNotificationSender.Trap"/>/<see cref="ISnmpNotificationSender.Inform"/> — directly with
+/// <see cref="SendAsync(CancellationToken)"/>.
+/// </summary>
+public sealed class SnmpNotificationBuilder
+{
+    private readonly PduType _kind;
+    private readonly Oid _trapOid;
+    private readonly ISnmpNotificationSender? _notifier;
+    private readonly List<Varbind> _payload = new();
+    private TimeSpan? _uptime;                   // null = how long this process has been up
+    private string? _community;                  // null = the sender's target decides
+    private SnmpVersion? _version;               // null = the sender's target decides
+
+    internal SnmpNotificationBuilder(PduType kind, Oid trapOid, ISnmpNotificationSender? sender)
+    {
+        _kind = kind;
+        _trapOid = trapOid;
+        _notifier = sender;
+    }
+
+    /// <summary>
+    /// Set <c>sysUpTime.0</c> (the sender's uptime at the moment of the event). Not given, it is how long this
+    /// process has been up when the notification is built — the sender's own clock, as RFC 3416 §4.2.6 means it.
+    /// </summary>
+    public SnmpNotificationBuilder WithUptime(TimeSpan uptime) { _uptime = uptime; return this; }
+    /// <summary>Set the v1/v2c community explicitly (otherwise the sending target's community is used).</summary>
+    public SnmpNotificationBuilder WithCommunity(string community) { _community = community; return this; }
+    /// <summary>Set the protocol version explicitly (otherwise the sending target's version is used).</summary>
+    public SnmpNotificationBuilder WithVersion(SnmpVersion version) { _version = version; return this; }
+    /// <summary>Append a payload varbind by OID.</summary>
+    public SnmpNotificationBuilder Add(Oid oid, SnmpValue value) { _payload.Add(new Varbind(oid, value)); return this; }
+    /// <summary>Append a payload varbind.</summary>
+    public SnmpNotificationBuilder Add(Varbind varbind) { _payload.Add(varbind); return this; }
+    /// <summary>Append several payload varbinds.</summary>
+    public SnmpNotificationBuilder Add(IEnumerable<Varbind> varbinds) { _payload.AddRange(varbinds); return this; }
+
+    /// <summary>
+    /// Materialize the <see cref="SnmpNotification"/>: the kind, identity, uptime and payload, with
+    /// <see cref="SnmpNotification.Version"/>/<see cref="SnmpNotification.Community"/> set only when chosen
+    /// explicitly (otherwise the sending target stamps them) and no <see cref="SnmpNotification.Source"/> yet.
+    /// </summary>
+    public SnmpNotification Build()
+    {
+        // A v1 trap is legal: the codec writes the RFC 1157 Trap-PDU from this v2 shape (RFC 3584 §3.2).
+        // A v1 INFORM is not a translation problem — RFC 1157 simply has no acknowledged notification.
+        if (_version == SnmpVersion.V1) SnmpNotifications.RequireSendable(SnmpVersion.V1, _kind);
+        return new SnmpNotification(null, _version, _kind, _trapOid, _uptime ?? SnmpNotifications.ProcessUptime, _payload.ToArray()) { Community = _community };
+    }
+
+    /// <summary>Send via the sender this builder came from. Returns true for a trap, or the ack for an inform.</summary>
+    public Task<bool> SendAsync(CancellationToken cancellationToken = default)
+        => _notifier is null
+            ? throw new InvalidOperationException("this builder is not bound to a sender; use a SnmpNotificationSender.Trap()/Inform() to send, or SendAsync(sender)")
+            : _notifier.SendAsync(Build(), cancellationToken);
+
+    /// <summary>Build and send through <paramref name="sender"/>. Returns true for a trap, or the ack for an inform.</summary>
+    public Task<bool> SendAsync(ISnmpNotificationSender sender, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sender);
+        return sender.SendAsync(Build(), cancellationToken);
+    }
+
+    /// <summary>
+    /// Build once and send through every sender of <paramref name="senders"/> concurrently — one verdict
+    /// <b>per destination</b>: a manager that timed out or was unreachable is one <c>false</c> among the
+    /// trues, never an exception that loses the rest (the same degrade-per-target rule a wide read follows).
+    /// </summary>
+    public async Task<IReadOnlyList<(SnmpTarget Target, bool Ok)>> SendAsync(SnmpNotificationSenderCollection senders, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(senders);
+        SnmpNotification notification = Build();
+        return await Task.WhenAll(senders.Select(async n =>
+        {
+            try { return (n.Target, await n.SendAsync(notification, cancellationToken).ConfigureAwait(false)); }
+            catch (Exception ex) when (ex is TimeoutException or SocketException) { return (n.Target, false); }
+        })).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Sends notifications to one destination (a trap sink) — the outbound mirror of a channel.</summary>
+public interface ISnmpNotificationSender
+{
+    /// <summary>Where notifications are sent.</summary>
+    SnmpTarget Target { get; }
+
+    // DEFAULT interface methods, not members every implementer writes. Both built-in senders wrote the same
+    // two lines and touched nothing but `this`, and an outside implementer could not write them CORRECTLY at
+    // all: the binding constructor is internal, so a third-party sender could return only an UNBOUND builder
+    // whose SendAsync() throws at send time rather than at composition (the hole recorded on
+    // SnmpNotifications.Trap(Oid, ISnmpNotificationSender)). As defaults, the binding is the interface's own
+    // and no implementer can get it wrong. Override only to return a different builder shape.
+
+    /// <summary>Begin a fluent trap to this destination — a builder already bound to this sender, so
+    /// <c>sender.Trap(oid)…SendAsync()</c> sends itself.</summary>
+    /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
+    SnmpNotificationBuilder Trap(Oid trapOid) => SnmpNotifications.Trap(trapOid, this);
+
+    /// <summary>Begin a fluent inform to this destination — a builder already bound to this sender.</summary>
+    /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
+    SnmpNotificationBuilder Inform(Oid trapOid) => SnmpNotifications.Inform(trapOid, this);
+    /// <summary>
+    /// Send a notification. On the interface so any implementation — including test doubles and
+    /// third-party senders handed to <see cref="SnmpNotificationSenderCollection"/> — can be the send seam, not just the
+    /// built-in <see cref="SnmpNotificationSender"/>. The target stamps the wire facts the notification leaves null
+    /// (<see cref="SnmpNotification.Version"/>, <see cref="SnmpNotification.Community"/>). Returns true for a
+    /// trap, or whether the inform was acknowledged.
+    /// </summary>
+    Task<bool> SendAsync(SnmpNotification notification, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Emits notifications to a destination over the shared transport. A trap is fire-and-forget; an inform is an
+/// acknowledged exchange (same retransmit path as a request). Cheap to construct — it holds only the shared
+/// substrate plus its target. Fan out to many managers with <see cref="SnmpNotificationSenderCollection"/>.
+/// </summary>
+public sealed class SnmpNotificationSender : ISnmpNotificationSender
+{
+    private readonly ISnmpExchange _transport;
+    private readonly ISnmpCodec _codec;
+    private readonly IRequestIdSource _ids;
+    private readonly ILogger _logger;
+
+    /// <summary>Create a sender for <paramref name="target"/> over the shared substrate.</summary>
+    public SnmpNotificationSender(ISnmpExchange transport, ISnmpCodec codec, IRequestIdSource ids, SnmpTarget target, ILogger? logger = null)
+    {
+        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        _codec = codec ?? throw new ArgumentNullException(nameof(codec));
+        _ids = ids ?? throw new ArgumentNullException(nameof(ids));
+        Target = target ?? throw new ArgumentNullException(nameof(target));
+        _logger = logger ?? NullLogger.Instance;
+    }
+
+    /// <inheritdoc/>
+    public SnmpTarget Target { get; }
+
+    // Trap/Inform are the interface's default implementations — the two copies that used to live here (and
+    // an identical pair on V3SnmpNotificationSender) were byte-identical to them.
+
+    /// <inheritdoc/>
+    public async Task<bool> SendAsync(SnmpNotification notification, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        int id = _ids.NextId();
+        // The target supplies wire facts the notification didn't set explicitly — never overwrite an explicit choice.
+        SnmpVersion version = notification.Version ?? Target.Version;
+        SnmpNotifications.RequireSendable(version, notification.Kind);   // the target's version just stamped on
+        SnmpMessage stamped = notification.ToMessage(version, notification.Community ?? Target.Community.Reveal(), id);
+        using var buffer = new PooledBufferWriter();
+        _codec.Encode(stamped, buffer);
+
+        if (stamped.Pdu.Type == PduType.InformRequest)
+        {
+            // RFC 3413 §3.3: an inform is RETRANSMITTED until acknowledged, up to a maximum. That is the one
+            // way it differs from a trap, and the only reason to pay for one — an inform sent once is
+            // at-most-once delivery wearing a confirmation's clothes, and a single dropped datagram loses
+            // the alarm. The receiving side's own trade depends on this: a receiver buffers before it
+            // acknowledges precisely so that a spool failure becomes a retransmit rather than a silent loss.
+            //
+            // Same bytes, same request-id on every attempt (RFC 3413 §3), exactly as the channels
+            // retransmit — so a manager that already took responsibility recognises the duplicate instead of
+            // recording a second event. And, as at SnmpChannel.cs, this is not a Polly pipeline because the
+            // RFC MANDATES it, not because a policy could not resend the same bytes.
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    ReadOnlyMemory<byte> reply = await _transport
+                        .ExchangeAsync(buffer.WrittenMemory, id, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
+                        .ConfigureAwait(false);
+                    return _codec.Parse(reply).Pdu.ErrorStatus == 0; // acknowledged
+                }
+                // The exchange says "did not answer" in the SDK's vocabulary, SnmpUnreachableException, never as a
+                // raw TimeoutException -- a loop catching the latter never retransmitted, and let the failure
+                // escape instead of returning false. Found under the debugger, 2026-09-08.
+                catch (SnmpUnreachableException) when (attempt < Target.Retries)
+                {
+                    _logger.Retransmitting(PduType.InformRequest, Target.ResolvedEndPoint, attempt + 1, Target.Retries, id);
+                }
+                catch (SnmpUnreachableException)
+                {
+                    _logger.InformUnacknowledged(Target.ResolvedEndPoint, Target.Retries + 1);
+                    return false; // unacknowledged after every attempt — the caller decides what that means
+                }
+            }
+        }
+
+        await _transport.SendAsync(buffer.WrittenMemory, Target.ResolvedEndPoint, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+}
+
+/// <summary>Mints <see cref="SnmpNotificationSender"/>s over the shared substrate — the outbound mirror of <see cref="ISnmpChannelFactory"/>.</summary>
+public interface ISnmpNotificationSenderFactory
+{
+    /// <summary>A sender that sends to <paramref name="target"/>.</summary>
+    ISnmpNotificationSender Create(SnmpTarget target);
+    /// <summary>A sender per destination, as one collection — for fanning a single notification out to every manager concurrently (<see cref="SnmpNotificationBuilder.SendAsync(SnmpNotificationSenderCollection, CancellationToken)"/>).</summary>
+    SnmpNotificationSenderCollection CreateSenders(IEnumerable<SnmpTarget> targets);
+}
+
+/// <summary>Default <see cref="ISnmpNotificationSenderFactory"/> over the shared transport/codec/id-source.</summary>
+public sealed class SnmpNotificationSenderFactory : ISnmpNotificationSenderFactory
+{
+    private readonly ISnmpExchange _transport;
+    private readonly ISnmpCodec _codec;
+    private readonly IRequestIdSource _ids;
+    private readonly ILoggerFactory? _loggerFactory;
+    private readonly ISaltSource? _salt;
+    private readonly UsmEngineCache? _engines;
+    private readonly Lazy<SnmpEngineIdentity> _identity;
+
+    /// <summary>Create the factory over the shared substrate (v1/v2c targets only).</summary>
+    public SnmpNotificationSenderFactory(ISnmpExchange transport, ISnmpCodec codec, IRequestIdSource ids, ILoggerFactory? loggerFactory = null)
+        : this(transport, codec, ids, loggerFactory, null, null, null)
+    {
+    }
+
+    /// <summary>The DI form: with the v3 pieces, v3 targets get a <see cref="V3SnmpNotificationSender"/>.</summary>
+    internal SnmpNotificationSenderFactory(ISnmpExchange transport, ISnmpCodec codec, IRequestIdSource ids, ILoggerFactory? loggerFactory,
+        ISaltSource? salt, UsmEngineCache? engines, SnmpEngineIdentity? identity)
+    {
+        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        _codec = codec ?? throw new ArgumentNullException(nameof(codec));
+        _ids = ids ?? throw new ArgumentNullException(nameof(ids));
+        _loggerFactory = loggerFactory;
+        _salt = salt;
+        _engines = engines;
+        // Traps sent at v3 are authoritative on OUR side, so they need an engine identity. A registered
+        // SnmpEngineIdentity is the durable one (persist it — RFC 3414 §2.2); absent that, one ephemeral
+        // identity per factory keeps a process's traps coherent (32473 is the RFC 5612 example enterprise).
+        _identity = new Lazy<SnmpEngineIdentity>(() => identity ?? SnmpEngineIdentity.Create(32473));
+    }
+
+    /// <inheritdoc/>
+    public ISnmpNotificationSender Create(SnmpTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        target = SnmpAddress.Resolve(target);            // resolve a named target before it sends (idempotent)
+        // v1 traps ride the community codec (it writes the RFC 1157 Trap-PDU); a v3 target gets the
+        // USM sender when the factory was composed with the v3 pieces (AddSnmpNotificationSender wires them).
+        if (target.Version == SnmpVersion.V3)
+        {
+            if (_salt is null || _engines is null)
+                throw new NotSupportedException("this factory was built without the v3 pieces — compose it through AddSnmpNotificationSender, or construct V3SnmpNotificationSender directly");
+            // The v3 sender's channel leaves RFC 3413's retransmit -- the same bytes, the same msgID, again -- to the
+            // resilience at the exchange beneath it, as every v3 channel does; handed the bare transport, an inform went
+            // out once whatever Retries said. The pipeline is the one the target's words build for a channel.
+            CircuitBreakerStateProvider? circuit = target.Breaker is null ? null : new CircuitBreakerStateProvider();
+            ISnmpExchange exchange = FathomResilience.Wanted(target)
+                ? new ResilientSnmpExchange(_transport, FathomResilience.For(new ResiliencePipelineBuilder(), target, _loggerFactory?.CreateLogger<V3SnmpNotificationSender>(), circuit: circuit), circuit)
+                : _transport;
+            return new V3SnmpNotificationSender(exchange, _ids, _salt, _engines, _identity.Value, target, _loggerFactory);
+        }
+        return new SnmpNotificationSender(_transport, _codec, _ids, target, _loggerFactory?.CreateLogger<SnmpNotificationSender>());
+    }
+
+    /// <inheritdoc/>
+    public SnmpNotificationSenderCollection CreateSenders(IEnumerable<SnmpTarget> targets)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+        return new SnmpNotificationSenderCollection(targets.Select(Create));
+    }
+}
+
+/// <summary>
+/// The senders of many destinations as one read-only list — the outbound sibling of the channel
+/// collection. It IS its senders, so it is inspectable and LINQ-able; build a notification once with
+/// <see cref="SnmpNotifications.Trap(Oid)"/>/<see cref="SnmpNotifications.Inform(Oid)"/> and
+/// <see cref="SnmpNotificationBuilder.SendAsync(SnmpNotificationSenderCollection, CancellationToken)"/> delivers it to
+/// every manager concurrently, reporting which acknowledged (informs) or accepted (traps) it.
+/// </summary>
+[System.Runtime.CompilerServices.CollectionBuilder(typeof(SnmpNotificationSenderCollection), nameof(SnmpNotificationSenderCollection.Create))]
+public sealed class SnmpNotificationSenderCollection : IReadOnlyList<ISnmpNotificationSender>
+{
+    private readonly IReadOnlyList<ISnmpNotificationSender> _notifiers;
+
+    // ---- IReadOnlyList<ISnmpNotificationSender>: a sender collection reads as its senders ----
+    /// <summary>The sender at <paramref name="index"/>.</summary>
+    public ISnmpNotificationSender this[int index] => _notifiers[index];
+    /// <summary>The number of senders.</summary>
+    public int Count => _notifiers.Count;
+    /// <summary>Enumerate the senders.</summary>
+    public IEnumerator<ISnmpNotificationSender> GetEnumerator() => _notifiers.GetEnumerator();
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <summary>The collection of these senders: what a collection expression <c>[a, b]</c> builds, as the constructor does.</summary>
+    /// <param name="items">The elements, in order.</param>
+    public static SnmpNotificationSenderCollection Create(ReadOnlySpan<ISnmpNotificationSender> items) => new(items.ToArray());
+
+    /// <summary>Create a collection over the given senders.</summary>
+    public SnmpNotificationSenderCollection(IEnumerable<ISnmpNotificationSender> senders)
+    {
+        ArgumentNullException.ThrowIfNull(senders);
+        _notifiers = senders.ToList();
+        Targets = [.. _notifiers.Select(n => n.Target)];   // eager and immutable: the sender list is already materialized
+    }
+
+    /// <summary>The destinations, one per sender.</summary>
+    public IReadOnlyList<SnmpTarget> Targets { get; }
+}
+
+/// <summary>
+/// A notification — a trap or an inform — as one noun in both directions: built by
+/// <see cref="SnmpNotificationBuilder"/> to send, lifted by <see cref="From"/> when received. The identifying
+/// <see cref="TrapOid"/> and <see cref="Uptime"/> are the RFC 3416 preamble, kept as properties rather than
+/// varbinds; the payload is what it reads as (<see cref="IReadOnlyList{Varbind}"/>) so <c>notification[0]</c>
+/// and LINQ work directly — bind it to a MIB for typed access. <see cref="Source"/> is null until it has been
+/// received; <see cref="Version"/> and <see cref="Community"/> are null until the sending target stamps them
+/// (an explicit <see cref="SnmpNotificationBuilder.WithVersion"/>/<see cref="SnmpNotificationBuilder.WithCommunity"/>
+/// sets them ahead of time).
+/// </summary>
+/// <param name="Source">The sender's endpoint once received; null for a notification built to send.</param>
+/// <param name="Version">The protocol version it arrived at, or was explicitly built for; null = the sending target decides.</param>
+/// <param name="Kind">Trap (<see cref="PduType.TrapV2"/>) or inform (<see cref="PduType.InformRequest"/>).</param>
+/// <param name="TrapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
+/// <param name="Uptime">The sender's <c>sysUpTime.0</c> at the moment of the event.</param>
+/// <param name="Varbinds">The payload varbinds — the preamble excluded.</param>
+public sealed record SnmpNotification(
+    IPEndPoint? Source, SnmpVersion? Version, PduType Kind, Oid TrapOid, TimeSpan Uptime,
+    IReadOnlyList<Varbind> Varbinds) : IReadOnlyList<Varbind>
+{
+    /// <summary>The v1/v2c community it arrived with, or was explicitly built with; null = the sending target's (and always null at v3).</summary>
+    [Secret]
+    public string? Community { get; init; }
+
+    /// <summary>
+    /// <b>The receive span's context</b>, captured when the datagram was decoded — <c>default</c> when nothing
+    /// was listening. A consumer links its own processing span to this rather than parenting to it, because
+    /// the receive ends when the datagram is buffered rather than when anyone reads it, so parentage
+    /// would claim a single consumer that does not exist.
+    /// <para>
+    /// It has to live on the notification because the buffer between the socket and the reader severs the
+    /// alternative. <see cref="System.Diagnostics.Activity.Current"/> rides on the execution context and flows across
+    /// <c>await</c> for free, but the reader is served by a bounded channel and its
+    /// <c>await foreach</c> loop runs under whatever activity was current when <em>that loop</em> started —
+    /// so by the time a consumer sees this, the receive span is gone and no care at the consumer's end can
+    /// recover it. And a link must be supplied at <c>StartActivity</c> (there is no <c>AddLink</c> on
+    /// net8.0), so it cannot be looked up afterwards either.
+    /// </para>
+    /// <para>Excluded from equality and from <c>ToString</c>: two notifications with the same content are the
+    /// same notification whether or not a trace was running.</para>
+    /// </summary>
+    public System.Diagnostics.ActivityContext ReceiveContext { get; init; }
+
+    /// <summary>
+    /// <b>When it arrived</b> — stamped once, by the receiver, in <see cref="From"/>, at the moment the
+    /// datagram was decoded; <c>default</c> for a notification built to be sent (like <see cref="Source"/>,
+    /// which is null until it has been received). This is the instant every sample lifted from it carries
+    /// (the sample lift, when it is rebuilt), so a burst that waited in the
+    /// reception buffer keeps the times it arrived at rather than the time a consumer caught up — and two
+    /// consumers lifting the same notification produce the same sample, not two samples an unbounded lag
+    /// apart.
+    /// </summary>
+    public DateTimeOffset ReceivedAt { get; init; }
+
+    /// <summary>True if this was an acknowledged InformRequest (versus a fire-and-forget trap).</summary>
+    public bool IsInform => Kind == PduType.InformRequest;
+
+    // The community a trap ARRIVED with is the real one the device is configured with, and the synthesized
+    // record ToString printed it into any log line, exception message, debugger view or diagnostic dump that
+    // rendered a notification. SnmpMessage has had this guard since it was written; this record did not, and
+    // nothing said so, which is why the rule is now also structural.
+    // PrintMembers is the record's own seam for shaping the output, so equality, the type name
+    // and the braces stay exactly as the language makes them.
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Source = ").Append(Source?.ToString() ?? "null")
+            .Append(", Version = ").Append(Version?.ToString() ?? "null")
+            .Append(", Kind = ").Append(Kind)
+            .Append(", TrapOid = ").Append(TrapOid)
+            .Append(", Uptime = ").Append(Uptime)
+            .Append(", Varbinds = ").Append(Varbinds.Count)
+            .Append(", Community = ").Append(Community is null ? "null" : "***")
+            .Append(", ReceivedAt = ").Append(ReceivedAt);
+        return true;
+    }
+
+    /// <summary>
+    /// Value equality over the varbinds too — see <see cref="Pdu.Equals(Pdu)"/> for why a record needs this
+    /// spelled out when one of its properties is a collection.
+    /// </summary>
+    /// <param name="other">The notification to compare with.</param>
+    public bool Equals(SnmpNotification? other)
+        => other is not null
+           && Equals(Source, other.Source)
+           && Version == other.Version
+           && Community == other.Community
+           && ReceivedAt == other.ReceivedAt
+           && Kind == other.Kind
+           && TrapOid.Equals(other.TrapOid)
+           && Uptime == other.Uptime
+           && Varbinds.SequenceEqual(other.Varbinds);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Source);
+        hash.Add(Version);
+        hash.Add(Community);
+        hash.Add(ReceivedAt);
+        hash.Add(Kind);
+        hash.Add(TrapOid);
+        hash.Add(Uptime);
+        foreach (Varbind varbind in Varbinds) hash.Add(varbind);
+        return hash.ToHashCode();
+    }
+
+    /// <summary>
+    /// Lift an incoming trap/inform message into a typed notification, stamped with the instant it arrived.
+    /// <b>This is the one place reception time is read</b> — everything downstream carries
+    /// <see cref="ReceivedAt"/> rather than reading a clock of its own.
+    /// </summary>
+    /// <param name="message">The decoded trap or inform.</param>
+    /// <param name="source">The sender's endpoint (the ephemeral port it sent from, not its agent port).</param>
+    /// <param name="timeProvider">The clock to stamp <see cref="ReceivedAt"/> from (default <see cref="TimeProvider.System"/>) — the receiver passes the one it was composed with, so a test clock reaches the trap path.</param>
+    public static SnmpNotification From(SnmpMessage message, IPEndPoint source, TimeProvider? timeProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        IReadOnlyList<Varbind> all = message.Pdu.Varbinds;
+        TimeSpan uptime = default;
+        Oid trapOid = default;
+        var payload = new List<Varbind>(all.Count);
+        // RFC 3416 §4.2.6: the preamble is the FIRST binding (sysUpTime.0) and the SECOND (snmpTrapOID.0), by
+        // position. The same names later in the list are the sender's payload -- a notification reporting
+        // another device's uptime -- and stay there.
+        int at = 0;
+        if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SysUpTime0)) uptime = TimeSpan.FromMilliseconds(all[at++].Value.AsUInt64() * 10);
+        if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SnmpTrapOid0)) trapOid = all[at++].Value.AsOid();
+        for (; at < all.Count; at++) payload.Add(all[at]);
+        return new SnmpNotification(source, message.Version, message.Pdu.Type, trapOid, uptime, payload)
+        {
+            Community = message.Version == SnmpVersion.V3 ? null : message.Community,   // v3 carries no community
+            ReceivedAt = (timeProvider ?? TimeProvider.System).GetUtcNow(),
+            // Captured here, at the one place a notification is decoded, because this is the last moment the
+            // receive span is ambient — a bounded channel per reader stands between here and every consumer.
+            ReceiveContext = System.Diagnostics.Activity.Current?.Context ?? default,
+        };
+    }
+
+    /// <summary>
+    /// The wire form: the RFC 3416 preamble (<c>sysUpTime.0</c>, then <c>snmpTrapOID.0</c>) followed by the
+    /// payload, as one <see cref="SnmpMessage"/> stamped with the <paramref name="version"/>,
+    /// <paramref name="community"/> and <paramref name="requestId"/> the sender decided — the message exists
+    /// only for the codec, so this is the one place it is built.
+    /// </summary>
+    public SnmpMessage ToMessage(SnmpVersion version, string community, int requestId = 0)
+    {
+        var vars = new List<Varbind>(Varbinds.Count + 2)
+        {
+            new(SnmpNotifications.SysUpTime0, SnmpValue.TimeTicks(TimeTicks.FromTimeSpan(Uptime).Ticks)),
+            new(SnmpNotifications.SnmpTrapOid0, SnmpValue.ObjectIdentifier(TrapOid)),
+        };
+        vars.AddRange(Varbinds);
+        return new SnmpMessage
+        {
+            Version = version,
+            Community = community ?? throw new ArgumentNullException(nameof(community)),
+            Pdu = new Pdu { Type = Kind, RequestId = requestId, Varbinds = vars },
+        };
+    }
+
+    /// <inheritdoc/>
+    public int Count => Varbinds.Count;
+    /// <inheritdoc/>
+    public Varbind this[int index] => Varbinds[index];
+    /// <inheritdoc/>
+    public IEnumerator<Varbind> GetEnumerator() => Varbinds.GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}

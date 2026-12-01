@@ -6,9 +6,9 @@ Evaluated AFTER each project body: the conditions here read what the project dec
 -->
 <Project>
   <!-- Every library targeting net8.0+ is trim/AOT-analysed (general II.3, XII.4). Opt-outs live in the project
-       that needs one, with the reason beside it: Fathom.Store (EF Core), Fathom.PowerShell (a host-loaded
-       module), Fathom.Templates (YamlDotNet reflection — a recorded gap, docs/PHILOSOPHY-APPLIED.md §7.1; its
-       opt-out is deleted with that work). Fathom.Cli is an exe (PublishAot is its knob). -->
+       that needs one, with the reason beside it: Fathom.Snmp.Store (EF Core), Fathom.Snmp.PowerShell (a host-loaded
+       module), Fathom.Snmp.Templates (YamlDotNet reflection — a recorded gap, docs/PHILOSOPHY-APPLIED.md §7.1; its
+       opt-out is deleted with that work). Fathom.Snmp.Cli is an exe (PublishAot is its knob). -->
   <PropertyGroup Condition="'$(IsAotCompatible)' == '' and $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0')) and '$(OutputType)' != 'Exe' and '$(IsTestProject)' != 'true' and '$(IsRoslynComponent)' != 'true'">
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>

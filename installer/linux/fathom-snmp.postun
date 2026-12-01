@@ -1,0 +1,12 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# The %postun of the fathom-snmp and fathom-snmp-powershell rpms (fathom-snmp.yaml, fathom-snmp-powershell.yaml), run by /bin/sh. /var/lib/fathom-snmp is Fathom's all-users MIB cache -- the
+# assemblies and the signing.key that fathom mib and Import-SnmpMib -Scope AllUsers compile at run time -- which no
+# package lists, so rpm cannot remove it: this does, on erase only. $1 is the number of fathom-snmp packages left installed:
+# 0 on erase, 1 when an upgrade removes the old version (whose %postun runs after the new one is in).
+# The command line and the PowerShell module share the cache, so it goes only once neither is left: whichever of
+# fathom-snmp and fathom-snmp-powershell goes last takes it (both run this script).
+if [ "$1" -eq 0 ]; then
+    [ -e /usr/lib/fathom-snmp/fathom ] || [ -d /usr/local/share/powershell/Modules/Fathom.Snmp ] || rm -rf /var/lib/fathom-snmp
+fi

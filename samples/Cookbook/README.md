@@ -6,48 +6,80 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 Every recipe below is a `#region` in [`Program.cs`](Program.cs) — the usage, nothing else — and the output under it is
 from a run of `dotnet run --project samples/Cookbook` against three agents the program serves in-process over
-loopback UDP. The words are the SDK's: an **environment** (`SnmpEnvironment`, the top of the tree) holds **scopes** holding
-**targets** (`SnmpTargetNode`) holding **variable branches** (`SnmpVariableScope`); every node answers the same
-two interfaces, `ISnmpQueryable` (`GetAsync`, `WalkAsync`) and `ISnmpPollable` (`Observe`). A read is one verb at
+loopback UDP. The words are the SDK's: an **environment** (`FathomEnvironment`, the top of the tree) holds **scopes** holding
+**targets** (`FathomTargetNode`) holding **variable branches** (`SnmpVariableScope`); every node answers the same
+two interfaces, `ISnmpQueryable` (`GetAsync`, `WalkAsync`) and `IFathomPollable` (`Observe`). A read is one verb at
 any depth; a plan travels down and is refined by every level it passes; samples travel up, merged, stamped with
 the scope and target they came from. There is no scheduler: each leaf polls on its own `PeriodicTimer`.
 
-Regenerate the outputs by running the program; the values are deterministic except timestamps and ports.
+The recipes are the ones the documentation's [cookbook](../../docfx/articles/cookbook.md) shows, fence for fence: the C#
+is each region as it is in `Program.cs` and the YAML is the same configuration as a file says it — both checked by the
+test suite (`SnippetTests`, `ConfigurationPairTests`). Regenerate the outputs by running the program; the values are
+deterministic except timestamps and ports.
+
+## Setup
+
+```csharp
+using Fathom;
+using Fathom.Snmp;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+```
+
+`Print` writes a line to the console. Every recipe after the first assumes `services`, `environment` and
+`core` from recipes 1 and 3.
 
 ## Recipes
 
+**Compose**
+
 - [1. Compose the environment in code](#1-compose-the-environment-in-code)
 - [2. Or from a configuration: the same tree, bound from YAML](#2-or-from-a-configuration-the-same-tree-bound-from-yaml)
+
+**Read**
+
 - [3. Read one value by name](#3-read-one-value-by-name)
-- [4. Read across everything beneath a node — one verb, stamped with where each answer came from](#4-read-across-everything-beneath-a-node--one-verb-stamped-with-where-each-answer-came-from)
-- [5. Narrow the set with Where and indexers; every verb stays on the result](#5-narrow-the-set-with-where-and-indexers-every-verb-stays-on-the-result)
+- [4. Read across everything beneath a node](#4-read-across-everything-beneath-a-node)
+- [5. Narrow the set with Where and indexers](#5-narrow-the-set-with-where-and-indexers)
 - [6. Walk a subtree, then async LINQ over it](#6-walk-a-subtree-then-async-linq-over-it)
 - [7. Snapshot a branch into a value set; diff two of them](#7-snapshot-a-branch-into-a-value-set-diff-two-of-them)
 - [8. A table is rows; a row type binds itself](#8-a-table-is-rows-a-row-type-binds-itself)
 - [9. Snapshot every target at once, indexed by name](#9-snapshot-every-target-at-once-indexed-by-name)
-- [10. Observe: the plan refines through scope, target and branch; each leaf polls on its own heartbeat](#10-observe-the-plan-refines-through-scope-target-and-branch-each-leaf-polls-on-its-own-heartbeat)
-- [11. Current is the latest sample of every object, with or without a reader](#11-current-is-the-latest-sample-of-every-object-with-or-without-a-reader)
+
+**Observe**
+
+- [10. Observe: the plan refines through scope, target and branch](#10-observe-the-plan-refines-through-scope-target-and-branch)
+- [11. Current is the latest sample of every object](#11-current-is-the-latest-sample-of-every-object)
 - [12. Async LINQ over the live stream](#12-async-linq-over-the-live-stream)
-- [13. Two consumers of one node are two polls: each gets the whole stream](#13-two-consumers-of-one-node-are-two-polls-each-gets-the-whole-stream)
-- [14. All the way down: a target's branches by what they cover; observing one polls it alone](#14-all-the-way-down-a-targets-branches-by-what-they-cover-observing-one-polls-it-alone)
-- [15. A decorated environment is still an environment: WithNames keeps Scopes, indexers and Where](#15-a-decorated-environment-is-still-an-environment-withnames-keeps-scopes-indexers-and-where)
+- [13. Two consumers of one node are two polls](#13-two-consumers-of-one-node-are-two-polls)
+- [14. All the way down: a target's branches by what they cover](#14-all-the-way-down-a-targets-branches-by-what-they-cover)
+
+**Compose behaviour**
+
+- [15. A decorated environment is still an environment](#15-a-decorated-environment-is-still-an-environment)
 - [16. Decorators refuse what a channel must not do](#16-decorators-refuse-what-a-channel-must-not-do)
-- [17. Logging by composition: Logged wraps any tier and follows navigation](#17-logging-by-composition-logged-wraps-any-tier-and-follows-navigation)
+- [17. Logging by composition](#17-logging-by-composition)
+
+**Notify and serve**
+
 - [18. Send a trap and receive it](#18-send-a-trap-and-receive-it)
-- [19. Serve a snapshot as an agent of its own — a proxy in two lines](#19-serve-a-snapshot-as-an-agent-of-its-own--a-proxy-in-two-lines)
-- [20. Above the environment: a plane over any observation — windows, and a detector as a Select](#20-above-the-environment-a-plane-over-any-observation--windows-and-a-detector-as-a-select)
-- [21. The integration point: the data plane over the configuration's watch; every consumer plugs into the same poll](#21-the-integration-point-the-data-plane-over-the-configurations-watch-every-consumer-plugs-into-the-same-poll)
-- [22. The proxy: the plane served — one twin per target on its own socket; managers read twins, devices see one poll](#22-the-proxy-the-plane-served--one-twin-per-target-on-its-own-socket-managers-read-twins-devices-see-one-poll)
-- [23. The simulator: history pushed into a twin, and the twin standing as a target's channel inside an environment](#23-the-simulator-history-pushed-into-a-twin-and-the-twin-standing-as-a-targets-channel-inside-an-environment)
-- [24. Logging policy is a word at a level: the level for a subtree, the wire at Trace for one target; a rule on the data is the plane's](#24-logging-policy-is-a-word-at-a-level-the-level-for-a-subtree-the-wire-at-trace-for-one-target-a-rule-on-the-data-is-the-planes)
-- [25. Fluent, top to bottom: the whole configuration in one expression, then the context over it, then the words where they landed](#25-fluent-top-to-bottom-the-whole-configuration-in-one-expression-then-the-context-over-it-then-the-words-where-they-landed)
+- [19. Serve a snapshot as an agent of its own](#19-serve-a-snapshot-as-an-agent-of-its-own)
+
+**Above the environment**
+
+- [20. A plane over any observation: windows, and a detector as a Select](#20-a-plane-over-any-observation-windows-and-a-detector-as-a-select)
+- [21. The integration point: the data plane over the configuration's watch](#21-the-integration-point-the-data-plane-over-the-configurations-watch)
+- [22. The proxy: the plane served](#22-the-proxy-the-plane-served)
+- [23. The simulator: history pushed into a twin](#23-the-simulator-history-pushed-into-a-twin)
+- [24. Logging policy is a word at a level](#24-logging-policy-is-a-word-at-a-level)
 
 ### 1. Compose the environment in code
 
+<!-- snippet: compose-in-code -->
 ```csharp
-await using ServiceProvider services = new ServiceCollection()
+ServiceProvider services = new ServiceCollection()
     .AddLogging(logging => logging.AddSimpleConsole(console => console.SingleLine = true).SetMinimumLevel(LogLevel.Warning))
-    .AddSnmp(snmp => snmp.Environments.Add("lab", lab => lab
+    .AddFathom(snmp => snmp.Environments.Add("lab", lab => lab
         .Scope("dc-a", dc => dc
             .WithInterval(TimeSpan.FromSeconds(1))                                  // dc-a polls every second
             .Variable("system")
@@ -58,11 +90,40 @@ await using ServiceProvider services = new ServiceCollection()
             .Target("edge-1", "127.0.0.1:17163", t => t.WithCommunity("public")))))
     .AddSnmpNotificationSender()
     .BuildServiceProvider();
-
-SnmpEnvironment environment = services.GetRequiredService<SnmpEnvironments>()["lab"];
 ```
 
-prints:
+The same configuration, as `fathom.yaml` says it:
+
+<!-- configuration: compose-in-code -->
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Scopes:
+        dc-a:
+          Interval: 00:00:01                 # dc-a polls every second
+          Variables:
+            - OidPrefix: system
+            - OidPrefix: ifTable
+              Interval: 00:00:00.5
+          Targets:
+            - { Name: core-1, Address: 127.0.0.1:17161, Community: public }
+            - { Name: core-2, Address: 127.0.0.1:17162, Community: public }
+        dc-b:
+          Targets:
+            - { Name: edge-1, Address: 127.0.0.1:17163, Community: public }
+# Logging and the notification sender are services: registered in code, beside AddFathom(section).
+```
+
+
+The tree is the container's, by its environment's name:
+
+<!-- snippet: compose-in-code-environment -->
+```csharp
+FathomEnvironment environment = services.GetRequiredService<FathomEnvironments>()["lab"];
+```
+
+Output:
 
 ```text
    dc-a: core-1, core-2
@@ -71,20 +132,21 @@ prints:
 
 ### 2. Or from a configuration: the same tree, bound from YAML
 
+<!-- snippet: compose-from-yaml -->
 ```csharp
-IConfiguration configuration = new ConfigurationBuilder()
+IConfiguration yaml = new ConfigurationBuilder()
     .SetBasePath(AppContext.BaseDirectory)
     .AddYamlFile("fathom.yaml")
     .Build();
 
 await using ServiceProvider fromFile = new ServiceCollection()
-    .AddSnmp(configuration.GetSection("Fathom"))
+    .AddFathom(yaml.GetSection("Fathom"))
     .BuildServiceProvider();
 
-SnmpEnvironment documented = fromFile.GetRequiredService<SnmpEnvironments>()["lab"];
+FathomEnvironment documented = fromFile.GetRequiredService<FathomEnvironments>()["lab"];
 ```
 
-prints:
+Output:
 
 ```text
    dc-a: interval 5 s, targets core-1, core-2
@@ -93,44 +155,51 @@ prints:
 
 ### 3. Read one value by name
 
+<!-- snippet: read-one-value -->
 ```csharp
-ISnmpTargetNode core = environment.Scopes["dc-a"]["core-1"];
-SnmpVariableSet read = await core.ReadAsync(["sysName.0", "sysUpTime.0"]);
-string name = read.Get<string>("sysName.0");
+IFathomTargetNode core = environment.Scopes["dc-a"]["core-1"];
+SnmpVariableSet read = await core.ReadAsync(["sysName", "sysUpTime"]);
+string name = read.Get<string>("sysName");
 ```
 
-prints:
+Output:
 
 ```text
    sysName.0 = core-1; sysUpTime.0 = 00:20:34.5600000
 ```
 
-### 4. Read across everything beneath a node — one verb, stamped with where each answer came from
+### 4. Read across everything beneath a node
 
+One verb, stamped with where each answer came from.
+
+<!-- snippet: read-across-the-environment -->
 ```csharp
-await foreach (SnmpVariableSample sample in environment.GetAsync(["sysName.0"]))
+await foreach (SnmpVariableSample sample in environment.GetAsync(["sysName"]))
     Print($"{sample.Scope}/{sample.Target}: {sample.Value}");
 ```
 
-prints:
+Output:
 
 ```text
+   dc-a/core-2: core-2
    dc-a/core-1: core-1
    dc-b/edge-1: edge-1
-   dc-a/core-2: core-2
 ```
 
-### 5. Narrow the set with Where and indexers; every verb stays on the result
+### 5. Narrow the set with Where and indexers
 
+Every verb stays on the result.
+
+<!-- snippet: narrow-with-where -->
 ```csharp
-ISnmpScope cores = environment.Where(target => target.Name.StartsWith("core", StringComparison.Ordinal));
-await foreach (SnmpVariableSample sample in cores.GetAsync(["sysDescr.0"]))
+IFathomScope cores = environment.Where(target => target.Name.StartsWith("core", StringComparison.Ordinal));
+await foreach (SnmpVariableSample sample in cores.GetAsync(["sysDescr"]))
     Print($"{sample.Target}: {sample.Value}");
 
-ISnmpTargetNode edge = environment.Scopes["dc-b"]["edge-1"];
+IFathomTargetNode edge = environment.Scopes["dc-b"]["edge-1"];
 ```
 
-prints:
+Output:
 
 ```text
    core-1: cookbook switch core-1
@@ -140,6 +209,7 @@ prints:
 
 ### 6. Walk a subtree, then async LINQ over it
 
+<!-- snippet: walk-with-linq -->
 ```csharp
 await foreach (var group in environment.Scopes["dc-a"].WalkAsync("ifTable").GroupBy(sample => sample.Target))
     Print($"{group.Key}: {group.Count()} cells in ifTable");
@@ -147,23 +217,24 @@ await foreach (var group in environment.Scopes["dc-a"].WalkAsync("ifTable").Grou
 int up = await core.WalkAsync("ifOperStatus").CountAsync(sample => sample.Value.As<int>() == 1);
 ```
 
-prints:
+Output:
 
 ```text
-   core-1: 8 cells in ifTable
    core-2: 12 cells in ifTable
+   core-1: 8 cells in ifTable
    core-1 interfaces up: 1
 ```
 
 ### 7. Snapshot a branch into a value set; diff two of them
 
+<!-- snippet: snapshot-and-diff -->
 ```csharp
 SnmpVariableSet before = await core.SnapshotAsync("system");
 SnmpVariableSet other = await environment.Scopes["dc-a"]["core-2"].SnapshotAsync("system");
 SnmpVariableDiff diff = before.Diff(other);
 ```
 
-prints:
+Output:
 
 ```text
    sysDescr.0: cookbook switch core-1 → cookbook switch core-2
@@ -172,6 +243,7 @@ prints:
 
 ### 8. A table is rows; a row type binds itself
 
+<!-- snippet: table-and-typed-rows -->
 ```csharp
 SnmpTable table = await core.TableAsync("ifTable");
 Print($"{table.Name}: {table.Count} rows; first ifDescr = {table[0]["ifDescr"].As<string>()}");
@@ -179,7 +251,23 @@ Print($"{table.Name}: {table.Count} rows; first ifDescr = {table[0]["ifDescr"].A
 IReadOnlyList<Interface> interfaces = await core.TableAsync<Interface>();
 ```
 
-prints:
+with
+
+<!-- snippet: interface-record -->
+```csharp
+internal sealed record Interface(int Index, string Description, uint InOctets, bool Up) : IMibRowBound<Interface>
+{
+    public static string Table => "ifTable";
+
+    public static Interface Bind(SnmpRow row) => new(
+        row.Get<int>("ifIndex"),
+        row.Get<string>("ifDescr"),
+        row.Get<uint>("ifInOctets"),
+        row.Get<int>("ifOperStatus") is 1);
+}
+```
+
+Output:
 
 ```text
    ifTable: 2 rows; first ifDescr = eth0
@@ -189,49 +277,56 @@ prints:
 
 ### 9. Snapshot every target at once, indexed by name
 
+<!-- snippet: snapshot-all -->
 ```csharp
 SnmpVariableSetCollection systems = await environment.SnapshotAsync("system");
 ```
 
-prints:
+Output:
 
 ```text
    3 sets; core-2 sysName.0 = core-2
 ```
 
-### 10. Observe: the plan refines through scope, target and branch; each leaf polls on its own heartbeat
+### 10. Observe: the plan refines through scope, target and branch
 
+Each leaf polls on its own heartbeat.
+
+<!-- snippet: observe -->
 ```csharp
-var plan = new SnmpPollPlan(["sysName.0", "sysUpTime.0", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(2));
-await using SnmpMonitor monitor = environment.Observe(plan);
+var plan = new FathomPollPlan(["sysName", "sysUpTime", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(2));
+await using FathomMonitor monitor = environment.Observe(plan);
 
 Print($"{monitor.Leaves} leaves polling");
 await foreach (SnmpVariableSample sample in monitor.Take(8))
     Print($"{sample.Scope}/{sample.Target} {sample.Object.Name} = {sample.Value} at {sample.At:ss.fff}");
 ```
 
-prints:
+Output:
 
 ```text
    5 leaves polling
-   dc-a/core-2 ifInOctets.1 = 18162 at 20.200
-   dc-a/core-1 ifInOctets.1 = 18161 at 20.200
-   dc-a/core-1 ifOperStatus.1 = 1 at 20.200
-   dc-a/core-2 ifOperStatus.1 = 1 at 20.200
-   dc-a/core-1 sysName.0 = core-1 at 20.698
-   dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000 at 20.698
-   dc-a/core-2 sysName.0 = core-2 at 20.699
-   dc-a/core-2 sysUpTimeInstance = 00:20:34.5600000 at 20.699
+   dc-a/core-1 ifInOctets.1 = 18161 at 57.749
+   dc-a/core-2 ifInOctets.1 = 18162 at 57.749
+   dc-a/core-2 ifOperStatus.1 = 1 at 57.749
+   dc-a/core-1 ifOperStatus.1 = 1 at 57.749
+   dc-a/core-2 sysName.0 = core-2 at 58.253
+   dc-a/core-1 sysName.0 = core-1 at 58.253
+   dc-a/core-2 sysUpTimeInstance = 00:20:34.5600000 at 58.253
+   dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000 at 58.253
 ```
 
-### 11. Current is the latest sample of every object, with or without a reader
+### 11. Current is the latest sample of every object
 
+With or without a reader.
+
+<!-- snippet: current -->
 ```csharp
 foreach (SnmpVariableSample sample in monitor.Current.OrderBy(sample => sample.Target).ThenBy(sample => sample.Object.Oid))
     Print($"{sample.Scope}/{sample.Target} {sample.Object.Name} = {sample.Value}");
 ```
 
-prints:
+Output:
 
 ```text
    dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000
@@ -246,6 +341,7 @@ prints:
 
 ### 12. Async LINQ over the live stream
 
+<!-- snippet: live-linq -->
 ```csharp
 await foreach (SnmpVariableSample sample in monitor
     .Where(sample => sample.Scope == "dc-a" && sample.Object.Name.StartsWith("ifInOctets", StringComparison.Ordinal))
@@ -253,60 +349,70 @@ await foreach (SnmpVariableSample sample in monitor
     Print($"{sample.Target}: {sample.Object.Name} = {sample.Value}");
 ```
 
-prints:
+Output:
 
 ```text
-   core-2: ifInOctets.1 = 18162
    core-1: ifInOctets.1 = 18161
+   core-2: ifInOctets.1 = 18162
    core-1: ifInOctets.1 = 18161
 ```
 
-### 13. Two consumers of one node are two polls: each gets the whole stream
+### 13. Two consumers of one node are two polls
 
+Each gets the whole stream.
+
+<!-- snippet: two-consumers -->
 ```csharp
-await using SnmpMonitor first = core.Observe(new SnmpPollPlan(["sysUpTime.0"], TimeSpan.FromSeconds(1)));
-await using SnmpMonitor second = core.Observe(new SnmpPollPlan(["sysUpTime.0"], TimeSpan.FromSeconds(1)));
+await using FathomMonitor first = core.Observe(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(1)));
+await using FathomMonitor second = core.Observe(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(1)));
 
 int seenByFirst = await first.Take(2).CountAsync();
 int seenBySecond = await second.Take(2).CountAsync();
 ```
 
-prints:
+Output:
 
 ```text
    first saw 2, second saw 2
 ```
 
-### 14. All the way down: a target's branches by what they cover; observing one polls it alone
+### 14. All the way down: a target's branches by what they cover
 
+Observing one branch polls it alone.
+
+<!-- snippet: variables -->
 ```csharp
 ISnmpVariableScope counters = core.Variables["ifInOctets.1"];                     // the ifTable branch: it covers that object
 Print($"{counters.Branch.Name} covers ifInOctets.1; core-1 watches {string.Join(", ", core.Variables.Select(b => b.Branch.Name))}");
 
-await using SnmpMonitor onlyCounters = counters.Observe(new SnmpPollPlan(["ifInOctets.1", "sysName.0"], TimeSpan.FromSeconds(1)));
-Print($"{onlyCounters.Leaves} leaf; the plan's sysName.0 is outside the branch and is not asked for");
+await using FathomMonitor onlyCounters = counters.Observe(new FathomPollPlan(["ifInOctets.1", "sysName"], TimeSpan.FromSeconds(1)));
+Print($"{onlyCounters.Leaves} leaf; the plan's sysName is outside the branch and is not asked for");
 await foreach (SnmpVariableSample sample in onlyCounters.Take(2))
     Print($"{sample.Object.Name} = {sample.Value}");
 ```
 
-prints:
+Output:
 
 ```text
    ifTable covers ifInOctets.1; core-1 watches system, ifTable
-   1 leaf; the plan's sysName.0 is outside the branch and is not asked for
+   1 leaf; the plan's sysName is outside the branch and is not asked for
    ifInOctets.1 = 18161
    ifInOctets.1 = 18161
 ```
 
-### 15. A decorated environment is still an environment: WithNames keeps Scopes, indexers and Where
+### 15. A decorated environment is still an environment
 
+`WithNames` keeps `Scopes`, indexers and `Where`. Names on the way out need no decoration: the channel
+deserializes every sample with its MIB on reception.
+
+<!-- snippet: with-names -->
 ```csharp
-ISnmpEnvironment named = environment.WithNames(SnmpMib.Default);
-await foreach (SnmpVariableSample sample in named.Scopes["dc-b"]["edge-1"].GetAsync(["sysName.0", "ifNumber.0"]))
+IFathomEnvironment named = environment.WithNames(SnmpMib.Default);
+await foreach (SnmpVariableSample sample in named.Scopes["dc-b"]["edge-1"].GetAsync(["sysName", "ifNumber"]))
     Print($"{sample.Target}: {sample}");
 ```
 
-prints:
+Output:
 
 ```text
    edge-1: sysName.0 = edge-1
@@ -315,6 +421,7 @@ prints:
 
 ### 16. Decorators refuse what a channel must not do
 
+<!-- snippet: decorators -->
 ```csharp
 ISnmpChannelFactory channels = services.GetRequiredService<ISnmpChannelFactory>();
 ISnmpChannel readOnly = channels.Create(core.Target).AsReadOnly();
@@ -338,32 +445,36 @@ catch (SnmpRefusedException refused)
 }
 ```
 
-prints:
+Output:
 
 ```text
    write refused: 'core-1' is a read-only channel; SET is refused
    walk refused: 'core-1' is confined to system; 'ifTable' is outside it
 ```
 
-### 17. Logging by composition: Logged wraps any tier and follows navigation
+### 17. Logging by composition
 
+`Logged` wraps any tier and follows navigation.
+
+<!-- snippet: logged -->
 ```csharp
 using ILoggerFactory loggers = LoggerFactory.Create(logging => logging
     .AddSimpleConsole(console => { console.SingleLine = true; console.TimestampFormat = null; })
     .SetMinimumLevel(LogLevel.Debug));
-ISnmpEnvironment logged = environment.Logged(loggers.CreateLogger("cookbook"));
-await foreach (SnmpVariableSample _ in logged.Scopes["dc-a"]["core-1"].GetAsync(["sysName.0"])) { }
+IFathomEnvironment logged = environment.Logged(loggers.CreateLogger("cookbook"));
+await foreach (SnmpVariableSample _ in logged.Scopes["dc-a"]["core-1"].GetAsync(["sysName"])) { }
 ```
 
-prints:
+Output:
 
 ```text
-dbug: cookbook[1000] core-1: get sysName.0
-dbug: cookbook[1001] core-1: get yielded 1 sample(s) in 0.2ms
+dbug: cookbook[1000] core-1: get sysName
+dbug: cookbook[1001] core-1: get yielded 1 sample(s) in 0.4ms
 ```
 
 ### 18. Send a trap and receive it
 
+<!-- snippet: traps -->
 ```csharp
 await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
 ISnmpNotificationSender sender = services.GetRequiredService<ISnmpNotificationSenderFactory>()
@@ -381,32 +492,36 @@ await foreach (SnmpNotification trap in receiver)
 }
 ```
 
-prints:
+Output:
 
 ```text
-   linkDown from 127.0.0.1:57836: ifIndex.7 = 7
+   linkDown from 127.0.0.1:58491: ifIndex.7 = 7
 ```
 
-### 19. Serve a snapshot as an agent of its own — a proxy in two lines
+### 19. Serve a snapshot as an agent of its own
 
+A proxy in two lines.
+
+<!-- snippet: serve-a-snapshot -->
 ```csharp
 SnmpVariableSet snapshot = await core.SnapshotAsync("system");
 await using ISnmpListener proxy = snapshot.Serve(new IPEndPoint(IPAddress.Loopback, 17170), community: "public");
 
 ISnmpChannel viaProxy = channels.Create(new SnmpTarget { Name = "proxy", EndPoint = proxy.EndPoint });
-SnmpVariableSet proxied = await viaProxy.ReadAsync(["sysName.0"]);
+SnmpVariableSet proxied = await viaProxy.ReadAsync(["sysName"]);
 ```
 
-prints:
+Output:
 
 ```text
    through the proxy: sysName.0 = core-1
 ```
 
-### 20. Above the environment: a plane over any observation — windows, and a detector as a Select
+### 20. A plane over any observation: windows, and a detector as a Select
 
+<!-- snippet: data-plane -->
 ```csharp
-await using var plane = new SnmpDataPlane(environment, new SnmpPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)));
+await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)));
 
 await foreach (SnmpVariableSampleBatch window in plane.Windows(TimeSpan.FromSeconds(1)).Take(2))
     Print($"{window}: {string.Join("; ", window.Targets.Select(t => $"{t} " + string.Join(", ", window.For(t).Entries)))}");
@@ -420,29 +535,56 @@ await foreach (var alert in plane
     Print($"anomaly {alert.score:0.00}: {alert.sample.Environment}/{alert.sample.Scope}/{alert.sample.Target} {alert.sample}");
 ```
 
-prints:
+Output:
 
 ```text
-   [01:14:10.000, 01:14:11.000) 12 sample(s) from 3 target(s): edge-1 ifOperStatus.1 = 2, ifInOctets.1 = 18163; core-2 ifOperStatus.1 = 1, ifInOctets.1 = 18162; core-1 ifOperStatus.1 = 1, ifInOctets.1 = 18161
-   [01:14:11.000, 01:14:12.000) 12 sample(s) from 3 target(s): edge-1 ifOperStatus.1 = 2, ifInOctets.1 = 18163; core-1 ifOperStatus.1 = 1, ifInOctets.1 = 18161; core-2 ifOperStatus.1 = 1, ifInOctets.1 = 18162
+   [03:24:13.000, 03:24:14.000) 12 sample(s) from 3 target(s): core-2 ifOperStatus.1 = 1, ifInOctets.1 = 18162; core-1 ifOperStatus.1 = 1, ifInOctets.1 = 18161; edge-1 ifOperStatus.1 = 2, ifInOctets.1 = 18163
+   [03:24:14.000, 03:24:15.000) 12 sample(s) from 3 target(s): core-2 ifOperStatus.1 = 1, ifInOctets.1 = 18162; core-1 ifOperStatus.1 = 1, ifInOctets.1 = 18161; edge-1 ifOperStatus.1 = 2, ifInOctets.1 = 18163
    anomaly 0.91: lab/dc-a/core-1 ifInOctets.1 = 18161
    anomaly 0.91: lab/dc-a/core-2 ifInOctets.1 = 18162
 ```
 
-### 21. The integration point: the data plane over the configuration's watch; every consumer plugs into the same poll
+### 21. The integration point: the data plane over the configuration's watch
 
+Every consumer plugs into the same poll.
+
+<!-- snippet: integration-point-configuration -->
 ```csharp
-await using ServiceProvider hosted = new ServiceCollection()
-    .AddSnmp(snmp =>
+ServiceProvider hosted = new ServiceCollection()
+    .AddFathom(snmp =>
     {
         snmp.Environments.Add("lab", lab => lab.Scope("dc-a", dc => dc
             .Target("core-1", "127.0.0.1:17161", t => t.WithCommunity("public"))
             .Target("core-2", "127.0.0.1:17162", t => t.WithCommunity("public"))));
-        snmp.Watches.Add("counters", w => w.WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("sysUpTime.0", "ifInOctets.1"));
+        snmp.Watches.Add("counters", w => w.WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("sysUpTime", "ifInOctets.1"));
     })
     .BuildServiceProvider();
+```
 
-SnmpDataPlane shared = hosted.GetRequiredService<SnmpDataPlane>();                // the same instance for every consumer
+The same configuration, as `fathom.yaml` says it:
+
+<!-- configuration: integration-point-configuration -->
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Scopes:
+        dc-a:
+          Targets:
+            - { Name: core-1, Address: 127.0.0.1:17161, Community: public }
+            - { Name: core-2, Address: 127.0.0.1:17162, Community: public }
+  Watches:
+    counters:
+      Interval: 00:00:00.5
+      Objects: [ sysUpTime, ifInOctets.1 ]
+```
+
+
+The plane is one instance; every consumer is a query over it:
+
+<!-- snippet: integration-point -->
+```csharp
+FathomDataPlane shared = hosted.GetRequiredService<FathomDataPlane>();                // the same instance for every consumer
 
 Task console = Task.Run(async () =>                                              // a cmdlet: filter and print
 {
@@ -462,34 +604,40 @@ await foreach (SnmpVariableSample sample in shared.Where("Object.Name == \"ifInO
     Print($"filtered {sample.Target} {sample}");
 ```
 
-prints:
+Output:
 
 ```text
    console  core-1 ifInOctets.1 = 18161
    console  core-2 ifInOctets.1 = 18162
-   sink     [22:51:31.000, 22:51:32.000) 8 sample(s) from 2 target(s)
+   sink     [16:04:08.000, 16:04:09.000) 8 sample(s) from 2 target(s)
    2 polls served both consumers; readers now: 0
    filtered core-2 ifInOctets.1 = 18162
 ```
 
-### 22. The proxy: the plane served — one twin per target on its own socket; managers read twins, devices see one poll
+### 22. The proxy: the plane served
 
+One twin per target on its own socket; managers read twins, devices see one poll.
+
+<!-- snippet: proxy -->
 ```csharp
 await using SnmpServedTwins proxies = shared.Serve();                              // fed by the plane for as long as it runs
 for (int i = 0; i < 300 && proxies.Count < 2; i++) await Task.Delay(10);
 
 ISnmpChannel viaTwin = channels.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = proxies.EndPoints["core-1"] });
-SnmpVariableSet throughTwin = await viaTwin.ReadAsync(["ifInOctets.1", "sysUpTime.0"]);
+SnmpVariableSet throughTwin = await viaTwin.ReadAsync(["ifInOctets.1", "sysUpTime"]);
 ```
 
-prints:
+Output:
 
 ```text
-   2 twins served; core-1's proxy at 127.0.0.1:53727 answers ifInOctets.1 = 18161
+   2 twins served; core-1's proxy at 127.0.0.1:56659 answers ifInOctets.1 = 18161
 ```
 
-### 23. The simulator: history pushed into a twin, and the twin standing as a target's channel inside an environment
+### 23. The simulator: history pushed into a twin
 
+The twin stands as a target's channel inside an environment.
+
+<!-- snippet: simulator -->
 ```csharp
 SnmpVariableSample[] yesterday =
 [
@@ -499,56 +647,95 @@ SnmpVariableSample[] yesterday =
 await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-9", EndPoint = SnmpAddress.Parse("10.0.0.9") });
 await twin.WriteAsync(yesterday.ToAsyncEnumerable());                              // a store's ReadAsync feeds it the same way
 
-await using var core9 = new SnmpTargetNode(twin.Target, twin);                     // the twin is core-9's channel
-await using var replayed = new SnmpEnvironment([SnmpScope.Of("archive", [core9])], name: "yesterday");
-await foreach (SnmpVariableSample sample in replayed.GetAsync(["sysName.0", "ifInOctets.1"]))
+await using var core9 = new FathomTargetNode(twin.Target, twin);                     // the twin is core-9's channel
+await using var replayed = new FathomEnvironment([FathomScope.Of("archive", [core9])], name: "yesterday");
+await foreach (SnmpVariableSample sample in replayed.GetAsync(["sysName", "ifInOctets.1"]))
     Print($"{sample.Environment}/{sample.Scope}/{sample.Target} {sample} (from {sample.At:yyyy-MM-dd})");
 ```
 
-prints:
+Output:
 
 ```text
-   yesterday/archive/core-9 sysName.0 = core-9 (from 2026-09-08)
-   yesterday/archive/core-9 ifInOctets.1 = 31337 (from 2026-09-08)
+   yesterday/archive/core-9 sysName.0 = core-9 (from 2026-09-07)
+   yesterday/archive/core-9 ifInOctets.1 = 31337 (from 2026-09-07)
 ```
 
-### 24. Logging policy is a word at a level: the level for a subtree, the wire at Trace for one target; a rule on the data is the plane's
+### 24. Logging policy is a word at a level
 
+The level for a subtree, the wire at Trace for one target; a rule on the data is the plane's.
+
+<!-- snippet: logging-policy -->
 ```csharp
-await using (ServiceProvider policed = new ServiceCollection()
+ServiceProvider policed = new ServiceCollection()
     .AddLogging(logging => logging.AddSimpleConsole(console => { console.SingleLine = true; console.TimestampFormat = null; }).SetMinimumLevel(LogLevel.Warning))
-    .AddSnmp(snmp =>
+    .AddFathom(snmp =>
     {
         snmp.Environments.Add("lab", lab => lab.Scope("dc-a", dc => dc
             .WithLogging(l => l.WithLevel(LogLevel.Information))                                       // dc-a's reads, polls and wire at Information
             .Target("core-1", "127.0.0.1:17161", t => t.WithCommunity("public"))
             .Target("edge-9", "127.0.0.1:17163", t => t
                 .WithCommunity("public")
-                .WithLogging(l => l.WithKind(SnmpLogKind.Wire, LogLevel.Trace)))));                   // this one target: every PDU and varbind
+                .WithLogging(l => l.WithKind(FathomLogKind.Wire, LogLevel.Trace)))));                   // this one target: every PDU and varbind
         snmp.Watches.Add("ports", w => w
             .WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("ifOperStatus.1")
             .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 is down"));
     })
-    .BuildServiceProvider())
-{
-    await policed.GetRequiredService<SnmpDataPlane>().Take(2).ToListAsync();                          // the hosted plane applies the configuration's rule
-}                                                                                                      // disposed here, so the console flushes before the next recipe
+    .BuildServiceProvider();
 ```
 
-prints:
+The same configuration, as `fathom.yaml` says it:
+
+<!-- configuration: logging-policy -->
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Scopes:
+        dc-a:
+          Logging: { Level: Information }    # dc-a's reads, polls and wire at Information
+          Targets:
+            - { Name: core-1, Address: 127.0.0.1:17161, Community: public }
+            - Name: edge-9
+              Address: 127.0.0.1:17163
+              Community: public
+              Logging:
+                Kinds: { Wire: Trace }       # this one target: every PDU and varbind
+  Watches:
+    ports:
+      Interval: 00:00:00.5
+      Objects: [ ifOperStatus.1 ]
+      Rules:
+        - { When: 'Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2', Level: Warning, Message: port 1 is down }
+# The console provider is a service: registered in code.
+```
+
+
+The hosted plane applies the configuration's rule as it reads:
+
+<!-- snippet: logging-policy-plane -->
+```csharp
+await policed.GetRequiredService<FathomDataPlane>().Take(2).ToListAsync();                          // the hosted plane applies the configuration's rule
+```
+
+Output:
 
 ```text
 dbug: Fathom.Wire.lab.dc-a.edge-9[1306] opened a channel to 'edge-9'
 info: Fathom.Polls.lab.dc-a.core-1[1007] core-1: polling 1 object(s) every 0.5s, offset 0s
 info: Fathom.Polls.lab.dc-a.edge-9[1007] edge-9: polling 1 object(s) every 0.5s, offset 0s
-dbug: Fathom.Wire.lab.dc-a.edge-9[1100] GetRequest to 127.0.0.1:17163: 1 varbind(s), request-id 2046428950
-dbug: Fathom.Wire.lab.dc-a.edge-9[1101] GetRequest from 127.0.0.1:17163 completed: 1 varbind(s), request-id 2046428950
+dbug: Fathom.Wire.lab.dc-a.edge-9[1100] GetRequest to 127.0.0.1:17163: 1 varbind(s), request-id 1868261965
+dbug: Fathom.Wire.lab.dc-a.edge-9[1101] GetRequest from 127.0.0.1:17163 completed: 1 varbind(s), request-id 1868261965
 trce: Fathom.Wire.lab.dc-a.edge-9[1108] 127.0.0.1:17163: 1.3.6.1.2.1.2.2.1.8.1 = 2
-warn: Fathom.Rules[1010] port 1 is down: lab/dc-a/edge-9 ifOperStatus.1 = 2 at 2026-09-12T01:14:17.9715413+00:00
+warn: Fathom.Rules[1010] port 1 is down: lab/dc-a/edge-9 ifOperStatus.1 = 2 at 2026-09-08T03:24:20.9679453+00:00
 ```
 
-### 25. Fluent, top to bottom: the whole configuration in one expression, then the context over it, then the words where they landed
+### 25. Fluent, top to bottom
 
+The whole configuration in one expression — the tree with its reach and cadence words, the policies that enforce
+over it, a named channel profile, a receiver and a watch with a rule — then the context over it, and every word read
+back from where it landed.
+
+<!-- snippet: fluent-top-to-bottom -->
 ```csharp
 var configuration = new FathomConfiguration()
     .AddUser("ops", AuthProtocol.HmacSha1, "ops-auth-passphrase", PrivProtocol.Aes128, "ops-priv-passphrase");
@@ -575,19 +762,19 @@ configuration.Policies
     .Add("odd-port", p => p.Where("ResolvedEndPoint.Port == 17162").Modify(s => s.WithTimeout(TimeSpan.FromMilliseconds(750))));
 configuration.Channels.Add("vault", c => c.WithAddress("127.0.0.1:17161").WithCommunity("public").WithChannel(ch => ch.WithDeadline(TimeSpan.FromSeconds(2))));   // minted on demand, never polled
 configuration.Receivers.Add("traps", r => r.WithBind("127.0.0.1:0").WithBuffer(256));
-configuration.Watches.Add("counters", w => w.WithInterval(TimeSpan.FromSeconds(1)).WithObjects("sysUpTime.0", "ifInOctets.1")
+configuration.Watches.Add("counters", w => w.WithInterval(TimeSpan.FromSeconds(1)).WithObjects("sysUpTime", "ifInOctets.1")
     .Rule("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 18161", LogLevel.Warning, "busy port"));
 
 // A lambda condition lives in code, so this context is composed through the container rather than through a
 // dictionary -- a file would carry the same policy as text.
-using FathomContext fluent = FathomContext.From(new Dictionary<string, object?>(), services => services.AddSnmp(snmp => Copy(configuration, snmp)));
+using FathomContext fluent = FathomContext.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(configuration, snmp)));
 await fluent.StartAsync();                                                               // the tree, the plane, the receiver
 
-foreach (SnmpTarget target in fluent.Environments.Targets)                               // the words, where they landed
+foreach (SnmpTarget target in fluent.Environments.Targets.Select(node => node.Target))                               // the words, where they landed
     Print($"{target.Name,-7} timeout={target.Timeout.TotalSeconds}s retries={target.Retries} deadline={target.Deadline?.TotalSeconds}s inFlight={target.InFlight} rate={target.Rate} breaker={target.Breaker?.FailureRatio} community={target.Community}");
 Print($"vault   -> {fluent.Channels.Create("vault").Target.Deadline?.TotalSeconds}s deadline, community {fluent.Channels.Create("vault").Target.Community}");
 
-ISnmpTargetNode coreOne = fluent.Environments.Targets["core-1"];                                  // the branches dc-a gave it, each with its own word
+IFathomTargetNode coreOne = fluent.Environments.Targets["core-1"];                                  // the branches dc-a gave it, each with its own word
 foreach (ISnmpVariableScope branch in coreOne.Variables)
     Print($"core-1 branch {branch.Branch,-8} every {(branch.PollOverrides?.Interval ?? fluent.Environments["lab"].Scopes["dc-a"].PollOverrides?.Interval)?.TotalSeconds}s");
 
@@ -600,7 +787,7 @@ await foreach (SnmpNotification notification in traps.Take(1))
 await fluent.StopAsync();
 ```
 
-prints:
+Output:
 
 ```text
    core-1  timeout=1s retries=1 deadline=4s inFlight=4 rate=50 breaker=0.5 community=***
@@ -609,6 +796,6 @@ prints:
    vault   -> 2s deadline, community ***
    core-1 branch system   every 1s
    core-1 branch ifTable  every 3s
-   status  SnmpPollStatus { Polls = 5, Answering = 2, Broken = 0, Ticks = 4, Failures = 0, LastTickAt = 09/09/2026 22:51:36 +00:00, LastDuration = 00:00:00.0024395, LastFailureAt = , LastFailure =  }
-   trap    1.3.6.1.6.3.1.1.5.3 from 127.0.0.1:55261
+   status  FathomPollStatus { Polls = 3, Answering = 3, Broken = 0, Ticks = 6, Failures = 0, LastTickAt = 11/30/2026 16:04:14 +00:00, LastDuration = 00:00:00.0016462, LastFailureAt = , LastFailure =  }
+   trap    1.3.6.1.6.3.1.1.5.3 from 127.0.0.1:57038
 ```

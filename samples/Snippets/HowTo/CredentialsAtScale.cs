@@ -9,6 +9,21 @@ namespace Snippets.HowTo;
 // docfx/articles/how-to/credentials-at-scale.md: v3 users from a store, cached; a store of your own.
 internal static class CredentialsAtScale
 {
+    [ConfigurationExample("credentials-at-scale-community")]
+    public static FathomConfiguration CommunityOnce()
+    {
+        #region credentials-at-scale-community
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Environment("lab", lab => lab
+                .WithCommunity("ops")                                               // said once, for everything beneath
+                .Scope("dc-a", dc => dc
+                    .Target("core-1", "10.0.0.1")
+                    .Target("core-2", "10.0.0.2")
+                    .Target("legacy-1", "10.0.0.9", legacy => legacy.WithCommunity("public"))));   // the exception says its own
+        #endregion
+        return configuration;
+    }
+
     public static async Task DirectoryStoreAsync(SnmpVariableSet values, IPEndPoint bind, SnmpEngineIdentity identity)
     {
         #region credentials-at-scale-directory

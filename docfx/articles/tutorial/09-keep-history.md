@@ -6,7 +6,7 @@ database EF Core reaches; read it back and it is the stream it was, typed as it 
 ## Prerequisites
 
 [Step 5](05-watch.md): `plane` or `monitor`; `mib` from [step 2](02-read-by-name.md). A project reference to
-`src/Fathom.Store/Fathom.Store.csproj` and an EF Core provider (`Microsoft.EntityFrameworkCore.Sqlite` here), with
+`src/Fathom.Snmp.Store/Fathom.Snmp.Store.csproj` and an EF Core provider (`Microsoft.EntityFrameworkCore.Sqlite` here), with
 `using Microsoft.Data.Sqlite;` and `using Microsoft.EntityFrameworkCore;`.
 
 ## The store
@@ -15,23 +15,23 @@ A factory of database contexts over one connection, then the store over it:
 
 <!-- snippet: tutorial-keep-history-factory -->
 ```csharp
-sealed class Factory(SqliteConnection connection) : IDbContextFactory<SnmpStoreDbContext>
+sealed class Factory(SqliteConnection connection) : IDbContextFactory<FathomStoreDbContext>
 {
-    public SnmpStoreDbContext CreateDbContext() => new(new DbContextOptionsBuilder<SnmpStoreDbContext>().UseSqlite(connection).Options);
+    public FathomStoreDbContext CreateDbContext() => new(new DbContextOptionsBuilder<FathomStoreDbContext>().UseSqlite(connection).Options);
 }
 ```
 
 <!-- snippet: tutorial-keep-history-store -->
 ```csharp
 using var connection = new SqliteConnection("Data Source=history.db");
-IDbContextFactory<SnmpStoreDbContext> databases = new Factory(connection);         // any IDbContextFactory: pooled from DI in a host
-var store = new SnmpSampleStore(databases, new SnmpStoreOptions { BatchSize = 100, Retention = TimeSpan.FromDays(30) });
+IDbContextFactory<FathomStoreDbContext> databases = new Factory(connection);         // any IDbContextFactory: pooled from DI in a host
+var store = new FathomSampleStore(databases, new FathomStoreOptions { BatchSize = 100, Retention = TimeSpan.FromDays(30) });
 await store.EnsureCreatedAsync();
 ```
 
-`SnmpStoreDbContext` is an ordinary `DbContext` with one set, `Samples`, of `SampleRecord`: target, scope,
+`FathomStoreDbContext` is an ordinary `DbContext` with one set, `Samples`, of `SampleRecord`: target, scope,
 environment, OID, SMI type, the number or the bytes, and the instant. A host registers it with
-`AddDbContextFactory<SnmpStoreDbContext>(o => o.UseNpgsql(...))` and the store takes the factory.
+`AddDbContextFactory<FathomStoreDbContext>(o => o.UseNpgsql(...))` and the store takes the factory.
 
 ## Keep a stream
 

@@ -1,0 +1,9 @@
+#!/bin/sh
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# Runs before the SDK packages are installed. Installer replaces the files a package carries but never removes the ones
+# an earlier version had and this one lacks, so the earlier version's .nupkg files would stay in the source beside these.
+# This empties Fathom's own packages folder first, and touches nothing else ($3 is the volume being installed on).
+set -eu
+rm -rf "${3%/}/usr/local/share/fathom-snmp/packages"

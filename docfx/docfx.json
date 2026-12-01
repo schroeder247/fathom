@@ -3,21 +3,21 @@
     {
       "src": [
         {
-          "src": "../src/Fathom.PowerShell/bin/Release/net10.0",
-          "files": [ "Fathom.Asn.dll", "Fathom.Wire.dll", "Fathom.Core.dll", "Fathom.Templates.dll", "Fathom.PowerShell.dll" ]
+          "src": "../src/Fathom.Snmp.PowerShell/bin/Release/net10.0",
+          "files": [ "Fathom.Snmp.Asn.dll", "Fathom.Snmp.Wire.dll", "Fathom.Snmp.Core.dll", "Fathom.Snmp.Templates.dll", "Fathom.Snmp.PowerShell.dll" ]
         },
         {
           "src": "../src",
           "files": [
-            "Fathom.Store/bin/Release/net10.0/Fathom.Store.dll",
-            "Fathom.Analysis/bin/Release/net10.0/Fathom.Analysis.dll",
-            "Fathom.Ldap/bin/Release/net10.0/Fathom.Ldap.dll",
-            "Fathom.AspNetCore/bin/Release/net10.0/Fathom.AspNetCore.dll"
+            "Fathom.Snmp.Store/bin/Release/net10.0/Fathom.Snmp.Store.dll",
+            "Fathom.Snmp.Analysis/bin/Release/net10.0/Fathom.Snmp.Analysis.dll",
+            "Fathom.Snmp.Ldap/bin/Release/net10.0/Fathom.Snmp.Ldap.dll",
+            "Fathom.Snmp.AspNetCore/bin/Release/net10.0/Fathom.Snmp.AspNetCore.dll"
           ]
         }
       ],
       "references": [
-        { "src": "../src/Fathom.PowerShell/bin/Release/net10.0", "files": [ "*.dll" ] }
+        { "src": "../src/Fathom.Snmp.PowerShell/bin/Release/net10.0", "files": [ "*.dll" ] }
       ],
       "dest": "api",
       "outputFormat": "mref",

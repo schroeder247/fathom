@@ -78,7 +78,7 @@ the declaration: the generator reads it with `SmiParser`, the same parser the co
 
 ```xml
 <ItemGroup>
-  <ProjectReference Include="../Fathom.Mib.Generator/Fathom.Mib.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  <ProjectReference Include="../Fathom.Snmp.Mib.Generator/Fathom.Snmp.Mib.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   <AdditionalFiles Include="Mibs/*.mib" />
 </ItemGroup>
 ```
@@ -170,9 +170,24 @@ way — see [Walk a subtree and read tables](walk-and-tables.md#4-read-typed-row
 
 ## 5. Import vendor MIB text
 
-A module nobody compiled arrives as text, a file or a directory, and joins the corpus through the configuration or
-through code:
+A module nobody compiled arrives as text, a file or a directory, and joins the corpus through the configuration:
 
+# [C#](#tab/csharp)
+
+<!-- snippet: typed-mibs-import-configuration -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .WithMibs(mibs =>
+    {
+        mibs.Directories.Add("/etc/fathom/mibs");
+        mibs.Modules.Add("/etc/fathom/mibs/ACME-FANS-MIB.mib");
+        mibs.Follow = true;
+    });
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: typed-mibs-import-configuration -->
 ```yaml
 Fathom:
   Mibs:
@@ -182,6 +197,10 @@ Fathom:
       - /etc/fathom/mibs/ACME-FANS-MIB.mib
     Follow: true
 ```
+
+---
+
+or through the container's corpus, in code:
 
 <!-- snippet: typed-mibs-import-services -->
 ```csharp
@@ -209,15 +228,35 @@ Warning: ACME-FANS-MIB: acmeFanState: SYNTAX 'AcmeFanState' is neither a base ty
 
 ## 5a. Compile vendor MIB text into types, at run time
 
-The same emitter the build runs is in `Fathom.Mib.Runtime`: register it and the configuration's MIB text is compiled
+The same emitter the build runs is in `Fathom.Snmp.Mib.Runtime`: register it and the configuration's MIB text is compiled
 into types when the context starts, cached, and loaded like a built-in module — `MibTypes` (in the container) then
-knows the module, and the PowerShell module's `Get-SnmpTable`, `Get-SnmpModule` and group reads hand its types back:
+knows the module, and the PowerShell module's `Get-SnmpTable`, `Get-SnmpModule` and group reads hand its types back.
+The configuration names the MIB text:
+
+# [C#](#tab/csharp)
+
+<!-- snippet: typed-mibs-compile-configuration -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .WithMibs(mibs => mibs.Modules.Add("/etc/fathom/mibs/ACME-FANS-MIB.mib"));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: typed-mibs-compile-configuration -->
+```yaml
+Fathom:
+  Mibs:
+    Modules: [ /etc/fathom/mibs/ACME-FANS-MIB.mib ]
+```
+
+---
+
+and the context over it, with the compiler registered:
 
 <!-- snippet: typed-mibs-compile-at-run-time -->
 ```csharp
-using FathomContext context = FathomContext.From(
-    new FathomConfiguration().WithMibs(mibs => mibs.Modules.Add("/etc/fathom/mibs/ACME-FANS-MIB.mib")),
-    services => services.AddSnmpMibCompiler());
+using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
 MibTypes types = context.Services.GetRequiredService<MibTypes>();
 MibModuleTypes fans = types["ACME-FANS-MIB"];          // the class Fathom.Mibs.AcmeFansMib, its tables and its Snapshot
 ```
@@ -241,15 +280,15 @@ service reading the same configuration — with or without the compiler — load
 
 | Scope | Where | Private key |
 | --- | --- | --- |
-| `CurrentUser` | `~/.local/share/fathom/mibs` (Linux), `~/Library/Application Support/fathom/mibs` (macOS), `%LOCALAPPDATA%\fathom\mibs` (Windows) | protected by ASP.NET Core Data Protection: DPAPI on Windows; on macOS and Linux the key ring is a file in the cache readable by the user only, so the protection there is the file's permissions |
-| `AllUsers` | `/usr/local/share/fathom/mibs`, `%ProgramData%\Fathom\mibs` on Windows | a file readable by its owner only (root, or Administrators); writing needs elevation |
+| `CurrentUser` | `~/.local/share/fathom-snmp/mibs` (Linux), `~/Library/Application Support/fathom-snmp/mibs` (macOS), `%LOCALAPPDATA%\fathom-snmp\mibs` (Windows) | protected by ASP.NET Core Data Protection: DPAPI on Windows; on macOS and Linux the key ring is a file in the cache readable by the user only, so the protection there is the file's permissions |
+| `AllUsers` | `/var/lib/fathom-snmp/mibs` (Linux), `/Library/Application Support/Fathom SNMP/mibs` (macOS), `%ProgramData%\Fathom SNMP\mibs` (Windows) | a file readable by its owner only (root, or Administrators); writing needs elevation |
 
 `FATHOM_MIBS_HOME` moves both under one root (`current-user`, `all-users`), for a service account or a test.
 Precedence is built in < AllUsers < CurrentUser, and each replacement is logged (event 2015).
 
-**The cost.** `Fathom.Mib.Runtime` carries Roslyn (about 9 MB; inside PowerShell 7.6 it binds to the copy PowerShell
+**The cost.** `Fathom.Snmp.Mib.Runtime` carries Roslyn (about 9 MB; inside PowerShell 7.6 it binds to the copy PowerShell
 ships). The first compile in a process pays Roslyn's start-up, a second or two; each module after that is a fraction
-of a second. Loading a cached assembly needs no Roslyn at all, so a host that only loads — `Fathom.Core` alone —
+of a second. Loading a cached assembly needs no Roslyn at all, so a host that only loads — `Fathom.Snmp.Core` alone —
 does not carry it.
 
 ### Security
@@ -259,7 +298,7 @@ What the loader does, every time: it finds an entry only from a MIB file the con
 the scope's public key (`signing.pub`, world-readable); it recomputes the assembly's SHA-256 and every source's,
 and loads the bytes it hashed, so a file swapped after the check is never the one run. Any mismatch is refused,
 logged (event 2012), and recompiled where it can be. Before signing, the compiler audits the assembly's metadata:
-only the runtime, `Fathom.Core` and `Fathom.Wire` may be referenced, and nothing in `System.IO`, sockets, HTTP,
+only the runtime, `Fathom.Snmp.Core` and `Fathom.Snmp.Wire` may be referenced, and nothing in `System.IO`, sockets, HTTP,
 reflection emit, the loader, a process or native code. MIB text is data: every string from a module is written as
 a C# literal by Roslyn's formatter and every name checked by Roslyn as an identifier, so a hostile module at worst
 fails to compile.
@@ -280,16 +319,39 @@ fathom mib build ./mibs/ACME-MIB.mib --out ./dist/acme --key ci-signing.pem
 `mib key` prints the public half; keep the private one as a CI secret. A machine whose configuration names the
 folder and trusts the key loads the assembly without the MIB text or a compiler:
 
+# [C#](#tab/csharp)
+
+<!-- snippet: typed-mibs-trusted-keys -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .WithMibs(mibs =>
+    {
+        mibs.Assemblies.Add("/opt/acme/mibs/acme");
+        mibs.TrustedKeys.Add("""
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8WvkFZMI2/5kbrbupJEBTDkX0rRy
+            wDy+zZsLhbQIX9ww3lOc6HUR7IgvPvYYo5UR96zrRjGaEHlDlLB38ZSCpQ==
+            -----END PUBLIC KEY-----
+            """);
+    });
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: typed-mibs-trusted-keys -->
 ```yaml
 Fathom:
   Mibs:
     Assemblies: [ /opt/acme/mibs/acme ]
     TrustedKeys:
-      - |
+      - |-
         -----BEGIN PUBLIC KEY-----
-        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE...
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8WvkFZMI2/5kbrbupJEBTDkX0rRy
+        wDy+zZsLhbQIX9ww3lOc6HUR7IgvPvYYo5UR96zrRjGaEHlDlLB38ZSCpQ==
         -----END PUBLIC KEY-----
 ```
+
+---
 
 A key may also be the path of a PEM or DER file. An assembly signed by a trusted key is vouched for by its signer, so
 its MIB text need not be on the machine; its own hash, the audit and the Fathom version it was built for are still

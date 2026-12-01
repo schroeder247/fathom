@@ -13,6 +13,6 @@
     <RollForward>Major</RollForward>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Fathom.Core/Fathom.Core.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
   </ItemGroup>
 </Project>

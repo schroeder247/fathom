@@ -1,0 +1,12 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# The body of post_remove in the .INSTALL of the fathom-snmp and fathom-snmp-powershell Arch packages (fathom-snmp.yaml,
+# fathom-snmp-powershell.yaml: nfpm wraps it in the function) and in the
+# AUR's fathom-snmp-bin.install (tools/package-linux.ps1 wraps it the same way). /var/lib/fathom-snmp is Fathom's all-users MIB
+# cache -- the assemblies and the signing.key that fathom mib and Import-SnmpMib -Scope AllUsers compile at run time --
+# which no package lists, so pacman cannot remove it: this does. pacman calls post_remove only when the package is
+# removed (an upgrade calls post_upgrade), and has no purge to wait for.
+# The command line and the PowerShell module share the cache, so it goes only once neither is left: whichever of
+# fathom-snmp and fathom-snmp-powershell goes last takes it (both run this script).
+[ -e /usr/lib/fathom-snmp/fathom ] || [ -d /usr/local/share/powershell/Modules/Fathom.Snmp ] || rm -rf /var/lib/fathom-snmp

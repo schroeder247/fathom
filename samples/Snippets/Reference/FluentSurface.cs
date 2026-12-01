@@ -3,16 +3,19 @@
 using Fathom;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Snippets.Reference;
 
 // docfx/articles/reference/fluent-surface.md: every chain writes the configuration a file binds.
 internal static class FluentSurface
 {
-    public static void Configuration(IServiceCollection services)
+    [ConfigurationExample("fluent-surface-configuration")]
+    public static FathomConfiguration Configuration()
     {
+        IServiceCollection services = new ServiceCollection();
         #region fluent-surface-configuration
-        services.AddSnmp(snmp =>
+        services.AddFathom(snmp =>
         {
             snmp.AddUser("ops", AuthProtocol.HmacSha256, "auth-pass", PrivProtocol.Aes128, "priv-pass");
             snmp.Environments.Add("acme", acme => acme
@@ -21,9 +24,13 @@ internal static class FluentSurface
                     .WithCommunity("hq-ro")
                     .Assign("v3-for-core")
                     .Target("core-1", "10.40.1.1", t => t.WithTags("role=core", "vendor=cisco"))));
-            snmp.Watches.Add("core-ifs", w => w.WithInterval(TimeSpan.FromSeconds(30)).WithObjects("ifTable").Where(t => t.Tag("role") == "core"));
-            snmp.Policies.Add("v3-for-core", p => p.Where(t => t.Tag("role") == "core").Modify(s => s.WithUser("ops")));
+            snmp.Watches.Add("core-ifs", w => w.WithInterval(TimeSpan.FromSeconds(30)).WithObjects("ifTable").Where("Tag(\"role\") == \"core\""));
+            snmp.Policies.Add("v3-for-core", p => p.Where("Tag(\"role\") == \"core\"").Modify(s => s.WithUser("ops")));
         });
         #endregion
+
+        // The graph the container holds is the one the region wrote: what AddFathom's Configure layered into the options.
+        using ServiceProvider provider = services.BuildServiceProvider();
+        return provider.GetRequiredService<IOptions<FathomConfiguration>>().Value;
     }
 }

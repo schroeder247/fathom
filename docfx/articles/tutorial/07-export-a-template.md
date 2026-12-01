@@ -7,13 +7,13 @@ Prometheus `snmp_exporter` module. A variable set exports the same way.
 ## Prerequisites
 
 [Step 5](05-watch.md): `mib`, a plan; `core` from [step 4](04-the-environment.md). The exporters are
-`src/Fathom.Templates` (`using Fathom;` — the exporters share the root namespace).
+`src/Fathom.Snmp.Templates` (`using Fathom;` — the exporters share the root namespace).
 
 ## Zabbix
 
 <!-- snippet: tutorial-export-a-template-zabbix -->
 ```csharp
-var plan = new SnmpPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
+var plan = new FathomPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
 string yaml = new ZabbixTemplateExporter("Fathom lab round-trip", "Templates/Fathom lab").Export(plan, mib);
 Console.WriteLine(yaml);
 ```
@@ -36,7 +36,7 @@ The output is a `modules:` document for `snmp_exporter`'s generator, with `looku
 
 ## Verified against a real Zabbix
 
-The lab suite (`tests/Fathom.Integration.Tests/ZabbixLabTests.cs`) exports the plan above, imports it through
+The lab suite (`tests/Fathom.Snmp.Integration.Tests/ZabbixLabTests.cs`) exports the plan above, imports it through
 the Zabbix API, links it to a lab host, waits for Zabbix to poll, then reads the same plan with Fathom on the
 same agent and compares the two readings value by value. Counters are compared monotonically because the two
 engines read seconds apart; everything else exactly. Run it with the lab in the repository's `compose.yaml` (see [Verify a template in Zabbix](../how-to/verify-in-zabbix.md)).

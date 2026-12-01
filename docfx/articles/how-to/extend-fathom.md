@@ -9,7 +9,7 @@ mechanism, use it — an extension is a minimal adapter over a built-in interfac
 The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `channel`, `mib`, plus a
 `services` collection and `using Microsoft.Extensions.DependencyInjection.Extensions;` for `Replace`.
 
-- **Minimum:** a service registered before `AddSnmp()` — one interface, one registration.
+- **Minimum:** a service registered before `AddFathom()` — one interface, one registration.
 - **Fits into:** the whole container: every channel, receiver, agent and node the factories mint sees the
   replacement — see [Composition](../concepts/composition.md).
 
@@ -22,12 +22,12 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 | `ISnmpAgent` | serve something that is not an `SnmpVariableSet` | `SnmpAgent` |
 | `SnmpMib` | add or replace the corpus: `AddSnmpMib(mib => ...)` | the embedded standard modules |
 | `IUsmUserStore` | source v3 credentials | inline, the configuration, a directory, a keyring |
-| `ISnmpSampleSink` | keep samples somewhere else | a twin; `SnmpSampleStore` |
+| `IFathomSampleSink` | keep samples somewhere else | a twin; `FathomSampleStore` |
 | `IRequestIdSource` / `ISaltSource` | determinism in tests, capture-friendly numbering | random |
 | `TimeProvider` | virtual time | `TimeProvider.System` |
 | `ISnmpTemplateExporter` | a new export format | Zabbix, Prometheus |
 
-`AddSnmp` registers with `TryAdd`, so a service you register before it wins.
+`AddFathom` registers with `TryAdd`, so a service you register before it wins.
 
 ## 1. Wrap the wire
 
@@ -51,12 +51,12 @@ public sealed class Capturing(ISnmpExchange inner) : ISnmpExchange
 }
 ```
 
-Registered before `AddSnmp()`, it is the exchange every channel the container mints speaks through:
+Registered before `AddFathom()`, it is the exchange every channel the container mints speaks through:
 
 <!-- snippet: extend-fathom-register-exchange -->
 ```csharp
 services.AddSingleton<ISnmpExchange>(_ => new Capturing(new UdpSnmpExchange()));
-services.AddSnmp();
+services.AddFathom();
 ```
 
 Output:
@@ -78,18 +78,38 @@ function that builds the container's one.
 services.AddSnmpMib(mib => mib.With(MibDirectoryLoader.Load("./vendor-mibs", mib)));
 ```
 
-`AddMibDirectory(path)`, `AddMibModuleFile(path)` and `AddMibModule(name, text)` are the same registration
-for the three shapes a module arrives in, and the configuration's `Mibs:` section is the same words in a file —
-see [Use and author typed MIBs](typed-mibs.md#5-import-vendor-mib-text).
+A function is code; a directory is configuration. `AddMibDirectory(path)` writes the configuration's `Mibs:`
+section, the same words a file says, and the corpus follows the directory — a module written there re-imports it:
+
+# [C#](#tab/csharp)
+
+<!-- snippet: extend-fathom-mib-directory -->
+```csharp
+services.AddMibDirectory("./vendor-mibs");
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: extend-fathom-mib-directory -->
+```yaml
+Fathom:
+  Mibs:
+    Directories: [ ./vendor-mibs ]
+```
+
+---
+
+`AddMibModuleFile(path)` and `AddMibModule(name, text)` are the same registration for the other two shapes a
+module arrives in — see [Use and author typed MIBs](typed-mibs.md#5-import-vendor-mib-text).
 
 ## 3. Keep samples somewhere else
 
-`ISnmpSampleSink` is one method, `WriteAsync(sample)`, and `SnmpSinks.WriteAsync(sink, stream)` feeds it a
+`IFathomSampleSink` is one method, `WriteAsync(sample)`, and `FathomSinks.WriteAsync(sink, stream)` feeds it a
 whole stream:
 
 <!-- snippet: extend-fathom-console-sink -->
 ```csharp
-public sealed class ConsoleSink : ISnmpSampleSink
+public sealed class ConsoleSink : IFathomSampleSink
 {
     public ValueTask WriteAsync(SnmpVariableSample sample, CancellationToken cancellationToken = default)
     {
@@ -131,7 +151,7 @@ string profile = new DatadogProfileExporter("core-1").Export(await channel.Snaps
 
 An exporter covers a walked device (what the device implements) and a schema alone (`mib.Subtree("ifMIB")`
 for everything the MIB defines before any device is reachable) without knowing which it was handed. The
-Zabbix exporter also exports an `SnmpPollPlan`, with its interval — see
+Zabbix exporter also exports an `FathomPollPlan`, with its interval — see
 [Verify a template in Zabbix](verify-in-zabbix.md).
 
 ## 5. Serve from your own source

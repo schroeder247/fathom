@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- An executable; when it ships as a package it is a dotnet tool (PackAsTool), which is a deliberate step, not a side effect of packing the solution. -->
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Fathom.Cli</RootNamespace>
+    <AssemblyName>fathom</AssemblyName>
+    <Description>The command line over the Fathom SDK: commands named for the task, mirroring the PowerShell module.</Description>
+    <!-- The tests drive the verbs in-process, so the surface under test is the one the binary runs. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <!-- The .NET tool (installed with dotnet tool install, as Fathom.Snmp.Cli), packed by tools/release.ps1 with -p:FathomTool=true: a
+       property only this project reads, because PackageId given on the command line would name every project it
+       references too. -->
+  <PropertyGroup Condition="'$(FathomTool)' == 'true'">
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>fathom</ToolCommandName>
+    <PackageId>Fathom.Snmp.Cli</PackageId>
+    <!-- The MIB text and the libraries the tool carries are under their own licences (THIRD-PARTY-NOTICES.md). -->
+    <PackageLicenseExpression>MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU</PackageLicenseExpression>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(FathomTool)' == 'true'">
+    <!-- The tool carries every library the command line does, whose licences ask that their notices travel with them. -->
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The parser: the .NET SDK's own (dotnet's commands are built on it), stable since 2.0, on the .NET 10 band. -->
+    <PackageReference Include="System.CommandLine" Version="2.0.11" />
+    <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+    <ProjectReference Include="../Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj" />
+    <!-- fathom mib: MIB text compiled into signed assemblies of its types, as Import-SnmpMib does. -->
+    <ProjectReference Include="../Fathom.Snmp.Mib.Runtime/Fathom.Snmp.Mib.Runtime.csproj" />
+    <!-- The configuration option reads YAML through the same provider every host does. -->
+    <ProjectReference Include="../Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.11" />
+    <!-- The context log (a rule that matched, a poll that failed) goes to stderr through the framework's console provider. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.11" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fathom.Snmp.Cli.Tests" />
+  </ItemGroup>
+</Project>

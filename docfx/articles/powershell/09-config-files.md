@@ -28,6 +28,49 @@ core-1 127.0.0.1:1161 00:00:02       1
 core-2 127.0.0.1:1162 00:00:02       1
 ```
 
+The same context needs no file. The cmdlets of [step 12](12-build-a-configuration.md) build it a verb at a time —
+the environment with the words its targets inherit, then the two switches, each in the scope `dc-a` (`-Scope`
+makes it on first use) — and `Set-FathomContext -Properties` takes what they built:
+
+```powershell
+$configuration = New-FathomConfiguration | Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1
+Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1 -Address 127.0.0.1:1161 | Out-Null
+Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-2 -Address 127.0.0.1:1162 | Out-Null
+Set-FathomContext -Properties $configuration
+(Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, EndPoint, Timeout, Retries
+```
+
+```Output
+Name   EndPoint        Timeout  Retries
+----   --------        -------  -------
+core-1 127.0.0.1:1161 00:00:02       1
+core-2 127.0.0.1:1162 00:00:02       1
+```
+
+`Export-FathomConfiguration` writes what they built as the YAML the lab's file says — its comments aside, and with
+the community as it is because `-IncludeSecret` asks for it ([below](#write-the-configuration-you-have)):
+
+```powershell
+Export-FathomConfiguration -Path ./fathom.yaml -Configuration $configuration -IncludeSecret
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:02
+      Retries: 1
+      Community: public
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+```
+
 Every section a file can hold — `Environments`, `Watches`, `Policies`, `Channels`, `Receivers`, `Security`,
 `Mibs`, `Agents`, `Logging`, `Exchange`, `Identify`, `Sinks`, `Api` — and every word in them is on the
 [configuration file](../reference/config-file.md) page. A service reads the same tree from its
@@ -55,13 +98,13 @@ $json = @'
         }
       }
     },
-    "Watches": { "system": { "Objects": [ "sysName.0", "sysUpTime.0" ] } }
+    "Watches": { "system": { "Objects": [ "sysName", "sysUpTime" ] } }
   }
 }
 '@
 Set-Content -Path ./fathom.json -Value $json
 Set-FathomContext -Path ./fathom.json
-Get-SnmpValue -Target core-1 -Object sysName.0
+Get-SnmpValue -Target core-1 -Object sysName
 ```
 
 ```Output
@@ -104,7 +147,7 @@ while ($ctx.Environments.Targets.Count -lt 2 -and (Get-Date) -lt $deadline) { St
 $ctx['Environments:lab:Interval']
 $ctx.Environments.Targets.Name
 [object]::ReferenceEquals($ctx, (Get-FathomContext))
-Get-SnmpValue -Target core-2 -Object sysName.0
+Get-SnmpValue -Target core-2 -Object sysName
 ```
 
 ```Output
@@ -137,7 +180,7 @@ A context built at the prompt goes back out as a file with
 community written as `***` unless `-IncludeSecret` is given.
 
 ```powershell
-Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.1', 'ifOperStatus.2') } }
+Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus') } }
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./running.yaml
 Get-Content -Path ./running.yaml
 ```
@@ -159,12 +202,11 @@ Fathom:
   Watches:
     ports:
       Objects:
-      - ifOperStatus.1
-      - ifOperStatus.2
+      - ifOperStatus
     system:
       Objects:
-      - sysName.0
-      - sysUpTime.0
+      - sysName
+      - sysUpTime
 ```
 
 The file is the configuration as it now stands: the JSON file's environment as it was last saved, and a
@@ -175,7 +217,7 @@ same tree; without it, it describes the configuration and keeps the credential o
 ## The same configuration in code
 
 The C# side makes the same tree with `FathomContext.From(options)`, `FathomContext.From(configuration)` or
-`AddSnmp()` on a host ([Configure from a file](../tutorial/08-configure-from-a-file.md)), and a service that
+`AddFathom()` on a host ([Configure from a file](../tutorial/08-configure-from-a-file.md)), and a service that
 runs it is [Run as a service](../how-to/run-as-a-service.md). What you wrote at the prompt is what it runs.
 
 ## Next steps

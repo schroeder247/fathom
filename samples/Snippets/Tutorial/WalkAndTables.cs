@@ -37,7 +37,7 @@ internal static class WalkAndTables
     }
     #endregion
 
-    public static async Task RowsAsync(ISnmpTargetNode core)
+    public static async Task RowsAsync(IFathomTargetNode core)
     {
         #region tutorial-walk-and-tables-rows
         IReadOnlyList<Interface> interfaces = await core.TableAsync<Interface>();
@@ -45,7 +45,7 @@ internal static class WalkAndTables
         #endregion
     }
 
-    public static async Task DiffAsync(ISnmpTargetNode core, SnmpEnvironment environment)
+    public static async Task DiffAsync(IFathomTargetNode core, FathomEnvironment environment)
     {
         #region tutorial-walk-and-tables-diff
         SnmpVariableSet before = await core.SnapshotAsync("system");

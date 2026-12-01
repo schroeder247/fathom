@@ -1,0 +1,39 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+#
+# The MSIs, per machine; the upgrade codes are installer/windows/Fathom.Installer.wixproj's, one per architecture. An MSI
+# carries its version in three numbers (tools/msi-version.ps1), so DisplayVersion tells winget which installed version
+# is this release.
+PackageIdentifier: FathomSnmp.Fathom
+PackageVersion: {{VERSION}}
+MinimumOSVersion: 10.0.17763.0
+InstallerType: wix
+Scope: machine
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+Commands:
+  - fathom
+ReleaseDate: {{DATE}}
+Installers:
+  - Architecture: x64
+    InstallerUrl: {{URL}}/fathom-snmp-{{VERSION}}-win-x64.msi
+    InstallerSha256: {{SHA256:fathom-snmp-{{VERSION}}-win-x64.msi}}
+    AppsAndFeaturesEntries:
+      - DisplayName: Fathom SNMP
+        Publisher: Fathom contributors
+        DisplayVersion: {{MSIVERSION}}
+        UpgradeCode: '{D7C91B4F-D0FA-493B-80FD-54BAEC030600}'
+  - Architecture: arm64
+    InstallerUrl: {{URL}}/fathom-snmp-{{VERSION}}-win-arm64.msi
+    InstallerSha256: {{SHA256:fathom-snmp-{{VERSION}}-win-arm64.msi}}
+    AppsAndFeaturesEntries:
+      - DisplayName: Fathom SNMP
+        Publisher: Fathom contributors
+        DisplayVersion: {{MSIVERSION}}
+        UpgradeCode: '{69E77AE7-1874-4902-A38A-23CEC0C71ED0}'
+ManifestType: installer
+ManifestVersion: 1.10.0

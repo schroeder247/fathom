@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -19,6 +19,11 @@ The runspace's configuration: as written, as in force with the source of every k
 Get-FathomConfiguration [<CommonParameters>]
 ```
 
+### Hashtable
+```
+Get-FathomConfiguration -AsHashtable [-IncludeSecret] [<CommonParameters>]
+```
+
 ### Effective
 ```
 Get-FathomConfiguration -Effective [<CommonParameters>]
@@ -32,6 +37,8 @@ Get-FathomConfiguration [-Effective] -Target <String> [<CommonParameters>]
 ## DESCRIPTION
 
 Without a switch, Get-FathomConfiguration returns the configuration the context was made from and written to since: a FathomConfiguration, the same object Import-FathomConfiguration returns and the context's Options are, its secrets shown as `***`.
+
+With -AsHashtable it returns the configuration as an ordered hashtable in its own shape: the shape Set-FathomContext -Properties and Import-FathomConfiguration -Properties take, which PowerShell's own cmdlets carry. ConvertTo-Json writes it, ConvertFrom-Json -AsHashtable reads it back, and splatted it is Set-FathomContext's argument list, because that cmdlet's parameters are the configuration's keys. Its secrets are `***` unless -IncludeSecret is given.
 
 With -Effective it returns every key in force, one object per key, each with the source that supplied it: `file <path>` for a JSON or YAML file, `environment variables`, `command line`, `set in place` for a key written into the running context (Set-FathomContext with keys, or the context's Set method), `code` for a context made from a hashtable or an options graph, and `default` for a value nobody said that the configuration's types hold. Where two sources hold a key, the later one wins, as in any .NET configuration, and the one named is the winner.
 
@@ -112,7 +119,109 @@ Retries   : 1
 
 The configuration itself, as written: the environment's words, the community withheld.
 
+### EXAMPLE 5
+```powershell
+Get-FathomConfiguration | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:02
+      Retries: 1
+      Community: '***'
+      Scopes:
+        dc-a:
+          Timeout: 00:00:05
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+```
+
+The same configuration as a file says it: the lab's file, with the scope's timeout that Example 2 wrote in place.
+
+### EXAMPLE 6
+```powershell
+Get-FathomConfiguration -AsHashtable | ConvertTo-Json -Depth 32
+```
+
+```Output
+{
+  "Environments": {
+    "lab": {
+      "Timeout": "00:00:02",
+      "Retries": 1.0,
+      "Community": "***",
+      "Scopes": {
+        "dc-a": {
+          "Timeout": "00:00:05",
+          "Targets": [
+            {
+              "Address": "127.0.0.1:1161",
+              "Name": "core-1"
+            },
+            {
+              "Address": "127.0.0.1:1162",
+              "Name": "core-2"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+The configuration as the shell's own hashtable, written by ConvertTo-Json; its community is withheld.
+
+### EXAMPLE 7
+```powershell
+$own = Get-FathomConfiguration -AsHashtable -IncludeSecret
+Set-FathomContext @own
+Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string]$_.Value }
+```
+
+```Output
+core-1
+```
+
+Splatted, the hashtable is Set-FathomContext's argument list: its keys are the cmdlet's parameters, so the context it sets is the same.
+
 ## PARAMETERS
+
+### -AsHashtable
+Return the configuration as an ordered hashtable in its own shape, for ConvertTo-Json, splatting, or -Properties.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: Hashtable
+Aliases:
+
+Required: True
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -IncludeSecret
+With -AsHashtable, the credentials as they are, so the hashtable sets the same context again. Without it every secret is `***`.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: Hashtable
+Aliases:
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
 
 ### -Effective
 Return every key in force with the source that supplied it. Beside -Target it changes nothing: a target's words are always the effective ones.
@@ -155,6 +264,9 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### Fathom.FathomConfiguration
 Without a switch: the configuration, its secrets withheld.
+
+### System.Collections.Specialized.OrderedDictionary
+With -AsHashtable: the configuration as an ordered hashtable.
 
 ### Fathom.FathomEffectiveValue
 With -Effective: Key, Value and Source, one per key in force.

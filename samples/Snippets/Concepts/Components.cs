@@ -13,7 +13,7 @@ internal static class Components
     public static async Task SetupAsync()
     {
         #region components-setup
-        await using ServiceProvider provider = new ServiceCollection().AddSnmp().BuildServiceProvider();
+        await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
         ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
         SnmpMib mib = provider.GetRequiredService<SnmpMib>();
         var target = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161"), Community = "public" };
@@ -44,7 +44,7 @@ internal static class Components
         #region components-channel
         await using var exchange = new UdpSnmpExchange();
         await using ISnmpChannel channel = new SnmpChannel(target, exchange, new BerSnmpCodec()).WithMib(mib);
-        await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName.0")]))
+        await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName")]))
             Console.WriteLine($"{sample.Object.Name} = {sample.Value}");   // prints: sysName.0 = core-1
         #endregion
     }
@@ -62,7 +62,7 @@ internal static class Components
     {
         #region components-variable-set
         SnmpVariableSet data = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim-1"u8.ToArray()))], mib);
-        Console.WriteLine(data.Get<string>("sysName.0"));                 // prints: sim-1
+        Console.WriteLine(data.Get<string>("sysName"));                 // prints: sim-1
         #endregion
         return data;
     }
@@ -75,22 +75,29 @@ internal static class Components
         #endregion
     }
 
-    public static FathomContext Tree()
+    [ConfigurationExample("components-tree")]
+    public static FathomConfiguration Tree()
     {
         #region components-tree
         FathomConfiguration configuration = new FathomConfiguration()
             .Environment("lab", lab => lab.Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1").Target("core-2", "10.0.0.2")));
+        #endregion
+        return configuration;
+    }
+
+    public static void TreeContext(FathomConfiguration configuration)
+    {
+        #region components-tree-context
         using FathomContext context = FathomContext.From(configuration);
         Console.WriteLine(context.Environments.Targets.Count);           // prints: 2
         Console.WriteLine(context.Environments["lab"]["dc-a"]["core-1"].Target.Name);   // prints: core-1
         #endregion
-        return context;
     }
 
     public static async Task MonitorAsync(FathomContext context, SnmpMib mib)
     {
         #region components-monitor
-        await using SnmpMonitor monitor = context.Environments.Observe(new SnmpPollPlan([mib.Reference("sysUpTime.0")], TimeSpan.FromSeconds(10)));
+        await using FathomMonitor monitor = context.Environments.Observe(new FathomPollPlan([mib.Reference("sysUpTime")], TimeSpan.FromSeconds(10)));
         await foreach (SnmpVariableSample sample in monitor)
             Console.WriteLine($"{sample.Target}: {sample.Object.Name} = {sample.Value}");   // prints: core-1: sysUpTimeInstance = 00:00:42
         #endregion
@@ -99,7 +106,7 @@ internal static class Components
     public static async Task PlaneAsync(FathomContext context, SnmpMib mib)
     {
         #region components-plane
-        await using var plane = new SnmpDataPlane(context.Environments, new SnmpPollPlan([mib.Reference("ifOperStatus")], TimeSpan.FromSeconds(30)));
+        await using var plane = new FathomDataPlane(context.Environments, new FathomPollPlan([mib.Reference("ifOperStatus")], TimeSpan.FromSeconds(30)));
         await foreach (SnmpVariableSample down in plane.Where("Value.ToInt64() == 2"))
             Console.WriteLine($"{down.Target}: {down.Object.Name} is down");
         #endregion
@@ -113,7 +120,7 @@ internal static class Components
         #endregion
     }
 
-    public static async Task TwinsAsync(SnmpDataPlane plane)
+    public static async Task TwinsAsync(FathomDataPlane plane)
     {
         #region components-twins
         await using SnmpServedTwins twins = plane.Serve(community: "public");
@@ -131,7 +138,7 @@ internal static class Components
         _ = acknowledged;
     }
 
-    public static string Templates(SnmpPollPlan plan, SnmpMib mib)
+    public static string Templates(FathomPollPlan plan, SnmpMib mib)
     {
         #region components-templates
         string yaml = new ZabbixTemplateExporter("Acme Switch", "Templates/Network").Export(plan, mib);

@@ -1,6 +1,6 @@
 # Fathom Server — a design proposal
 
-*2026-11-29. A proposal, not a description: nothing here is built yet beyond the first pieces of `Fathom.Compute` (§8).
+*2026-11-29. A proposal, not a description: nothing here is built yet beyond the first pieces of `Fathom.Snmp.Compute` (§8).
 It is drawn from six research passes — the current state of Zabbix, LibreNMS, Checkmk, OpenNMS, PRTG and the Prometheus
 stack; long-term time-series storage from .NET; distributed evaluation, rules, ASP.NET Core, Blazor and PowerShell
 hosting; the in-process primitives of .NET 10; the compute tier, MPI included; and high availability with Orleans 10 —
@@ -15,7 +15,7 @@ review left for the maintainer to decide is in §17; §19 lists what the review 
 
 A monitoring server — polling at scale, problems and notifications, long-term history, analytics, an API, an operator
 UI — built **from the SDK, not beside it**, and the same program whether it runs on one machine or forty. The server is
-a host: `Program.cs` composes the same `AddSnmp` graph the SDK's own samples compose, adds a handful of packages that
+a host: `Program.cs` composes the same `AddFathom` graph the SDK's own samples compose, adds a handful of packages that
 each own one concern, and maps the result onto HTTP, Blazor and PowerShell. Nothing the server does is a second
 implementation of something the SDK does.
 
@@ -41,6 +41,11 @@ The rule of `PHILOSOPHY-APPLIED.md` is the server's rule too, one level up:
 - **`Snmp` names what SNMP defines; `Fathom` names the rest.** A target, a value, a varbind, a poll on the wire and a
   trap keep the `Snmp` prefix; the server's own concepts — compute, rules, problems, alerts, the cluster — are
   `Fathom*`, and none of them is called a *notification*, which in SNMP is a trap or an inform (RFC 3416).
+- **One configuration, every source.** The server reads the same `Fathom` section the SDK does (CONVENTIONS §2b): its
+  own words are sections of the same graph, so one `fathom.yaml` configures a node, SDK and server together, and every
+  key layers from the sources .NET layers — a file, the container's environment (`Fathom__Silo__Role=collector`), a
+  mounted secret, the command line — with the framework's precedence. Libraries it hosts keep their own sections
+  (`Orleans:`, `ConnectionStrings:`).
 - **Every face is the same components, and the shell runs inside.** The Blazor page and the REST endpoint resolve the
   same interfaces from the same container, and the CLI is a client of that API; a PowerShell console on the server is a
   runspace in the server's own process, acting on its live tree, plane, problems and configuration — not a REST facade
@@ -84,7 +89,7 @@ The rule of `PHILOSOPHY-APPLIED.md` is the server's rule too, one level up:
 | 7 | **Distributed pollers** | proxy groups that rebalance (Zabbix 7), poller groups, OpenNMS Minions | Orleans (§9): a grain per target, placed on a poller in the target's site |
 | 8 | **Server HA** | active/standby (Zabbix 6+), clustered Alertmanager | the same Orleans cluster over replicated Postgres: no single server process to fail, and Postgres the spine, whose HA is the cluster's (§9, §10) |
 | 9 | **An operator UI** | dashboards, graphs, maps | Blazor for the operator's work (§12); Grafana over the history store for ad-hoc dashboards |
-| 10 | **Topology maps and weathermaps** | LLDP/CDP inventory built in (Checkmk 2.5, maps from its NVDCT tool), several map kinds (LibreNMS) | the LLDP/FDB/ARP links as a graph; a weathermap is that graph with `SnmpAnalysis`'s rates on its edges |
+| 10 | **Topology maps and weathermaps** | LLDP/CDP inventory built in (Checkmk 2.5, maps from its NVDCT tool), several map kinds (LibreNMS) | the LLDP/FDB/ARP links as a graph; a weathermap is that graph with `FathomAnalysis`'s rates on its edges |
 | 11 | **Event management** | syslog beside traps, correlation (Checkmk Event Console, OpenNMS, Zabbix 8 CEP) | an RFC 5424 syslog listener (RFC 3164 best effort) on the existing socket layer; a trap's severity and text from its `NOTIFICATION-TYPE`; deduplication by reduction key. Events are a stream and a table of their own beside the samples' -- a syslog line is not a sample |
 | 12 | **Target semantics and availability** | vendor OS definitions, template libraries | profiles seeded from HOST-RESOURCES-MIB, ENTITY-SENSOR-MIB and the generated rows; ICMP through the BCL's `Ping`. Importing LibreNMS's YAML definitions raises a GPLv3/MPL-2.0 question † |
 | 13 | **Tenancy, RBAC, SSO** | roles and host groups, LDAP/SAML, MFA | OIDC; resource-based authorization where the resource is a tree node and an environment is the tenant; an audit log over every write |
@@ -98,17 +103,17 @@ Later, and smaller: configuration backup (integrate Oxidized rather than rewrite
 
 ```mermaid
 graph BT
-  Asn[Fathom.Asn<br/>BER over spans]
-  Wire[Fathom.Wire<br/>OIDs, values, PDUs, codecs, USM]
-  Core[Fathom.Core<br/>composite, MIB, both ends, DI — 112 files]
-  Store[Fathom.Store<br/>EF Core samples]
-  Templates[Fathom.Templates<br/>Zabbix, Prometheus]
-  Analysis[Fathom.Analysis<br/>ML.NET anomalies]
-  Ldap[Fathom.Ldap]
-  AspNet[Fathom.AspNetCore<br/>MapFathom]
-  MibRt[Fathom.Mib.Runtime<br/>Roslyn MIB compiler]
-  PS[Fathom.PowerShell]
-  Cli[Fathom.Cli]
+  Asn[Fathom.Snmp.Asn<br/>BER over spans]
+  Wire[Fathom.Snmp.Wire<br/>OIDs, values, PDUs, codecs, USM]
+  Core[Fathom.Snmp.Core<br/>composite, MIB, both ends, DI — 112 files]
+  Store[Fathom.Snmp.Store<br/>EF Core samples]
+  Templates[Fathom.Snmp.Templates<br/>Zabbix, Prometheus]
+  Analysis[Fathom.Snmp.Analysis<br/>ML.NET anomalies]
+  Ldap[Fathom.Snmp.Ldap]
+  AspNet[Fathom.Snmp.AspNetCore<br/>MapFathom]
+  MibRt[Fathom.Snmp.Mib.Runtime<br/>Roslyn MIB compiler]
+  PS[Fathom.Snmp.PowerShell]
+  Cli[Fathom.Snmp.Cli]
   Wire --> Asn
   Core --> Wire
   Store --> Core
@@ -125,11 +130,11 @@ graph BT
   Cli --> MibRt
 ```
 
-`Fathom.Core` holds 112 of the 187 library files. It is one composite, and splitting it by folder would only move the
+`Fathom.Snmp.Core` holds 112 of the 187 library files. It is one composite, and splitting it by folder would only move the
 seams; but two of its parts are already self-contained and would be cleaner as their own assemblies before a server
 depends on them: **the MIB tier** (`SnmpMib`, `MibIndex`, the SMI importer, typed handles — `Fathom.Mib`) and **the
 agent side** (`SnmpAgent`, `UdpSnmpListener`, VACM, twins — `Fathom.Agent`). Neither split is required for the
-server; both make its dependency graph say what it uses. The `Fathom.Wire`/`Fathom.Snmp` namespace mismatch the
+server; both make its dependency graph say what it uses. The `Fathom.Snmp.Wire`/`Fathom.Snmp` namespace mismatch the
 Vocabulary audit raised (§7.3 of `PHILOSOPHY-APPLIED.md`) should be settled first, since it decides every `using` the
 new assemblies write.
 
@@ -137,8 +142,8 @@ new assemblies write.
 
 ```mermaid
 graph BT
-  Core[Fathom.Core and below]
-  Compute[Fathom.Compute<br/>mergeable aggregates — built: moments, correlation]
+  Core[Fathom.Snmp.Core and below]
+  Compute[Fathom.Snmp.Compute<br/>mergeable aggregates — built: moments, correlation]
   Rules[Fathom.Rules<br/>rule record, state machine, problems, staleness]
   Alerts[Fathom.Alerts<br/>Alertmanager by restated state, one fallback channel]
   Tsdb[Fathom.Store.Timescale<br/>durable series ids, Npgsql COPY, spill, rollups]
@@ -146,13 +151,13 @@ graph BT
   Syslog[Fathom.Syslog<br/>RFC 5424, the event stream and table]
   ClusterAbs[Fathom.Cluster.Abstractions<br/>grain interfaces]
   Cluster[Fathom.Cluster<br/>grains, site placement, reconciler, surrogates — Orleans]
-  AspNet[Fathom.AspNetCore<br/>the SDK's MapFathom: configuration, tree, SSE]
+  AspNet[Fathom.Snmp.AspNetCore<br/>the SDK's MapFathom: configuration, tree, SSE]
   ServerApi[Fathom.Server.AspNetCore<br/>problems, rules, alerts: API groups, OpenAPI, policies]
   Components[Fathom.Components<br/>Razor class library, Fluent UI]
   PSHost[Fathom.PowerShell.Hosting<br/>publishes the live context, named pipe, consoles]
   Server[Fathom.Server<br/>the host: silo + web + shell]
   AppHost[Fathom.AppHost<br/>Aspire, dev and deploy]
-  PS[Fathom.PowerShell<br/>the module: its own context, or the server's]
+  PS[Fathom.Snmp.PowerShell<br/>the module: its own context, or the server's]
   Compute --> Core
   Rules --> Compute
   Alerts --> Rules
@@ -181,7 +186,7 @@ graph BT
 Each package knows one foreign thing: only `Fathom.Cluster` references Orleans, only `Fathom.Store.Timescale`
 references Npgsql, only the web projects reference ASP.NET Core, only `Fathom.PowerShell.Hosting` references the
 PowerShell SDK — and it references the module itself, because the server hosts the very cmdlets a workstation runs.
-`Fathom.Compute` and `Fathom.Rules` reference none of them, so evaluation runs in-process, in the shell, in tests and
+`Fathom.Snmp.Compute` and `Fathom.Rules` reference none of them, so evaluation runs in-process, in the shell, in tests and
 inside a grain alike. Aspire's service defaults belong to `Fathom.Server` alone — a library never calls them. The
 server's own endpoints live in `Fathom.Server.AspNetCore`, so an SDK host that maps `MapFathom` never carries the rules
 engine; the server packages build in a solution and CI lane of their own, so their container-backed tests never hold up
@@ -191,7 +196,7 @@ the SDK's.
 needs an Orleans serializer -- `[GenerateSerializer]` and `[Id]`s, or a surrogate -- and the grain interfaces in
 `Fathom.Cluster.Abstractions` need Orleans' abstractions and code generator. So the queries, aggregates and rule state
 that cross are given **surrogates in `Fathom.Cluster`** (a `[GenerateSerializer]` struct and an `IConverter` marked
-`[RegisterConverter]`, Orleans' documented route for a type it does not own), and `Fathom.Compute` and `Fathom.Rules`
+`[RegisterConverter]`, Orleans' documented route for a type it does not own), and `Fathom.Snmp.Compute` and `Fathom.Rules`
 stay free of Orleans attributes. Each surrogate has a version-tolerance test: state written by the last release reads
 in this one.
 
@@ -235,8 +240,8 @@ The network is not the limit: a million series polled each minute is about 16,70
 PDUs is a few thousand datagrams — well within one socket †. Two things limit a node instead. One is the in-flight bound,
 held by targets that do not answer: the scale page's own arithmetic has ten thousand dark devices, at two seconds each
 under a bound of sixteen thousand, spend the whole interval, which is what `Breaker` is for. The other is what each
-sample costs once it arrives and what each series holds. Four places in today's code show that: `SnmpAnalysis.RateAsync`
-builds a string key and hashes it for every sample; `Fathom.Analysis` keeps one ML.NET prediction engine per series in
+sample costs once it arrives and what each series holds. Four places in today's code show that: `FathomAnalysis.RateAsync`
+builds a string key and hashes it for every sample; `Fathom.Snmp.Analysis` keeps one ML.NET prediction engine per series in
 a dictionary keyed by string, which runs out of memory first at 10⁵–10⁶ series †; a sample is a `sealed record`,
 allocated at the channel and copied with `with` at each stamping level (`StampedBy`); and each exchange allocates a
 waiter, a `TaskCompletionSource` and a reply copy — fine at this rate, worth pooling when a profile says so.
@@ -272,12 +277,12 @@ waiter, a `TaskCompletionSource` and a reply copy — fine at this rate, worth p
    monitor's live reader holds 1,024 samples and drops the oldest -- at 16,700 samples a second about 60 ms of slack,
    so one collection pause or one slow COPY costs history and rule input. It used to count nothing, where the trap
    receiver counts its drops (event 1505). The first SDK item of phase 0a (§14) fixed that on 2026-11-30: every drop is
-   counted (`SnmpDataPlane.DroppedCount`), exported (the counter `fathom.plane.dropped`) and said by the reader, once
+   counted (`FathomDataPlane.DroppedCount`), exported (the counter `fathom.plane.dropped`) and said by the reader, once
    when it falls behind (1032) and with the count once it has caught up (1033), as
    pinned by `A_reader_that_falls_behind_is_left_the_newest_and_every_sample_it_lost_is_counted`. Readers come in two
    kinds. **Best-effort** readers (OTLP, a live view)
    drop the oldest and say so. **Record** readers never shed silently: history's reader never waits on the database --
-   it hands each batch to a spill, memory first and then the local SQLite `Fathom.Store` while the store is slow,
+   it hands each batch to a spill, memory first and then the local SQLite `Fathom.Snmp.Store` while the store is slow,
    replayed in order when it answers -- so its buffer never fills, and back-pressure ends at the spill, never at the
    poll, whose schedule is the contract (PHILOSOPHY-APPLIED §5.3). The spill's depth is exported; a full disk is a
    counted drop and a problem. The evaluator keeps up by being scalar and in memory †, and if it ever falls behind, its
@@ -289,7 +294,7 @@ waiter, a `TaskCompletionSource` and a reply copy — fine at this rate, worth p
    §5.9ai).
 5. **The runtime as it ships.** Server GC with DATAS (on by default since .NET 9; a working set over 80% smaller for
    a few percent of throughput in TechEmpower), the JIT with Dynamic PGO, ReadyToRun only for startup. Measured with
-   BenchmarkDotNet for the kernels, `dotnet-counters` beside `SnmpMetrics`, `dotnet-trace` and `dotnet-gcdump` — and
+   BenchmarkDotNet for the kernels, `dotnet-counters` beside `FathomMetrics`, `dotnet-trace` and `dotnet-gcdump` — and
    loaded by Fathom's own twins and simulated agents, which no other NMS can do to itself.
 6. **The network, only where a profile says so:** `SendToAsync` with a cached `SocketAddress` (the receive side already
    reuses one), pooled `IValueTaskSource` waiters in place of a `TaskCompletionSource` per exchange, an experiment with
@@ -316,7 +321,7 @@ channel, never the store.**
   handles that (Timescale's own benchmark loads ~113,000 rows/s with eight COPY workers -- a 2017 sample on unstated
   hardware, an old lower bound, and still far above what is needed). What decides is rollup
   semantics, how naturally .NET queries it, licensing and operations — and Timescale keeps the store EF Core, which
-  `Fathom.Store` already is: reads stay LINQ ending in `AsAsyncEnumerable()`. It is a new schema, though, not today's
+  `Fathom.Snmp.Store` already is: reads stay LINQ ending in `AsAsyncEnumerable()`. It is a new schema, though, not today's
   with a new writer: `snmp_samples` is keyed by a surrogate `Id`, keeps target, scope, environment and OID as strings,
   stores time as UTC ticks, and declares that "there are no migrations to run". So the server ships an importer from
   it, and the schema evolves by the policy of §15.
@@ -328,7 +333,7 @@ channel, never the store.**
   a discontinuity, so no delta spans it.
 - **Writing.** Npgsql's binary COPY into a staging table, then `INSERT … ON CONFLICT (series_id, at) DO NOTHING`, so a
   retried batch is idempotent; batches come from the samples' `Chunk(size, interval)`, lifted out of
-  `SnmpSampleStore` (.NET 10's `AsyncEnumerable.Chunk` batches only by count); retries, a breaker and a timeout from
+  `FathomSampleStore` (.NET 10's `AsyncEnumerable.Chunk` batches only by count); retries, a breaker and a timeout from
   Microsoft.Extensions.Resilience (`AddResiliencePipeline`). Two things the retry must know: a temporary staging table
   dies with its session, so a retried batch repeats both the COPY and the INSERT on the new connection; and
   `DO NOTHING` drops a retried row whose key exists even if its values differ.
@@ -363,7 +368,7 @@ channel, never the store.**
   `Rollups5m` returning `IAsyncEnumerable`; Timescale's hyperfunctions compose through `FromSql`.
 - **Back-pressure.** The pull of `IAsyncEnumerable` is the back-pressure for one sink; several sinks get the bounded
   channels of §5, and history's reader never waits on the database: it spills -- memory, then a local SQLite
-  `Fathom.Store` -- and replays in order (§5, point 4).
+  `Fathom.Snmp.Store` -- and replays in order (§5, point 4).
 - **Caveats.** Compression and the columnstore, continuous aggregates, the toolkit, **retention policies, the job
   scheduler** (`add_job`) and gap-filling are all Community (TSL) features. Azure's Flexible Server ships only the
   Apache-2 edition, and so does CloudNativePG's official image (`timescaledb-oss`, "only the Apache 2.0 licensed
@@ -458,7 +463,7 @@ Calculation is written against one seam and placed by composition:
 
 ```csharp
 // A partial aggregate is a number you can add: the monoid a reduce needs, stated in the BCL's generic math.
-// Built: src/Fathom.Compute.
+// Built: src/Fathom.Snmp.Compute.
 public interface IFathomAggregate<TSelf, TResult>
     : IAdditionOperators<TSelf, TSelf, TSelf>, IAdditiveIdentity<TSelf, TSelf>
     where TSelf : IFathomAggregate<TSelf, TResult>
@@ -600,7 +605,7 @@ home here:
 - **Survives node loss, without a quorum.** Membership is a table with optimistic concurrency, and a silo declared dead
   kills itself; if the table cannot be reached, joins and declarations stop but running silos keep running. That makes
   **Postgres the cluster's spine**, and its HA the cluster's HA (§10).
-- **Same container.** Grains take their constructor dependencies from the host's DI, so everything `AddSnmp` registers
+- **Same container.** Grains take their constructor dependencies from the host's DI, so everything `AddFathom` registers
   is there.
 - **Upgrades roll** with `[Version]` and backward-compatible selectors -- checked against each release's notes, not
   assumed within a major: even 10.3.1 → 10.4.0 changed the RPC wire ids of arguments for contracts with parameter `[Id]`s
@@ -697,10 +702,26 @@ Aspire 17 (November 2026) publishes to Docker Compose, Kubernetes and AKS (stabl
 Apps and App Service; it packages nothing for a VM, so the service install is ours. Its Orleans integration wires Redis
 and Azure Storage only, so the ADO.NET/Postgres providers above come from Orleans' own configuration, not Aspire's.
 
+### Installing it
+
+The server joins the installers the SDK, the CLI and the module already ship in (`installer/`, built and exercised by
+`.github/workflows/packages.yml`), as a part that is off by default, the way Win32-OpenSSH ships Client and Server as
+features of one MSI:
+
+- **Windows:** a `Server` feature of the same MSI, registered with WiX's `ServiceInstall`/`ServiceControl` (start on
+  install, stop and remove on uninstall), never with `sc.exe` from a custom action.
+- **Linux:** a `fathom-server` package beside `fathom`, `fathom-snmp-powershell` and `fathom-snmp-sdk`, with a systemd unit like
+  `samples/Service/fathom.service` (`Type=notify`, `LoadCredential=` for its secrets).
+- **macOS:** a pkg choice with a launchd daemon.
+
+Its configuration is the same file the other faces read (`/etc/fathom/fathom.yaml`, `%ProgramData%\Fathom SNMP\fathom.yaml`),
+by the same stack: the environment's overlay, `Fathom__…` variables, and the credentials directory systemd and the
+service manager hand it (CONVENTIONS §2b).
+
 ## 11. The API and live data
 
 - **Minimal APIs with the built-in OpenAPI 3.1** (.NET 10: a YAML endpoint, `AddValidation`), mapped by `MapFathom…`
-  extensions in `Fathom.AspNetCore`, as `MapFathom` already is.
+  extensions in `Fathom.Snmp.AspNetCore`, as `MapFathom` already is.
 - **Live data is Server-Sent Events**: `TypedResults.ServerSentEvents` puts per-tick aggregates and state changes on the
   wire — not every sample — for the CLI, the UI's WebAssembly clients and anyone else, and replaces the hand-framed
   endpoint the Native audit found. Not for the shell, which runs inside (§13). SignalR only where a client must talk
@@ -712,7 +733,7 @@ and Azure Storage only, so the ADO.NET/Postgres providers above come from Orlean
   list reads `open_problems` (§7) and hears of changes through Postgres `LISTEN`/`NOTIFY`. A configuration write goes to
   the one persisted, audited store, and every node's configuration provider hears of it the same way and raises its
   change token, so the tree recomposes on every node, not only the one that took the write. Browsing the estate --
-  the UI's tree, the console's drive -- goes through `ISnmpScope`/`ISnmpTargetNode` implemented over the grains, which
+  the UI's tree, the console's drive -- goes through `IFathomScope`/`IFathomTargetNode` implemented over the grains, which
   PHILOSOPHY-APPLIED §5.9c allows (a tree of one's own) -- phase 3 work, not a claim phase 1 makes.
 - **Auth is OIDC with named policies** (read, write, admin) applied alike to endpoints, hubs and components: cookies for
   Blazor, JWT bearer for the API. Every write carries the user on its `Activity` and in the audit log.
@@ -780,7 +801,7 @@ the server names its own endpoint rather than relying on the per-process default
    provider already go through — finds the published context when its runspace lives in a process that has one, and
    holds it as **borrowed**: closing the console, or `Set-FathomContext`, never disposes the server's root.
    `Get-FathomContext` says which it is ("attached to Fathom.Server, pid …").
-5. **One assembly identity.** The attached runspace imports the module from the server's own folder, so `Fathom.Core`
+5. **One assembly identity.** The attached runspace imports the module from the server's own folder, so `Fathom.Snmp.Core`
    resolves to the copy already loaded in the default load context and the server's objects are the session's types.
    A different version of the module on `PSModulePath` must not win, so the attach command imports by path. This is
    the one part the spike did not exercise; it is the first thing phase 1c builds and tests.
@@ -838,11 +859,11 @@ two: as first drawn, phase 1 was most of the product, and it froze keys and sche
 | Phase | What lands | Why then |
 | --- | --- | --- |
 | **0a — the SDK, for phase 1** | a counted, exported drop on every plane reader (**done 2026-11-30**: `DroppedCount`, `fathom.plane.dropped`, events 1032 and 1033); a tick's outcome and a wide read's per-target failure as data (**done 2026-12-01**: `SnmpVariableSample.Failure`, PHILOSOPHY-APPLIED §5.9ai); the record reader's spill; the samples' `Chunk(size, interval)` (**done 2026-12-01**); one push-sink interface (the stream form); `FathomContext.Over(IHost)` | the server's data path cannot be honest without them, and every SDK user gains them |
-| **0b — the SDK, names** | the `Fathom.Snmp` namespace and the `Snmp`/`Fathom` rename decision of PHILOSOPHY-APPLIED §7.3, in one release | settled before new code is written against the old names |
+| **0b — the SDK, names** | the `Snmp`/`Fathom` type rename (**done 2026-11-29**) and the published names `Fathom.Snmp.*` / `fathom-snmp` (**done 2026-11-30**, CONVENTIONS §6); still open, the wire's `Fathom.Snmp` namespace of PHILOSOPHY-APPLIED §7.3 | settled before new code is written against the old names |
 | **0c — the SDK, traps** | traps deserialized on receipt | phase 2's event stream needs it; phase 1 does not |
 | **Decisions, beside 0a** | the keys (stable target id, durable series id, tenant in every key, interfaces by `ifName`: §6, §9); the tenancy model; where secrets live (§16); the schema-evolution policy (§15); Orleans now or later (§17, Q6) | each is frozen by the first row phase 1 writes |
 | **0.5 — spikes, each with a gate** | Orleans at 50,000 targets on one silo (cold start, memory per activation, storage load, recovery after `kill -9`), if it stays in phase 1; a 72-hour Timescale soak with its jobs running and an hour of late data; recorded histories replayed through the rules; the capacity harness at 10k, 50k and 100k simulated targets | the console spike set the precedent: measure before designing on a number |
-| **1a — one node, the engine** | `Fathom.Compute` (**started 2026-11-30**: `IFathomAggregate`, `FathomMoments`, `FathomCorrelation`); `Fathom.Rules` (selectors bound once, staleness, `problem_events`); `Fathom.Alerts` (restated state, one fallback channel); `Fathom.Store.Timescale` (durable series, the spill, the importer); availability by ICMP; the inventory as a discovery source with persisted, audited writes; one `Fathom.Server` -- an Orleans silo of one with its reconciler and kept-alive target grains, or one process behind an ownership seam (Q6) -- with Aspire for development | a server for a single site that pages correctly, keeps its history and survives a restart |
+| **1a — one node, the engine** | `Fathom.Snmp.Compute` (**started 2026-11-30**: `IFathomAggregate`, `FathomMoments`, `FathomCorrelation`); `Fathom.Rules` (selectors bound once, staleness, `problem_events`); `Fathom.Alerts` (restated state, one fallback channel); `Fathom.Store.Timescale` (durable series, the spill, the importer); availability by ICMP; the inventory as a discovery source with persisted, audited writes; one `Fathom.Server` -- an Orleans silo of one with its reconciler and kept-alive target grains, or one process behind an ownership seam (Q6) -- with Aspire for development | a server for a single site that pages correctly, keeps its history and survives a restart |
 | **1b — the UI** | problems, tree, target, onboarding; configuration pages that write only through the persisted, audited store | operators need it, and it adds no state of its own |
 | **1c — the console** | the in-process console over the local pipe and the SSH hop | the shell inside, once what it can change is persisted and audited |
 | **2 — the estate** | discovery to onboarding, `Fathom.Syslog` and the event stream, topology and weathermaps (and `DependsOn` across parents), `IFathomCompute`'s store decorator with each twin's conformance test | what turns a poller into an NMS |
@@ -950,7 +971,7 @@ the `ping` program for every request (on macOS it uses an unprivileged ICMP sock
 ## 16. Secrets, tenancy and licences
 
 - **SNMPv3 secrets are stored encrypted with ASP.NET Core Data Protection** -- which also settles the Native audit's
-  finding that `ISnmpSecretProtector` is "the data-protection shape without being it" (PHILOSOPHY-APPLIED §7.3). The
+  finding that `IFathomSecretProtector` is "the data-protection shape without being it" (PHILOSOPHY-APPLIED §7.3). The
   key ring lives in the database, shared by every node (`PersistKeysToDbContext`, from the
   `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` package). Naming a repository switches off the default
   at-rest encryption, so the ring is protected with a certificate or a KMS (`ProtectKeysWithCertificate`, and `UnprotectKeysWithAnyCertificate`
@@ -1006,13 +1027,23 @@ the `ping` program for every request (on macOS it uses an unprivileged ICMP sock
 6. **Orleans in phase 1, or in phase 3?** The proposal runs phase 1 as an Orleans silo of one, so the server is never
    rebuilt to become a cluster. The review would defer it: phase 1's users would take on Orleans' permanent constraints
    -- grain keys, `ServiceId`, serializer ids -- before identity, tenancy and sites are designed, plus a burst of
-   activations at cold start and harder tests; and since `Fathom.Compute` and `Fathom.Rules` are Orleans-free
+   activations at cold start and harder tests; and since `Fathom.Snmp.Compute` and `Fathom.Rules` are Orleans-free
    already, only target ownership and problem storage would move later, behind an ownership seam phase 1 defines. Either
    way the 50,000-target spike of phase 0.5 gates it, and the Orleans tables get a schema and a pool of their own.
 7. **Tenancy.** Is an environment the tenant, isolated by row-level security on a tenant id in every table -- or does
    each tenant get a schema of its own? And are managed-service providers an audience? If so, tenancy is a phase-0
    decision, a shared trap listener cannot tell two tenants' overlapping addresses apart (a listener per address
    space), and the TSL's third-party clause becomes a legal question.
+8. **How a tier adds its section to the one configuration.** Core binds `Fathom` strictly and owns every section, so
+   `Fathom:Silo` is refused today, and Store, Ldap and the server have nowhere to put a setting. *Direction (the
+   maintainer, 2026-11-30): the way .NET configures a library it hosts* — the options pattern: a tier claims its section
+   where it registers itself (`AddFathomStore()` claims `Store`; `AddFathomServer()` claims `Silo`, `History`,
+   `Console`) and binds it with the framework's own `BindConfiguration` and `ValidateOnStart`, strictly within it; the
+   root's strict check refuses only what no claimed section covers, so a typo still fails, and the schema and the pair
+   tests see every section. *Built:* `[FathomSection("Name")]` on the options type and `AddFathomSection<TOptions>`
+   (CONVENTIONS §2b), first used by the store's `Fathom:Store`; the server's sections follow the same path. Still to
+   settle: what a face that loads no tier — the CLI reading a server's file — does with a section nobody in its process
+   claims; today it is refused, naming it.
 
 ## 18. What the 2026-11-30 check changed
 

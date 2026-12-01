@@ -1,7 +1,7 @@
 # The estate, from a directory
 
 **A directory information tree is already the hierarchy Fathom composes over.** An organisation's OU tree
-says which site a switch is in, which customer owns it and who may read it — so `Fathom.Ldap` does not map a
+says which site a switch is in, which customer owns it and who may read it — so `Fathom.Snmp.Ldap` does not map a
 directory onto the configuration, it *reads the configuration out of the directory*. The distinguished name is the
 path, the attributes are the words, and group membership is the assignment.
 
@@ -21,7 +21,7 @@ builder.Configuration
 // Put the directory LAST instead and it overrides the file — which is what a site wants when the
 // directory is authoritative for everything. Both are legitimate; the order is the decision.
 
-builder.Services.AddSnmp(builder.Configuration.GetSection("Fathom"));
+builder.Services.AddFathom(builder.Configuration.GetSection("Fathom"));
 ```
 
 Both are layers of one configuration, merged by the framework. Neither has to know about the other.
@@ -36,16 +36,32 @@ OU=Fathom,DC=acme,DC=local              the base
             └── CN=core-1               a device
 ```
 
-becomes
+becomes the configuration you would otherwise write:
 
-```yaml
-Environments:
-  acme:
-    Scopes:
-      east:
-        Targets:
-          - { Name: core-1, Address: 10.40.0.1, Tags: [ ou=dc-a ] }
+# [C#](#tab/csharp)
+
+<!-- snippet: directory-tree -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Environment("acme", acme => acme
+        .Scope("east", east => east
+            .Target("core-1", "10.40.0.1", core1 => core1.WithTags("ou=dc-a"))));
 ```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: directory-tree -->
+```yaml
+Fathom:
+  Environments:
+    acme:
+      Scopes:
+        east:
+          Targets:
+            - { Name: core-1, Address: 10.40.0.1, Tags: { ou: dc-a } }
+```
+
+---
 
 The first relative name under the base is an environment and the second is a site; an entry that carries an
 address is a device in that site. The configuration holds one level of sites, so an OU deeper than a site is not
@@ -135,10 +151,24 @@ nothing, and a passphrase rotated in AD LDS reaches the next exchange without a 
 
 **A device names a user; the directory says what that user is.** A configuration may carry no security section at all:
 
-```yaml
-Environments:
-  acme: { Version: V3, User: ops }        # who to be
+# [C#](#tab/csharp)
+
+<!-- snippet: directory-user -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Environment("acme", acme => acme.WithVersion(SnmpVersion.V3).WithUser("ops"));   // who to be
 ```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: directory-user -->
+```yaml
+Fathom:
+  Environments:
+    acme: { Version: V3, User: ops }        # who to be
+```
+
+---
 
 `ops` is looked up in the configuration first and in the store second, so a user the configuration declares wins — a
 local override stays open — and every name it does not declare is answered by the directory. That is the
@@ -196,10 +226,24 @@ An agent the configuration declares now builds its USM engine from whatever stor
 `AddSnmpDirectoryUsers` serves both ends: the poller authenticates with the directory's identity and the
 agent verifies against it. Serving v3 needs a stable engine identity, so an agent says one:
 
-```yaml
-Agents:
-  sim: { Bind: 0.0.0.0:161, EngineId: "80001F88046F7073" }     # or EngineIdFile, minted once and kept
+# [C#](#tab/csharp)
+
+<!-- snippet: directory-agent -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Agent("sim", sim => sim.WithBind("0.0.0.0:161").WithEngineId("80001F88046F7073"));   // or EngineIdFile, minted once and kept
 ```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: directory-agent -->
+```yaml
+Fathom:
+  Agents:
+    sim: { Bind: 0.0.0.0:161, EngineId: "80001F88046F7073" }     # or EngineIdFile, minted once and kept
+```
+
+---
 
 An identity minted afresh on each start makes every client rediscover and throw away every localised key,
 which looks like intermittent authentication failure, so an agent with users and no identity is refused at
@@ -281,7 +325,7 @@ a configuration nobody could read is not an empty configuration.
 
 ## The schema
 
-`src/Fathom.Ldap/schema/fathom-adlds.ldif` defines the attributes and three classes. `fathomDevice` and
+`src/Fathom.Snmp.Ldap/schema/fathom-adlds.ldif` defines the attributes and three classes. `fathomDevice` and
 `fathomScope` are **auxiliary**: you attach Fathom's words to the objects your directory already has — a
 `computer`, an `ipHost`, an `organizationalUnit` — rather than keeping a second copy of the estate.
 Replace the placeholder OID arc with your own Private Enterprise Number before importing.
@@ -296,13 +340,13 @@ the attribute map is how you meet a directory that names things its own way.
 ## Trying it
 
 AD LDS runs only on Windows, but the surface is LDAPv3 and any directory will do to see the shape. A
-rootless container, seeded with `tests/Fathom.Integration.Tests/lab/estate.ldif`:
+rootless container, seeded with `tests/Fathom.Snmp.Integration.Tests/lab/estate.ldif`:
 
 ```bash
 podman run -d --name fathom-ldap -p 3890:389 -e LDAP_ORGANISATION=Acme -e LDAP_DOMAIN=acme.local \
   -e LDAP_ADMIN_PASSWORD=fathom docker.io/osixia/openldap:1.5.0
-podman exec -i fathom-ldap ldapadd -x -D cn=admin,dc=acme,dc=local -w fathom < tests/Fathom.Integration.Tests/lab/estate.ldif
-FATHOM_LDAP_SERVER=127.0.0.1:3890 dotnet test tests/Fathom.Integration.Tests --filter-class Fathom.Integration.Tests.DirectoryLabTests
+podman exec -i fathom-ldap ldapadd -x -D cn=admin,dc=acme,dc=local -w fathom < tests/Fathom.Snmp.Integration.Tests/lab/estate.ldif
+FATHOM_LDAP_SERVER=127.0.0.1:3890 dotnet test tests/Fathom.Snmp.Integration.Tests --filter-class Fathom.Integration.Tests.DirectoryLabTests
 ```
 
 Address it as `127.0.0.1`, not `localhost`: libldap resolves the name to `::1` first and a rootless port

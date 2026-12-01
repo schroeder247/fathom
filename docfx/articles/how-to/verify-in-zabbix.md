@@ -28,7 +28,7 @@ the test created is removed. It is a test in the repository, so it runs the same
 
 ```text
 docker compose --profile lab up -d --build
-docker compose exec workspace tests/Fathom.Integration.Tests/lab/test.sh
+docker compose exec workspace tests/Fathom.Snmp.Integration.Tests/lab/test.sh
 ```
 
 The first command starts the lab with Docker or Podman (`podman compose` takes the same arguments). The second runs
@@ -67,7 +67,7 @@ exported with its interval (`mib` is the context's, from the Setup block of [Com
 
 <!-- snippet: verify-in-zabbix-export-the-plan -->
 ```csharp
-var plan = new SnmpPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
+var plan = new FathomPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
 string yaml = new ZabbixTemplateExporter("Fathom lab round-trip", "Templates/Fathom lab").Export(plan, mib);
 ```
 

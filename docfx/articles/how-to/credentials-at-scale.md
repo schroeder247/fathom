@@ -19,17 +19,36 @@ agent's `SnmpEngineIdentity` from [Use SNMPv3 §3](snmpv3.md#3-persist-the-engin
 A community is a reach word, and reach cascades: the environment says it once, a scope narrows it, and the
 exception says its own — the nearest word wins:
 
+# [C#](#tab/csharp)
+
+<!-- snippet: credentials-at-scale-community -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Environment("lab", lab => lab
+        .WithCommunity("ops")                                               // said once, for everything beneath
+        .Scope("dc-a", dc => dc
+            .Target("core-1", "10.0.0.1")
+            .Target("core-2", "10.0.0.2")
+            .Target("legacy-1", "10.0.0.9", legacy => legacy.WithCommunity("public"))));   // the exception says its own
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: credentials-at-scale-community -->
 ```yaml
 Fathom:
   Environments:
     lab:
+      Community: ops                     # said once, for everything beneath
       Scopes:
         dc-a:
           Targets:
-            - { Name: core-1, Address: 10.0.0.1, Community: ops }
-            - { Name: core-2, Address: 10.0.0.2, Community: ops }
-            - { Name: legacy-1, Address: 10.0.0.9, Community: public }
+            - { Name: core-1, Address: 10.0.0.1 }
+            - { Name: core-2, Address: 10.0.0.2 }
+            - { Name: legacy-1, Address: 10.0.0.9, Community: public }   # the exception says its own
 ```
+
+---
 
 `SnmpTarget.Community` is a `ProtectedSecret`: it compares and reveals on request, and renders as
 `***` everywhere else, so a target that ends up in a log line does not carry its community with it.

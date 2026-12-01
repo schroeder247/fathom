@@ -16,8 +16,8 @@ the value it sends is typed by the MIB.
 ## Look before you write
 
 ```powershell
-Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 6' -WhatIf
-Get-SnmpValue -Target core-1 -Object sysLocation.0
+Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 6' -WhatIf
+Get-SnmpValue -Target core-1 -Object sysLocation
 ```
 
 ```Output
@@ -29,13 +29,14 @@ core-1             sysLocation.0                dc-a, rack 4
 ```
 
 `-WhatIf` describes the write — which object, on which target — and sends nothing, so the read that follows
-still finds rack 4.
+still finds rack 4. A scalar's name means its one instance both ways: the write changes `sysLocation.0`, and
+`-WhatIf` names it; the read of `sysLocation` reads it.
 
 ## Write, and read it back
 
 ```powershell
-Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 6' -Confirm:$false
-Get-SnmpValue -Target core-1 -Object sysLocation.0
+Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 6' -Confirm:$false
+Get-SnmpValue -Target core-1 -Object sysLocation
 ```
 
 ```Output
@@ -55,7 +56,7 @@ is High.
 
 ```powershell
 (Set-SnmpValue -Target core-1 -Object ifAdminStatus.2 -Value 2 -Confirm:$false).Value.Type
-(Set-SnmpValue -Target core-1 -Object sysContact.0 -Value 'netops@example.net' -Confirm:$false).Value.Type
+(Set-SnmpValue -Target core-1 -Object sysContact -Value 'netops@example.net' -Confirm:$false).Value.Type
 Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property IfIndex, ifDescr, ifAdminStatus, ifOperStatus
 ```
 
@@ -81,9 +82,9 @@ read-write answers `notWritable`, a value of another type than the object carrie
 a list of several bindings is written all or nothing. The lab judges the same way, from the MIB:
 
 ```powershell
-try { Set-SnmpValue -Target core-1 -Object sysDescr.0 -Value 'renamed' -Confirm:$false -ErrorAction Stop }
+try { Set-SnmpValue -Target core-1 -Object sysDescr -Value 'renamed' -Confirm:$false -ErrorAction Stop }
 catch { $_.Exception.Message }
-Get-SnmpValue -Target core-1 -Object sysDescr.0
+Get-SnmpValue -Target core-1 -Object sysDescr
 ```
 
 ```Output
@@ -104,7 +105,7 @@ is as it was. Without `-ErrorAction Stop` it is a non-terminating error, like a 
 The tree pipes into a write as it does into a read, and `-WhatIf` lists every target it would touch:
 
 ```powershell
-(Get-FathomContext).Environments | Set-SnmpValue -Object sysLocation.0 -Value 'dc-a, rack 9' -WhatIf
+(Get-FathomContext).Environments | Set-SnmpValue -Object sysLocation -Value 'dc-a, rack 9' -WhatIf
 ```
 
 ```Output
@@ -121,7 +122,7 @@ overrides the configuration's word for that call. A community the agent does not
 SNMP requires, so a wrong one reads exactly like a device that is down:
 
 ```powershell
-Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 9' -Community private -Timeout 1s -Confirm:$false -ErrorVariable failed -ErrorAction SilentlyContinue
+Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 9' -Community private -Timeout 1s -Confirm:$false -ErrorVariable failed -ErrorAction SilentlyContinue
 $failed.CategoryInfo.Category
 $failed.Exception.Message
 ```
@@ -141,8 +142,8 @@ The next steps expect the lab as it started:
 
 ```powershell
 $restore = @(
-    @{ Object = 'sysLocation.0'; Value = 'dc-a, rack 4' }
-    @{ Object = 'sysContact.0'; Value = 'noc@example.net' }
+    @{ Object = 'sysLocation'; Value = 'dc-a, rack 4' }
+    @{ Object = 'sysContact'; Value = 'noc@example.net' }
     @{ Object = 'ifAdminStatus.2'; Value = '1' }
 )
 foreach ($write in $restore) { Set-SnmpValue -Target core-1 @write -Confirm:$false }

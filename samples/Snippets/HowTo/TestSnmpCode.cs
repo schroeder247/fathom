@@ -22,7 +22,7 @@ internal static class TestSnmpCode
         await using ISnmpListener device = values.Serve();                           // loopback, any free port
 
         ISnmpChannel channel = factory.Create(new SnmpTarget { Name = "fixture", EndPoint = device.EndPoint, Community = "public" });
-        string name = (await channel.ReadAsync(["sysName.0"])).Get<string>("sysName.0");
+        string name = (await channel.ReadAsync(["sysName"])).Get<string>("sysName");
         #endregion
         return name;
     }
@@ -61,7 +61,7 @@ internal static class TestSnmpCode
     public static async Task FakeChannelNodeAsync()
     {
         #region test-snmp-code-fake-channel-node
-        await using var node = new SnmpTargetNode(new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161") }, new Wire());
+        await using var node = new FathomTargetNode(new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161") }, new Wire());
         #endregion
     }
 
@@ -69,8 +69,8 @@ internal static class TestSnmpCode
     {
         #region test-snmp-code-control-time
         var clock = new FakeTimeProvider();
-        await using var node = new SnmpTargetNode(target, new Wire(), clock: clock, mib: mib);
-        await using SnmpMonitor monitor = node.Observe(new SnmpPollPlan(["sysName.0"], TimeSpan.FromSeconds(5)));
+        await using var node = new FathomTargetNode(target, new Wire(), clock: clock, mib: mib);
+        await using FathomMonitor monitor = node.Observe(new FathomPollPlan(["sysName"], TimeSpan.FromSeconds(5)));
 
         ValueTask<SnmpVariableSample> next = monitor.FirstAsync();     // attached before the tick: a monitor is hot
         clock.Advance(TimeSpan.FromSeconds(5));
@@ -95,16 +95,16 @@ internal static class TestSnmpCode
     }
     #endregion
 
-    // The page's prose: registered before AddSnmp(), the exchange is under every channel the container mints.
+    // The page's prose: registered before AddFathom(), the exchange is under every channel the container mints.
     public static IServiceCollection RegisterTheWire(IServiceCollection services)
-        => services.AddSingleton<ISnmpExchange>(_ => new Silent(2)).AddSnmp();
+        => services.AddSingleton<ISnmpExchange>(_ => new Silent(2)).AddFathom();
 
     public static async Task MeasureAsync()
     {
         #region test-snmp-code-measure
-        await using ServiceProvider provider = new ServiceCollection().AddSnmp().BuildServiceProvider();
+        await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
         IMeterFactory meters = provider.GetRequiredService<IMeterFactory>();
-        using var ticks = new MetricCollector<long>(meters, SnmpMetrics.MeterName, "fathom.poll.ticks");
+        using var ticks = new MetricCollector<long>(meters, FathomMetrics.MeterName, "fathom.poll.ticks");
         #endregion
     }
 }

@@ -1,7 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Fathom;
-using Fathom.Cli;
+using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
@@ -28,9 +28,21 @@ internal static class DirectoryPage
         // Put the directory LAST instead and it overrides the file — which is what a site wants when the
         // directory is authoritative for everything. Both are legitimate; the order is the decision.
 
-        builder.Services.AddSnmp(builder.Configuration.GetSection("Fathom"));
+        builder.Services.AddFathom(builder.Configuration.GetSection("Fathom"));
         #endregion
         return builder;
+    }
+
+    [ConfigurationExample("directory-tree")]
+    public static FathomConfiguration Tree()
+    {
+        #region directory-tree
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Environment("acme", acme => acme
+                .Scope("east", east => east
+                    .Target("core-1", "10.40.0.1", core1 => core1.WithTags("ou=dc-a"))));
+        #endregion
+        return configuration;
     }
 
     public static void Identities(HostApplicationBuilder builder)
@@ -60,11 +72,31 @@ internal static class DirectoryPage
         #endregion
     }
 
+    [ConfigurationExample("directory-user")]
+    public static FathomConfiguration User()
+    {
+        #region directory-user
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Environment("acme", acme => acme.WithVersion(SnmpVersion.V3).WithUser("ops"));   // who to be
+        #endregion
+        return configuration;
+    }
+
     public static void VacmFromGroups(HostApplicationBuilder builder, SnmpTwin twin)
     {
         #region directory-vacm-from-groups
         builder.Services.AddSnmpAgent("sim", _ => new SnmpAgent(twin)).AddDirectoryVacm(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = "OU=Fathom,DC=acme,DC=local"; });
         #endregion
+    }
+
+    [ConfigurationExample("directory-agent")]
+    public static FathomConfiguration Agent()
+    {
+        #region directory-agent
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Agent("sim", sim => sim.WithBind("0.0.0.0:161").WithEngineId("80001F88046F7073"));   // or EngineIdFile, minted once and kept
+        #endregion
+        return configuration;
     }
 
     public static void ServerCertificate(LdapDirectoryOptions ldap)

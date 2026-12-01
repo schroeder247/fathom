@@ -38,10 +38,11 @@ The rules that most often get violated, in short (the doc is authoritative):
 4. **Everything is DI-composable**, `Add{Feature}` extensions in the library's own root namespace,
    `Func<T,T>` configure delegates, resolve at composition (§2).
 5. **Handlers live on the channel and bubble up from the base (out & in); reactions are LINQ over the
-   stream above (`await foreach` on a node's `Observe(plan)` monitor or on the `SnmpDataPlane`)** — they are
+   stream above (`await foreach` on a node's `Observe(plan)` monitor or on the `FathomDataPlane`)** — they are
    different things (§ "Handlers vs. events").
-6. **Names: SNMP vocabulary, qualified type names** — the wire pair is `Varbind`; an instance with context is an
-   `SnmpVariable*` (RFC 3416 §2.1); assembly = root namespace (§6).
+6. **Names: SNMP vocabulary, qualified type names; `Snmp` qualifies what SNMP defines, `Fathom` the rest** — the wire
+   pair is `Varbind`; an instance with context is an `SnmpVariable*` (RFC 3416 §2.1); the tree, the plane, policies,
+   sinks, rules and the server are `Fathom*`; assembly = root namespace (§6).
 
 ## Workflow
 

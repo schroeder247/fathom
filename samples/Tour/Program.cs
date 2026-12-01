@@ -2,7 +2,6 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
 using Fathom;
-using Fathom.Cli;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,29 +18,29 @@ IConfiguration configuration = new ConfigurationBuilder()
     .Build();
 
 await using ServiceProvider services = new ServiceCollection()
-    .AddSnmp(configuration.GetSection("Fathom"))
+    .AddFathom(configuration.GetSection("Fathom"))
     .BuildServiceProvider();
 
-SnmpEnvironment environment = services.GetRequiredService<SnmpEnvironments>()["lab"];
+FathomEnvironment environment = services.GetRequiredService<FathomEnvironments>()["lab"];
 
 Section("The tree the configuration describes");
-foreach (ISnmpScope scope in environment.Scopes)
+foreach (IFathomScope scope in environment.Scopes)
     Line($"{scope.Name,-5} interval={Describe(scope.PollOverrides?.Interval)}  targets: {string.Join(", ", scope.Targets.Select(node => node.Target).Select(t => $"{t.Name}@{t.EndPoint}"))}");
 
 Section("Indexers: a scope is a collection of targets; a target is a node with branches");
-ISnmpTargetNode core = environment.Scopes["dc-a"]["core-1"];
+IFathomTargetNode core = environment.Scopes["dc-a"]["core-1"];
 Line($"environment.Scopes[\"dc-a\"][\"core-1\"] -> {core.Target.Name} at {core.Target.EndPoint}, branches: {string.Join(", ", core.Variables.Select(b => b.Branch.Name))}");
 
 Section("LINQ over the set: Where narrows to a scope, with every verb still on it");
-ISnmpScope cores = environment.Where(target => target.Name.StartsWith("core", StringComparison.Ordinal));
+IFathomScope cores = environment.Where(target => target.Name.StartsWith("core", StringComparison.Ordinal));
 Line($"environment.Where(name starts with \"core\") -> {cores.Count} targets: {string.Join(", ", cores.Select(node => node.Target.Name))}");
 
 Section("One read across everything beneath a node — merged, each sample stamped with where it came from");
-await foreach (SnmpVariableSample sample in environment.GetAsync(["sysName.0", "sysUpTime.0"]))
+await foreach (SnmpVariableSample sample in environment.GetAsync(["sysName", "sysUpTime"]))
     Line($"{sample.Scope,-5} {sample.Target,-7} {sample.Object.Name,-14} = {sample.Value}");
 
 Section("The same verb on the narrowed scope");
-await foreach (SnmpVariableSample sample in cores.GetAsync(["sysName.0"]))
+await foreach (SnmpVariableSample sample in cores.GetAsync(["sysName"]))
     Line($"{sample.Scope,-5} {sample.Target,-7} {sample.Object.Name,-14} = {sample.Value}");
 
 Section("A walk of ifTable across dc-a, grouped by target with async LINQ");
@@ -50,7 +49,7 @@ await foreach (var group in environment.Scopes["dc-a"].WalkAsync("ifTable").Grou
 
 Section("A snapshot is a value set, indexed by name");
 SnmpVariableSet system = await core.SnapshotAsync("system");
-Line($"core-1: sysDescr.0 = {system["sysDescr.0"]}; sysName.0 as string = {system.Get<string>("sysName.0")}");
+Line($"core-1: sysDescr.0 = {system["sysDescr"]}; sysName.0 as string = {system.Get<string>("sysName")}");
 
 Section("A table is rows");
 SnmpTable table = await environment.Scopes["dc-a"]["core-2"].TableAsync("ifTable");
@@ -58,8 +57,8 @@ Line($"core-2 ifTable: {table.Count} rows");
 
 // ── 3. Policies travel down. The plan asks for a ten-second cadence; the configuration's levels refine it ──
 Section("Observe: the plan refines through environment -> scope -> target -> branch; dc-a says 5 s, its ifTable branch says 2 s, dc-b inherits 10 s");
-var plan = new SnmpPollPlan(["sysName.0", "sysUpTime.0", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
-await using SnmpMonitor monitor = environment.Observe(plan);
+var plan = new FathomPollPlan(["sysName", "sysUpTime", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
+await using FathomMonitor monitor = environment.Observe(plan);
 Line($"{monitor.Leaves} polling leaves — one per branch that matches the plan, per target");
 using (var probe = new CancellationTokenSource(TimeSpan.FromSeconds(8)))
 {

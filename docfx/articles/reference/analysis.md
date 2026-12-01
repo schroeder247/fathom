@@ -8,39 +8,51 @@ takes it from there.
 
 ## The operators
 
-`plane` is any `SnmpDataPlane`: `context.Plane`, or one over a stream ([Build a pipeline over the plane](../how-to/dataflow.md)).
+`plane` is any `FathomDataPlane`: `context.Plane`, or one over a stream ([Build a pipeline over the plane](../how-to/dataflow.md)).
 
 <!-- snippet: analysis-operators -->
 ```csharp
-IAsyncEnumerable<SnmpMeasurement> quantities = plane.Measurements();            // integers, gauges, counters; ticks as seconds; text left out
-IAsyncEnumerable<SnmpMeasurement> rates = plane.Rates();                        // counters as change per second, wrap-aware; the rest unchanged
-IAsyncEnumerable<SnmpSeriesSummary> summaries = plane.Rates().Summaries(TimeSpan.FromMinutes(1));   // per series, per window: count, min, max, mean, last
-IAsyncEnumerable<SnmpSeriesSummary> same = plane.Windows(TimeSpan.FromMinutes(1)).Summaries();
+IAsyncEnumerable<FathomMeasurement> quantities = plane.Measurements();            // integers, gauges, counters; ticks as seconds; text left out
+IAsyncEnumerable<FathomMeasurement> rates = plane.Rates();                        // counters as change per second, wrap-aware; the rest unchanged
+IAsyncEnumerable<FathomSeriesSummary> summaries = plane.Rates().Summaries(TimeSpan.FromMinutes(1));   // per series, per window: count, min, max, mean, last
+IAsyncEnumerable<FathomSeriesSummary> same = plane.Windows(TimeSpan.FromMinutes(1)).Summaries();
 ```
 
-A `SnmpMeasurement` is a number with a unit and a `Series` (`environment/scope/target/object`). A replay from
+A `FathomMeasurement` is a number with a unit and a `Series` (`environment/scope/target/object`). A replay from
 the store (`store.ReadAsync()`) goes through the same operators as the live plane and summarises identically,
 because nothing here reads a clock.
 
 ## Anomalies, with ML.NET
 
-`Fathom.Analysis` scores measurements per series as they flow, with ML.NET's IID spike and change-point
+`Fathom.Snmp.Analysis` scores measurements per series as they flow, with ML.NET's IID spike and change-point
 detectors, one engine per series in constant memory:
 
 <!-- snippet: analysis-spikes -->
 ```csharp
-await foreach (SnmpAnomaly spike in plane.Rates().Spikes(new SnmpAnomalyOptions(Confidence: 99)))
+await foreach (FathomAnomaly spike in plane.Rates().Spikes(new FathomAnomalyOptions(Confidence: 99)))
     Console.WriteLine(spike);                                   // spike at lab/dc-a/core-1/ifInOctets.3 = 9200000 1/s @ 10:42:07 (p = 0)
 ```
 
 ML.NET is a consumer of the plane, not a member of it. Anything ML.NET does — `LoadFromEnumerable` over
-`SnmpMeasurement`, a forecast, a model of your own — starts from these streams.
+`FathomMeasurement`, a forecast, a model of your own — starts from these streams.
 
 ## Sinks: where the data goes, in the configuration
 
 A sink is a class with a `Kind`, registered in code and named in the configuration. The host feeds every declared
 sink from the plane at start, filtered by its `Where`, and the sink reads what it wants of the stream:
 
+# [C#](#tab/csharp)
+
+<!-- snippet: analysis-sinks-configuration -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Sink("history", history => history.WithKind("store").Where("Object.Name.StartsWith(\"if\")"))
+    .Sink("odd", odd => odd.WithKind("spikes").WithSetting("Confidence", "99").WithSetting("Rates", true).WithSetting("Level", "Warning"));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: analysis-sinks-configuration -->
 ```yaml
 Fathom:
   Sinks:
@@ -48,21 +60,23 @@ Fathom:
     odd:     { Kind: spikes, Settings: { Confidence: 99, Rates: true, Level: Warning } }
 ```
 
-On the host's `builder` (a `HostApplicationBuilder`):
+---
+
+The kinds are registered in code, on the host's `builder` (a `HostApplicationBuilder`):
 
 <!-- snippet: analysis-sinks -->
 ```csharp
-builder.Services.AddSnmpStore(db => db.UseSqlite("Data Source=history.db"));   // registers the store kind
-builder.Services.AddSnmpAnalysis();                                            // registers the spikes kind
+builder.Services.AddFathomStore(db => db.UseSqlite("Data Source=history.db"));   // registers the store kind
+builder.Services.AddFathomAnalysis();                                            // registers the spikes kind
 ```
 
 ```csharp
-public sealed class ParquetSink(string name, SnmpSinkOptions options, IHostEnvironment env) : ISnmpSink, ISnmpSinkKind
+public sealed class ParquetSink(string name, FathomSinkOptions options, IHostEnvironment env) : IFathomSink, IFathomSinkKind
 {
     public static string Kind => "parquet";
     public async Task RunAsync(IAsyncEnumerable<SnmpVariableSample> samples, CancellationToken stop)
     {
-        await foreach (SnmpSeriesSummary summary in samples.Rates().Summaries(TimeSpan.FromMinutes(5)).WithCancellation(stop))
+        await foreach (FathomSeriesSummary summary in samples.Rates().Summaries(TimeSpan.FromMinutes(5)).WithCancellation(stop))
             ...
     }
 }
@@ -72,7 +86,7 @@ Registered, its `Kind` is a name the configuration's `Sinks:` can use:
 
 <!-- snippet: analysis-register-sink -->
 ```csharp
-builder.Services.AddSnmpSink<ParquetSink>();
+builder.Services.AddFathomSink<ParquetSink>();
 ```
 
 The built-in `log` sink writes every admitted sample as a structured log entry. See

@@ -3,8 +3,8 @@
 Fathom composes with chains, and every chain writes the same thing: the options graph
 (`FathomConfiguration`) that a file binds. A verb is *chainable* when it returns the type it was called
 on, so a configuration can be written top to bottom in one expression and handed to `FathomContext.From(...)` or
-bound by `AddSnmp`. This page lists every chainable verb on the branch, with the type it extends and the key
-it writes; the source is `src/Fathom.Core/FathomConfigurationExtensions.cs`, and every identifier here exists there.
+bound by `AddFathom`. This page lists every chainable verb on the branch, with the type it extends and the key
+it writes; the source is `src/Fathom.Snmp.Core/FathomConfigurationExtensions.cs`, and every identifier here exists there.
 
 ## The configuration
 
@@ -17,9 +17,11 @@ same constraint the same way (`WithName`, `WithTags`). Two words are not keys be
 native name: `Where` selects, as in LINQ, and writes a policy's `When` (a watch's key is `Where` itself). Below,
 `services` is an application's `IServiceCollection`.
 
+# [C#](#tab/csharp)
+
 <!-- snippet: fluent-surface-configuration -->
 ```csharp
-services.AddSnmp(snmp =>
+services.AddFathom(snmp =>
 {
     snmp.AddUser("ops", AuthProtocol.HmacSha256, "auth-pass", PrivProtocol.Aes128, "priv-pass");
     snmp.Environments.Add("acme", acme => acme
@@ -28,10 +30,38 @@ services.AddSnmp(snmp =>
             .WithCommunity("hq-ro")
             .Assign("v3-for-core")
             .Target("core-1", "10.40.1.1", t => t.WithTags("role=core", "vendor=cisco"))));
-    snmp.Watches.Add("core-ifs", w => w.WithInterval(TimeSpan.FromSeconds(30)).WithObjects("ifTable").Where(t => t.Tag("role") == "core"));
-    snmp.Policies.Add("v3-for-core", p => p.Where(t => t.Tag("role") == "core").Modify(s => s.WithUser("ops")));
+    snmp.Watches.Add("core-ifs", w => w.WithInterval(TimeSpan.FromSeconds(30)).WithObjects("ifTable").Where("Tag(\"role\") == \"core\""));
+    snmp.Policies.Add("v3-for-core", p => p.Where("Tag(\"role\") == \"core\"").Modify(s => s.WithUser("ops")));
 });
 ```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: fluent-surface-configuration -->
+```yaml
+Fathom:
+  Security:
+    Users:
+      - { Name: ops, Auth: HmacSha256, AuthPassword: auth-pass, Priv: Aes128, PrivPassword: priv-pass }
+  Environments:
+    acme:
+      Timeout: 00:00:02
+      Scopes:
+        hq:
+          Community: hq-ro
+          Policies: [v3-for-core]
+          Targets:
+            - { Name: core-1, Address: 10.40.1.1, Tags: { role: core, vendor: cisco } }
+  Watches:
+    core-ifs: { Interval: 00:00:30, Objects: [ifTable], Where: Tag("role") == "core" }
+  Policies:
+    v3-for-core: { When: Tag("role") == "core", Effect: Modify, Set: { User: ops } }
+```
+
+---
+
+`Where` takes the selection as text, as here, so a file can say it too; `Where(t => t.Tag("role") == "core")` selects
+the same as a lambda, which only code can hold.
 
 | On a named section (`snmp.Environments`, `.Watches`, `.Policies`, `.Channels`, `.Receivers`, `.Agents`) | Returns | Meaning |
 | --- | --- | --- |
@@ -45,7 +75,7 @@ services.AddSnmp(snmp =>
 | `AddUser(name, auth, authPassword, priv, privPassword)` | `Security:Users` | a USM user a v3 target may name |
 | `WithSecurity(configure)` · `WithMibs(configure)` · `WithExchange(configure)` · `WithLogging(configure)` | the section | the root's own sections |
 
-| Verb on an environment or a scope (`ISnmpScopeWords`) | Writes |
+| Verb on an environment or a scope (`IFathomScopeWords`) | Writes |
 | --- | --- |
 | `WithName`, `WithInterval`, `WithStagger`, `WithLogging` | the level's cadence and logging words, cascading to everything beneath |
 | `WithCommunity`, `WithVersion`, `WithUser` | the credential every device beneath is spoken to with |
@@ -72,7 +102,7 @@ services.AddSnmp(snmp =>
 | `WithInterval`, `WithStagger`, `WithLogging` | the branch's own cadence, the finest tree word |
 | `Assign`, `Exempt` | policies in force at this branch: a cadence enforced on it, or a denial |
 
-| Verb on `SnmpWatchOptions` | Writes |
+| Verb on `FathomWatchOptions` | Writes |
 | --- | --- |
 | `WithInterval(interval)` · `WithStagger(stagger)` | `Interval` · `Stagger` — the watch's own cadence, which wins over the tree's |
 | `WithObjects(names...)` | `Objects` |
@@ -83,7 +113,7 @@ services.AddSnmp(snmp =>
 | --- | --- |
 | `WithIdentify(every, hops)` | `Identify` — identify at start, again every so often, explore that many hops |
 
-| Verb on `SnmpPolicyOptions` | Writes |
+| Verb on `FathomPolicyOptions` | Writes |
 | --- | --- |
 | `Where(condition)` · `Where(text)` | `When` — which devices |
 | `Observing(condition)` · `Observing(text)` | `Observed` — which samples put it in force, at the device that reported them |
@@ -93,7 +123,7 @@ services.AddSnmp(snmp =>
 | `Deny()` | `Effect: Deny` |
 | `Audit(message, level)` | `Effect: Audit`, `Log` |
 
-| Verb on `SnmpChannelProfileOptions` · `SnmpReceiverOptions` · `SnmpAgentOptions` · `SnmpLoggingOptions` | Writes |
+| Verb on `SnmpChannelProfileOptions` · `SnmpReceiverOptions` · `SnmpAgentOptions` · `FathomLoggingOptions` | Writes |
 | --- | --- |
 | `WithAddress`, `WithCommunity`, `WithVersion`, `WithUser`, `WithChannel`, `WithLogging` | a profile's words |
 | `WithBind(bind)`, `WithBuffer(capacity, whenFull)` | a receiver's `Bind`, `Buffer` and `WhenFull` |
@@ -111,10 +141,10 @@ records, exactly as the tree settles them — policies applied.
 | --- | --- | --- |
 | `FathomContext.From(configuration)` | `FathomContext` | the configuration realised in an embedded host: `Environments` (the root), `Plane`, `Channels`, `Receivers`, `Agents`, `Senders`, `Mib`, `Status`, `Services`; `StartAsync`/`StopAsync` |
 | `FathomContext.From(IConfiguration)` / `From(IDictionary)` | `FathomContext` | the same, from a bound section or a hashtable |
-| `services.AddSnmp()` | `IServiceCollection` | the host's own `Fathom` section is the configuration, followed as the host reloads it |
-| `services.AddSnmp(section)` | `IServiceCollection` | a section given explicitly |
+| `services.AddFathom()` | `IServiceCollection` | the host's own `Fathom` section is the configuration, followed as the host reloads it |
+| `services.AddFathom(section)` | `IServiceCollection` | a section given explicitly |
 | `FathomConfiguration.Bind(section)` / `Bind(dictionary)` | `FathomConfiguration` | the graph, validated |
-| `FathomConfiguration.Build(section, mib, channels, ...)` | `SnmpEnvironments` | the tree without a container: every environment, as one scope |
+| `FathomConfiguration.Build(section, mib, channels, ...)` | `FathomEnvironments` | the tree without a container: every environment, as one scope |
 | `FathomConfiguration.ToDictionary(configuration)` / `ToJson(configuration)` | a dictionary / JSON | the configuration as a hashtable, or as text |
 
 ## Writing the graph from a container
@@ -123,8 +153,8 @@ The DI verbs write the same graph, so a verb and a file compose in either order.
 
 | Verb on `IServiceCollection` | Writes |
 | --- | --- |
-| `AddSnmp()`, `AddSnmp(section)`, `AddSnmp(mib)` | the SDK, bound to a configuration |
-| `AddSnmp(snmp => …)` | the one door for a configuration written in code: the same graph, layered onto whatever a file said |
+| `AddFathom()`, `AddFathom(section)`, `AddFathom(mib)` | the SDK, bound to a configuration |
+| `AddFathom(snmp => …)` | the one door for a configuration written in code: the same graph, layered onto whatever a file said |
 | `AddSnmpMib(configure)`, `AddMibDirectory(directory)`, `AddMibModuleFile(path)`, `AddMibModule(name, text)` | `Mibs` |
 | `AddSnmpChannelDecorator(decorate)` | a decorator applied to every channel the factory mints — what a file cannot carry |
 | `AddSnmpNotificationSender()` | the sender factory |
@@ -134,13 +164,13 @@ The DI verbs write the same graph, so a verb and a file compose in either order.
 
 | Receiver | Chainable verbs | Read |
 | --- | --- | --- |
-| `ISnmpScope` (`SnmpEnvironments`, `SnmpEnvironment`, a scope, a target node) | `Where(predicate)` · `this[name]` · `TryGet` · `Scopes[name]` · `Targets` · `GetAsync` · `WalkAsync` · `Observe(plan)` | [Composition](../concepts/composition.md) |
-| `ISnmpNode` and every tier | `Logged(logger)` · `WithNames(mib)` | [Channels and decorators](../concepts/channels-and-decorators.md) |
+| `IFathomScope` (`FathomEnvironments`, `FathomEnvironment`, a scope, a target node) | `Where(predicate)` · `this[name]` · `TryGet` · `Scopes[name]` · `Targets` · `GetAsync` · `WalkAsync` · `Observe(plan)` | [Composition](../concepts/composition.md) |
+| `IFathomNode` and every tier | `Logged(logger)` · `WithNames(mib)` | [Channels and decorators](../concepts/channels-and-decorators.md) |
 | `ISnmpChannel` | `AsReadOnly()` · `WithinSubtree(subtrees)` · `GetAsync` · `WalkAsync` · `SetAsync` | [Channels and decorators](../concepts/channels-and-decorators.md) |
 | `ISnmpQueryable` (a channel, a node) | `ReadAsync(names)` · `SnapshotAsync(...)` — a set, or one set per target on a scope · `TableAsync(...)` | [The model](../concepts/model.md) |
 | `IAsyncEnumerable<SnmpVariableSample>` (a monitor, the plane, a walk) | the BCL's async LINQ · `Windows(width)` · `Paced()` · `Serve(...)` · `sink.WriteAsync(samples)` | [Streams and queries](../concepts/streams-and-queries.md) |
-| `SnmpDataPlane` | `Where(string)` · `Select(string)` · `Log(logger, rules)` · `Windows(width)` · `Serve(...)` · `Current` · `Readers` · `Status` | [How watching works](../concepts/watching.md) |
-| `SnmpMonitor` | `Current` · `Status` · `Readers` · `Leaves` · `StampedBy` · `Merge` | [How watching works](../concepts/watching.md) |
+| `FathomDataPlane` | `Where(string)` · `Select(string)` · `Log(logger, rules)` · `Windows(width)` · `Serve(...)` · `Current` · `Readers` · `Status` | [How watching works](../concepts/watching.md) |
+| `FathomMonitor` | `Current` · `Status` · `Readers` · `Leaves` · `StampedBy` · `Merge` | [How watching works](../concepts/watching.md) |
 | `SnmpVariableSampleBatch` | `For(target)` · `Subtree(branch)` | [How watching works](../concepts/watching.md) |
 | `SnmpVariableSet` | `Subtree(branch)` · `Diff(later)` · `Get<T>` · `TryGet<T>` · `ToNameDictionary()` · `Serve(...)` | [The model](../concepts/model.md) |
 | `SnmpTable` / `SnmpRow` | `this[index]` · `TryGetRow` · `As<TRow>()` · `Get<T>(column)` | [The model](../concepts/model.md) |

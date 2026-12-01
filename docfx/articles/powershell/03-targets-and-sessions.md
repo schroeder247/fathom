@@ -75,7 +75,7 @@ target it came from. The targets are read side by side and answer in whatever or
 the order matters:
 
 ```powershell
-$env.Scopes['dc-a'] | Get-SnmpValue -Object sysUpTime.0 | Sort-Object -Property Target
+$env.Scopes['dc-a'] | Get-SnmpValue -Object sysUpTime | Sort-Object -Property Target
 ```
 
 ```Output
@@ -92,7 +92,7 @@ tree as a hashtable — the same tree the file holds. Here the environment says 
 retries, and `core-2` says its own of both:
 
 ```powershell
-$configuration = @{
+$properties = @{
     Environments = @{
         lab = @{
             Community = 'public'
@@ -109,7 +109,7 @@ $configuration = @{
         }
     }
 }
-Set-FathomContext -Properties $configuration
+Set-FathomContext -Properties $properties
 (Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, Timeout, Retries
 ```
 
@@ -124,13 +124,43 @@ core-2 00:00:01       0
 wins. A target's row says the words of the conversation under `Channel`, since the row itself is the device. Inside a hashtable an interval is written as a literal (`'00:00:03'`); see
 [about_Fathom](../../powershell/about_Fathom.md#intervals) for the forms a parameter takes.
 
+The context's configuration is its `Options`, and `Export-FathomConfiguration` writes it as the YAML a file says
+for the same tree — the community as `***`, unless `-IncludeSecret` asks for it:
+
+```powershell
+(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:03
+      Community: '***'
+      Scopes:
+        dc-a:
+          Retries: 2
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+            Channel:
+              Timeout: 00:00:01
+              Retries: 0
+```
+
+Written with `-IncludeSecret`, the file is a working configuration: `Set-FathomContext -Path ./fathom.yaml` makes
+the same context from it ([step 9](09-config-files.md)).
+
 ## Override a word for one call
 
 A named target is what the configuration says it is. `-Community` and `-Timeout` given beside the name are the
 operator's override for that call only:
 
 ```powershell
-try { Get-SnmpValue -Target core-1 -Object sysName.0 -Community private -Timeout 1s -ErrorAction Stop }
+try { Get-SnmpValue -Target core-1 -Object sysName -Community private -Timeout 1s -ErrorAction Stop }
 catch { $_.Exception.Message }
 ```
 
@@ -148,8 +178,8 @@ replaces its whole section, so `-Environments` gives the whole environment — h
 
 ```powershell
 $ctx = Get-FathomContext
-$configuration.Environments.lab.Scopes['dc-a'].Targets += @{ Name = 'edge-1'; Address = '127.0.0.1:1'; Channel = @{ Timeout = '00:00:01'; Retries = 0 } }
-Set-FathomContext -Environments $configuration.Environments
+$properties.Environments.lab.Scopes['dc-a'].Targets += @{ Name = 'edge-1'; Address = '127.0.0.1:1'; Channel = @{ Timeout = '00:00:01'; Retries = 0 } }
+Set-FathomContext -Environments $properties.Environments
 [object]::ReferenceEquals($ctx, (Get-FathomContext))
 $ctx.Environments.Targets.Name
 ```
@@ -165,7 +195,7 @@ edge-1
 that does not answer: that one writes a non-terminating error and the others answer as before.
 
 ```powershell
-$ctx.Environments | Get-SnmpValue -Object sysName.0 | Sort-Object -Property Target
+$ctx.Environments | Get-SnmpValue -Object sysName | Sort-Object -Property Target
 ```
 
 ```Output
@@ -183,11 +213,11 @@ To ask which targets answer without an error, pipe the tree into `Test-SnmpTarge
 changes:
 
 ```powershell
-Set-FathomContext -Watches @{ system = @{ Objcets = 'sysName.0' } }
+Set-FathomContext -Watches @{ system = @{ Objcets = 'sysName' } }
 ```
 
 ```Output
-Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.SnmpWatchOptions: 'Objcets'
+Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomWatchOptions: 'Objcets'
 ```
 
 ## Back to the lab's configuration

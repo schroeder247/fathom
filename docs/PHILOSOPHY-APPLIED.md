@@ -34,9 +34,9 @@ Environment      contains Scopes
         Channel  the wire
 ```
 
-Every node answers `ISnmpQueryable` (ask it for data) and `ISnmpPollable` (tell it to observe).
+Every node answers `ISnmpQueryable` (ask it for data) and `IFathomPollable` (tell it to observe).
 Commands travel down (`Observe(plan)` hands the plan to children, each applying `plan with { … }`, the
-deepest node wins); data travels up (a scope's `SnmpMonitor` *is* its targets' monitors merged). The depth you call
+deepest node wins); data travels up (a scope's `FathomMonitor` *is* its targets' monitors merged). The depth you call
 at is the blast radius: `env.GetAsync(sysDescr)`, `env["DC-A"].GetAsync(sysDescr)`,
 `env["DC-A"]["Core-1"].GetAsync(sysDescr)` — one verb, three depths, no targeting parameter. The
 scheduler lives at every level (environment sweep, scope stagger, target micro-scheduler grouping
@@ -63,7 +63,7 @@ The slice table:
 | `SnmpVariableSet` | oid, at one (target, instant) | `Subtree` |
 | `SnmpVariableSetCollection` | target × oid, at now | `this[target]` / `One` and `Subtree` |
 | `SnmpVariableSampleBatch` | target × oid × time | `For` (target), `Subtree` (oid), `At`/`Latest`/`Diff` (time) |
-| `ISnmpScope` | target (live) | `Where` / `[name]` / `Scopes[name]` / `Targets` |
+| `IFathomScope` | target (live) | `Where` / `[name]` / `Scopes[name]` / `Targets` |
 
 The loop this closes: definitions describe the tree (`mib.Subtree`), the environment materialises it
 (`env.SnapshotAsync()`), a `SnmpVariableSet` captures one target's slice, `Diff` compares along time,
@@ -75,30 +75,35 @@ because every step addresses the same space.
 - **RFC noun first, .NET role on top.** `Varbind`, `Pdu`, `GetNextRequest`, `Community`, `Usm`,
   `Vacm`, `Counter32`, `TimeTicks` keep their spec spelling, then PascalCase / `I` / `Async`.
 - **`Snmp` names SNMP's concepts, `Fathom` names Fathom's** (the maintainer, 2026-11-29; CONVENTIONS §6). The server's
-  types are `Fathom*` from the start (`IFathomAggregate`, `IFathomCompute`, `IFathomAlertChannel`); the SDK's existing
-  product types keep their names until the rename in §7.3 is decided, so the rule is not applied halfway.
+  types are `Fathom*` from the start (`IFathomAggregate`, `IFathomCompute`, `IFathomAlertChannel`), and the SDK's own
+  product types were renamed in one change the same day — the tree (`IFathomNode`, `FathomScope`, `FathomEnvironment`),
+  the plane and its schedule (`FathomDataPlane`, `FathomMonitor`, `FathomPollPlan`, `FathomWatch`), policies, sinks,
+  logging, analysis, the store, telemetry and resilience, discovery and queries, and the verbs that compose them
+  (`AddFathom`, `AddFathomSink`, `AddFathomStore`; `Add-FathomEnvironment`, `-Scope`, `-Watch`, `-Policy`, `-Sink`).
+  The wire, the MIB, values and variables, tables, targets, agents, channels, notifications, USM and VACM stay `Snmp*`,
+  and so, as facts read only through SNMP, do `ISnmpQueryable`, `SnmpIdentification` and `SnmpTopology`.
 - **The value side is `SnmpVariable*`** (RFC 3416 §2.1): `SnmpVariableSet`, `SnmpVariableEntry`,
   `SnmpVariableSample`, `SnmpVariableSampleSeries`, `SnmpVariableSampleBatch`,
   `SnmpVariableSampleHistory`, `SnmpVariableSetCollection`, `SnmpVariableSampleDiff`. `MibNode`
   stays (with RFC macro kinds on `Kind`). `ObjectRef` → `SnmpObjectReference`; its conversion verbs
   keep the short word (`ToRef()`/`ToRefs()`).
 - **A specific endpoint is a *target*, never a *device*, in the API** — `SnmpTarget`,
-  `ISnmpTargetNode`. Narrative docs may say "device" but must say *target* for the API concept;
+  `IFathomTargetNode`. Narrative docs may say "device" but must say *target* for the API concept;
   `DocumentedApiTests` rejects "device" inside a documentation code sample. The words *environment* and
   *fleet* were rejected; the docs word is **environment**.
-- **`Observe` / `SnmpMonitor` is the one word for continuous observation in C#:** a node's
-  `Observe(plan)` (`ISnmpPollable`) returns a running `SnmpMonitor`. The shell and the file say *watch*:
+- **`Observe` / `FathomMonitor` is the one word for continuous observation in C#:** a node's
+  `Observe(plan)` (`IFathomPollable`) returns a running `FathomMonitor`. The shell and the file say *watch*:
   PowerShell `Watch-SnmpValue`, CLI `fathom watch` (`Watch` is an approved PowerShell verb), and the
-  configuration's `Watches:` section, which is the `SnmpDataPlane`. *Watcher* is never a type.
+  configuration's `Watches:` section, which is the `FathomDataPlane`. *Watcher* is never a type.
   History: `Collect`/
   `Collector` (a one-shot verb for a thing that never stops) → `StreamAsync`/`ISnmpResultStream` →
-  an `IConnectableObservable` of batches with `Connect()` → `Observe`/`SnmpMonitor` → `Watch`/`SnmpWatcher`
-  in the archive (`FileSystemWatcher`; PowerShell approved verb) → `Observe`/`SnmpMonitor` again in the
+  an `IConnectableObservable` of batches with `Connect()` → `Observe`/`FathomMonitor` → `Watch`/`SnmpWatcher`
+  in the archive (`FileSystemWatcher`; PowerShell approved verb) → `Observe`/`FathomMonitor` again in the
   rebuild, with *watch* kept for the shell verbs and the configuration section.
 - **`ISnmpChannel` is *the* client at the wire; `ISnmpAgent` is *the* server.** "Client" means the
   full-featured top thing, never the low-level part. `IMibProvider` → `SnmpMib` (the MIB, an immutable
-  value; *the MIB provider* is a retired word). `ISnmpTargetScope` → `ISnmpScope`; `ISnmpNotifier` → `ISnmpNotificationSender`;
-  `ISnmpNotificationListener` → `ISnmpNotificationReceiver`; `SnmpBufferPolicy` → `SnmpStreamPolicy`.
+  value; *the MIB provider* is a retired word). `ISnmpTargetScope` → `IFathomScope`; `ISnmpNotifier` → `ISnmpNotificationSender`;
+  `ISnmpNotificationListener` → `ISnmpNotificationReceiver`; `SnmpBufferPolicy` → `FathomStreamPolicy`.
 - **Sanctioned local idioms:** `As<T>()` / `As(converter)` on values and sets is the conversion
   verb; `SnmpVariableSetCollection.One` is the single-target unwrap.
 - **Loaded words to not deepen:** *scope* (target set, subtree confinement, RFC 3412 `ScopedPdu`),
@@ -222,8 +227,8 @@ cause: `Schedule` registers a cadence synchronously but constructs its `Periodic
 pool; advancing `FakeTimeProvider` inside that window moved time past a timer that did not exist. The
 fix was the missing observable, `SnmpTargetScheduler.Ticking`, not a delay. `ClockProbeTests` pins the
 fake clock's behaviour because two guesses about it were both wrong. (The scheduler is gone — §5.9a — and
-the same discipline survives it: `SnmpPoll` creates its first timer synchronously in its constructor, and
-`SnmpMonitor.Readers` is the observable a test waits on before advancing the clock.)
+the same discipline survives it: `FathomPoll` creates its first timer synchronously in its constructor, and
+`FathomMonitor.Readers` is the observable a test waits on before advancing the clock.)
 
 ### 5.9a There is no scheduler (general C0, III.5)
 
@@ -234,10 +239,10 @@ offsets a scope hands its targets collapsed onto the first registrant's. Both we
 but the class itself was the finding: a process-wide object every node registers with is the
 "manager, coordinator, or engine — at all" the target architecture forbids, and the architecture's own
 words are that a poller is a **node capability, the same way merging is**. So the seam is gone.
-`ISnmpPollable.Observe` is the whole contract: the environment's interval is the plan's default and its
+`IFathomPollable.Observe` is the whole contract: the environment's interval is the plan's default and its
 stagger the width its scopes divide; a scope slots its targets into that width; the target groups its
 branches' due objects at one cadence into one poll on its one channel (one PDU per tick, by composition);
-a branch refines the plan and, observed alone, polls itself. The poll (`SnmpPoll`, internal) is a
+a branch refines the plan and, observed alone, polls itself. The poll (`FathomPoll`, internal) is a
 `PeriodicTimer` after the offset, one read per tick that never overlaps (a slow target stretches the loop
 and the missed tick is taken when the read ends), `.Current` written by the poll, and a `DropOldest` buffer
 per reader attached when that reader starts — a reader's history begins where it does. `PollingTests` and
@@ -248,7 +253,7 @@ two polls; sharing one stream between consumers is theirs (`Publish()`), which i
 
 Ix's `AsyncEnumerableEx.Merge` has three overloads, and only the array one subscribes to every source at
 the first `MoveNext`; the sequence-of-sequences overloads subscribe to the next source when the current one
-ends — a concatenation. `SnmpMonitor` and `SnmpContainer.GatherAsync` both called a sequence-of-sequences
+ends — a concatenation. `FathomMonitor` and `FathomContainer.GatherAsync` both called a sequence-of-sequences
 overload, so a merged live monitor carried only its first leaf and a scope's read walked its targets one
 at a time; and the array overload, over live streams, could not be left early (its dispose awaits every
 pending source). A probe test settled it, and the finding was the dependency: nobody had asked for Ix — an
@@ -257,18 +262,18 @@ TFM moved to net10, where `System.Linq.AsyncEnumerable` is in the box, and Ix we
 `System.Threading.Channels`: `GatherAsync` is one bounded channel with one writer per child (a slow reader
 paces the children; a reader that leaves cancels them), and a monitor's reader is one bounded `DropOldest`
 channel attached to every leaf poll. `PollingTests.A_merged_monitor_attaches_to_every_leaf` locks the
-property, with `SnmpMonitor.Readers` as the observable. A poll's tick is one `try` around both the call
+property, with `FathomMonitor.Readers` as the observable. A poll's tick is one `try` around both the call
 and the enumeration, which is what `Defer` + `Catch` had been standing in for.
 
 ### 5.9c Behaviour and structure are two contracts (general C0, III.5)
 
 The rebuild made the tiers classes and the verbs the only interfaces. The cookbook found the cost: `Logged`
-and `WithNames` took and returned `ISnmpNode`, so a decorated environment kept its three verbs and lost its
+and `WithNames` took and returned `IFathomNode`, so a decorated environment kept its three verbs and lost its
 scopes, its indexers and `Where` — a decorated root was less than the root. The maintainer's call (2026-09-07): keep
-`ISnmpNode` as the behaviour all the way down and bring the nouns back as structural contracts on top of it —
-`ISnmpScope`, `ISnmpTargetNode`, `ISnmpEnvironment` — so an aggregator navigates by abstraction, a test can
+`IFathomNode` as the behaviour all the way down and bring the nouns back as structural contracts on top of it —
+`IFathomScope`, `IFathomTargetNode`, `IFathomEnvironment` — so an aggregator navigates by abstraction, a test can
 stand in a tree of its own, and a decorator of a tier implements that tier. One internal decoration
-(`SnmpDecoratedScope` and its target and environment faces) applies any node decoration to a scope and again
+(`FathomDecoratedScope` and its target and environment faces) applies any node decoration to a scope and again
 to every scope and target reached through it; `Logged` and `WithNames` gain tier overloads and nothing else
 changes. The chain reaches the leaf: `ISnmpVariableScope` and `target.Variables[...]`, indexed by what a
 branch covers, so a caller can navigate to one branch of one target and observe it alone. `ScopeTests.A_decorated_environment_keeps_its_tier_and_the_decoration_follows_navigation` pins it.
@@ -288,13 +293,13 @@ read. `SnmpValue.From(value, syntax)` remains the serialization half, for a test
 
 ### 5.9e The data plane is the integration point (general C0, III.5)
 
-A pasted design (2026-09-07) asked for an `SnmpDataPlane` class holding the environments, buffering the
+A pasted design (2026-09-07) asked for an `FathomDataPlane` class holding the environments, buffering the
 firehose with Ix's or Rx's `Buffer(TimeSpan)`, and hosting ML.NET. The boundary is right — acquisition below,
 processing above — and the maintainer made the rule plain: "env down is dumb, just get the data; everything done with
 the data is from that class up." So the plane is a class, and what it holds is not the environments but the
-*poll*: `SnmpDataPlane` owns one observation (the configuration's `watch` section, registered by `AddSnmp` as a
+*poll*: `FathomDataPlane` owns one observation (the configuration's `watch` section, registered by `AddFathom` as a
 singleton, or any observation it is constructed over) and multiplexes it — it is the stream, `Current`, and
-`Windows`. `SnmpMonitor` stays below it as the poll's handle, because a target needs it to merge its branches'
+`Windows`. `FathomMonitor` stays below it as the poll's handle, because a target needs it to merge its branches'
 polls; nothing is done with the data there. What the BCL lacked was the time window, and `Buffer(TimeSpan)` is
 in neither the BCL nor this repo's dependencies: `SnmpVariableSampleStreams.Windows` is the minimal adapter
 (§0a), keyed by the sample's own `At` rather than a timer — no clock to fake, the same answer live or replayed,
@@ -306,7 +311,7 @@ replaced three times (§0a). The Dynamic LINQ string parser was declined for the
 dependency always is, and then **overridden by the maintainer, deliberately**: the plane is the integration hub, and a
 string predicate from a cmdlet, an HTTP query string or an alert rule must be parsed once, there, not in every
 presentation layer. `System.Linq.Dynamic.Core` is the one third-party package in the core, taken with its
-reason in the csproj; `SnmpDataPlane.Where(string)` compiles the text once, admits only the sample's own types
+reason in the csproj; `FathomDataPlane.Where(string)` compiles the text once, admits only the sample's own types
 to the parser, turns a parse failure into an `ArgumentException` naming the text, and is marked
 `RequiresDynamicCode`/`RequiresUnreferencedCode` so an AOT build is told to use the lambda overload.
 
@@ -316,7 +321,7 @@ The maintainer, 2026-09-07: *"all data is the same shape, so we can poll and the
 the proxy; then pushing historical data to the sink allows anything else to pull data as a sim."* The analysis
 had found `SnmpProxy` keyed by OID alone, pumping a
 private copy of `Current`, and building an agent per request — the projection layer the table forbids. The
-sink formulation deletes it: `ISnmpSampleSink` is the push direction's one interface; `SnmpTwin` is a sink
+sink formulation deletes it: `IFathomSampleSink` is the push direction's one interface; `SnmpTwin` is a sink
 that is also a channel; `SnmpAgent` answers from a twin; `Serve` on a twin, on a stream (one twin per target,
 `SnmpServedTwins`) and on the plane; the store gains its read half (`ReadAsync(where)`, oldest first,
 deserialized) and keeps `Environment`; `Paced(clock)` replays at the recorded gaps. `TwinTests` pins the
@@ -740,7 +745,7 @@ gets as many as care to speak.** It is checkable from the type, so nothing has t
 
 Applied, it found one place the SDK broke its own law. `Variables` is the only set-valued thing in the
 configuration and was the only thing resolved by replacement — the nearest level that declared any won, whole.
-It unions now (`SnmpEnvironmentComposition.Branches`), a prefix named at several levels staying one branch
+It unions now (`FathomEnvironmentComposition.Branches`), a prefix named at several levels staying one branch
 that takes the nearest level's words. The consequence is the point: content stops needing a position in the
 tree, because a union does not care where its parts came from, and a device may be a switch and PoE-capable
 and an edge device at once with no conflict to resolve. That retires the last thing nesting was carrying.
@@ -764,7 +769,7 @@ name or predicate — by what a target *is*, not by what happens to contain it �
 connection facts. It applies over the target the tree already settled, which makes it an override, and that
 is the point: one line corrects an environment without editing a row or knowing where the row sits.
 
-Two consequences worth keeping. Selection and assignment are different verbs: `ISnmpScope.Where` narrows a
+Two consequences worth keeping. Selection and assignment are different verbs: `IFathomScope.Where` narrows a
 view for an operation, a policy states a fact, and conflating them was the reason the runtime looked
 complete while the configuration was not. And a policy states connection facts only, never a cadence — how often
 a target polls is a statement about a plan travelling down to it, which is exactly what the tree is for.
@@ -786,7 +791,7 @@ open question in favour of operator-facing categories, recorded here); the confi
 level becomes `LoggerFilterRule`s through one `IConfigureOptions<LoggerFilterOptions>` the composition
 registers, live-reloaded with the options; the poll logs its failed tick (1006) and its start (1007); the
 v1/v2c channel logs the PDU out and in and, at Trace, every varbind (1100–1108, now the wire's block); the
-exchange logs every datagram it drops and why (13xx); and rules on data (`SnmpLogRule`, event 1010) are the
+exchange logs every datagram it drops and why (13xx); and rules on data (`FathomLogRule`, event 1010) are the
 plane's — `plane.Log(logger, rules)` or `watch.Rules` in the configuration, compiled at composition so a typo
 stops the deployment with the path to it — applied once per sample by the plane as one reader of itself.
 Declined: a rules engine (each rule is a `Where` and one event), rules in the tree (a sample below the plane
@@ -818,7 +823,7 @@ of the tree, the context is the top of everything the configuration says.
 The maintainer, 2026-09-07: "snmpcontext command takes a -properties hatch for hashtable, otherwise all of this should
 be available via IDynamic properties and autocompleter … this whole module should be pipenative"; and,
 mid-build, "maybe the context IS the IConfig?" It is. `SnmpContext : IConfiguration` by delegation to the
-section it was realised from — audit 1 at the root, as `SnmpEnvironment : SnmpScope` is audit 1 at the tree —
+section it was realised from — audit 1 at the root, as `FathomEnvironment : FathomScope` is audit 1 at the tree —
 and three things fall out unwritten: a context is a layer a new configuration builds on
 (`ConfigurationBuilder.AddConfiguration(context)`, the framework's merge), `GetReloadToken()` is the reload
 seam, and `context["Watch:Interval"]` reads the configuration as any configuration is read. In the shell:
@@ -863,10 +868,10 @@ configuration, options, logging, lifetime; `BindConfiguration` is the library-au
 the generator; `KeyedService.AnyKey` is "named things by name"; `IHostedService` is "runs with the host". So
 `SnmpContext : IHost, IConfigurationManager` over exactly those, built empty and with the console lifetime
 replaced (a context in a shell must not answer Ctrl+C — found by checking `HostBuilder.PopulateServiceCollection`
-rather than assuming). An application never needs the context: `builder.Services.AddSnmp()` binds the
+rather than assuming). An application never needs the context: `builder.Services.AddFathom()` binds the
 host's own `Fathom` section, and the host is the context. What the configuration declares runs with the host
 (`SnmpHostedDocument`); channels, agents, receivers and target nodes resolve by their configuration names as
-keyed services; every node holds the live section it was composed from (`ISnmpNode.Configuration`), so a
+keyed services; every node holds the live section it was composed from (`IFathomNode.Configuration`), so a
 node's words are read the way any configuration is read. `HostingTests` pins each claim; the Configured
 sample is a host. Declined: inheriting the sealed manager; named options per node; a generic node
 interface.
@@ -894,8 +899,8 @@ The maintainer, 2026-09-08: "telemetry should be available at each layer and the
 aware of the state of lower layers at anytime right? for instance context should have a place for us to view
 telemetry." Yes — and the shape that falls out is not a fourth stream. What the SDK *observes* is already
 `IAsyncEnumerable` all the way up. What it *knows about itself* is state, and state composes the way the
-tree composes: `SnmpPoll.Status` is a poll's own counters; `SnmpMonitor.Status` folds its children as
-`Current` does; `SnmpDataPlane.Status` and `SnmpContext.Status` are that fold at their depth. Nothing
+tree composes: `FathomPoll.Status` is a poll's own counters; `FathomMonitor.Status` folds its children as
+`Current` does; `FathomDataPlane.Status` and `SnmpContext.Status` are that fold at their depth. Nothing
 subscribes to get it. The exporters then read the same state in the BCL's own shapes: observable gauges
 over it (`fathom.targets`, `fathom.exchange.pending`), counters and a histogram for the per-tick events, and
 an `ActivitySource` whose spans nest as the tree nests (a tick, the datagrams beneath it). A Fathom-shaped
@@ -970,7 +975,7 @@ environment, address and credential — never its timing words — so an MSP's t
 and one box under two names is one. Rejected on the way: a bare `Interval(...)` verb (CS1955 against the
 property), a handle-returning `Target(name, address)` overload (it silently ended a chain of siblings), and
 a policy condition over samples in the first pass — done in the second: `Observed` is a predicate over a
-sample, the policy is *armed* at the devices `When` selects and applied by `SnmpDataPlane.Enforce`, a tap in
+sample, the policy is *armed* at the devices `When` selects and applied by `FathomDataPlane.Enforce`, a tap in
 the shape of `Log`; a match re-routes that one device (the route key carries what is in force, so the live
 merge restarts one leaf), `Holds` is the hysteresis, and a `Deny` is lifted by time because a denied device
 is never polled. What it may state is what the plane can apply live — cadence, watches, denial, audit — and
@@ -1011,7 +1016,7 @@ line is exact: the SDK does what only it can — a counter is a rate because the
 the wire says when it wrapped (`Rates`), a quantity has the module's unit (`Measurements`), a window is cut
 by the sample's own clock (`Summaries`) — and from there the stream is `IAsyncEnumerable<T>`, which is what
 Microsoft's own consumers take: ML.NET's `LoadFromEnumerable`, Channels, Dataflow. Sinks follow the logging
-provider's shape (IV.6): a kind registered in code (`AddSnmpSink<TSink>()`, the type states its `Kind`),
+provider's shape (IV.6): a kind registered in code (`AddFathomSink<TSink>()`, the type states its `Kind`),
 named and configured in the configuration (`Sinks:`), fed by the hosted configuration from the plane at start; the
 store and the ML.NET spike detector are kinds, not plane members. The REST surface is a projection of the
 control plane — the configuration, the tree, identify, explore — with one door onto the data plane (server-sent
@@ -1096,7 +1101,7 @@ cross-cutting fact to the second axis and branches had become a union, so nestin
 The path became the indexer, as the target architecture always wrote it:
 `context.Environments["lab"]["dc-a"]["core-1"]`. The root is indexed by environment, an environment by site, a
 site by target; `Targets["core-1"]` reaches a target wherever it sits. `Environment(name)`,
-`TryGetEnvironment` and `Environments.Environments` were deleted. Through `ISnmpScope` every scope is still
+`TryGetEnvironment` and `Environments.Environments` were deleted. Through `IFathomScope` every scope is still
 the set of its targets and that interface's indexer still finds one by name — the contract every scope keeps.
 
 The directory followed: an OU deeper than a site is folded onto the devices beneath it, nearest word last so
@@ -1147,7 +1152,7 @@ precedent: a `.proto` service compiles to a static `Greeter` with a nested `Gree
 - **No client of a scope, deliberately.** A generated `ScopeClient` — the module's methods answering once per target —
   was proposed for "the same architecture all the way up" and dropped against the precedents: no Azure container
   client performs a blob's operation on every blob, Graph's collection builders return collections, and `HttpClient`
-  code over many endpoints is a loop. A scope is already its targets (`IReadOnlyList<ISnmpTargetNode>`), so its clients
+  code over many endpoints is a loop. A scope is already its targets (`IReadOnlyList<IFathomTargetNode>`), so its clients
   are LINQ — `dallas.ToDictionary(t => t.Name, t => t.GetClient<AcmeFanMib.Client>())` — and the scope's own batched
   read, one answer per target, is the typed read it always had (`dallas.TableAsync(AcmeFanMib.AcmeFanTable)`), the
   container-level operation in Azure's terms. A second generated type per module would have said what the collection
@@ -1186,7 +1191,7 @@ Both broke the rule §6.1's `PropagateCompletion` row states: a faulted source e
 - **Readers judge it by what they can see.** A text predicate, or a lambda a query reads, that reads `Value` or `Text`
   is about values, and a failure never matches it -- a NULL reads as 0, so `Value.ToInt64() < 100` held for every dark
   target; one about where a sample came from, its object or its failure judges it as it judges a value
-  (`SnmpPredicates.Compile`, which `SnmpQuery` shares). A set made from a read that failed says why
+  (`FathomPredicates.Compile`, which `FathomQuery` shares). A set made from a read that failed says why
   (`SnmpVariableSet.Failure`); a typed read of every target leaves a failed one out, as absence is said there; the
   store, the log sink and a twin keep what devices said; analysis never measured a NULL; the plane's policy tap skips a
   failure, which says nothing of the value a policy judges; the CLI prints what answered and names the dark on stderr,
@@ -1303,14 +1308,14 @@ recorded a branch (`rebuild/composite-architecture` at `52507b8`, 311 facts) tha
 | `UInt128` for `Counter64` arithmetic | none needed: a Counter64 delta is unchecked `ulong` subtraction, which *is* the mod-2⁶⁴ difference | **reviewed, nothing to change** |
 | `Socket.ReceiveFromAsync(Memory<byte>, SocketFlags, SocketAddress, ct)` | the exchange's receive loop reuses one `SocketAddress`, sized back to capacity before each receive, and makes an endpoint only for a reply it claims or a log line it writes; the endpoint's family is the address's, because macOS reports an IPv4 peer to a dual-mode socket bound to IPv4 in IPv4 form. The socket set keeps the `EndPoint` overload: every datagram's endpoint is handed on to the agent, which replies to it | **closed in wave 5** |
 | `[LoggerMessage]` everywhere; `[OptionsValidator]` | as before; one bound is still restated by hand (`SnmpOptionsValidation` repeats `Hops`' `[Range]`, §7.3) | conforms, one open item |
-| `ActivitySource` / `Meter` | `SnmpTracing`, `SnmpMetrics` | conforms |
+| `ActivitySource` / `Meter` | `FathomTracing`, `FathomMetrics` | conforms |
 | `JsonSerializerContext` for exports | Core's JSON is source-generated; `Templates` writes YAML and opts out of AOT with its reason in the project | conforms |
-| `params ReadOnlySpan<T>` on variadic builders | `SnmpQuery.Get`, both `Instance(...)`s; `SnmpMonitor.Merge` keeps `T[]` because it captures | **closed in wave 5** |
-| `[CollectionBuilder]` on SDK collections | every collection a caller builds from its elements: `Oid`, `SnmpMib`, `SnmpScopeCollection`, `SnmpVariableScopeCollection`, `SnmpNotificationSenderCollection` | **closed in wave 5**, held by a conformance row |
+| `params ReadOnlySpan<T>` on variadic builders | `FathomQuery.Get`, both `Instance(...)`s; `FathomMonitor.Merge` keeps `T[]` because it captures | **closed in wave 5** |
+| `[CollectionBuilder]` on SDK collections | every collection a caller builds from its elements: `Oid`, `SnmpMib`, `FathomScopeCollection`, `SnmpVariableScopeCollection`, `SnmpNotificationSenderCollection` | **closed in wave 5**, held by a conformance row |
 | no `List<T>` on the public surface | none, in any of the three layers | conforms, held by a conformance row |
 | no events, no `*Manager`/`*Helper` types | none | conforms |
 | interface-first rather than the Azure model factory | kept: Fathom authors its own contracts, and the decorator seam needs the interface (general III.7) | **kept, recorded** |
-| `TryAdd*` for defaults, `TryAddEnumerable` for hooks | every default is `TryAdd*` or registered once behind an explicit guard; the directory's user store replaces on purpose (`RemoveAll` + `Add`); `AddSnmpStore` now `TryAdd`s the store, as EF's factory beside it does | **reviewed in wave 5** |
+| `TryAdd*` for defaults, `TryAddEnumerable` for hooks | every default is `TryAdd*` or registered once behind an explicit guard; the directory's user store replaces on purpose (`RemoveAll` + `Add`); `AddFathomStore` now `TryAdd`s the store, as EF's factory beside it does | **reviewed in wave 5** |
 | `BindConfiguration(path)` | the options graph is bound by one root, reloaded through registered change tokens | conforms |
 
 ### 7.2 Design-conformance tests Fathom owns (general Part IX.7)
@@ -1354,13 +1359,46 @@ first:
 **Open, additive or internal** -- the next wave's work, none needing a decision:
 the source-and-poll merge still shares the live readers' latest-wins buffer; `TypedResults.ServerSentEvents` for the
 hand-framed SSE endpoint; `ToListAsync` for ~15 hand loops and the BCL operators for three hand-written iterators; the
-plane's instance `Serve`/`Windows` duplicates; the receiver's unbounded default buffer; `SnmpPollPlan` value equality in
+plane's instance `Serve`/`Windows` duplicates; the receiver's unbounded default buffer; `FathomPollPlan` value equality in
 place of its text signature; `MibSubtree` as a view, `SnmpMib.this[Oid]`/`TryGetValue`, `Subtree` on
 `SnmpVariableSetCollection`; `WaitAsync(timeout, TimeProvider)` in the exchange; `HashData`/`HmacData` into stack
 buffers; `[OptionsValidator]` for `Hops`; the reason `System.Formats.Asn1` was declined, written at `BerReader`;
 `GetValueAsync<T>(name)`, `SnmpValue.OctetString(string)`, defaulted codec and bind address on hand-built pieces,
 `ISnmpListener.Target`, a `--config` default from `FATHOM_CONFIG`; samples rewritten on the typed modules; `fathom get
 --next` over a scope stops at a dark target where `get` goes on past it (GETNEXT is no scope's verb).
+
+*Census, found pairing every configuration with its YAML (2026-11-30)* -- words a file says that no verb does, so the C#
+face sets a property where it should say a word: a target's `Name` apart from `Target(name, …)`; the `Exchange`,
+`Mibs` and `Api` sections' own keys inside `WithExchange`/`WithMibs`/`WithApi`; `Discover`'s `Version` and `Channel`;
+an agent's `EngineIdFile` and `Enterprise`; a receiver's `EngineId`, `EngineIdFile` and `Enterprise`; a security user's
+`AuthKey` and `PrivKey`; a channel profile's `Name`. `Where(Func<SnmpTarget, bool>)` on a watch or policy keeps a
+delegate its XML doc says is the `Where`/`When` key, so the graph cannot write it; `Add-SnmpTarget` cannot say a
+target's `Channel` `Timeout`/`Retries`; and there is no `AddFathom(FathomConfiguration)`, so a configuration built in
+code reaches a container through a hand-written copy (cookbook recipe 25's `Copy`).
+
+*One configuration, every assembly (CONVENTIONS §2b, 2026-11-30)* -- where the code does not yet read the one section:
+`LdapDirectoryOptions` (the directory's server, base DN, bind) are
+code-only, recorded earlier as "the words of the source, not of the configuration"; the store's connection is code (an
+EF Core provider is), though a host names it through `ConnectionStrings:`; the JSON schema the graph generates covers the
+core's sections, not a part's claimed one; and a face that loads no tier refuses a section only that tier claims.
+*Done:* the YAML reader, internal and linked into seven projects, is the `Fathom.Configuration` package, JSON-compliant;
+every face reads a file one way, the host's (`FathomConfigurationFile`: the file, its environment's overlay, the
+environment's variables and the credentials directory, followed); a part claims its own section (`[FathomSection]`,
+`AddFathomSection`), and the store's words are `Fathom:Store`. *Next, a native capability not yet used:* the options
+validation source generator (`[OptionsValidator]`) in place of `ValidateDataAnnotations`' reflection, and the store's
+connection by `ConnectionStrings:` name.
+
+*Distribution names (2026-11-30)* -- "fathom" is already another project's name where Fathom would be published:
+Debian and Ubuntu's `fathom` (a chess tablebase probe, at a higher version than Fathom's, so `apt` would replace one
+with the other), Homebrew's `fathom` cask and winget's `Fathom.Fathom` (Fathom Video), the AUR's `fathom-git` (Fathom
+Lite, which installs `/usr/bin/fathom`) and an unrelated nuget.org `fathom`. Everything Fathom publishes or installs is
+named for "Fathom SNMP" instead, every name checked free on that date: the projects, assemblies and NuGet IDs
+`Fathom.Snmp.*` (the CLI's tool `Fathom.Snmp.Cli`); the PowerShell module `Fathom.Snmp`; the OS packages, the Homebrew
+formula, the Scoop manifest and the AUR package `fathom-snmp` (`-powershell`, `-sdk`, `-bin`); winget's
+`FathomSnmp.Fathom`; the image `ghcr.io/schroeder247/fathom-snmp`; and the folders it owns on a machine (`fathom-snmp`,
+`Fathom SNMP` where Windows and macOS name folders for the product), so no uninstall can take another Fathom's. The
+command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and log categories stay `Fathom`, as
+`Polly.Core`'s namespace is `Polly` -- no consumer's code changes. CONVENTIONS §6 says so.
 
 **Open, needing the maintainer** -- breaking, or reversing a recorded word:
 
@@ -1371,17 +1409,16 @@ buffers; `[OptionsValidator]` for `Hops`; the reason `System.Formats.Asn1` was d
 | Vocabulary | `IDictionary<string,T>.Add(name)` returns the existing row; the BCL's `Add` throws | `GetOrAdd` |
 | Vocabulary | three `Try*` methods throw (`ZabbixTriggers.TryTranslate`, `BerReader.TryReadHeader`, `SnmpVariableSet.TryGet<T>`) | `bool` + `out`, or the plain verb |
 | Vocabulary | `Observe` reused for registering an engine, mutating a policy (`Observed`), and a cold stream without `Async` | `Register`, `Evaluate`, `ObserveRowsAsync` |
-| Vocabulary | `ToVarbinds()` is deferred; `ISnmpListener` is also `IDisposable`; `SnmpCircuit` names states | `Varbind[]`; `IAsyncDisposable` only; `SnmpCircuitState` |
-| Vocabulary, Census | `Fathom.Wire`'s types live in `Fathom.Snmp`, so 123 of 129 test files need a second `using` | move them into `Fathom`, or rename the assembly |
-| Vocabulary | verbs as nouns (`Set-SnmpIdentify`, `SnmpIdentifyOptions`, `SnmpDiscoverOptions`, `SnmpServe`) -- the `Identify:`/`Discover:` keys are §5.9ab's | the noun forms, keys by decision |
+| Vocabulary | `ToVarbinds()` is deferred; `ISnmpListener` is also `IDisposable`; `FathomCircuit` names states | `Varbind[]`; `IAsyncDisposable` only; `SnmpCircuitState` |
+| Vocabulary, Census | `Fathom.Snmp.Wire`'s types (the assembly was `Fathom.Wire` until 2026-11-30) live in the namespace `Fathom.Snmp`, so 123 of 129 test files need a second `using` | move them into `Fathom`, or name the namespace for the assembly |
+| Vocabulary | verbs as nouns (`Set-SnmpIdentify`, `SnmpIdentifyOptions`, `FathomDiscoverOptions`, `SnmpServe`) -- the `Identify:`/`Discover:` keys are §5.9ab's | the noun forms, keys by decision |
 | Vocabulary | factory names (`ISnmpAgentHostFactory` makes listeners; the sender factory lacks `Create(name)`); §3's diff/series names; the snapshot has three names across surfaces | per finding |
-| Flow | two push interfaces (`ISnmpSampleSink` per sample, `ISnmpSink` per stream) where §5.9f settled on one | the stream form |
-| Flow | `SnmpDiscovery.OnChange(Action)`; `SnmpQuery.WithCancellation` hides the BCL operator | `IChangeToken`; drop or rename |
+| Flow | two push interfaces (`IFathomSampleSink` per sample, `IFathomSink` per stream) where §5.9f settled on one | the stream form |
+| Flow | `FathomDiscovery.OnChange(Action)`; `FathomQuery.WithCancellation` hides the BCL operator | `IChangeToken`; drop or rename |
 | Native | the v1/v2c inform's own retransmit loop (the v3 one now rides the exchange's) | one loop, at the exchange, for both |
-| Native | `ISnmpSecretProtector` is the data-protection shape without being it; `DirectoryUsmUserStore` polls the folder; `Oid.TryParse` accepts `1.3. +6` | `IDataProtector`; an `IChangeToken`; `NumberStyles.None` |
+| Native | `IFathomSecretProtector` is the data-protection shape without being it; `DirectoryUsmUserStore` polls the folder; `Oid.TryParse` accepts `1.3. +6` | `IDataProtector`; an `IChangeToken`; `NumberStyles.None` |
 | Collection | parallel spans in `SplitIndex`/`JoinIndex`; a batch's `Latest` loses its verbs; two per-target result shapes; watches and VACM views as lists; `Current` re-evaluated; LDAP's hand-rolled lookup; `SendAsync`'s tuple list | `MibIndexPart`; the batch; one shape; dictionaries and sets; the collection; `ILookup`; a dictionary |
 | Census | traps written and read as raw OIDs (9 of 9 sends, 6 of 6 receives) | resolve names on send, deserialize on receipt (§5.9d) |
-| Vocabulary (2026-11-29) | `Snmp` qualifies Fathom's own concepts too. Under CONVENTIONS §6's rule they are `Fathom*`: the tree (`ISnmpNode`, `ISnmpScope`, `ISnmpEnvironment`, `SnmpScope`, `SnmpEnvironment(s)`, `SnmpContainer`, `SnmpTier`, `SnmpTargetNode`), the plane and its schedule (`SnmpDataPlane`, `SnmpMonitor`, `SnmpPollPlan`, `SnmpPollStatus`, `SnmpPollOverrides`, `SnmpWatch`, `ISnmpPollable`), policy (`SnmpPolicy*`), sinks and logging (`ISnmpSink`, `ISnmpSampleSink`, `SnmpSink*`, `SnmpLog*`, `SnmpLogging`), analysis (`SnmpAnalysis`, `SnmpAnomal*`, `SnmpSeriesSummary`, `SnmpMeasurement`), the store (`SnmpSampleStore`, `SnmpStore*`), telemetry and resilience (`SnmpMetrics`, `SnmpTracing`, `SnmpHealthCheck`, `SnmpResilience`, `SnmpBreakerOptions`, `SnmpRateLimits`, `SnmpCircuit`), discovery and queries (`SnmpDiscovery`, `SnmpQuery`, `SnmpPredicates`), and the `AddSnmp*` verbs that compose them. They stay `Snmp*`: the wire, the MIB, values and variables, tables and rows, targets, agents, channels, notifications, USM/VACM, `SnmpTwin` and `SnmpRecording`. Borderline: `ISnmpQueryable` (a source of SNMP objects), `SnmpIdentification` and `SnmpTopology` (facts read only through SNMP) | rename by decision, as one change across code, configuration keys where they carry the word, PowerShell nouns, the CLI and the docs |
 | Census | MIB import resolves against nothing by default; exporters are handed the MIB and configuration their argument already holds | default to `SnmpMib.Default`; read them from the argument |
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the

@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Fathom;
 using Fathom.Snmp;
+using Microsoft.Extensions.Logging;
 
 namespace Snippets.HowTo;
 
@@ -13,13 +14,27 @@ internal static class Troubleshoot
         #region troubleshoot-catch-the-family
         try
         {
-            await channel.ReadAsync(["sysName.0"]);
+            await channel.ReadAsync(["sysName"]);
         }
         catch (SnmpException failure)
         {
             Console.WriteLine($"{target.Name}: {failure.GetType().Name}: {failure.Message}");
         }
         #endregion
+    }
+
+    [ConfigurationExample("troubleshoot-logging")]
+    public static FathomConfiguration Logging()
+    {
+        #region troubleshoot-logging
+        FathomConfiguration configuration = new FathomConfiguration()
+            .WithLogging(logging => logging.WithLevel(LogLevel.Information))
+            .Environment("lab", lab => lab
+                .Scope("dc-a", dc => dc
+                    .Target("edge-9", "10.0.0.9", edge => edge
+                        .WithLogging(logging => logging.WithKind("Wire", LogLevel.Trace)))));   // this one target: every PDU and varbind
+        #endregion
+        return configuration;
     }
 
     public static async Task<SnmpTargetProbe> ProbeAsync(SnmpTarget target, ISnmpChannelFactory factory)
@@ -40,10 +55,10 @@ internal static class Troubleshoot
         #endregion
     }
 
-    public static SnmpPollStatus Status(FathomContext context)
+    public static FathomPollStatus Status(FathomContext context)
     {
         #region troubleshoot-status
-        SnmpPollStatus status = context.Status;
+        FathomPollStatus status = context.Status;
         Console.WriteLine($"{status.Answering}/{status.Polls} answering, {status.Broken} broken, last failure: {status.LastFailure}");
         #endregion
         return status;

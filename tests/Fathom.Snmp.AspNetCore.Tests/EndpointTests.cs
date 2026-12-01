@@ -1,0 +1,271 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Net;
+using System.Text.Json;
+using Fathom.Mibs;
+using Fathom.Snmp;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+
+namespace Fathom.AspNetCore.Tests;
+
+/// <summary>
+/// <b>The context over HTTP, where the configuration says.</b> The control plane is the configuration and the tree; the data
+/// plane is one stream. Every route is a read of the tree or a write to the configuration.
+/// </summary>
+public sealed class EndpointTests
+{
+    /// <summary>
+    /// The lab host. Its operating routes are served to anyone (<c>AllowAnonymous</c>), as a loopback lab may;
+    /// <paramref name="secured"/> instead composes ASP.NET Core authorization with a header scheme, and leaves the default posture.
+    /// </summary>
+    private static async Task<(WebApplication App, HttpClient Client, FakeTimeProvider Clock)> HostAsync(ISnmpListener agent, Action<FathomConfiguration>? more = null, bool secured = false)
+    {
+        var clock = new FakeTimeProvider();
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Services.AddSingleton<TimeProvider>(clock);
+        if (secured)
+        {
+            builder.Services.AddAuthentication(HeaderAuthentication.Name).AddScheme<AuthenticationSchemeOptions, HeaderAuthentication>(HeaderAuthentication.Name, null);
+            builder.Services.AddAuthorization(policies => policies.AddPolicy("snmp-operators", p => p.RequireAuthenticatedUser().RequireRole("operator")));
+        }
+        builder.Services.AddFathom(snmp =>
+        {
+            snmp.Environment("lab", lab => lab.Scope("hq", hq => hq.Target("core-1", agent.EndPoint.ToString(), t => t.WithTags("role=core"))))
+                .Watch("system", w => w.WithObjects("sysName.0").WithInterval(TimeSpan.FromSeconds(10)))
+                .WithApi(api => { api.Path = "/snmp"; api.AllowAnonymous = !secured; });
+            more?.Invoke(snmp);
+        });
+        WebApplication app = builder.Build();
+        app.MapFathom();
+        await app.StartAsync();
+        return (app, app.GetTestClient(), clock);
+    }
+
+    /// <summary>A test scheme: the <c>X-User</c> header is the user, <c>X-Role</c> its role; no header, no user.</summary>
+    private sealed class HeaderAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        public const string Name = "Header";
+
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            if (!Request.Headers.TryGetValue("X-User", out Microsoft.Extensions.Primitives.StringValues user)) return Task.FromResult(AuthenticateResult.NoResult());
+            Claim[] claims = [new(ClaimTypes.Name, user.ToString()), .. Request.Headers["X-Role"].Select(role => new Claim(ClaimTypes.Role, role!))];
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, Name)), Name)));
+        }
+    }
+
+    private static async Task<JsonElement> ReadAsync(HttpClient client, string path)
+        => JsonDocument.Parse(await client.GetStringAsync(new Uri(path, UriKind.Relative))).RootElement;
+
+    private static ISnmpListener Device() => SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1", SysObjectID = Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), SysUpTime = TimeSpan.FromMinutes(2) })
+        .With(SnmpVariableSet.From([new SnmpV2Mib.SysOREntry { Index = Oid.Parse("1"), SysORID = IfMib.Module.Identity!.Value, SysORDescr = "IF-MIB", SysORUpTime = TimeSpan.Zero }]))
+        .Serve();
+
+    [Fact]
+    public async Task The_tree_is_browsed_and_read_through_where_the_plan_mounts_it()
+    {
+        await using ISnmpListener agent = Device();
+        (WebApplication app, HttpClient client, _) = await HostAsync(agent);
+        await using (app)
+        {
+            JsonElement environments = await ReadAsync(client, "/snmp/environments");
+            Assert.Equal("lab", environments[0].GetProperty("name").GetString());
+            Assert.Equal("hq", environments[0].GetProperty("scopes")[0].GetString());
+
+            JsonElement target = await ReadAsync(client, "/snmp/targets/core-1");
+            Assert.Equal("core", target.GetProperty("tags").GetProperty("role").GetString());
+            Assert.False(target.TryGetProperty("community", out _));                            // never the credential
+
+            JsonElement read = await ReadAsync(client, "/snmp/targets/core-1/get?objects=sysName.0,sysUpTime.0");
+            Assert.Equal("core-1", read[0].GetProperty("value").GetString());
+            Assert.Equal("sysName.0", read[0].GetProperty("object").GetString());
+            Assert.Equal("lab", read[0].GetProperty("environment").GetString());
+
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri("/snmp/targets/edge-9", UriKind.Relative))).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task Identify_is_a_post_and_the_configuration_is_read_only_unless_the_plan_says_otherwise()
+    {
+        await using ISnmpListener agent = Device();
+        (WebApplication app, HttpClient client, _) = await HostAsync(agent);
+        await using (app)
+        {
+            JsonElement identified = JsonDocument.Parse(await (await client.PostAsync(new Uri("/snmp/identify", UriKind.Relative), content: null)).Content.ReadAsStringAsync()).RootElement;
+            Assert.Equal(1, identified.GetProperty("identified").GetInt32());
+            JsonElement target = await ReadAsync(client, "/snmp/targets/core-1");
+            Assert.Contains("IF-MIB", target.GetProperty("identity").GetProperty("modules").EnumerateArray().Select(m => m.GetString()));
+
+            JsonElement configuration = await ReadAsync(client, "/snmp/configuration");
+            Assert.True(configuration.GetProperty("Environments").TryGetProperty("lab", out _));
+            HttpResponseMessage refused = await client.PutAsync(new Uri("/snmp/configuration/Environments/lab/Interval", UriKind.Relative), new StringContent("\"00:00:05\"", System.Text.Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, refused.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task The_plane_is_one_stream_of_events_filtered_in_its_own_grammar()
+    {
+        await using ISnmpListener agent = Device();
+        (WebApplication app, HttpClient client, FakeTimeProvider clock) = await HostAsync(agent);
+        await using (app)
+        {
+            JsonElement status = await ReadAsync(client, "/snmp/plane/status");
+            Assert.True(status.ValueKind is JsonValueKind.Object);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/snmp/plane?where=" + Uri.EscapeDataString("Object.Name == \"sysName.0\""));
+            using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+            using var ticking = new CancellationTokenSource();
+            Task ticks = Task.Run(async () => { while (!ticking.IsCancellationRequested) { clock.Advance(TimeSpan.FromSeconds(10)); await Task.Delay(50); } });
+            string? line;
+            do line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            while (line is not null && !line.StartsWith("data: ", StringComparison.Ordinal));   // past the comment that opens the stream
+            await ticking.CancelAsync();
+            await ticks;
+            Assert.NotNull(line);
+            JsonElement sample = JsonSerializer.Deserialize<JsonElement>(line["data: ".Length..]);
+            Assert.Equal("core-1", sample.GetProperty("target").GetString());
+            Assert.Equal("core-1", sample.GetProperty("value").GetString());
+        }
+    }
+    /// <summary>
+    /// A target that cannot be read is said on the plane as a failure, with its reason, beside the values -- where a
+    /// failed tick used to say nothing (PHILOSOPHY-APPLIED §7.3).
+    /// </summary>
+    [Fact]
+    public async Task The_plane_says_which_target_could_not_be_read_and_why()
+    {
+        await using ISnmpListener agent = Device();
+        (WebApplication app, HttpClient client, FakeTimeProvider clock) = await HostAsync(agent, snmp =>
+            snmp.Environment("lab", lab => lab.Scope("hq", hq => hq.Target("dark-1", "127.0.0.1:9", t => t.WithTimeout(TimeSpan.FromMilliseconds(500)).WithRetries(0)))));
+        await using (app)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/snmp/plane?where=" + Uri.EscapeDataString("Target == \"dark-1\""));
+            using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+            using var ticking = new CancellationTokenSource();
+            Task ticks = Task.Run(async () => { while (!ticking.IsCancellationRequested) { clock.Advance(TimeSpan.FromSeconds(10)); await Task.Delay(50); } });
+            string? line;
+            do line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            while (line is not null && !line.StartsWith("data: ", StringComparison.Ordinal));
+            await ticking.CancelAsync();
+            await ticks;
+            Assert.NotNull(line);
+            JsonElement failed = JsonSerializer.Deserialize<JsonElement>(line["data: ".Length..]);
+            Assert.Equal("dark-1", failed.GetProperty("target").GetString());
+            Assert.False(string.IsNullOrEmpty(failed.GetProperty("failure").GetString()));
+        }
+    }
+
+    /// <summary>
+    /// <b>Secure by default (M13).</b> Without <c>AllowAnonymous</c>, the routes that send SNMP or write the
+    /// configuration require ASP.NET Core authorization: no user is 401 and nothing is sent, a user the policy
+    /// refuses is 403, a user it admits is served. The reads of held state stay open.
+    /// </summary>
+    [Fact]
+    public async Task The_routes_that_cause_traffic_require_authorization_unless_the_plan_allows_anonymous()
+    {
+        await using ISnmpListener agent = Device();
+        (WebApplication app, HttpClient client, _) = await HostAsync(agent, snmp => snmp.WithApi(api => api.AuthorizationPolicy = "snmp-operators"), secured: true);
+        await using (app)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync(new Uri("/snmp/identify", UriKind.Relative), content: null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync(new Uri("/snmp/explore", UriKind.Relative), content: null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(new Uri("/snmp/targets/core-1/get?objects=sysName.0", UriKind.Relative))).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(new Uri("/snmp/targets/core-1/table/ifTable", UriKind.Relative))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri("/snmp/targets/core-1", UriKind.Relative))).StatusCode);
+
+            using var stranger = new HttpRequestMessage(HttpMethod.Post, "/snmp/identify") { Headers = { { "X-User", "guest" } } };
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(stranger)).StatusCode);
+
+            using var operatorRequest = new HttpRequestMessage(HttpMethod.Post, "/snmp/identify") { Headers = { { "X-User", "ops" }, { "X-Role", "operator" } } };
+            HttpResponseMessage served = await client.SendAsync(operatorRequest);
+            Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+            Assert.Equal(1, JsonDocument.Parse(await served.Content.ReadAsStringAsync()).RootElement.GetProperty("identified").GetInt32());
+        }
+    }
+
+    /// <summary>A host with no authorization cannot mount the secured routes by accident: MapFathom refuses, naming both ways out.</summary>
+    [Fact]
+    public void MapFathom_without_authorization_refuses_to_serve_the_routes_that_cause_traffic()
+    {
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddFathom(snmp => snmp.Environment("lab", lab => lab.Target("core-1", "127.0.0.1:9")));
+        using WebApplication app = builder.Build();
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => app.MapFathom());
+
+        Assert.Contains("AddAuthorization", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("AllowAnonymous", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>MapFathom returns the group, so the native composition applies to every route: <c>RequireAuthorization()</c> on the whole API.</summary>
+    [Fact]
+    public async Task The_returned_group_composes_with_RequireAuthorization()
+    {
+        await using ISnmpListener agent = Device();
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Services.AddAuthentication(HeaderAuthentication.Name).AddScheme<AuthenticationSchemeOptions, HeaderAuthentication>(HeaderAuthentication.Name, null);
+        builder.Services.AddAuthorization();
+        builder.Services.AddFathom(snmp => snmp.Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        await using WebApplication app = builder.Build();
+        app.MapFathom().RequireAuthorization();
+        await app.StartAsync();
+        HttpClient client = app.GetTestClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(new Uri("/snmp/targets", UriKind.Relative))).StatusCode);
+        using var signedIn = new HttpRequestMessage(HttpMethod.Get, "/snmp/targets") { Headers = { { "X-User", "ops" } } };
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(signedIn)).StatusCode);
+    }
+
+    /// <summary>A name the MIB does not define is the caller's mistake, said as a problem naming it — never a 500.</summary>
+    [Fact]
+    public async Task An_unknown_object_or_table_is_a_problem_naming_it()
+    {
+        await using ISnmpListener agent = Device();
+        (WebApplication app, HttpClient client, _) = await HostAsync(agent);
+        await using (app)
+        {
+            HttpResponseMessage unknownObject = await client.GetAsync(new Uri("/snmp/targets/core-1/get?objects=sysName.0,noSuchObject", UriKind.Relative));
+            HttpResponseMessage unknownTable = await client.GetAsync(new Uri("/snmp/targets/core-1/table/noSuchTable", UriKind.Relative));
+
+            Assert.Equal(HttpStatusCode.BadRequest, unknownObject.StatusCode);
+            Assert.Equal("application/problem+json", unknownObject.Content.Headers.ContentType?.MediaType);
+            Assert.Contains("noSuchObject", JsonDocument.Parse(await unknownObject.Content.ReadAsStringAsync()).RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.NotFound, unknownTable.StatusCode);
+            Assert.Equal("application/problem+json", unknownTable.Content.Headers.ContentType?.MediaType);
+            Assert.Contains("noSuchTable", JsonDocument.Parse(await unknownTable.Content.ReadAsStringAsync()).RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary><c>Api: { Plane: false }</c> turns off the plane's status as well as its stream.</summary>
+    [Fact]
+    public async Task The_plane_status_is_not_served_when_the_plan_turns_the_plane_off()
+    {
+        await using ISnmpListener agent = Device();
+        (WebApplication app, HttpClient client, _) = await HostAsync(agent, snmp => snmp.WithApi(api => api.Plane = false));
+        await using (app)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri("/snmp/plane/status", UriKind.Relative))).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri("/snmp/plane", UriKind.Relative))).StatusCode);
+        }
+    }
+}

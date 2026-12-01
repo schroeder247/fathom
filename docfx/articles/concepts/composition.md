@@ -2,7 +2,7 @@
 
 Fathom builds one graph, and there are two ways to build it: **by hand**, constructing each component and
 passing it to the next, and **through the container**, where a configuration describes the same graph and
-`AddSnmp` composes it. The two produce the same objects. This page shows the same graph both ways and
+`AddFathom` composes it. The two produce the same objects. This page shows the same graph both ways and
 explains what the container adds.
 
 ## Where this sits
@@ -10,10 +10,10 @@ explains what the container adds.
 ```mermaid
 flowchart LR
     D["FathomConfiguration (the configuration)"] -->|FathomContext.From| C["FathomContext"]
-    D -->|AddSnmp| S["IServiceCollection"]
-    S -->|SnmpEnvironmentComposition.Compose| E["SnmpEnvironment"]
-    H["new SnmpTargetNode / SnmpScope.Of"] --> E
-    E -->|Observe| P["SnmpDataPlane"]
+    D -->|AddFathom| S["IServiceCollection"]
+    S -->|FathomEnvironmentComposition.Compose| E["FathomEnvironment"]
+    H["new FathomTargetNode / FathomScope.Of"] --> E
+    E -->|Observe| P["FathomDataPlane"]
 ```
 
 ## The same graph, two ways
@@ -27,18 +27,20 @@ SnmpMib mib = SnmpMib.Default;
 var core1 = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161"), Community = "public" };
 var core2 = new SnmpTarget { Name = "core-2", EndPoint = IPEndPoint.Parse("10.0.0.2:161"), Community = "public" };
 
-SnmpScope dcA = SnmpScope.Of("dc-a",
+FathomScope dcA = FathomScope.Of("dc-a",
 [
-    new SnmpTargetNode(core1, new SnmpChannel(core1, exchange, new BerSnmpCodec()).WithMib(mib)),
-    new SnmpTargetNode(core2, new SnmpChannel(core2, exchange, new BerSnmpCodec()).WithMib(mib)),
+    new FathomTargetNode(core1, new SnmpChannel(core1, exchange, new BerSnmpCodec()).WithMib(mib)),
+    new FathomTargetNode(core2, new SnmpChannel(core2, exchange, new BerSnmpCodec()).WithMib(mib)),
 ]);
-await using var environment = new SnmpEnvironment([dcA], mib: mib, name: "lab");
+await using var environment = new FathomEnvironment([dcA], mib: mib, name: "lab");
 
-await using SnmpMonitor monitor = environment.Observe(new SnmpPollPlan(["sysUpTime.0"], TimeSpan.FromSeconds(10)));
+await using FathomMonitor monitor = environment.Observe(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(10)));
 ```
 
 **Through the configuration.** The same words, once, as data. The configuration is `FathomConfiguration`, written
-fluently in code, bound from configuration, or loaded from a file.
+fluently in code, or the YAML a file says for the same graph:
+
+# [C#](#tab/csharp)
 
 <!-- snippet: composition-through-configuration -->
 ```csharp
@@ -46,20 +48,44 @@ FathomConfiguration configuration = new FathomConfiguration()
     .Environment("lab", lab => lab.Scope("dc-a", scope => scope
         .Target("core-1", "10.0.0.1")
         .Target("core-2", "10.0.0.2")))
-    .Watch("up", watch => watch.WithInterval(TimeSpan.FromSeconds(10)).WithObjects("sysUpTime.0"));
+    .Watch("up", watch => watch.WithInterval(TimeSpan.FromSeconds(10)).WithObjects("sysUpTime"));
+```
 
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: composition-through-configuration -->
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Scopes:
+        dc-a:
+          Targets:
+            - { Name: core-1, Address: 10.0.0.1 }
+            - { Name: core-2, Address: 10.0.0.2 }
+  Watches:
+    up: { Interval: 00:00:10, Objects: [sysUpTime] }   # the monitor's plan, as a watch: the plane polls it
+```
+
+---
+
+The context realises either one — `FathomContext.From(configuration)` for the code, `FathomContext.From(section)` for
+the file's `Fathom` section — and its plane is the watch, observed:
+
+<!-- snippet: composition-context -->
+```csharp
 using FathomContext context = FathomContext.From(configuration);
 await context.StartAsync();
 await foreach (SnmpVariableSample sample in context.Plane!) Console.WriteLine(sample);
 ```
 
-`FathomContext.From` is the container in one line: it builds a host, calls `AddSnmp`, and hands out what the
+`FathomContext.From` is the container in one line: it builds a host, calls `AddFathom`, and hands out what the
 configuration declared through `Environments`, `Plane`, `Channels`, `Receivers`, `Agents`, `Senders`, `Mib` and
-`Status`. In an application that already has a host, the same happens with `services.AddSnmp(configuration.GetSection("Fathom"))`
-and the root is injected as `SnmpEnvironments`, `ISnmpScope`, `ISnmpNode` or `ISnmpQueryable`; one environment by name as `[FromKeyedServices("lab")] SnmpEnvironment` (or `ISnmpEnvironment`).
+`Status`. In an application that already has a host, the same happens with `services.AddFathom(configuration.GetSection("Fathom"))`
+and the root is injected as `FathomEnvironments`, `IFathomScope`, `IFathomNode` or `ISnmpQueryable`; one environment by name as `[FromKeyedServices("lab")] FathomEnvironment` (or `IFathomEnvironment`).
 
-The tree the container builds is `SnmpEnvironmentComposition.Compose(options, mib, channels, ...)`: a
-`SnmpTargetNode` per target row, a `SnmpScope` per scope, and a `SnmpVariableScope` per branch a target ends
+The tree the container builds is `FathomEnvironmentComposition.Compose(options, mib, channels, ...)`: a
+`FathomTargetNode` per target row, a `FathomScope` per scope, and a `SnmpVariableScope` per branch a target ends
 up watching. Branches union, so that last one is every level's `Variables:` rows added together, a prefix
 named at more than one level staying one branch that takes the nearest level's words, ordered by OID. There is no second model; the fluent verbs in [Fluent surface](../reference/fluent-surface.md)
 write the same options types the configuration binder fills.
@@ -72,18 +98,18 @@ By hand you own the lifetime and the wiring. The container adds five things you 
    validated by its generated validator, and `ValidateOnStart` refuses a host whose configuration is wrong before a
    socket opens. An unknown key, a `FailureRatio` above one, a `Deadline` shorter than a `Timeout`: each names
    its key.
-2. **Reload.** `SnmpEnvironments` follows `IOptionsMonitor<FathomConfiguration>`. When the file changes,
+2. **Reload.** `FathomEnvironments` follows `IOptionsMonitor<FathomConfiguration>`. When the file changes,
    `Reconcile` adds the targets that appeared, retires the ones that left, and keeps every reader attached; a
-   running `SnmpMonitor` sees the new leaves on its next tick. [Run as a service](../how-to/run-as-a-service.md) shows it.
+   running `FathomMonitor` sees the new leaves on its next tick. [Run as a service](../how-to/run-as-a-service.md) shows it.
 3. **Discovery.** A scope may say `Discover: { Service: "snmp://switches" }` instead of listing targets.
-   `SnmpDiscovery` resolves the name through the framework's service discovery (the `Services:` section, DNS
+   `FathomDiscovery` resolves the name through the framework's service discovery (the `Services:` section, DNS
    SRV, a bare host name) and asks the environment to compose again when the answer changes.
-4. **The shared wire.** One `UdpSnmpExchange` for every channel, one `SnmpRateLimits` for every target's
+4. **The shared wire.** One `UdpSnmpExchange` for every channel, one `FathomRateLimits` for every target's
    `Rate` and `InFlight`, one `ISnmpChannelFactory` that applies the target's `Retries`, `Breaker` and
    `Deadline` at its exchange and wraps every channel with the MIB and the registered decorators.
 5. **Hosting.** `FathomHostedConfiguration` starts with the host: the plane observes, the agents bind, the
    receivers open when the host starts, never when the first consumer asks. The health check `fathom` reports
-   the fold of every poll's `SnmpPollStatus`.
+   the fold of every poll's `FathomPollStatus`.
 
 ## Named things are keyed services
 
@@ -91,7 +117,7 @@ Every name in the configuration is a key. A target node, a channel profile, an a
 
 <!-- snippet: composition-keyed-services -->
 ```csharp
-public sealed record Uplinks([FromKeyedServices("core-1")] ISnmpTargetNode Core, [FromKeyedServices("uplink")] ISnmpChannel Channel);
+public sealed record Uplinks([FromKeyedServices("core-1")] IFathomTargetNode Core, [FromKeyedServices("uplink")] ISnmpChannel Channel);
 ```
 
 `context.Channels.Create("uplink")` and `context.Environments.Targets["core-1"]` are the same lookups by hand. A
@@ -107,7 +133,7 @@ The `Add*` verbs write the same configuration the file does, so code and configu
 
 | Verb | Writes |
 | --- | --- |
-| `AddSnmp(snmp => …)` | the configuration in code: `snmp.Environments`, `snmp.Watches`, `snmp.Policies`, `snmp.Channels`, `snmp.Receivers`, `snmp.Agents` — one door, layered onto whatever a file said |
+| `AddFathom(snmp => …)` | the configuration in code: `snmp.Environments`, `snmp.Watches`, `snmp.Policies`, `snmp.Channels`, `snmp.Receivers`, `snmp.Agents` — one door, layered onto whatever a file said |
 | `AddSnmpChannelDecorator(decorate)` | a decorator applied to every channel the factory mints |
 | `AddSnmpNotificationSender()` | the `ISnmpNotificationSenderFactory` |
 | `AddSnmpAgent(name, agent, configure)` | an `Agents:` entry served from the `ISnmpAgent` the delegate returns; returns the agent's builder |

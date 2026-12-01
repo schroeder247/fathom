@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -35,8 +35,8 @@ The lab the examples below run against is described in about_Fathom.
 ### EXAMPLE 1
 ```powershell
 $configuration = New-FathomConfiguration
-Add-SnmpTarget -Configuration $configuration -Environment lab -Name core-1 -Address 127.0.0.1:1161 | Export-FathomConfiguration -Path ./lab.yaml
-Get-Content -Path ./lab.yaml
+Add-SnmpTarget -Configuration $configuration -Environment lab -Name core-1 -Address 127.0.0.1:1161 | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
 ```
 
 ```Output
@@ -52,14 +52,14 @@ One target, directly under the environment `lab`, which is made along the way.
 
 ### EXAMPLE 2
 ```powershell
-$configuration = New-FathomConfiguration | Add-SnmpEnvironment -Name lab -Community public
+$configuration = New-FathomConfiguration | Add-FathomEnvironment -Name lab -Community public
 @'
 hostname,primary_ip4,site
 core-1,127.0.0.1:1161/24,dc-a
 core-2,127.0.0.1:1162/24,dc-a
 '@ | ConvertFrom-Csv | Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Tags role=core | Out-Null
 Set-FathomContext -Properties $configuration
-(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName.0 | Sort-Object -Property Target | Format-Table Target, Object, Value
+(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName | Sort-Object -Property Target | Format-Table Target, Object, Value
 ```
 
 ```Output
@@ -76,21 +76,32 @@ Rows with an IP address management system's field names (`hostname`, `primary_ip
 $configuration = New-FathomConfiguration
 Add-SnmpTarget -Configuration $configuration -Environment lab -Name core-1 -Address 127.0.0.1:1161 -Tags ([ordered]@{ role = 'core'; rack = '4' }) | Out-Null
 Add-SnmpTarget -Configuration $configuration -Environment lab -Name core-2 -Address 127.0.0.1:1162 -Tags 'role=core', 'poe' | Out-Null
-$configuration.Environments['lab'].Targets | Format-Table Name, Address, Tags
+$configuration | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
 ```
 
 ```Output
-Name   Address         Tags
-----   -------         ----
-core-1 127.0.0.1:1161 {[role, core], [rack, 4]}
-core-2 127.0.0.1:1162 {[role, core], [poe, ]}
+Fathom:
+  Environments:
+    lab:
+      Targets:
+      - Address: 127.0.0.1:1161
+        Name: core-1
+        Tags:
+          role: core
+          rack: "4"
+      - Address: 127.0.0.1:1162
+        Name: core-2
+        Tags:
+          role: core
+          poe: ""
 ```
 
-Tags as a hashtable or as `key=value` text; a word with no `=` is a tag with an empty value.
+Tags as a hashtable or as `key=value` text, written as the target's `Tags:` map; a word with no `=` is a tag with an empty value.
 
 ### EXAMPLE 4
 ```powershell
-$configuration = Get-FathomContext | New-FathomConfiguration | Add-SnmpWatch -Name system -Objects sysName.0, sysUpTime.0 -Interval 1s
+$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 1s
 Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1b -Address 127.0.0.1:1161 -Community public -Version V1 -Watches system | Out-Null
 Set-FathomContext -Properties $configuration
 Start-Sleep -Seconds 3
@@ -245,7 +256,7 @@ Accept wildcard characters: False
 ```
 
 ### -Watches
-Names of entries in the configuration's `Watches:` section to assign to these targets. The names must be declared (Add-SnmpWatch) by the time the configuration becomes the context.
+Names of entries in the configuration's `Watches:` section to assign to these targets. The names must be declared (Add-FathomWatch) by the time the configuration becomes the context.
 
 ```yaml
 Type: String[]
@@ -295,13 +306,13 @@ Add-SnmpTarget does not check for a target of the same name already in the confi
 
 [New-FathomConfiguration](New-FathomConfiguration.md)
 
-[Add-SnmpEnvironment](Add-SnmpEnvironment.md)
+[Add-FathomEnvironment](Add-FathomEnvironment.md)
 
-[Add-SnmpScope](Add-SnmpScope.md)
+[Add-FathomScope](Add-FathomScope.md)
 
-[Add-SnmpWatch](Add-SnmpWatch.md)
+[Add-FathomWatch](Add-FathomWatch.md)
 
-[Add-SnmpPolicy](Add-SnmpPolicy.md)
+[Add-FathomPolicy](Add-FathomPolicy.md)
 
 [Set-FathomContext](Set-FathomContext.md)
 

@@ -18,7 +18,7 @@ already understood by every C# developer. Examples we should reach for by defaul
   **`System.Threading.Channels`**; a consumer that wants push brings its own Rx bridge — *not* a bespoke callback list, a hand-rolled multicast, a Subject hub or a dual-interface
   type. (We learned this three times: `OnChange`/`OnCollect` callbacks, then a hand-rolled `IObservable`
   multicast, then a Subject-backed `IConnectableObservable` watcher with a `Connect()` ceremony — all replaced
-  by `SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>`, running from `Observe`, every reader on its own
+  by `FathomMonitor : IAsyncEnumerable<SnmpVariableSample>`, running from `Observe`, every reader on its own
   bounded channel. Reactions are ordinary `Where`/`Select`/`GroupBy`/`Take` — and a consumer that wants Rx's
   `DistinctUntilChanged`/`Throttle` bridges to it itself.)
 - Intervals → **`PeriodicTimer`**; time → **`TimeProvider`**; background work → **`BackgroundService`**;
@@ -27,7 +27,7 @@ already understood by every C# developer. Examples we should reach for by defaul
 
 Only hand-roll when you have **investigated and documented** that no built-in fits — and then keep it a
 *minimal adapter over the built-in interface*, not a private framework. (The one adapter in the stream plane
-is `SnmpMonitor`'s merge: each reader holds one bounded `Channel<T>` and every poll beneath writes into it,
+is `FathomMonitor`'s merge: each reader holds one bounded `Channel<T>` and every poll beneath writes into it,
 because a `ChannelReader` distributes items, so a second reader needs its own channel. Fathom carries neither
 `System.Reactive` nor `System.Interactive.Async` (dropped 2026-09-07 when the TFM moved to net10 and the
 BCL's async LINQ arrived in the box). Take a first-party dependency when it replaces bespoke code wholesale;
@@ -56,7 +56,7 @@ Three rules fall out of that, and they are the point of §0a:
    merge's completion — because nothing in .NET carries those for a pull stream.
 3. **Lock the deciding properties with tests, not prose.** The design has since moved: a monitor's reader
    holds 1024 samples and drops the oldest, so a slow reader never paces the poll, and lossless pacing is
-   left to a receiver's declared `SnmpStreamPolicy`. The properties that decide it now are
+   left to a receiver's declared `FathomStreamPolicy`. The properties that decide it now are
    pinned by `It_polls_with_no_reader_attached`, `Current_is_maintained_by_the_poll_not_by_a_reader`,
    `Disposing_the_monitor_completes_its_readers` and `A_policy_that_reports_itself_lossless_does_not_drop`,
    so a rewrite that loses one fails the suite instead of a review.
@@ -113,8 +113,8 @@ fights the wire. Efficiency on the transport and ergonomics for the caller are t
   primary handler at the bottom (does the I/O), and each exchange passes *down* through the handler chain and
   the response bubbles *back up* — so a handler sees the call **out and in**. Handlers are therefore a
   **channel** concern; provide them on the channel (decorators today; a full out/in pipeline is the same seam).
-- **Events come after, above the channel.** The monitor (`node.Observe(plan)` → `SnmpMonitor`, and the
-  configuration's `Watches:` as the `SnmpDataPlane`) sits on top and turns the results the handlers let
+- **Events come after, above the channel.** The monitor (`node.Observe(plan)` → `FathomMonitor`, and the
+  configuration's `Watches:` as the `FathomDataPlane`) sits on top and turns the results the handlers let
   through into a **stream of samples** that merges up the tree; a consumer reads it with `await foreach` and
   the BCL's async LINQ (`Where`/`GroupBy`) and `Windows`, bridging to Rx itself if it wants push. An event can't
   precede an exchange — the handler chain runs first, the sample is derived from its outcome.
@@ -159,7 +159,7 @@ inner agent (`Vacm.cs`). A new server concern (rate-limit, audit tap, USM identi
 
 ### One object-reference currency for every builder: `SnmpObjectReference`
 
-Every builder that names "which objects/subtrees does this apply to" — `SnmpPollPlan`, `Vacm.AddView`/`Exclude`,
+Every builder that names "which objects/subtrees does this apply to" — `FathomPollPlan`, `Vacm.AddView`/`Exclude`,
 `WithinSubtree`, and any future one — takes the **same currency type**, `SnmpObjectReference` (a plan's
 `Objects` list, `params SnmpObjectReference[]` elsewhere). This is
 the BCL's convertible-value-type pattern (`StringValues`, `EventId`, `PathString`): `SnmpObjectReference` converts
@@ -177,7 +177,7 @@ wires the resolver in (the variable branch, for a plan; for views, `AddVacm` on 
 and a standalone `Vacm` takes `ResolveSubtreesWith(...)`); the base default parses dotted OIDs. Result:
 
 ```csharp
-await using SnmpMonitor monitor = env.Observe(new SnmpPollPlan(
+await using FathomMonitor monitor = env.Observe(new FathomPollPlan(
     ["sysUpTime.0", mib["ifInOctets"], .. mib.Where(n => n.Name.StartsWith("if")).ToRefs()], TimeSpan.FromSeconds(30)));
 services.AddSnmpAgent("sim", _ => agent).AddVacm(v => v.AddView("ops", mib.Where(n => n.Name.StartsWith("system")).ToRefs()));
 ```
@@ -189,21 +189,21 @@ When configuration answers **"which items does this apply to?"**, express it as 
 as a **closed policy type** the engine can implement. Getting this backwards is the repo's most repeated
 mistake: it produced the deleted rule-engine, and then a `KeepFor(TimeSpan)` retention knob that had to be
 rewritten as a predicate. (The predicate is gone again: the store's retention today is
-`SnmpStoreOptions.Retention`, a `TimeSpan`, which is exactly the gap described next.)
+`FathomStoreOptions.Retention`, a `TimeSpan`, which is exactly the gap described next.)
 
 The tell is whether a caller could ever want a selection the enum didn't anticipate. Retention is a selection
 ("keep linkDown for a day and everything else for thirty" is unsayable as a `TimeSpan`), so it is a predicate.
 A view is a selection, so alongside subtrees it takes `AddView(name, oid => …)` and — from the MIB layer —
 a selection's `ToRefs()` (`AddView(name, mib.Where(node => node.Access == SmiAccess.ReadWrite).ToRefs())`). Buffering is *not* a selection: "drop the
-oldest" is a strategy `Channel<T>` implements, so `SnmpStreamPolicy` stays a closed record.
+oldest" is a strategy `Channel<T>` implements, so `FathomStreamPolicy` stays a closed record.
 
 Which of the three LINQ tiers depends on what the library does with the rule, and nothing else:
 
 | The library… | Shape | Example |
 | --- | --- | --- |
 | runs it in-process | `Func<T,bool>` | `AddView(name, oid => …)` |
-| inspects or translates it (SQL, a wire query) | `Expression<Func<T,bool>>` | `SnmpSampleStore.ReadAsync(r => …)` → `WHERE`; `SnmpQuery.Where(s => …)` prunes the walk |
-| receives it at runtime, from config or an operator | Dynamic LINQ `string` | `SnmpWatchOptions.Where("…")`, `SnmpQuery.Where("…")` |
+| inspects or translates it (SQL, a wire query) | `Expression<Func<T,bool>>` | `FathomSampleStore.ReadAsync(r => …)` → `WHERE`; `FathomQuery.Where(s => …)` prunes the walk |
+| receives it at runtime, from config or an operator | Dynamic LINQ `string` | `FathomWatchOptions.Where("…")`, `FathomQuery.Where("…")` |
 
 Parse a Dynamic LINQ string **at composition**, so a typo fails where it was written rather than inside the
 first request that needed it — the `ValidateOnStart` discipline. And do not add a `string` overload where
@@ -212,9 +212,9 @@ Dynamic LINQ form).
 
 ## 2. Everything is DI-composable, and named by the standard conventions
 
-- Registration is `Add{Feature}(...)` extension methods on `IServiceCollection` (`AddSnmp`,
-  `AddSnmpAgent`, `AddSnmpNotificationSender`, `AddSnmpChannelDecorator`, `AddSnmpSink<TSink>`, `AddSnmpMib`,
-  `AddSnmpStore`, `AddSnmpAnalysis`), living in the **library's own root
+- Registration is `Add{Feature}(...)` extension methods on `IServiceCollection` (`AddFathom`,
+  `AddSnmpAgent`, `AddSnmpNotificationSender`, `AddSnmpChannelDecorator`, `AddFathomSink<TSink>`, `AddSnmpMib`,
+  `AddFathomStore`, `AddFathomAnalysis`), living in the **library's own root
   namespace** (`Fathom`) — MS Learn's library-author guidance explicitly says **do not**
   use the `Microsoft.Extensions.DependencyInjection` namespace for non-Microsoft packages (this rule
   previously said the opposite; corrected 2026-08-21). Consumers already import the root namespace for the
@@ -226,7 +226,7 @@ Dynamic LINQ form).
 - Resolve dependencies **at composition**, never `GetService` per operation.
 - **Top-down config has two halves, and both apply to every target the environment composes**: the *handler*
   half (`AddSnmpChannelDecorator` — what wraps the channel) and the *policy* half (the configuration's
-  `Policies:`, `SnmpPolicyOptions` — what shapes the target). They must cover the same ground, or "declared once" is false for whichever path skips
+  `Policies:`, `FathomPolicyOptions` — what shapes the target). They must cover the same ground, or "declared once" is false for whichever path skips
   one; a policy is therefore required to be **idempotent**, since a target can meet the rules more than once
   (`HttpClientFactoryOptions.HttpClientActions` carries the same requirement).
 - The **factory** is the minting seam (`ISnmpChannelFactory`, `ISnmpNotificationSenderFactory`, `ISnmpAgentHostFactory`,
@@ -237,10 +237,10 @@ Dynamic LINQ form).
   just calls `factory.CreateClient(name)`, and ours resolve the same instance either way.
 - **The container is disposed asynchronously, and ownership follows what is handed over** (added 2026-11-29).
   A container holding the graph is disposed with `await using`: the framework's own `ServiceEndpointResolver`,
-  which `AddSnmp` composes, implements `IAsyncDisposable` alone, so `ServiceProvider.Dispose` refuses the graph
+  which `AddFathom` composes, implements `IAsyncDisposable` alone, so `ServiceProvider.Dispose` refuses the graph
   whatever Fathom's own types implement (`HostingTests` pins that fact; a host and `FathomContext` already
   dispose asynchronously). A type still says what its release is: a synchronous release is `IDisposable`
-  (`SnmpDiscovery`, `SnmpMibSource`), an awaited one `IAsyncDisposable`. Whoever is handed a disposable owns it —
+  (`FathomDiscovery`, `SnmpMibSource`), an awaited one `IAsyncDisposable`. Whoever is handed a disposable owns it —
   a decorator its inner channel (`DelegatingHandler`'s rule), a target node its channel — and the BCL's
   `leaveOpen` is the one way out: a node the composition builds leaves its channel to the root, which closes it
   when reconciliation drops the node and when the root goes, so a container scope that resolved the node by
@@ -249,10 +249,10 @@ Dynamic LINQ form).
   (channel decorators via `AddDecorator(...)` on `ISnmpChannelBuilder` or `AddSnmpChannelDecorator(...)`, agent
   middleware via `AddDecorator(...)` on `ISnmpAgentBuilder`) — the net-snmp helper-chain idea, in C#.
 - **The MIB is an ambient DI service — resolve object names through it, never hand a builder a MIB.**
-  `SnmpMib` is registered once (`AddSnmpMib`, and by `AddSnmp`, which `AddSnmpAgent` calls). Every
+  `SnmpMib` is registered once (`AddSnmpMib`, and by `AddFathom`, which `AddSnmpAgent` calls). Every
   builder/service that names objects resolves through it — a plan's `"sysName"` resolves against the polling
   branch's MIB, VACM binds `AddView("ops", "system")` through the container's MIB, all with **no** `WithMib(mib)`.
-  Corollary: keep references **unresolved until run** (an `SnmpPollPlan` holds `SnmpObjectReference`s until a
+  Corollary: keep references **unresolved until run** (an `FathomPollPlan` holds `SnmpObjectReference`s until a
   branch polls it) so names bind to the registered MIB at execution, not at configuration when no MIB is in
   scope yet. `WithMib(mib)` remains as an explicit per-channel override for non-DI use.
 - **Credential/identity sources are pluggable stores behind an interface, defined fluently and swapped through
@@ -273,7 +273,7 @@ thing a contributor has to remember, and a thing a contributor has to remember e
 
 ```csharp
 /// <summary>Where samples are written when the process restarts.</summary>
-[OptionsSection("archive", SnmpOptionsCardinality.Many, Order = 120)]
+[OptionsSection("archive", FathomOptionsCardinality.Many, Order = 120)]
 public sealed class SnmpArchiveOptions
 {
     /// <summary>The archive's name.</summary>
@@ -293,7 +293,7 @@ property — so `archive:` is a key a file can say and a verb can write.
    binding generator cannot see another generator's output — and `FA1002` refuses the build when an
    `[OptionsSection]` type has no property, so declaring an options type still forces its key. There is no
    property to forget.
-2. **A section that exists is composed.** The composition root (`SnmpEnvironmentComposition.cs`) walks
+2. **A section that exists is composed.** The composition root (`FathomEnvironmentComposition.cs`) walks
    `FathomConfigurationSections.InOrder` and switches over the generated `FathomConfigurationSection` with no
    default, one named arm per section — including "nothing here" as a named method. It is a switch
    *statement*, which `CS8509` does not check: `Identify`, `Sinks` and `Api` have no arm today, so for now
@@ -312,8 +312,46 @@ leaves of the graph are exactly the configuration keys.
 **Corollary: do not add a key by hand.** Adding a section property to `FathomConfiguration` with no
 `[OptionsSection]` type behind it, or restating a section's key as a string anywhere, is the drift this rule
 exists to delete. The sanctioned exceptions are the root's process-wide settings `exchange:` and `logging:`
-(`SnmpExchangeOptions`, `SnmpLoggingOptions`), which carry no attribute and are already keys by virtue of
+(`SnmpExchangeOptions`, `FathomLoggingOptions`), which carry no attribute and are already keys by virtue of
 being on the root.
+
+## 2b. One configuration, every assembly — the server included (2026-11-30)
+
+**The rule.** Every Fathom assembly that is configured reads the one `Fathom` section of the host's `IConfiguration`:
+the SDK and its tiers (Store, Analysis, Ldap, AspNetCore), the CLI, the PowerShell module, and the server. So the same
+keys work from every source `Microsoft.Extensions.Configuration` layers — a YAML or JSON file, INI, environment variables
+(`Fathom__Environments__lab__Timeout`), the command line, key-per-file secrets, a dictionary, code — and one
+`fathom.yaml` can configure a whole node, SDK and server, in one file.
+
+- **Precedence is the framework's.** The last source to hold a key wins that key; a later source with fewer list items
+  removes none. Fathom adds exactly one axis of its own: the tree's cascade, the nearest level that speaks a word
+  winning it (environment → scope → target row), with policies over both. A face never invents a third.
+- **A setting is a key; only code is code.** An assembly's settings are a section of the one graph (§2a), never a
+  section of its own beside `Fathom`, a constructor-only options type, or a file it opens itself. What only code can
+  hand over — an EF Core provider, a delegate, a decorator — stays code; a value — a batch size, a retention, an
+  address, the name of a connection string — is a key.
+- **A library Fathom hosts keeps its own keys.** `Orleans:`, `ConnectionStrings:`, `Logging:` are those libraries'
+  conventions and stay where the library reads them; Fathom names them (`ConnectionName: fathom`) and never copies them.
+- **One way to read a file, a host's.** `FathomConfigurationFile` (`Fathom.Snmp.Configuration`) is the stack every face reads
+  a configuration file with, and `AddFathomConfiguration` adds it to any builder: the file in any format, its environment's overlay (`fathom.Production.yaml`), the environment's `Fathom__…` variables, and the credentials directory `CREDENTIALS_DIRECTORY` names — the generic host's order, farthest to closest, each by the framework's own provider, and
+  every file followed (reload on). `fathom --config`, `Set-FathomContext -Path` and `Import-FathomConfiguration -Path`
+  read through it; a host has its own builder and adds it there. A face never composes sources of its own.
+- **Every format is a provider; YAML is JSON-compliant; XML is not supported.** JSON, INI, environment variables, the
+  command line and key-per-file are .NET's own providers. YAML, which .NET has no reader for, is `Fathom.Snmp.Configuration`: the
+  framework's file and stream seams over YamlDotNet, the parser Microsoft's own YAML-reading packages use, resolving
+  plain scalars by the YAML 1.2 core schema so any JSON document read as YAML gives the map the JSON provider gives
+  (`YamlConfigurationTests` holds the two to it). Every face reads YAML through it. XML is refused by design: its
+  reader turns the attribute that marks a one-item list into a `Name` key the strict binder rejects, and it brings
+  `System.Security.Cryptography.Xml`.
+
+**A part beyond the core claims its section — the way .NET configures a library it hosts.** Its options type says which
+section it is, `[FathomSection("Store")]`, as the core's say theirs with `[OptionsSection]` (§2a), and the part claims it
+where it is added: `services.AddFathomSection<FathomStoreOptions>((section, options) => section.Bind(options, …))`. The
+options pattern does the rest — bound from the same `Fathom` section the core binds (a host's, a context's, a file's),
+followed as it reloads, validated with `ValidateOnStart` — and the core binds every section but the claimed ones, so
+strictness holds on both sides. The owner binds its own type in the delegate because binding is generated at the call
+that names the type. A section no part of the process claims is refused naming it, as a typo is. `SectionClaimTests` and
+the store's `StoreSectionTests` hold it; the gaps that remain are in `PHILOSOPHY-APPLIED.md` §7.3.
 
 ## 3. Use idiomatic .NET primitives — undo anything hand-rolled
 
@@ -326,8 +364,8 @@ being on the root.
 | Streaming results | `IAsyncEnumerable<T>` + the BCL's async LINQ (`System.Linq.AsyncEnumerable`); merge = `Channel<T>` | callbacks / event floods / a bespoke operator set / Ix or Rx in the library |
 | Read-mostly data | copy-on-write **frozen** snapshot (`FrozenDictionary`) | a lock on every read |
 
-`SnmpMonitor` (`IAsyncEnumerable<SnmpVariableSample>` over per-reader bounded channels, fed by
-`SnmpPoll` = `PeriodicTimer` + `TimeProvider`) and `SnmpMib` (an immutable value over a `FrozenDictionary`) are
+`FathomMonitor` (`IAsyncEnumerable<SnmpVariableSample>` over per-reader bounded channels, fed by
+`FathomPoll` = `PeriodicTimer` + `TimeProvider`) and `SnmpMib` (an immutable value over a `FrozenDictionary`) are
 the reference implementations.
 
 **Argument guards: the form follows the position, and both forms are correct.** A guard in *statement*
@@ -335,7 +373,7 @@ position is `ArgumentNullException.ThrowIfNull(x)` / `ArgumentOutOfRangeExceptio
 sites, and the default. A guard in *expression* position is `_x = x ?? throw new ArgumentNullException(nameof(x))`
 — 68 sites, and it is not laziness: `ThrowIfNull` returns `void`, so an expression-bodied field assignment
 cannot use it without becoming two statements and losing the assignment's own shape. The split is real;
-what was missing was anyone writing it down, so a reviewer kept re-finding it (`SnmpStoreSink.cs` uses both
+what was missing was anyone writing it down, so a reviewer kept re-finding it (`FathomStoreSink.cs` uses both
 forms on adjacent lines, which is what makes it look accidental). Never "fix" one into the other.
 
 ## 3a. Invariants fall out of the collection type, never from a hand-rolled check
@@ -395,13 +433,13 @@ collection is wrong.
   Never route a reply as a message through a bounded Dataflow block — it deadlocks. The transport is a
   correlation circuit (TCS keyed by request-id).
 - **A stream** (traps, walks, polling) is an `IAsyncEnumerable<T>`; a query over it is the BCL's async LINQ;
-  push is the consumer's own bridge. `node.Observe(plan)` is a running `SnmpMonitor`, the configuration's
-  `Watches:` are the `SnmpDataPlane`, and the notification receiver (`ISnmpNotificationReceiver`) *is* an
+  push is the consumer's own bridge. `node.Observe(plan)` is a running `FathomMonitor`, the configuration's
+  `Watches:` are the `FathomDataPlane`, and the notification receiver (`ISnmpNotificationReceiver`) *is* an
   `IAsyncEnumerable<SnmpNotification>` — there is no ambient `Samples` stream. Every reader has its own bounded
   `System.Threading.Channels` channel: a monitor's reader holds 1024 samples, `DropOldest`; a receiver's is
-  shaped by a declared `SnmpStreamPolicy` (`Wait`, `DropOldest`, `DropNewest`, and it reports what it
+  shaped by a declared `FathomStreamPolicy` (`Wait`, `DropOldest`, `DropNewest`, and it reports what it
   discarded as `DroppedCount`). Bridge a stream into a hand-built graph with `await foreach`, or drain it into
-  a sink with `SnmpSinks.WriteAsync`.
+  a sink with `FathomSinks.WriteAsync`.
 - **A failure in a stream is data.** A read across targets and a poll's tick answer a target that could not be read
   with one `SnmpVariableSample` per object asked, whose `Failure` says why, and go on with the rest
   (PHILOSOPHY-APPLIED §5.9ai). A reader that wants values filters with `Failure is null` -- a text predicate that reads
@@ -432,11 +470,11 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
   schedule, policies, sinks, rules, problems, alerts, compute, the cluster, the configuration and its context — is
   `Fathom*`, as `FathomContext` and `FathomConfiguration` already are. Still qualified either way (never a bare
   `Aggregate` or `Node`), and the RFC or Microsoft word inside the qualifier as the two rules above say. A Fathom
-  concept is never called a *notification*: in SNMP that word is a trap or an inform (RFC 3416). New code follows
-  this now; renaming the SDK's existing product types is a decision recorded in PHILOSOPHY-APPLIED §7.3.
+  concept is never called a *notification*: in SNMP that word is a trap or an inform (RFC 3416). The SDK's
+  own product types were renamed to it on 2026-11-29 (PHILOSOPHY-APPLIED §3 lists them).
 - SNMP vocabulary, never HTTP: *agent*/*manager*, *varbind*, *PDU*, *community*/*USM*, *context*, *VACM*.
 - **A specific SNMP endpoint is a *target*, never a *device* — in the API.** Use `SnmpTarget`,
-  `ISnmpTargetNode`, `.Target(...)`: no "device" in an identifier, a namespace, or the XML doc comment on an
+  `IFathomTargetNode`, `.Target(...)`: no "device" in an identifier, a namespace, or the XML doc comment on an
   API member, because it is a networking-vendor word whose meaning we do not own.
   **Narrative documentation is exempt, deliberately** (amended 2026-08-24). The rule previously said "the API
   or docs", and writing the DocFX site made the cost of that clear: an SNMP administrator says *device*, and
@@ -451,8 +489,12 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
 - Qualify type names (`SnmpMessage`, `MibNode`) — never bare generic names (`Message`, `Node`, `Variable`)
   per the Framework Design Guidelines. (`Variable` → `Varbind` is done, parameters included.)
 - Acronyms are PascalCased as words, BCL-style (`MibNode` not `MIBNode`, like `XmlNode`/`JsonSerializer`).
-- Assembly name = root namespace; DI extensions live in that root namespace too (never
-  `Microsoft.Extensions.DependencyInjection` — reserved for Microsoft packages, per MS Learn).
+- **What ships is `Fathom.Snmp`; what you write is `Fathom`** (2026-11-30). A project, its assembly and its NuGet ID are
+  one name, `Fathom.Snmp.<Part>` (`Fathom.Snmp.Core`, `Fathom.Snmp.Wire`, the tool `Fathom.Snmp.Cli`), and so are the
+  PowerShell module (`Fathom.Snmp`) and every name an OS or a package manager sees (`fathom-snmp`, `FathomSnmp.Fathom`,
+  `Fathom SNMP`): "fathom" alone is other projects' name there (PHILOSOPHY-APPLIED §7.3). The namespace a consumer
+  writes is `Fathom` for every SDK assembly, as `Polly.Core`'s is `Polly`, and DI extensions live in it too (never
+  `Microsoft.Extensions.DependencyInjection` — reserved for Microsoft packages, per MS Learn). The command is `fathom`.
 - **Method-verb families follow BCL semantics, checked against what the BCL actually promises:**
   - `As*` = a **lazy, cheap view** — nothing happens until consumed (`AsReadOnly`, `SnmpValue.AsBytes`; BCL:
     `AsSpan`, `AsEnumerable`, `AsParallel`). Never name an eager or side-effectful operation `As*`.
@@ -460,17 +502,17 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
   - **Domain verbs start ongoing work** (`Serve`, `Observe`, `Start`) — anything that binds a
     socket, spawns a pump, or begins a loop gets a verb that says so, never a conversion prefix.
   - **A continuous producer is named for the verb that starts it and the noun it produces, not a one-shot
-    gather verb.** A node's `Observe(plan)` (`ISnmpPollable`) returns a running `SnmpMonitor :
+    gather verb.** A node's `Observe(plan)` (`IFathomPollable`) returns a running `FathomMonitor :
     IAsyncEnumerable<SnmpVariableSample>` — it was once `Collect`/`Collector`, which was wrong (*collect* is terminal —
     "collect a batch once" is what `GetAsync` already does — but the thing keeps polling forever), then
     briefly `StreamAsync`/`ISnmpResultStream`, then an `IConnectableObservable` of batches, then
-    `Observe`/`SnmpMonitor`, then `Watch`/`SnmpWatcher` in the archive, and is `Observe`/`SnmpMonitor` again.
+    `Observe`/`FathomMonitor`, then `Watch`/`SnmpWatcher` in the archive, and is `Observe`/`FathomMonitor` again.
     The final shape is the **conventional** one: the element that flows is a `SnmpVariableSample`, the shape of
     "a thing that arrives over time" is the language's async stream, and `Observe` returns it running.
-    **`Observe`/`SnmpMonitor` is the one word for continuous observation in C#.** The shell and the file say
+    **`Observe`/`FathomMonitor` is the one word for continuous observation in C#.** The shell and the file say
     *watch*: PowerShell's `Watch-SnmpValue` (`Watch` is an approved verb, "continually inspects or monitors a
     resource for changes"), the CLI's `fathom watch`, and the configuration's `Watches:` section, which is the
-    `SnmpDataPlane`; *watching* is the practice, and *watcher* is never a type. `IOptionsMonitor<T>` is the
+    `FathomDataPlane`; *watching* is the practice, and *watcher* is never a type. `IOptionsMonitor<T>` is the
     BCL's, untouched. **Reach for the BCL name before minting your own** — a filter is `Where`, a per-key feed is
     `GroupBy`, over the BCL's async LINQ; a change feed (`DistinctUntilChanged`) or a cooldown (`Throttle`) is
     Rx's, over the consumer's own bridge; the deleted `Deltas`/`OnlyChanges`/`When`/`OnTrap` were all bespoke
@@ -528,12 +570,12 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     these verbs the other shape: `MibChannel.WalkAsync` once materialized while its own `ISnmpChannel`
     face streamed — two shapes for one verb on one object.
   - **Narrowing verbs own axes** (the one-function model, PHILOSOPHY.md): `Where` narrows a set and
-    returns the set's own shape (`ISnmpScope.Where`); `Subtree` narrows the OID tree and returns the
+    returns the set's own shape (`IFathomScope.Where`); `Subtree` narrows the OID tree and returns the
     tree-shaped thing (`MibSubtree`, `SnmpVariableSet`, `SnmpVariableSampleBatch`); time narrows through the
     stream's vocabulary (`Windows`, `Latest`, LINQ). Never let one axis borrow another's verb: a `Where` cannot
     return a subtree (an arbitrary filter has no root and no contiguity), and a `Subtree` must never
     scan when the receiver is sorted (it is a range).
-  - **Watch the loaded words.** "Scope" already means target-set (`ISnmpScope`), subtree confinement
+  - **Watch the loaded words.** "Scope" already means target-set (`IFathomScope`), subtree confinement
     (`WithinSubtree`), and the RFC 3412 `ScopedPdu`; "set" means the object dictionary
     (`SnmpVariableSet`), the SNMP SET verb (`SetAsync`), and the configuration verb (`FathomContext.Set(...)`). All are individually
     correct (RFC terms and entrenched types stay), but do not deepen either collision with a new name.

@@ -6,13 +6,36 @@ and the shapes they return.
 
 ## Prerequisites
 
-The Setup block every how-to on this site starts from — with `using Fathom;` and `using Fathom.Snmp;`, a
-context over one target and the names it answers in:
+The Setup block every how-to on this site starts from, with `using Fathom;` and `using Fathom.Snmp;`. The
+configuration is one target — in code, or the YAML a file says for the same thing:
+
+# [C#](#tab/csharp)
+
+<!-- snippet: compose-a-request-configuration -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Environment("lab", lab => lab.Target("core-1", "10.0.0.1", target => target.WithCommunity("public")));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: compose-a-request-configuration -->
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Targets:
+        - { Name: core-1, Address: 10.0.0.1, Community: public }
+```
+
+---
+
+A context over it, and the names it answers in (from a file, `FathomContext.From(section)` takes the bound
+`Fathom` section instead — see [Configure from a file](../tutorial/08-configure-from-a-file.md)):
 
 <!-- snippet: compose-a-request-setup -->
 ```csharp
-using FathomContext context = FathomContext.From(new FathomConfiguration()
-    .Environment("lab", lab => lab.Target("core-1", "10.0.0.1", target => target.WithCommunity("public"))));
+using FathomContext context = FathomContext.From(configuration);
 
 ISnmpChannelFactory factory = context.Channels;        // mints channels over the context's one socket set
 SnmpMib mib = context.Mib;                             // the names the context resolves against
@@ -31,9 +54,9 @@ keyed by OID, typed by the MIB, readable by name.
 
 <!-- snippet: compose-a-request-read-several -->
 ```csharp
-SnmpVariableSet read = await channel.ReadAsync(["sysName.0", "sysUpTime.0", "sysContact.0"]);
+SnmpVariableSet read = await channel.ReadAsync(["sysName", "sysUpTime", "sysContact"]);
 
-Console.WriteLine($"{read.Get<string>("sysName.0")} up {read.Get<TimeSpan>("sysUpTime.0")}");
+Console.WriteLine($"{read.Get<string>("sysName")} up {read.Get<TimeSpan>("sysUpTime")}");
 ```
 
 Output:
@@ -42,7 +65,10 @@ Output:
 core-1 up 00:20:34.5600000
 ```
 
-A name resolves through the MIB the channel was minted with; a dotted OID works anywhere a name does.
+A name resolves through the MIB the channel was minted with, and means every instance it names: a scalar's
+name is its one instance (`sysName` reads `sysName.0`), a column's or a table's is every row. A dotted OID works
+anywhere a name does. The set is keyed by instance and looked up by the same names — `read.Get<string>("sysName")`
+finds the scalar's one instance, and a row is named by its index (`ifDescr.2`);
 `TryGet<T>` is the non-throwing form, and `read.Entries` is the set as a list of `SnmpVariableEntry`.
 
 "One GET" is one PDU for as many objects as fit RFC 3417's 1472 bytes — the size a datagram crosses an
@@ -60,7 +86,7 @@ last is decoded, and every sample carries the object, the value and the time it 
 
 <!-- snippet: compose-a-request-stream -->
 ```csharp
-await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName.0"), mib.Reference("ifNumber.0")]))
+await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName"), mib.Reference("ifNumber")]))
     Console.WriteLine($"{sample.Object.Name} = {sample.Value} at {sample.At:HH:mm:ss}");
 ```
 
@@ -71,8 +97,8 @@ sysName.0 = core-1 at 18:07:46
 ifNumber.0 = 2 at 18:07:46
 ```
 
-`SnmpObjectReference` is what every verb takes: a name (`mib.Reference("sysName.0")`) or an OID, and a
-string converts to it implicitly, which is why `ReadAsync(["sysName.0"])` needs no ceremony.
+`SnmpObjectReference` is what every verb takes: a name (`mib.Reference("sysName")`) or an OID, and a
+string converts to it implicitly, which is why `ReadAsync(["sysName"])` needs no ceremony.
 
 ## 3. Snapshot a branch
 
@@ -97,13 +123,13 @@ same; the request fans out to every target beneath, and each sample is stamped w
 
 <!-- snippet: compose-a-request-any-depth -->
 ```csharp
-SnmpEnvironments environment = context.Environments;
+FathomEnvironments environment = context.Environments;
 
-await foreach (SnmpVariableSample sample in environment.GetAsync(["sysName.0"]))
+await foreach (SnmpVariableSample sample in environment.GetAsync(["sysName"]))
     Console.WriteLine($"{sample.Environment}/{sample.Target}: {sample.Value}");
 
 SnmpVariableSetCollection systems = await environment.SnapshotAsync("system");   // one set per target, by name
-Console.WriteLine(systems["core-1"].Get<string>("sysDescr.0"));
+Console.WriteLine(systems["core-1"].Get<string>("sysDescr"));
 ```
 
 Output:

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+
+Fathom on macOS, installed for every user of the Mac: the distribution tools/package-macos.ps1 builds a product archive
+from, one per architecture. The parts are the Windows MSI's features (installer/windows/Package.wxs), as choices shown
+before installing:
+  cli         the self-contained fathom folder in /usr/local/lib/fathom-snmp and /usr/local/bin/fathom a link to it (on every
+              user's PATH, /etc/paths), its license and notices in /usr/local/share/doc/fathom-snmp, and
+              /usr/local/share/fathom-snmp/uninstall.sh. Always installed: selected and never enabled, so the Installer window
+              shows it ticked and greyed out. (A change file given to installer -applyChoiceChangesXML that names it can
+              still turn it off: Installer applies those as given.)
+  powershell  the module in /usr/local/share/powershell/Modules/Fathom.Snmp/<version>, PowerShell 7's all-users path on
+              macOS, which pwsh puts on PSModulePath itself. Selected by default.
+  sdk         the SDK's NuGet packages in /usr/local/share/fathom-snmp/packages, registered as a machine-wide source by
+              /Library/Application Support/NuGet/Config/Fathom.Snmp.Offline.config. Not selected by default.
+
+The script fills in what differs between builds: the title's version, hostArchitectures (arm64 or x86_64, the
+architecture the archive's fathom is built for; an x86_64 package on an Apple silicon Mac asks for Rosetta), and the
+version of the product and of each package. It reads the minimum macOS from here too, and builds the component
+packages for it: 15.0, the oldest macOS .NET 10 supports
+(https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md lists macOS 15, 26 and 27), which the
+self-contained fathom and PowerShell 7 both run on.
+-->
+<installer-gui-script minSpecVersion="2">
+  <title>Fathom SNMP</title>
+  <license file="LICENSE.txt" mime-type="text/plain" />
+  <options customize="always" require-scripts="false" hostArchitectures="" />
+  <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false" />
+  <allowed-os-versions>
+    <os-version min="15.0" />
+  </allowed-os-versions>
+  <product id="io.github.schroeder247.fathom" version="" />
+
+  <choices-outline>
+    <line choice="cli" />
+    <line choice="powershell" />
+    <line choice="sdk" />
+  </choices-outline>
+
+  <choice id="cli" title="Command line" selected="true" enabled="false"
+          description="fathom in /usr/local/lib/fathom-snmp, linked from /usr/local/bin, on every user's PATH: self-contained, so no .NET is needed to run it. Remove Fathom with sudo /usr/local/share/fathom-snmp/uninstall.sh.">
+    <pkg-ref id="io.github.schroeder247.fathom-snmp.cli" />
+  </choice>
+  <choice id="powershell" title="PowerShell module" start_selected="true"
+          description="The Fathom module for PowerShell 7.6 and later, for every user: Import-Module -Name Fathom.">
+    <pkg-ref id="io.github.schroeder247.fathom-snmp.powershell" />
+  </choice>
+  <choice id="sdk" title="SDK packages" start_selected="false"
+          description="The SDK's NuGet packages on disk, registered as the machine-wide package source 'Fathom SNMP (installed)', so a project restores them with no download.">
+    <pkg-ref id="io.github.schroeder247.fathom-snmp.sdk" />
+  </choice>
+
+  <pkg-ref id="io.github.schroeder247.fathom-snmp.cli" version="" onConclusion="none">fathom-snmp-cli.pkg</pkg-ref>
+  <pkg-ref id="io.github.schroeder247.fathom-snmp.powershell" version="" onConclusion="none">fathom-snmp-powershell.pkg</pkg-ref>
+  <pkg-ref id="io.github.schroeder247.fathom-snmp.sdk" version="" onConclusion="none">fathom-snmp-sdk.pkg</pkg-ref>
+</installer-gui-script>

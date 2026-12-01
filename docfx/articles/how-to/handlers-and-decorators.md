@@ -8,7 +8,7 @@ method.
 ## Prerequisites
 
 The Setup block from [Compose a request](compose-a-request.md#prerequisites): `channel`, `factory`,
-`target`, `context`, `services` (an `IServiceCollection` with `AddSnmp()`); for §4 `loggers`, an `ILoggerFactory`;
+`target`, `context`, `services` (an `IServiceCollection` with `AddFathom()`); for §4 `loggers`, an `ILoggerFactory`;
 for §5 `values`, the `SnmpVariableSet` an agent serves ([Serve an agent](serve-an-agent.md)).
 
 ## 1. Stack the built-in channel decorators
@@ -48,7 +48,7 @@ Around a channel, it counts the GETs that pass through it:
 <!-- snippet: handlers-and-decorators-counting-read -->
 ```csharp
 await using var counting = new Counting(factory.Create(target));
-await counting.ReadAsync(["sysName.0"]);
+await counting.ReadAsync(["sysName"]);
 Console.WriteLine(counting.Reads);              // prints: 1
 ```
 
@@ -60,7 +60,7 @@ asked for by name alike.
 
 <!-- snippet: handlers-and-decorators-every-channel -->
 ```csharp
-services.AddSnmp()
+services.AddFathom()
     .AddSnmpChannelDecorator(channel => new Counting(channel))
     .AddSnmpChannelDecorator(channel => channel.AsReadOnly());
 ```
@@ -75,18 +75,18 @@ reach through a decorated environment is decorated too.
 
 <!-- snippet: handlers-and-decorators-node -->
 ```csharp
-ISnmpScope logged = context.Environments.Logged(loggers.CreateLogger("reads"));
-await foreach (SnmpVariableSample _ in logged["core-1"].GetAsync(["sysName.0"])) { }
+IFathomScope logged = context.Environments.Logged(loggers.CreateLogger("reads"));
+await foreach (SnmpVariableSample _ in logged["core-1"].GetAsync(["sysName"])) { }
 ```
 
 Output:
 
 ```text
-dbug: reads[1000] core-1: get sysName.0
-dbug: reads[1001] core-1: get yielded 1 sample(s) in 0.1ms
+dbug: reads[1000] core-1: get sysName
+dbug: reads[1001] core-1: get yielded 1 sample(s) in 0.2ms
 ```
 
-`Logged` exists for `ISnmpEnvironment`, `ISnmpScope`, `ISnmpTargetNode` and any `ISnmpQueryable`.
+`Logged` exists for `IFathomEnvironment`, `IFathomScope`, `IFathomTargetNode` and any `ISnmpQueryable`.
 
 ## 5. Decorate an agent
 
