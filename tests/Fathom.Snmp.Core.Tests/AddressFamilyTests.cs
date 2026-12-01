@@ -40,6 +40,43 @@ public sealed class AddressFamilyTests
     }
 
     /// <summary>
+    /// <b>A dual-mode socket takes no port an IPv4 socket holds, so every reply comes back to it.</b> macOS and Windows
+    /// hand an IPv6 socket an ephemeral port without asking whether an IPv4 socket holds it, and a reply to
+    /// <c>127.0.0.1:port</c> then goes to the IPv4 socket: the exchange's answer was delivered to another agent that
+    /// happened to hold its port, and the read timed out. Two thousand loopback sockets hold an eighth of the ephemeral
+    /// range, as a farm of twins in one process would; forty exchanges of one socket each then all read, where before
+    /// the odds that none of them landed on a held port were about one in two hundred.
+    /// </summary>
+    [Fact]
+    public async Task An_exchange_takes_no_port_an_ipv4_socket_holds_so_every_reply_comes_back()
+    {
+        SnmpVariableSet served = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("four"u8.ToArray()))], SnmpMib.Default);
+        await using ISnmpListener agent = served.Serve(new IPEndPoint(IPAddress.Loopback, 0));
+        var held = new List<Socket>();
+        try
+        {
+            for (int i = 0; i < 2000; i++)
+            {
+                var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                held.Add(socket);
+                socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            }
+
+            for (int i = 0; i < 40; i++)
+            {
+                await using var exchange = new UdpSnmpExchange(new SnmpExchangeOptions { Sockets = 1 });
+                await using var channel = new SnmpChannel(new SnmpTarget { Name = "four", EndPoint = agent.EndPoint, Retries = 0 }, exchange, new BerSnmpCodec());
+
+                Assert.Equal("four", (await channel.ReadAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
+            }
+        }
+        finally
+        {
+            foreach (Socket socket in held) socket.Dispose();
+        }
+    }
+
+    /// <summary>
     /// Two rows saying the same thing are one device, and a change still reconciles around it.
     /// </summary>
     /// <remarks>

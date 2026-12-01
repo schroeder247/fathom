@@ -198,8 +198,11 @@ public sealed class HostingTests
     /// <summary>
     /// <b>A container over the graph is disposed with <c>await using</c>, and that is the framework's word.</b>
     /// <c>AddFathom</c> composes the framework's service discovery, whose resolver implements
-    /// <see cref="IAsyncDisposable"/> alone, so <see cref="ServiceProvider.Dispose"/> refuses the graph as soon as
-    /// anything has resolved through it, whatever Fathom's own types implement. The documentation pass found it:
+    /// <see cref="IAsyncDisposable"/> alone, so <see cref="ServiceProvider.Dispose"/> refuses the graph once discovery
+    /// has built it, whatever Fathom's own types implement. Discovery builds it when a configured name first needs it --
+    /// a channel to an address does not (<c>DiscoveryTests.A_host_whose_dns_resolver_cannot_be_built_still_reads_an_address</c>)
+    /// -- so whether a container refuses depends on what it has resolved, and <c>await using</c> is the disposal that holds
+    /// either way. The documentation pass found it:
     /// tutorial step 1 wrote <c>using ServiceProvider</c> and threw on the way out, naming
     /// <see cref="FathomDiscovery"/>. Discovery's own release is synchronous, so it is <see cref="IDisposable"/> and
     /// is released before the refusal: the container disposes in reverse order of creation, and discovery is
@@ -213,6 +216,8 @@ public sealed class HostingTests
         // A substrate the container did not create, so the refused disposal below leaks no socket.
         ServiceProvider provider = new ServiceCollection().AddSingleton<ISnmpExchange>(new Silent()).AddFathom().BuildServiceProvider();
         await using (provider.GetRequiredService<ISnmpChannelFactory>().Create(Somewhere)) { }
+        // What discovery builds when a configured name first needs resolving: an address alone never builds it.
+        _ = provider.GetRequiredService<Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver>();
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(provider.Dispose);
 

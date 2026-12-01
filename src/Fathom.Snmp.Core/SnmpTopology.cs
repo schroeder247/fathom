@@ -74,7 +74,65 @@ public static class SnmpTopology
         if (remote.Count == 0) return [];
         IReadOnlyDictionary<int, LldpMib.LldpLocPortEntry> ports = await device.TableAsync(LldpMib.LldpLocPortTable, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<LldpMib.LldpRemManAddrEntry> addresses = await device.TableAsync(LldpMib.LldpRemManAddrTable, cancellationToken).ConfigureAwait(false);
+        return Neighbors(target, remote, ports, addresses);
+    }
 
+    /// <summary>
+    /// <b>What every device of a scope hears</b>, by where each answered from (<see cref="SnmpSnapshot.Origin"/>): the
+    /// scope's own walks of the three tables <see cref="NeighborsAsync"/> reads on one device, every device at once -- its
+    /// ports and addresses only where it heard someone -- so a device that does not answer is its failure, among the
+    /// answers (PHILOSOPHY-APPLIED §5.9ai). A device that heard no one, or has no LLDP, has no entry.
+    /// </summary>
+    /// <param name="scope">The devices.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
+    internal static async ValueTask<IReadOnlyDictionary<string, Heard>> HeardAsync(IFathomScope scope, CancellationToken cancellationToken)
+    {
+        var heard = new Dictionary<string, Heard>(StringComparer.OrdinalIgnoreCase);
+        var hearing = new Dictionary<string, (string Target, IReadOnlyList<LldpMib.LldpRemEntry> Remote)>(StringComparer.OrdinalIgnoreCase);
+        foreach (IGrouping<string, SnmpVariableSample> walked in await SnmpSnapshot.PerOriginAsync(scope.WalkAsync(LldpMib.LldpRemTable, cancellationToken), cancellationToken).ConfigureAwait(false))
+        {
+            string target = walked.First().Target ?? string.Empty;
+            if (SnmpSnapshot.FailureOf(walked) is { } failure) heard[walked.Key] = new Heard(target, [], failure);
+            else if (SnmpTypedObjects.Keyed(LldpMib.LldpRemTable, walked) is { Count: > 0 } remote) hearing[walked.Key] = (target, [.. remote.Values]);
+        }
+
+        // The ports and the addresses, of the devices that heard someone: what turns a remote row into a neighbour.
+        var named = new HashSet<string>(hearing.Values.Select(one => one.Target), StringComparer.OrdinalIgnoreCase);
+        IFathomScope asked = scope.Where(target => named.Contains(target.Name));
+        ILookup<string, SnmpVariableSample> ports, addresses;
+        await using (asked.ConfigureAwait(false))
+        {
+            ports = await SnmpSnapshot.PerOriginAsync(asked.WalkAsync(LldpMib.LldpLocPortTable, cancellationToken), cancellationToken).ConfigureAwait(false);
+            addresses = await SnmpSnapshot.PerOriginAsync(asked.WalkAsync(LldpMib.LldpRemManAddrTable, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach ((string origin, (string target, IReadOnlyList<LldpMib.LldpRemEntry> remote)) in hearing)
+        {
+            heard[origin] = (SnmpSnapshot.FailureOf(ports[origin]) ?? SnmpSnapshot.FailureOf(addresses[origin])) is { } failure
+                ? new Heard(target, [], failure)
+                : new Heard(target, Neighbors(target, remote, SnmpTypedObjects.Keyed(LldpMib.LldpLocPortTable, ports[origin]), SnmpTypedObjects.Shape(LldpMib.LldpRemManAddrTable, addresses[origin])), null);
+        }
+
+        return heard;
+    }
+
+    /// <summary>What one device of a scope heard on its ports -- or, when it could not be read, why.</summary>
+    /// <param name="Target">The device's name.</param>
+    /// <param name="Neighbors">Who it hears; none when it could not be read.</param>
+    /// <param name="Failure">Why it could not be read; <see langword="null"/> when it answered.</param>
+    internal readonly record struct Heard(string Target, IReadOnlyList<SnmpNeighbor> Neighbors, Exception? Failure);
+
+    /// <summary>What one device's LLDP tables say is on its ports: each remote row, on the local port it names, reached at the addresses it reports.</summary>
+    /// <param name="target">The device that heard them.</param>
+    /// <param name="remote">Its <c>lldpRemTable</c>.</param>
+    /// <param name="ports">Its <c>lldpLocPortTable</c>, by port number.</param>
+    /// <param name="addresses">Its <c>lldpRemManAddrTable</c>.</param>
+    private static List<SnmpNeighbor> Neighbors(
+        string target,
+        IReadOnlyList<LldpMib.LldpRemEntry> remote,
+        IReadOnlyDictionary<int, LldpMib.LldpLocPortEntry> ports,
+        IReadOnlyList<LldpMib.LldpRemManAddrEntry> addresses)
+    {
         var managed = new Dictionary<(uint Port, uint Index), List<IPAddress>>();
         foreach (LldpMib.LldpRemManAddrEntry row in addresses)
         {
@@ -123,23 +181,41 @@ public static class SnmpTopology
     public static async ValueTask<IReadOnlyList<SnmpLink>> LinksAsync(this IFathomScope scope, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        var claims = new Dictionary<string, string>(StringComparer.Ordinal);                  // chassis id -> target
-        var heard = new List<(string Target, SnmpNeighbor Neighbor)>();
-
-        IEnumerable<IFathomTargetNode> nodes = scope is IFathomTargetNode one ? [one] : scope;   // the nodes themselves: a name may repeat across environments
-        foreach (IFathomTargetNode node in nodes)
+        if (scope is IFathomTargetNode)
         {
-            try
-            {
-                if (await node.ChassisAsync(cancellationToken).ConfigureAwait(false) is { } chassis) claims[chassis.Id] = node.Target.Name;
-                foreach (SnmpNeighbor neighbor in await node.NeighborsAsync(cancellationToken).ConfigureAwait(false))
-                    heard.Add((node.Target.Name, neighbor));
-            }
-            catch (SnmpException)
-            {
-                // A device without LLDP, or one not answering, has no links to contribute; the rest still do.
-            }
+            // A target asked alone is read as the scope of one it is, so a dark one has no links, as it has none in a scope.
+            IFathomScope alone = scope.Where(static _ => true);
+            await using (alone.ConfigureAwait(false)) return await alone.LinksAsync(cancellationToken).ConfigureAwait(false);
         }
+
+        // The scope's own reads, every device at once, so a device without LLDP, or one not answering, has no links to
+        // contribute and costs the rest none: its failure is an answer beside theirs (PHILOSOPHY-APPLIED §5.9ai). The
+        // answers are taken as the scope holds the devices, not as they arrived, so which end of a cable is A does not
+        // depend on which device was quicker.
+        var place = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (IFathomTargetNode node in scope) place.TryAdd(node.Target.Name, place.Count);
+        int Place(string? target) => place.GetValueOrDefault(target ?? string.Empty, int.MaxValue);
+
+        var claims = new Dictionary<string, string>(StringComparer.Ordinal);                  // chassis id -> target
+        var answered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (IGrouping<string, SnmpVariableSample> said in (await SnmpSnapshot.PerOriginAsync(scope.GetAsync(ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
+            .Where(answer => SnmpSnapshot.FailureOf(answer) is null)
+            .OrderBy(answer => Place(answer.First().Target)).ThenBy(answer => answer.Key, StringComparer.Ordinal))
+        {
+            string target = said.First().Target ?? string.Empty;
+            answered.Add(target);
+            if (Chassis(SnmpVariableSet.From(said)) is { } chassis) claims[chassis.Id] = target;
+        }
+
+        // A device that could not say which chassis it is is not asked who it hears: it has no links to give, and a second
+        // wait on it would only hold up the rest.
+        IFathomScope asked = scope.Where(target => answered.Contains(target.Name));
+        IReadOnlyDictionary<string, Heard> hearing;
+        await using (asked.ConfigureAwait(false)) hearing = await HeardAsync(asked, cancellationToken).ConfigureAwait(false);
+        IEnumerable<(string Target, SnmpNeighbor Neighbor)> heard = hearing
+            .Where(answer => answer.Value.Failure is null)
+            .OrderBy(answer => Place(answer.Value.Target)).ThenBy(answer => answer.Key, StringComparer.Ordinal)
+            .SelectMany(answer => answer.Value.Neighbors.Select(neighbor => (answer.Value.Target, neighbor)));
 
         var links = new List<SnmpLink>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -168,9 +244,18 @@ public static class SnmpTopology
     {
         ArgumentNullException.ThrowIfNull(device);
         var asked = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in device.GetAsync([LldpMib.LldpLocChassisIdSubtype, LldpMib.LldpLocChassisId], cancellationToken).ConfigureAwait(false))
+        await foreach (SnmpVariableSample sample in device.GetAsync(ChassisAsked, cancellationToken).ConfigureAwait(false))
             asked.Add(sample);
-        SnmpVariableSet read = SnmpVariableSet.From(asked);
+        return Chassis(SnmpVariableSet.From(asked));
+    }
+
+    /// <summary>What a chassis read asks: <c>lldpLocChassisIdSubtype</c> and <c>lldpLocChassisId</c>, in one request.</summary>
+    internal static readonly SnmpObjectReference[] ChassisAsked = [LldpMib.LldpLocChassisIdSubtype, LldpMib.LldpLocChassisId];
+
+    /// <summary>The chassis a device's answer to <see cref="ChassisAsked"/> names; <see langword="null"/> for a device without LLDP, or one that could not say.</summary>
+    /// <param name="read">What it answered.</param>
+    internal static (string Id, LldpMib.LldpChassisIdSubtype Subtype)? Chassis(SnmpVariableSet read)
+    {
         if (!read.TryGetValue(LldpMib.LldpLocChassisId.Instance.ToOid(), out SnmpValue id) || id.IsException
             || !read.TryGetValue(LldpMib.LldpLocChassisIdSubtype.Instance.ToOid(), out SnmpValue subtype) || subtype.IsException)
             return null;

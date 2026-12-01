@@ -46,7 +46,9 @@ Assert-That $true 'every file matches SHA256SUMS.txt'
 
 # 2. The CLI for this platform: unpack it and ask its version.
 $rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
-$archive = Get-ChildItem $Release -Filter "fathom-snmp-*-$rid.*" | Select-Object -First 1
+# The command line's own archive, by its extension: the release folder also holds the installers once they are built
+# into it (fathom-snmp-<version>-win-x64.msi, -osx-arm64.pkg), which a bare "-$rid.*" matches and which sort first.
+$archive = Get-ChildItem $Release -Filter "fathom-snmp-*-$rid$($rid -like 'win-*' ? '.zip' : '.tar.gz')" | Select-Object -First 1
 Assert-That ($null -ne $archive) "a CLI archive for $rid"
 $version = $archive.Name -replace ('^fathom-snmp-(.+)-' + [regex]::Escape($rid) + '\..*$'), '$1'
 $cliDir = Join-Path $work 'cli'

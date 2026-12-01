@@ -31,6 +31,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the SDK's packages go to GitHub Packages and the command line's image to `ghcr.io/schroeder247/fathom-snmp`. With their
   secrets set, the same run publishes to nuget.org, the PowerShell Gallery, a Homebrew tap, a Scoop bucket, winget
   (stable releases) and the AUR (CONTRIBUTING, *Releasing*).
+- **`Chunk(size, interval)` on a stream of samples**: the BCL's `Chunk` with a time limit. A chunk goes when it holds
+  `size` samples, and what a quiet stream holds goes when `interval` passes on the given clock, so a writer never sits
+  on its last few; when the stream ends, faults or is cancelled, the chunk it holds goes first and the fault or the
+  cancellation after it. It was the store's private batching loop, and the store now writes through it
+  (docs/SERVER-DESIGN.md §14, phase 0a).
 - **One environment for every contributor.** The repository's `compose.yaml` defines a `workspace` container (the
   pinned .NET SDK, PowerShell 7.6, net-snmp's tools) that the new dev container opens in VS Code, JetBrains,
   Codespaces or the `devcontainer` CLI, and, under the profile `lab`, the real systems the lab tests against:
@@ -164,6 +169,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A host whose DNS resolver could not start could not read even an address.** The framework's DNS resolver, which
+  discovery uses for the names a configuration lists, throws "At least one DNS server is required" from its
+  constructor on a host where it finds no server -- a Windows 11 host that lists one did -- and discovery built it
+  whenever a host composed or opened a channel, so the shipped `fathom get 127.0.0.1:1161 sysName.0` failed there.
+  Discovery now builds it when a configured name first needs resolving: an address never does, and a name that cannot
+  be resolved fails as that resolution, logged, its scope empty and the host running.
 - **The notices say what ships.** `THIRD-PARTY-NOTICES.md` named only the MIB text in the corpus, while the command
   line, the module and the .NET tool carry some sixty libraries under MIT, Apache-2.0 and BSD-3-Clause, and the command
   line the .NET runtime too. It now lists every one with its version, licence, copyright and source, gives each
@@ -185,6 +196,28 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   stopped with "the configured user limit (128) on the number of inotify instances has been reached". A file and its
   environment's overlay now share one file provider, the configuration disposes the file providers with itself, and
   the module ends the configuration a context was read from when the context is replaced.
+- **Identifying, exploring and finding links read the tree at once.** Each looped over the targets itself, with every
+  read in its own `catch`, because a read across a scope used to end on its first failure. `LinksAsync`, and
+  `ExploreAsync`'s chassis and neighbour reads, went one device after another, so every dark device cost a timeout of its
+  own. Now each is the scope's own read (PHILOSOPHY-APPLIED §5.9ai): one GET or walk across the devices at once, its
+  answers grouped by the environment and target the tree stamps on them, and any second read only of the devices that
+  answered the first. A dark device is logged or left out as before, and the dark devices' timeouts now run side by side,
+  not one after another. `fathom walk --page-size` over a scope walks a scope of the channels it mints, so it names a
+  dark target on stderr and prints the rest, as `walk` does, where before it stopped at the first.
+- The diagnostics page's event tables were a hand copy and had drifted: they lacked 1030, 1031, 2010–2017 and
+  `Fathom.Snmp.Analysis`'s 1400, while `docs/EVENT-IDS.md` covered only `Fathom.Snmp.Core` and `Fathom.Snmp.Wire`. Both are rendered
+  now from the `[LoggerMessage]` attributes of every assembly that declares one, and a test fails on either copy that
+  drifts. Every warning and error is filed on one of the page's lists of failures (logged and thrown, logged and not
+  thrown, quietly degraded), and a test fails on one left off.
+- A reader of the data plane that fell behind lost samples without a trace. Each live reader holds 1,024 samples and
+  a full buffer gives its oldest up to the newest, so a slow reader never makes a poll wait; but the buffer was made
+  without the channel's item-dropped callback, the one place a discard is seen, so nothing counted what a slow sink --
+  the history, the rules -- had lost, against the rule that every buffer's drop is counted (PHILOSOPHY-APPLIED §5.3).
+  Every drop is counted now: `FathomMonitor.DroppedCount` and `FathomDataPlane.DroppedCount`, the observable counter
+  `fathom.plane.dropped` on the hosted plane, and the reader says so on its own side -- event 1032 when it falls
+  behind, 1033 with how many it lost once it has caught up, never a line per sample. A plane takes the logger for
+  them (`new FathomDataPlane(monitor, logger)`, `FathomDataPlane.Watching(root, watches, logger)`); the hosted plane is
+  given the `Fathom.Polls` category. Found by the server design's review (`docs/SERVER-DESIGN.md` §5).
 - Composition's section dispatch was a switch statement, which C# does not check for a missing case, so the
   guarantee its comments described -- a new configuration section does not compile without an arm -- never held;
   `Identify`, `Sinks` and `Api` had none. It is a switch expression now, where CS8509 makes it hold.
@@ -231,6 +264,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `sysUpTime` without `.0` got `noSuchInstance`. Both now poll what they name.
 - **A target built over a twin answered a bare name `noSuchObject`**, because only a channel minted with the MIB
   asked for what a name means. A target or branch that knows its MIB now reads names by it over any source.
+- **On macOS and Windows a read could time out because its reply went to another socket.** Both give an IPv6 socket an
+  ephemeral port without checking IPv4 sockets, so the exchange's dual-mode socket could share a port with an IPv4
+  socket bound to an address (an agent or twin served on a free port, in this process or another), and replies sent to
+  that address went to the other socket. There the exchange now lets the IPv4 allocator choose its port and binds it by
+  name; Linux already checked both families.
+- The PowerShell tests could open a session with no providers, so no `/` drive: PowerShell caches an assembly's
+  cmdlets before its providers, and a session built between the two got the cmdlets alone. The tests build the
+  process's first session alone, as `pwsh` does.
 
 ## Breaking changes
 
@@ -263,6 +304,19 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `Add-SnmpEnvironment`, `Add-SnmpScope`, `Add-SnmpWatch`, `Add-SnmpPolicy`, `Add-SnmpSink` are `Add-Fathom…`.
   Configuration files are unchanged: no key carried the word. The wire, the MIB, values and variables, tables,
   targets, agents, channels, notifications, USM and VACM keep `Snmp`.
+- **A failure is an answer, in the stream** (PHILOSOPHY-APPLIED §5.9ai, decided 2026-12-01). A read across a scope -- an
+  environment's, a site's, the root's `GetAsync`, `WalkAsync` and queries -- used to end on the first target's failure
+  and lose every answer after it; a poll tick that failed said nothing to its readers. Now both answer a target that
+  could not be read with one `SnmpVariableSample` per object asked, whose new `Failure` is the exception and whose
+  `Value` is NULL, stamped like any answer, and go on with the rest. **A reader of a scope's read or of the plane now
+  sees failures beside values**: one that wants values filters on `Failure is null`, and a text predicate that reads
+  `Value` or `Text` already never matches a failure. A read of one target still throws, and so does a fold of one
+  target's answer (`GetValueAsync`, `TableAsync`, a target's `SnapshotAsync`). The SDK's own readers: a scope's
+  `SnapshotAsync` and `ReadAsync` give a failed target a set whose new `SnmpVariableSet.Failure` says why; a typed read
+  of every target leaves it out; the store, the log sink and a twin keep what devices said; `fathom get` and `walk`
+  over a scope print what answered, name each dark target on stderr and exit 1; in PowerShell a failure is an object in
+  the pipeline that prints as what happened (`Where-Object Failure` keeps or drops it); the API's plane carries the
+  failure (`SampleView.Failure`). A third-party `IFathomSink` sees failures and decides what to keep.
 - `ISmiValue<TSelf>` now includes `IUtf8SpanFormattable` and `IUtf8SpanParsable<TSelf>`; a value type implementing it
   outside the SDK adds the two (the SDK's `Utf8Text` shows the transcoding shape). `Oid<T>.Instance` and
   `MibColumn<TRow, T>.Instance` take `params ReadOnlySpan<uint>`: source-compatible, but a compiled caller rebuilds.

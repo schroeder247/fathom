@@ -44,7 +44,22 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
 
     /// <summary>A plane over a poll already running.</summary>
     /// <param name="monitor">The observation.</param>
-    public FathomDataPlane(FathomMonitor monitor) => _monitor = monitor ?? throw new ArgumentNullException(nameof(monitor));
+    /// <param name="logger">
+    /// Where a reader says it fell behind (1032) and, once it has caught up, how many samples it dropped (1033);
+    /// silent when <see langword="null"/>, and counted in <see cref="DroppedCount"/> either way.
+    /// </param>
+    public FathomDataPlane(FathomMonitor monitor, ILogger? logger = null)
+    {
+        _monitor = monitor ?? throw new ArgumentNullException(nameof(monitor));
+        if (logger is not null) monitor.Logging(logger);
+    }
+
+    /// <summary>
+    /// How many samples the plane's readers have dropped because they fell behind (<see cref="FathomMonitor.DroppedCount"/>):
+    /// a reader that cannot keep up costs itself its oldest samples, never the polls a missed tick. The hosted plane
+    /// reports it as <c>fathom.plane.dropped</c>.
+    /// </summary>
+    public long DroppedCount => _monitor.DroppedCount;
 
     /// <summary>
     /// The plane over the configuration's watches: one live leaf per watch, each observing its plan at the root over
@@ -53,10 +68,11 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
     /// </summary>
     /// <param name="root">The tree.</param>
     /// <param name="watches">The watches, read.</param>
+    /// <param name="logger">Where a reader says it fell behind and caught up; silent when <see langword="null"/>.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "the plane owns the monitor and disposes it")]
-    public static FathomDataPlane Watching(FathomEnvironments root, IReadOnlyList<FathomWatch> watches)
-        => new(FathomMonitor.Live(Watched(root, watches)));
+    public static FathomDataPlane Watching(FathomEnvironments root, IReadOnlyList<FathomWatch> watches, ILogger? logger = null)
+        => new(FathomMonitor.Live(Watched(root, watches)), logger);
 
     /// <summary>The watches as they stand now: a changed one restarts, an unchanged one keeps its poll, every reader stays.</summary>
     /// <param name="root">The tree.</param>
@@ -177,6 +193,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
         public async ValueTask WriteAsync(SnmpVariableSample sample, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(sample);
+            if (sample.Failure is not null) return;                       // a failure says nothing of the value a policy judges
             if (sample.Environment is null || sample.Target is null) return;
             if (!root.TryGetValue(sample.Environment, out FathomEnvironment? environment)) return;
             if (!environment.TryGet(sample.Target, out IFathomTargetNode? node) || node is not FathomTargetNode target) return;

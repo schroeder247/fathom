@@ -84,7 +84,8 @@ public sealed class NetworkTests
         await using var listener = new UdpSnmpListener(guarded, new IPEndPoint(IPAddress.Loopback, 0));
         await using var exchange = new UdpSnmpExchange();
 
-        var right = new SnmpTarget { Name = "right", EndPoint = listener.EndPoint, Community = "loopback-only", Retries = 0, Timeout = TimeSpan.FromMilliseconds(500) };
+        // The read that answers takes the default deadline; only the one that proves silence needs a short one.
+        var right = new SnmpTarget { Name = "right", EndPoint = listener.EndPoint, Community = "loopback-only", Retries = 0 };
         await using var accepted = new SnmpChannel(right, exchange, new BerSnmpCodec());
         Assert.Equal("guarded", (await accepted.ReadAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
 

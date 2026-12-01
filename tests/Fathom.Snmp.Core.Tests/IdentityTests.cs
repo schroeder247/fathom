@@ -3,6 +3,8 @@
 using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Xunit;
 
 namespace Fathom.Core.Tests;
@@ -63,6 +65,57 @@ public sealed class IdentityTests
         Assert.Equal(1, identified);
         Assert.True(context.Environments["lab"].Targets["core-1"].Target.Identity?.Implements("IF-MIB"));
     }
+
+    /// <summary>
+    /// <b>A dark device costs the rest nothing.</b> The root asks every device at once, through the tree: the one that
+    /// answers is identified and composed with its answer, and the one that does not is said once (1021) and composed
+    /// as declared.
+    /// </summary>
+    [Fact]
+    public async Task Identifying_the_tree_past_a_dark_device_identifies_the_rest_and_says_which_did_not_answer()
+    {
+        await using ISnmpListener agent = Twin("core-1", IfMib.Module.Identity!.Value).Serve();
+        await using FathomContext context = FathomContext.From(
+            new FathomConfiguration().Environment("lab", lab => lab
+                .Target("dark-1", "127.0.0.1:9", Dark)
+                .Target("core-1", agent.EndPoint.ToString())),
+            services => services.AddFakeLogging());
+        FakeLogCollector log = context.Services.GetRequiredService<FakeLogCollector>();
+
+        int identified = await context.Environments.IdentifyAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, identified);
+        Assert.True(context.Environments["lab"].Targets["core-1"].Target.Implements("IF-MIB"));
+        Assert.Null(context.Environments.Identity("lab", "dark-1"));
+        FakeLogRecord said = Assert.Single(log.GetSnapshot(), record => record.Id.Id == 1021);
+        Assert.Contains("dark-1", said.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <b>One name in two environments is two devices.</b> Each environment is an address space of its own, so the lab's
+    /// <c>core-1</c> and production's are identified apart, each by what it said, though the root asks them in one read.
+    /// </summary>
+    [Fact]
+    public async Task One_name_in_two_environments_is_two_devices_each_identified_by_what_it_said()
+    {
+        await using ISnmpListener lab = Twin("core-1", IfMib.Module.Identity!.Value).Serve();
+        await using ISnmpListener production = Twin("core-1", LldpMib.Module.Identity!.Value).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+            .Environment("lab", environment => environment.Target("core-1", lab.EndPoint.ToString()))
+            .Environment("production", environment => environment.Target("core-1", production.EndPoint.ToString())));
+
+        Assert.Equal(2, await context.Environments.IdentifyAsync(TestContext.Current.CancellationToken));
+
+        SnmpDeviceIdentity inLab = context.Environments.Identity("lab", "core-1")!;
+        SnmpDeviceIdentity inProduction = context.Environments.Identity("production", "core-1")!;
+        Assert.True(inLab.Implements("IF-MIB"));
+        Assert.False(inLab.Implements("LLDP-MIB"));
+        Assert.True(inProduction.Implements("LLDP-MIB"));
+        Assert.False(inProduction.Implements("IF-MIB"));
+    }
+
+    // A device nothing answers for: the discard port, asked once, briefly.
+    internal static void Dark(SnmpTargetOptions target) => _ = target.WithTimeout(TimeSpan.FromMilliseconds(500)).WithRetries(0);
 
     [Fact]
     public async Task Identifying_the_tree_lets_a_policy_select_on_what_a_device_implements()

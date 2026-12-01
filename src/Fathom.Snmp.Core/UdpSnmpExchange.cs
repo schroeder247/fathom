@@ -125,7 +125,8 @@ public sealed class UdpSnmpExchange : ISnmpExchange
                         : throw new InvalidOperationException($"Exchange:Bind: '{bind}' is not an address this socket's family can bind")
                     : throw new InvalidOperationException($"Exchange:Bind: '{bind}' is not an IP address")
                 : SnmpSockets.Any(socket);
-            socket.Bind(new IPEndPoint(local, 0));
+            // A port no IPv4 socket holds, or replies to it go to that socket (SnmpSockets.BindEphemeral says where that happens).
+            SnmpSockets.BindEphemeral(socket, local);
             return socket;
         })];
 

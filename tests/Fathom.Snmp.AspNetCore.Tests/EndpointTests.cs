@@ -144,6 +144,35 @@ public sealed class EndpointTests
         }
     }
     /// <summary>
+    /// A target that cannot be read is said on the plane as a failure, with its reason, beside the values -- where a
+    /// failed tick used to say nothing (PHILOSOPHY-APPLIED §7.3).
+    /// </summary>
+    [Fact]
+    public async Task The_plane_says_which_target_could_not_be_read_and_why()
+    {
+        await using ISnmpListener agent = Device();
+        (WebApplication app, HttpClient client, FakeTimeProvider clock) = await HostAsync(agent, snmp =>
+            snmp.Environment("lab", lab => lab.Scope("hq", hq => hq.Target("dark-1", "127.0.0.1:9", t => t.WithTimeout(TimeSpan.FromMilliseconds(500)).WithRetries(0)))));
+        await using (app)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/snmp/plane?where=" + Uri.EscapeDataString("Target == \"dark-1\""));
+            using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+            using var ticking = new CancellationTokenSource();
+            Task ticks = Task.Run(async () => { while (!ticking.IsCancellationRequested) { clock.Advance(TimeSpan.FromSeconds(10)); await Task.Delay(50); } });
+            string? line;
+            do line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            while (line is not null && !line.StartsWith("data: ", StringComparison.Ordinal));
+            await ticking.CancelAsync();
+            await ticks;
+            Assert.NotNull(line);
+            JsonElement failed = JsonSerializer.Deserialize<JsonElement>(line["data: ".Length..]);
+            Assert.Equal("dark-1", failed.GetProperty("target").GetString());
+            Assert.False(string.IsNullOrEmpty(failed.GetProperty("failure").GetString()));
+        }
+    }
+
+    /// <summary>
     /// <b>Secure by default (M13).</b> Without <c>AllowAnonymous</c>, the routes that send SNMP or write the
     /// configuration require ASP.NET Core authorization: no user is 401 and nothing is sent, a user the policy
     /// refuses is 403, a user it admits is served. The reads of held state stay open.

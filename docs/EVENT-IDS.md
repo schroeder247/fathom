@@ -1,6 +1,6 @@
 # Event ids
 
-Generated from every `[LoggerMessage]` in Fathom.Snmp.Core and Fathom.Snmp.Wire. `DesignConformanceTests.The_event_id_catalogue_is_generated_from_the_attributes` renders this table from the attributes and diffs it against this file, so the catalogue cannot rot (general VIII.1). Blocks: 10xx reads and polls, 11xx the wire and v3/USM, 13xx the exchange (the socket), 15xx notifications, 16xx listener, 20xx MIB import.
+Generated from every `[LoggerMessage]` in Fathom.Snmp.Analysis, Fathom.Snmp.Core, Fathom.Snmp.Ldap, Fathom.Snmp.Wire: the projects under `src/` that declare one. `DesignConformanceTests.The_event_id_catalogue_is_generated_from_the_attributes` renders this table from the attributes and diffs it against this file, so the catalogue cannot rot (general VIII.1). Blocks are an id's hundreds (10xx, 11xx, 13xx, 14xx, 15xx, 16xx, 17xx, 20xx). The diagnostics page (`docfx/articles/reference/diagnostics.md`) shows these rows block by block and says what each block is for; `DesignConformanceTests.The_diagnostics_page_shows_the_catalogue_block_by_block` diffs its tables the same way.
 
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
@@ -36,6 +36,8 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.Core and Fathom.Snmp.Wire.
 | Fathom.Snmp.Core | 1029 | Warning | `FathomLog.SeedUnknown` | `'{Service}' names no target in {Environment}, so it explores nothing; the environment holds {Targets}` |
 | Fathom.Snmp.Core | 1030 | Warning | `FathomLog.RuleFailed` | `rule '{Message}' could not be judged against {Target} {ObjectName}; the other rules continue, and this one is still asked of every sample, its later failures unsaid` |
 | Fathom.Snmp.Core | 1031 | Error | `FathomLog.ReaderFailed` | `the plane's {Reader} stopped on a failure; the plane and its other readers continue` |
+| Fathom.Snmp.Core | 1032 | Warning | `FathomLog.ReaderFellBehind` | `a reader of the plane fell behind: its buffer of {Buffer} sample(s) is full, so its oldest samples give way to the newest; the polls do not wait` |
+| Fathom.Snmp.Core | 1033 | Information | `FathomLog.ReaderCaughtUp` | `a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind` |
 | Fathom.Snmp.Core | 1100 | Debug | `V3Log.OperationStarted` | `{Operation} to {EndPoint}: {Count} varbind(s), request-id {RequestId}` |
 | Fathom.Snmp.Core | 1101 | Debug | `V3Log.OperationCompleted` | `{Operation} from {EndPoint} completed: {Count} varbind(s), request-id {RequestId}` |
 | Fathom.Snmp.Core | 1102 | Warning | `V3Log.OperationError` | `{Operation} to {EndPoint} returned error-status {ErrorStatus} at index {ErrorIndex} (request-id {RequestId})` |
@@ -45,6 +47,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.Core and Fathom.Snmp.Wire.
 | Fathom.Snmp.Core | 1106 | Warning | `V3Log.V3AuthFailed` | `USM authentication failed for reply from {EndPoint}` |
 | Fathom.Snmp.Core | 1107 | Information | `V3Log.OperationSplit` | `{Operation} to {EndPoint} answered tooBig for {Count} varbind(s) (max-repetitions {MaxRepetitions}); asking again for less` |
 | Fathom.Snmp.Core | 1108 | Trace | `V3Log.VarbindReceived` | `{EndPoint}: {Oid} = {Value}` |
+| Fathom.Snmp.Wire | 1109 | Error | `UsmLog.UsmCredentialUnreadable` | `USM credential for user '{UserName}' could not be read and was skipped: {Reason}` |
 | Fathom.Snmp.Core | 1110 | Warning | `V3Log.V3ClockWentBackwards` | `USM engine at {EndPoint} reports boots {Boots}, time {Time}, behind the boots {KnownBoots}, time {KnownTime} already seen: it restarted without keeping snmpEngineBoots, or the Report is a replay; discovering it again` |
 | Fathom.Snmp.Core | 1300 | Warning | `ExchangeLog.NoAnswer` | `'{Target}' did not answer within {Timeout:0.##}s (request-id {RequestId})` |
 | Fathom.Snmp.Core | 1301 | Debug | `ExchangeLog.ReplyUnmatched` | `A reply with request-id {RequestId} from {Source} matched no request in flight and was dropped` |
@@ -53,6 +56,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.Core and Fathom.Snmp.Wire.
 | Fathom.Snmp.Core | 1304 | Warning | `ExchangeLog.ReceiveFailed` | `Receiving on {Socket} failed; the socket stays open` |
 | Fathom.Snmp.Core | 1305 | Debug | `ExchangeLog.Retransmitting` | `'{Target}' did not answer; retransmitting ({Attempt} of {Retries})` |
 | Fathom.Snmp.Core | 1306 | Debug | `ExchangeLog.Opened` | `opened a channel to '{Name}'` |
+| Fathom.Snmp.Analysis | 1400 | None | `FathomSpikeSink.Spike` | `spike: {Series} = {Value} {Unit} (score {Score:0.##}, p = {PValue:0.####}) at {At}` |
 | Fathom.Snmp.Core | 1501 | Warning | `V3Log.InformUnacknowledged` | `Inform to {EndPoint} was never acknowledged after {Attempts} attempt(s); the manager may not have it` |
 | Fathom.Snmp.Core | 1502 | Warning | `NotificationLog.NotificationUndecodable` | `A datagram from {Source} could not be decoded as a notification and was dropped: {Reason}` |
 | Fathom.Snmp.Core | 1503 | Debug | `NotificationLog.InformAcknowledged` | `An inform from {Source} (request-id {RequestId}) was acknowledged` |
@@ -66,6 +70,10 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.Core and Fathom.Snmp.Wire.
 | Fathom.Snmp.Core | 1610 | Information | `SocketSetLog.Bound` | `listening on {EndPoint}: {Sockets} socket(s), one per address` |
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Snmp.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |
+| Fathom.Snmp.Ldap | 1700 | Information | `LdapLog.Read` | `{BaseDn}: {Devices} device(s), {Levels} level(s), {Users} user(s); {Skipped} entry(ies) left out` |
+| Fathom.Snmp.Ldap | 1701 | Warning | `LdapLog.NoAddress` | `{Dn} carries none of {Attributes}, so it is no device; it is left out` |
+| Fathom.Snmp.Ldap | 1702 | Error | `LdapLog.RefreshFailed` | `{BaseDn} could not be read again; the estate stands as it was` |
+| Fathom.Snmp.Ldap | 1703 | Warning | `LdapLog.Unnameable` | `{Dn}: '{Name}' cannot be a level's name because it contains ':', which separates configuration keys; the entry and everything under it is left out` |
 | Fathom.Snmp.Core | 2000 | Debug | `MibLog.ModulesImported` | `Imported {ModuleCount} MIB module(s): {NodeCount} object(s) resolved` |
 | Fathom.Snmp.Core | 2001 | Warning | `MibLog.DefinitionUnresolved` | `MIB object '{Name}' from module {Module} could not be resolved to an OID (unresolved anchor '{Anchor}')` |
 | Fathom.Snmp.Core | 2002 | Information | `MibLog.DirectoryLoading` | `Loading MIB modules from directory {Directory}` |
@@ -79,4 +87,3 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.Core and Fathom.Snmp.Wire.
 | Fathom.Snmp.Core | 2015 | Information | `MibAssemblyLog.Superseded` | `MIB module {Module} from {Assembly} replaces the one {Replaced} provided` |
 | Fathom.Snmp.Core | 2016 | Information | `MibAssemblyLog.Recomposed` | `MIB types composed again (generation {Generation}): {Modules} module(s)` |
 | Fathom.Snmp.Core | 2017 | Error | `MibAssemblyLog.RecomposeFailed` | `MIB types could not be composed again; the set that worked stays in place` |
-| Fathom.Snmp.Wire | 1109 | Error | `UsmLog.UsmCredentialUnreadable` | `USM credential for user '{UserName}' could not be read and was skipped: {Reason}` |

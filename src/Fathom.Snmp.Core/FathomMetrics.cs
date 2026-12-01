@@ -25,7 +25,7 @@ public sealed class FathomMetrics
     private readonly Counter<long> _reads;
     private readonly Meter _meter;
     private readonly Microsoft.Extensions.Diagnostics.Buffering.GlobalLogBuffer? _buffer;
-    private int _targets, _pending, _readers;
+    private int _targets, _pending, _readers, _dropped;
 
     // The v3 engines an operator can be told about. Registered by the agent host as each is composed, read at
     // collection -- an engine is long-lived and there are few of them, so a dictionary keyed by agent name is
@@ -138,6 +138,18 @@ public sealed class FathomMetrics
         ArgumentNullException.ThrowIfNull(count);
         if (Interlocked.Exchange(ref _readers, 1) == 0)
             _meter.CreateObservableGauge("fathom.plane.readers", count, unit: "{reader}", description: "Readers attached to the data plane right now.");
+    }
+
+    /// <summary>
+    /// What the plane's readers dropped because they fell behind, read when an exporter collects: an observable
+    /// counter over the plane's own count, so nothing mirrors it. Once per meter.
+    /// </summary>
+    /// <param name="count">How many samples they have dropped.</param>
+    public void Dropped(Func<long> count)
+    {
+        ArgumentNullException.ThrowIfNull(count);
+        if (Interlocked.Exchange(ref _dropped, 1) == 0)
+            _meter.CreateObservableCounter("fathom.plane.dropped", count, unit: "{sample}", description: "Samples the data plane's readers dropped because they fell behind, the oldest first.");
     }
 
     /// <summary>

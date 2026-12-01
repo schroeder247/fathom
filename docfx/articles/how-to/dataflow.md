@@ -60,6 +60,11 @@ anomaly 0.91: dc-b/edge-1 ifInOctets.1 = 18163
 
 An ML.NET `PredictionEngine.Predict` slots into `score` unchanged.
 
+To write the stream in bulk rather than analyse it, `Chunk(size, interval)` cuts it by count or by time, whichever
+comes first: a chunk goes when it holds `size` samples, and what a quiet stream holds goes when `interval` passes, so a
+writer never sits on its last few. It cuts by the clock the writer runs on, where `Windows` cuts by the samples' own,
+and what it holds when the stream ends or is cancelled goes first. The store writes its history this way.
+
 ## 3. A filter from text
 
 A presentation layer — a cmdlet's `-Filter`, an HTTP query string, an alert rule — hands the plane text,

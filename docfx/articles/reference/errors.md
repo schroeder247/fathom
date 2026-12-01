@@ -9,7 +9,7 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
 | Type | Where | Meaning | What to do |
 | --- | --- | --- | --- |
 | `SnmpException` | Fathom.Snmp.Wire | the base; abstract | `catch (SnmpException)` is "this SNMP operation failed" |
-| `SnmpUnreachableException` | Fathom.Snmp.Wire | the target did not answer: every retransmit timed out, the breaker is open, or the deadline passed | the one signal RFC 3413 gives; the poll logs it and asks again next tick |
+| `SnmpUnreachableException` | Fathom.Snmp.Wire | the target did not answer: every retransmit timed out, the breaker is open, or the deadline passed | the one signal RFC 3413 gives; the poll logs it, says it to its readers as a failure, and asks again next tick |
 | `SnmpOverloadedException` | Fathom.Snmp.Wire | a bound refused the exchange: the substrate's in-flight ceiling (`Exchange:InFlight`, `Exchange:Queue`) or a target's limits | carries `RetryAfter` when the bound can say |
 | `SnmpMessageSizeException` | Fathom.Snmp.Wire | the message is larger than this host will send in one datagram; nothing was sent | a GET is split before this reaches you, so it is one binding or a SET too large for UDP: write less at once |
 | `SnmpProtocolException` | Fathom.Snmp.Wire | the bytes were not SNMP: a datagram that could not be decoded where a reply was expected | a device speaking something else, or a corrupted datagram |
@@ -21,9 +21,15 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
 
 ## What is not an exception
 
-- **A poll tick that fails** is logged (event 1006) and counted (`FathomPollStatus.Failures`, the meter's
-  `fathom.poll.failed`); the cadence continues and the objects are asked again next tick. The exception
-  never reaches a reader of the stream.
+- **A poll tick that fails** is logged (event 1006), counted (`FathomPollStatus.Failures`, the meter's
+  `fathom.poll.failed`) and said to every reader of the stream as data: one `SnmpVariableSample` for each object
+  asked, whose `Failure` is the exception and whose `Value` is NULL. The cadence continues and the objects are asked
+  again next tick.
+- **A target that fails in a read across a scope** is that target's answer, not the end of the read: one sample for
+  each object asked, with its `Failure`, stamped with the target, and the read goes on with the others. A read of one
+  target throws, and so does a fold of one target's answer (`GetValueAsync`, `TableAsync`); a scope's
+  `SnapshotAsync` and `ReadAsync` give the failed target a set whose `Failure` says why. A text filter that reads the
+  value never matches a failure.
 - **A configuration that will not compose** is logged (event 1009) and the tree stays as it was. A configuration that
   will not *bind* throws `OptionsValidationException` at start, naming the key.
 - **A dropped notification** is a count (`ISnmpNotificationReceiver.DroppedCount`) under a bounded receiver

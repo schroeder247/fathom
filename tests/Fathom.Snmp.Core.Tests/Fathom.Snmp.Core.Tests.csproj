@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- The case count this project runs today. A run that discovers fewer fails (exit 9): a deleted or
          silently undiscovered test is a deliberate edit here, never a quiet shrink (general IX.4a). -->
-    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 1043</TestingPlatformCommandLineArguments>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 1070</TestingPlatformCommandLineArguments>
   </PropertyGroup>
   <PropertyGroup>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
@@ -12,6 +12,12 @@
     <!-- The documentation's programs and the cookbook: ConfigurationPairTests runs the methods that build a page's configurations. -->
     <ProjectReference Include="../../samples/Snippets/Snippets.csproj" />
     <ProjectReference Include="../../samples/Cookbook/Cookbook.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Every other assembly that declares a [LoggerMessage]: the event catalogue renders their events beside Core's
+         and Wire's, into docs/EVENT-IDS.md and the diagnostics page (DesignConformanceTests.LoggingAssemblies). -->
+    <ProjectReference Include="../../src/Fathom.Snmp.Analysis/Fathom.Snmp.Analysis.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Ldap/Fathom.Snmp.Ldap.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.11" />

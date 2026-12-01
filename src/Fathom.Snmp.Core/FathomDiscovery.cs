@@ -32,7 +32,8 @@ namespace Fathom;
 /// </remarks>
 public sealed class FathomDiscovery : IDisposable
 {
-    private readonly ServiceEndpointResolver _resolver;
+    private readonly Func<ServiceEndpointResolver> _resolve;
+    private ServiceEndpointResolver? _resolver;
     private readonly IOptionsMonitor<FathomConfiguration> _options;
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, IReadOnlyList<EndPoint>> _endpoints = new(StringComparer.OrdinalIgnoreCase);
@@ -45,8 +46,21 @@ public sealed class FathomDiscovery : IDisposable
     /// <param name="options">The configuration; a change to it re-resolves what it names.</param>
     /// <param name="loggers">Where resolution is said; silent when <see langword="null"/>.</param>
     public FathomDiscovery(ServiceEndpointResolver resolver, IOptionsMonitor<FathomConfiguration> options, ILoggerFactory? loggers = null)
+        : this(Given(resolver), options, loggers)
     {
-        _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
+    }
+
+    /// <summary>Discovery over the framework's resolver, built the first time a configured name needs it.</summary>
+    /// <param name="resolver">
+    /// Builds the framework's resolver -- the container's, as <c>AddFathom</c> registers discovery. Building it builds its
+    /// providers, DNS's among them, whose resolver throws from its constructor on a host where it finds no DNS server;
+    /// a host that never resolves a name never builds it, and one that cannot fails each such resolution, logged.
+    /// </param>
+    /// <param name="options">The configuration; a change to it re-resolves what it names.</param>
+    /// <param name="loggers">Where resolution is said; silent when <see langword="null"/>.</param>
+    internal FathomDiscovery(Func<ServiceEndpointResolver> resolver, IOptionsMonitor<FathomConfiguration> options, ILoggerFactory? loggers = null)
+    {
+        _resolve = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, "discovery")) ?? NullLogger.Instance;
         _documentChanges = options.OnChange(configuration => Fire(RefreshAsync(CancellationToken.None)));
@@ -54,6 +68,15 @@ public sealed class FathomDiscovery : IDisposable
         // answer differently: resolve them all again, and the tree follows.
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
     }
+
+    private static Func<ServiceEndpointResolver> Given(ServiceEndpointResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        return () => resolver;
+    }
+
+    // Built on first use and kept; a build that throws is tried again by the next resolution, as the container would.
+    private ServiceEndpointResolver Resolver => _resolver ??= _resolve();
 
     private void OnNetworkAddressChanged(object? sender, EventArgs e) => Fire(RefreshAsync(CancellationToken.None));
 
@@ -120,7 +143,7 @@ public sealed class FathomDiscovery : IDisposable
             }
             else
             {
-                ServiceEndpointSource source = await _resolver.GetEndpointsAsync(service, cancellationToken).ConfigureAwait(false);
+                ServiceEndpointSource source = await Resolver.GetEndpointsAsync(service, cancellationToken).ConfigureAwait(false);
                 endpoints = [.. source.Endpoints.Select(endpoint => endpoint.EndPoint)];
                 // Followed: the source's token fires once, when what it resolved to changes -- a configuration
                 // reload, a DNS record's time to live -- and that is a resolution again, with a fresh token to follow.

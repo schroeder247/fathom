@@ -58,6 +58,23 @@ public sealed class StoreTests : IAsyncLifetime
     private FathomStoreDbContext Read() => _databases.CreateDbContext();
 
     /// <summary>
+    /// A failure is not kept: the history is what the devices said, and a failure's NULL read back would claim a device
+    /// said NULL (PHILOSOPHY-APPLIED §7.3). Availability is a fact of its own, for the server to keep.
+    /// </summary>
+    [Fact]
+    public async Task A_failure_is_not_kept_as_history()
+    {
+        var store = new FathomSampleStore(_databases);
+        await store.WriteAsync(Stream(
+            Sample("1.3.6.1.2.1.1.5.0", SnmpValue.Integer(7)),
+            SnmpVariableSample.FromFailure(Oid.Parse("1.3.6.1.2.1.1.5.0"), new SnmpUnreachableException("silent"), DateTimeOffset.UnixEpoch.AddMinutes(1)) with { Target = "core-1" }));
+
+        List<SnmpVariableSample> kept = await store.ReadAsync(row => row.Target == "core-1").ToListAsync();
+
+        Assert.Equal(SnmpValue.Integer(7), Assert.Single(kept).Value);
+    }
+
+    /// <summary>
     /// The read half: history comes back as the stream it was — oldest first, deserialized by the MIB, with
     /// its provenance — so a plane, a twin or a paced replay runs over it exactly as over the wire.
     /// </summary>

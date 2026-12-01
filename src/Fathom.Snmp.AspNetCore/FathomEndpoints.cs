@@ -158,7 +158,8 @@ public static class FathomEndpoints
         target.Identity is { } who ? new IdentityView(who.ObjectId.ToString(), who.Model, who.Vendor, who.Enterprise, [.. who.Modules]) : null);
 
     private static SampleView View(SnmpVariableSample sample, SnmpMib mib)
-        => new(sample.Environment, sample.Scope, sample.Target, mib.Describe(sample.Object.Oid), sample.Object.Oid.ToString(), sample.Value.Type.ToString(), sample.Value.ToString(sample.Definition?.DisplayHint), sample.At);
+        => new(sample.Environment, sample.Scope, sample.Target, mib.Describe(sample.Object.Oid), sample.Object.Oid.ToString(), sample.Value.Type.ToString(), sample.Value.ToString(sample.Definition?.DisplayHint), sample.At,
+            sample.Failure is { } failure ? $"{failure.GetType().Name}: {failure.Message}" : null);
 
     private static object? Plain(JsonElement value) => value.ValueKind switch
     {
@@ -204,7 +205,8 @@ public sealed record IdentityView(string ObjectId, string Model, string? Vendor,
 /// <param name="Type">Its SMI type.</param>
 /// <param name="Value">Its value, rendered through the display hint.</param>
 /// <param name="At">When.</param>
-public sealed record SampleView(string? Environment, string? Scope, string? Target, string Object, string Oid, string Type, string Value, DateTimeOffset At);
+/// <param name="Failure">Why the object could not be read, when it could not: the failure's type and message; <see langword="null"/> for a value.</param>
+public sealed record SampleView(string? Environment, string? Scope, string? Target, string Object, string Oid, string Type, string Value, DateTimeOffset At, string? Failure = null);
 
 /// <summary>A table row, as the API shows it.</summary>
 /// <param name="Index">The row's INDEX.</param>

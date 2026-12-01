@@ -16,6 +16,13 @@ public static class SnmpIdentification
 {
     private static readonly Oid Enterprises = Oid.Parse("1.3.6.1.4.1");
 
+    /// <summary>
+    /// What identifying asks first: the two objects every agent has, and only those -- a GET that also names
+    /// <c>sysORLastChange</c> is refused whole by a v1 agent (noSuchName, RFC 1157 §4.1.2), which would leave every v1
+    /// device unidentified.
+    /// </summary>
+    internal static readonly SnmpObjectReference[] Asked = [SnmpV2Mib.SysObjectID, SnmpV2Mib.SysDescr];
+
     /// <summary>Read a device's identity.</summary>
     /// <param name="device">The device — a channel, a target node.</param>
     /// <param name="mib">The corpus that names what it reports; the standard corpus by default.</param>
@@ -26,14 +33,10 @@ public static class SnmpIdentification
         ArgumentNullException.ThrowIfNull(device);
         mib ??= SnmpMib.Default;
 
-        // The two every agent has, and only those: a GET that also names sysORLastChange is refused whole by a
-        // v1 agent (noSuchName, RFC 1157 §4.1.2), which would leave every v1 device unidentified.
         var asked = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in device.GetAsync([SnmpV2Mib.SysObjectID, SnmpV2Mib.SysDescr], cancellationToken).ConfigureAwait(false))
+        await foreach (SnmpVariableSample sample in device.GetAsync(Asked, cancellationToken).ConfigureAwait(false))
             asked.Add(sample);
-        SnmpV2Mib.SystemGroup system = SnmpV2Mib.SystemGroup.Bind(SnmpVariableSet.From(asked));
-        if (system.SysObjectID.Length == 0)
-            throw new SnmpProtocolException("the device did not answer sysObjectID.0, which every agent must implement (RFC 3418 §2)");
+        SnmpV2Mib.SystemGroup system = System(SnmpVariableSet.From(asked)) ?? throw Unidentified();
 
         // sysORTable is optional (a v1 agent has none): an empty table is a device that implements what it
         // implements without saying so, not a failure.
@@ -43,6 +46,21 @@ public static class SnmpIdentification
 
         return Identity(system, capabilities, mib);
     }
+
+    /// <summary>
+    /// The <c>system</c> group a device's answer to <see cref="Asked"/> binds, when it named the <c>sysObjectID</c> every
+    /// agent must implement (RFC 3418 §2); <see langword="null"/> when it did not.
+    /// </summary>
+    /// <param name="answered">What the device answered.</param>
+    internal static SnmpV2Mib.SystemGroup? System(SnmpVariableSet answered)
+    {
+        SnmpV2Mib.SystemGroup system = SnmpV2Mib.SystemGroup.Bind(answered);
+        return system.SysObjectID.Length == 0 ? null : system;
+    }
+
+    /// <summary>Why a device that answered without its <c>sysObjectID</c> is not identified.</summary>
+    internal static SnmpProtocolException Unidentified()
+        => new("the device did not answer sysObjectID.0, which every agent must implement (RFC 3418 §2)");
 
     /// <summary>The identity a <c>system</c> group and a <c>sysORTable</c> describe, as the corpus names them.</summary>
     /// <param name="system">The group.</param>

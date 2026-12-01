@@ -326,6 +326,12 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1031, Level = LogLevel.Error, Message = "the plane's {Reader} stopped on a failure; the plane and its other readers continue")]
     public static partial void ReaderFailed(ILogger logger, Exception exception, string reader);
 
+    [LoggerMessage(EventId = 1032, Level = LogLevel.Warning, Message = "a reader of the plane fell behind: its buffer of {Buffer} sample(s) is full, so its oldest samples give way to the newest; the polls do not wait")]
+    public static partial void ReaderFellBehind(ILogger logger, int buffer);
+
+    [LoggerMessage(EventId = 1033, Level = LogLevel.Information, Message = "a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind")]
+    public static partial void ReaderCaughtUp(ILogger logger, long dropped);
+
     [LoggerMessage(EventId = 1010, Message = "{Message}: {Environment}/{Scope}/{Target} {ObjectName} = {Value} at {At:O}")]
     public static partial void Rule(ILogger logger, LogLevel level, string message, string? environment, string? scope, string? target, string objectName, SnmpValue value, DateTimeOffset at);
 }

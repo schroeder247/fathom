@@ -104,7 +104,8 @@ public sealed class FathomLogSink : IFathomSink, IFathomSinkKind
     public async Task RunAsync(IAsyncEnumerable<SnmpVariableSample> samples, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(samples);
+        // What the devices said; a failure is said where it happened -- 1006 for a tick, 1002 for a read -- never as "= NULL".
         await foreach (SnmpVariableSample sample in samples.WithCancellation(cancellationToken).ConfigureAwait(false))
-            FathomLog.Sample(_logger, _level, sample.Environment, sample.Scope, sample.Target, sample.Object.Name, sample.Value, sample.At);
+            if (sample.Failure is null) FathomLog.Sample(_logger, _level, sample.Environment, sample.Scope, sample.Target, sample.Object.Name, sample.Value, sample.At);
     }
 }

@@ -202,7 +202,13 @@ public static class FathomServiceCollectionExtensions
         // on the record's period, before pass-through hands an unresolved name on as itself.
         services.AddDnsServiceEndpointProvider();
         services.AddPassThroughServiceEndpointProvider();
-        services.TryAddSingleton<FathomDiscovery>();
+        // Discovery builds the resolver when a configured name first needs it, not when the host composes: building it
+        // builds every provider, and DNS's throws from its constructor on a host where it finds no server, which would
+        // stop a host whose targets are all addresses (FathomDiscovery's internal constructor says more).
+        services.TryAddSingleton(provider => new FathomDiscovery(
+            provider.GetRequiredService<Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver>,
+            provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>(),
+            provider.GetService<ILoggerFactory>()));
         // The one sink every host has: the log. Others are registered by the packages that own them (the store,
         // the analysis), and a configuration names them by kind.
         if (!services.Any(d => d.ServiceType == typeof(FathomSinkKind) && d.ImplementationInstance is FathomSinkKind { Kind: "log" }))
@@ -304,8 +310,10 @@ public static class FathomServiceCollectionExtensions
                 throw new InvalidOperationException(
                     "nothing is watched: the configuration declares no watch naming the objects to poll, so there "
                     + "is no data plane to hand out. Add `Watches: { system: { Objects: [...] } }`, or construct new FathomDataPlane(root, plan) yourself.");
-            FathomDataPlane plane = FathomDataPlane.Watching(root, watches);
+            // A reader that falls behind says so where the sinks say they started and failed, and counts it for the meter.
+            FathomDataPlane plane = FathomDataPlane.Watching(root, watches, provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null)));
             provider.GetService<FathomMetrics>()?.Readers(() => plane.Readers);
+            provider.GetService<FathomMetrics>()?.Dropped(() => plane.DroppedCount);
             // The configuration's rules on the data, applied once by the plane, with every sample fully stamped.
             ILogger? rules = provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Rules, null));
             IDisposable? tap = Apply(watches);

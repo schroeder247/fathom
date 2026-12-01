@@ -155,8 +155,8 @@ public sealed partial class UnwiredSweepTests
     /// stayed green while <c>Fathom.Snmp.Ldap</c> used <b>1501</b> and <b>1502</b>, already taken by
     /// <c>V3Log.InformUnacknowledged</c> and <c>NotificationLog.NotificationUndecodable</c> in
     /// <c>Fathom.Snmp.Core</c>: a collision between two assemblies is invisible to a rule scoped to one. This is
-    /// section J's gating item in practice, and the reason the check is over source text — `Fathom.Snmp.Core.Tests`
-    /// has no reference to `Fathom.Snmp.Ldap`, so reflection cannot reach it and a grep can.
+    /// section J's gating item in practice, and the reason the check is over source text: a grep reaches every
+    /// project under `src/`, where reflection reaches only the ones `Fathom.Snmp.Core.Tests` references.
     /// </remarks>
     [Fact]
     public void No_event_id_is_used_twice_across_the_sdk()

@@ -91,6 +91,34 @@ public sealed class TopologyTests
     }
 
     /// <summary>
+    /// <b>A dark device has no links to give, and costs the rest none.</b> The scope is read at once, so the device that
+    /// does not answer is a failure among the answers, and the cable between the two that do is still one link.
+    /// </summary>
+    [Fact]
+    public async Task A_dark_device_leaves_the_links_between_the_devices_that_answer()
+    {
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", null).Serve();
+        await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab
+            .Target("dark-1", "127.0.0.1:9", IdentityTests.Dark)
+            .Target("core-1", a.EndPoint.ToString())
+            .Target("core-2", b.EndPoint.ToString())));
+
+        SnmpLink link = Assert.Single(await context.Environments["lab"].LinksAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(("core-1", "Gi1/0/1", "core-2", "Gi1/0/24"), (link.A.Target, link.A.Id, link.B.Target, link.B.Id));
+    }
+
+    /// <summary>A dark device asked for its links alone has none: the answer is an empty list, not the device's failure.</summary>
+    [Fact]
+    public async Task A_dark_device_asked_alone_has_no_links()
+    {
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("dark-1", "127.0.0.1:9", IdentityTests.Dark)));
+
+        Assert.Empty(await context.Environments["lab"].Targets["dark-1"].LinksAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
     /// <b>Let's also check the connected neighbours.</b> A <c>Discover</c> naming a seed follows its cables:
     /// the neighbours' management addresses become the scope's discovered targets, spoken to with the
     /// block's words, and the tree composes again with them in it.
@@ -115,6 +143,31 @@ public sealed class TopologyTests
         Assert.Equal("by-lldp", found.Tag("found"));
         Assert.True(root.Identity("lab", "core-1")!.Implements("LLDP-MIB"));            // exploring identifies as it goes
         Assert.Equal("core-2", await root["lab"].Targets[found.Name].GetValueAsync(SnmpV2Mib.SysName));   // and the neighbour answers through the tree
+    }
+
+    /// <summary>
+    /// <b>A dark seed is one failure among the seeds.</b> Every seed is asked at once: the one that does not answer is
+    /// said (1021), and the cables of the ones that do are still followed.
+    /// </summary>
+    [Fact]
+    public async Task Exploring_past_a_dark_seed_follows_the_cables_of_the_rest()
+    {
+        await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", b.EndPoint.Address).Serve();
+        await using FathomContext context = FathomContext.From(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "dark-1", "Address": "127.0.0.1:9", "Channel": { "Timeout": "00:00:00.5", "Retries": 0 } },
+                             { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://*", "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
+            """), services => Microsoft.Extensions.DependencyInjection.FakeLoggerServiceCollectionExtensions.AddFakeLogging(services));
+        var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(context.Services);
+
+        int count = await context.Environments.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, count);
+        SnmpTarget found = Assert.Single(context.Environments.Targets.Select(node => node.Target), target => target.Name is not ("core-1" or "dark-1"));
+        Assert.Equal(b.EndPoint, found.ResolvedEndPoint);
+        Assert.Contains(log.GetSnapshot(), record => record.Id.Id == 1021 && record.Message.Contains("dark-1", StringComparison.Ordinal));
     }
 
     /// <summary>

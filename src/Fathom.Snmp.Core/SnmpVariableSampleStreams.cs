@@ -65,6 +65,107 @@ public static class SnmpVariableSampleStreams
     }
 
     /// <summary>
+    /// <b>Chunks by count, or by time, whichever comes first</b> -- the BCL's <c>Chunk(size)</c> with an interval: a chunk
+    /// goes as soon as it holds <paramref name="size"/> samples, and what a quiet stream holds goes when
+    /// <paramref name="interval"/> passes on <paramref name="clock"/>, so a writer -- the store, a sink that ships rows in
+    /// bulk -- never sits on its last few samples waiting for more.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// What it took is never lost: when the stream ends, faults or is cancelled, the chunk it holds goes first, and the
+    /// fault or the cancellation after it -- a service that stops still writes its last minute. The interval is a
+    /// <see cref="PeriodicTimer"/> raced against the stream's next sample, and the pending move is kept across ticks rather
+    /// than restarted, because an async enumerator allows one move in flight and a sample half-read must not be dropped.
+    /// </para>
+    /// <para>
+    /// The minimal adapter the BCL lacks (CONVENTIONS §0a): .NET 10's async <c>Chunk</c> cuts by count alone, and Rx's
+    /// <c>Buffer(TimeSpan, int)</c> is a second stream model the library does not take. Unlike <see cref="Windows"/>, which
+    /// cuts by the samples' own clock so a replay summarises as the live stream did, this cuts by the clock a writer runs
+    /// on: it is for I/O, not for analysis.
+    /// </para>
+    /// </remarks>
+    /// <param name="samples">The stream.</param>
+    /// <param name="size">How many samples a chunk holds at most.</param>
+    /// <param name="interval">How long a quiet stream holds what it has before handing it over.</param>
+    /// <param name="clock">The clock the interval runs on; the system clock when <see langword="null"/>.</param>
+    public static IAsyncEnumerable<SnmpVariableSample[]> Chunk(this IAsyncEnumerable<SnmpVariableSample> samples, int size, TimeSpan interval, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
+        return ChunkAsync(samples, size, interval, clock ?? TimeProvider.System);
+    }
+
+    private static async IAsyncEnumerable<SnmpVariableSample[]> ChunkAsync(
+        IAsyncEnumerable<SnmpVariableSample> samples,
+        int size,
+        TimeSpan interval,
+        TimeProvider clock,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var held = new List<SnmpVariableSample>(Math.Min(size, 1024));
+        // The source is read on a token of this operator's own, so a reader that leaves early stops the move in flight
+        // rather than waiting for a sample that may never come.
+        using var reading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var timer = new PeriodicTimer(interval, clock);
+        IAsyncEnumerator<SnmpVariableSample> source = samples.GetAsyncEnumerator(reading.Token);
+        Task<bool>? moving = null, ticking = null;
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? ended = null;
+        try
+        {
+            while (true)
+            {
+                SnmpVariableSample[]? ready = null;
+#pragma warning disable CA1031 // what ended the stream is captured and thrown again once the held chunk has gone
+                try
+                {
+                    moving ??= source.MoveNextAsync().AsTask();
+                    ticking ??= timer.WaitForNextTickAsync(reading.Token).AsTask();
+                    if (await Task.WhenAny(moving, ticking).ConfigureAwait(false) == ticking && !moving.IsCompleted)
+                    {
+                        Task<bool> tick = ticking;
+                        ticking = null;
+                        await tick.ConfigureAwait(false);                                    // a cancelled wait throws
+                        if (held.Count > 0) ready = [.. held];
+                    }
+                    else
+                    {
+                        bool more = await moving.ConfigureAwait(false);
+                        moving = null;
+                        if (!more) break;
+                        held.Add(source.Current);
+                        if (held.Count >= size) ready = [.. held];
+                    }
+                }
+                catch (Exception stopped)
+                {
+                    ended = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(stopped);
+                    break;
+                }
+#pragma warning restore CA1031
+
+                if (ready is null) continue;
+                held.Clear();
+                yield return ready;
+            }
+
+            if (held.Count > 0) yield return [.. held];                                      // what was taken goes first...
+            ended?.Throw();                                                                  // ...and what ended it after
+        }
+        finally
+        {
+            await reading.CancelAsync().ConfigureAwait(false);
+            if (moving is { IsCompleted: false })
+            {
+                try { await moving.ConfigureAwait(false); }
+                catch (OperationCanceledException) { /* the move the leaving ended */ }
+            }
+
+            await source.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// The stream at the pace its samples happened: between two samples, wait their <see cref="SnmpVariableSample.At"/>
     /// difference on <paramref name="clock"/>. A replay a live consumer — a dashboard, a served twin, a model
     /// warming up — cannot tell from the day it happened. Unpaced is the default everywhere else, because

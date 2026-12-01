@@ -281,12 +281,113 @@ public sealed partial class DesignConformanceTests
     [Fact]
     public void The_event_id_catalogue_is_generated_from_the_attributes()
     {
-        string rendered = RenderEventIds(Library, typeof(Oid).Assembly);
+        string rendered = RenderEventIds();
         string path = Path.Combine(Repository.Root, "docs", "EVENT-IDS.md");
         if (Environment.GetEnvironmentVariable("FATHOM_WRITE_EVENT_IDS") == "1") File.WriteAllText(path, rendered);
         string actual = File.ReadAllText(path).ReplaceLineEndings("\n");
 
         Assert.True(rendered == actual, "docs/EVENT-IDS.md does not match the [LoggerMessage] attributes; re-render it with FATHOM_WRITE_EVENT_IDS=1 and review the diff. It must read:\n\n" + rendered);
+    }
+
+    /// <summary>
+    /// <b>The diagnostics page shows the catalogue, block by block.</b> Each event table on
+    /// <c>docfx/articles/reference/diagnostics.md</c> sits under a marker naming its block,
+    /// <c>&lt;!-- event-ids: 10xx --&gt;</c>, and is the catalogue's rows in that block (an id's hundreds), each row as
+    /// <c>docs/EVENT-IDS.md</c> has it. A table that differs, a block with events and no table, a marker naming a block
+    /// with none, a block shown twice, and a ranges table that does not name every block, or names one with no events,
+    /// all fail. <c>FATHOM_WRITE_EVENT_IDS=1</c> rewrites the tables; the headings and prose around them are the
+    /// page's own.
+    /// </summary>
+    /// <remarks>
+    /// The page kept its copy by hand, and by 2026-11-30 it lacked 1030, 1031 and 2010–2017 while carrying
+    /// Fathom.Snmp.Ldap's 1700–1703, which the catalogue did not cover. Rendered and diffed rather than pulled in with a
+    /// DocFX <c>[!INCLUDE]</c>, for three reasons. It is how every derived page on the site is already kept
+    /// (<c>SnippetTests</c>, <c>MirroredPageTests</c>; DOCS-PLAN §4 and §7), and no page includes another. An include
+    /// renders only on the site, so on GitHub the page would show the directive where its table belongs. And the page
+    /// sets the catalogue out block by block under headings of its own, which a single included file cannot do.
+    /// </remarks>
+    [Fact]
+    public void The_diagnostics_page_shows_the_catalogue_block_by_block()
+    {
+        ILookup<int, string> blocks = Catalogue(LoggingAssemblies()).ToLookup(entry => entry.Block, entry => entry.Row);
+        string path = DiagnosticsPage;
+        bool write = Environment.GetEnvironmentVariable("FATHOM_WRITE_EVENT_IDS") == "1";
+        string text = File.ReadAllText(path).ReplaceLineEndings("\n");
+        var shown = new HashSet<int>();
+        var problems = new List<string>();
+
+        string rewritten = EventTable().Replace(text, match =>
+        {
+            int block = int.Parse(match.Groups["block"].ValueSpan, provider: null);
+            if (!shown.Add(block)) problems.Add($"{block}xx has two tables");
+            if (!blocks.Contains(block))
+            {
+                problems.Add($"{block}xx is marked, but no [LoggerMessage] declares an id in it");
+                return match.Value;
+            }
+
+            string table = EventTableHeader + string.Concat(blocks[block]);
+            if (match.Groups["table"].Value != table) problems.Add($"{block}xx differs from the attributes; it must read:\n{table}");
+            return match.Groups["head"].Value + table;
+        });
+        problems.AddRange(blocks.Select(block => block.Key).Where(block => !shown.Contains(block))
+            .Select(block => $"{block}xx has events, and no table marked <!-- event-ids: {block}xx -->"));
+        HashSet<int> ranged = [.. RangeRow().Matches(text).Select(row => int.Parse(row.Groups["block"].ValueSpan, provider: null))];
+        problems.AddRange(blocks.Select(block => block.Key).Where(block => !ranged.Contains(block))
+            .Select(block => $"{block}xx has events, and no row in the ranges table"));
+        problems.AddRange(ranged.Where(block => !blocks.Contains(block))
+            .Select(block => $"the ranges table has a row for {block}xx, but no [LoggerMessage] declares an id in it"));
+        if (write && rewritten != text) File.WriteAllText(path, rewritten);
+
+        if (write) problems.RemoveAll(problem => problem.Contains(" differs from the attributes;", StringComparison.Ordinal));
+        Assert.True(problems.Count == 0, "the diagnostics page does not show the [LoggerMessage] attributes block by block; re-render its tables with FATHOM_WRITE_EVENT_IDS=1 and review the diff, and write any section or range row the problems name:\n  " + string.Join("\n  ", problems));
+    }
+
+    /// <summary>
+    /// <b>Every warning and error the SDK logs is filed on the diagnostics page.</b> The page sorts failures into three
+    /// lists, each under a marker naming its kind: <c>&lt;!-- failures: logged and thrown --&gt;</c>,
+    /// <c>logged, not thrown</c> and <c>quietly degraded</c>. A bullet files the ids it opens with. Every
+    /// <c>Warning</c> and <c>Error</c> the attributes declare must open a bullet on at least one list, no id may be filed
+    /// as both thrown and not thrown, and every id a list names must be one the attributes declare.
+    /// </summary>
+    /// <remarks>
+    /// Which list an event belongs on is what its call site does when the failure happens, which reflection cannot see,
+    /// so the page holds the sorting and this asks only that nothing is left unsorted, sorted both ways, or named after
+    /// it is gone. An event may sit on two lists when both are true of it: 1302 is dropped, and a sign of a spoofed reply.
+    /// </remarks>
+    [Fact]
+    public void Every_warning_and_error_is_filed_on_the_diagnostics_page()
+    {
+        (MethodInfo Method, LoggerMessageAttribute Attribute)[] catalogue = [.. LoggingAssemblies().SelectMany(LoggerMessages)];
+        string text = File.ReadAllText(DiagnosticsPage).ReplaceLineEndings("\n");
+        (string Kind, int[] Filed, int[] Named)[] lists =
+        [
+            .. FailureList().Matches(text).Select(list => (
+                list.Groups["kind"].Value,
+                FiledIds().Matches(list.Groups["list"].Value).SelectMany(bullet => BoldId().Matches(bullet.Value)).Select(Id).ToArray(),
+                BoldId().Matches(list.Groups["list"].Value).Select(Id).ToArray())),
+        ];
+        string[] kinds = ["logged and thrown", "logged, not thrown", "quietly degraded"];
+        HashSet<int> filed = [.. lists.SelectMany(list => list.Filed)];
+        HashSet<int> declared = [.. catalogue.Select(entry => entry.Attribute.EventId)];
+        var problems = new List<string>();
+
+        problems.AddRange(kinds.Except(lists.Select(list => list.Kind)).Select(kind => $"no list is marked <!-- failures: {kind} -->"));
+        problems.AddRange(lists.Select(list => list.Kind).Except(kinds).Select(kind => $"<!-- failures: {kind} --> is no kind of list; the kinds are: {string.Join("; ", kinds)}"));
+        problems.AddRange(catalogue
+            .Where(entry => entry.Attribute.Level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical)
+            .Where(entry => !filed.Contains(entry.Attribute.EventId))
+            .OrderBy(entry => entry.Attribute.EventId)
+            .Select(entry => $"{entry.Attribute.EventId} ({entry.Attribute.Level}, `{entry.Method.DeclaringType!.Name}.{entry.Method.Name}`) is on none of the lists"));
+        problems.AddRange(lists.Where(list => list.Kind == kinds[0]).SelectMany(list => list.Filed)
+            .Intersect(lists.Where(list => list.Kind == kinds[1]).SelectMany(list => list.Filed))
+            .Select(id => $"{id} is filed as both thrown and not thrown"));
+        problems.AddRange(lists.SelectMany(list => list.Named).Where(id => !declared.Contains(id)).Distinct()
+            .Select(id => $"**{id}** is named on a list, but no [LoggerMessage] declares it"));
+
+        Assert.True(problems.Count == 0, "the diagnostics page's lists of failures do not match the [LoggerMessage] attributes; file each event on the list its call site earns:\n  " + string.Join("\n  ", problems));
+
+        static int Id(Match match) => int.Parse(match.Groups["id"].ValueSpan, provider: null);
     }
 
     /// <summary>
@@ -454,19 +555,91 @@ public sealed partial class DesignConformanceTests
             .Where(entry => entry.Attribute is not null)
             .Select(entry => (entry.Method, entry.Attribute!));
 
-    private static string RenderEventIds(params Assembly[] assemblies)
+    /// <summary>
+    /// <b>Every assembly that logs:</b> each project under <c>src/</c> whose sources declare a <c>[LoggerMessage]</c>,
+    /// loaded by its folder's name. The catalogue's two renderings and <c>EventIdCoverageTests</c> all read this one
+    /// call, so they cannot disagree about what the SDK logs.
+    /// </summary>
+    /// <remarks>
+    /// Found in the source tree rather than listed, because a list is what let the diagnostics page drift: the catalogue
+    /// covered the two assemblies it named while Fathom.Snmp.Ldap and Fathom.Snmp.Analysis logged beside them, so the page carried
+    /// Fathom.Snmp.Ldap's events by hand and Fathom.Snmp.Analysis's not at all. A project that starts logging fails here, by name,
+    /// until this project references it, rather than going missing from the page.
+    /// </remarks>
+    internal static Assembly[] LoggingAssemblies()
     {
+        string[] projects =
+        [
+            .. Directory.EnumerateDirectories(Path.Combine(Repository.Root, "src"))
+                .Where(project => Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
+                    .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                                && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                    .Any(file => LoggerMessageDeclaration().IsMatch(File.ReadAllText(file))))
+                .Select(project => Path.GetFileName(project))
+                .Order(StringComparer.Ordinal),
+        ];
+        return [.. projects.Select(Load)];
+
+        static Assembly Load(string name)
+        {
+            try { return Assembly.Load(name); }
+            catch (FileNotFoundException missing)
+            {
+                throw new InvalidOperationException($"src/{name} declares [LoggerMessage] events, so the event catalogue renders them; reference src/{name}/{name}.csproj from Fathom.Snmp.Core.Tests", missing);
+            }
+        }
+    }
+
+    // The catalogue in id order: each event's block (its id's hundreds) and its row, the same row on every page that shows it.
+    private static IEnumerable<(int Block, string Row)> Catalogue(IEnumerable<Assembly> logging)
+        => logging
+            .SelectMany(assembly => LoggerMessages(assembly).Select(entry => (Assembly: assembly.GetName().Name, entry.Method, entry.Attribute)))
+            .OrderBy(entry => entry.Attribute.EventId)
+            .Select(entry => (entry.Attribute.EventId / 100,
+                $"| {entry.Assembly} | {entry.Attribute.EventId} | {entry.Attribute.Level} | `{entry.Method.DeclaringType!.Name}.{entry.Method.Name}` | `{entry.Attribute.Message}` |\n"));
+
+    private const string EventTableHeader = "| Assembly | Id | Level | Method | Message |\n| --- | --- | --- | --- | --- |\n";
+
+    private static string RenderEventIds()
+    {
+        Assembly[] logging = LoggingAssemblies();
+        (int Block, string Row)[] catalogue = [.. Catalogue(logging)];
         var text = new System.Text.StringBuilder();
         text.Append("# Event ids\n\n");
-        text.Append("Generated from every `[LoggerMessage]` in Fathom.Snmp.Core and Fathom.Snmp.Wire. ");
+        text.Append($"Generated from every `[LoggerMessage]` in {string.Join(", ", logging.Select(assembly => assembly.GetName().Name))}: the projects under `src/` that declare one. ");
         text.Append("`DesignConformanceTests.The_event_id_catalogue_is_generated_from_the_attributes` renders this table from the ");
         text.Append("attributes and diffs it against this file, so the catalogue cannot rot (general VIII.1). ");
-        text.Append("Blocks: 10xx reads and polls, 11xx the wire and v3/USM, 13xx the exchange (the socket), 15xx notifications, 16xx listener, 20xx MIB import.\n\n");
-        text.Append("| Assembly | Id | Level | Method | Message |\n| --- | --- | --- | --- | --- |\n");
-        foreach (Assembly assembly in assemblies.OrderBy(a => a.GetName().Name, StringComparer.Ordinal))
-            foreach ((MethodInfo method, LoggerMessageAttribute attribute) in LoggerMessages(assembly).OrderBy(entry => entry.Attribute.EventId))
-                text.Append($"| {assembly.GetName().Name} | {attribute.EventId} | {attribute.Level} | `{method.DeclaringType!.Name}.{method.Name}` | `{attribute.Message}` |\n");
+        text.Append($"Blocks are an id's hundreds ({string.Join(", ", catalogue.Select(entry => entry.Block).Distinct().Select(block => $"{block}xx"))}). ");
+        text.Append("The diagnostics page (`docfx/articles/reference/diagnostics.md`) shows these rows block by block and says what each block is for; ");
+        text.Append("`DesignConformanceTests.The_diagnostics_page_shows_the_catalogue_block_by_block` diffs its tables the same way.\n\n");
+        text.Append(EventTableHeader);
+        foreach ((_, string row) in catalogue) text.Append(row);
         return text.ToString();
     }
 
+    // A log method's declaration. A doc comment that mentions [LoggerMessage] has no parenthesis after it.
+    [GeneratedRegex(@"\[LoggerMessage\(")]
+    private static partial Regex LoggerMessageDeclaration();
+
+    private static string DiagnosticsPage => Path.Combine(Repository.Root, "docfx", "articles", "reference", "diagnostics.md");
+
+    // An event table on the diagnostics page: the marker naming its block, then every line of the table beneath it.
+    [GeneratedRegex(@"(?<head><!-- event-ids: (?<block>\d+)xx -->\n)(?<table>(?:\|.*\n)*)")]
+    private static partial Regex EventTable();
+
+    // A row of the diagnostics page's ranges table, which opens with its block in bold: "| **10xx** | reads and polls ...".
+    [GeneratedRegex(@"^\| \*\*(?<block>\d+)xx\*\* \|", RegexOptions.Multiline)]
+    private static partial Regex RangeRow();
+
+    // A list of failures on the diagnostics page: the marker naming its kind, then every bullet and continuation line.
+    [GeneratedRegex(@"<!-- failures: (?<kind>[^>]+?) -->\n(?<list>(?:(?:- |  ).*\n)*)")]
+    private static partial Regex FailureList();
+
+    // The ids a bullet opens with, the ones it files: "- **1301**, **1302**, **1303** a reply that ...".
+    [GeneratedRegex(@"^- \*\*\d+\*\*(?:, \*\*\d+\*\*)*", RegexOptions.Multiline)]
+    private static partial Regex FiledIds();
+
+    // An id as the lists write one, filed or referred to.
+    [GeneratedRegex(@"\*\*(?<id>\d+)\*\*")]
+    private static partial Regex BoldId();
 }

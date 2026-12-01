@@ -181,7 +181,7 @@ public class FathomContainer : IFathomNode
         ArgumentNullException.ThrowIfNull(objects);
         IReadOnlyList<SnmpObjectReference> asked = _mib?.Resolve(objects) ?? objects;
         return GatherAsync(
-            [.. Leaves(asked, static (mib, o) => mib.Resolve(o), [], static _ => true).Select(leaf => leaf.Stamped(leaf.Node.GetAsync(leaf.Ask, cancellationToken)))],
+            [.. Leaves(asked, static (mib, o) => mib.Resolve(o), [], static _ => true).Select(leaf => leaf.Stamped(AnsweredAsync(stop => leaf.Node.GetAsync(leaf.Ask, stop), leaf.Ask, leaf.Node, cancellationToken)))],
             cancellationToken);
     }
 
@@ -204,7 +204,7 @@ public class FathomContainer : IFathomNode
         // channel, a pump task, a linked cancellation source and thirteen async frames per level, and a
         // record copy per sample per level on the way back up. The answer is identical; the merge is one.
         return GatherAsync(
-            [.. Leaves(asked, static (mib, q) => q.Resolve(mib), [], container => container.Admits(query)).Select(leaf => leaf.Stamped(leaf.Node.QueryAsync(leaf.Ask, cancellationToken)))],
+            [.. Leaves(asked, static (mib, q) => q.Resolve(mib), [], container => container.Admits(query)).Select(leaf => leaf.Stamped(AnsweredAsync(stop => leaf.Node.QueryAsync(leaf.Ask, stop), leaf.Ask.Objects, leaf.Node, cancellationToken)))],
             cancellationToken);
     }
 
@@ -254,8 +254,58 @@ public class FathomContainer : IFathomNode
     {
         SnmpObjectReference asked = _mib?.Resolve(root) ?? root;
         return GatherAsync(
-            [.. Leaves(asked, static (mib, r) => mib.Resolve(r), [], static _ => true).Select(leaf => leaf.Stamped(leaf.Node.WalkAsync(leaf.Ask, cancellationToken)))],
+            [.. Leaves(asked, static (mib, r) => mib.Resolve(r), [], static _ => true).Select(leaf => leaf.Stamped(AnsweredAsync(stop => leaf.Node.WalkAsync(leaf.Ask, stop), [leaf.Ask], leaf.Node, cancellationToken)))],
             cancellationToken);
+    }
+
+    /// <summary>
+    /// <b>A leaf's answer, its failure included.</b> A leaf that fails -- before it returns a sequence, or after some of
+    /// it -- answers with a failure for each object it was asked (<see cref="SnmpVariableSample.Failure"/>), by its own
+    /// clock, and the read goes on with its siblings: a faulted source ends that source only (PHILOSOPHY-APPLIED §6.1),
+    /// and the failure is an answer, not the merge's fault (§7.3). Its channel has already said it (1002). Cancellation
+    /// is the reader leaving only when the reader has left; a leaf's own deadline that surfaces as one is a failure.
+    /// </summary>
+    /// <param name="ask">The question, put to the leaf.</param>
+    /// <param name="asked">What the question named: the objects of a read, the root of a walk, a query's objects.</param>
+    /// <param name="leaf">Who was asked, whose clock says when it failed.</param>
+    /// <param name="cancellationToken">The reader's.</param>
+    private static async IAsyncEnumerable<SnmpVariableSample> AnsweredAsync(
+        Func<CancellationToken, IAsyncEnumerable<SnmpVariableSample>> ask,
+        IReadOnlyList<SnmpObjectReference> asked,
+        IFathomNode leaf,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        IAsyncEnumerator<SnmpVariableSample>? reading = null;
+        Exception? failure = null;
+        try
+        {
+#pragma warning disable CA1031 // whatever a leaf throws is its answer, said as samples; only the reader leaving ends the read
+            try { reading = ask(cancellationToken).GetAsyncEnumerator(cancellationToken); }
+            catch (Exception failed) when (failed is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { failure = failed; }
+
+            while (reading is not null && failure is null)
+            {
+                bool more;
+                try { more = await reading.MoveNextAsync().ConfigureAwait(false); }
+                catch (Exception failed) when (failed is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    failure = failed;
+                    break;
+                }
+#pragma warning restore CA1031
+
+                if (!more) break;
+                yield return reading.Current;
+            }
+        }
+        finally
+        {
+            if (reading is not null) await reading.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (failure is null) yield break;
+        DateTimeOffset at = (leaf is FathomTargetNode target ? target.Clock : TimeProvider.System).GetUtcNow();
+        foreach (SnmpObjectReference @object in asked) yield return SnmpVariableSample.FromFailure(@object, failure, at);
     }
 
     /// <summary>

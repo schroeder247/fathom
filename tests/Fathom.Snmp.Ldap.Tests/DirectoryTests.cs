@@ -581,6 +581,7 @@ public sealed class DirectoryTests
         var clock = new FakeTimeProvider();
         Fake directory = Estate();
         bool broken = false;
+        var provider = new FakeLoggerProvider();
         IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Plan)))
             .AddFathomDirectory(ldap =>
@@ -589,6 +590,7 @@ public sealed class DirectoryTests
                 ldap.BaseDn = Base;
                 ldap.Refresh = TimeSpan.FromMinutes(1);
                 ldap.Clock = clock;
+                ldap.Loggers = new LoggerFactory([provider]);
                 ldap.Directory = _ => broken ? throw new InvalidOperationException("the directory is down") : directory;
             }).Build();
         Assert.Equal(4, FathomConfiguration.Bind(configuration.GetSection(FathomConfiguration.Section)).Environments.Count + 2);
@@ -598,6 +600,8 @@ public sealed class DirectoryTests
 
         FathomConfiguration bound = FathomConfiguration.Bind(configuration.GetSection(FathomConfiguration.Section));
         Assert.Equal(["acme", "globex"], bound.Environments.Keys.Order(StringComparer.Ordinal));
+        FakeLogRecord said = Assert.Single(provider.Collector.GetSnapshot(), r => r.Id.Id == 1702);
+        Assert.Equal("the directory is down", said.Exception?.Message);
 
         InvalidOperationException first = Assert.Throws<InvalidOperationException>(() => new ConfigurationBuilder()
             .AddFathomDirectory(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = Base; ldap.Directory = _ => throw new InvalidOperationException("the directory is down"); })
@@ -613,10 +617,13 @@ public sealed class DirectoryTests
         directory.Entries.Add(Entry($"OU=acme,{Base}", ("objectClass", "organizationalUnit")));
         directory.Entries.Add(Entry($"CN=ghost,OU=acme,{Base}", ("objectClass", "fathomDevice")));
         directory.Entries.Add(Entry($"CN=real,OU=acme,{Base}", ("objectClass", "fathomDevice"), ("fathomAddress", "10.0.0.1")));
+        var provider = new FakeLoggerProvider();
 
-        FathomConfiguration configuration = Configuration(directory);
+        FathomConfiguration configuration = Configuration(directory, ldap => ldap.Loggers = new LoggerFactory([provider]));
 
         Assert.Equal("real", Assert.Single(configuration.Environments["acme"].Targets).Name);
+        FakeLogRecord said = Assert.Single(provider.Collector.GetSnapshot(), r => r.Id.Id == 1701);
+        Assert.Contains(said.StructuredState!, pair => pair.Key == "Dn" && pair.Value == $"CN=ghost,OU=acme,{Base}");
     }
 
     /// <summary>The identities, as the engine asks for them: the same dictionary until the directory changes, so nothing re-localises for nothing.</summary>
