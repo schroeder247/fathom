@@ -10,24 +10,37 @@ namespace Snippets.Tutorial;
 // docfx/articles/tutorial/06-serve-and-proxy.md: a snapshot served, the plane served as twins, history replayed, notifications.
 internal static class ServeAndProxy
 {
-    public static async Task SnapshotAsync(ISnmpTargetNode core, ISnmpChannelFactory factory)
+    public static async Task SnapshotAsync(IFathomTargetNode core, ISnmpChannelFactory factory)
     {
         #region tutorial-serve-and-proxy-snapshot
         SnmpVariableSet snapshot = await core.SnapshotAsync("system");
         await using ISnmpListener proxy = snapshot.Serve(new IPEndPoint(IPAddress.Loopback, 17170), community: "public");
 
         ISnmpChannel viaProxy = factory.Create(new SnmpTarget { Name = "proxy", EndPoint = proxy.EndPoint });
-        Console.WriteLine((await viaProxy.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+        Console.WriteLine((await viaProxy.ReadAsync(["sysName"])).Get<string>("sysName"));
         #endregion
     }
 
-    public static async Task PlaneAsync(SnmpDataPlane plane, ISnmpChannelFactory factory)
+    [ConfigurationExample("tutorial-serve-and-proxy-agent")]
+    public static FathomConfiguration Agent()
+    {
+        #region tutorial-serve-and-proxy-agent
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Agent("sim", sim => sim
+                .WithBind("0.0.0.0:161")
+                .WithCommunity("public")
+                .WithNetworkCommunity("10.0.0.0/8", "ops"));   // the longest prefix wins; a listed network with another community earns silence
+        #endregion
+        return configuration;
+    }
+
+    public static async Task PlaneAsync(FathomDataPlane plane, ISnmpChannelFactory factory)
     {
         #region tutorial-serve-and-proxy-plane
         await using SnmpServedTwins twins = plane.Serve();                                 // one twin per target, on its own socket
         for (int i = 0; i < 300 && twins.Count < 2; i++) await Task.Delay(10);             // a twin is bound when its target first reports
         ISnmpChannel viaTwin = factory.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = twins.EndPoints["core-1"] });
-        SnmpVariableSet read = await viaTwin.ReadAsync(["ifInOctets.1", "sysUpTime.0"]);
+        SnmpVariableSet read = await viaTwin.ReadAsync(["ifInOctets.1", "sysUpTime"]);
         Console.WriteLine($"{twins.Count} twins; core-1's twin answers ifInOctets.1 = {read["ifInOctets.1"]}");
         #endregion
     }
@@ -42,10 +55,10 @@ internal static class ServeAndProxy
         ];
         await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-9", EndPoint = SnmpAddress.Parse("10.0.0.9") });
         await twin.WriteAsync(yesterday.ToAsyncEnumerable());                              // a store's ReadAsync feeds it the same way
-        await using var core9 = new SnmpTargetNode(twin.Target, twin);
-        await using var replayed = new SnmpEnvironment([SnmpScope.Of("archive", [core9])], name: "yesterday");
+        await using var core9 = new FathomTargetNode(twin.Target, twin);
+        await using var replayed = new FathomEnvironment([FathomScope.Of("archive", [core9])], name: "yesterday");
 
-        await foreach (SnmpVariableSample sample in replayed.GetAsync(["sysName.0", "ifInOctets.1"]))
+        await foreach (SnmpVariableSample sample in replayed.GetAsync(["sysName", "ifInOctets.1"]))
             Console.WriteLine($"{sample.Environment}/{sample.Scope}/{sample.Target} {sample} (from {sample.At:yyyy-MM-dd})");
         #endregion
     }

@@ -16,7 +16,7 @@
 ## Read one object
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object sysName.0
+Get-SnmpValue -Target core-1 -Object sysName
 ```
 
 ```Output
@@ -25,11 +25,12 @@ Target             Object                       Value
 core-1             sysName.0                    core-1
 ```
 
-`sysName.0` is a MIB name with its instance: a scalar lives at `.0`. The dotted OID reads the same object,
-and the sample names it by the MIB all the same:
+`sysName` is a MIB name. A scalar has one instance, `.0`, so its name reads that instance, and the sample
+names what it read: `sysName.0`. The dotted OID reads the same object, and the sample names it by the MIB all the
+same:
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object 1.3.6.1.2.1.1.5.0
+Get-SnmpValue -Target core-1 -Object 1.3.6.1.2.1.1.5
 ```
 
 ```Output
@@ -42,7 +43,7 @@ The default view shows `Target`, `Object` and `Value`. The sample carries more: 
 and `Definition`, what the MIB says about the object:
 
 ```powershell
-$sample = Get-SnmpValue -Target core-1 -Object sysName.0
+$sample = Get-SnmpValue -Target core-1 -Object sysName
 $sample.At.GetType().Name
 $sample.Definition | Format-List -Property Name, Module, Kind, Syntax, Access
 ```
@@ -62,7 +63,7 @@ Access : ReadWrite
 Pass a list. They travel in **one** GET, not one per name.
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object sysName.0, sysDescr.0, sysUpTime.0, sysContact.0, sysLocation.0
+Get-SnmpValue -Target core-1 -Object sysName, sysDescr, sysUpTime, sysContact, sysLocation
 ```
 
 ```Output
@@ -75,8 +76,8 @@ core-1             sysContact.0                 noc@example.net
 core-1             sysLocation.0                dc-a, rack 4
 ```
 
-`sysUpTime.0` is reported as `sysUpTimeInstance`: DISMAN-EVENT-MIB defines a node with that name at
-exactly that OID, and the MIB names an object by the deepest node it knows.
+`sysUpTime`'s instance, `sysUpTime.0`, is reported as `sysUpTimeInstance`: DISMAN-EVENT-MIB defines a node with
+that name at exactly that OID, and the MIB names an object by the deepest node it knows.
 
 ## The value is typed
 
@@ -84,7 +85,7 @@ exactly that OID, and the MIB names an object by the deepest node it knows.
 TimeTicks, `[long]` for a counter, `[string]` for text — so arithmetic and comparison need no parsing:
 
 ```powershell
-([timespan](Get-SnmpValue -Target core-1 -Object sysUpTime.0).Value).TotalDays
+([timespan](Get-SnmpValue -Target core-1 -Object sysUpTime).Value).TotalDays
 ```
 
 ```Output
@@ -94,8 +95,8 @@ TimeTicks, `[long]` for a counter, `[string]` for text — so arithmetic and com
 Comparison as text works directly (`-like`, `-match`); `-eq` against a string needs the cast:
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object sysName.0, sysDescr.0 | Where-Object -Property Value -Like -Value 'Fathom*'
-Get-SnmpValue -Target core-1 -Object sysName.0, sysDescr.0 | Where-Object -FilterScript { [string]$_.Value -eq 'core-1' }
+Get-SnmpValue -Target core-1 -Object sysName, sysDescr | Where-Object -Property Value -Like -Value 'Fathom*'
+Get-SnmpValue -Target core-1 -Object sysName, sysDescr | Where-Object -FilterScript { [string]$_.Value -eq 'core-1' }
 ```
 
 ```Output
@@ -109,7 +110,7 @@ The typed OID is on the object; `Select-Object` reaches it for a CSV:
 
 ```powershell
 $oid = @{ Name = 'Oid'; Expression = { $_.Object.Oid.Text } }
-Get-SnmpValue -Target core-1 -Object sysName.0, sysLocation.0 | Select-Object -Property Object, $oid, Value | ConvertTo-Csv
+Get-SnmpValue -Target core-1 -Object sysName, sysLocation | Select-Object -Property Object, $oid, Value | ConvertTo-Csv
 ```
 
 ```Output
@@ -118,9 +119,23 @@ Get-SnmpValue -Target core-1 -Object sysName.0, sysLocation.0 | Select-Object -P
 "sysLocation.0","1.3.6.1.2.1.1.6.0","dc-a, rack 4"
 ```
 
-## Read a specific instance
+## Read a column, or one row of it
 
-Scalars live at `.0`. Table columns are indexed by row, so name the instance:
+A table's column has one instance per row, named by the row's index. The column's name reads every row, as a
+walk of the column:
+
+```powershell
+Get-SnmpValue -Target core-1 -Object ifDescr
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             ifDescr.1                    Gi1/0/1
+core-1             ifDescr.2                    Gi1/0/2
+```
+
+The name with a row's index reads that one instance, and instances travel in one GET like scalars:
 
 ```powershell
 Get-SnmpValue -Target core-1 -Object ifDescr.2, ifOperStatus.2, ifInOctets.2, ifSpeed.2
@@ -142,7 +157,7 @@ An object the agent does not hold is a value, not a failure — the v2 exception
 `Value.IsException` is true:
 
 ```powershell
-$sample = Get-SnmpValue -Target core-1 -Object snmpInPkts.0
+$sample = Get-SnmpValue -Target core-1 -Object snmpInPkts
 $sample
 $sample.Value.IsException
 ```
@@ -161,7 +176,7 @@ five-second timeout unless you say otherwise. Splat the settings when they repea
 
 ```powershell
 $core2 = @{ Target = '127.0.0.1:1162'; Community = 'public'; Timeout = '2s' }
-Get-SnmpValue @core2 -Object sysName.0, sysLocation.0
+Get-SnmpValue @core2 -Object sysName, sysLocation
 ```
 
 ```Output
@@ -181,7 +196,7 @@ Nothing listens on port 1. The call ends with a non-terminating error naming the
 script, `-ErrorAction Stop` with `try`/`catch` handles it, and the exception is the SDK's own.
 
 ```powershell
-try { Get-SnmpValue -Target 127.0.0.1:1 -Object sysName.0 -Timeout 1s -ErrorAction Stop }
+try { Get-SnmpValue -Target 127.0.0.1:1 -Object sysName -Timeout 1s -ErrorAction Stop }
 catch { $_.Exception.GetType().Name; $_.Exception.Message }
 ```
 

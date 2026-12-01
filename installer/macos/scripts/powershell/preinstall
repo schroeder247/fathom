@@ -1,0 +1,21 @@
+#!/bin/sh
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# Runs before the PowerShell module is installed. Installer replaces the files a package carries but never removes the
+# ones an earlier version had and this one lacks, so an earlier build of the same module version would leave its files
+# in the folder: this removes that version folder first. And Installer replaces this part's receipt with this package's,
+# which lists only this version's folder: a folder an earlier package installed for another module version would then
+# be in no receipt, and uninstall.sh could never remove it. So every version folder the installed part's receipt lists
+# goes too. Nothing else is touched: a version installed some other way (from the PowerShell Gallery, say) stays, as
+# PowerShell keeps versions side by side ($3 is the volume being installed on; tools/package-macos.ps1 writes the
+# version, which it checks is one).
+set -eu
+modules="${3%/}/usr/local/share/powershell/Modules/Fathom.Snmp"
+{
+    echo '@ModuleVersion@'
+    pkgutil --volume "$3" --only-dirs --files io.github.schroeder247.fathom-snmp.powershell 2>/dev/null |
+        sed -n 's|^usr/local/share/powershell/Modules/Fathom.Snmp/\([0-9][0-9.]*\)$|\1|p'
+} | while IFS= read -r version; do
+    rm -rf "$modules/$version"
+done

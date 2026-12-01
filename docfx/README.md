@@ -69,16 +69,16 @@ typed. `docs/DOCS-PLAN.md` §4 has the rules.
 **A PowerShell page is run.** The PowerShell learning path and the cmdlet pages carry their output in
 ```` ```Output ```` blocks that `DocumentationExampleTests` checks against a run, so never edit one by hand. After editing anything under
 `docfx/powershell/`, run `pwsh -NoProfile -File tools/build-help.ps1`: the cmdlet pages are the module's
-`Get-Help`, compiled into `src/Fathom.PowerShell/en-US`.
+`Get-Help`, compiled into `src/Fathom.Snmp.PowerShell/en-US`.
 
 ## What the tests check
 
-- `DocumentationExampleTests` (`tests/Fathom.PowerShell.Tests`) runs every opted-in PowerShell page against the
+- `DocumentationExampleTests` (`tests/Fathom.Snmp.PowerShell.Tests`) runs every opted-in PowerShell page against the
   lab and fails on output that drifted, on a page-rule violation (`docs/DOCS-PLAN.md` §5), and on a PowerShell
   page or cmdlet page that does not opt in.
-- `HelpTests` (`tests/Fathom.PowerShell.Tests`) fails while the help `tools/build-help.ps1` committed differs
+- `HelpTests` (`tests/Fathom.Snmp.PowerShell.Tests`) fails while the help `tools/build-help.ps1` committed differs
   from `docfx/powershell`.
-- `DocumentationClaimsTests` (`tests/Fathom.Core.Tests`) fails on a test a page claims as evidence ("verified
+- `DocumentationClaimsTests` (`tests/Fathom.Snmp.Core.Tests`) fails on a test a page claims as evidence ("verified
   by", "pinned by", …) that no test file names, and on a `src/…` or `tests/…` `file.cs:line` citation that does
   not resolve.
 

@@ -1,47 +1,188 @@
 # Install
 
-Install a release, or build Fathom from a checkout and reference the projects. Fathom is not on nuget.org
-or the PowerShell Gallery yet. Everything below is the same on Linux, macOS and Windows.
+Install a release in the way your platform installs software, or build Fathom from a checkout and reference the
+projects. Fathom is not on nuget.org or the PowerShell Gallery yet.
 
 ## Install from a release
 
-Every release on [GitHub](https://github.com/schroeder247/fathom/releases) carries the PowerShell module, the
-CLI for each platform, the NuGet packages and a `SHA256SUMS.txt`. The current one is the alpha
-**0.1.0-alpha.6**, marked as a pre-release, so name its tag. Download from the
-[release page](https://github.com/schroeder247/fathom/releases/tag/v0.1.0-alpha.6) in a browser, or with the GitHub
-CLI, which needs no sign-in for a public repository:
+Every [release](https://github.com/schroeder247/fathom/releases) carries Fathom in each form a platform installs
+software, with a `SHA256SUMS.txt` over all of them. Every form installs the same three parts:
+
+- the `fathom` command line, which is self-contained, so no .NET is needed to run it: a folder holding `fathom` and the
+  .NET it runs on, which each installer puts on your PATH;
+- the PowerShell module, for PowerShell 7.6 and later;
+- if you ask for them, the SDK's NuGet packages, registered as a machine-wide package source named `Fathom SNMP
+  (installed)`, so a project restores them without a download.
+
+The installers are not signed yet, so Windows SmartScreen and macOS Gatekeeper warn the first time; each section below
+says how to go on. `<version>` below is the release's, such as `0.1.0-alpha.7`.
+
+| Part | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| Command line | `Program Files\Fathom SNMP\bin`, on the PATH | `/usr/local/lib/fathom-snmp`, linked as `/usr/local/bin/fathom` | `/usr/lib/fathom-snmp`, linked as `/usr/bin/fathom` |
+| PowerShell module | `Program Files\PowerShell\Modules\Fathom.Snmp` | `/usr/local/share/powershell/Modules/Fathom.Snmp` | `/usr/local/share/powershell/Modules/Fathom.Snmp` |
+| SDK packages | `Program Files (x86)\Fathom SNMP\packages` | `/usr/local/share/fathom-snmp/packages` | `/usr/share/fathom-snmp/packages` |
+| Their source | `Program Files (x86)\NuGet\Config\Fathom.Snmp.Offline.config` | `/Library/Application Support/NuGet/Config/Fathom.Snmp.Offline.config` | `/etc/opt/NuGet/Config/Fathom.Snmp.Offline.config` |
+
+The module's folder is PowerShell's own all-users module path, so `Import-Module -Name Fathom.Snmp` finds it. The
+source's file sits in NuGet's machine-wide configuration folder, which every `dotnet restore` reads.
+
+### What an uninstall removes
+
+Every installer removes everything it installed, and nothing it did not: a folder it shares with other software, such
+as PowerShell's module path, stays. An upgrade replaces the old version's files in place and keeps what Fathom made as
+it ran.
+
+Fathom makes one thing as it runs: a cache of compiled MIBs ([typed MIBs](../how-to/typed-mibs.md)). The machine's cache
+goes when Fathom is removed from the machine, and stays through an upgrade:
+
+| | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| The machine's cache | `%ProgramData%\Fathom SNMP` | `/Library/Application Support/Fathom SNMP` | `/var/lib/fathom-snmp` |
+| Removed by | the MSI's uninstall | `uninstall.sh` | `apt purge`, `dnf remove`, `pacman -R` |
+| Your own cache | `%LOCALAPPDATA%\fathom-snmp\mibs` | `~/Library/Application Support/fathom-snmp/mibs` | `~/.local/share/fathom-snmp/mibs` |
+
+`apt remove` keeps the machine's cache, as Debian keeps a package's data until it is purged. No installer reaches into
+a user's home folder, so your own cache stays until you delete it, or until `--uninstall --purge` (`-Uninstall -Purge`)
+removes it with a bundle.
+
+### Windows
+
+`fathom-snmp-<version>-win-x64.msi` (or `-win-arm64.msi`) installs for every user. Its feature tree always installs the
+command line, installs the PowerShell module by default, and leaves out the SDK packages unless you tick them. A newer
+MSI upgrades an older one, and Settings > Apps removes it. Silently, with every feature:
+
+```powershell
+msiexec /i fathom-snmp-<version>-win-x64.msi /qn ADDLOCAL=ALL
+```
+
+`ADDLOCAL=Cli,PowerShellModule` installs without the SDK packages; `msiexec /x fathom-snmp-<version>-win-x64.msi /qn`
+uninstalls, and an install of the other architecture's MSI is refused until this one is removed. Until the MSI is
+signed, SmartScreen says *Windows protected your PC*: choose *More info*, then *Run anyway*.
+
+Without administrator rights, install the bundle for yourself. It goes to `%LOCALAPPDATA%\Programs\Fathom SNMP` and your
+own module folder, and puts `fathom` on your PATH. `-AllUsers`, run elevated, installs where the MSI does, and
+`-Prefix` under a folder of your own. Each install records what it placed, so `-Uninstall` removes exactly that,
+whatever switches it was installed with:
+
+```powershell
+Expand-Archive -Path fathom-snmp-<version>-win-x64-bundle.zip -DestinationPath .
+./fathom-snmp-<version>-win-x64/install.ps1 -WithSdk
+```
+
+Each release also carries a Scoop manifest (`fathom-snmp.json`) and winget manifests (`FathomSnmp.Fathom*.yaml`),
+rendered with the release's own checksums. A Scoop manifest installs from its URL with `scoop install <url>`.
+
+### macOS
+
+`fathom-snmp-<version>-osx-arm64.pkg` (Apple silicon) or `-osx-x64.pkg` (Intel) offers the same three choices as the
+MSI. Silently, with its default choices:
+
+```bash
+sudo installer -pkg fathom-snmp-<version>-osx-arm64.pkg -target /
+```
+
+`sudo /usr/local/share/fathom-snmp/uninstall.sh` removes it, and forgets the package's receipts. Until the package is
+signed and notarised, Gatekeeper refuses to open it from Finder: Control-click it and choose *Open*, or allow it under
+System Settings > Privacy & Security. Each release also carries a Homebrew formula for a tap (`fathom-snmp.rb`), which
+installs the command line alone. Use one or the other: on an Intel Mac both put `fathom` in `/usr/local/bin`. An upgrade
+installs what its own choices say, not what was installed before: with the defaults, installed SDK packages keep their
+old version until you choose them again.
+
+### Linux
+
+Three packages per format: `fathom-snmp` is the command line, `fathom-snmp-powershell` the module, `fathom-snmp-sdk` the
+SDK packages. Install any of them; the command line is the only one the others do not need. The command line is built
+for x64 and arm64, and the other two for any architecture:
+
+```bash
+# Debian, Ubuntu
+sudo apt install ./fathom-snmp_<version>-1_amd64.deb ./fathom-snmp-powershell_<version>-1_all.deb ./fathom-snmp-sdk_<version>-1_all.deb
+# Fedora, RHEL
+sudo dnf install ./fathom-snmp-<version>-1.x86_64.rpm ./fathom-snmp-powershell-<version>-1.noarch.rpm ./fathom-snmp-sdk-<version>-1.noarch.rpm
+```
+
+On Arch, `sudo pacman -U` the `.pkg.tar.zst` files (their version is written without the hyphen, `0.1.0alpha.7`), or
+build the release's `PKGBUILD` with `makepkg` for an AUR-style `fathom-snmp-bin`. `sudo apt purge`, `dnf remove` or
+`pacman -R` with the package names removes them.
+
+### Anywhere: the bundle
+
+A bundle (`fathom-snmp-<version>-<rid>-bundle.tar.gz`, for `linux-x64`, `linux-arm64`, `osx-arm64` and `osx-x64`) holds
+all three parts and an install script. It installs under `/usr/local` as root or `~/.local` otherwise; `--prefix` names
+another place, and `--with-sdk` adds the SDK packages. Like a package manager, it records every file it places and every
+folder it creates, so `--uninstall` (with `--prefix` if you gave one) removes exactly those and leaves any folder it
+shares with other software:
+
+```bash
+tar -xzf fathom-snmp-<version>-linux-x64-bundle.tar.gz
+./fathom-snmp-<version>-linux-x64/install.sh --with-sdk
+```
+
+### As a container image
+
+The command line is also an image on GitHub's registry, for linux/amd64 and linux/arm64: the release's own binary on
+Microsoft's chiseled .NET image, with no shell and a non-root user. `latest` is the newest stable release.
+
+```bash
+docker run --rm ghcr.io/schroeder247/fathom-snmp:<version> get 10.0.0.1 sysName --community public
+```
+
+### As a .NET tool
+
+With the .NET 10 runtime, the command line is also a tool: `Fathom.Snmp.Cli.<version>.nupkg`, in the release's `tool`
+folder.
+
+```bash
+dotnet tool install --global Fathom.Snmp.Cli --version <version> --add-source ./tool
+```
+
+### Just the files
+
+The parts the installers are made from are in the release too, for an install by hand:
+
+- the module, `Fathom.Snmp-<version>.zip`;
+- the command line alone, `fathom-snmp-<version>-<rid>.tar.gz`, or `.zip` on Windows: its folder, to unpack anywhere and
+  run `fathom` from;
+- the SDK packages, in the `nuget` folder.
 
 ```powershell
 # The PowerShell module (PowerShell 7.6+): unzip it into the first folder on your module path.
-gh release download v0.1.0-alpha.6 --repo schroeder247/fathom --pattern 'Fathom-*.zip'
 $modules = ($env:PSModulePath -split [System.IO.Path]::PathSeparator)[0]
-Expand-Archive -Path ./Fathom-0.1.0-alpha.6.zip -DestinationPath $modules
-Import-Module -Name Fathom
+Expand-Archive -Path ./Fathom.Snmp-<version>.zip -DestinationPath $modules
+Import-Module -Name Fathom.Snmp
 ```
+
+On macOS, a file downloaded through a browser is quarantined, and `xattr -dr com.apple.quarantine <folder>` lets the
+unpacked folder run.
+The NuGet packages go in a folder you add as a package source
+(`dotnet nuget add source ./fathom-packages --name fathom`). They are also on GitHub Packages, which asks for a GitHub
+token with `read:packages` even for a public package:
 
 ```bash
-# The CLI: self-contained, one file, no .NET needed. Pick osx-arm64, osx-x64, linux-x64, linux-arm64 or win-x64.
-gh release download v0.1.0-alpha.6 --repo schroeder247/fathom --pattern 'fathom-*-osx-arm64.tar.gz'
-mkdir -p ~/fathom-cli && tar -xzf fathom-0.1.0-alpha.6-osx-arm64.tar.gz -C ~/fathom-cli
-~/fathom-cli/fathom get 127.0.0.1:1161 sysName.0
+dotnet nuget add source https://nuget.pkg.github.com/schroeder247/index.json --name fathom-github --username <you> --password <token>
 ```
 
-On macOS, a file downloaded through a browser is quarantined; `xattr -d com.apple.quarantine ~/fathom-cli/fathom`
-lets it run. The NuGet packages go in a folder you add as a package source
-(`dotnet nuget add source ./fathom-packages --name fathom`). Check any download with
-`shasum -a 256 -c SHA256SUMS.txt --ignore-missing`.
+### Verify a download
+
+Every file is in `SHA256SUMS.txt` under the name it downloads as, and carries a build provenance attestation: a signed
+statement that this repository's release workflow built it from the tagged commit.
+
+```bash
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing
+gh attestation verify fathom-snmp-<version>-win-x64.msi --repo schroeder247/fathom
+```
 
 ## Build from source
 
 ### Prerequisites
 
-- The **.NET 10 SDK**. `global.json` pins it, and the solution file `Fathom.slnx` needs an SDK that reads
-  `.slnx`. Nothing else is checked out beside the repository.
-  If `dotnet --version` fails inside the repository, another major version of `dotnet` is first on your PATH
-  (Homebrew's PowerShell formula installs .NET 11); put the .NET 10 SDK first.
+- The **.NET 10 SDK**. `global.json` pins it, and the solution file `Fathom.slnx` needs an SDK that reads `.slnx`.
+  Nothing else is checked out beside the repository. If `dotnet --version` fails inside the repository, another major
+  version of `dotnet` is first on your PATH (Homebrew's PowerShell formula installs .NET 11); put the .NET 10 SDK first.
 - **PowerShell 7.6+** for the cmdlets (the first release on .NET 10, which the module is built for).
-- Podman only if you want to run the lab facts (`tests/Fathom.Integration.Tests`) against real net-snmp
-  agents and a real Zabbix; nothing on this site needs them, and they skip anywhere else.
+- Podman only if you want to run the lab facts (`tests/Fathom.Snmp.Integration.Tests`) against real net-snmp agents and
+  a real Zabbix; nothing on this site needs them, and they skip anywhere else.
 
 ### Get the source and build
 
@@ -56,26 +197,27 @@ In your own project, add a `ProjectReference` to the layer you need. Each pulls 
 
 ```xml
 <ItemGroup>
-  <ProjectReference Include="../fathom/src/Fathom.Core/Fathom.Core.csproj" />
+  <ProjectReference Include="../fathom/src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
 </ItemGroup>
 ```
 
 | Project | Take it when you want |
 | --- | --- |
-| `Fathom.Wire` | the wire alone: `Oid`, `SnmpValue`, `Varbind`, `Pdu`, the codec, USM, `SnmpTarget` |
-| `Fathom.Core` | the SDK: the MIB, channels, the environment and its tree, the configuration and `AddSnmp()`, the data plane, agents, receivers, discovery, resilience, metrics and health — **most applications want this one** |
-| `Fathom.Templates` | a Zabbix or Prometheus template exported from a variable set or a poll plan |
-| `Fathom.Store` | a durable store of samples on EF Core (bring your own provider): `SnmpSampleStore`, the `store` sink |
-| `Fathom.Analysis` | spikes and change points over a measurement stream (`Spikes`, `ChangePoints`), the `spikes` sink |
-| `Fathom.AspNetCore` | `MapFathom()`: the configuration, the tree and the plane as HTTP endpoints |
-| `Fathom.PowerShell` | the cmdlets |
-| `Fathom.Cli` | the `fathom` command line |
+| `Fathom.Snmp.Wire` | the wire alone: `Oid`, `SnmpValue`, `Varbind`, `Pdu`, the codec, USM, `SnmpTarget` |
+| `Fathom.Snmp.Core` | the SDK: the MIB, channels, the environment and its tree, the configuration and `AddFathom()`, the data plane, agents, receivers, discovery, resilience, metrics and health — **most applications want this one** |
+| `Fathom.Snmp.Configuration` | `fathom.yaml` in your own host: `AddYamlFile` and `AddYamlStream`, as `AddJsonFile` and `AddJsonStream` are — any JSON document reads the same as YAML |
+| `Fathom.Snmp.Templates` | a Zabbix or Prometheus template exported from a variable set or a poll plan |
+| `Fathom.Snmp.Store` | a durable store of samples on EF Core (bring your own provider): `FathomSampleStore`, the `store` sink |
+| `Fathom.Snmp.Analysis` | spikes and change points over a measurement stream (`Spikes`, `ChangePoints`), the `spikes` sink |
+| `Fathom.Snmp.AspNetCore` | `MapFathom()`: the configuration, the tree and the plane as HTTP endpoints |
+| `Fathom.Snmp.PowerShell` | the cmdlets |
+| `Fathom.Snmp.Cli` | the `fathom` command line |
 
-`Fathom.Core` is where `sysName` and `ifTable` start working. Then follow the [C# quickstart](quickstart.md).
+`Fathom.Snmp.Core` is where `sysName` and `ifTable` start working. Then follow the [C# quickstart](quickstart.md).
 
 The SDK reads any configuration the host reads (`appsettings.json`, environment variables, the command
-line, a `KeyPerFile` secrets directory). Microsoft ships no YAML provider; the samples carry a small
-`FileConfigurationProvider` adapter over YamlDotNet (`src/Fathom.Cli/YamlConfiguration.cs`, linked into each sample project) that you can copy.
+line, a `KeyPerFile` secrets directory). Microsoft ships no YAML provider, so `Fathom.Snmp.Configuration` is one:
+`AddYamlFile` reads `fathom.yaml` as `AddJsonFile` reads JSON.
 
 ### The PowerShell module
 
@@ -83,19 +225,19 @@ The build produces a binary module next to the assembly. Import it by path until
 Gallery:
 
 ```powershell
-Import-Module ./fathom/src/Fathom.PowerShell/bin/Debug/net10.0/Fathom.psd1
-Get-Command -Module Fathom
+Import-Module ./fathom/src/Fathom.Snmp.PowerShell/bin/Debug/net10.0/Fathom.Snmp.psd1
+Get-Command -Module Fathom.Snmp
 ```
 
 Then follow the [PowerShell quickstart](quickstart-powershell.md).
 
 ### The CLI
 
-`fathom` is the `Fathom.Cli` project. Until it is published as a .NET tool, run it through `dotnet run`
-from the checkout; everything after `--` is the tool's own command line:
+`fathom` is the `Fathom.Snmp.Cli` project. From the checkout, run it through `dotnet run`; everything after `--` is the
+tool's own command line:
 
 ```bash
-dotnet run --project fathom/src/Fathom.Cli -- --help
+dotnet run --project fathom/src/Fathom.Snmp.Cli -- --help
 ```
 
 Then follow the [CLI quickstart](quickstart-cli.md).
@@ -121,7 +263,7 @@ When something is off, [Troubleshoot](../how-to/troubleshoot.md).
 
 ## License and warranty
 
-Fathom is open-source software, licensed under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/).
-It is provided **"as is", without warranty of any kind**, and you use it **at your own risk**: the authors
-are not liable for any outage, data loss or misconfiguration that results from using it. Try it against a
-lab agent before you point it at production devices — a write (`Set-SnmpValue`, a SET from the SDK) changes a device's live configuration.
+Fathom is open-source software, licensed under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/). It is
+provided **"as is", without warranty of any kind**, and you use it **at your own risk**: the authors are not liable for
+any outage, data loss or misconfiguration that results from using it. Try it against a lab agent before you point it at
+production devices — a write (`Set-SnmpValue`, a SET from the SDK) changes a device's live configuration.

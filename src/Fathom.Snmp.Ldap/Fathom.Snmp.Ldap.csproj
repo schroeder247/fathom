@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The estate, from the directory. An organisation's OU tree already IS the hierarchy Fathom composes over —
+    environment, scope, device — so this package renders the configuration from a DIT rather than inventing a
+    second place to describe the same estate. A separate package because a consumer without a directory
+    should not carry an LDAP client.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Snmp.Ldap</AssemblyName>
+    <Description>Fathom's configuration from an LDAP directory (AD LDS, Active Directory, OpenLDAP): the DIT is the tree, attributes are the words, groups are the assignments.</Description>
+    <!-- System.DirectoryServices.Protocols P/Invokes into libldap and binds attributes by name; it is neither
+         trimmable nor AOT-compilable, and the analyser would report the framework rather than this code. -->
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The BCL's own LDAP client, and the only cross-platform one Microsoft ships: on Linux and macOS it
+         binds to the system libldap, on Windows to wldap32. AD LDS is an LDAPv3 server like any other. -->
+    <PackageReference Include="System.DirectoryServices.Protocols" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="schema/fathom-adlds.ldif" Pack="true" PackagePath="schema/" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

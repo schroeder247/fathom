@@ -1,0 +1,138 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# fathom-snmp-sdk: the SDK's NuGet packages on disk, registered as a machine-wide package source, so a project on this
+# machine restores Fathom with no download -- as Visual Studio registers its offline packages, and as the Windows MSI's
+# SDK packages feature does. The packages are managed code, so one package serves every architecture (deb all, rpm
+# noarch, Arch any); it stands alone, and needs a .NET SDK only to be used, which is often installed outside the package
+# manager, so none is named. tools/package-linux.ps1 builds it; see fathom-snmp.yaml for the variables and the working
+# directory.
+#
+# NuGet reads every *.config in its machine-wide folder, /etc/opt/NuGet/Config on Linux (NuGet.Client's
+# NuGetEnvironment.cs and Settings.LoadMachineWideSettings), so the registration is one file there. NuGet fixes that
+# path, so the package is in /etc/opt, which the FHS keeps for add-on software's configuration: lintian's
+# dir-or-file-in-etc-opt, said once in fathom-snmp-sdk.lintian-overrides.
+# yaml-language-server: $schema=https://nfpm.goreleaser.com/schema.json
+
+name: fathom-snmp-sdk
+arch: all
+platform: linux
+version: ${FATHOM_VERSION}
+version_schema: none
+prerelease: ${FATHOM_PRERELEASE}
+release: "1"
+section: cli-mono
+priority: optional
+maintainer: ${FATHOM_MAINTAINER}
+vendor: Fathom contributors
+homepage: https://github.com/schroeder247/fathom
+license: MPL-2.0
+umask: 0o022
+description: |-
+  Fathom's SNMP SDK packages for .NET, offline
+  The Fathom NuGet packages on disk, registered as the machine-wide NuGet source
+  "Fathom SNMP (installed)", so a project restores them with no download.
+# See fathom-snmp.yaml.
+changelog: changelog.yaml
+
+contents:
+  - src: ${FATHOM_STAGING}/packages/*.nupkg
+    dst: /usr/share/fathom-snmp/packages/
+    expand: true
+    file_info:
+      mode: 0644
+  - dst: /usr/share/fathom-snmp
+    type: dir
+    file_info:
+      mode: 0755
+  - dst: /usr/share/fathom-snmp/packages
+    type: dir
+    file_info:
+      mode: 0755
+  # NuGet's machine-wide folders, owned so rpm removes them once they are empty: no package this one depends on owns
+  # them (the filesystem package owns /etc/opt). dpkg and pacman remove them likewise, when no other package has them.
+  - dst: /etc/opt/NuGet
+    type: dir
+    file_info:
+      mode: 0755
+  - dst: /etc/opt/NuGet/Config
+    type: dir
+    file_info:
+      mode: 0755
+
+  # A config file for rpm (%config(noreplace)) and Arch (backup): removing the package removes it, or sets an edited
+  # copy aside as .rpmsave or .pacsave, which NuGet does not read.
+  - src: ${FATHOM_STAGING}/nuget/Fathom.Snmp.Offline.config
+    dst: /etc/opt/NuGet/Config/Fathom.Snmp.Offline.config
+    type: config|noreplace
+    packager: rpm
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${FATHOM_STAGING}/nuget/Fathom.Snmp.Offline.config
+    dst: /etc/opt/NuGet/Config/Fathom.Snmp.Offline.config
+    type: config|noreplace
+    packager: archlinux
+    expand: true
+    file_info:
+      mode: 0644
+  # Not a conffile for deb, deliberately: dpkg keeps a conffile after apt remove until a purge, and NuGet then fails
+  # every restore on the machine on a source folder that no longer exists (NU1301). The registration is package data,
+  # not a setting -- a user or a project turns the source off in its own NuGet.Config (disabledPackageSources) -- so it
+  # lives in /usr/share/fathom-snmp beside the packages it names, and /etc/opt/NuGet/Config holds a link to it, as base-files
+  # links /etc/os-release to /usr/lib/os-release. dpkg removes both with the package, and a link is not the regular
+  # file in /etc that lintian requires to be a conffile (file-in-etc-not-marked-as-conffile, Debian Policy 10.7).
+  # Absolute, because it leaves /etc for /usr (Debian Policy 10.5).
+  - src: ${FATHOM_STAGING}/nuget/Fathom.Snmp.Offline.config
+    dst: /usr/share/fathom-snmp/Fathom.Snmp.Offline.config
+    packager: deb
+    expand: true
+    file_info:
+      mode: 0644
+  - src: /usr/share/fathom-snmp/Fathom.Snmp.Offline.config
+    dst: /etc/opt/NuGet/Config/Fathom.Snmp.Offline.config
+    type: symlink
+    packager: deb
+
+  # The license and the notices, where each family keeps them (as fathom-snmp.yaml).
+  - src: ${FATHOM_STAGING}/legal/LICENSE
+    dst: /usr/share/licenses/fathom-snmp-sdk/LICENSE
+    type: license
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${FATHOM_STAGING}/legal/THIRD-PARTY-NOTICES.md
+    dst: /usr/share/licenses/fathom-snmp-sdk/THIRD-PARTY-NOTICES.md
+    type: license
+    expand: true
+    file_info:
+      mode: 0644
+  - dst: /usr/share/licenses/fathom-snmp-sdk
+    type: dir
+    packager: rpm
+    file_info:
+      mode: 0755
+  - src: ${FATHOM_STAGING}/legal/copyright
+    dst: /usr/share/doc/fathom-snmp-sdk/copyright
+    packager: deb
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${FATHOM_STAGING}/lintian/fathom-snmp-sdk
+    dst: /usr/share/lintian/overrides/fathom-snmp-sdk
+    packager: deb
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${FATHOM_STAGING}/legal/LICENSE
+    dst: /usr/share/licenses/fathom-snmp-sdk/LICENSE
+    packager: archlinux
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${FATHOM_STAGING}/legal/THIRD-PARTY-NOTICES.md
+    dst: /usr/share/licenses/fathom-snmp-sdk/THIRD-PARTY-NOTICES.md
+    packager: archlinux
+    expand: true
+    file_info:
+      mode: 0644

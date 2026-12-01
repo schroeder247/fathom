@@ -23,7 +23,7 @@ SnmpVariableSet values = SnmpVariableSet.From(
 await using ISnmpListener device = values.Serve();                           // loopback, any free port
 
 ISnmpChannel channel = factory.Create(new SnmpTarget { Name = "fixture", EndPoint = device.EndPoint, Community = "public" });
-string name = (await channel.ReadAsync(["sysName.0"])).Get<string>("sysName.0");
+string name = (await channel.ReadAsync(["sysName"])).Get<string>("sysName");
 ```
 
 `name` is `fixture-1`, and the bytes crossed a real socket, so the codec, the correlation and the timeout
@@ -75,7 +75,7 @@ A node over it is a target in the tree:
 
 <!-- snippet: test-snmp-code-fake-channel-node -->
 ```csharp
-await using var node = new SnmpTargetNode(new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161") }, new Wire());
+await using var node = new FathomTargetNode(new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161") }, new Wire());
 ```
 
 An `SnmpTwin` is the same thing with state: write samples into it and it answers them, as a channel or
@@ -89,16 +89,16 @@ happens now:
 <!-- snippet: test-snmp-code-control-time -->
 ```csharp
 var clock = new FakeTimeProvider();
-await using var node = new SnmpTargetNode(target, new Wire(), clock: clock, mib: mib);
-await using SnmpMonitor monitor = node.Observe(new SnmpPollPlan(["sysName.0"], TimeSpan.FromSeconds(5)));
+await using var node = new FathomTargetNode(target, new Wire(), clock: clock, mib: mib);
+await using FathomMonitor monitor = node.Observe(new FathomPollPlan(["sysName"], TimeSpan.FromSeconds(5)));
 
 ValueTask<SnmpVariableSample> next = monitor.FirstAsync();     // attached before the tick: a monitor is hot
 clock.Advance(TimeSpan.FromSeconds(5));
 SnmpVariableSample first = await next;
 ```
 
-In a container, register the clock before `AddSnmp()`: `services.AddSingleton<TimeProvider>(clock)`. The
-retransmit, the breaker's break and the deadline run on the same clock — `tests/Fathom.Core.Tests/ResilienceTests.cs`.
+In a container, register the clock before `AddFathom()`: `services.AddSingleton<TimeProvider>(clock)`. The
+retransmit, the breaker's break and the deadline run on the same clock — `tests/Fathom.Snmp.Core.Tests/ResilienceTests.cs`.
 
 ## 4. Control the wire
 
@@ -122,7 +122,7 @@ private sealed class Silent(int failures) : ISnmpExchange
 }
 ```
 
-Registered before `AddSnmp()`, `services.AddSingleton<ISnmpExchange>(new Silent(2))` puts it under every
+Registered before `AddFathom()`, `services.AddSingleton<ISnmpExchange>(new Silent(2))` puts it under every
 channel the container mints. `FixedRequestIdSource(first: 1)` numbers requests predictably when a test
 asserts on encoded bytes.
 
@@ -132,18 +132,18 @@ asserts on encoded bytes.
 
 <!-- snippet: test-snmp-code-measure -->
 ```csharp
-await using ServiceProvider provider = new ServiceCollection().AddSnmp().BuildServiceProvider();
+await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
 IMeterFactory meters = provider.GetRequiredService<IMeterFactory>();
-using var ticks = new MetricCollector<long>(meters, SnmpMetrics.MeterName, "fathom.poll.ticks");
+using var ticks = new MetricCollector<long>(meters, FathomMetrics.MeterName, "fathom.poll.ticks");
 ```
 
-`tests/Fathom.Core.Tests/MetricsTests.cs` is the whole pattern.
+`tests/Fathom.Snmp.Core.Tests/MetricsTests.cs` is the whole pattern.
 
 ## 6. Use net-snmp as the oracle
 
-The lab facts in `tests/Fathom.Integration.Tests` run against net-snmp agents in podman containers: a
+The lab facts in `tests/Fathom.Snmp.Integration.Tests` run against net-snmp agents in podman containers: a
 served set walked by `snmpwalk`, and a real agent read by Fathom, so the serializer is audited against an
-independent implementation rather than against itself. `docker compose --profile lab up -d` then `docker compose exec workspace tests/Fathom.Integration.Tests/lab/test.sh`
+independent implementation rather than against itself. `docker compose --profile lab up -d` then `docker compose exec workspace tests/Fathom.Snmp.Integration.Tests/lab/test.sh`
 runs them; without the lab they skip.
 
 ## The shape of a good Fathom test

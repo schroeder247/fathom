@@ -18,7 +18,7 @@ datagram.
 ## What the fuzzing found, before any of the recommendations
 
 Coverage-guided fuzzing against `V3Codec.Decode` produced four datagrams that make the decoder leave by an
-exception type no caller filters on. All are kept at `tests/Fathom.Wire.Tests/Corpus/v3-crashes/` and
+exception type no caller filters on. All are kept at `tests/Fathom.Snmp.Wire.Tests/Corpus/v3-crashes/` and
 replayed by `V3DecodeCrashTests`.
 
 | Escapes as | Site | Reachable |
@@ -35,7 +35,7 @@ minutes.
 
 ## 1 · Coverage-guided fuzzing — **adopt**
 
-**SharpFuzz 2.3.0** (2026-06-16, MIT). Verified here: it rewrote `Fathom.Asn.dll`'s IL on .NET 10 without
+**SharpFuzz 2.3.0** (2026-06-16, MIT). Verified here: it rewrote `Fathom.Snmp.Asn.dll`'s IL on .NET 10 without
 complaint. It targets `net10.0` itself, so it is current rather than merely compatible. Measured throughput
 against the BER reader: **54,046 executions per second**, 3.3 million executions in 61 seconds, 29 MB peak.
 
@@ -182,7 +182,7 @@ reports no vulnerable packages across all sixteen projects, and NuGet audit is a
 without being configured. A sweep for credential-shaped literals outside tests found nothing.
 
 **CycloneDX 6.2.0 works** — verified, producing a spec 1.7 SBOM with 58 components and licence data for one
-project. Note it names the component `Fathom.Core@0.0.0`, because the package version metadata is still
+project. Note it names the component `Fathom.Snmp.Core@0.0.0`, because the package version metadata is still
 placeholder: the packaging gap showing up in an artefact a buyer would read.
 
 `gitleaks 8.30.1` and `syft 1.51.0` are both packaged in this distribution if secret scanning and a second
@@ -299,7 +299,7 @@ This is the finding the package audit makes concrete, and it has three parts, al
 1. **The classification exists.** `[Secret]` is a real `DataClassificationAttribute` over a Fathom taxonomy,
    applied at 19 sites across the target, options, notification and policy models.
 2. **The redactor is registered.** `AddRedaction(r => r.SetRedactor<ErasingRedactor>(FathomTaxonomy.Secret))`
-   runs inside `AddSnmp`.
+   runs inside `AddFathom`.
 3. **Nothing connects them to a log.** `EnableRedaction()` is **never called**, so the logging pipeline never
    consults the redactor. And of 34 `[LoggerMessage]` methods, **none** uses `[LogProperties]` and none has a
    classified parameter — so even with redaction enabled there would be nothing for it to act on.

@@ -40,7 +40,7 @@ await using ISnmpListener listener = new SnmpAgent(values).WithVacm(vacm).Serve(
 ISnmpChannel asPublic = factory.Create(new SnmpTarget { Name = "public", EndPoint = listener.EndPoint, Community = "public" });
 ISnmpChannel asAdmin = factory.Create(new SnmpTarget { Name = "admin", EndPoint = listener.EndPoint, Community = "secret" });
 
-Console.WriteLine((await asAdmin.ReadAsync(["ifNumber.0"])).Get<int>("ifNumber.0"));
+Console.WriteLine((await asAdmin.ReadAsync(["ifNumber"])).Get<int>("ifNumber"));
 Console.WriteLine(await asPublic.WalkAsync("1.3.6.1.2.1").CountAsync());
 ```
 

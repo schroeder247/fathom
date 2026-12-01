@@ -217,14 +217,14 @@ The YAML adapter is the framework's own `FileConfigurationProvider` seam (`YamlC
    security   (SnmpSecurityOptions       ) 1 user(s): ops (HmacSha1/Aes128)
    mibs       (SnmpMibOptions            ) 0 director(ies), 0 module(s)
    identify   (SnmpIdentifyOptions       ) ?
-   policies   (SnmpPolicyOptions         ) 3: core-community (Modify), loopback-retries (Modify), vault-is-v3 (Modify)
-   environments (SnmpEnvironmentOptions    ) 1: lab (3 scope(s))
+   policies   (FathomPolicyOptions         ) 3: core-community (Modify), loopback-retries (Modify), vault-is-v3 (Modify)
+   environments (FathomEnvironmentOptions    ) 1: lab (3 scope(s))
    channels   (SnmpChannelProfileOptions ) 1: lab-core-1
    receivers  (SnmpReceiverOptions       ) 1: traps @ 127.0.0.1:0, buffer 100 DropOldest
    agents     (SnmpAgentOptions          ) 1: sim @ 127.0.0.1:18170
-   watches    (SnmpWatchOptions          ) 1: counters (2 object(s) every 00:00:01)
-   sinks      (SnmpSinkOptions           ) ?
-   api        (SnmpApiOptions            ) ?
+   watches    (FathomWatchOptions          ) 1: counters (2 object(s) every 00:00:01)
+   sinks      (FathomSinkOptions           ) ?
+   api        (FathomApiOptions            ) ?
 ```
 
 `FathomConfigurationSections.InOrder`, `Key` and `OptionsType` are generated from the `[OptionsSection]` attributes on the options types, so the sections and their composition order are declared once, on the types.
@@ -237,7 +237,7 @@ The YAML adapter is the framework's own `FileConfigurationProvider` seam (`YamlC
 
 `FathomConfiguration.Bind` binds strictly — a key the graph does not have (here a `Scopes:` section at the root, where only `Environments:` may hold one) is refused by name before the graph validator runs; in DI the same binding and validation run under `ValidateOnStart`.
 
-### 5. The host is the context: its own configuration is the configuration, AddSnmp() binds it, and what the configuration declares starts with the host
+### 5. The host is the context: its own configuration is the configuration, AddFathom() binds it, and what the configuration declares starts with the host
 
 ```text
    context fathom  (says nothing)
@@ -261,7 +261,7 @@ The YAML adapter is the framework's own `FileConfigurationProvider` seam (`YamlC
    core-1's own section of the configuration: Address = 127.0.0.1:18161, Interval = (inherited)
 ```
 
-The tree's shape is the configuration's shape: the context (`SnmpEnvironments`, the root) holds the environment, the environment its scopes and targets. Branches union: a level adds what it watches to the levels above, because "which objects does this device have" is a set-valued question. core-1 watches east's two; core-2 adds the enterprise subtree and names `ifTable` again, which re-paces that one branch to a second rather than adding a duplicate. A target's `Channel` block is a conversation fact and lands on the `SnmpTarget` (core-2's timeout is a quarter second); a policy's `Set` lands there too (every loopback target retries once, vault-1 is v3 with user `ops`); `Interval`/`Stagger` are polling words and land on the node.
+The tree's shape is the configuration's shape: the context (`FathomEnvironments`, the root) holds the environment, the environment its scopes and targets. Branches union: a level adds what it watches to the levels above, because "which objects does this device have" is a set-valued question. core-1 watches east's two; core-2 adds the enterprise subtree and names `ifTable` again, which re-paces that one branch to a second rather than adding a duplicate. A target's `Channel` block is a conversation fact and lands on the `SnmpTarget` (core-2's timeout is a quarter second); a policy's `Set` lands there too (every loopback target retries once, vault-1 is v3 with user `ops`); `Interval`/`Stagger` are polling words and land on the node.
 
 ### 5b. The logging policy, as the filter rules the framework applies: a level at a node is a rule on the categories under its path
 
@@ -272,7 +272,7 @@ The tree's shape is the configuration's shape: the context (`SnmpEnvironments`, 
    Console          Fathom.Reads.lab.east            Warning
    (every provider) Fathom.Rules                     Information
    Console          Fathom.Rules.lab.east            Warning
-   (every provider) Fathom.Wire                      Information
+   (every provider) Fathom.Snmp.Wire                      Information
    (every provider) Fathom.Wire.lab.east             Debug
    Console          Fathom.Wire.lab.east             Warning
 ```
@@ -337,7 +337,7 @@ Offsets come from each container's stagger width divided among its children, in 
    lab/east/core-2 ifInOctets.1 = 19162
 ```
 
-The plane is the `counters` watch of the configuration, started with the host; every consumer that asks for `SnmpDataPlane` shares that one poll.
+The plane is the `counters` watch of the configuration, started with the host; every consumer that asks for `FathomDataPlane` shares that one poll.
 
 ### 12. Reload: edit the file, and the tree follows — the options re-bind, and the environment composes itself again, keeping what did not change
 
@@ -352,7 +352,7 @@ The options graph re-binds on every file change (`IOptionsMonitor`), and the tre
 
 ```text
    fathom: Degraded — 4 of 5 target(s) have answered (environments=lab, targets=5, leaves=5, answered=4, polls=5, answering=4, ticks=18, failures=2, lastFailure=SnmpUnreachableException: '127.0.0.1:18199' did not answer within 1s)
-   and the same state in process, folded up the tree: SnmpPollStatus { Polls = 5, Answering = 4, Broken = 0, Ticks = 18, Failures = 2, LastTickAt = 11/11/2026 00:49:21 +00:00, LastDuration = 00:00:00.0006907, LastFailureAt = 11/11/2026 00:49:20 +00:00, LastFailure = SnmpUnreachableException: '127.0.0.1:18199' did not answer within 1s }
+   and the same state in process, folded up the tree: FathomPollStatus { Polls = 5, Answering = 4, Broken = 0, Ticks = 18, Failures = 2, LastTickAt = 11/11/2026 00:49:21 +00:00, LastDuration = 00:00:00.0006907, LastFailureAt = 11/11/2026 00:49:20 +00:00, LastFailure = SnmpUnreachableException: '127.0.0.1:18199' did not answer within 1s }
 ```
 
 vault-1 is composed but deliberately not served, so the check stays `Degraded` and names the target that did not answer.

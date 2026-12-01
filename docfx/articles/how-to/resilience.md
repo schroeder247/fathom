@@ -25,7 +25,7 @@ var target = new SnmpTarget
     EndPoint = IPEndPoint.Parse("10.0.0.1:161"),
     Timeout = TimeSpan.FromSeconds(2),                  // one attempt
     Retries = 1,                                        // RFC 3413 §3: the same bytes, the same request id, again
-    Breaker = new SnmpBreaker(FailureRatio: 0.5, MinimumThroughput: 10, SamplingDuration: TimeSpan.FromSeconds(30), BreakDuration: TimeSpan.FromSeconds(30)),
+    Breaker = new FathomBreaker(FailureRatio: 0.5, MinimumThroughput: 10, SamplingDuration: TimeSpan.FromSeconds(30), BreakDuration: TimeSpan.FromSeconds(30)),
     Deadline = TimeSpan.FromSeconds(5),                 // the whole exchange, retransmits included
     InFlight = 2,                                       // outstanding exchanges to this device at once
     Rate = 20,                                          // exchanges a second; the rest wait their turn
@@ -34,13 +34,15 @@ var target = new SnmpTarget
 await using ISnmpChannel channel = factory.Create(target);
 ```
 
-The factory sees the words and wraps the exchange in a pipeline built from them (`SnmpResilience.For`), one
+The factory sees the words and wraps the exchange in a pipeline built from them (`FathomResilience.For`), one
 per channel, with the container's logging and meter. A target with none of them gets the bare exchange.
 
 ## 2. The words cascade
 
 At the environment they apply to every target beneath; a scope's word overrides for its targets; a target's
-own `Channel` word wins. In code:
+own `Channel` word wins:
+
+# [C#](#tab/csharp)
 
 <!-- snippet: resilience-cascade -->
 ```csharp
@@ -50,11 +52,12 @@ FathomConfiguration configuration = new FathomConfiguration().Environment("lab",
     .WithInFlight(2)
     .Scope("dc-a", scope => scope.WithRetries(2)
         .Target("core-1", "10.0.0.1")
-        .Target("core-2", "10.0.0.2", target => target.WithChannel(channel => channel.Retries = 0))));
+        .Target("core-2", "10.0.0.2", target => target.WithChannel(channel => channel.WithRetries(0)))));
 ```
 
-In a configuration:
+# [fathom.yaml](#tab/yaml)
 
+<!-- configuration: resilience-cascade -->
 ```yaml
 Fathom:
   Environments:
@@ -62,8 +65,8 @@ Fathom:
       Timeout: 00:00:02
       Retries: 1
       Deadline: 00:00:06
+      Breaker: { FailureRatio: 0.5, BreakDuration: 00:00:30 }
       InFlight: 2
-      Breaker: { FailureRatio: 0.5, MinimumThroughput: 10, SamplingDuration: 00:00:30, BreakDuration: 00:00:30 }
       Scopes:
         dc-a:
           Retries: 2
@@ -71,6 +74,8 @@ Fathom:
             - { Name: core-1, Address: 10.0.0.1 }
             - { Name: core-2, Address: 10.0.0.2, Channel: { Retries: 0 } }
 ```
+
+---
 
 `FathomConfiguration.Targets(configuration)` shows what each target ended up with. The words are validated at
 start: a ratio outside 0..1, or a deadline shorter than one attempt's timeout, stops the process from
@@ -86,14 +91,14 @@ readable at any time.
 ```csharp
 try
 {
-    await channel.ReadAsync(["sysName.0"]);
+    await channel.ReadAsync(["sysName"]);
 }
 catch (SnmpUnreachableException silent)
 {
     Console.WriteLine(silent.Message);
 }
 
-if (channel is ISnmpCircuit wire) Console.WriteLine(wire.Circuit);   // Closed, Open, HalfOpen, Isolated, or None
+if (channel is IFathomCircuit wire) Console.WriteLine(wire.Circuit);   // Closed, Open, HalfOpen, Isolated, or None
 ```
 
 Output:
@@ -103,7 +108,7 @@ Output:
 Open
 ```
 
-`SnmpTargetNode.Circuit` reads the same state for a target in the tree, and `SnmpPollStatus.Broken` counts
+`FathomTargetNode.Circuit` reads the same state for a target in the tree, and `FathomPollStatus.Broken` counts
 how many targets beneath a plane or a context are being left alone right now.
 
 ## 4. Watch the wire

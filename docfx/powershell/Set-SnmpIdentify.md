@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -20,7 +20,7 @@ Set-SnmpIdentify [-Every <TimeSpan>] [-Hops <Int32>] [-Configuration <FathomConf
 
 ## DESCRIPTION
 
-Set-SnmpIdentify is one of the configuration's verbs (New-FathomConfiguration, Add-SnmpEnvironment, Add-SnmpWatch and the rest): it writes the configuration's `Identify:` section and hands the configuration on down the pipeline. Given no -Configuration it starts a new one.
+Set-SnmpIdentify is one of the configuration's verbs (New-FathomConfiguration, Add-FathomEnvironment, Add-FathomWatch and the rest): it writes the configuration's `Identify:` section and hands the configuration on down the pipeline. Given no -Configuration it starts a new one.
 
 A configuration with an Identify section asks every device what it is when its context starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets over LLDP (`Discover: lldp://...`), the same pass explores -Hops cables out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does.
 
@@ -83,7 +83,7 @@ What one target said: the product its `sysObjectID` names, the enterprise it sit
 ### EXAMPLE 4
 ```powershell
 $configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Set-SnmpIdentify
-$configuration = $configuration | Add-SnmpPolicy -Name lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } }
+$configuration = $configuration | Add-FathomPolicy -Name lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } }
 Set-FathomContext -Properties $configuration
 $deadline = (Get-Date).AddSeconds(5)
 while ((Get-FathomContext).Environments.Targets.Target | Where-Object -FilterScript { -not $_.Tags['lldp'] }) {
@@ -104,8 +104,8 @@ A policy that selects on what a device said: once identified, every target that 
 
 ### EXAMPLE 5
 ```powershell
-New-FathomConfiguration | Set-SnmpIdentify -Every 1h -Hops 2 | Export-FathomConfiguration -Path ./identify.yaml
-Get-Content -Path ./identify.yaml
+New-FathomConfiguration | Set-SnmpIdentify -Every 1h -Hops 2 | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
 ```
 
 ```Output

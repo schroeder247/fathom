@@ -1,0 +1,22 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: FathomSnmp.Fathom
+PackageVersion: {{VERSION}}
+PackageLocale: en-US
+Publisher: Fathom contributors
+PublisherUrl: https://github.com/schroeder247/fathom
+PackageName: Fathom SNMP
+PackageUrl: https://schroeder247.github.io/fathom/
+License: MPL-2.0
+LicenseUrl: https://github.com/schroeder247/fathom/blob/main/LICENSE
+ShortDescription: SNMP from the command line, PowerShell and C# - read, walk, tabulate and write devices by name.
+Description: The fathom command line, the Fathom PowerShell module (PowerShell 7.6+) and, optionally, the Fathom SDK's NuGet packages as an offline package source.
+Tags:
+  - snmp
+  - network
+  - monitoring
+  - cli
+ReleaseNotesUrl: https://github.com/schroeder247/fathom/releases/tag/v{{VERSION}}
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

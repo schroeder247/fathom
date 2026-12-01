@@ -7,7 +7,7 @@ page is about shape first and knobs second.
 ## Prerequisites
 
 - [Configure from a file](../tutorial/08-configure-from-a-file.md) and [Run as a service](run-as-a-service.md).
-- The scale harness, `ScaleTests` in `tests/Fathom.Core.Tests`: `FATHOM_SCALE=20000 FATHOM_SCALE_MODE=discover` runs it at size.
+- The scale harness, `ScaleTests` in `tests/Fathom.Snmp.Core.Tests`: `FATHOM_SCALE=20000 FATHOM_SCALE_MODE=discover` runs it at size.
 
 ## 1. Name the environment as a service, not as rows
 
@@ -29,11 +29,32 @@ A scope that discovers its targets composes in about a second and reconciles in 
 the source: the `Services:` section of configuration (one key per endpoint), DNS SRV, a swept network, or a
 provider the host adds.
 
+# [C#](#tab/csharp)
+
+<!-- snippet: scale-an-environment-discovered -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Watch("counters", counters => counters.WithObjects("sysUpTime", "ifHCInOctets"))
+    .Environment("lab", lab => lab
+        .WithInterval(TimeSpan.FromMinutes(1))
+        .WithStagger(TimeSpan.FromSeconds(30))              // spread the first ticks across half the interval
+        .WithTimeout(TimeSpan.FromSeconds(2))
+        .WithRetries(1)
+        .WithInFlight(2)                                    // per target: an agent is asked two things at once, never twenty
+        .Scope("switches", switches => switches
+            .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [...] in configuration, or DNS SRV
+        .Scope("campus", campus => campus
+            .Discover("10.20.0.0/16", sweep => sweep.WithCommunity("public"))));        // a sweep: a target per host address
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: scale-an-environment-discovered -->
 ```yaml
 Fathom:
   Watches:
     counters:
-      Objects: [ sysUpTime.0, ifHCInOctets ]
+      Objects: [ sysUpTime, ifHCInOctets ]
   Environments:
     lab:
       Interval: 00:01:00
@@ -42,7 +63,7 @@ Fathom:
       Retries: 1
       InFlight: 2                        # per target: an agent is asked two things at once, never twenty
       Scopes:
-        environment:
+        switches:
           Discover:
             Service: snmp://switches     # Services:switches:snmp: [...] in configuration, or DNS SRV
             Community: public
@@ -52,11 +73,29 @@ Fathom:
             Community: public
 ```
 
+---
+
 ## 2. Size the substrate
 
-`Fathom:Exchange` sizes the socket set every channel shares. The defaults suit one machine; the two that
+`Fathom:Exchange` sizes the socket set every channel shares. The defaults suit one machine; the words that
 matter at scale:
 
+# [C#](#tab/csharp)
+
+<!-- snippet: scale-an-environment-exchange -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .WithExchange(exchange =>
+    {
+        exchange.Sockets = 4;                       // receive loops; more spread a burst of replies across cores
+        exchange.ReceiveBuffer = 8 * 1024 * 1024;   // bytes per socket; the kernel caps it at its maximum (rmem_max on Linux)
+        exchange.InFlight = 16_384;                 // exchanges outstanding across the whole process; a memory ceiling
+    });
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: scale-an-environment-exchange -->
 ```yaml
 Fathom:
   Exchange:
@@ -64,6 +103,8 @@ Fathom:
     ReceiveBuffer: 8388608           # bytes per socket; the kernel caps it at its maximum (rmem_max on Linux)
     InFlight: 16384                  # exchanges outstanding across the whole process; a memory ceiling
 ```
+
+---
 
 Watch `fathom.host.udp.undelivered` on the meter: it is the kernel's own count of datagrams it received and
 could not deliver, and a rising number means the receive buffer is too small for the burst the stagger

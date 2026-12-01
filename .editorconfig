@@ -151,7 +151,7 @@ dotnet_naming_symbols.async_methods.required_modifiers = async
 dotnet_naming_style.async_suffix.capitalization        = pascal_case
 dotnet_naming_style.async_suffix.required_suffix       = Async
 
-[src/Fathom.Asn/**.cs]
+[src/Fathom.Snmp.Asn/**.cs]
 # The wire tier's enums are RFC constants stored as the octet they encode (AsnClass = the identifier's class
 # bits, PduType = the tag octet, SnmpVersion = the msgVersion integer): byte-sized by definition, with no
 # fabricated zero member, and flag-shaped only when the RFC's bit layout is.
@@ -159,8 +159,8 @@ dotnet_diagnostic.CA1028.severity = none
 dotnet_diagnostic.CA1027.severity = none
 dotnet_diagnostic.CA1008.severity = none
 
-[src/Fathom.Wire/**.cs]
-# Same reason as Fathom.Asn: PduType, SnmpVersion, SmiType, AuthProtocol, PrivProtocol and KeyringScope are
+[src/Fathom.Snmp.Wire/**.cs]
+# Same reason as Fathom.Snmp.Asn: PduType, SnmpVersion, SmiType, AuthProtocol, PrivProtocol and KeyringScope are
 # RFC (or keyctl(2)) constants, stored as the value the wire or the kernel carries.
 dotnet_diagnostic.CA1028.severity = none
 dotnet_diagnostic.CA1027.severity = none
@@ -219,7 +219,7 @@ dotnet_code_quality.CA2000.dispose_ownership_transfer_at_method_call = true
 [src/Fathom.Service/**.cs]
 dotnet_diagnostic.CA1873.severity = none
 
-[src/Fathom.Cli/**.cs]
+[src/Fathom.Snmp.Cli/**.cs]
 dotnet_diagnostic.CA1873.severity = none
 
 [tools/**/*.cs]

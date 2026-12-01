@@ -30,12 +30,14 @@ In PowerShell:
 
 <!-- not run: the build already imported the module into the runspace the examples run in -->
 ```powershell
-Import-Module -Name ./src/Fathom.PowerShell/bin/Debug/net10.0/Fathom.psd1
+Import-Module -Name ./src/Fathom.Snmp.PowerShell/bin/Debug/net10.0/Fathom.Snmp.psd1
 ```
 
 ## 3. Point the session at the lab
 
-The session's **context** is the configuration it reads by. `lab.yaml` names the two switches:
+The session's **context** is the configuration it reads by. `lab.yaml` names the two switches;
+[Configuration files](../powershell/09-config-files.md) shows what it says, and the cmdlets that build the same
+context without a file:
 
 ```powershell
 Set-FathomContext -Path ./samples/Lab/lab.yaml
@@ -44,7 +46,7 @@ Set-FathomContext -Path ./samples/Lab/lab.yaml
 ## 4. Read a device
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object sysName.0, sysDescr.0, sysUpTime.0
+Get-SnmpValue -Target core-1 -Object sysName, sysDescr, sysUpTime
 ```
 
 ```Output
@@ -55,7 +57,8 @@ core-1             sysDescr.0                   Fathom lab switch
 core-1             sysUpTimeInstance            3.04:05:06
 ```
 
-Each row is a **sample** (`SnmpVariableSample`) with a typed `Value` that casts to what you need —
+A scalar's name reads its one instance, `.0`, and the row says which instance it read. Each row is a
+**sample** (`SnmpVariableSample`) with a typed `Value` that casts to what you need —
 `[timespan]` for TimeTicks, `[long]` for a counter, `[string]` for text — so it composes with the rest of
 PowerShell.
 

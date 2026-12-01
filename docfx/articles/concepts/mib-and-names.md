@@ -90,7 +90,7 @@ sits innermost: a logger above it logs names, a subtree guard compares positions
 consumer never calls `Describe` by hand. A channel built without `WithMib` yields samples whose `Object.Name`
 is the OID text and whose `Definition` is null; everything still works, only unnamed.
 
-`SnmpVariableSet` keeps the corpus it was built with, so `set.Get<string>("sysName.0")` resolves through the
+`SnmpVariableSet` keeps the corpus it was built with, so `set.Get<string>("sysName")` resolves through the
 same names the samples carry, and a `SnmpTable` shaped by a corpus knows its columns by name.
 
 ## Next

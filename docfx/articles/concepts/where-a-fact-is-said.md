@@ -48,6 +48,23 @@ inside one where the same reach applies — a region, a building, a wiring close
 scope is refused, and anything finer than a site is a tag or a policy. A target sits in exactly one place, which is what makes "how do I reach this device" have exactly one
 answer:
 
+# [C#](#tab/csharp)
+
+<!-- snippet: where-a-fact-is-said-tree -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Environment("acme", acme => acme
+        .WithTimeout(TimeSpan.FromSeconds(5))
+        .Scope("hq", hq => hq
+            .WithCommunity("hq-ro")                    // everyone here answers to this ...
+            .WithTimeout(TimeSpan.FromSeconds(2))      // ... in two seconds
+            .Target("core-1", "10.40.1.1")
+            .Target("core-2", "10.40.1.2", core2 => core2.WithChannel(channel => channel.WithTimeout(TimeSpan.FromMilliseconds(500))))));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: where-a-fact-is-said-tree -->
 ```yaml
 Fathom:
   Environments:
@@ -62,6 +79,8 @@ Fathom:
             - { Name: core-2, Address: 10.40.1.2, Channel: { Timeout: 00:00:00.5 } }
 ```
 
+---
+
 The nearest level that speaks has the last word, so core-1 takes two seconds from `hq` and core-2 takes
 half a second from its own row. This is CSS, and it is unambiguous only because there is one path from the
 root to each target. What the tree never does is *select*: a scope holds the devices in it, it does not
@@ -73,17 +92,35 @@ A [watch](../reference/config-file.md#watches) is a data collection rule: object
 data. Declared once by name, it is in force wherever it is **assigned** — `Watches: [core-ifs]` on an
 environment, a scope or a target — wherever its own `Where` selects, and everywhere when neither is said.
 
+# [C#](#tab/csharp)
+
+<!-- snippet: where-a-fact-is-said-watches -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Watch("system", system => system.WithInterval(TimeSpan.FromMinutes(5)).WithObjects("sysUpTime", "sysName"))   // assigned nowhere: everywhere
+    .Watch("core-ifs", ifs => ifs.WithInterval(TimeSpan.FromSeconds(30)).WithObjects("ifTable").Where("Tag(\"role\") == \"core\""))
+    .Watch("wan-traffic", wan => wan.WithInterval(TimeSpan.FromSeconds(10)).WithObjects("ifHCInOctets", "ifHCOutOctets"))
+    .Environment("acme", acme => acme
+        .Scope("hq", hq => hq.WithWatches("wan-traffic")));                                                         // assigned here, in the path
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: where-a-fact-is-said-watches -->
 ```yaml
 Fathom:
   Watches:
-    system:   { Interval: 00:05:00, Objects: [sysUpTime.0, sysName.0] }        # assigned nowhere: everywhere
-    core-ifs: { Interval: 00:00:30, Objects: [ifTable], Where: Tag("role") == "core" }
+    system:      { Interval: 00:05:00, Objects: [sysUpTime, sysName] }          # assigned nowhere: everywhere
+    core-ifs:    { Interval: 00:00:30, Objects: [ifTable], Where: Tag("role") == "core" }
+    wan-traffic: { Interval: 00:00:10, Objects: [ifHCInOctets, ifHCOutOctets] }
   Environments:
     acme:
       Scopes:
         hq:
-          Watches: [wan-latency]                                                 # associated here, in the path
+          Watches: [wan-traffic]                                                 # assigned here, in the path
 ```
+
+---
 
 **Its cadence is the item's.** A watch that names an `Interval` polls at it wherever it is in force; the
 tree's `Interval` words are the default for a watch that names none — exactly as a device's polling interval
@@ -96,8 +133,30 @@ this must hold*. Azure Policy's shape, in SNMP vocabulary. A **definition** is d
 **assignment** is a word at a node in the path — `Policies: [v3-for-core]` on an environment, a scope, a
 target or a branch — and a definition assigned nowhere is in force everywhere.
 
+# [C#](#tab/csharp)
+
+<!-- snippet: where-a-fact-is-said-policies -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")
+    .Policy("v3-for-core", policy => policy.Where("Tag(\"role\") == \"core\"").Modify(set => set.WithUser("ops")))
+    .Policy("cisco-detail", policy => policy.Where("Tag(\"vendor\") == \"cisco\"").Append(add => add.WithWatches("cisco-cpu")))
+    .Policy("no-v1", policy => policy.Where("Version == \"V1\"").Deny())
+    .Environment("acme", acme => acme
+        .Assign("no-v1")
+        .Scope("hq", hq => hq
+            .Assign("v3-for-core")
+            .Target("lab-1", "10.40.9.1", lab1 => lab1.Exempt("no-v1"))));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: where-a-fact-is-said-policies -->
 ```yaml
 Fathom:
+  Security:
+    Users:
+      - { Name: ops, Auth: HmacSha256, AuthPassword: auth-pass-1234, Priv: Aes128, PrivPassword: priv-pass-1234 }
   Policies:
     v3-for-core:  { When: Tag("role") == "core",   Effect: Modify, Set: { User: ops } }
     cisco-detail: { When: Tag("vendor") == "cisco", Effect: Append, Add: { Watches: [cisco-cpu] } }
@@ -111,6 +170,8 @@ Fathom:
           Targets:
             - { Name: lab-1, Address: 10.40.9.1, Exempt: [no-v1] }
 ```
+
+---
 
 The condition is over the device — its name, its address (`In("10.0.0.0/8")`), its labels
 (`Tag("role")`), its version. The effects are Azure's: **Modify** a word (credential, version, wire words,
@@ -133,11 +194,26 @@ Before anything is walked, a device describes itself (RFC 3418): `sysObjectID` n
 the tree again with the answer on each target, and from then on a condition reads it as a fact the device
 stated rather than a label an operator typed:
 
-```yaml
-Policies:
-  lldp-detail:  { When: Implements("LLDP-MIB"),                       Effect: Append, Add: { Watches: [neighbours] } }
-  cisco-memory: { When: Identity != null && Identity.Enterprise == 9, Effect: Append, Add: { Watches: [cisco-memory] } }
+# [C#](#tab/csharp)
+
+<!-- snippet: where-a-fact-is-said-identity -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Policy("lldp-detail", policy => policy.Where("Implements(\"LLDP-MIB\")").Append(add => add.WithWatches("neighbours")))
+    .Policy("cisco-memory", policy => policy.Where("Identity != null && Identity.Enterprise == 9").Append(add => add.WithWatches("cisco-memory")));
 ```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: where-a-fact-is-said-identity -->
+```yaml
+Fathom:
+  Policies:
+    lldp-detail:  { When: Implements("LLDP-MIB"),                       Effect: Append, Add: { Watches: [neighbours] } }
+    cisco-memory: { When: Identity != null && Identity.Enterprise == 9, Effect: Append, Add: { Watches: [cisco-memory] } }
+```
+
+---
 
 `Implements`, `Vendor` and `Model` are members of the target, so they sit in the same grammar as `Tag` and
 `In`. Zabbix's "link a template by `sysObjectID`" is an ordinary `Append` here.

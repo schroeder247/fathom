@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -26,7 +26,7 @@ Watch-SnmpValue reads the context's plane: the one observation the configuration
 
 While it waits for the next sample, Watch-SnmpValue writes what the context logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the configuration's Logging section filters out is not written; about_Fathom (WHAT THE CONTEXT LOGS) has the whole mapping.
 
-A context that watches nothing has no plane, and Watch-SnmpValue says so. Give it a watch first: `Set-FathomContext -Watches @{ ... }`, Add-SnmpWatch on a configuration, or `Watches:` in the file.
+A context that watches nothing has no plane, and Watch-SnmpValue says so. Give it a watch first: `Set-FathomContext -Watches @{ ... }`, Add-FathomWatch on a configuration, or `Watches:` in the file.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -34,7 +34,7 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-Set-FathomContext -Watches @{ system = @{ Objects = @('sysName.0'); Interval = '1s' } }
+Set-FathomContext -Watches @{ system = @{ Objects = @('sysName'); Interval = '1s' } }
 Watch-SnmpValue -First 2 | Sort-Object -Property Target
 ```
 
@@ -49,7 +49,7 @@ A watch written into the lab's context, then the first two samples the plane pro
 
 ### EXAMPLE 2
 ```powershell
-Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.1', 'ifOperStatus.2'); Interval = '1s' } }
+Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus'); Interval = '1s' } }
 Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, @{ Name = 'Status'; Expression = { [int]$_.Value } }
 ```
 
@@ -106,10 +106,46 @@ Watch-SnmpValue -First 1
 ```
 
 ```Output
-Watch-SnmpValue: the context watches nothing: give it a watch (Add-SnmpWatch, or Watches: in the configuration) before watching its values
+Watch-SnmpValue: the context watches nothing: give it a watch (Add-FathomWatch, or Watches: in the configuration) before watching its values
 ```
 
 The lab's configuration declares no watches, so its context has no plane to read.
+
+### EXAMPLE 7
+```powershell
+Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysName -Interval 1s | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
+Get-Content -Path ./fathom.yaml
+Set-FathomContext -Path ./fathom.yaml
+Watch-SnmpValue -First 2 | Sort-Object -Property Target
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:02
+      Retries: 1
+      Community: public
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+  Watches:
+    system:
+      Objects:
+      - sysName
+      Interval: 00:00:01
+
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+core-2             sysName.0                    core-2
+```
+
+The watch of Example 1 as a file says it: the lab's configuration with a `Watches:` section, and the context that follows the file has a plane to read.
 
 ## PARAMETERS
 

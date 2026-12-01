@@ -22,7 +22,7 @@ jobs:
         run: docker compose --profile lab up -d --build
 
       - name: Run the lab facts in the workspace
-        run: docker compose exec -T workspace tests/Fathom.Integration.Tests/lab/test.sh --report-trx --results-directory artifacts/lab-results
+        run: docker compose exec -T workspace tests/Fathom.Snmp.Integration.Tests/lab/test.sh --report-trx --results-directory artifacts/lab-results
 
       # Beside the test results, not among them: the workspace writes artifacts/ as root, and this step runs as the runner.
       - name: Collect the lab's logs

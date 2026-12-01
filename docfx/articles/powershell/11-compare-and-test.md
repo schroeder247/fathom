@@ -19,7 +19,7 @@ again:
 ```powershell
 $mib = (Get-FathomContext).Mib
 $before = [Fathom.SnmpVariableSet]::From([Fathom.SnmpVariableSample[]]@(Invoke-SnmpWalk -Target core-1 -Subtree system), $mib, $null)
-Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 9' -Confirm:$false | Out-Null
+Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 9' -Confirm:$false | Out-Null
 $after = [Fathom.SnmpVariableSet]::From([Fathom.SnmpVariableSample[]]@(Invoke-SnmpWalk -Target core-1 -Subtree system), $mib, $null)
 $diff = $before.Diff($after)
 $diff.IsEmpty
@@ -143,6 +143,31 @@ The probes run side by side and arrive in whatever order they finish, so the lis
 `Where-Object -Property Answers -Not` is the list to chase. A wrong community is silence by the standard and reads the same as a dead agent (a known v3 user with the
 wrong passphrase is not: the agent reports the bad digest); the rest of
 `Test-SnmpTarget`'s forms are on [its reference page](../../powershell/Test-SnmpTarget.md).
+
+The configuration that `-Properties` set, as a file says it:
+
+```powershell
+(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:01
+      Retries: 0
+      Community: '***'
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+          - Address: 127.0.0.1:1
+            Name: edge-9
+```
 
 ## Next steps
 

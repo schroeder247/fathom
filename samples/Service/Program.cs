@@ -18,7 +18,7 @@ if (Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY") is { Length: > 0
 builder.Services
     .AddSystemd()                                                                     // sd_notify READY/STOPPING, the watchdog, journald levels -- only under systemd
     .AddWindowsService()                                                              // the service control manager -- only as a Windows service
-    .AddSnmp()                                                                        // the host's Fathom section, followed as the host reloads it
+    .AddFathom()                                                                        // the host's Fathom section, followed as the host reloads it
     .AddSnmpAgent("sim", _ => new SnmpAgent(SnmpVariableSet.From(
     [
         new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim-1"u8.ToArray())),
@@ -35,8 +35,8 @@ using IHost host = builder.Build();
 await host.StartAsync();
 
 ILogger log = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Fathom.Samples.Service");
-SnmpDataPlane plane = host.Services.GetRequiredService<SnmpDataPlane>();
-int targets = host.Services.GetRequiredService<SnmpEnvironments>().Targets.Count;
+FathomDataPlane plane = host.Services.GetRequiredService<FathomDataPlane>();
+int targets = host.Services.GetRequiredService<FathomEnvironments>().Targets.Count;
 ServiceLog.Started(log, targets, plane.Status);
 
 await host.WaitForShutdownAsync();
@@ -47,10 +47,10 @@ Console.WriteLine("SERVICE-DONE");
 internal static partial class ServiceLog
 {
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "started: {Targets} target(s), health under 'fathom', status {Status}")]
-    public static partial void Started(ILogger logger, int targets, SnmpPollStatus status);
+    public static partial void Started(ILogger logger, int targets, FathomPollStatus status);
 
     [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "stopping: status {Status}")]
-    public static partial void Stopping(ILogger logger, SnmpPollStatus status);
+    public static partial void Stopping(ILogger logger, FathomPollStatus status);
 }
 
 /// <summary>Ends the run after a while — a hosted service, so it stops the way the host stops.</summary>

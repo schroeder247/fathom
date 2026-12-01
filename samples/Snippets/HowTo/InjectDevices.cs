@@ -16,7 +16,7 @@ internal static class InjectDevices
     {
         #region inject-devices-appsettings
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
-        builder.Services.AddSnmp();                                    // the tree: appsettings.json's Fathom section
+        builder.Services.AddFathom();                                    // the tree: appsettings.json's Fathom section
         builder.Services.AddSnmpClient<AcmeFanMib.Client>();           // ACME-FAN-MIB's client, keyed by any device's name
         #endregion
         return builder;
@@ -25,7 +25,7 @@ internal static class InjectDevices
     public static void InCode(IServiceCollection services)
     {
         #region inject-devices-in-code
-        services.AddSnmp(snmp => snmp.Environment("lab", lab => lab
+        services.AddFathom(snmp => snmp.Environment("lab", lab => lab
             .Scope("dallas", dallas => dallas
                 .Target("fan-1", "10.0.0.5")
                 .Target("fan-2", "10.0.0.6"))
@@ -44,19 +44,19 @@ internal static class InjectDevices
     #region inject-devices-channel
     public sealed class Inventory([FromKeyedServices("core-1")] ISnmpChannel core)
     {
-        public async Task<string> NameAsync() => (await core.ReadAsync(["sysName.0"])).Get<string>("sysName.0");
+        public async Task<string> NameAsync() => (await core.ReadAsync(["sysName"])).Get<string>("sysName");
     }
     #endregion
 
     #region inject-devices-node
-    public sealed class FanWatch([FromKeyedServices("fan-1")] ISnmpTargetNode fan)
+    public sealed class FanWatch([FromKeyedServices("fan-1")] IFathomTargetNode fan)
     {
-        public SnmpMonitor Observe() => fan.Observe(new SnmpPollPlan([AcmeFanMib.AcmeFanTable], TimeSpan.FromSeconds(30)));
+        public FathomMonitor Observe() => fan.Observe(new FathomPollPlan([AcmeFanMib.AcmeFanTable], TimeSpan.FromSeconds(30)));
     }
     #endregion
 
     #region inject-devices-site
-    public sealed class SiteReport([FromKeyedServices("lab")] ISnmpEnvironment lab)
+    public sealed class SiteReport([FromKeyedServices("lab")] IFathomEnvironment lab)
     {
         public async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>>> FansAsync()
             => await lab["dallas"].TableAsync(AcmeFanMib.AcmeFanTable);                                       // one read, one answer per fan
@@ -67,7 +67,7 @@ internal static class InjectDevices
     #endregion
 
     #region inject-devices-everything
-    public sealed class Estate(SnmpEnvironments environments)
+    public sealed class Estate(FathomEnvironments environments)
     {
         public async Task<IReadOnlyDictionary<string, string>> NamesAsync() => await environments.GetValueAsync(SnmpV2Mib.SysName);   // every target, by name
     }
@@ -89,15 +89,15 @@ internal static class InjectDevices
         app.MapFathom();                                               // the built-in tree, reads and data plane
 
         app.MapGet("/core/name", async ([FromKeyedServices("core-1")] ISnmpChannel core) =>
-            (await core.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+            (await core.ReadAsync(["sysName"])).Get<string>("sysName"));
 
-        app.MapGet("/fans/{name}/{tray:int}/{slot:int}", async (string name, int tray, int slot, SnmpEnvironments environments) =>
-            environments.Targets.TryGetValue(name, out ISnmpTargetNode? node)
+        app.MapGet("/fans/{name}/{tray:int}/{slot:int}", async (string name, int tray, int slot, FathomEnvironments environments) =>
+            environments.Targets.TryGetValue(name, out IFathomTargetNode? node)
                 ? Results.Ok((await node.GetClient<AcmeFanMib.Client>().GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed)
                 : Results.NotFound());
 
-        app.MapGet("/sites/{site}/speeds", async (string site, [FromKeyedServices("lab")] ISnmpEnvironment lab) =>
-            lab.TryGetValue(site, out ISnmpScope? scope)
+        app.MapGet("/sites/{site}/speeds", async (string site, [FromKeyedServices("lab")] IFathomEnvironment lab) =>
+            lab.TryGetValue(site, out IFathomScope? scope)
                 ? Results.Ok((await scope.TableAsync(AcmeFanMib.AcmeFanTable)).ToDictionary(fan => fan.Key, fan => fan.Value.Values.Select(row => row.AcmeFanSpeed).ToArray()))
                 : Results.NotFound());
 

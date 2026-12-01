@@ -16,7 +16,7 @@ site runs on loopback with no hardware.
 Read one device by name. The device here is served by the same SDK; in production `16161` is `161` on a
 switch.
 
-<!-- snippet: index-read-one-device -->
+<!-- snippet: index-device -->
 ```csharp
 using System.Net;
 using Fathom;
@@ -27,13 +27,42 @@ await using ISnmpListener device = SnmpVariableSet.From(
     new Varbind(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString("Fathom lab core router"u8.ToArray())),
     new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"u8.ToArray())),
 ], SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 16161), community: "public");
+```
 
-using FathomContext context = FathomContext.From(new FathomConfiguration()
-    .Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public"))));
+The configuration names it — in code, or as the YAML a file says for the same thing:
+
+# [C#](#tab/csharp)
+
+<!-- snippet: index-configuration -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: index-configuration -->
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Targets:
+        - Name: core-1
+          Address: 127.0.0.1:16161
+          Community: public
+```
+
+---
+
+The context realises it, and the read is by name:
+
+<!-- snippet: index-read-one-device -->
+```csharp
+using FathomContext context = FathomContext.From(configuration);
 
 SnmpVariableSet system = await context.Environments.Targets["core-1"].SnapshotAsync("system");
-Console.WriteLine(system.Get<string>("sysName.0"));
-Console.WriteLine(system.Get<string>("sysDescr.0"));
+Console.WriteLine(system.Get<string>("sysName"));
+Console.WriteLine(system.Get<string>("sysDescr"));
 ```
 
 Output:

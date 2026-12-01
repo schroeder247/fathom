@@ -1,0 +1,8 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# lintian's overrides for the fathom-snmp deb, installed as /usr/share/lintian/overrides/fathom-snmp (fathom-snmp.yaml).
+
+# The .NET runtime's compression library is Microsoft's build, which links zlib-ng in; .NET
+# 10 opens no system zlib, so there is no shared copy to use instead.
+fathom-snmp: embedded-library zlib [usr/lib/fathom-snmp/*]

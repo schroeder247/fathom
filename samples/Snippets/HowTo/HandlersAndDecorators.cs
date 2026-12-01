@@ -38,7 +38,7 @@ internal static class HandlersAndDecorators
     {
         #region handlers-and-decorators-counting-read
         await using var counting = new Counting(factory.Create(target));
-        await counting.ReadAsync(["sysName.0"]);
+        await counting.ReadAsync(["sysName"]);
         Console.WriteLine(counting.Reads);              // prints: 1
         #endregion
     }
@@ -46,7 +46,7 @@ internal static class HandlersAndDecorators
     public static void EveryChannel(IServiceCollection services)
     {
         #region handlers-and-decorators-every-channel
-        services.AddSnmp()
+        services.AddFathom()
             .AddSnmpChannelDecorator(channel => new Counting(channel))
             .AddSnmpChannelDecorator(channel => channel.AsReadOnly());
         #endregion
@@ -55,8 +55,8 @@ internal static class HandlersAndDecorators
     public static async Task NodeAsync(FathomContext context, ILoggerFactory loggers)
     {
         #region handlers-and-decorators-node
-        ISnmpScope logged = context.Environments.Logged(loggers.CreateLogger("reads"));
-        await foreach (SnmpVariableSample _ in logged["core-1"].GetAsync(["sysName.0"])) { }
+        IFathomScope logged = context.Environments.Logged(loggers.CreateLogger("reads"));
+        await foreach (SnmpVariableSample _ in logged["core-1"].GetAsync(["sysName"])) { }
         #endregion
     }
 

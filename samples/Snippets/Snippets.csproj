@@ -17,13 +17,13 @@
     <IsAotCompatible>false</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Fathom.Core/Fathom.Core.csproj" />
-    <ProjectReference Include="../../src/Fathom.Store/Fathom.Store.csproj" />
-    <ProjectReference Include="../../src/Fathom.Templates/Fathom.Templates.csproj" />
-    <ProjectReference Include="../../src/Fathom.Analysis/Fathom.Analysis.csproj" />
-    <ProjectReference Include="../../src/Fathom.AspNetCore/Fathom.AspNetCore.csproj" />
-    <ProjectReference Include="../../src/Fathom.Ldap/Fathom.Ldap.csproj" />
-    <ProjectReference Include="../../src/Fathom.Mib.Runtime/Fathom.Mib.Runtime.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Store/Fathom.Snmp.Store.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Analysis/Fathom.Snmp.Analysis.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.AspNetCore/Fathom.Snmp.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Ldap/Fathom.Snmp.Ldap.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Mib.Runtime/Fathom.Snmp.Mib.Runtime.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.11" />
@@ -41,15 +41,14 @@
     <!-- how-to/test-snmp-code.md: the framework's fake clock and metric collector. -->
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.9.0" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" Version="10.9.0" />
-    <PackageReference Include="YamlDotNet" Version="16.2.1" />
   </ItemGroup>
   <ItemGroup>
-    <!-- AddYamlFile: the CLI's adapter, shared with the tour and the cookbook rather than copied. -->
-    <Compile Include="../../src/Fathom.Cli/YamlConfiguration.cs" Link="YamlConfiguration.cs" />
+    <!-- AddYamlFile, as a reader's own program gets it. -->
+    <ProjectReference Include="../../src/Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The typed-MIB pages: a module in Mibs/ becomes C# at build time, as in a consumer's project. -->
-    <ProjectReference Include="../../src/Fathom.Mib.Generator/Fathom.Mib.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Mib.Generator/Fathom.Snmp.Mib.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <AdditionalFiles Include="Mibs/*.mib" />
   </ItemGroup>
 </Project>

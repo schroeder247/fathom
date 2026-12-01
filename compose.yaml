@@ -6,12 +6,12 @@
 #                  net-snmp agents, a Zabbix stack, and Prometheus's snmp_exporter built by its own generator.
 #
 #   docker compose --profile lab up -d --build                      start the lab (idempotent)
-#   docker compose exec workspace tests/Fathom.Integration.Tests/lab/test.sh
+#   docker compose exec workspace tests/Fathom.Snmp.Integration.Tests/lab/test.sh
 #   docker compose --profile lab down                               stop it
 #
 # The workspace is ON the lab network, so the facts reach every agent at its own address on any engine and
 # any OS -- rootless Podman, a VM on macOS or Windows, native Docker on Linux. A port-mapped lab would reduce
-# the network sweep and the trap facts to localhost; this keeps them real. (tests/Fathom.Integration.Tests/lab/README.md)
+# the network sweep and the trap facts to localhost; this keeps them real. (tests/Fathom.Snmp.Integration.Tests/lab/README.md)
 name: fathom
 
 networks:
@@ -23,7 +23,7 @@ networks:
 
 x-agent: &agent
   image: fathom-lab-agent
-  build: tests/Fathom.Integration.Tests/lab/agent
+  build: tests/Fathom.Snmp.Integration.Tests/lab/agent
   profiles: [lab]
   healthcheck:
     test: ["CMD", "snmpget", "-v2c", "-c", "public", "-t", "1", "-r", "0", "127.0.0.1", "1.3.6.1.2.1.1.5.0"]
@@ -130,8 +130,8 @@ services:
     profiles: [lab]
     command: ["generate", "-m", "/mibs", "-g", "/in/generator.yml", "-o", "/out/snmp.yml"]
     volumes:
-      - ./tests/Fathom.Templates.Tests/Golden/prometheus-generator.yml:/in/generator.yml:ro
-      - ./tests/Fathom.Integration.Tests/lab/mibs:/mibs:ro
+      - ./tests/Fathom.Snmp.Templates.Tests/Golden/prometheus-generator.yml:/in/generator.yml:ro
+      - ./tests/Fathom.Snmp.Integration.Tests/lab/mibs:/mibs:ro
       - prometheus:/out
 
   snmp-exporter:
@@ -142,7 +142,7 @@ services:
     command: ["--config.file=/out/snmp.yml", "--config.file=/lab/auth.yml"]
     volumes:
       - prometheus:/out:ro
-      - ./tests/Fathom.Integration.Tests/lab/prometheus-auth.yml:/lab/auth.yml:ro
+      - ./tests/Fathom.Snmp.Integration.Tests/lab/prometheus-auth.yml:/lab/auth.yml:ro
     networks: { lab: { ipv4_address: 10.99.7.20 } }
 
 volumes:

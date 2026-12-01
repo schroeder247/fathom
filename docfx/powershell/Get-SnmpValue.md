@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -22,7 +22,7 @@ Get-SnmpValue [-Target] <Object> [-Object] <String[]> [-Next] [-NonRepeaters <In
 
 ## DESCRIPTION
 
-Get-SnmpValue sends one GetRequest carrying every object named by -Object and emits one SnmpVariableSample per object in the reply — several objects cost one round trip, not one each. A name resolves against the context's MIB when the cmdlet runs: `sysName.0`, `IF-MIB::ifInOctets.3`, or a dotted OID. Names tab-complete.
+Get-SnmpValue reads every object -Object names and emits one SnmpVariableSample per instance it read. A name means every instance it names: a scalar's name its one instance (`sysName` reads `sysName.0`) and an instance itself (`IF-MIB::ifInOctets.3`), all of them in one GetRequest — several objects cost one round trip, not one each; a column's or a table's name (`ifDescr`) every row, walked after the GET. A name resolves against the context's MIB when the cmdlet runs, a dotted OID works anywhere a name does, and names tab-complete.
 
 Each sample is the SDK's own: Object (the name and OID), Value (the typed SnmpValue), At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). Cast Value to the CLR type you want — `[string]$_.Value`, `[long]$_.Value`, `[timespan]$_.Value` for TimeTicks — or compare it as text with -like. On screen and in Export-Csv, Value reads the way the object's MIB defines it — the same rule Get-SnmpTable and the CLI follow: an enumeration by its label (`up`), an OID by its name (`hrStorageRam`), and an OCTET STRING by its textual convention's DISPLAY-HINT (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`); the cast still reaches the typed value. A v2 exception in the reply (noSuchObject, noSuchInstance) is a value that renders by name, not a failure.
 
@@ -37,7 +37,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
 ### EXAMPLE 1
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object sysName.0
+Get-SnmpValue -Target core-1 -Object sysName
 ```
 
 ```Output
@@ -51,7 +51,7 @@ One object from core-1, a target the lab's configuration names, printed in the s
 ### EXAMPLE 2
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object sysName.0, sysDescr.0, sysUpTime.0, sysContact.0, sysLocation.0
+Get-SnmpValue -Target core-1 -Object sysName, sysDescr, sysUpTime, sysContact, sysLocation
 ```
 
 ```Output
@@ -64,16 +64,16 @@ core-1             sysContact.0                 noc@example.net
 core-1             sysLocation.0                dc-a, rack 4
 ```
 
-Five objects in one GET; `sysUpTime.0` prints as `sysUpTimeInstance` because DISMAN-EVENT-MIB defines a node at exactly that OID and the MIB names an object by the deepest node it knows.
+Five objects in one GET; `sysUpTime` reads `sysUpTime.0`, which prints as `sysUpTimeInstance` because DISMAN-EVENT-MIB defines a node at exactly that OID and the MIB names an object by the deepest node it knows.
 
 ### EXAMPLE 3
 
 ```powershell
-$uptime = Get-SnmpValue -Target core-1 -Object sysUpTime.0
+$uptime = Get-SnmpValue -Target core-1 -Object sysUpTime
 ([timespan]$uptime.Value).TotalHours
 $octets = Get-SnmpValue -Target core-1 -Object ifInOctets.1
 [long]$octets.Value / 1MB
-$location = Get-SnmpValue -Target core-1 -Object sysLocation.0
+$location = Get-SnmpValue -Target core-1 -Object sysLocation
 ([string]$location.Value).Split(', ')[1]
 ```
 
@@ -88,7 +88,7 @@ Each Value cast to the CLR type it holds: TimeTicks to `[timespan]`, a Counter32
 ### EXAMPLE 4
 
 ```powershell
-(Get-FathomContext).Environments | Get-SnmpValue -Object sysName.0, sysLocation.0 | Sort-Object -Property Target -Stable
+(Get-FathomContext).Environments | Get-SnmpValue -Object sysName, sysLocation | Sort-Object -Property Target -Stable
 ```
 
 ```Output
@@ -105,7 +105,7 @@ Every target of the context's tree piped in and read side by side, sorted by the
 ### EXAMPLE 5
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object sysName.0 | Format-List
+Get-SnmpValue -Target core-1 -Object sysName | Format-List
 ```
 
 ```Output
@@ -113,7 +113,7 @@ Object : sysName.0
 Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 11/28/2026 20:06:02 +00:00
+At     : 11/30/2026 16:24:42 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString
@@ -124,7 +124,7 @@ One sample as a list: its OID, its SMI type, when it was read and the textual co
 ### EXAMPLE 6
 
 ```powershell
-Get-SnmpValue -Target 127.0.0.1:1162 -Object sysName.0
+Get-SnmpValue -Target 127.0.0.1:1162 -Object sysName
 ```
 
 ```Output
@@ -155,7 +155,7 @@ An instance the agent does not hold is a value, `noSuchInstance`, not an error, 
 ### EXAMPLE 8
 
 ```powershell
-try { Get-SnmpValue -Target 127.0.0.1:1 -Object sysName.0 -Timeout 1 -ErrorAction Stop }
+try { Get-SnmpValue -Target 127.0.0.1:1 -Object sysName -Timeout 1 -ErrorAction Stop }
 catch { $_.Exception.Message }
 ```
 
@@ -173,7 +173,7 @@ Name,Address
 core-1,127.0.0.1:1161
 dark-1,127.0.0.1:1
 '@ | ConvertFrom-Csv
-$hosts | Get-SnmpValue -Object sysName.0 -Timeout 1 -ErrorAction SilentlyContinue -ErrorVariable failed
+$hosts | Get-SnmpValue -Object sysName -Timeout 1 -ErrorAction SilentlyContinue -ErrorVariable failed
 $failed | ForEach-Object { '{0}: {1}' -f $_.TargetObject, $_.Exception.Message }
 ```
 
@@ -253,7 +253,7 @@ Accept wildcard characters: False
 ```
 
 ### -Object
-What to read: `sysDescr.0`, `IF-MIB::ifInOctets.3`, a dotted OID, or a group of scalars the context knows as a type (`system`), which reads as its compiled record; several travel in one PDU, as many as fit 1472 bytes, and more are asked in further PDUs and come back in the order given. Names tab-complete from the context's MIB.
+What to read: `sysDescr` (its one instance), `ifDescr` (every row), `IF-MIB::ifInOctets.3`, a dotted OID, or a group of scalars the context knows as a type (`system`), which reads as its compiled record; several travel in one PDU, as many as fit 1472 bytes, and more are asked in further PDUs and come back in the order given. Names tab-complete from the context's MIB.
 
 ```yaml
 Type: String[]
@@ -398,7 +398,7 @@ A target's name or address.
 ### Fathom.Snmp.SnmpTarget
 A target.
 
-### Fathom.ISnmpTargetNode
+### Fathom.IFathomTargetNode
 A target node of the context's tree.
 
 ### Fathom.SnmpNeighbor

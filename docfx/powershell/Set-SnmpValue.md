@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -21,7 +21,7 @@ Set-SnmpValue [-Target] <Object> [-Object] <String> [-Value] <String> [-Communit
 
 ## DESCRIPTION
 
-Set-SnmpValue sends one SetRequest for the object -Object names, carrying -Value converted to the base type of the object's MIB syntax — an INTEGER for `ifAdminStatus.1`, an OCTET STRING for `sysLocation.0`, a Counter32, Gauge32, TimeTicks, IpAddress or OBJECT IDENTIFIER from its text — and emits the sample the agent answered with, which is the value as it now stands. An enumerated INTEGER takes its label (`down`) or its number (`2`), an OBJECT IDENTIFIER a name the MIB resolves (`hrStorageRam`) or its dotted form, and an empty string clears a DisplayString: text the object cannot take is refused before anything is sent — for an enumeration, naming the labels it can — and that ends the command. An object the MIB does not give a syntax for is written as an OCTET STRING of the text.
+Set-SnmpValue sends one SetRequest for the object -Object names, carrying -Value converted to the base type of the object's MIB syntax — an INTEGER for `ifAdminStatus.1`, an OCTET STRING for `sysLocation`, a Counter32, Gauge32, TimeTicks, IpAddress or OBJECT IDENTIFIER from its text — and emits the sample the agent answered with, which is the value as it now stands. An enumerated INTEGER takes its label (`down`) or its number (`2`), an OBJECT IDENTIFIER a name the MIB resolves (`hrStorageRam`) or its dotted form, and an empty string clears a DisplayString: text the object cannot take is refused before anything is sent — for an enumeration, naming the labels it can — and that ends the command. An object the MIB does not give a syntax for is written as an OCTET STRING of the text.
 
 A write changes a production device, so it asks first, even when `$ConfirmPreference` has not been lowered: the cmdlet's impact is High. -WhatIf describes the write instead of doing it; -Confirm:$false does it without asking. Targets piped in are written one after another, each asked about in turn.
 
@@ -32,8 +32,8 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
 ### EXAMPLE 1
 
 ```powershell
-Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 6' -WhatIf
-Get-SnmpValue -Target core-1 -Object sysLocation.0
+Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 6' -WhatIf
+Get-SnmpValue -Target core-1 -Object sysLocation
 ```
 
 ```Output
@@ -49,7 +49,7 @@ The rehearsal: -WhatIf describes the write on the host instead of sending it, so
 ### EXAMPLE 2
 
 ```powershell
-Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 6' -Confirm:$false
+Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 6' -Confirm:$false
 ```
 
 ```Output
@@ -84,7 +84,7 @@ The text `2` travelled as an INTEGER because the MIB says ifAdminStatus is one, 
 ### EXAMPLE 4
 
 ```powershell
-(Get-FathomContext).Environments | Set-SnmpValue -Object sysContact.0 -Value 'netops@example.net' -Confirm:$false | Sort-Object -Property Target
+(Get-FathomContext).Environments | Set-SnmpValue -Object sysContact -Value 'netops@example.net' -Confirm:$false | Sort-Object -Property Target
 ```
 
 ```Output
@@ -99,7 +99,7 @@ Every target of the context's tree piped in, each written in turn, the answers s
 ### EXAMPLE 5
 
 ```powershell
-Set-SnmpValue -Target core-1 -Object sysDescr.0 -Value 'renamed' -Confirm:$false -ErrorVariable refused -ErrorAction SilentlyContinue
+Set-SnmpValue -Target core-1 -Object sysDescr -Value 'renamed' -Confirm:$false -ErrorVariable refused -ErrorAction SilentlyContinue
 $refused.Exception.GetType().Name
 $refused.CategoryInfo.Category
 $refused.Exception.Message
@@ -129,7 +129,7 @@ An enumerated INTEGER takes its label (`down`) or its number (`2`); a word its e
 ### EXAMPLE 7
 
 ```powershell
-Set-SnmpValue -Target 127.0.0.1:1 -Object sysName.0 -Value 'core-9' -Timeout 1 -Confirm:$false -ErrorVariable failed -ErrorAction SilentlyContinue
+Set-SnmpValue -Target 127.0.0.1:1 -Object sysName -Value 'core-9' -Timeout 1 -Confirm:$false -ErrorVariable failed -ErrorAction SilentlyContinue
 '{0}: {1}' -f $failed.TargetObject, $failed.Exception.Message
 ```
 
@@ -157,7 +157,7 @@ Accept wildcard characters: False
 ```
 
 ### -Object
-What to write: a name with its instance (`sysLocation.0`, `ifAdminStatus.1`) or a dotted OID. Tab-completes from the context's MIB.
+What to write: a scalar's name, which writes its one instance (`sysLocation` writes `sysLocation.0`, and a confirmation names that); a column's instance (`ifAdminStatus.1`); or a dotted OID. Tab-completes from the context's MIB.
 
 ```yaml
 Type: String
@@ -287,7 +287,7 @@ A target's name or address.
 ### Fathom.Snmp.SnmpTarget
 A target.
 
-### Fathom.ISnmpTargetNode
+### Fathom.IFathomTargetNode
 A target node of the context's tree.
 
 ### Fathom.SnmpNeighbor

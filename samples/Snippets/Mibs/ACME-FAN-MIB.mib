@@ -1,5 +1,5 @@
 -- A vendor MIB of the shape a real one has: a scalar, an indexed table, a table that AUGMENTS it, and a notification.
--- A copy of tests/Fathom.Core.Tests/Mibs/ACME-FAN-MIB.mib: the vendor module the typed-MIB pages compile.
+-- A copy of tests/Fathom.Snmp.Core.Tests/Mibs/ACME-FAN-MIB.mib: the vendor module the typed-MIB pages compile.
 ACME-FAN-MIB DEFINITIONS ::= BEGIN
 
 IMPORTS

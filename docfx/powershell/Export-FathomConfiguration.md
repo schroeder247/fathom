@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -10,17 +10,25 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Write a configuration to a YAML or JSON file, its credentials redacted unless asked for.
+Write a configuration, the session's own unless one is given, in any format .NET's configuration reads, its credentials redacted unless asked for.
 
 ## SYNTAX
 
 ```
-Export-FathomConfiguration [-Path] <String> -Configuration <FathomConfiguration> [-IncludeSecret] [<CommonParameters>]
+Export-FathomConfiguration [-Path] <String> [-Configuration <FathomConfiguration>]
+ [-Format <FathomConfigurationFormat>] [-IncludeSecret] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Export-FathomConfiguration writes a configuration (the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a context's Options) to a file under a `Fathom:` root: YAML when the file ends in `.yaml` or `.yml`, JSON otherwise. It is the same file Set-FathomContext -Path, Import-FathomConfiguration, the SDK and the CLI read. Keys the configuration does not set are left out, and an existing file is overwritten. It writes nothing to the pipeline.
+Export-FathomConfiguration writes a configuration under a `Fathom:` root. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own. The file's extension says the format, or -Format does:
+
+- YAML (`.yaml`, `.yml`) and JSON (`.json`): the files the SDK, the CLI, Set-FathomContext -Path and Import-FathomConfiguration read.
+- INI (`.ini`): a section per parent key, `Key=value` beneath it, as .NET's INI provider reads it.
+- An environment file (`.env`): one `Fathom__…=value` line per key, as `docker run --env-file` and systemd's EnvironmentFile take them and a host's environment-variable provider reads them. A shell reads the variables, not the file.
+- A key-per-file directory (`-Format KeyPerFile`): one file per key, named `Fathom__…`, as Docker and Kubernetes mount secrets. The directory must be new or empty.
+
+Keys the configuration does not set are left out, and an existing file is overwritten. A value of more than one line cannot be written as INI or an environment file, and is refused naming its key. It writes nothing to the pipeline.
 
 Every credential the SDK marks as a secret (a community, a v3 user's passphrases and keys, an agent's community per network — the network kept, its community withheld) is written as `***` unless -IncludeSecret is given: a file gets committed, pasted into a ticket and attached to an email, so the safe form is the default, and a file written that way describes the configuration rather than working as one. -IncludeSecret writes the credentials as they are, so the file reads back into the same tree.
 
@@ -30,7 +38,7 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-New-FathomConfiguration | Add-SnmpEnvironment -Name lab -Community public | Export-FathomConfiguration -Path ./fathom.yaml
+New-FathomConfiguration | Add-FathomEnvironment -Name lab -Community public | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
 
@@ -84,7 +92,7 @@ The lab's configuration as JSON: the extension chooses the spelling, and the tre
 ```powershell
 $configuration | Export-FathomConfiguration -Path ./working.yaml -IncludeSecret
 Set-FathomContext -Path ./working.yaml
-Get-SnmpValue -Target core-1 -Object sysName.0 | ForEach-Object -Process { [string]$_.Value }
+Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string]$_.Value }
 (Import-FathomConfiguration -Path ./lab.json).Environments['lab'].Community
 ```
 
@@ -97,7 +105,7 @@ With -IncludeSecret the file is a working configuration: set as the context, it 
 
 ### EXAMPLE 4
 ```powershell
-Set-FathomContext -Watches @{ system = @{ Objects = @('sysName.0'); Interval = '30s' } }
+Set-FathomContext -Watches @{ system = @{ Objects = @('sysName'); Interval = '30s' } }
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./running.yaml
 Get-Content -Path ./running.yaml
 ```
@@ -119,16 +127,82 @@ Fathom:
   Watches:
     system:
       Objects:
-      - sysName.0
+      - sysName
       Interval: 00:00:30
 ```
 
 The running context's configuration, after a key was written into it in place: its Options are a configuration like any other. A context's Options show its secrets as `***`, as every view of the context does; exported with -IncludeSecret they are written as the context holds them, so the file reads back into the same tree.
 
+### EXAMPLE 5
+```powershell
+Export-FathomConfiguration -Path ./running.ini
+Get-Content -Path ./running.ini
+```
+
+```Output
+[Fathom:Environments:lab]
+Timeout=00:00:02
+Retries=1
+Community=***
+
+[Fathom:Environments:lab:Scopes:dc-a:Targets:0]
+Address=127.0.0.1:1161
+Name=core-1
+
+[Fathom:Environments:lab:Scopes:dc-a:Targets:1]
+Address=127.0.0.1:1162
+Name=core-2
+
+[Fathom:Watches:system:Objects]
+0=sysName
+
+[Fathom:Watches:system]
+Interval=00:00:30
+```
+
+With no -Configuration, the session's own configuration; the extension chooses INI, a section per parent key.
+
+### EXAMPLE 6
+```powershell
+Export-FathomConfiguration -Path ./running.env
+Get-Content -Path ./running.env
+```
+
+```Output
+Fathom__Environments__lab__Timeout=00:00:02
+Fathom__Environments__lab__Retries=1
+Fathom__Environments__lab__Community=***
+Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address=127.0.0.1:1161
+Fathom__Environments__lab__Scopes__dc-a__Targets__0__Name=core-1
+Fathom__Environments__lab__Scopes__dc-a__Targets__1__Address=127.0.0.1:1162
+Fathom__Environments__lab__Scopes__dc-a__Targets__1__Name=core-2
+Fathom__Watches__system__Objects__0=sysName
+Fathom__Watches__system__Interval=00:00:30
+```
+
+The same configuration as an environment file, for `docker run --env-file`: each key with `:` written `__`, the way a host's environment-variable provider reads it.
+
+### EXAMPLE 7
+```powershell
+Export-FathomConfiguration -Path ./credentials -Format KeyPerFile -IncludeSecret
+Get-ChildItem -Path ./credentials -Name | Select-Object -First 3
+Set-FathomContext -Path ./credentials
+Get-SnmpValue -Target core-2 -Object sysName | ForEach-Object -Process { [string]$_.Value }
+```
+
+```Output
+Fathom__Environments__lab__Community
+Fathom__Environments__lab__Retries
+Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address
+core-2
+```
+
+A key-per-file directory, as Docker and Kubernetes mount secrets: one file per key. Set-FathomContext -Path reads the directory back into the same tree.
+
 ## PARAMETERS
 
 ### -Path
-The file to write: YAML for `.yaml` and `.yml`, JSON for any other extension. A relative path is relative to the current location; an existing file is overwritten.
+The file to write, or for `-Format KeyPerFile` the directory. A relative path is relative to the current location; an existing file is overwritten.
 
 ```yaml
 Type: String
@@ -143,17 +217,32 @@ Accept wildcard characters: False
 ```
 
 ### -Configuration
-The configuration to write, usually from the pipeline.
+The configuration to write, usually from the pipeline: a FathomConfiguration or a hashtable in its shape. Without it, the session's own configuration.
 
 ```yaml
 Type: FathomConfiguration
 Parameter Sets: (All)
 Aliases:
 
-Required: True
+Required: False
 Position: Named
 Default value: None
 Accept pipeline input: True (ByValue)
+Accept wildcard characters: False
+```
+
+### -Format
+The format to write: Yaml, Json, Ini, Environment or KeyPerFile. Without it the extension of -Path says it (`.yaml`, `.yml`, `.json`, `.ini`, `.env`); a directory needs `-Format KeyPerFile`.
+
+```yaml
+Type: FathomConfigurationFormat
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
@@ -179,6 +268,9 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### Fathom.FathomConfiguration
 The configuration to write.
+
+### System.Collections.Hashtable
+A configuration in its shape.
 
 ## OUTPUTS
 

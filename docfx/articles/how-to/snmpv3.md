@@ -31,8 +31,8 @@ await using ISnmpChannel channel = factory.Create(new SnmpTarget
     User = user,
 });
 
-SnmpVariableSet read = await channel.ReadAsync(["sysName.0"]);
-Console.WriteLine(read.Get<string>("sysName.0"));
+SnmpVariableSet read = await channel.ReadAsync(["sysName"]);
+Console.WriteLine(read.Get<string>("sysName"));
 ```
 
 Output:
@@ -55,6 +55,20 @@ user: auth and priv set is authPriv, auth alone is authNoPriv, neither is noAuth
 The credential lives once, at the root; a target names it. Bind the passphrases from a secret source, not
 from the file — see [Run as a service](run-as-a-service.md#3-secrets-as-files).
 
+# [C#](#tab/csharp)
+
+<!-- snippet: snmpv3-configuration -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")
+    .Environment("lab", lab => lab
+        .Scope("secure", secure => secure
+            .Target("vault-1", "10.0.0.5", vault => vault.WithVersion(SnmpVersion.V3).WithUser("ops"))));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: snmpv3-configuration -->
 ```yaml
 Fathom:
   Security:
@@ -72,10 +86,10 @@ Fathom:
             - { Name: vault-1, Address: 10.0.0.5, Version: V3, User: ops }
 ```
 
-In code the same words are `.AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")`
-on the configuration and `t => t.WithVersion(SnmpVersion.V3).WithUser("ops")` on the target — or `WithUser("ops")`
-on the scope or the environment, and every device beneath is v3 as ops. The passphrases
-are `[Secret]`-classified, so the framework's redaction renders them as `***` in every log line.
+---
+
+`WithUser("ops")` on the scope or the environment instead (`User: ops`), and every device beneath is v3 as ops. The
+passphrases are `[Secret]`-classified, so the framework's redaction renders them as `***` in every log line.
 
 ## 3. Persist the engine identity
 

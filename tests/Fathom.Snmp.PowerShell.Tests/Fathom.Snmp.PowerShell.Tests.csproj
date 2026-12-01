@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The case count this project runs today. A run that discovers fewer fails (exit 9): a deleted or
+         silently undiscovered test is a deliberate edit here, never a quiet shrink (general IX.4a). -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 188</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fathom.Snmp.PowerShell/Fathom.Snmp.PowerShell.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The lab the documentation's PowerShell examples run against: the one definition, shared with the
+         sample a reader runs (dotnet run project samples/Lab), so the page and the test read the same devices. -->
+    <Compile Include="../../samples/Lab/LabDevices.cs" Link="Lab/LabDevices.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A hosted runspace, so the cmdlets are exercised the way the shell actually invokes them —
+         parameter binding, pipeline, error records — rather than as plain method calls. -->
+    <PackageReference Include="Microsoft.PowerShell.SDK" Version="7.6.5" />
+    <!-- The SDK's own transitive Pkcs (9.0.6, 10.0.10) and Xml (10.0.10) carry published advisories
+         (GHSA-2fmv-rv2c-59x7, GHSA-846f-f764-76mx, GHSA-7hqp-7c5m-4vq6, GHSA-c399-9853-6jmj, GHSA-r955-8q5j-3h83),
+         which NuGet audit fails the build on. Pinned to the patched servicing release until the SDK takes it. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.15" />
+  </ItemGroup>
+</Project>

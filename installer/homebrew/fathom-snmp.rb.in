@@ -1,0 +1,60 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# The Homebrew formula for a tap (brew install schroeder247/fathom-snmp/fathom-snmp), rendered for each release by
+# tools/package-manifests.ps1 with the release's own checksums. The command line only: the module and the SDK packages
+# come with the macOS installer, the bundle or the PowerShell Gallery. It installs upstream's prebuilt, self-contained
+# folder, which is why it is a tap's formula: homebrew/core takes only what it builds from source (Acceptable Formulae).
+# brew uninstall removes the keg and its link and nothing else: the MIB caches fathom writes as it runs stay, a user's
+# (~/Library/Application Support/fathom-snmp, ~/.local/share/fathom-snmp) as brew leaves every home folder, and the machine's
+# (/Library/Application Support/Fathom SNMP, /var/lib/fathom-snmp), which only sudo writes and brew, running as the user, cannot
+# remove.
+class FathomSnmp < Formula
+  # "command-line", not "command line": brew audit's description rule (rubocops/shared/desc_helper.rb).
+  desc "Command-line SNMP: read, walk, tabulate and write devices by name"
+  homepage "https://github.com/schroeder247/fathom"
+  # No version: brew reads it from each URL below (fathom-snmp-<version>-<rid>.tar.gz), and audit calls one it can read
+  # "redundant".
+  license "MPL-2.0"
+
+  on_macos do
+    on_arm do
+      url "{{URL}}/fathom-snmp-{{VERSION}}-osx-arm64.tar.gz"
+      sha256 "{{SHA256:fathom-snmp-{{VERSION}}-osx-arm64.tar.gz}}"
+    end
+    on_intel do
+      url "{{URL}}/fathom-snmp-{{VERSION}}-osx-x64.tar.gz"
+      sha256 "{{SHA256:fathom-snmp-{{VERSION}}-osx-x64.tar.gz}}"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "{{URL}}/fathom-snmp-{{VERSION}}-linux-arm64.tar.gz"
+      sha256 "{{SHA256:fathom-snmp-{{VERSION}}-linux-arm64.tar.gz}}"
+    end
+    on_intel do
+      url "{{URL}}/fathom-snmp-{{VERSION}}-linux-x64.tar.gz"
+      sha256 "{{SHA256:fathom-snmp-{{VERSION}}-linux-x64.tar.gz}}"
+    end
+  end
+
+  # .NET's dylibs name themselves @rpath/<name>, which brew would otherwise rewrite to their opt path in every one of
+  # them and sign again ad hoc: the signatures upstream gave them would be gone, and an apphost under the hardened
+  # runtime loads no library another team (or none) signed.
+  preserve_rpath
+
+  def install
+    # The self-contained folder whole, as brew keeps a prebuilt application, in libexec, with its apphost linked into bin:
+    # the apphost resolves the link and finds its DLLs beside it. LICENSE goes on to the keg's root (brew moves its
+    # metafiles out of libexec when there are none at the top); THIRD-PARTY-NOTICES.md stays beside what it covers.
+    libexec.install Dir["*"]
+    bin.install_symlink libexec/"fathom"
+  end
+
+  test do
+    # What fathom does, offline: a name resolved to its OID through the MIBs it carries, then the version it reports.
+    assert_equal "1.3.6.1.2.1.1.3.0", shell_output("#{bin}/fathom resolve sysUpTime.0").strip
+    assert_match version.to_s, shell_output("#{bin}/fathom --version")
+  end
+end

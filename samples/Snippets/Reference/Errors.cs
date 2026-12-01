@@ -13,7 +13,7 @@ internal static class Errors
         #region errors-filtering
         try
         {
-            SnmpVariableSet read = await channel.ReadAsync(["sysName.0"]);
+            SnmpVariableSet read = await channel.ReadAsync(["sysName"]);
         }
         catch (SnmpUnreachableException unreachable)
         {

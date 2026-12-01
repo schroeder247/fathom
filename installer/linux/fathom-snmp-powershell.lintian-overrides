@@ -1,0 +1,11 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# lintian's overrides for the fathom-snmp-powershell deb, installed as /usr/share/lintian/overrides/fathom-snmp-powershell
+# (fathom-snmp-powershell.yaml).
+
+# /usr/local/share/powershell/Modules is PowerShell 7's all-users module path on Linux and the
+# only one it searches outside its own installation: a module anywhere else needs a step by
+# every user. See fathom-snmp-powershell.yaml.
+fathom-snmp-powershell: dir-in-usr-local
+fathom-snmp-powershell: file-in-usr-local

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The context over HTTP: MapFathom() mounts the control plane (the configuration, the tree, identify, explore)
+    and the data plane (one stream of server-sent events) in an ASP.NET Core host, where the configuration says. A
+    separate package because a consumer without a web host should not carry one.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Snmp.AspNetCore</AssemblyName>
+    <Description>Fathom's control and data planes as ASP.NET Core minimal API endpoints: MapFathom().</Description>
+    <!-- Minimal APIs serialise the views below by reflection; the request-delegate generator is the AOT path, not taken yet. -->
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+  </ItemGroup>
+</Project>

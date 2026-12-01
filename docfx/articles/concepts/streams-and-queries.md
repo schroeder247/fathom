@@ -9,17 +9,17 @@ all three, what "hot" means, where back-pressure lives, and where the SDK's oper
 ```mermaid
 flowchart LR
     Q["ISnmpQueryable: GetAsync · WalkAsync"] -->|a stream that ends| S["IAsyncEnumerable of SnmpVariableSample"]
-    P["ISnmpPollable: Observe"] -->|a stream that does not| S
+    P["IFathomPollable: Observe"] -->|a stream that does not| S
     S -->|ReadAsync · SnapshotAsync · TableAsync| V["SnmpVariableSet · SnmpTable"]
     S -->|Windows · Paced| B["SnmpVariableSampleBatch"]
     S -->|await foreach · BCL async LINQ| Y["your code"]
-    S -->|SnmpSinks.WriteAsync| K["ISnmpSampleSink: SnmpTwin · SnmpLogTap"]
+    S -->|FathomSinks.WriteAsync| K["IFathomSampleSink: SnmpTwin · FathomLogTap"]
 ```
 
 ## Two interfaces, one element
 
 `ISnmpQueryable` has two verbs, `GetAsync(objects)` and `WalkAsync(root)`, and both return a stream that
-ends when the device has answered. `ISnmpPollable` has one, `Observe(plan)`, and returns an `SnmpMonitor`,
+ends when the device has answered. `IFathomPollable` has one, `Observe(plan)`, and returns an `FathomMonitor`,
 a stream that ends when you dispose it. Every tier of the tree implements both, and so does a channel for the
 first, so the code that consumes a read and the code that consumes a poll is the same `await foreach`.
 
@@ -30,7 +30,7 @@ a rule, a sink or a window written for one works for the other.
 ## Pull and push are equals
 
 `IAsyncEnumerable<T>` is pull: the consumer asks, the producer answers. A poll is push: the device is asked
-on a cadence whether or not anyone is listening. `SnmpMonitor` joins the two with a bounded
+on a cadence whether or not anyone is listening. `FathomMonitor` joins the two with a bounded
 `System.Threading.Channels` channel per reader: the poll writes, the enumerator reads, and a slow reader does
 not slow the poll. Fathom uses no Rx and no Ix; the BCL's async LINQ (`System.Linq.AsyncEnumerable`) is the
 query language, so `Where`, `Select`, `GroupBy`, `Take` and `ToListAsync` work on any of these streams without
@@ -51,14 +51,14 @@ not; a reader who attaches later gets the next sample, not a replay. This is del
 `Current`, the stream is what changed, and a reader that needs both reads `Current` first and then attaches,
 in that order, with nothing lost in between because the poll is one writer and the buffer is per reader.
 
-`SnmpDataPlane.Over(samples)` wraps a cold stream (a recording, a test fixture) in the same shape, so code
+`FathomDataPlane.Over(samples)` wraps a cold stream (a recording, a test fixture) in the same shape, so code
 written against the plane runs on a replay.
 
 ## Back-pressure lives in the buffer, declared once
 
 Each reader of a monitor has a bounded buffer of 1024 samples, `DropOldest` when full: a reader that stops
 reading loses the oldest samples, never the poll's cadence and never another reader's samples. A notification
-receiver declares its policy the same way with `SnmpStreamPolicy` (`Unbounded`, `Wait(capacity)`,
+receiver declares its policy the same way with `FathomStreamPolicy` (`Unbounded`, `Wait(capacity)`,
 `DropOldest(capacity)`, `DropNewest(capacity)`), written in the configuration as the receiver's `Buffer` and `WhenFull` words.
 A drop is silent by design; a stream never fails because a reader is slow, and `Current` still holds the latest sample per object.
 
@@ -73,10 +73,10 @@ Fathom's operators are the ones that need SNMP knowledge:
 | --- | --- | --- |
 | `Windows(width)` | any stream | batches by time into `SnmpVariableSampleBatch` |
 | `Paced()` | any stream | replays at the samples' own timing |
-| `Where(text)`, `Select(text)` | `SnmpDataPlane` | Dynamic LINQ over the sample, for rules written as configuration |
-| `Log(logger, rules)` | `SnmpDataPlane` | applies `SnmpLogRule` predicates and logs the matches once |
-| `Serve()` | `SnmpDataPlane` | one `SnmpTwin` per target, each an agent that follows the stream |
-| `WriteAsync(samples)` | `ISnmpSampleSink` | drains a stream into a twin, a tap, or your sink |
+| `Where(text)`, `Select(text)` | `FathomDataPlane` | Dynamic LINQ over the sample, for rules written as configuration |
+| `Log(logger, rules)` | `FathomDataPlane` | applies `FathomLogRule` predicates and logs the matches once |
+| `Serve()` | `FathomDataPlane` | one `SnmpTwin` per target, each an agent that follows the stream |
+| `WriteAsync(samples)` | `IFathomSampleSink` | drains a stream into a twin, a tap, or your sink |
 
 Everything else is the BCL's. A rate over a counter is `Windows` plus a `Select` over consecutive batches; a
 threshold is `Where`; a per-target fan-out is `GroupBy(sample => sample.Target)`. None of these needs a Fathom

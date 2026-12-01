@@ -11,24 +11,24 @@ namespace Snippets.Tutorial;
 internal static class KeepHistory
 {
     #region tutorial-keep-history-factory
-    sealed class Factory(SqliteConnection connection) : IDbContextFactory<SnmpStoreDbContext>
+    sealed class Factory(SqliteConnection connection) : IDbContextFactory<FathomStoreDbContext>
     {
-        public SnmpStoreDbContext CreateDbContext() => new(new DbContextOptionsBuilder<SnmpStoreDbContext>().UseSqlite(connection).Options);
+        public FathomStoreDbContext CreateDbContext() => new(new DbContextOptionsBuilder<FathomStoreDbContext>().UseSqlite(connection).Options);
     }
     #endregion
 
-    public static async Task<SnmpSampleStore> StoreAsync()
+    public static async Task<FathomSampleStore> StoreAsync()
     {
         #region tutorial-keep-history-store
         using var connection = new SqliteConnection("Data Source=history.db");
-        IDbContextFactory<SnmpStoreDbContext> databases = new Factory(connection);         // any IDbContextFactory: pooled from DI in a host
-        var store = new SnmpSampleStore(databases, new SnmpStoreOptions { BatchSize = 100, Retention = TimeSpan.FromDays(30) });
+        IDbContextFactory<FathomStoreDbContext> databases = new Factory(connection);         // any IDbContextFactory: pooled from DI in a host
+        var store = new FathomSampleStore(databases, new FathomStoreOptions { BatchSize = 100, Retention = TimeSpan.FromDays(30) });
         await store.EnsureCreatedAsync();
         #endregion
         return store;
     }
 
-    public static async Task KeepAsync(SnmpDataPlane plane, SnmpSampleStore store)
+    public static async Task KeepAsync(FathomDataPlane plane, FathomSampleStore store)
     {
         #region tutorial-keep-history-keep
         await store.WriteAsync(plane.Take(50));                                                // any stream, until it ends
@@ -36,7 +36,7 @@ internal static class KeepHistory
         #endregion
     }
 
-    public static async Task ReadBackAsync(SnmpSampleStore store, SnmpMib mib)
+    public static async Task ReadBackAsync(FathomSampleStore store, SnmpMib mib)
     {
         #region tutorial-keep-history-read-back
         await foreach (SnmpVariableSample sample in store.ReadAsync(where: r => r.Target == "core-1" && r.Oid == "1.3.6.1.2.1.2.2.1.10.1", mib))
@@ -44,7 +44,7 @@ internal static class KeepHistory
         #endregion
     }
 
-    public static async Task AsADeviceAsync(SnmpSampleStore store, SnmpMib mib)
+    public static async Task AsADeviceAsync(FathomSampleStore store, SnmpMib mib)
     {
         #region tutorial-keep-history-as-a-device
         await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-1", EndPoint = SnmpAddress.Parse("10.0.0.1") });

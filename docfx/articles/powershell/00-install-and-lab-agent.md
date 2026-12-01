@@ -18,7 +18,7 @@ this lab, so leave it running.
 ## Build
 
 ```bash
-dotnet build ./src/Fathom.PowerShell/Fathom.PowerShell.csproj
+dotnet build ./src/Fathom.Snmp.PowerShell/Fathom.Snmp.PowerShell.csproj
 ```
 
 The build output folder carries every assembly the module needs, so the module imports straight from it.
@@ -29,22 +29,22 @@ In PowerShell:
 
 <!-- not run: the build already imported the module into the runspace the examples run in -->
 ```powershell
-Import-Module -Name ./src/Fathom.PowerShell/bin/Debug/net10.0/Fathom.psd1
+Import-Module -Name ./src/Fathom.Snmp.PowerShell/bin/Debug/net10.0/Fathom.Snmp.psd1
 ```
 
 The module's cmdlets:
 
 ```powershell
-Get-Command -Module Fathom | Sort-Object -Property Name | Select-Object -ExpandProperty Name
+Get-Command -Module Fathom.Snmp | Sort-Object -Property Name | Select-Object -ExpandProperty Name
 ```
 
 ```Output
-Add-SnmpEnvironment
-Add-SnmpPolicy
-Add-SnmpScope
-Add-SnmpSink
+Add-FathomEnvironment
+Add-FathomPolicy
+Add-FathomScope
+Add-FathomSink
+Add-FathomWatch
 Add-SnmpTarget
-Add-SnmpWatch
 ConvertTo-SnmpUsmKey
 Export-FathomConfiguration
 Export-SnmpSnapshot
@@ -93,7 +93,8 @@ the same thing every time. Ports 1161 and 1162 rather than 161, because 161 need
 ## Point the session at the lab
 
 The session's **context** is the configuration it reads by: which devices exist, what they are called and how to
-reach them. `samples/Lab/lab.yaml` names the two switches in the environment `lab`, scope `dc-a`:
+reach them. `samples/Lab/lab.yaml` names the two switches in the environment `lab`, scope `dc-a`
+([step 9](09-config-files.md) shows what it says, and the cmdlets that build the same context without a file):
 
 ```powershell
 Set-FathomContext -Path ./samples/Lab/lab.yaml
@@ -110,7 +111,7 @@ core-2
 ## Read it back
 
 ```powershell
-Get-SnmpValue -Target core-1 -Object sysName.0
+Get-SnmpValue -Target core-1 -Object sysName
 ```
 
 ```Output
@@ -119,7 +120,8 @@ Target             Object                       Value
 core-1             sysName.0                    core-1
 ```
 
-Zero hardware, one round trip: a real GET over UDP, answered by the lab. The row is the SDK's own
+Zero hardware, one round trip: a real GET over UDP, answered by the lab. `sysName` is the object's name; a
+scalar has one instance, `.0`, so the name reads it and the row names what was read. The row is the SDK's own
 **sample** (`SnmpVariableSample`); its `Value` is a typed `SnmpValue`, not text to parse.
 
 ## Is it there?

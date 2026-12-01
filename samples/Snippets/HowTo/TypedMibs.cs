@@ -47,6 +47,21 @@ internal static class TypedMibs
         #endregion
     }
 
+    [ConfigurationExample("typed-mibs-import-configuration")]
+    public static FathomConfiguration ImportConfiguration()
+    {
+        #region typed-mibs-import-configuration
+        FathomConfiguration configuration = new FathomConfiguration()
+            .WithMibs(mibs =>
+            {
+                mibs.Directories.Add("/etc/fathom/mibs");
+                mibs.Modules.Add("/etc/fathom/mibs/ACME-FANS-MIB.mib");
+                mibs.Follow = true;
+            });
+        #endregion
+        return configuration;
+    }
+
     public static IServiceCollection ImportInServices()
     {
         #region typed-mibs-import-services
@@ -66,15 +81,42 @@ internal static class TypedMibs
         return extended;
     }
 
-    public static MibModuleTypes CompileAtRunTime()
+    [ConfigurationExample("typed-mibs-compile-configuration")]
+    public static FathomConfiguration CompileConfiguration()
+    {
+        #region typed-mibs-compile-configuration
+        FathomConfiguration configuration = new FathomConfiguration()
+            .WithMibs(mibs => mibs.Modules.Add("/etc/fathom/mibs/ACME-FANS-MIB.mib"));
+        #endregion
+        return configuration;
+    }
+
+    public static MibModuleTypes CompileAtRunTime(FathomConfiguration configuration)
     {
         #region typed-mibs-compile-at-run-time
-        using FathomContext context = FathomContext.From(
-            new FathomConfiguration().WithMibs(mibs => mibs.Modules.Add("/etc/fathom/mibs/ACME-FANS-MIB.mib")),
-            services => services.AddSnmpMibCompiler());
+        using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
         MibTypes types = context.Services.GetRequiredService<MibTypes>();
         MibModuleTypes fans = types["ACME-FANS-MIB"];          // the class Fathom.Mibs.AcmeFansMib, its tables and its Snapshot
         #endregion
         return fans;
+    }
+
+    [ConfigurationExample("typed-mibs-trusted-keys")]
+    public static FathomConfiguration TrustedKeys()
+    {
+        #region typed-mibs-trusted-keys
+        FathomConfiguration configuration = new FathomConfiguration()
+            .WithMibs(mibs =>
+            {
+                mibs.Assemblies.Add("/opt/acme/mibs/acme");
+                mibs.TrustedKeys.Add("""
+                    -----BEGIN PUBLIC KEY-----
+                    MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8WvkFZMI2/5kbrbupJEBTDkX0rRy
+                    wDy+zZsLhbQIX9ww3lOc6HUR7IgvPvYYo5UR96zrRjGaEHlDlLB38ZSCpQ==
+                    -----END PUBLIC KEY-----
+                    """);
+            });
+        #endregion
+        return configuration;
     }
 }

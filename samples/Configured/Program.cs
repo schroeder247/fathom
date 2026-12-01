@@ -3,7 +3,6 @@
 using System.Net;
 using System.Text;
 using Fathom;
-using Fathom.Cli;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,7 +29,7 @@ Print("...");
 Layer("2. IConfiguration: the YAML became the flat Section:Key map every provider speaks (reload on change)");
 IConfiguration configuration = new ConfigurationBuilder()
     .SetBasePath(AppContext.BaseDirectory)
-    .AddYamlFile(Path.GetFileName(file))
+    .AddYamlFile(Path.GetFileName(file), optional: false, reloadOnChange: true)
     .Build();
 IConfigurationSection fathom = configuration.GetSection("Fathom");
 foreach ((string key, string? value) in fathom.AsEnumerable(makePathsRelative: true).Where(p => p.Value is not null).OrderBy(p => p.Key, StringComparer.Ordinal).Take(28))
@@ -39,7 +38,7 @@ Print($"... {fathom.AsEnumerable(makePathsRelative: true).Count(p => p.Value is 
 
 Layer("3. The options graph: Bind validates the whole configuration before anything starts");
 FathomConfiguration options = FathomConfiguration.Bind(fathom);
-SnmpEnvironmentOptions lab = options.Environments["lab"];
+FathomEnvironmentOptions lab = options.Environments["lab"];
 Print($"environment 'lab': Interval={lab.Interval} Timeout={lab.Timeout} Retries={lab.Retries} Stagger={lab.Stagger}");
 foreach (FathomConfigurationSection section in FathomConfigurationSections.InOrder)          // generated from [OptionsSection], in composition order
 {
@@ -73,25 +72,25 @@ catch (InvalidOperationException invalid)
     foreach (string line in invalid.Message.Split('\n')) Print(line);
 }
 
-Layer("5. The host is the context: its own configuration is the configuration, AddSnmp() binds it, and what the configuration declares starts with the host");
+Layer("5. The host is the context: its own configuration is the configuration, AddFathom() binds it, and what the configuration declares starts with the host");
 HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
-builder.Configuration.SetBasePath(AppContext.BaseDirectory).AddYamlFile(Path.GetFileName(file));   // watched: a save reaches the tree
+builder.Configuration.SetBasePath(AppContext.BaseDirectory).AddYamlFile(Path.GetFileName(file), optional: false, reloadOnChange: true);   // watched: a save reaches the tree
 // Secrets as files: a directory where each file is one key, the way Docker and Kubernetes mount secrets and
 // systemd's LoadCredential drops credentials -- here the operator community for vault-1, overriding the YAML.
 string secrets = Directory.CreateTempSubdirectory("fathom-secrets-").FullName;
 await File.WriteAllTextAsync(Path.Combine(secrets, "Fathom__Channels__lab-core-1__Community"), "public");   // the YAML holds a placeholder the device refuses
 builder.Configuration.AddKeyPerFile(secrets, optional: false);
 builder.Services
-    .AddSnmp()                                                                        // the host's Fathom section, followed as the host reloads it
+    .AddFathom()                                                                        // the host's Fathom section, followed as the host reloads it
     .AddSnmpAgent("sim", _ => new SnmpAgent(SimulatedDevice("sim-1"), community: "public"));   // live state is supplied in code; a saved capture would be Agents:sim:Serves
-// Redaction: what the SDK marks [Secret] -- communities, passphrases -- is classified data. AddSnmp registered
+// Redaction: what the SDK marks [Secret] -- communities, passphrases -- is classified data. AddFathom registered
 // the erasing redactor for that classification; the host decides whether its log pipeline redacts at all.
 builder.Logging.EnableRedaction();
 using IHost host = builder.Build();
 await host.StartAsync();                                                              // the tree, the plane, the agents, the receivers
 IServiceProvider services = host.Services;
 
-SnmpEnvironments environment = services.GetRequiredService<SnmpEnvironments>();
+FathomEnvironments environment = services.GetRequiredService<FathomEnvironments>();
 Walk(environment, depth: 0);
 Print($"core-1's own section of the configuration: Address = {environment.Targets["core-1"].Configuration["Address"]}, Interval = {environment.Targets["core-1"].Configuration["Interval"] ?? "(inherited)"}");
 
@@ -100,17 +99,17 @@ foreach (LoggerFilterRule rule in services.GetRequiredService<IOptions<LoggerFil
     Print($"{rule.ProviderName ?? "(every provider)",-16} {rule.CategoryName,-32} {rule.LogLevel}");
 
 Layer("6. The cascade: what one plan becomes at every leaf (environment -> scope -> target -> branch)");
-var plan = new SnmpPollPlan(["sysName.0", "sysUpTime.0", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
+var plan = new FathomPollPlan(["sysName", "sysUpTime", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
 Print($"asked: every {plan.Interval.TotalSeconds}s, {plan.Objects.Count} objects (the wire words are the target's, settled once: see layer 5)");
 // Names resolve once, at the top, exactly as Observe does; below that every level compares positions.
-SnmpPollPlan resolved = plan with { Objects = SnmpMib.Default.Resolve(plan.Objects) };
-foreach ((string path, SnmpPollPlan effective) in Cascade(environment, resolved, [], environment.Name))
+FathomPollPlan resolved = plan with { Objects = SnmpMib.Default.Resolve(plan.Objects) };
+foreach ((string path, FathomPollPlan effective) in Cascade(environment, resolved, [], environment.Name))
     Print($"{path,-38} every {effective.Interval.TotalSeconds,4}s  offset {effective.Offset.TotalSeconds,4}s  objects {effective.Objects.Count}");
 
 Layer("7. The same, observed: each leaf's first tick shows the stagger each container assigned (four seconds of stream)");
 DateTimeOffset started = DateTimeOffset.UtcNow;
 var firstTick = new Dictionary<string, DateTimeOffset>();
-await using (SnmpMonitor monitor = environment.Where(t => t.Name != "vault-1").Observe(plan))
+await using (FathomMonitor monitor = environment.Where(t => t.Name != "vault-1").Observe(plan))
 {
     Print($"{monitor.Leaves} leaves polling");
     using var window = new CancellationTokenSource(TimeSpan.FromSeconds(4));
@@ -129,8 +128,8 @@ foreach ((string leaf, DateTimeOffset at) in firstTick.OrderBy(p => p.Value))
 
 Layer("8. The named channel profile, a keyed service — a way to reach a device, not a declaration that it is watched; its community came from a secret file");
 ISnmpChannel labCore1 = services.GetRequiredKeyedService<ISnmpChannel>("lab-core-1");
-SnmpVariableSet viaProfile = await labCore1.ReadAsync(["sysName.0"]);
-Print($"lab-core-1 -> {labCore1.Target.EndPoint}, timeout {labCore1.Target.Timeout.TotalSeconds}s, community {labCore1.Target.Community} (redacted on its own): sysName.0 = {viaProfile.Get<string>("sysName.0")}");
+SnmpVariableSet viaProfile = await labCore1.ReadAsync(["sysName"]);
+Print($"lab-core-1 -> {labCore1.Target.EndPoint}, timeout {labCore1.Target.Timeout.TotalSeconds}s, community {labCore1.Target.Community} (redacted on its own): sysName.0 = {viaProfile.Get<string>("sysName")}");
 Print($"the secret file overrode the YAML's placeholder: {services.GetRequiredService<IConfiguration>()["Fathom:Channels:lab-core-1:Community"] == "public"} (the read above answered only because it did)");
 
 Layer("9. The receiver the configuration declares, opened when the host started, resolved by its name");
@@ -148,17 +147,17 @@ await foreach (SnmpNotification trap in traps)
 Layer("10. The agent the configuration declares, bound when the host started, resolved by its name as a keyed service");
 ISnmpListener sim = services.GetRequiredKeyedService<ISnmpListener>("sim");
 ISnmpChannel toSim = services.GetRequiredService<ISnmpChannelFactory>().Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint });
-Print($"sim bound at {sim.EndPoint}: sysName.0 = {(await toSim.ReadAsync(["sysName.0"])).Get<string>("sysName.0")}");
+Print($"sim bound at {sim.EndPoint}: sysName.0 = {(await toSim.ReadAsync(["sysName"])).Get<string>("sysName")}");
 
 Layer("11. The watch: the data plane over the configuration's watches, one instance for every consumer that asks");
-SnmpDataPlane watched = services.GetRequiredService<SnmpDataPlane>();
-Print($"{watched.Leaves} leaves polling {string.Join(", ", options.Watches["counters"].Objects)} every {options.Watches["counters"].Interval}; same instance again: {ReferenceEquals(watched, services.GetRequiredService<SnmpDataPlane>())}");
+FathomDataPlane watched = services.GetRequiredService<FathomDataPlane>();
+Print($"{watched.Leaves} leaves polling {string.Join(", ", options.Watches["counters"].Objects)} every {options.Watches["counters"].Interval}; same instance again: {ReferenceEquals(watched, services.GetRequiredService<FathomDataPlane>())}");
 await foreach (SnmpVariableSample sample in watched.Where(s => s.Target != "vault-1").Take(3))
     Print($"{sample.Environment}/{sample.Scope}/{sample.Target} {sample}");
 
 Layer("12. Reload: edit the file, and the tree follows — the options re-bind, and the environment composes itself again, keeping what did not change");
 IOptionsMonitor<FathomConfiguration> monitorOptions = services.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
-SnmpEnvironments following = services.GetRequiredService<SnmpEnvironments>();
+FathomEnvironments following = services.GetRequiredService<FathomEnvironments>();
 Print($"before: Fathom:Environments:lab:Interval = {monitorOptions.CurrentValue.Environments["lab"].Interval}; the tree's word: {following["lab"].PollOverrides?.Interval}");
 var changed = new TaskCompletionSource<TimeSpan?>();
 using IDisposable? subscription = monitorOptions.OnChange(o => changed.TrySetResult(o.Environments["lab"].Interval));
@@ -172,7 +171,7 @@ Layer("13. Health: the SDK's one check under the host's health service — compo
 Microsoft.Extensions.Diagnostics.HealthChecks.HealthReport health = await services.GetRequiredService<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckService>().CheckHealthAsync();
 foreach ((string name, Microsoft.Extensions.Diagnostics.HealthChecks.HealthReportEntry entry) in health.Entries)
     Print($"{name}: {entry.Status} — {entry.Description} ({string.Join(", ", entry.Data.Select(d => $"{d.Key}={d.Value}"))})");
-Print($"and the same state in process, folded up the tree: {services.GetRequiredService<SnmpDataPlane>().Status}");
+Print($"and the same state in process, folded up the tree: {services.GetRequiredService<FathomDataPlane>().Status}");
 
 Directory.Delete(secrets, recursive: true);
 Console.WriteLine();
@@ -180,17 +179,17 @@ Console.WriteLine("CONFIGURED-DONE");
 
 // ── walking and cascading ─────────────────────────────────────────────────────────────────────────────
 
-static void Walk(ISnmpNode node, int depth)
+static void Walk(IFathomNode node, int depth)
 {
     string pad = new(' ', depth * 3);
     string word = node.PollOverrides is { } o ? $"  says: {Say(o)}" : "  (says nothing)";
     switch (node)
     {
-        case ISnmpTargetNode target:
+        case IFathomTargetNode target:
             SnmpTarget t = target.Target;
             Print($"{pad}target {t.Name}: {t.EndPoint} {t.Version} timeout {t.Timeout.TotalSeconds}s retries {t.Retries}{(t.User is { } u ? $" user {u.UserName}" : "")}{word}");
             break;
-        case ISnmpScope scope:
+        case IFathomScope scope:
             Print($"{pad}{(depth == 0 ? "context" : depth == 1 ? "environment" : "scope")} {scope.Name}{word}");
             break;
         case ISnmpVariableScope branch:
@@ -198,12 +197,12 @@ static void Walk(ISnmpNode node, int depth)
             break;
     }
 
-    foreach (ISnmpNode child in node.Children) Walk(child, depth + 1);
+    foreach (IFathomNode child in node.Children) Walk(child, depth + 1);
 }
 
-static IEnumerable<(string Path, SnmpPollPlan Effective)> Cascade(ISnmpNode node, SnmpPollPlan plan, List<string> path, string name)
+static IEnumerable<(string Path, FathomPollPlan Effective)> Cascade(IFathomNode node, FathomPollPlan plan, List<string> path, string name)
 {
-    SnmpPollPlan mine = plan.With(node.PollOverrides);           // this level's word, applied with the same `With` the tree uses
+    FathomPollPlan mine = plan.With(node.PollOverrides);           // this level's word, applied with the same `With` the tree uses
     path.Add(name);
     if (node is ISnmpVariableScope branch)
     {
@@ -211,14 +210,14 @@ static IEnumerable<(string Path, SnmpPollPlan Effective)> Cascade(ISnmpNode node
     }
     else
     {
-        foreach (ISnmpNode child in node.Children)
-            foreach (var leaf in Cascade(child, mine, path, child is ISnmpVariableScope b ? b.Branch.Name : (child as SnmpContainer)?.Name ?? "?"))
+        foreach (IFathomNode child in node.Children)
+            foreach (var leaf in Cascade(child, mine, path, child is ISnmpVariableScope b ? b.Branch.Name : (child as FathomContainer)?.Name ?? "?"))
                 yield return leaf;
     }
     path.RemoveAt(path.Count - 1);
 }
 
-static string Say(SnmpPollOverrides o) => string.Join(" ", new[]
+static string Say(FathomPollOverrides o) => string.Join(" ", new[]
 {
     o.Interval is { } i ? $"interval {i.TotalSeconds}s" : null,
     o.Stagger is { } s ? $"stagger {s.TotalSeconds}s" : null,

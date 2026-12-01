@@ -30,7 +30,7 @@ members aren't virtual and drag a mutation surface); add the natural-key indexer
 
 **Ours:** `env` was not enumerable and had no `env["name"]` — the one tier that failed was the one
 the user's criterion named. `Oid : IReadOnlyList<uint>`, `Pdu : IReadOnlyList<Varbind>`,
-`SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>` are the standard.
+`FathomMonitor : IAsyncEnumerable<SnmpVariableSample>` are the standard.
 
 ---
 
@@ -68,7 +68,7 @@ always-followed-by patterns. Anything ≥ ~80% identical is a finding; 100% is a
 
 **Fix pattern.** Ambient default (`SnmpMib.Default`), optional parameter (`SnmpMib? mib = null`),
 fluent return (`Observe(plan)` returns the running monitor), or a collapsed overload for the dominant case
-(`new SnmpPollPlan(objects, interval)`, everything else defaulted).
+(`new FathomPollPlan(objects, interval)`, everything else defaulted).
 
 **Ours:** 47 sites built the same provider, 44 passed it to `new SnmpVariableSet(...)`, 19/19 watchers
 called `Start()` — one sweep removed all three.
@@ -112,7 +112,7 @@ interface: which existing role does it duplicate?
 
 **Ours:** `OpenStream()`, `SnmpResultStream`, the bespoke rule engine (`When`/`OnTrap`/`Deltas`/
 `Throttle`), the hand-rolled multicast, and then the Subject-backed `IConnectableObservable` with its
-`Connect()` ceremony all deleted — the stream is `SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>`
+`Connect()` ceremony all deleted — the stream is `FathomMonitor : IAsyncEnumerable<SnmpVariableSample>`
 (the language's async stream over per-reader bounded channels), and every "rule" *dissolved* into
 ordinary async LINQ (`Where`/`Select`/`Take`/`GroupBy`) — a consumer that wants Rx brings its own bridge. `IMibSet`-as-transport was deleted long before for the same reason.
 
@@ -132,7 +132,7 @@ space, and it earns its surface by being honest about which axes it spans:
 | `SnmpVariableSet` | oid, at one (target, instant) | `Subtree` |
 | `SnmpVariableSetCollection` | target × oid, at now | `this[target]` / `One` and `Subtree` |
 | `SnmpVariableSampleBatch` | target × oid × time | `For` (target), `Subtree` (oid), `At`/`Latest`/`Diff` (time) |
-| `ISnmpScope` | target (live) | `Where` / `[name]` / `Scopes[name]` / `Targets` |
+| `IFathomScope` | target (live) | `Where` / `[name]` / `Scopes[name]` / `Targets` |
 
 **Each axis keeps its own verb, because each axis has different geometry.** `Where` narrows a *set*
 — any predicate yields a valid set, so LINQ's word applies and the scope's `Where` returns a scope

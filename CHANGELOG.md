@@ -6,6 +6,31 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Fathom installs every way a platform installs software.** Each release now also carries:
+  - **Windows:** an MSI per architecture (`fathom-snmp-<version>-win-x64.msi`, `-win-arm64.msi`; WiX v7), per machine, with
+    three features: the command line on the system PATH (always), the PowerShell module in PowerShell 7's all-users
+    module path (on by default), and the SDK's NuGet packages registered as the machine-wide source `Fathom SNMP (installed)`
+    (off by default; `ADDLOCAL=ALL` for a silent install with everything).
+  - **Linux:** deb, rpm and Arch packages for x64 and arm64, split as distributions split optional parts (`fathom`,
+    `fathom-snmp-powershell`, `fathom-snmp-sdk`), and a `PKGBUILD` for an AUR `fathom-snmp-bin` package.
+  - **macOS:** a `.pkg` per architecture with the same three choices.
+  - **Anywhere:** a bundle per platform (`fathom-snmp-<version>-<rid>-bundle.tar.gz` or `.zip`) holding the command line,
+    the module and the SDK packages with an install script (`install.sh`, `install.ps1`), for a system-wide or
+    per-user install by hand; the command line as a .NET tool (`dotnet tool install --global Fathom.Snmp.Cli`); and the
+    Homebrew formula, Scoop manifest and winget manifests, rendered with the release's own checksums.
+  The command line is a self-contained folder in every one of them (`Program Files\Fathom SNMP\bin`, `/usr/lib/fathom-snmp`,
+  `/usr/local/lib/fathom-snmp`, each linked onto the PATH), not a single file that unpacks itself into every user's temp
+  folder, where no uninstall could reach it. Every uninstall removes what its install placed and nothing it shares,
+  and the machine's MIB cache goes with a full uninstall (`apt purge`, `dnf remove`, `pacman -R`, the MSI's uninstall,
+  the macOS `uninstall.sh`) but never with an upgrade; a bundle records what it placed and `--uninstall --purge` takes
+  your own cache too. The installers are unsigned for now, so SmartScreen and Gatekeeper warn on first run. The
+  release builds each one on its own platform and installs, uses, upgrades and removes it there, checking the machine
+  is left as it was, before anything is published (`.github/workflows/packages.yml`).
+- **Releases publish where each ecosystem looks.** A tag's GitHub Release carries every file above with
+  `SHA256SUMS.txt`, a build provenance attestation per file (`gh attestation verify`) and notes from this changelog;
+  the SDK's packages go to GitHub Packages and the command line's image to `ghcr.io/schroeder247/fathom-snmp`. With their
+  secrets set, the same run publishes to nuget.org, the PowerShell Gallery, a Homebrew tap, a Scoop bucket, winget
+  (stable releases) and the AUR (CONTRIBUTING, *Releasing*).
 - **One environment for every contributor.** The repository's `compose.yaml` defines a `workspace` container (the
   pinned .NET SDK, PowerShell 7.6, net-snmp's tools) that the new dev container opens in VS Code, JetBrains,
   Codespaces or the `devcontainer` CLI, and, under the profile `lab`, the real systems the lab tests against:
@@ -17,7 +42,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **The agent contract.** The facts about how the SDK treats an agent run against in-process twins in every gate
   and against net-snmp in the lab, so a twin that drifts from the real agent fails nightly.
 - **Golden files for the exporters.** The Prometheus module and the Zabbix template are pinned in
-  `tests/Fathom.Templates.Tests/Golden`; the lab hands the same files to the real tools.
+  `tests/Fathom.Snmp.Templates.Tests/Golden`; the lab hands the same files to the real tools.
 - **The shipped files are tested.** `tools/smoke.ps1` unpacks a release on each OS and reads a device through the CLI
   and the module; CI runs it on Linux, Windows and macOS, and collects coverage on Linux.
 
@@ -77,7 +102,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `IUtf8SpanFormattable` and `IUtf8SpanParsable<TSelf>` beside their UTF-16 pair (`SnmpValue` formats), so JSON, HTTP
   and the exporters write them without a string between. The UTF-8 parse is the UTF-16 parser behind a transcode, so
   the two accept exactly the same text. The CLI's `--output json` writes them this way.
-- **Collection expressions.** `SnmpMib`, `SnmpScopeCollection`, `SnmpVariableScopeCollection` and
+- **Collection expressions.** `SnmpMib`, `FathomScopeCollection`, `SnmpVariableScopeCollection` and
   `SnmpNotificationSenderCollection` take `[a, b]`, as `Oid` already did.
 - **The Repeat workflow** runs the fast and loopback tiers five times on every OS each night and never retries a
   failure; its first runs found two macOS flakes, both fixed.
@@ -86,9 +111,65 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   throw; every open class is one its assembly derives from; no public mutable collections; no static state but frozen
   snapshots and weak identity; every layer is trimmable. `docs/PHILOSOPHY-APPLIED.md` §7 is rewritten against today's
   code, with the register of the five audits run for wave 5.
+- **A name means every instance it names.** `sysName` reads `sysName.0`; `ifDescr` reads every row's `ifDescr`;
+  `ifTable` and `system` read what they hold — in a read, a cmdlet, the CLI and a configured watch alike, because
+  the MIB-aware channel asks for what the MIB says a name is (a scalar's one instance, RFC 2578 §7.1.12; a column,
+  row, table or branch walked). An instance is still asked exactly as written, and a scalar's instances still go
+  in one GET. The same rule holds wherever names are read — a twin, a target node over a twin or any other source,
+  a branch — and a variable set looks a scalar up by the same bare name (`set.Get<string>("sysName")`). A write
+  means it too: `SnmpMib.Instance(reference)` names the instance a write changes, so `Set-SnmpValue -Object
+  sysLocation` and `fathom set … sysLocation` write `sysLocation.0`, and their `-WhatIf` and `--what-if` say so.
+  Writing `.0` is no longer needed anywhere; the documentation, samples and CLI help now say names.
+- **`Fathom.Snmp.Configuration`: every source a configuration is read from — `fathom.yaml` for any host, JSON-compliant, and
+  one way to read a file.** `FathomConfigurationFile.Read` and `builder.AddFathomConfiguration(path)` lay the file in any format, its environment's overlay (`fathom.Production.yaml` beside `fathom.yaml`), the environment's `Fathom__…` variables, and the credentials directory `CREDENTIALS_DIRECTORY` names, farthest to closest as a host lays its own, and follow every file as it is saved; a file saved broken
+  is not thrown on the watcher, and a following context keeps its last good configuration. The CLI's `--config` and the
+  module's `-Path` read through it, so they now take INI and a key-per-file directory, layer the environment over the
+  file, and follow it (the CLI read once and alone).
+- **YAML, JSON-compliant.** .NET reads JSON, INI, environment variables, the
+  command line and key-per-file natively and has no YAML provider; the one Fathom carried was internal and compiled
+  into the CLI, the module and each sample, so a C# host could not read the file every face documents. It is a
+  package now: `AddYamlFile` and `AddYamlStream`, with `AddJsonFile`'s overloads and defaults (required, read once,
+  unless the call says `optional` or `reloadOnChange`), over YamlDotNet. Plain scalars resolve by the YAML 1.2 core
+  schema, so any JSON document read as YAML gives exactly the JSON provider's map — `null`, `~` or nothing is null
+  (it was the text `null`), `true`/`false` read as JSON's do, `{}` and `[]` are kept, a key said twice in any case is
+  refused — and YAML 1.1's `on`, `yes`, `0123` and `1:30` stay text. XML is not supported. A sink's switch is written
+  as a file gives it, `WithSetting("Rates", true)`.
+- **The module takes and gives the configuration however PowerShell holds it.** A hashtable, in the configuration's own
+  shape, wherever a configuration is taken (`Set-FathomContext -Properties`, `Import-FathomConfiguration -Properties`,
+  piped into a builder verb or an export) — and splatted onto `Set-FathomContext`, whose parameters are the
+  configuration's keys; JSON text with `-Json`; a file in any format with `-Path`. Out again,
+  `Get-FathomConfiguration -AsHashtable [-IncludeSecret]` is that hashtable, for `ConvertTo-Json` and
+  `ConvertFrom-Json -AsHashtable`, and `Export-FathomConfiguration` writes the session's configuration (or one given)
+  as YAML, JSON, INI, an environment file (`.env`, for `docker run --env-file`) or a key-per-file directory
+  (`-Format KeyPerFile`).
+- **The README's quickstart is one configuration, three faces**: the lab's `lab.yaml` read from C#, PowerShell and the
+  CLI, each beside the same configuration said without a file. Its C# is compiled regions, its YAML is paired with its
+  code, and its PowerShell runs against the lab, as every documentation page's does.
+- **One configuration, every assembly** (CONVENTIONS §2b): every Fathom assembly, and the server to come, reads the one
+  `Fathom` section from any source .NET layers, with the framework's precedence and Fathom's tree cascade over it.
+- **A part of Fathom claims its own section of the configuration**, the way .NET configures a library it hosts:
+  `[FathomSection("Name")]` on its options type and `services.AddFathomSection<TOptions>(bind)` where it is added. The
+  options pattern binds it from the same `Fathom` section the core binds, follows it on reload and validates it at
+  start, and the core binds every section but the claimed ones, so a typo on either side is still refused naming the
+  key — and a section no part of the process claims is refused as one. The store is the first: its words are
+  `Fathom:Store` (`BatchSize`, `FlushInterval`, `Retention`), in the same file as the estate.
+- **Every configuration the documentation shows, shown both ways** (DOCS-PLAN §3, rule 10). Wherever a page
+  configures Fathom it shows the C# that does it without a file and the `fathom.yaml` that says the same, as two tabs;
+  a PowerShell page exports what its cmdlets built with `Export-FathomConfiguration`. `ConfigurationPairTests` binds
+  every YAML face through the product's own reader and strict binder and holds it to its C# region — the
+  configuration it built, or the one the container it composed holds — so neither face can drift alone. The
+  cookbook's recipes are paired too, and `samples/Cookbook/README.md` now shows the same fences as the cookbook
+  page, checked by the same two tests. The pairs found and fixed: a directory's tags written as a list, a watch
+  assigned but never declared, a user named but not defined, and a truncated signing key.
 
 ## Fixed
 
+- **A configuration read from a file releases its watchers.** .NET disposes a file source's provider but not the file
+  provider it reads through, so every file read with reload kept a watcher -- on Linux an inotify instance, of which a
+  user has 128 -- for the life of the process: a PowerShell session that set its context from files over and over
+  stopped with "the configured user limit (128) on the number of inotify instances has been reached". A file and its
+  environment's overlay now share one file provider, the configuration disposes the file providers with itself, and
+  the module ends the configuration a context was read from when the context is replaced.
 - Composition's section dispatch was a switch statement, which C# does not check for a missing case, so the
   guarantee its comments described -- a new configuration section does not compile without an arm -- never held;
   `Identify`, `Sinks` and `Api` had none. It is a switch expression now, where CS8509 makes it hold.
@@ -126,13 +207,47 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   refresh no longer overlaps a read still running.
 - **A variable set enumerates in tree order** and a row in the agent's column order; both came back in hash order.
   `SnmpVariableSet.Subtree` is a binary-searched range.
-- **A duplicate scope name is refused** by `SnmpScopeCollection` instead of hidden behind the first.
+- **A duplicate scope name is refused** by `FathomScopeCollection` instead of hidden behind the first.
 - **The default notification `sysUpTime` never runs backwards**: it is anchored to the process start once and counted
   on the monotonic clock.
 - The exchange's receive loop reuses one `SocketAddress` and allocates nothing for a datagram it drops.
+- **A configured watch of a table, column or bare scalar polled exception values.** `Objects: [ifTable]`, as the
+  configuration reference shows it, asked the agent for the table's own OID every interval and got `noSuchObject`;
+  `sysUpTime` without `.0` got `noSuchInstance`. Both now poll what they name.
+- **A target built over a twin answered a bare name `noSuchObject`**, because only a channel minted with the MIB
+  asked for what a name means. A target or branch that knows its MIB now reads names by it over any source.
 
 ## Breaking changes
 
+- **What ships is named `Fathom.Snmp`.** "fathom" is already other projects' name where Fathom is published: Debian
+  and Ubuntu ship a `fathom` (a chess tablebase probe, at a version `apt` would prefer to Fathom's), Homebrew's `fathom`
+  cask and winget's `Fathom.Fathom` are Fathom Video, and the AUR's `fathom-git` is Fathom Lite. So:
+  - the projects, assemblies and NuGet packages are `Fathom.Snmp.*`: `Fathom.Core` → `Fathom.Snmp.Core`, and likewise
+    `Wire`, `Asn`, `Configuration`, `Templates`, `Store`, `Analysis`, `Ldap`, `AspNetCore`, `Mib.Runtime`; the .NET
+    tool `Fathom.Cli` → `Fathom.Snmp.Cli`. Change a `PackageReference`'s `Include`; the namespace stays `Fathom`, so
+    no code changes;
+  - the PowerShell module is `Fathom.Snmp`: `Import-Module -Name Fathom.Snmp`; the cmdlets keep their names;
+  - the meter and the trace source are `Fathom.Snmp.Core` (`FathomMetrics.MeterName`, `FathomTracing.SourceName`):
+    change an `AddMeter("Fathom.Core")` or `AddSource("Fathom.Core")`. Log categories are unchanged;
+  - a MIB assembly compiled before references the old assembly names: import it again (`Import-SnmpMib`, `fathom mib
+    import`), as a new Fathom version would ask anyway;
+  - the command is still `fathom`.
+- **The MIB caches moved** to folders named for Fathom SNMP, each in its platform's place for state a program writes,
+  so no other Fathom's folder is shared or removed: yours to `fathom-snmp/mibs` under your local application data
+  (`~/.local/share`, `~/Library/Application Support`, `%LOCALAPPDATA%`), from `fathom/mibs`; the machine's to
+  `/var/lib/fathom-snmp/mibs`, `/Library/Application Support/Fathom SNMP/mibs` and `%ProgramData%\Fathom SNMP\mibs`, from
+  `/usr/local/share/fathom/mibs` and `%ProgramData%\Fathom\mibs`. Import your MIBs again (`Import-SnmpMib`, `fathom mib
+  import`, with `-Scope AllUsers` or `--scope all-users` for the machine's), then delete the old folders.
+- **`AddFathomStore(database, Action<FathomStoreOptions>? configure)`** takes an options delegate, run over the
+  configuration's `Fathom:Store`, where it took a `FathomStoreOptions` instance: `store => store.BatchSize = 500` for
+  `new FathomStoreOptions { BatchSize = 500 }`. `FathomStoreOptions`' properties are settable, as an options type's are.
+- **`Snmp` names what SNMP defines; `Fathom` names the rest** (CONVENTIONS §6). The SDK's own product types are
+  renamed, each `Snmp` → `Fathom` with the rest of the name unchanged: `ISnmpCircuit`, `ISnmpEnvironment`, `ISnmpNode`, `ISnmpPollable`, `ISnmpSampleSink`, `ISnmpScope`, `ISnmpScopeWords`, `ISnmpSecretProtector`, `ISnmpSink`, `ISnmpSinkKind`, `ISnmpTargetNode`, `SnmpAnalysis`, `SnmpAnalysisServiceCollectionExtensions`, `SnmpAnomalies`, `SnmpAnomaly`, `SnmpAnomalyOptions`, `SnmpApiOptions`, `SnmpBreaker`, `SnmpBreakerOptions`, `SnmpCircuit`, `SnmpContainer`, `SnmpDataPlane`, `SnmpDiscoverOptions`, `SnmpDiscovery`, `SnmpDuration`, `SnmpEnvironment`, `SnmpEnvironmentComposition`, `SnmpEnvironmentOptions`, `SnmpEnvironments`, `SnmpHealthCheck`, `SnmpLogKind`, `SnmpLogRule`, `SnmpLogRuleOptions`, `SnmpLogSink`, `SnmpLogTap`, `SnmpLogging`, `SnmpLoggingOptions`, `SnmpMeasurement`, `SnmpMetrics`, `SnmpMonitor`, `SnmpOptionsCardinality`, `SnmpOptionsGraphGenerator`, `SnmpPolicies`, `SnmpPolicyAddOptions`, `SnmpPolicyEffect`, `SnmpPolicyLogOptions`, `SnmpPolicyOptions`, `SnmpPolicySetOptions`, `SnmpPollOverrides`, `SnmpPollPlan`, `SnmpPollStatus`, `SnmpPredicates`, `SnmpQuery`, `SnmpQueryTerms`, `SnmpRateLimits`, `SnmpResilience`, `SnmpSampleQueries`, `SnmpSampleStore`, `SnmpScope`, `SnmpScopeCollection`, `SnmpScopeOptions`, `SnmpScopeTypedReads`, `SnmpSecretProtector`, `SnmpSecrets`, `SnmpSeriesSummary`, `SnmpServiceCollectionExtensions`, `SnmpSinkKind`, `SnmpSinkOptions`, `SnmpSinkServiceCollectionExtensions`, `SnmpSinks`, `SnmpSpikeSink`, `SnmpStoreDbContext`, `SnmpStoreOptions`, `SnmpStoreServiceCollectionExtensions`, `SnmpStoreSink`, `SnmpStreamPolicy`, `SnmpTargetCollection`, `SnmpTargetNode`, `SnmpTier`, `SnmpTracing`, `SnmpWatch`, `SnmpWatchOptions`.
+  The verbs follow: `AddSnmp` → `AddFathom`, `AddSnmpSink` → `AddFathomSink`, `AddSnmpStore` → `AddFathomStore`,
+  `AddSnmpSecretProtection` → `AddFathomSecretProtection`, `AddSnmpAnalysis` → `AddFathomAnalysis`; and the cmdlets
+  `Add-SnmpEnvironment`, `Add-SnmpScope`, `Add-SnmpWatch`, `Add-SnmpPolicy`, `Add-SnmpSink` are `Add-Fathom…`.
+  Configuration files are unchanged: no key carried the word. The wire, the MIB, values and variables, tables,
+  targets, agents, channels, notifications, USM and VACM keep `Snmp`.
 - `ISmiValue<TSelf>` now includes `IUtf8SpanFormattable` and `IUtf8SpanParsable<TSelf>`; a value type implementing it
   outside the SDK adds the two (the SDK's `Utf8Text` shows the transcoding shape). `Oid<T>.Instance` and
   `MibColumn<TRow, T>.Instance` take `params ReadOnlySpan<uint>`: source-compatible, but a compiled caller rebuilds.

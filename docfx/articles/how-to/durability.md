@@ -1,31 +1,61 @@
 # Keep a durable store
 
-Samples are a stream; a store is a sink for that stream and a source of it again. `Fathom.Store` keeps
+Samples are a stream; a store is a sink for that stream and a source of it again. `Fathom.Snmp.Store` keeps
 samples in any database Entity Framework Core reaches, writes them in batches, sweeps them by age, and reads
 them back as the same `SnmpVariableSample` records everything above the environment already works with.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites), its `FathomConfiguration` named
-`configuration` and given a `Watches:` section so `context.Plane` exists, plus the `Fathom.Store` package, an EF
-Core provider (`Microsoft.EntityFrameworkCore.Sqlite` here), `using Microsoft.EntityFrameworkCore;`,
+The Setup block from [Compose a request](compose-a-request.md#prerequisites), its `configuration` given a
+`Watches:` section (§1) so `context.Plane` exists, plus the `Fathom.Snmp.Store` package, an EF Core provider
+(`Microsoft.EntityFrameworkCore.Sqlite` here), `using Microsoft.EntityFrameworkCore;`,
 `using Microsoft.Extensions.DependencyInjection;` and `using System.Net;`.
 
-- **Minimum:** `new SnmpSampleStore(factory)` over an `IDbContextFactory<SnmpStoreDbContext>`.
+- **Minimum:** `new FathomSampleStore(factory)` over an `IDbContextFactory<FathomStoreDbContext>`.
 - **Fits into:** the data plane as the source, a twin or a plane as the reader, and a hosted service that
   runs the write — see [Run as a service](run-as-a-service.md).
 
 ## 1. Create the store
 
+The configuration says what is collected — here port 1's octets, twice a second — in code or in the file:
+
+# [C#](#tab/csharp)
+
+<!-- snippet: durability-configuration -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Environment("lab", lab => lab.Target("core-1", "10.0.0.1", target => target.WithCommunity("public")))
+    .Watch("octets", octets => octets.WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("ifInOctets.1"));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: durability-configuration -->
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Targets:
+        - { Name: core-1, Address: 10.0.0.1, Community: public }
+  Watches:
+    octets: { Interval: 00:00:00.5, Objects: [ ifInOctets.1 ] }
+  # the store's own words may sit here too, as Store: { BatchSize: 500, Retention: 30.00:00:00 } -- the section
+  # AddFathomStore claims; its database is code, below
+```
+
+---
+
+The store is a service in the context's container. `AddFathomStore` registers it over a database, which is code, and
+claims `Fathom:Store` for its own words, so they can come from the file as well as from the delegate, which runs over
+what the file said. A file's `Fathom` section goes to `FathomContext.From(section, services => ...)` the same way:
+
 <!-- snippet: durability-create -->
 ```csharp
-FathomContext context = FathomContext.From(configuration, services => services
-    .AddDbContextFactory<SnmpStoreDbContext>(options => options.UseSqlite("Data Source=fathom.db"))
-    .AddSingleton(provider => new SnmpSampleStore(
-        provider.GetRequiredService<IDbContextFactory<SnmpStoreDbContext>>(),
-        new SnmpStoreOptions { BatchSize = 500, Retention = TimeSpan.FromDays(30) })));
+FathomContext context = FathomContext.From(configuration, services => services.AddFathomStore(
+    database => database.UseSqlite("Data Source=fathom.db"),
+    store => { store.BatchSize = 500; store.Retention = TimeSpan.FromDays(30); }));
 
-SnmpSampleStore store = context.Services.GetRequiredService<SnmpSampleStore>();
+FathomSampleStore store = context.Services.GetRequiredService<FathomSampleStore>();
 await store.EnsureCreatedAsync();
 ```
 
@@ -88,7 +118,7 @@ await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-1", EndPoint =
 await foreach (SnmpVariableSample sample in store.ReadAsync(row => row.Target == "core-1", context.Mib))
     await twin.WriteAsync(sample);
 
-await using SnmpDataPlane replay = SnmpDataPlane.Over(store.ReadAsync(mib: context.Mib).Paced());
+await using FathomDataPlane replay = FathomDataPlane.Over(store.ReadAsync(mib: context.Mib).Paced());
 ```
 
 `Paced()` releases each sample at the moment its `At` says, so a detector written against the live plane runs

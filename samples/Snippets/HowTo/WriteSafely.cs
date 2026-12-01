@@ -80,7 +80,7 @@ internal static class WriteSafely
     public static IServiceCollection EveryChannel(IServiceCollection services)
     {
         #region write-safely-every-channel
-        services.AddSnmp().AddSnmpChannelDecorator(channel => channel.AsReadOnly());
+        services.AddFathom().AddSnmpChannelDecorator(channel => channel.AsReadOnly());
         #endregion
         return services;
     }

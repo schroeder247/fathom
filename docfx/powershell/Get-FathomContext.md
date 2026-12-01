@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -39,8 +39,8 @@ Get-FathomContext | Format-List -Property Options, Environments, Plane, Status
 Options      : Fathom.FathomConfiguration
 Environments : {core-1, core-2}
 Plane        :
-Status       : SnmpPollStatus { Polls = 0, Answering = 0, Broken = 0, Ticks = 0, Failures = 0, LastTickAt = ,
-               LastDuration = , LastFailureAt = , LastFailure =  }
+Status       : FathomPollStatus { Polls = 0, Answering = 0, Broken = 0, Ticks = 0, Failures = 0, LastTickAt =
+               , LastDuration = , LastFailureAt = , LastFailure =  }
 ```
 
 The lab's context: the configuration it was made from, the tree of targets it holds, and no plane, since the lab's configuration declares no watches.
@@ -77,7 +77,7 @@ The context reads like configuration: a key by its path, a section's children by
 
 ### EXAMPLE 4
 ```powershell
-(Get-FathomContext).Environments | Get-SnmpValue -Object sysName.0 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
+(Get-FathomContext).Environments | Get-SnmpValue -Object sysName | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
@@ -108,7 +108,7 @@ A target node by name, wherever the tree holds it, and a scope's targets by the 
 
 ### EXAMPLE 6
 ```powershell
-Set-FathomContext -Watches @{ system = @{ Objects = @('sysName.0', 'sysUpTime.0'); Interval = '1s' } }
+Set-FathomContext -Watches @{ system = @{ Objects = @('sysName', 'sysUpTime'); Interval = '1s' } }
 $ctx = Get-FathomContext
 $deadline = (Get-Date).AddSeconds(5)
 while ($ctx.Status.Answering -lt 2 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
@@ -133,6 +133,36 @@ core-2 sysUpTimeInstance 3.04:05:06
 A watch written in place starts the plane: Status says both polls answer, and the plane's Current is the latest sample of every object.
 
 ### EXAMPLE 7
+```powershell
+(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml
+```
+
+```Output
+Fathom:
+  Environments:
+    lab:
+      Timeout: 00:00:02
+      Retries: 1
+      Community: '***'
+      Scopes:
+        dc-a:
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
+  Watches:
+    system:
+      Objects:
+      - sysName
+      - sysUpTime
+      Interval: 00:00:01
+```
+
+The context's Options as a file says them: the lab's file, and the `Watches:` section the key in Example 6 wrote in place.
+
+### EXAMPLE 8
 ```powershell
 $ctx = Get-FathomContext
 Set-FathomContext -Logging @{ Level = 'Warning' }

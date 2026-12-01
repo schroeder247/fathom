@@ -4,11 +4,11 @@
 #
 <#
 .SYNOPSIS
-Turn the cmdlet pages into the help Get-Help reads: src/Fathom.PowerShell/en-US.
+Turn the cmdlet pages into the help Get-Help reads: src/Fathom.Snmp.PowerShell/en-US.
 
 .DESCRIPTION
 The pages under docfx/powershell are the one source of the module's help. platyPS (Microsoft.PowerShell.PlatyPS)
-compiles every cmdlet page into Fathom.PowerShell.dll-Help.xml; about_Fathom.md becomes the plain-text
+compiles every cmdlet page into Fathom.Snmp.PowerShell.dll-Help.xml; about_Fathom.md becomes the plain-text
 about_Fathom.help.txt, its markdown fences and the examples marker dropped. Both are committed beside the module
 and copied to its output, so `Get-Help Get-SnmpValue -Full` shows the page, examples and all. Run this after
 editing a page; HelpTests fails while the committed help says something the pages no longer do.
@@ -24,7 +24,7 @@ param()
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 $pages = Join-Path $root 'docfx/powershell'
-$target = Join-Path $root 'src/Fathom.PowerShell/en-US'
+$target = Join-Path $root 'src/Fathom.Snmp.PowerShell/en-US'
 Import-Module -Name Microsoft.PowerShell.PlatyPS -MinimumVersion 1.0.3
 
 # platyPS copies an example's markdown into the MAML whole: the ```powershell and ```Output fences, the blank
@@ -80,7 +80,7 @@ try {
     $help = Get-ChildItem -Path $pages -Filter '*-*.md' | Sort-Object Name | ForEach-Object { Import-MarkdownCommandHelp -Path $_.FullName }
     $maml = $help | Export-MamlCommandHelp -OutputFolder $staging
     $null = New-Item -ItemType Directory -Force -Path $target
-    Format-Example -Path $maml.FullName -Destination (Join-Path $target 'Fathom.PowerShell.dll-Help.xml')
+    Format-Example -Path $maml.FullName -Destination (Join-Path $target 'Fathom.Snmp.PowerShell.dll-Help.xml')
 
     # An about topic is plain text: the page without its marker comment and without its fence lines.
     $about = Get-Content -Path (Join-Path $pages 'about_Fathom.md') |

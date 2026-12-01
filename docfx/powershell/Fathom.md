@@ -1,5 +1,5 @@
 ---
-Module Name: Fathom
+Module Name: Fathom.Snmp
 Module Guid: f47b0f2e-4d3a-4c5a-9c1e-6a2f7c8d1b30
 Help Version: 0.1.0.0
 Locale: en-US
@@ -25,22 +25,22 @@ The configuration as written, every key in force with the source that supplied i
 ### [New-FathomConfiguration](New-FathomConfiguration.md)
 Start a configuration, empty or from a hashtable, to build a verb at a time down the pipeline.
 
-### [Add-SnmpEnvironment](Add-SnmpEnvironment.md)
+### [Add-FathomEnvironment](Add-FathomEnvironment.md)
 Add an environment — an address space — and the reach words everything beneath it inherits.
 
-### [Add-SnmpScope](Add-SnmpScope.md)
+### [Add-FathomScope](Add-FathomScope.md)
 Add a scope under an environment: a group of targets, the same words narrowed, or a place to discover targets from.
 
 ### [Add-SnmpTarget](Add-SnmpTarget.md)
 Add a device by name and address, from parameters or from any object with a name and an address.
 
-### [Add-SnmpWatch](Add-SnmpWatch.md)
+### [Add-FathomWatch](Add-FathomWatch.md)
 Add a watch: what to collect, how often, from which devices, and the rules on what comes back.
 
-### [Add-SnmpPolicy](Add-SnmpPolicy.md)
+### [Add-FathomPolicy](Add-FathomPolicy.md)
 Add a policy: a condition that selects devices wherever the tree put them, and its effect.
 
-### [Add-SnmpSink](Add-SnmpSink.md)
+### [Add-FathomSink](Add-FathomSink.md)
 Add a sink: where the data goes, and which of it.
 
 ### [Set-SnmpIdentify](Set-SnmpIdentify.md)

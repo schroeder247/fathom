@@ -9,7 +9,7 @@ declarations, from the socket up, and what the substrate does when the environme
 The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, plus
 `using System.Net;` and `using System.Threading.Channels;`.
 
-- **Minimum:** one receiver with an `SnmpStreamPolicy`.
+- **Minimum:** one receiver with an `FathomStreamPolicy`.
 - **Fits into:** the configuration's `Receivers:` and the words `InFlight` and `Rate` at any level — see
   [Scale an environment](scale-an-environment.md) for the numbers.
 
@@ -19,15 +19,15 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 ```csharp
 await using var receiver = new UdpSnmpNotificationReceiver(
     new IPEndPoint(IPAddress.Any, 162),
-    policy: SnmpStreamPolicy.DropOldest(10_000));
+    policy: FathomStreamPolicy.DropOldest(10_000));
 ```
 
 | Policy | When the buffer is full |
 | --- | --- |
-| `SnmpStreamPolicy.Unbounded` | it grows; memory is the bound |
-| `SnmpStreamPolicy.Wait(n)` | informs are still acknowledged; up to 1,024 more wait behind the buffer, then the socket loop waits, the kernel buffer absorbs, and the kernel drops |
-| `SnmpStreamPolicy.DropOldest(n)` | the oldest waiting notification is discarded for the newest |
-| `SnmpStreamPolicy.DropNewest(n)` | the arriving notification is discarded; what is waiting is kept |
+| `FathomStreamPolicy.Unbounded` | it grows; memory is the bound |
+| `FathomStreamPolicy.Wait(n)` | informs are still acknowledged; up to 1,024 more wait behind the buffer, then the socket loop waits, the kernel buffer absorbs, and the kernel drops |
+| `FathomStreamPolicy.DropOldest(n)` | the oldest waiting notification is discarded for the newest |
+| `FathomStreamPolicy.DropNewest(n)` | the arriving notification is discarded; what is waiting is kept |
 
 `IsLossy` says whether a policy can drop. In the configuration the same words are `Buffer:` and `WhenFull:`
 under a receiver — see [Send and receive traps and informs](traps-and-informs.md#2-declare-the-receiver-in-the-configuration).
@@ -50,6 +50,20 @@ may start. Both cascade from the environment, so one word at the environment pac
 paces a site. An exchange beyond the limit waits its turn; one that would wait past the target's `Deadline`
 is refused with `SnmpOverloadedException`, which names the limit.
 
+# [C#](#tab/csharp)
+
+<!-- snippet: scale-and-buffering-bound-the-wire -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Environment("lab", lab => lab
+        .WithInFlight(2)
+        .WithRate(20)
+        .WithDeadline(TimeSpan.FromSeconds(10)));
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: scale-and-buffering-bound-the-wire -->
 ```yaml
 Fathom:
   Environments:
@@ -58,6 +72,8 @@ Fathom:
       Rate: 20
       Deadline: 00:00:10
 ```
+
+---
 
 The limiter is the framework's `PartitionedRateLimiter`, one partition per target, so a slow device holds
 only its own place in the queue.

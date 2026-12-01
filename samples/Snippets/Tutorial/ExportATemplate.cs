@@ -9,14 +9,14 @@ internal static class ExportATemplate
     public static string Zabbix(SnmpMib mib)
     {
         #region tutorial-export-a-template-zabbix
-        var plan = new SnmpPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
+        var plan = new FathomPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
         string yaml = new ZabbixTemplateExporter("Fathom lab round-trip", "Templates/Fathom lab").Export(plan, mib);
         Console.WriteLine(yaml);
         #endregion
         return yaml;
     }
 
-    public static async Task<string> PrometheusAsync(ISnmpTargetNode core, SnmpMib mib)
+    public static async Task<string> PrometheusAsync(IFathomTargetNode core, SnmpMib mib)
     {
         #region tutorial-export-a-template-prometheus
         SnmpVariableSet walked = await core.SnapshotAsync("system");

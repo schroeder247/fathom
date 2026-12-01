@@ -3,6 +3,7 @@
 using System.Net;
 using Fathom;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Snippets.HowTo;
 
@@ -28,7 +29,7 @@ internal static class ExtendFathom
     {
         #region extend-fathom-register-exchange
         services.AddSingleton<ISnmpExchange>(_ => new Capturing(new UdpSnmpExchange()));
-        services.AddSnmp();
+        services.AddFathom();
         #endregion
     }
 
@@ -39,8 +40,28 @@ internal static class ExtendFathom
         #endregion
     }
 
+    [ConfigurationExample("extend-fathom-mib-directory")]
+    public static FathomConfiguration MibDirectory()
+    {
+        var services = new ServiceCollection();
+        #region extend-fathom-mib-directory
+        services.AddMibDirectory("./vendor-mibs");
+        #endregion
+        return Configured(services);
+    }
+
+    // The configuration a container holds, as its options factory builds it. Validation is the host's, at start --
+    // and it would refuse ./vendor-mibs on a machine without the directory, which is not what this pair is about.
+    private static FathomConfiguration Configured(IServiceCollection services)
+    {
+        using ServiceProvider provider = services.BuildServiceProvider();
+        return new OptionsFactory<FathomConfiguration>(
+            provider.GetServices<IConfigureOptions<FathomConfiguration>>(),
+            provider.GetServices<IPostConfigureOptions<FathomConfiguration>>()).Create(Options.DefaultName);
+    }
+
     #region extend-fathom-console-sink
-    public sealed class ConsoleSink : ISnmpSampleSink
+    public sealed class ConsoleSink : IFathomSampleSink
     {
         public ValueTask WriteAsync(SnmpVariableSample sample, CancellationToken cancellationToken = default)
         {

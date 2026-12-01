@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Every source a Fathom configuration is read from. First, fathom.yaml for any host. .NET reads JSON, INI, environment variables, the command line and key-per-file
+    natively but has no YAML parser and no YAML provider; Microsoft's own packages that read YAML use YamlDotNet, the
+    industry's parser, and so does this. What it adds is the framework's own FileConfigurationProvider and
+    StreamConfigurationProvider seams over YamlDotNet's document model, resolving plain scalars by the YAML 1.2
+    core schema so a JSON document read as YAML gives exactly what the JSON provider gives. A separate package
+    because a host that reads JSON should not carry a YAML parser. Then the one stack a configuration file is read
+    with (AddFathomConfiguration), so the CLI, the PowerShell module and a host lay the same sources in the same order,
+    the generic host's, and follow them as they change: there is one way to read a configuration, not one per face.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Snmp.Configuration</AssemblyName>
+    <Description>Every source a Fathom configuration is read from: YAML as a Microsoft.Extensions.Configuration source, JSON-compliant (AddYamlFile, AddYamlStream), and AddFathomConfiguration, the one stack every face reads a file with — the file in any format, its environment's overlay, the environment's variables and a credentials directory, farthest to closest, followed as they change.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Core for the section's name, said once. -->
+    <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.FileExtensions" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Ini" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.KeyPerFile" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.11" />
+    <PackageReference Include="YamlDotNet" Version="16.2.1" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,207 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Fathom;
+
+/// <summary>
+/// <b>What the configuration declares runs with the host.</b> Registered by <c>AddFathom</c> as the one hosted
+/// service the SDK has: when the host starts, the tree is composed, the data plane the <c>watches</c> section
+/// declares begins observing, every agent the <c>agents</c> section declares is bound and every receiver the
+/// <c>receivers</c> section declares is opened — without anyone resolving them first. When the host stops,
+/// the plane ends its polls gracefully, within the host's shutdown timeout. Polling is autonomous: it
+/// begins with the host, never with the first consumer.
+/// </summary>
+/// <remarks>
+/// The agents and receivers are the factories' to dispose, with the container; stopping the host stops the
+/// polls, which is the work in flight, and leaves the sockets to the container's disposal a moment later.
+/// </remarks>
+internal sealed class FathomHostedConfiguration(
+    IOptionsMonitor<FathomConfiguration> options,
+    FathomEnvironments root,
+    ISnmpAgentHostFactory agents,
+    ISnmpNotificationReceiverFactory receivers,
+    FathomDiscovery discovery,
+    IServiceProvider plane) : IHostedService, IAsyncDisposable
+{
+    private FathomDataPlane? _plane;
+    private IDisposable? _following;
+    private CancellationTokenSource? _identifying;
+    private Task? _identification;
+    private CancellationTokenSource? _feeding;
+    private readonly List<Task> _sinks = [];
+
+    /// <inheritdoc/>
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        FathomConfiguration configuration = options.CurrentValue;
+        // A `watch` section written into a running configuration starts polling then, not when a consumer first
+        // asks for the plane: the plane is autonomous, and this is the one place that knows the host is up.
+        _following = options.OnChange(next => { if (_plane is null && Watches(next)) _plane = plane.GetRequiredService<FathomDataPlane>(); });
+        // The configuration's MIB assemblies are checked, compiled when a compiler is registered and stale, and loaded
+        // with the host, so a started host's modules are types and a compile's cost is paid at start, not at a first read.
+        _ = plane.GetService<MibTypesSource>()?.Current;
+        // Discovered targets are resolved before the tree is asked for, so a started host has them.
+        await discovery.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        _ = root;                                                                        // composed by being asked for
+        root.Reconcile(configuration);                                                        // with what discovery found, if it was asked for first
+        // The plane is the one thing resolved late: it refuses to exist for a configuration that watches nothing.
+        if (Watches(configuration)) _plane = plane.GetRequiredService<FathomDataPlane>();
+
+        foreach (string name in configuration.Agents.Keys) agents.Create(name);
+        foreach (string name in configuration.Receivers.Keys) receivers.Create(name);
+
+        // The sinks the configuration names are fed from the plane, from now; a changed configuration feeds them again.
+        Feed(configuration, starting: true);
+        _following = Chain(_following, options.OnChange(next => Feed(next, starting: false)));
+
+        // Identification runs beside the host, not before it: a device slow to answer sysORTable must not
+        // hold the host's start, and the tree it recomposes is the one already running.
+        if (configuration.Identify is { } identify)
+        {
+            _identifying = new CancellationTokenSource();
+            _identification = IdentifyAsync(identify, _identifying.Token);
+        }
+    }
+
+    /// <summary>Every declared sink, made from its kind and fed the plane through its <c>Where</c>; the ones fed before are stopped first.</summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "only a configuration that gives a sink a Where compiles text; a configuration without one runs none")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "the members a Where may name are the sample's, listed in FathomPredicates")]
+    private void Feed(FathomConfiguration configuration, bool starting)
+    {
+        ILogger log = (plane.GetService<ILoggerFactory>() ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null));
+        // Everything the configuration asks for is made before anything running is stopped: a changed configuration
+        // that names a kind nobody registered, or a Where that does not parse, is refused whole -- at start
+        // as the failure it is, later as a logged refusal that leaves the sinks fed as they were.
+        List<(string Name, FathomSinkKind Kind, IFathomSink Sink, IAsyncEnumerable<SnmpVariableSample> Samples, string Where)> made = [];
+        if (_plane is { } fed)
+        {
+            Dictionary<string, FathomSinkKind> kinds = plane.GetServices<FathomSinkKind>().GroupBy(k => k.Kind, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach ((string name, FathomSinkOptions sinkOptions) in configuration.Sinks)
+                {
+                    if (!kinds.TryGetValue(sinkOptions.Kind, out FathomSinkKind? kind))
+                        throw new InvalidOperationException($"Fathom:Sinks:{name}:Kind: '{sinkOptions.Kind}' is not a registered sink kind; the host registers {(kinds.Count == 0 ? "none" : string.Join(", ", kinds.Keys.Order(StringComparer.Ordinal)))} (AddFathomSink)");
+                    IAsyncEnumerable<SnmpVariableSample> samples;
+                    try { samples = sinkOptions.Where is { Length: > 0 } where ? fed.Where(where) : fed; }
+                    catch (ArgumentException refused) { throw new InvalidOperationException($"Fathom:Sinks:{name}:Where: {refused.Message}", refused); }
+                    made.Add((name, kind, kind.Create(plane, name, sinkOptions), samples, sinkOptions.Where is { Length: > 0 } ? $" where {sinkOptions.Where}" : ""));
+                }
+            }
+            catch (InvalidOperationException refused) when (!starting)
+            {
+                FathomLog.SinksRefused(log, refused);
+                return;
+            }
+        }
+
+        _ = StopFeedingAsync();                                                                 // a reload: the old sinks wind down beside the new
+        if (made.Count == 0) return;
+        _feeding = new CancellationTokenSource();
+        CancellationToken token = _feeding.Token;
+        foreach ((string name, FathomSinkKind kind, IFathomSink sink, IAsyncEnumerable<SnmpVariableSample> samples, string where) in made)
+        {
+            FathomLog.SinkStarted(log, name, kind.Kind, where);
+            _sinks.Add(Task.Run(async () =>
+            {
+                try { await sink.RunAsync(samples, token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { /* stopped */ }
+#pragma warning disable CA1031 // a sink that fails is this sink's failure, said with its name; the plane and the other sinks continue
+                catch (Exception failure) { FathomLog.SinkFailed(log, failure, name, kind.Kind); }
+#pragma warning restore CA1031
+            }, CancellationToken.None));
+        }
+    }
+
+    // Cancels the sinks and hands back their ending: StopAsync awaits it, so a sink that flushes when it is cancelled
+    // -- the store's last batch, the minute of history it promises to keep -- finishes before the host disposes the
+    // container under it. Each sink catches its own cancellation and failure, so the ending never faults. The token's
+    // source is disposed once its sinks have ended, never while one may still be reading it.
+    // The state is cleared before the first await, so a reload that starts new sinks right after never sees the old source.
+    private async Task StopFeedingAsync()
+    {
+        _sinks.RemoveAll(sink => sink.IsCompleted);
+        if (_feeding is not { } feeding) return;
+        Task ended = Task.WhenAll(_sinks);
+        _sinks.Clear();
+        _feeding = null;
+        await feeding.CancelAsync().ConfigureAwait(false);
+        await ended.ConfigureAwait(false);
+        feeding.Dispose();
+    }
+
+    private static Both Chain(IDisposable? first, IDisposable? second) => new(first, second);
+
+    private sealed class Both(IDisposable? first, IDisposable? second) : IDisposable
+    {
+        public void Dispose()
+        {
+            first?.Dispose();
+            second?.Dispose();
+        }
+    }
+
+    private async Task IdentifyAsync(SnmpIdentifyOptions identify, CancellationToken stopping)
+    {
+        TimeProvider clock = plane.GetService<TimeProvider>() ?? TimeProvider.System;
+        try
+        {
+            // Once now, then on the cadence: a PeriodicTimer, the core's one shape for a cadence (CONVENTIONS §3), so a
+            // slow pass delays the next tick rather than pushing every later one back by its own length.
+            using PeriodicTimer? cadence = identify.Every is { } every ? new PeriodicTimer(every, clock) : null;
+            do
+            {
+                if (FathomEnvironments.NeighborSources(options.CurrentValue).Any()) await root.ExploreAsync(identify.Hops, stopping).ConfigureAwait(false);
+                else await root.IdentifyAsync(stopping).ConfigureAwait(false);
+            }
+            while (cadence is not null && await cadence.WaitForNextTickAsync(stopping).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException)
+        {
+            // the host stopped
+        }
+    }
+
+    /// <summary>Whether the configuration watches anything at all: one watch naming one object is a plane.</summary>
+    internal static bool Watches(FathomConfiguration configuration) => configuration.Watches.Values.Any(watch => watch.Objects.Count > 0);
+
+    /// <inheritdoc/>
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        _following?.Dispose();
+        _following = null;
+        // The sinks finish what they hold within the host's shutdown budget, as BackgroundService waits for its work.
+        try { await StopFeedingAsync().WaitAsync(cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException) { /* the host's patience ran out first; it says so itself */ }
+        if (_identifying is { } identifying)
+        {
+            await identifying.CancelAsync().ConfigureAwait(false);
+            if (_identification is { } identification) await identification.ConfigureAwait(false);
+            identifying.Dispose();
+            _identifying = null;
+            _identification = null;
+        }
+
+        if (_plane is { } plane) await plane.DisposeAsync().ConfigureAwait(false);
+        _plane = null;
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        _following?.Dispose();
+        _following = null;
+        if (_feeding is not null) await _feeding.CancelAsync().ConfigureAwait(false);
+        _feeding?.Dispose();
+        _feeding = null;
+        if (_identifying is not null) await _identifying.CancelAsync().ConfigureAwait(false);
+        _identifying?.Dispose();
+        _identifying = null;
+        if (_plane is not null) await _plane.DisposeAsync().ConfigureAwait(false);
+        _plane = null;
+    }
+}

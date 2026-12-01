@@ -32,29 +32,34 @@ function Assert-That([bool] $Condition, [string] $Message) {
     Write-Host "ok  $Message"
 }
 
-# 1. Every file is the one the checksum file names.
+# 1. Every file is the one the checksum file names. The file names each by the name it downloads as from the release
+#    page, which is flat (tools/checksums.ps1), so a name is found wherever it sits in the folder.
+$byName = @{}
+Get-ChildItem -File -Recurse -Path $Release | Where-Object Name -NE 'SHA256SUMS.txt' | ForEach-Object { $byName[$_.Name] = $_.FullName }
 foreach ($line in Get-Content (Join-Path $Release 'SHA256SUMS.txt')) {
     $hash, $name = $line -split '\s+\*?', 2
-    $actual = (Get-FileHash (Join-Path $Release $name) -Algorithm SHA256).Hash
+    Assert-That $byName.ContainsKey($name) "the release holds $name"
+    $actual = (Get-FileHash $byName[$name] -Algorithm SHA256).Hash
     if ($actual -ne $hash.ToUpperInvariant()) { throw "smoke: $name does not match its checksum" }
 }
 Assert-That $true 'every file matches SHA256SUMS.txt'
 
 # 2. The CLI for this platform: unpack it and ask its version.
 $rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
-$archive = Get-ChildItem $Release -Filter "fathom-*-$rid.*" | Select-Object -First 1
+$archive = Get-ChildItem $Release -Filter "fathom-snmp-*-$rid.*" | Select-Object -First 1
 Assert-That ($null -ne $archive) "a CLI archive for $rid"
-$version = $archive.Name -replace ('^fathom-(.+)-' + [regex]::Escape($rid) + '\..*$'), '$1'
+$version = $archive.Name -replace ('^fathom-snmp-(.+)-' + [regex]::Escape($rid) + '\..*$'), '$1'
 $cliDir = Join-Path $work 'cli'
 $null = New-Item -ItemType Directory -Force -Path $cliDir
 if ($archive.Extension -eq '.zip') { Expand-Archive $archive.FullName $cliDir } else { tar -xzf $archive.FullName -C $cliDir }
-$fathom = Get-ChildItem $cliDir -Recurse -File | Where-Object { $_.BaseName -eq 'fathom' } | Select-Object -First 1
+# The archive is the program's folder: fathom (fathom.exe) beside fathom.dll and the runtime it carries.
+$fathom = Get-Item -ErrorAction SilentlyContinue (Join-Path $cliDir ($rid -like 'win-*' ? 'fathom.exe' : 'fathom'))
 Assert-That ($null -ne $fathom) 'the archive holds the fathom executable'
 $reported = & $fathom.FullName --version
 Assert-That ("$reported" -like "*$version*") "fathom --version reports $version (said '$reported')"
 
-# 2b. The shipped CLI compiles a MIB: Roslyn needs its references as files, which a single-file app has only when
-#     it was published to extract them -- a packaging fault no test of the source can see.
+# 2b. The shipped CLI compiles a MIB: Roslyn needs its references as files, which the shipped folder must hold --
+#     a packaging fault no test of the source can see.
 $mibs = Join-Path $work 'mibs'
 $null = New-Item -ItemType Directory -Force -Path $mibs
 Set-Content -Path (Join-Path $mibs 'SMOKE-MIB.mib') -Value @'
@@ -98,8 +103,8 @@ try {
 
     # 4. The module: import it from the zip as a user would, and read the same object.
     # By its exact name: Windows matches names without case, so a pattern like Fathom-*.zip also finds the CLI's zip.
-    Expand-Archive (Join-Path $Release "Fathom-$version.zip") (Join-Path $work 'module')
-    $manifest = Join-Path $work 'module' 'Fathom' 'Fathom.psd1'
+    Expand-Archive (Join-Path $Release "Fathom.Snmp-$version.zip") (Join-Path $work 'module')
+    $manifest = Join-Path $work 'module' 'Fathom.Snmp' 'Fathom.Snmp.psd1'
     $declared = (Import-PowerShellDataFile $manifest).CmdletsToExport
     $module = Import-Module $manifest -PassThru -Force
     Assert-That ($module.ExportedCmdlets.Count -eq $declared.Count) "the module exports all $($declared.Count) cmdlets it declares"
@@ -108,6 +113,6 @@ try {
 }
 finally {
     if (-not $lab.HasExited) { Stop-Process -Id $lab.Id -Force }
-    Remove-Module Fathom -ErrorAction SilentlyContinue
+    Remove-Module Fathom.Snmp -ErrorAction SilentlyContinue
 }
 Write-Host "smoke: the $rid release works"

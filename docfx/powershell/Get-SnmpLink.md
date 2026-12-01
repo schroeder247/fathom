@@ -1,6 +1,6 @@
 ---
-external help file: Fathom.PowerShell.dll-Help.xml
-Module Name: Fathom
+external help file: Fathom.Snmp.PowerShell.dll-Help.xml
+Module Name: Fathom.Snmp
 online version:
 schema: 2.0.0
 ---
@@ -121,7 +121,7 @@ A, B (each an SnmpPort: Target, Port, Id, Description), Source.
 
 ## NOTES
 
-The SDK's side is `scope.LinksAsync()`, an extension on any ISnmpScope.
+The SDK's side is `scope.LinksAsync()`, an extension on any IFathomScope.
 
 ## RELATED LINKS
 

@@ -1,0 +1,8 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+
+The installers are not C# projects: this file stops the repository's own Directory.Build.props (a target framework,
+the analysers, the C# warnings) reaching them, as MSBuild takes the nearest one.
+-->
+<Project />
