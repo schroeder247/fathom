@@ -21,15 +21,17 @@ public sealed class UdpExchangeTests : IAsyncLifetime
     public ValueTask InitializeAsync() { _agent = new Responder(); return ValueTask.CompletedTask; }
     public ValueTask DisposeAsync() { _agent.Dispose(); return ValueTask.CompletedTask; }
 
-    /// <summary>A UDP agent on loopback that echoes each request's id, with a settable delay and drop rule.</summary>
+    /// <summary>A UDP agent on loopback that echoes each request's id, with a drop rule and an answer a test can hold back.</summary>
     private sealed class Responder : IDisposable
     {
         private readonly Socket _socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         private readonly CancellationTokenSource _stop = new();
 
         public int Received;
-        public TimeSpan Delay { get; set; } = TimeSpan.Zero;
         public Func<int, bool> Answer { get; set; } = _ => true;
+
+        /// <summary>What an answer waits for: nothing, unless a test holds the agent to an event of its own.</summary>
+        public Task Until { get; set; } = Task.CompletedTask;
 
         public Responder()
         {
@@ -54,7 +56,7 @@ public sealed class UdpExchangeTests : IAsyncLifetime
                 SnmpMessage question = Codec.Parse(buffer.AsMemory(0, from.ReceivedBytes).ToArray());
                 if (!Answer(question.Pdu.RequestId)) continue;
 
-                if (Delay > TimeSpan.Zero) await Task.Delay(Delay, _stop.Token);
+                await Until.WaitAsync(_stop.Token);
 
                 var reply = new ArrayBufferWriter<byte>();
                 Codec.Encode(question with { Pdu = question.Pdu with { Type = PduType.Response } }, reply);
@@ -177,14 +179,21 @@ public sealed class UdpExchangeTests : IAsyncLifetime
     /// <c>is TimeoutException or SnmpException</c> to mean "not answering"; the limiter's own
     /// RateLimiterRejectedException is neither and would escape every one of them.
     /// </summary>
+    /// <remarks>
+    /// The agent holds its answer until the newcomer has been refused, rather than for a span of time. It used to hold
+    /// for three seconds under a five-second timeout, a margin of two; on a loaded Windows runner the run took nine, and
+    /// the answer due at three was read after the timeout had fired. The holder has its permit once its request has
+    /// reached the agent, which is the event waited for, where a 200 ms sleep used to stand.
+    /// </remarks>
     [Fact]
     public async Task An_exhausted_in_flight_bound_refuses_in_the_snmp_family()
     {
-        _agent.Delay = TimeSpan.FromSeconds(3);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _agent.Until = answer.Task;
         await using var exchange = new UdpSnmpExchange(new SnmpExchangeOptions { InFlight = 1, Queue = 0 });
 
         Task<ReadOnlyMemory<byte>> holder = exchange.ExchangeAsync(Request(1), 1, _agent.EndPoint, Patience).AsTask();
-        await Task.Delay(200);
+        Assert.True(await Eventually.TrueAsync(() => Volatile.Read(ref _agent.Received) == 1), "the first request never reached the agent");
 
         SnmpOverloadedException refused = await Assert.ThrowsAsync<SnmpOverloadedException>(async () =>
             await exchange.ExchangeAsync(Request(2), 2, _agent.EndPoint, Patience));
@@ -194,6 +203,7 @@ public sealed class UdpExchangeTests : IAsyncLifetime
 
         // And the exchange that held the only permit still completes: the bound refuses the newcomer, it
         // does not punish whoever was already being served.
+        answer.SetResult();
         Assert.Equal(1, Codec.Parse(await holder).Pdu.RequestId);
     }
 

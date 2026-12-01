@@ -130,6 +130,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **The default notification `sysUpTime` never runs backwards**: it is anchored to the process start once and counted
   on the monotonic clock.
 - The exchange's receive loop reuses one `SocketAddress` and allocates nothing for a datagram it drops.
+- **On macOS a read could time out because its reply went to another socket.** macOS gives an IPv6 socket an
+  ephemeral port without checking IPv4 sockets, so the exchange's dual-mode socket could share a port with an IPv4
+  socket bound to an address (an agent or twin served on a free port, in this process or another), and replies sent to
+  that address went to the other socket. On macOS the exchange now lets the IPv4 allocator choose its port and binds
+  it by name, which is refused while any IPv4 socket holds the port.
+- The PowerShell tests could open a session with no providers, so no `/` drive: PowerShell caches an assembly's
+  cmdlets before its providers, and a session built between the two got the cmdlets alone. The tests build the
+  process's first session alone, as `pwsh` does.
 
 ## Breaking changes
 

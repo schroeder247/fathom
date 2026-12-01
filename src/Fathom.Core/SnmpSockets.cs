@@ -42,6 +42,62 @@ internal static class SnmpSockets
         return socket;
     }
 
+    /// <summary>Bind a client's socket to a port of <paramref name="local"/> the kernel chooses -- on macOS, one it has also checked against IPv4.</summary>
+    /// <param name="socket">The socket, unbound.</param>
+    /// <param name="local">The address; the unspecified one of the socket's family, or an address it can bind.</param>
+    /// <remarks>
+    /// <para>
+    /// macOS chooses an IPv6 socket's ephemeral port without asking whether an IPv4 socket holds it. Beside three thousand
+    /// IPv4 sockets on <c>127.0.0.1</c>, a dual-mode socket bound to <c>[::]:0</c> was given one of their ports 569 times
+    /// in three thousand -- the odds of drawing at random -- and a datagram to <c>127.0.0.1:port</c> then went to the IPv4
+    /// socket. For the exchange that is a reply delivered to whichever agent, twin or other process holds its port, and a
+    /// read that times out. The IPv4 allocator does ask (none in three thousand), and so does a bind that names the port:
+    /// a dual-mode socket is refused <see cref="SocketError.AddressAlreadyInUse"/> on a port any IPv4 socket holds. So on
+    /// macOS the IPv4 allocator chooses the port and the dual-mode socket binds it by name; one taken in between is
+    /// refused, and another is chosen.
+    /// </para>
+    /// <para>
+    /// Linux checks both families when it chooses a dual-mode socket's port, and Windows draws both from one pool, so there
+    /// the kernel's own choice stands; <c>AddressFamilyTests</c> holds every platform the gate runs on to that.
+    /// </para>
+    /// </remarks>
+    public static void BindEphemeral(Socket socket, IPAddress local)
+    {
+        // A socket that cannot receive IPv4 cannot have an IPv4 reply taken from it: v6-only, or bound to an IPv6 address.
+        bool receivesIPv4 = Socket.OSSupportsIPv4 && socket.AddressFamily == AddressFamily.InterNetworkV6 && socket.DualMode
+            && (local.Equals(IPAddress.IPv6Any) || local.IsIPv4MappedToIPv6);
+        if (!OperatingSystem.IsMacOS() || !receivesIPv4)
+        {
+            socket.Bind(new IPEndPoint(local, 0));
+            return;
+        }
+
+        IPAddress v4 = local.Equals(IPAddress.IPv6Any) ? IPAddress.Any : local.MapToIPv4();
+        for (int attempt = 1; ; attempt++)
+        {
+            int port;
+            using (var chooser = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+            {
+                chooser.Bind(new IPEndPoint(v4, 0));
+                port = ((IPEndPoint)chooser.LocalEndPoint!).Port;
+            }
+
+            try
+            {
+                socket.Bind(new IPEndPoint(local, port));
+                return;
+            }
+            catch (SocketException taken) when (taken.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt < ChoosingAttempts)
+            {
+                // Taken between the choice and the bind; choose again.
+            }
+        }
+    }
+
+    // A port is taken between the choice and the bind only by a bind racing this one; a handful of attempts outlasts that,
+    // and past them the refusal is the caller's, as an ordinary bind's would be.
+    private const int ChoosingAttempts = 8;
+
     /// <summary>The unspecified address of a socket's family.</summary>
     public static IPAddress Any(Socket socket) => socket.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any;
 
