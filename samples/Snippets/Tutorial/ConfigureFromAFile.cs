@@ -42,7 +42,7 @@ internal static class ConfigureFromAFile
         FathomConfiguration configuration = new FathomConfiguration()
             .Environment("lab", lab => lab
                 .Scope("switches", switches => switches
-                    .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [ ... ] in configuration, or DNS SRV _snmp._udp.switches
+                    .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [ ... ] in configuration
                 .Scope("campus", campus => campus
                     .Discover("10.20.0.0/24", sweep => sweep.WithCommunity("public"))));        // a sweep: a target per host address
         #endregion

@@ -233,7 +233,7 @@ sysUpTimeInstance = 3.04:05:06
 - **Streams, not callbacks.** A monitor is `IAsyncEnumerable<SnmpVariableSample>`; a query over it is LINQ;
   the data plane (`FathomDataPlane`) is the one shared poll every consumer plugs into, with `Where(string)`
   for rules written as text.
-- **Discovery.** A scope may `Discover` a service: the `Services:` section of configuration, DNS SRV, a host
+- **Discovery.** A scope may `Discover` a service: the `Services:` section of configuration, a host
   name, or a network in CIDR notation, followed as the source changes.
 - **Telemetry at every layer.** `context.Status` folds every poll's state; one meter (`Fathom.Snmp.Core`), one
   `ActivitySource`, one health check (`fathom`); `Logging.Buffer` holds the wire trace until a poll fails.

@@ -83,7 +83,7 @@ the same as a lambda, which only code can hold.
 | `Scope(name, configure)` | `Scopes:{name}` — a scope beneath; the chain stays here, so a sibling follows |
 | `Target(name, address, configure)` | `Targets` |
 | `Variable(oidPrefix, configure)` | `Variables` — branches every target beneath watches, added to what the levels above watch |
-| `Discover(service, configure)` | `Discover` — targets from a service: configuration's `Services:`, DNS SRV, a hostname, a network |
+| `Discover(service, configure)` | `Discover` — targets from a service: configuration's `Services:`, a hostname, a network |
 | `Assign(names...)` · `Exempt(names...)` | `Policies` · `Exempt` — policies in force beneath, or lifted beneath |
 | `WithWatches(names...)` | `Watches` — watches associated beneath |
 | `WithExchange(configure)` (an environment) | `Exchange` — its own sockets, `Bind` to the address that reaches it |

@@ -39,9 +39,14 @@ public sealed class TopologyTests
             LldpRemPortDesc = "uplink",
             LldpRemSysName = remoteName,
         }]);
+        // The management address index is the address subtype, its length, then its octets (LLDP-MIB,
+        // LldpRemManAddrEntry). Taken from the address itself rather than written as ipV4/4: an IPv6 management
+        // address is subtype 2 and sixteen octets, and a fixture that cannot say so cannot test a neighbour that
+        // advertises only IPv6. For IPv4 this is byte-for-byte what `1.4.{address}` wrote.
         SnmpVariableSet managed = remoteAddress is null ? SnmpVariableSet.Empty() : SnmpVariableSet.From([new LldpMib.LldpRemManAddrEntry
         {
-            Index = Oid.Parse($"0.{index}.1.1.4.{remoteAddress}"),                    // subtype ipV4, length 4, the octets
+            Index = Oid.Parse($"0.{index}.1.{(remoteAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? 2 : 1)}."
+                + $"{remoteAddress.GetAddressBytes().Length}." + string.Join('.', remoteAddress.GetAddressBytes())),
             LldpRemManAddrIfSubtype = LldpMib.LldpManAddrIfSubtype.IfIndex,
             LldpRemManAddrIfId = 1,
         }]);
@@ -131,7 +136,7 @@ public sealed class TopologyTests
         await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
-                "Discover": { "Service": "lldp://core-1", "Channel": { "Port": {{b.EndPoint.Port}} }, "Tags": { "found": "by-lldp" } } } } } }
+                "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ], "Channel": { "Port": {{b.EndPoint.Port}} }, "Tags": { "found": "by-lldp" } } } } } }
             """));
         Assert.Single(root.Targets);
 
@@ -158,7 +163,7 @@ public sealed class TopologyTests
             { "Fathom": { "Environments": { "lab": {
                 "Targets": [ { "Name": "dark-1", "Address": "127.0.0.1:9", "Channel": { "Timeout": "00:00:00.5", "Retries": 0 } },
                              { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
-                "Discover": { "Service": "lldp://*", "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
+                "Discover": { "Service": "lldp://*", "Networks": [ "0.0.0.0/0", "::/0" ], "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
             """), services => Microsoft.Extensions.DependencyInjection.FakeLoggerServiceCollectionExtensions.AddFakeLogging(services));
         var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(context.Services);
 
@@ -184,7 +189,7 @@ public sealed class TopologyTests
         await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "core-2", "Address": "{{b.EndPoint}}" } ],
-                "Discover": { "Service": "lldp://core-1" } } } } }
+                "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
             """));
 
         int count = await root.ExploreAsync();
@@ -202,7 +207,7 @@ public sealed class TopologyTests
         await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "edge", "Address": "{{b.EndPoint}}" } ],
-                "Discover": { "Service": "lldp://core-1", "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
+                "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ], "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
             """));
 
         Assert.Equal(2, await root.ExploreAsync());
@@ -221,7 +226,7 @@ public sealed class TopologyTests
         await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "edge", "Address": "{{b.EndPoint}}" } ],
-                "Discover": { "Service": "lldp://core-1" } } } } }
+                "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
             """));
 
         Assert.Equal(2, await root.ExploreAsync());
@@ -238,10 +243,117 @@ public sealed class TopologyTests
         await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "core-2", "Address": "{{b.EndPoint}}" } ],
-                "Discover": { "Service": "lldp://*" } } } } }
+                "Discover": { "Service": "lldp://*", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
             """));
 
         Assert.Equal(3, await root.ExploreAsync());
+    }
+
+    /// <summary>
+    /// <b>A neighbour in none of a source's networks is not made a target.</b> A device advertises whatever
+    /// management address it likes, and an address in somebody else's space is not this scope's device --
+    /// following it is how one seed becomes the whole internet. <c>Discover:Networks</c> is that bound;
+    /// <c>Identify:Hops</c> is not, because hops say how far out an exploration walks and never how wide.
+    /// </summary>
+    [Fact]
+    public async Task A_neighbour_in_none_of_the_Networks_is_not_made_a_target()
+    {
+        byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("203.0.113.9")).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://core-1", "Networks": [ "10.0.0.0/8" ] } } } } }
+            """));
+
+        Assert.Equal(1, await root.ExploreAsync());
+        Assert.Equal(["core-1"], root.Targets.Select(node => node.Target.Name));
+    }
+
+    /// <summary>And it says which addresses it left, so an estate that is bounded wrong is not bounded silently.</summary>
+    [Fact]
+    public async Task A_neighbour_left_outside_the_Networks_is_said()
+    {
+        byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("203.0.113.9")).Serve();
+        await using FathomContext context = FathomContext.From(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://core-1", "Networks": [ "10.0.0.0/8" ] } } } } }
+            """), services => Microsoft.Extensions.DependencyInjection.FakeLoggerServiceCollectionExtensions.AddFakeLogging(services));
+        var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(context.Services);
+
+        await context.Environments.ExploreAsync();
+
+        Microsoft.Extensions.Logging.Testing.FakeLogRecord said = Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1034);
+        Assert.Contains("203.0.113.9", said.Message, StringComparison.Ordinal);
+        Assert.Contains("lldp://core-1", said.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The same neighbour, where the source asks for every address there is, is discovered: scanning everything
+    /// stays possible as something a configuration says out loud.
+    /// </summary>
+    [Fact]
+    public async Task A_neighbour_anywhere_is_discovered_when_the_Networks_are_every_address()
+    {
+        byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("203.0.113.9")).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
+            """));
+
+        Assert.Equal(2, await root.ExploreAsync());
+    }
+
+    /// <summary>
+    /// <b>"Every address there is" is both families, not one.</b> Membership is per family —
+    /// <see cref="System.Net.IPNetwork.Contains(System.Net.IPAddress)"/> answers <see langword="false"/> across
+    /// them — so a neighbour whose only management address is IPv6 sits outside <c>0.0.0.0/0</c>, however much
+    /// that prefix reads like everywhere. A configuration that means everywhere says both prefixes; this is why
+    /// the refusal's remedy text names both.
+    /// </summary>
+    [Fact]
+    public async Task An_IPv6_only_neighbour_is_outside_the_IPv4_prefix_and_inside_both()
+    {
+        byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("2001:db8::1")).Serve();
+        await using FathomEnvironments ipv4 = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0" ] } } } } }
+            """));
+
+        Assert.Equal(1, await ipv4.ExploreAsync());
+
+        await using FathomEnvironments everywhere = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
+            """));
+
+        Assert.Equal(2, await everywhere.ExploreAsync());
+    }
+
+    /// <summary>
+    /// <b>A neighbour source that names no network is refused where it is written.</b> Every other source states
+    /// its own extent -- a sweep is a prefix, the <c>Services:</c> section is a list, a hostname is one device --
+    /// so only this one can be written without saying what it reaches, and a configuration whose reach nobody can
+    /// predict should not start. The refusal names the path and how to ask for everywhere.
+    /// </summary>
+    [Fact]
+    public void A_neighbour_source_naming_no_network_is_refused_when_the_configuration_binds()
+    {
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Build(Section("""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "127.0.0.1:161" } ],
+                "Discover": { "Service": "lldp://core-1" } } } } }
+            """)));
+
+        Assert.Contains("Discover:Networks", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("0.0.0.0/0", refused.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A seed that names no target explores nothing, and says so naming the seed, rather than nothing at all.</summary>
@@ -252,7 +364,7 @@ public sealed class TopologyTests
         await using FathomContext context = FathomContext.From(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
-                "Discover": { "Service": "lldp://nosuch" } } } } }
+                "Discover": { "Service": "lldp://nosuch", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
             """), services => Microsoft.Extensions.DependencyInjection.FakeLoggerServiceCollectionExtensions.AddFakeLogging(services));
         var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(context.Services);
 

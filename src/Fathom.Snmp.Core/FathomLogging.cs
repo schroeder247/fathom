@@ -332,6 +332,9 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1033, Level = LogLevel.Information, Message = "a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind")]
     public static partial void ReaderCaughtUp(ILogger logger, long dropped);
 
+    [LoggerMessage(EventId = 1034, Level = LogLevel.Information, Message = "{Service} leaves {Count} neighbour(s) in none of its Networks: {Addresses}")]
+    public static partial void NeighborsOutside(ILogger logger, string service, int count, string addresses);
+
     [LoggerMessage(EventId = 1010, Message = "{Message}: {Environment}/{Scope}/{Target} {ObjectName} = {Value} at {At:O}")]
     public static partial void Rule(ILogger logger, LogLevel level, string message, string? environment, string? scope, string? target, string objectName, SnmpValue value, DateTimeOffset at);
 }

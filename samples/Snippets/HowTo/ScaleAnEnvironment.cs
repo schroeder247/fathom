@@ -20,7 +20,7 @@ internal static class ScaleAnEnvironment
                 .WithRetries(1)
                 .WithInFlight(2)                                    // per target: an agent is asked two things at once, never twenty
                 .Scope("switches", switches => switches
-                    .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [...] in configuration, or DNS SRV
+                    .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [...] in configuration
                 .Scope("campus", campus => campus
                     .Discover("10.20.0.0/16", sweep => sweep.WithCommunity("public"))));        // a sweep: a target per host address
         #endregion

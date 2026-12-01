@@ -26,7 +26,7 @@ is quadratic, and it happens again on every reload.
 | Memory | 8 KB per target | 7 KB per target |
 
 A scope that discovers its targets composes in about a second and reconciles in about a second, whatever
-the source: the `Services:` section of configuration (one key per endpoint), DNS SRV, a swept network, or a
+the source: the `Services:` section of configuration (one key per endpoint), a swept network, or a
 provider the host adds.
 
 # [C#](#tab/csharp)
@@ -42,7 +42,7 @@ FathomConfiguration configuration = new FathomConfiguration()
         .WithRetries(1)
         .WithInFlight(2)                                    // per target: an agent is asked two things at once, never twenty
         .Scope("switches", switches => switches
-            .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [...] in configuration, or DNS SRV
+            .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [...] in configuration
         .Scope("campus", campus => campus
             .Discover("10.20.0.0/16", sweep => sweep.WithCommunity("public"))));        // a sweep: a target per host address
 ```
@@ -65,7 +65,7 @@ Fathom:
       Scopes:
         switches:
           Discover:
-            Service: snmp://switches     # Services:switches:snmp: [...] in configuration, or DNS SRV
+            Service: snmp://switches     # Services:switches:snmp: [...] in configuration
             Community: public
         campus:
           Discover:

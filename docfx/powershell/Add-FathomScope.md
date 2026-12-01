@@ -294,10 +294,25 @@ Accept wildcard characters: False
 ```
 
 ### -Discover
-Where the scope's targets come from when it does not list them: a network in CIDR notation to sweep (`10.40.0.0/22`), a DNS SRV name (`_snmp._udp.site`), or a neighbour's cables (`lldp://core-1`). Written as the scope's `Discover:` section, with the -Community, -Version and -User of the same call.
+Where the scope's targets come from when it does not list them: a network in CIDR notation to sweep (`10.40.0.0/22`), a hostname, or a neighbour's cables (`lldp://core-1`). Written as the scope's `Discover:` section, with the -Community, -Version and -User of the same call.
 
 ```yaml
 Type: String
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Networks
+The networks a -Discover source may discover into, in CIDR notation (`10.0.0.0/8`); `0.0.0.0/0` and `::/0` together are every address there is (membership is per family, so `0.0.0.0/0` alone leaves out an IPv6-only neighbour). A discovered address in none of them does not become a target. A neighbour source (`lldp://`) must name at least one, and a configuration that names none is refused when it binds: every other source states its own extent — a sweep is a prefix, a hostname is one device — so a neighbour's cables are the one source that has to say what they reach.
+
+```yaml
+Type: String[]
 Parameter Sets: (All)
 Aliases:
 

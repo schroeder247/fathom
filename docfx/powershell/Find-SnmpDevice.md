@@ -22,7 +22,7 @@ Find-SnmpDevice [[-Hops] <int>] [<CommonParameters>]
 
 Find-SnmpDevice explores the context's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose configuration says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. -Hops passes reach that many cables out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
 
-A discovered target is named by its address and reached on the standard port, 161 (or the Discover's channel port), with the scope's community, version and timeout. A neighbour the tree already holds is recognised and not added again: by the system name LLDP reports, when a target has that name, or by the address and port it would be read at. A seed that names no target in its environment explores nothing and says so in a warning naming it. A policy's `Deny` over `In(...)` keeps an exploration inside the address space it belongs to. A context whose configuration names no `lldp://` seed is only identified.
+A discovered target is named by its address and reached on the standard port, 161 (or the Discover's channel port), with the scope's community, version and timeout. A neighbour the tree already holds is recognised and not added again: by the system name LLDP reports, when a target has that name, or by the address and port it would be read at. A seed that names no target in its environment explores nothing and says so in a warning naming it. `Networks` keeps an exploration inside the address space it belongs to, and a neighbour source without it is refused when the configuration binds; a policy's `Deny` over `In(...)` decides what a target may be asked, which is a different question. A context whose configuration names no `lldp://` seed is only identified.
 
 The configuration can follow the cables on its own when the host starts (`Set-SnmpIdentify -Hops`, `Identify:` in the configuration); this cmdlet is the same exploration, on demand.
 
@@ -44,7 +44,7 @@ The lab's configuration names no lldp:// seed, so nothing new is found, but ever
 
 ### EXAMPLE 2
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomScope -Environment lab -Path dc-a -Discover 'lldp://core-1'
+$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomScope -Environment lab -Path dc-a -Discover 'lldp://core-1' -Networks '127.0.0.0/8'
 Set-FathomContext -Properties $configuration
 Find-SnmpDevice
 Get-ChildItem -Path Fathom:\lab\dc-a -Name
@@ -59,7 +59,7 @@ With core-1 as a seed, the neighbour it hears is core-2 — LLDP reports that sy
 
 ### EXAMPLE 3
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomScope -Environment lab -Path dc-a -Discover 'lldp://nosuch'
+$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomScope -Environment lab -Path dc-a -Discover 'lldp://nosuch' -Networks '127.0.0.0/8'
 Set-FathomContext -Properties $configuration
 Find-SnmpDevice
 ```

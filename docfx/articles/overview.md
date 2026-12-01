@@ -43,7 +43,7 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
 ## What is built
 
 - **Discovery.** A scope may `Discover` a service instead of listing targets: the `Services:` section of
-  configuration, DNS SRV, a host name, or a network in CIDR notation, followed as the source changes.
+  configuration, a host name, or a network in CIDR notation, followed as the source changes.
 - **Resilience.** Retransmit, circuit breaker, deadline and per-target limits, shared by every channel to a
   device; the breaker's state readable per target.
 - **Telemetry.** `context.Status` folds every poll; the meter `Fathom.Snmp.Core`; the `Fathom.Snmp.Core`

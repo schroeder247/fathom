@@ -182,8 +182,11 @@ public sealed class FathomEnvironments : FathomScope
     /// <b>Explore: identify every device, then follow the cables.</b> For every scope whose <c>Discover</c> names
     /// a neighbour source (<c>lldp://core-1</c>, or <c>lldp://*</c> for every device in the scope), the seed's LLDP
     /// neighbours' management addresses become that scope's discovered targets, and the tree composes again.
-    /// One hop per pass; <paramref name="hops"/> passes reach that many cables out. A policy's <c>Deny</c> over
-    /// <c>In(...)</c> keeps an exploration inside the address space it belongs to.
+    /// One hop per pass; <paramref name="hops"/> passes reach that many cables out, and <c>Discover:Networks</c>
+    /// says how wide it may reach — a neighbour advertising an address in none of them does not become a target,
+    /// and a neighbour source naming no network at all is refused when the configuration binds, rather than
+    /// scanning whatever it finds. A policy's <c>Deny</c> over <c>In(...)</c> still decides what a target may be
+    /// asked, which is a different question from what becomes one: a denied device the tree holds is one it holds.
     /// </summary>
     /// <param name="hops">How many cables out to follow; one by default.</param>
     /// <param name="cancellationToken">Stops the exploration.</param>
@@ -236,6 +239,19 @@ public sealed class FathomEnvironments : FathomScope
                 IFathomScope seeding = scope.Where(seeded.Contains);
                 IReadOnlyDictionary<string, SnmpTopology.Heard> hearing;
                 await using (seeding.ConfigureAwait(false)) hearing = await SnmpTopology.HeardAsync(seeding, cancellationToken).ConfigureAwait(false);
+                // Where this source may discover into. Identify:Hops bounds how far out an exploration walks and
+                // never how wide, and a neighbour advertises whatever address it likes -- a provider's edge, a
+                // handset, somebody else's lab -- so one seed reaches as far as its estate speaks LLDP. Every
+                // other source states its own extent (a sweep is a prefix, the Services: section is a list
+                // somebody wrote, a hostname is one device); a neighbour source states it here, and the graph
+                // validator refuses one that does not, so this is never empty for an lldp:// source and what is
+                // scanned is what the configuration says. No ceiling stands behind it: a number nobody chose
+                // would make "scan the estate" mean "scan some of it" without saying which part. IPNetwork parses
+                // the words and answers membership; the validator already refused any that do not parse, so
+                // Parse cannot throw here.
+                System.Net.IPNetwork[] networks = [.. discover.Networks.Select(System.Net.IPNetwork.Parse)];
+                List<string> outside = [];
+
                 var reached = new List<System.Net.EndPoint>();
                 foreach (FathomTargetNode node in seeds)
                 {
@@ -253,9 +269,22 @@ public sealed class FathomEnvironments : FathomScope
                         if (chassis is not null && heldChassis.Contains(chassis)) continue;              // the device it already is
                         if (chassis is not null && !reachedChassis.Add(chassis)) continue;               // one target per chassis, however many seeds hear it
                         foreach (System.Net.IPAddress address in neighbor.ManagementAddresses.OrderBy(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1).Take(1))
-                            if (!heldAt.Contains(new System.Net.IPEndPoint(address, port).ToString()))
-                                reached.Add(new System.Net.IPEndPoint(address, 0));
+                        {
+                            if (heldAt.Contains(new System.Net.IPEndPoint(address, port).ToString())) continue;
+                            // An address in none of this source's networks is not this scope's device,
+                            // whatever a neighbour advertises: not followed, and said once at the end.
+                            if (networks.Length > 0 && !networks.Any(space => space.Contains(address))) { outside.Add(address.ToString()); continue; }
+                            reached.Add(new System.Net.IPEndPoint(address, 0));
+                        }
                     }
+                }
+
+                if (outside.Count > 0)
+                {
+                    // Joined into a local, the way Explored's addresses are: the analyzer refuses the join as an
+                    // argument, since a disabled log should not pay for it (CA1873).
+                    string refused = string.Join(", ", outside);
+                    FathomLog.NeighborsOutside(Log, service, outside.Count, refused);
                 }
 
                 System.Net.EndPoint[] endpoints = [.. reached.DistinctBy(e => e.ToString(), StringComparer.Ordinal)];
