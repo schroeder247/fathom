@@ -155,6 +155,19 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **A failure is an answer, in the stream** (PHILOSOPHY-APPLIED §5.9ai, decided 2026-12-01). A read across a scope -- an
+  environment's, a site's, the root's `GetAsync`, `WalkAsync` and queries -- used to end on the first target's failure
+  and lose every answer after it; a poll tick that failed said nothing to its readers. Now both answer a target that
+  could not be read with one `SnmpVariableSample` per object asked, whose new `Failure` is the exception and whose
+  `Value` is NULL, stamped like any answer, and go on with the rest. **A reader of a scope's read or of the plane now
+  sees failures beside values**: one that wants values filters on `Failure is null`, and a text predicate that reads
+  `Value` or `Text` already never matches a failure. A read of one target still throws, and so does a fold of one
+  target's answer (`GetValueAsync`, `TableAsync`, a target's `SnapshotAsync`). The SDK's own readers: a scope's
+  `SnapshotAsync` and `ReadAsync` give a failed target a set whose new `SnmpVariableSet.Failure` says why; a typed read
+  of every target leaves it out; the store, the log sink and a twin keep what devices said; `fathom get` and `walk`
+  over a scope print what answered, name each dark target on stderr and exit 1; in PowerShell a failure is an object in
+  the pipeline that prints as what happened (`Where-Object Failure` keeps or drops it); the API's plane carries the
+  failure (`SampleView.Failure`). A third-party `ISnmpSink` sees failures and decides what to keep.
 - `ISmiValue<TSelf>` now includes `IUtf8SpanFormattable` and `IUtf8SpanParsable<TSelf>`; a value type implementing it
   outside the SDK adds the two (the SDK's `Utf8Text` shows the transcoding shape). `Oid<T>.Instance` and
   `MibColumn<TRow, T>.Instance` take `params ReadOnlySpan<uint>`: source-compatible, but a compiled caller rebuilds.

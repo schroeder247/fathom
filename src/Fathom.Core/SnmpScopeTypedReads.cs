@@ -272,7 +272,9 @@ public static class SnmpScopeTypedReads
     // ── the one fold ───────────────────────────────────────────────────────────────────────────────
 
     // The scope's one merged read, grouped by the target stamp, folded per target in tree order. A fold that
-    // says (false, _) leaves the target out: that is how absence is said in a dictionary.
+    // says (false, _) leaves the target out: that is how absence is said in a dictionary -- and a target whose read
+    // failed is left out the same way, never folded: its failure's NULL is not a value (PHILOSOPHY-APPLIED §7.3). Its
+    // channel has said why (1002), and the scope's samples say it too.
     private static async ValueTask<IReadOnlyDictionary<string, T>> PerTargetAsync<T>(
         ISnmpScope scope, IAsyncEnumerable<SnmpVariableSample> stream, Func<IReadOnlyList<SnmpVariableSample>, (bool Has, T Value)> fold)
     {
@@ -283,7 +285,9 @@ public static class SnmpScopeTypedReads
         var answers = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
         foreach (ISnmpTargetNode node in scope.Targets)
         {
-            (bool has, T value) = fold([.. byTarget[node.Target.Name]]);
+            IReadOnlyList<SnmpVariableSample> answered = [.. byTarget[node.Target.Name]];
+            if (answered.Any(sample => sample.Failure is not null)) continue;
+            (bool has, T value) = fold(answered);
             if (has) answers[node.Target.Name] = value;
         }
 

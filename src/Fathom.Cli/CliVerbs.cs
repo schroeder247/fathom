@@ -22,11 +22,7 @@ internal sealed partial class CliApp
         await using CliRecordWriter output = Samples(parse);
 
         if (!parse.GetValue(_syntax.Next))
-        {
-            await foreach (SnmpVariableSample sample in at.Source.GetAsync(objects, cancellationToken).ConfigureAwait(false))
-                await output.WriteAsync(Record(reach, sample)).ConfigureAwait(false);
-            return 0;
-        }
+            return await WriteAsync(reach, output, at.Source.GetAsync(objects, cancellationToken)).ConfigureAwait(false);
 
         // A GETNEXT is one PDU on the device's own channel: a name in the configuration reads that target's channel,
         // a scope each of its targets'.
@@ -62,9 +58,7 @@ internal sealed partial class CliApp
             return 0;
         }
 
-        await foreach (SnmpVariableSample sample in at.Source.WalkAsync(root, cancellationToken).ConfigureAwait(false))
-            await output.WriteAsync(Record(reach, sample)).ConfigureAwait(false);
-        return 0;
+        return await WriteAsync(reach, output, at.Source.WalkAsync(root, cancellationToken)).ConfigureAwait(false);
     }, cancellationToken);
 
     /// <summary><c>table</c>: a conceptual table, one record per row; a scope answers one table per target.</summary>
@@ -339,6 +333,7 @@ internal sealed partial class CliApp
         {
             await foreach (SnmpVariableSample sample in samples.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
+                if (sample.Failure is not null) continue;                 // said on stderr already, by the poll's own log (1006)
                 await output.WriteAsync(Record(reach, sample)).ConfigureAwait(false);
                 await _out.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -446,6 +441,29 @@ internal sealed partial class CliApp
     : null;
 
     private CliRecordWriter Samples(ParseResult parse) => CliRecordWriter.Create(Format(parse), _out, SampleColumns);
+
+    /// <summary>
+    /// A read's samples as records, and each device that could not be read named once on stderr with why: a scope's read
+    /// goes on past a device that failed (PHILOSOPHY-APPLIED §7.3), so what answered is printed, a failure is never printed
+    /// as a value, and the code is 1 -- the device's fault, as it is for <c>identify</c> -- so a script can tell part of
+    /// the scope is dark.
+    /// </summary>
+    private async Task<int> WriteAsync(CliReach reach, CliRecordWriter output, IAsyncEnumerable<SnmpVariableSample> samples)
+    {
+        HashSet<string> dark = new(StringComparer.Ordinal);
+        await foreach (SnmpVariableSample sample in samples.ConfigureAwait(false))
+        {
+            if (sample.Failure is { } failure)
+            {
+                if (dark.Add(sample.Target ?? "")) await _error.WriteLineAsync($"fathom: {sample.Target}: {failure.Message}").ConfigureAwait(false);
+                continue;
+            }
+
+            await output.WriteAsync(Record(reach, sample)).ConfigureAwait(false);
+        }
+
+        return dark.Count == 0 ? 0 : 1;
+    }
 
     /// <summary>
     /// A sample as a record: its text is <c>name = value</c>, the value rendered by its MIB (a PhysAddress by its

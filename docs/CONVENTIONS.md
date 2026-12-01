@@ -402,6 +402,10 @@ collection is wrong.
   shaped by a declared `SnmpStreamPolicy` (`Wait`, `DropOldest`, `DropNewest`, and it reports what it
   discarded as `DroppedCount`). Bridge a stream into a hand-built graph with `await foreach`, or drain it into
   a sink with `SnmpSinks.WriteAsync`.
+- **A failure in a stream is data.** A read across targets and a poll's tick answer a target that could not be read
+  with one `SnmpVariableSample` per object asked, whose `Failure` says why, and go on with the rest
+  (PHILOSOPHY-APPLIED §5.9ai). A reader that wants values filters with `Failure is null` -- a text predicate that reads
+  the value already does -- and a request to one target is request/reply, and throws.
 
 ## 6. Naming
 

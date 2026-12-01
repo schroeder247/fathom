@@ -284,8 +284,9 @@ waiter, a `TaskCompletionSource` and a reply copy — fine at this rate, worth p
    drop is counted and the series marked, never silent. `AllowSynchronousContinuations` stays off -- the default -- so a
    slow reader never runs on the poller's thread. A sink that wants rows in bulk batches its own reading with
    `Batches(count, interval)`: a batch-sink contract beside the sample one was refused (PHILOSOPHY-APPLIED §5.9ac). And
-   a tick's outcome is data: a failed tick yields an availability item, where today it "contributes nothing this tick"
-   (`SnmpPoll`), so a rule can tell silence from failure (§7).
+   a tick's outcome is data: since 2026-12-01 a failed tick answers each object it asked with a sample whose `Failure`
+   says why, where it used to contribute nothing, so a rule can tell silence from failure (§7; PHILOSOPHY-APPLIED
+   §5.9ai).
 5. **The runtime as it ships.** Server GC with DATAS (on by default since .NET 9; a working set over 80% smaller for
    a few percent of throughput in TechEmpower), the JIT with Dynamic PGO, ReadyToRun only for startup. Measured with
    BenchmarkDotNet for the kernels, `dotnet-counters` beside `SnmpMetrics`, `dotnet-trace` and `dotnet-gcdump` — and
@@ -404,7 +405,7 @@ Fathom:
   `TimeProvider` (so a test drives it with `FakeTimeProvider`) -- pending → firing → resolved, with acknowledgement and
   suppression as state too.
 - **Silence is a state.** A predicate over samples never fires when the samples stop -- a dead poller, a site with no
-  node, an open breaker, a failed tick. So a failed tick yields an availability item (§5), and a staleness check runs in
+  node, an open breaker, a failed tick. So a failed tick yields a failure sample (§5), and a staleness check runs in
   the core on its own clock, as Zabbix's `nodata()` and PromQL's `absent()` do: a series with no sample for a multiple
   of its interval opens a `stale` problem, a site with no live node is a problem rather than only a health check, and a
   poller checks its own uplink (canary targets) before declaring hundreds of targets down.
@@ -836,7 +837,7 @@ two: as first drawn, phase 1 was most of the product, and it froze keys and sche
 
 | Phase | What lands | Why then |
 | --- | --- | --- |
-| **0a — the SDK, for phase 1** | a counted, exported drop on every plane reader (**done 2026-11-30**: `DroppedCount`, `fathom.plane.dropped`, events 1032 and 1033); a tick's outcome as data (a failed tick yields an availability item); the record reader's spill; the public `Batches` operator; one push-sink interface (the stream form); per-target failure as data in a wide read; `FathomContext.Over(IHost)` | the server's data path cannot be honest without them, and every SDK user gains them |
+| **0a — the SDK, for phase 1** | a counted, exported drop on every plane reader (**done 2026-11-30**: `DroppedCount`, `fathom.plane.dropped`, events 1032 and 1033); a tick's outcome and a wide read's per-target failure as data (**done 2026-12-01**: `SnmpVariableSample.Failure`, PHILOSOPHY-APPLIED §5.9ai); the record reader's spill; the public `Batches` operator; one push-sink interface (the stream form); `FathomContext.Over(IHost)` | the server's data path cannot be honest without them, and every SDK user gains them |
 | **0b — the SDK, names** | the `Fathom.Snmp` namespace and the `Snmp`/`Fathom` rename decision of PHILOSOPHY-APPLIED §7.3, in one release | settled before new code is written against the old names |
 | **0c — the SDK, traps** | traps deserialized on receipt | phase 2's event stream needs it; phase 1 does not |
 | **Decisions, beside 0a** | the keys (stable target id, durable series id, tenant in every key, interfaces by `ifName`: §6, §9); the tenancy model; where secrets live (§16); the schema-evolution policy (§15); Orleans now or later (§17, Q6) | each is frozen by the first row phase 1 writes |
@@ -1066,7 +1067,7 @@ checked against the vendor's source or documentation. What it changed:
 | 3 | only `Fathom.Cluster` references Orleans; the SDK's ASP.NET package depends on the rules | surrogates keep Orleans out of Compute and Rules; the server's endpoints in `Fathom.Server.AspNetCore` |
 | 4 | the SDK's scheduler, PDUs batched across targets, the evaluator under the plane | each target's own poll (§5.9a); one PDU goes to one agent; the evaluator is a plane reader (§5.9e) |
 | 5 | structure-of-arrays columns per poll group, written without a lock; vector kernels first | per-target state with one writer; scalar first, kernels where a profile shows a gain |
-| 5 | one batch per group tick; a counted drop assumed | no batch-sink contract (§5.9ac); the monitor's reader counted nothing -- counted drops (done the same day), a lossless spill and a failed tick as data are phase 0a |
+| 5 | one batch per group tick; a counted drop assumed | no batch-sink contract (§5.9ac); the monitor's reader counted nothing -- counted drops (done the same day), a failed tick as data (done 2026-12-01) and a lossless spill are phase 0a |
 | 5, 7 | `Channel.CreateUnboundedPrioritized` for alerts | Alertmanager by restated state; one bounded fallback |
 | 6 | "only the write path changes"; `sum(delta) / 3600`; numbers only | a new schema and an importer; `sum(delta) / sum(elapsed)`; text and enums stored on change |
 | 6, 10 | idempotent DDL at every node's start under `pg_advisory_xact_lock` | a migration bundle as a deployment step; two Timescale statements cannot run in a transaction |

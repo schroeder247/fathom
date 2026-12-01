@@ -79,6 +79,7 @@ public sealed class SnmpServedTwins : IReadOnlyCollection<SnmpTwin>, IAsyncDispo
             await foreach (SnmpVariableSample sample in samples.WithCancellation(stop).ConfigureAwait(false))
             {
                 if (sample.Target is not { } name) continue;                       // a twin is a target's; a nameless sample has none
+                if (sample.Failure is not null) continue;                          // nothing to serve, and no socket bound for a target heard only failing
                 // Lazy, because binding a socket must happen once per name however the feed races.
                 (SnmpTwin twin, _) = _served.GetOrAdd(name, key => new Lazy<(SnmpTwin, ISnmpListener)>(() => Bind(key))).Value;
                 await twin.WriteAsync(sample, stop).ConfigureAwait(false);

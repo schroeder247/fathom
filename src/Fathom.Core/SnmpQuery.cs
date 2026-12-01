@@ -103,7 +103,7 @@ public sealed class SnmpQuery : IAsyncEnumerable<SnmpVariableSample>
         ArgumentNullException.ThrowIfNull(predicate);
         Expression<Func<SnmpVariableSample, bool>> both = _where is null ? predicate : Both(_where, predicate);
         // Terms are NOT carried: the predicate changed, so what it says about the tree changes with it.
-        return new SnmpQuery(_root, both, both.Compile(), _objects, _walk, null, null, _cancellation);
+        return new SnmpQuery(_root, both, SnmpPredicates.Compile(both), _objects, _walk, null, null, _cancellation);   // a failure is judged by what it can see
     }
 
     /// <summary>

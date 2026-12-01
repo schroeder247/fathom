@@ -165,6 +165,31 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
     public string? Environment { get; init; }
 
     /// <summary>
+    /// <b>Why this object could not be read</b>, when it could not: the failure of the read or the poll tick that asked
+    /// for it — a timeout, an open breaker, a refusal — with <see cref="Value"/> <see cref="SnmpValue.Null"/>, as a
+    /// request's varbind is. <see langword="null"/> for a value.
+    /// </summary>
+    /// <remarks>
+    /// A failure is an answer, in the same stream as the values (PHILOSOPHY-APPLIED §7.3): a read across targets says
+    /// which target could not be read, once for each object it asked, and goes on with the rest — a faulted source
+    /// ends that source only — and a poll tick that fails says so where it used to say nothing, so a reader can tell a
+    /// device that failed from one that was silent. A read of one target is request and reply, and throws instead.
+    /// Named apart from SNMP's own exceptions (RFC 3416: <c>noSuchObject</c>, <c>noSuchInstance</c>,
+    /// <c>endOfMibView</c>), which are values the agent sent and which <see cref="SnmpValue.IsException"/> names.
+    /// </remarks>
+    public Exception? Failure { get; init; }
+
+    /// <summary>The answer for an object that could not be read: its <see cref="Failure"/>, at <paramref name="at"/>.</summary>
+    /// <param name="object">The object that was asked for.</param>
+    /// <param name="failure">Why it could not be read.</param>
+    /// <param name="at">When the failure was seen, by the clock of the node that asked.</param>
+    public static SnmpVariableSample FromFailure(SnmpObjectReference @object, Exception failure, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+        return new SnmpVariableSample(@object, SnmpValue.Null, at) { Failure = failure };
+    }
+
+    /// <summary>
     /// <b>When the device last said this counter restarted</b> — <c>ifCounterDiscontinuityTime</c>
     /// (RFC 2863 §3.1.5) or, for objects that carry no such indicator, the agent's <c>sysUpTime</c> epoch.
     /// <see langword="null"/> when nothing reported one.
@@ -206,8 +231,8 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
     /// </remarks>
     public string Text => SnmpMib.Empty.Format(Value, Definition);
 
-    /// <summary>The object and its value, rendered the way its MIB says.</summary>
-    public override string ToString() => $"{Object.Name} = {Text}";
+    /// <summary>The object and its value, rendered the way its MIB says — or, for a failure, why it could not be read.</summary>
+    public override string ToString() => Failure is { } failure ? $"{Object.Name} failed: {failure.Message}" : $"{Object.Name} = {Text}";
 
     /// <summary>
     /// The same, with a DISPLAY-HINT of the caller's choosing: <c>$"{sample:1x:}"</c> renders the value as a

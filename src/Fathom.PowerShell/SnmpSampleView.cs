@@ -25,13 +25,15 @@ namespace Fathom.PowerShell;
 /// </remarks>
 internal static class SnmpSampleView
 {
-    /// <summary>The sample, ready for the shell.</summary>
-    /// <param name="sample">What the device answered.</param>
+    /// <summary>The sample, ready for the shell: a failure prints as what happened, never as the NULL its value holds.</summary>
+    /// <param name="sample">What the device answered, or why it could not (PHILOSOPHY-APPLIED §5.9ai).</param>
     /// <param name="mib">The MIB its value renders through.</param>
     public static PSObject From(SnmpVariableSample sample, SnmpMib mib)
     {
+        ArgumentNullException.ThrowIfNull(sample);
+        ArgumentNullException.ThrowIfNull(mib);
         var view = new PSObject(sample);
-        string text = mib.Format(sample);
+        string text = sample.Failure is { } failure ? $"failed: {failure.Message}" : mib.Format(sample);
         view.Properties.Add(new PSNoteProperty(nameof(SnmpVariableSample.Value), new Rendered(sample.Value, text)));
         view.Properties.Add(new PSNoteProperty(nameof(SnmpVariableSample.Text), text));   // the context's MIB names an OID value too
         return view;

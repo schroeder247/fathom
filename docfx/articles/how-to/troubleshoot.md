@@ -10,7 +10,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 
 - **Minimum:** one `ISnmpChannel` and a logger.
 - **Fits into:** the environment, where a failing target is a failed tick that the cadence survives (event
-  1006), and the status every tier reports (§7).
+  1006) and says to its readers as a sample whose `Failure` is set, and the status every tier reports (§7).
 
 ## 1. Catch the family, not the members
 

@@ -1165,6 +1165,39 @@ One rule moved to admit it: the run-time compiler's audit refused all of `System
 a member whose signature hands back a `Task` names `Task`, so `ValueTask.AsTask` is still refused —
 `The_audit_admits_a_clients_token_and_value_task_and_nothing_else_of_threading` pins both directions.
 
+### 5.9ai A failure is an answer (general C0, III.5; settles the Flow finding of 7.3)
+
+The maintainer, 2026-12-01, given three shapes for the Flow audit's open finding -- a failure as a sample in the stream,
+outcomes beside the samples (a second stream of tick outcomes, and a read across targets that throws one
+`AggregateException` at its end, as `Task.WhenAll` does), or the read across targets alone -- chose **a failure as a
+sample**.
+
+What it settles: a read across targets ended on the first target's failure -- the merge completed the reader's channel
+with that child's fault -- so every sibling's answer after it was lost, and five callers hand-rolled the fan-out to keep
+them; and a poll tick that failed wrote nothing, so no reader could tell a device that failed from one that was silent.
+Both broke the rule §6.1's `PropagateCompletion` row states: a faulted source ends that source only.
+
+- **The shape.** `SnmpVariableSample.Failure`: one sample for each object the read or the tick asked, its `Value`
+  `SnmpValue.Null` as a request's varbind is, stamped like any answer, timed by the clock of the target that failed;
+  `SnmpVariableSample.FromFailure` as `Task.FromException`. Named *failure*, because RFC 3416's exceptions
+  (`noSuchObject`, `noSuchInstance`, `endOfMibView`) are values an agent sends, which `SnmpValue.IsException` already
+  names. A read of one target is request and reply (CONVENTIONS §5) and throws, and so does a fold of one target's
+  answer (`SnmpSingleTarget.Ensure`): a failure's NULL is never bound as a value.
+- **Readers judge it by what they can see.** A text predicate, or a lambda a query reads, that reads `Value` or `Text`
+  is about values, and a failure never matches it -- a NULL reads as 0, so `Value.ToInt64() < 100` held for every dark
+  target; one about where a sample came from, its object or its failure judges it as it judges a value
+  (`SnmpPredicates.Compile`, which `SnmpQuery` shares). A set made from a read that failed says why
+  (`SnmpVariableSet.Failure`); a typed read of every target leaves a failed one out, as absence is said there; the
+  store, the log sink and a twin keep what devices said; analysis never measured a NULL; the plane's policy tap skips a
+  failure, which says nothing of the value a policy judges; the CLI prints what answered and names the dark on stderr,
+  1; the API's view carries the failure.
+- **Declined.** Outcomes beside the samples: two streams to join for one question, and a failure thrown at the end of a
+  read says nothing of when it happened. A failure kind inside `SnmpValue`: that type is SNMP's, not Fathom's.
+
+Pinned by `A_read_across_targets_answers_for_every_target_and_says_which_could_not_be_read`, by
+`A_tick_that_fails_says_so_for_each_object_it_asked_and_the_cadence_goes_on`, and by
+`A_text_predicate_judges_a_failure_by_what_it_can_see`, beside the readers' own facts in `FailureAsDataTests`.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health
@@ -1341,7 +1374,6 @@ buffers; `[OptionsValidator]` for `Hops`; the reason `System.Formats.Asn1` was d
 | Vocabulary | verbs as nouns (`Set-SnmpIdentify`, `SnmpIdentifyOptions`, `SnmpDiscoverOptions`, `SnmpServe`) -- the `Identify:`/`Discover:` keys are §5.9ab's | the noun forms, keys by decision |
 | Vocabulary | factory names (`ISnmpAgentHostFactory` makes listeners; the sender factory lacks `Create(name)`); §3's diff/series names; the snapshot has three names across surfaces | per finding |
 | Flow | two push interfaces (`ISnmpSampleSink` per sample, `ISnmpSink` per stream) where §5.9f settled on one | the stream form |
-| Flow | a wide read ends on the first target's failure, so five callers hand-roll the fan-out | per-target failure as data in the stream |
 | Flow | `SnmpDiscovery.OnChange(Action)`; `SnmpQuery.WithCancellation` hides the BCL operator | `IChangeToken`; drop or rename |
 | Native | the v1/v2c inform's own retransmit loop (the v3 one now rides the exchange's) | one loop, at the exchange, for both |
 | Native | `ISnmpSecretProtector` is the data-protection shape without being it; `DirectoryUsmUserStore` polls the folder; `Oid.TryParse` accepts `1.3. +6` | `IDataProtector`; an `IChangeToken`; `NumberStyles.None` |
@@ -1349,6 +1381,9 @@ buffers; `[OptionsValidator]` for `Hops`; the reason `System.Formats.Asn1` was d
 | Census | traps written and read as raw OIDs (9 of 9 sends, 6 of 6 receives) | resolve names on send, deserialize on receipt (§5.9d) |
 | Vocabulary (2026-11-29) | `Snmp` qualifies Fathom's own concepts too. Under CONVENTIONS §6's rule they are `Fathom*`: the tree (`ISnmpNode`, `ISnmpScope`, `ISnmpEnvironment`, `SnmpScope`, `SnmpEnvironment(s)`, `SnmpContainer`, `SnmpTier`, `SnmpTargetNode`), the plane and its schedule (`SnmpDataPlane`, `SnmpMonitor`, `SnmpPollPlan`, `SnmpPollStatus`, `SnmpPollOverrides`, `SnmpWatch`, `ISnmpPollable`), policy (`SnmpPolicy*`), sinks and logging (`ISnmpSink`, `ISnmpSampleSink`, `SnmpSink*`, `SnmpLog*`, `SnmpLogging`), analysis (`SnmpAnalysis`, `SnmpAnomal*`, `SnmpSeriesSummary`, `SnmpMeasurement`), the store (`SnmpSampleStore`, `SnmpStore*`), telemetry and resilience (`SnmpMetrics`, `SnmpTracing`, `SnmpHealthCheck`, `SnmpResilience`, `SnmpBreakerOptions`, `SnmpRateLimits`, `SnmpCircuit`), discovery and queries (`SnmpDiscovery`, `SnmpQuery`, `SnmpPredicates`), and the `AddSnmp*` verbs that compose them. They stay `Snmp*`: the wire, the MIB, values and variables, tables and rows, targets, agents, channels, notifications, USM/VACM, `SnmpTwin` and `SnmpRecording`. Borderline: `ISnmpQueryable` (a source of SNMP objects), `SnmpIdentification` and `SnmpTopology` (facts read only through SNMP) | rename by decision, as one change across code, configuration keys where they carry the word, PowerShell nouns, the CLI and the docs |
 | Census | MIB import resolves against nothing by default; exporters are handed the MIB and configuration their argument already holds | default to `SnmpMib.Default`; read them from the argument |
+
+**Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
+fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai).
 
 **A flake still open:** one macOS CI run of `48b452f` saw the documentation lab silent for fifteen seconds in
 `Get-SnmpNeighbor`'s eighth example, while five nightly Repeat runs of the same commit on macOS passed; the Repeat

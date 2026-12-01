@@ -82,9 +82,10 @@ public sealed partial class SnmpVariableSet : IReadOnlyDictionary<Oid, SnmpValue
 
     private static readonly IComparer<KeyValuePair<Oid, SnmpValue>> ByOid = Comparer<KeyValuePair<Oid, SnmpValue>>.Create((a, b) => a.Key.CompareTo(b.Key));
 
-    private SnmpVariableSet(FrozenDictionary<Oid, SnmpValue> values, SnmpMib mib, SnmpTarget? target)
+    private SnmpVariableSet(FrozenDictionary<Oid, SnmpValue> values, SnmpMib mib, SnmpTarget? target, Exception? failure = null)
     {
         _values = values;
+        Failure = failure;
         // A frozen dictionary answers a key; it does not keep one order. The set is a preorder region of the tree, so it
         // enumerates as one, sorted once on first use -- and a subtree is then a range of it, found by binary search.
         _ordered = new Lazy<KeyValuePair<Oid, SnmpValue>[]>(() => [.. values.Order(ByOid)]);
@@ -105,7 +106,10 @@ public sealed partial class SnmpVariableSet : IReadOnlyDictionary<Oid, SnmpValue
         => new(FrozenDictionary<Oid, SnmpValue>.Empty, mib ?? SnmpMib.Default, target);
 
     /// <summary>The set a sequence of samples describes.</summary>
-    /// <remarks>A later sample of one OID replaces an earlier one, so a stream folds into the latest state.</remarks>
+    /// <remarks>
+    /// A later sample of one OID replaces an earlier one, so a stream folds into the latest state. A failure is not a
+    /// value: it is kept as the set's <see cref="Failure"/>, and the values read before it stand.
+    /// </remarks>
     /// <param name="samples">What was read.</param>
     /// <param name="mib">How to name the OIDs.</param>
     /// <param name="target">Whose variables these are.</param>
@@ -117,10 +121,14 @@ public sealed partial class SnmpVariableSet : IReadOnlyDictionary<Oid, SnmpValue
         mib ??= SnmpMib.Default;
 
         var values = new Dictionary<Oid, SnmpValue>();
+        Exception? failure = null;
         foreach (SnmpVariableSample sample in samples)
-            values[sample.Object.Oid] = sample.Value;
+        {
+            failure ??= sample.Failure;
+            if (sample.Failure is null) values[sample.Object.Oid] = sample.Value;
+        }
 
-        return new SnmpVariableSet(values.ToFrozenDictionary(), mib, target);
+        return new SnmpVariableSet(values.ToFrozenDictionary(), mib, target, failure);
     }
 
 
@@ -170,11 +178,22 @@ public sealed partial class SnmpVariableSet : IReadOnlyDictionary<Oid, SnmpValue
         ArgumentNullException.ThrowIfNull(more);
         var values = new Dictionary<Oid, SnmpValue>(_values);
         foreach ((Oid oid, SnmpValue value) in more._values) values[oid] = value;
-        return new SnmpVariableSet(values.ToFrozenDictionary(), Mib, Target ?? more.Target);
+        return new SnmpVariableSet(values.ToFrozenDictionary(), Mib, Target ?? more.Target, Failure ?? more.Failure);
     }
 
     /// <summary>Whose variables these are, when it is known.</summary>
     public SnmpTarget? Target { get; }
+
+    /// <summary>
+    /// Why this set is not the whole answer, when it is not: the failure of the read that asked its target -- a timeout,
+    /// an open breaker -- after whatever the set holds. <see langword="null"/> when the target answered.
+    /// </summary>
+    /// <remarks>
+    /// A scope's snapshot gives every target a set, and a set made from a read that failed is empty or partial: this says
+    /// why, so it neither holds a NULL posing as each value it asked for nor reads like a device with nothing to say
+    /// (PHILOSOPHY-APPLIED §7.3).
+    /// </remarks>
+    public Exception? Failure { get; }
 
     /// <summary>How this set's OIDs are named.</summary>
     public SnmpMib Mib { get; }
@@ -244,7 +263,7 @@ public sealed partial class SnmpVariableSet : IReadOnlyDictionary<Oid, SnmpValue
         int end = first;
         while (end < ordered.Length && ordered[end].Key.StartsWith(root)) end++;  // and is contiguous in tree order
 
-        return new SnmpVariableSet(ordered.AsSpan(first, end - first).ToArray().ToFrozenDictionary(), Mib, Target);
+        return new SnmpVariableSet(ordered.AsSpan(first, end - first).ToArray().ToFrozenDictionary(), Mib, Target, Failure);
     }
 
     /// <summary>What changed between this instant and <paramref name="later"/>.</summary>

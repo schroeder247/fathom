@@ -60,7 +60,8 @@ public sealed class ConfigurationFailurePathLogTests
     /// <summary>
     /// <b>1002.</b> A read that fails part-way through is said against the node that was reading, with the
     /// verb, what it asked for, and how many samples it had already yielded — the read is observed, so the
-    /// count is the truth about how far it got rather than zero.
+    /// count is the truth about how far it got rather than zero. Read through the environment, the failure is also
+    /// the environment's answer for that target (PHILOSOPHY-APPLIED §7.3), where it used to end the read.
     /// </summary>
     [Fact]
     public async Task A_read_that_fails_is_logged_against_the_node_that_was_reading()
@@ -68,8 +69,9 @@ public sealed class ConfigurationFailurePathLogTests
         (FakeLogCollector log, ILoggerFactory loggers) = Logging();
         await using SnmpEnvironments lab = FathomConfiguration.Build(Section(Lab), channels: t => new Refusing(t), loggers: loggers);
 
-        await Assert.ThrowsAsync<SnmpUnreachableException>(() => lab.GetAsync(["sysName.0"]).ToListAsync().AsTask());
+        List<SnmpVariableSample> read = await lab.GetAsync(["sysName.0"]).ToListAsync();
 
+        Assert.IsType<SnmpUnreachableException>(Assert.Single(read).Failure);
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1002);
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1002 && r.Exception is SnmpUnreachableException);
     }

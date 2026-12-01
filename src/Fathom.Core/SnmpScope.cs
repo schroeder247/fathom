@@ -287,6 +287,9 @@ public sealed class SnmpTargetNode : SnmpScope, ISnmpTargetNode
 
     private readonly ISnmpQueryable _channel;
     private readonly TimeProvider _clock;
+
+    /// <summary>The clock this target's polls and answers are timed by: when it said something, or failed to.</summary>
+    internal TimeProvider Clock => _clock;
     private readonly Lazy<SnmpVariableScopeCollection> _variables;
     private int _closed;
 

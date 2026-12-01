@@ -125,6 +125,9 @@ public sealed class SnmpSampleStore
                 bool more = await moving.ConfigureAwait(false);
                 moving = null;
                 if (!more) break;
+                // A failure is not kept: the history is what the devices said, and a failure's NULL read back would claim
+                // a device said NULL. Availability is a fact of its own (PHILOSOPHY-APPLIED §7.3).
+                if (reading.Current.Failure is not null) continue;
                 batch.Add(SampleRecord.From(reading.Current));
                 if (batch.Count >= batchSize) await FlushAsync(batch, CancellationToken.None).ConfigureAwait(false);
             }

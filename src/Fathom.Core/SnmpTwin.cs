@@ -82,6 +82,7 @@ public sealed class SnmpTwin : ISnmpSampleSink, ISnmpChannel, IReadOnlyCollectio
     internal void Write(SnmpVariableSample sample)
     {
         ArgumentNullException.ThrowIfNull(sample);
+        if (sample.Failure is not null) return;                                   // a twin serves what its device said: a failed read leaves the last value standing
         SnmpVariableSample kept = sample.Deserialized(Mib);
         Oid oid = kept.Object.Oid;
         // A new object changes the shape of the twin; a new value for one it already holds does not.

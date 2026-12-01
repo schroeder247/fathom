@@ -22,8 +22,9 @@ namespace Fathom;
 /// timer a sequence of reads. Reads never overlap: a read that outlasts its interval stretches the loop, and
 /// the tick it missed is taken the moment it finishes (<see cref="PeriodicTimer"/> coalesces missed ticks
 /// into one), so a slow target never piles requests onto itself and never falls out of cadence for good. A
-/// source that throws — before it returns a sequence or while enumerating — contributes nothing this tick
-/// and is asked again on the next, because one bad tick must not stop the cadence.
+/// source that throws — before it returns a sequence or while enumerating — answers this tick with a failure for
+/// each object it asked (<see cref="SnmpVariableSample.Failure"/>), after whatever it yielded first, and is asked
+/// again on the next, because one bad tick must not stop the cadence.
 /// </remarks>
 internal sealed class SnmpPoll : IAsyncDisposable
 {
@@ -184,12 +185,22 @@ internal sealed class SnmpPoll : IAsyncDisposable
             SnmpLog.PollFailed(_logger, failure, _node, tick);
             _metrics?.Failed(_node, failure);
             activity?.SetStatus(ActivityStatusCode.Error, failure.GetType().Name);
+            DateTimeOffset at = _clock.GetUtcNow();
             lock (_status)
             {
                 _ticks++;
                 _failures++;
-                _lastFailureAt = _clock.GetUtcNow();
+                _lastFailureAt = at;
                 _lastFailure = $"{failure.GetType().Name}: {failure.Message}";
+            }
+
+            // The tick's answer: a failure for each object it asked, to every reader, where it used to say nothing --
+            // so a reader can tell a device that failed from one that was silent. Not into Latest: Current is what
+            // the device said, and it said nothing.
+            foreach (SnmpObjectReference asked in _plan.Objects)
+            {
+                SnmpVariableSample failed = SnmpVariableSample.FromFailure(asked, failure, at);
+                foreach (Subscription reader in _readers.Keys) reader.Write(failed);
             }
         }
     }

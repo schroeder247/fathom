@@ -193,6 +193,7 @@ public sealed class SnmpDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsync
         public async ValueTask WriteAsync(SnmpVariableSample sample, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(sample);
+            if (sample.Failure is not null) return;                       // a failure says nothing of the value a policy judges
             if (sample.Environment is null || sample.Target is null) return;
             if (!root.TryGetValue(sample.Environment, out SnmpEnvironment? environment)) return;
             if (!environment.TryGet(sample.Target, out ISnmpTargetNode? node) || node is not SnmpTargetNode target) return;

@@ -188,5 +188,41 @@ public static class SnmpPredicates
     /// <param name="predicate">The filter.</param>
     [RequiresDynamicCode("Dynamic LINQ compiles the expression tree it parses.")]
     [RequiresUnreferencedCode("Dynamic LINQ binds members by name.")]
-    public static Func<SnmpVariableSample, bool> Compile(string predicate) => Parse(predicate).Compile();
+    public static Func<SnmpVariableSample, bool> Compile(string predicate) => Compile(Parse(predicate));
+
+    /// <summary>
+    /// A predicate over samples, compiled so that it judges a failure by what it can see. One that reads the value --
+    /// <see cref="SnmpVariableSample.Value"/> or its <see cref="SnmpVariableSample.Text"/> -- is about values, and a
+    /// failure, which has none, never matches it: its NULL would otherwise read as 0, and <c>Value.ToInt64() &lt; 100</c>
+    /// would hold for every target that could not be read. One that reads only where a sample came from, its object or
+    /// its <see cref="SnmpVariableSample.Failure"/> judges a failure as it judges a value.
+    /// </summary>
+    /// <param name="predicate">The predicate, as an expression tree: parsed from text, or a lambda.</param>
+    public static Func<SnmpVariableSample, bool> Compile(Expression<Func<SnmpVariableSample, bool>> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        var reads = new ValueReads();
+        reads.Visit(predicate.Body);
+        if (!reads.Found) return predicate.Compile();
+
+        ParameterExpression sample = predicate.Parameters[0];
+        return Expression.Lambda<Func<SnmpVariableSample, bool>>(
+            Expression.AndAlso(Expression.Equal(Expression.Property(sample, FailureProperty), Expression.Constant(null, typeof(Exception))), predicate.Body),
+            sample).Compile();
+    }
+
+    private static readonly System.Reflection.PropertyInfo FailureProperty = typeof(SnmpVariableSample).GetProperty(nameof(SnmpVariableSample.Failure))!;
+
+    /// <summary>Whether an expression reads a sample's value, directly or as its text.</summary>
+    private sealed class ValueReads : ExpressionVisitor
+    {
+        public bool Found { get; private set; }
+
+        protected override Expression VisitMember(MemberExpression node)
+        {
+            if (node.Member.DeclaringType == typeof(SnmpVariableSample) && node.Member.Name is nameof(SnmpVariableSample.Value) or nameof(SnmpVariableSample.Text))
+                Found = true;
+            return base.VisitMember(node);
+        }
+    }
 }
