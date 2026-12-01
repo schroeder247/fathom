@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`Chunk(size, interval)` on a stream of samples**: the BCL's `Chunk` with a time limit. A chunk goes when it holds
+  `size` samples, and what a quiet stream holds goes when `interval` passes on the given clock, so a writer never sits
+  on its last few; when the stream ends, faults or is cancelled, the chunk it holds goes first and the fault or the
+  cancellation after it. It was the store's private batching loop, and the store now writes through it
+  (docs/SERVER-DESIGN.md §14, phase 0a).
 - **One environment for every contributor.** The repository's `compose.yaml` defines a `workspace` container (the
   pinned .NET SDK, PowerShell 7.6, net-snmp's tools) that the new dev container opens in VS Code, JetBrains,
   Codespaces or the `devcontainer` CLI, and, under the profile `lab`, the real systems the lab tests against:

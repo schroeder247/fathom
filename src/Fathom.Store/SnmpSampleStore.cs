@@ -88,12 +88,11 @@ public sealed class SnmpSampleStore
     /// flush interval of its own: a sink's <c>Settings</c> override the store's for that sink.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// A batch is written when it fills or when <paramref name="flushInterval"/> passes, whichever is first.
-    /// The interval is a <see cref="PeriodicTimer"/> on the store's <see cref="TimeProvider"/>, raced against the
-    /// stream's next sample: the pending <c>MoveNextAsync</c> is kept across ticks rather than restarted, because
-    /// an async enumerator allows one move in flight and a sample half-read must not be dropped.
-    /// </para>
+    /// A batch is written when it fills or when <paramref name="flushInterval"/> passes on the store's
+    /// <see cref="TimeProvider"/>, whichever is first -- the samples' own <c>Chunk(size, interval)</c>, which hands over
+    /// what it holds when the stream ends or is cancelled, so the last batch is written either way. A failure is not
+    /// kept: the history is what the devices said, and a failure's NULL read back would claim a device said NULL
+    /// (PHILOSOPHY-APPLIED §7.3).
     /// </remarks>
     internal async Task WriteAsync(
         IAsyncEnumerable<SnmpVariableSample> samples, int batchSize, TimeSpan flushInterval, CancellationToken cancellationToken)
@@ -102,49 +101,13 @@ public sealed class SnmpSampleStore
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(flushInterval, TimeSpan.Zero);
 
-        var batch = new List<SampleRecord>(Math.Min(batchSize, 1024));
-        using var timer = new PeriodicTimer(flushInterval, _time);
-        IAsyncEnumerator<SnmpVariableSample> reading = samples.GetAsyncEnumerator(cancellationToken);
-        Task<bool>? moving = null;
-        Task<bool>? ticking = null;
         try
         {
-            while (true)
-            {
-                moving ??= reading.MoveNextAsync().AsTask();
-                ticking ??= timer.WaitForNextTickAsync(cancellationToken).AsTask();
-                if (await Task.WhenAny(moving, ticking).ConfigureAwait(false) == ticking && !moving.IsCompleted)
-                {
-                    Task<bool> tick = ticking;
-                    ticking = null;
-                    await tick.ConfigureAwait(false);          // a cancelled wait throws, and ends the keeping below
-                    await FlushAsync(batch, CancellationToken.None).ConfigureAwait(false);
-                    continue;
-                }
-
-                bool more = await moving.ConfigureAwait(false);
-                moving = null;
-                if (!more) break;
-                // A failure is not kept: the history is what the devices said, and a failure's NULL read back would claim
-                // a device said NULL. Availability is a fact of its own (PHILOSOPHY-APPLIED §7.3).
-                if (reading.Current.Failure is not null) continue;
-                batch.Add(SampleRecord.From(reading.Current));
-                if (batch.Count >= batchSize) await FlushAsync(batch, CancellationToken.None).ConfigureAwait(false);
-            }
+            await foreach (SnmpVariableSample[] batch in samples.Where(sample => sample.Failure is null).Chunk(batchSize, flushInterval, _time)
+                               .WithCancellation(cancellationToken).ConfigureAwait(false))
+                await FlushAsync([.. batch.Select(SampleRecord.From)], CancellationToken.None).ConfigureAwait(false);   // the write that must not be cancelled
         }
-        catch (OperationCanceledException) { /* the caller asked to stop; what was taken is still kept */ }
-        finally
-        {
-            // CancellationToken.None deliberately: this write is the one that must not be cancelled.
-            await FlushAsync(batch, CancellationToken.None).ConfigureAwait(false);
-            if (moving is { IsCompleted: false })
-            {
-                try { await moving.ConfigureAwait(false); }
-                catch (OperationCanceledException) { /* the move the cancellation ended */ }
-            }
-
-            await reading.DisposeAsync().ConfigureAwait(false);
-        }
+        catch (OperationCanceledException) { /* the caller asked to stop; what was taken was handed over, and is kept */ }
     }
 
     /// <summary>

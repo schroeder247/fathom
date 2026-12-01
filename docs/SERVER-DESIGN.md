@@ -283,7 +283,7 @@ waiter, a `TaskCompletionSource` and a reply copy — fine at this rate, worth p
    counted drop and a problem. The evaluator keeps up by being scalar and in memory †, and if it ever falls behind, its
    drop is counted and the series marked, never silent. `AllowSynchronousContinuations` stays off -- the default -- so a
    slow reader never runs on the poller's thread. A sink that wants rows in bulk batches its own reading with
-   `Batches(count, interval)`: a batch-sink contract beside the sample one was refused (PHILOSOPHY-APPLIED §5.9ac). And
+   `Chunk(size, interval)`: a batch-sink contract beside the sample one was refused (PHILOSOPHY-APPLIED §5.9ac). And
    a tick's outcome is data: since 2026-12-01 a failed tick answers each object it asked with a sample whose `Failure`
    says why, where it used to contribute nothing, so a rule can tell silence from failure (§7; PHILOSOPHY-APPLIED
    §5.9ai).
@@ -327,7 +327,7 @@ channel, never the store.**
   refreshed when the agent restarts, because RFC 2863 lets `ifIndex` change across a re-initialisation; a renumbering is
   a discontinuity, so no delta spans it.
 - **Writing.** Npgsql's binary COPY into a staging table, then `INSERT … ON CONFLICT (series_id, at) DO NOTHING`, so a
-  retried batch is idempotent; batches come from a public `Batches(count, interval)` operator lifted out of
+  retried batch is idempotent; batches come from the samples' `Chunk(size, interval)`, lifted out of
   `SnmpSampleStore` (.NET 10's `AsyncEnumerable.Chunk` batches only by count); retries, a breaker and a timeout from
   Microsoft.Extensions.Resilience (`AddResiliencePipeline`). Two things the retry must know: a temporary staging table
   dies with its session, so a retried batch repeats both the COPY and the INSERT on the new connection; and
@@ -837,7 +837,7 @@ two: as first drawn, phase 1 was most of the product, and it froze keys and sche
 
 | Phase | What lands | Why then |
 | --- | --- | --- |
-| **0a — the SDK, for phase 1** | a counted, exported drop on every plane reader (**done 2026-11-30**: `DroppedCount`, `fathom.plane.dropped`, events 1032 and 1033); a tick's outcome and a wide read's per-target failure as data (**done 2026-12-01**: `SnmpVariableSample.Failure`, PHILOSOPHY-APPLIED §5.9ai); the record reader's spill; the public `Batches` operator; one push-sink interface (the stream form); `FathomContext.Over(IHost)` | the server's data path cannot be honest without them, and every SDK user gains them |
+| **0a — the SDK, for phase 1** | a counted, exported drop on every plane reader (**done 2026-11-30**: `DroppedCount`, `fathom.plane.dropped`, events 1032 and 1033); a tick's outcome and a wide read's per-target failure as data (**done 2026-12-01**: `SnmpVariableSample.Failure`, PHILOSOPHY-APPLIED §5.9ai); the record reader's spill; the samples' `Chunk(size, interval)` (**done 2026-12-01**); one push-sink interface (the stream form); `FathomContext.Over(IHost)` | the server's data path cannot be honest without them, and every SDK user gains them |
 | **0b — the SDK, names** | the `Fathom.Snmp` namespace and the `Snmp`/`Fathom` rename decision of PHILOSOPHY-APPLIED §7.3, in one release | settled before new code is written against the old names |
 | **0c — the SDK, traps** | traps deserialized on receipt | phase 2's event stream needs it; phase 1 does not |
 | **Decisions, beside 0a** | the keys (stable target id, durable series id, tenant in every key, interfaces by `ifName`: §6, §9); the tenancy model; where secrets live (§16); the schema-evolution policy (§15); Orleans now or later (§17, Q6) | each is frozen by the first row phase 1 writes |
