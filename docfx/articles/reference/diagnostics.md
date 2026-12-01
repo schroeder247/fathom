@@ -60,6 +60,8 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | Fathom.Core | 1027 | Warning | `SnmpLog.ConfigurationChangeRefused` | `the followed configuration's change was not taken; the last good configuration stays live: {Reason}` |
 | Fathom.Core | 1028 | Information | `SnmpLog.ConfigurationChangeTaken` | `the followed configuration validates again; its change is taken` |
 | Fathom.Core | 1029 | Warning | `SnmpLog.SeedUnknown` | `'{Service}' names no target in {Environment}, so it explores nothing; the environment holds {Targets}` |
+| Fathom.Core | 1032 | Warning | `SnmpLog.ReaderFellBehind` | `a reader of the plane fell behind: its buffer of {Buffer} sample(s) is full, so its oldest samples give way to the newest; the polls do not wait` |
+| Fathom.Core | 1033 | Information | `SnmpLog.ReaderCaughtUp` | `a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind` |
 
 ### 11xx: the wire, v3 and USM
 
@@ -152,6 +154,8 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 
 - **1302** replies from the wrong source: two agents on one host, or a spoofed reply.
 - **1305** retransmits: a target that answers, late.
+- **1032** a reader of the plane fell behind: it is losing its oldest samples, never a poll; **1033** says how many once
+  it has caught up, and `fathom.plane.dropped` counts them all.
 - **1504** an inform could not be acknowledged: the sender will send it again.
 - **1611** the host's addresses changed: a listener followed it.
 - **2003**, **2004** a MIB module skipped: every other module still resolves, but a name from that one will not.
@@ -159,7 +163,7 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 ## Metrics and traces beside the log
 
 The same layers export the meter `Fathom.Core` (`fathom.poll.ticks`, `fathom.poll.failed`, `fathom.poll.duration`,
-`fathom.exchange.retransmits`, `fathom.reads`, and the gauges `fathom.targets`, `fathom.exchange.pending`,
+`fathom.exchange.retransmits`, `fathom.reads`, `fathom.plane.dropped`, and the gauges `fathom.targets`, `fathom.exchange.pending`,
 `fathom.plane.readers`, `fathom.host.udp.undelivered`) and the activity source `Fathom.Core` (a `snmp.poll` span per
 tick with a `snmp.exchange` client span per datagram). In process, `FathomContext.Status` is the same state folded up
 the tree. See [Scale an environment](../how-to/scale-an-environment.md).

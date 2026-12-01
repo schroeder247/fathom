@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using Microsoft.Extensions.Logging;
 
 namespace Fathom;
 
@@ -52,6 +53,8 @@ public sealed class SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsyncDi
     private readonly LiveMerge? _live;
     private int _pumps;
     private int _disposed;
+    private long _dropped;
+    private ILogger? _logger;
 
     private SnmpMonitor(
         IReadOnlyList<SnmpMonitor> children,
@@ -70,6 +73,18 @@ public sealed class SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsyncDi
         _stamp = stamp;
         _live = live;
     }
+
+    /// <summary>
+    /// How many samples this monitor's readers have dropped because they fell behind. Each live reader holds its own
+    /// buffer, and a full one gives its oldest sample up to the newest, so a slow reader never makes a poll wait
+    /// (PHILOSOPHY-APPLIED §5.3); this is that discard, counted, across every reader of this monitor since it was made.
+    /// A replay read at the reader's own pace drops nothing.
+    /// </summary>
+    public long DroppedCount => Interlocked.Read(ref _dropped);
+
+    /// <summary>Where this monitor's readers say they fell behind and caught up: the plane that holds it, when it has a logger.</summary>
+    /// <param name="logger">The logger.</param>
+    internal void Logging(ILogger logger) => _logger = logger;
 
     /// <summary>How many readers are attached beneath this monitor.</summary>
     public int Readers => _poll?.Readers ?? (_source is not null ? Volatile.Read(ref _pumps) : _live?.ReaderCount ?? _children.Sum(child => child.Readers));
@@ -191,8 +206,17 @@ public sealed class SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsyncDi
             yield break;
         }
 
+        // A full buffer gives its oldest sample up to the newest, because the poll never waits on a reader. The
+        // item-dropped callback is the one place that discard is seen -- the writer's TryWrite answers true either way
+        // -- so it is counted there, on the writing side. The reader says so on its own side, below.
+        long dropped = 0;
         Channel<SnmpVariableSample> reader = Channel.CreateBounded<SnmpVariableSample>(
-            new BoundedChannelOptions(Buffer) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
+            new BoundedChannelOptions(Buffer) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true },
+            _ =>
+            {
+                Interlocked.Increment(ref dropped);
+                Interlocked.Increment(ref _dropped);
+            });
         var completion = new Completion(() => reader.Writer.TryComplete());
         var attachments = new List<IDisposable>();
         using var pumps = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -201,8 +225,27 @@ public sealed class SnmpMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsyncDi
             Attach(reader.Writer, null, attachments, completion, pumps.Token);
             completion.Arm(attachments.Count);   // the stream ends when the LAST leaf has
 
+            // Said once a stretch of drops begins and once it ends -- the buffer empty again -- never once a sample: a
+            // reader that has fallen behind drops as fast as the polls write, and a line each time would be a second flood.
+            long said = 0;
+            bool behind = false;
             await foreach (SnmpVariableSample sample in reader.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                long lost = Interlocked.Read(ref dropped);
+                if (!behind && lost != said)
+                {
+                    behind = true;
+                    if (_logger is { } logger) SnmpLog.ReaderFellBehind(logger, Buffer);
+                }
+                else if (behind && reader.Reader.Count == 0)
+                {
+                    behind = false;
+                    if (_logger is { } logger) SnmpLog.ReaderCaughtUp(logger, lost - said);
+                    said = lost;
+                }
+
                 yield return sample;
+            }
         }
         finally
         {

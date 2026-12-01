@@ -43,6 +43,12 @@ and trap OID. An inform is acknowledged before it is buffered, so a dropped info
 Console.WriteLine($"{receiver.DroppedCount} dropped");
 ```
 
+The data plane's readers keep the same rule. Each reader holds its own buffer of 1,024 samples, and a full one gives
+its oldest up to the newest, so a reader that falls behind costs itself samples and never makes a poll wait.
+`plane.DroppedCount` is how many its readers have lost; the hosted plane reports it on the meter as
+`fathom.plane.dropped`, and a reader says when it fell behind (event 1032) and, once it has caught up, how many it
+lost (event 1033).
+
 ## 3. Bound the wire
 
 A target's `InFlight` is how many exchanges may be outstanding to it at once; `Rate` is how many a second

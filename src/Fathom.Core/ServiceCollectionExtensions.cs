@@ -298,8 +298,10 @@ public static class SnmpServiceCollectionExtensions
                 throw new InvalidOperationException(
                     "nothing is watched: the configuration declares no watch naming the objects to poll, so there "
                     + "is no data plane to hand out. Add `Watches: { system: { Objects: [...] } }`, or construct new SnmpDataPlane(root, plan) yourself.");
-            SnmpDataPlane plane = SnmpDataPlane.Watching(root, watches);
+            // A reader that falls behind says so where the sinks say they started and failed, and counts it for the meter.
+            SnmpDataPlane plane = SnmpDataPlane.Watching(root, watches, provider.GetService<ILoggerFactory>()?.CreateLogger(SnmpLogKind.Category(SnmpLogKind.Polls, null)));
             provider.GetService<SnmpMetrics>()?.Readers(() => plane.Readers);
+            provider.GetService<SnmpMetrics>()?.Dropped(() => plane.DroppedCount);
             // The configuration's rules on the data, applied once by the plane, with every sample fully stamped.
             ILogger? rules = provider.GetService<ILoggerFactory>()?.CreateLogger(SnmpLogKind.Category(SnmpLogKind.Rules, null));
             IDisposable? tap = Apply(watches);

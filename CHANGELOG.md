@@ -89,6 +89,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- A reader of the data plane that fell behind lost samples without a trace. Each live reader holds 1,024 samples and
+  a full buffer gives its oldest up to the newest, so a slow reader never makes a poll wait; but the buffer was made
+  without the channel's item-dropped callback, the one place a discard is seen, so nothing counted what a slow sink --
+  the history, the rules -- had lost, against the rule that every buffer's drop is counted (PHILOSOPHY-APPLIED §5.3).
+  Every drop is counted now: `SnmpMonitor.DroppedCount` and `SnmpDataPlane.DroppedCount`, the observable counter
+  `fathom.plane.dropped` on the hosted plane, and the reader says so on its own side -- event 1032 when it falls
+  behind, 1033 with how many it lost once it has caught up, never a line per sample. A plane takes the logger for
+  them (`new SnmpDataPlane(monitor, logger)`, `SnmpDataPlane.Watching(root, watches, logger)`); the hosted plane is
+  given the `Fathom.Polls` category. Found by the server design's review (`docs/SERVER-DESIGN.md` §5).
 - Composition's section dispatch was a switch statement, which C# does not check for a missing case, so the
   guarantee its comments described -- a new configuration section does not compile without an arm -- never held;
   `Identify`, `Sinks` and `Api` had none. It is a switch expression now, where CS8509 makes it hold.
