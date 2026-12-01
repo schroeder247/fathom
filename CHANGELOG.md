@@ -89,6 +89,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- The diagnostics page's event tables were a hand copy and had drifted: they lacked 1030, 1031, 2010–2017 and
+  `Fathom.Analysis`'s 1400, while `docs/EVENT-IDS.md` covered only `Fathom.Core` and `Fathom.Wire`. Both are rendered
+  now from the `[LoggerMessage]` attributes of every assembly that declares one, and a test fails on either copy that
+  drifts. Every warning and error is filed on one of the page's lists of failures (logged and thrown, logged and not
+  thrown, quietly degraded), and a test fails on one left off.
 - A reader of the data plane that fell behind lost samples without a trace. Each live reader holds 1,024 samples and
   a full buffer gives its oldest up to the newest, so a slow reader never makes a poll wait; but the buffer was made
   without the channel's item-dropped callback, the one place a discard is seen, so nothing counted what a slow sink --

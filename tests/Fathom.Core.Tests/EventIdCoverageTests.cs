@@ -2,7 +2,6 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Reflection;
 using System.Text.RegularExpressions;
-using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -35,9 +34,6 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public sealed partial class EventIdCoverageTests
 {
-    /// <summary>The assemblies the rendered catalogue covers, so this rule and that one see one surface.</summary>
-    private static readonly Assembly[] Libraries = [typeof(SnmpScope).Assembly, typeof(Oid).Assembly];
-
     private const BindingFlags Declared =
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
@@ -50,8 +46,12 @@ public sealed partial class EventIdCoverageTests
     private static bool IsFailurePath(LogLevel level) =>
         level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical;
 
+    /// <summary>
+    /// Every failure path in the surface the rendered catalogue covers, read through the same call
+    /// (<see cref="DesignConformanceTests.LoggingAssemblies"/>), so this rule and that one see one surface.
+    /// </summary>
     private static IEnumerable<(int Id, string Where, LogLevel Level)> FailurePaths() =>
-        from assembly in Libraries
+        from assembly in DesignConformanceTests.LoggingAssemblies()
         from type in assembly.GetTypes()
         from method in type.GetMethods(Declared)
         let attribute = method.GetCustomAttribute<LoggerMessageAttribute>()

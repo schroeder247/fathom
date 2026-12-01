@@ -1,10 +1,10 @@
 # Diagnostics
 
-Every event the SDK logs, by id. The table is generated from the `[LoggerMessage]` attributes in `Fathom.Core` and
-`Fathom.Wire` and locked by `DesignConformanceTests.The_event_id_catalogue_is_generated_from_the_attributes`, so
-it cannot rot; the copy that test diffs against is `docs/EVENT-IDS.md`. Categories are `Fathom.{Kind}.{path}`
-(`SnmpLogKind`: `Reads`, `Polls`, `Wire`, `Rules`; the path is the node's place in the tree), so a level set on a
-node in the configuration (`Logging: { Level: Debug }`) is a filter rule on exactly its categories.
+Every event the SDK logs, by id. The tables below are rendered from the `[LoggerMessage]` attributes of every assembly
+that declares one, and `DesignConformanceTests.The_diagnostics_page_shows_the_catalogue_block_by_block` diffs them
+against this page, so they cannot rot; `docs/EVENT-IDS.md` is the same catalogue as one table. Categories are
+`Fathom.{Kind}.{path}` (`SnmpLogKind`: `Reads`, `Polls`, `Wire`, `Rules`; the path is the node's place in the tree), so
+a level set on a node in the configuration (`Logging: { Level: Debug }`) is a filter rule on exactly its categories.
 
 A record that reports a target carries it as structured state (`[LogProperties]`), and the target's community
 and USM passphrases are classified `[Secret]`. `AddSnmp` registers an erasing redactor for that classification
@@ -19,6 +19,7 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | **10xx** | reads and polls: what a node was asked and what its poll did; policies, identification and sinks | a value is missing, a tick failed, the tree reconciled, a name resolved, the corpus reloaded, a policy was armed or released, a sink stopped |
 | **11xx** | the wire: one logical operation, and v3/USM | an operation was retried or refused, a report came back, a credential could not be read |
 | **13xx** | the exchange: the socket and the correlation table | nothing comes back, or the wrong thing does; a retransmit; a channel opened |
+| **14xx** | analysis (`Fathom.Analysis`) | a series jumped: the `spikes` sink scored a sample as a spike |
 | **15xx** | notifications: traps and informs, in and out | a trap never arrived, an inform was never acknowledged |
 | **16xx** | the listener and its sockets | you are serving, and a caller is unhappy; an address came or went |
 | **17xx** | the directory (`Fathom.Ldap`) | the estate read from LDAP is smaller than expected, an entry was left out, a refresh failed |
@@ -26,8 +27,12 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 
 ## Every event
 
+A level of `None` is the configuration's: the method takes its level from whatever asked for the event, so a rule
+(1010), an `Audit` policy (1015), the `log` sink (1023) and the `spikes` sink (1400) each log at the level they name.
+
 ### 10xx: reads and polls
 
+<!-- event-ids: 10xx -->
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
 | Fathom.Core | 1000 | Debug | `SnmpLog.ReadStarting` | `{Node}: {Verb} {What}` |
@@ -60,11 +65,14 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | Fathom.Core | 1027 | Warning | `SnmpLog.ConfigurationChangeRefused` | `the followed configuration's change was not taken; the last good configuration stays live: {Reason}` |
 | Fathom.Core | 1028 | Information | `SnmpLog.ConfigurationChangeTaken` | `the followed configuration validates again; its change is taken` |
 | Fathom.Core | 1029 | Warning | `SnmpLog.SeedUnknown` | `'{Service}' names no target in {Environment}, so it explores nothing; the environment holds {Targets}` |
+| Fathom.Core | 1030 | Warning | `SnmpLog.RuleFailed` | `rule '{Message}' could not be judged against {Target} {ObjectName}; the other rules continue, and this one is still asked of every sample, its later failures unsaid` |
+| Fathom.Core | 1031 | Error | `SnmpLog.ReaderFailed` | `the plane's {Reader} stopped on a failure; the plane and its other readers continue` |
 | Fathom.Core | 1032 | Warning | `SnmpLog.ReaderFellBehind` | `a reader of the plane fell behind: its buffer of {Buffer} sample(s) is full, so its oldest samples give way to the newest; the polls do not wait` |
 | Fathom.Core | 1033 | Information | `SnmpLog.ReaderCaughtUp` | `a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind` |
 
 ### 11xx: the wire, v3 and USM
 
+<!-- event-ids: 11xx -->
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
 | Fathom.Core | 1100 | Debug | `V3Log.OperationStarted` | `{Operation} to {EndPoint}: {Count} varbind(s), request-id {RequestId}` |
@@ -76,11 +84,12 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | Fathom.Core | 1106 | Warning | `V3Log.V3AuthFailed` | `USM authentication failed for reply from {EndPoint}` |
 | Fathom.Core | 1107 | Information | `V3Log.OperationSplit` | `{Operation} to {EndPoint} answered tooBig for {Count} varbind(s) (max-repetitions {MaxRepetitions}); asking again for less` |
 | Fathom.Core | 1108 | Trace | `V3Log.VarbindReceived` | `{EndPoint}: {Oid} = {Value}` |
-| Fathom.Core | 1110 | Warning | `V3Log.V3ClockWentBackwards` | `USM engine at {EndPoint} reports boots {Boots}, time {Time}, behind the boots {KnownBoots}, time {KnownTime} already seen: it restarted without keeping snmpEngineBoots, or the Report is a replay; discovering it again` |
 | Fathom.Wire | 1109 | Error | `UsmLog.UsmCredentialUnreadable` | `USM credential for user '{UserName}' could not be read and was skipped: {Reason}` |
+| Fathom.Core | 1110 | Warning | `V3Log.V3ClockWentBackwards` | `USM engine at {EndPoint} reports boots {Boots}, time {Time}, behind the boots {KnownBoots}, time {KnownTime} already seen: it restarted without keeping snmpEngineBoots, or the Report is a replay; discovering it again` |
 
 ### 13xx: the exchange (the socket)
 
+<!-- event-ids: 13xx -->
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
 | Fathom.Core | 1300 | Warning | `ExchangeLog.NoAnswer` | `'{Target}' did not answer within {Timeout:0.##}s (request-id {RequestId})` |
@@ -91,8 +100,19 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | Fathom.Core | 1305 | Debug | `ExchangeLog.Retransmitting` | `'{Target}' did not answer; retransmitting ({Attempt} of {Retries})` |
 | Fathom.Core | 1306 | Debug | `ExchangeLog.Opened` | `opened a channel to '{Name}'` |
 
+### 14xx: analysis
+
+`Fathom.Analysis`'s `spikes` sink logs under its own name, `Fathom.Rules.{sink}`, at the level its
+`Settings: { Level: … }` names, `Warning` when it names none.
+
+<!-- event-ids: 14xx -->
+| Assembly | Id | Level | Method | Message |
+| --- | --- | --- | --- | --- |
+| Fathom.Analysis | 1400 | None | `SnmpSpikeSink.Spike` | `spike: {Series} = {Value} {Unit} (score {Score:0.##}, p = {PValue:0.####}) at {At}` |
+
 ### 15xx: notifications
 
+<!-- event-ids: 15xx -->
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
 | Fathom.Core | 1501 | Warning | `V3Log.InformUnacknowledged` | `Inform to {EndPoint} was never acknowledged after {Attempts} attempt(s); the manager may not have it` |
@@ -104,6 +124,7 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 
 ### 16xx: the listener and its sockets
 
+<!-- event-ids: 16xx -->
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
 | Fathom.Core | 1600 | Warning | `ListenerLog.RequestUndecodable` | `A datagram from {Source} could not be decoded as a request and was dropped: {Reason}` |
@@ -116,9 +137,9 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 
 ### 17xx: the directory
 
-`Fathom.Ldap` logs from its own block (category `Fathom.Directory`); these are not in `docs/EVENT-IDS.md`, which covers
-`Fathom.Core` and `Fathom.Wire`.
+`Fathom.Ldap` logs from its own block, under the category `Fathom.Directory`.
 
+<!-- event-ids: 17xx -->
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
 | Fathom.Ldap | 1700 | Information | `LdapLog.Read` | `{BaseDn}: {Devices} device(s), {Levels} level(s), {Users} user(s); {Skipped} entry(ies) left out` |
@@ -128,6 +149,7 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 
 ### 20xx: MIB import
 
+<!-- event-ids: 20xx -->
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
 | Fathom.Core | 2000 | Debug | `MibLog.ModulesImported` | `Imported {ModuleCount} MIB module(s): {NodeCount} object(s) resolved` |
@@ -135,9 +157,30 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | Fathom.Core | 2002 | Information | `MibLog.DirectoryLoading` | `Loading MIB modules from directory {Directory}` |
 | Fathom.Core | 2003 | Warning | `MibLog.ModuleParseFailed` | `MIB module {Module} could not be parsed and was skipped; every other module still resolves` |
 | Fathom.Core | 2004 | Warning | `MibLog.ModuleFileUnreadable` | `MIB file {File} could not be read and was skipped` |
+| Fathom.Core | 2010 | Information | `MibAssemblyLog.Loaded` | `MIB assembly {Assembly} loaded from the {Scope} cache: {Modules}` |
+| Fathom.Core | 2011 | Information | `MibAssemblyLog.Stale` | `MIB assembly for {Source} in the {Scope} cache is stale and is not loaded: {Reason}` |
+| Fathom.Core | 2012 | Warning | `MibAssemblyLog.Refused` | `MIB assembly at {Path} was refused and is not loaded: {Reason}` |
+| Fathom.Core | 2013 | Information | `MibAssemblyLog.Compiled` | `{Source} compiled into the {Scope} cache: {Modules}` |
+| Fathom.Core | 2014 | Warning | `MibAssemblyLog.CompileFailed` | `{Source} did not compile and stays names only: {Reason}` |
+| Fathom.Core | 2015 | Information | `MibAssemblyLog.Superseded` | `MIB module {Module} from {Assembly} replaces the one {Replaced} provided` |
+| Fathom.Core | 2016 | Information | `MibAssemblyLog.Recomposed` | `MIB types composed again (generation {Generation}): {Modules} module(s)` |
+| Fathom.Core | 2017 | Error | `MibAssemblyLog.RecomposeFailed` | `MIB types could not be composed again; the set that worked stays in place` |
+
+## Failures that are logged and thrown
+
+These reach the caller as exceptions too; [Errors](errors.md) says what each type means. Every warning and error the
+SDK logs is on this list or one of the two after it, and
+`DesignConformanceTests.Every_warning_and_error_is_filed_on_the_diagnostics_page` fails on one that is not.
+
+<!-- failures: logged and thrown -->
+- **1002** a read through a node failed, after however many samples it had yielded: the exception that ended it reaches the caller unchanged.
+- **1102** the agent answered with an error-status: `SnmpErrorException` carries the status and its index.
+- **1106** a v3 exchange failed USM: the reply did not authenticate, fell outside the time window, or came back unencrypted to an authPriv request, or the engine refused the user; `SnmpAuthenticationException` says which.
+- **1300** a target did not answer within its timeout: said for each attempt, and once the retransmits are spent the caller gets `SnmpUnreachableException`. In a poll, that is a failed tick (1006).
 
 ## Failures that are logged, not thrown
 
+<!-- failures: logged, not thrown -->
 - **1006** a poll tick failed: the cadence continues and the objects are asked again next tick; `SnmpPollStatus.Failures` counts it.
 - **1009** the configuration changed but the tree could not follow it: the tree is as it was.
 - **1012** a service could not be resolved: its last known endpoints stand.
@@ -145,20 +188,47 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 - **1021** a device could not be identified: it is composed as declared.
 - **1024** a sink stopped on a failure: the plane continues without it.
 - **1026** a changed configuration named a sink kind nobody registered, or a `Where` that does not parse: the sinks fed before stay as they were.
+- **1027** the followed configuration changed to one that does not validate: the last good configuration stays live, and **1028** says when it validates again and the change is taken.
+- **1030** a rule could not be judged against a sample (its `When` threw): the other rules continue, and it is still asked of every sample, its later failures unsaid.
+- **1031** the plane's rules or its policies stopped on a failure: the plane and its other readers continue.
+- **1109** a USM user's credential could not be read, from a file or the keyring: that user is skipped, so their requests are refused as an unknown user, and every other user still works.
 - **1301**, **1302**, **1303** a reply that matched no request, came from the wrong source, or could not be read: dropped, and the request that was waiting times out on its own.
+- **1304** receiving on a socket failed: the socket stays open and goes on receiving.
 - **1501** an inform was never acknowledged: `SendAsync` returns `false`.
 - **1502**, **1600** a datagram that could not be decoded: dropped; the loop lives on.
+- **1601** the agent failed handling a request: that request goes unanswered, and the listener goes on serving the rest.
 - **1612** an address could not be bound: left out; the other addresses still serve.
+- **1702** the directory could not be read again: the estate stands as it was. A first read that fails throws instead.
+- **2017** the MIB types could not be composed again: the set that worked stays in place.
 
 ## The ones that mean "something is quietly degraded"
 
-- **1302** replies from the wrong source: two agents on one host, or a spoofed reply.
-- **1305** retransmits: a target that answers, late.
+<!-- failures: quietly degraded -->
+- **1029** a neighbour-discovery seed names no target in its environment: it explores nothing, and the event lists the
+  targets the environment holds.
 - **1032** a reader of the plane fell behind: it is losing its oldest samples, never a poll; **1033** says how many once
   it has caught up, and `fathom.plane.dropped` counts them all.
+- **1110** a v3 engine's clock went backwards: it restarted without keeping `snmpEngineBoots`, or the Report is a replay.
+  The engine is discovered again, once per exchange.
+- **1302** replies from the wrong source: two agents on one host, or a spoofed reply.
+- **1305** retransmits: a target that answers, late.
 - **1504** an inform could not be acknowledged: the sender will send it again.
+- **1505** a notification was dropped: the receiver's buffer was full under its policy, and `DroppedCount` counts each
+  one.
+- **1506**, **1603** a v3 notification or request went no further than USM. The reason is the usmStats counter it
+  raised or the security level it fell short of: a wrong passphrase, a skewed clock or a scan, which nothing else
+  shows unless you poll usmStats. The notification is not delivered; the request reaches no agent.
+- **1602** an agent has USM users but no engine identity, so it serves v1 and v2c only; the event names the key to
+  set to serve v3.
 - **1611** the host's addresses changed: a listener followed it.
+- **1701**, **1703** a directory entry was left out: it has no address, or a `:` in its name or a level's above it. The
+  estate is smaller than the directory, and **1700** counts what was left out.
+- **2001** a MIB object whose anchor no module defines is left out: every other name still resolves, but that one
+  will not.
 - **2003**, **2004** a MIB module skipped: every other module still resolves, but a name from that one will not.
+- **2012** a MIB assembly is not loaded, unless it is compiled again (**2013**): its signature does not verify under a
+  key trusted here, or its DLL does not hash to what its manifest signed.
+- **2014** a MIB did not compile: it stays names only, and nothing is typed from it.
 
 ## Metrics and traces beside the log
 

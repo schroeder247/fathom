@@ -354,4 +354,12 @@ The reader must be able to SEE the components and use each one at the smallest l
 - `MirroredPageTests` (`tests/Fathom.Core.Tests`) renders the design documents the site publishes
   (`reference/coverage.md`, `reference/rfc-conformance.md`) from `docs/` and fails on a copy that drifted;
   `FATHOM_WRITE_PAGES=1` renders them. Edit the file in `docs/`, never the copy.
+- `DesignConformanceTests.The_diagnostics_page_shows_the_catalogue_block_by_block` (`tests/Fathom.Core.Tests`) renders
+  `reference/diagnostics.md`'s event tables, each marked `<!-- event-ids: 10xx -->`, from the `[LoggerMessage]` attributes
+  of every assembly under `src/` that declares one, as `docs/EVENT-IDS.md` is rendered. It fails on a table that drifted,
+  a block with no table or no row in the page's ranges table, and a marker or row naming no block;
+  `FATHOM_WRITE_EVENT_IDS=1` renders the tables. The headings and prose around them are the page's. Beside it, `Every_warning_and_error_is_filed_on_the_diagnostics_page` fails on a
+  warning or error that opens no bullet on the page's three lists of failures (marked `<!-- failures: logged and thrown -->`,
+  `logged, not thrown` and `quietly degraded`), on an id filed as both thrown and not thrown, and on a list naming an id
+  nothing declares. Which list an event belongs on is the writer's call, made by reading its call site.
 - Nothing checks the unmarked C# (the three fences §4 lists), dead links, TOC coverage or YAML style; those are review's.
