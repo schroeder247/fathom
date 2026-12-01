@@ -76,6 +76,15 @@ internal static class SnmpSockets
         }
 
         IPAddress v4 = local.Equals(IPAddress.IPv6Any) ? IPAddress.Any : local.MapToIPv4();
+        // Windows lets a socket bind every address of a port that another socket holds on one address; exclusive, the bind
+        // is refused instead, so a port an IPv4 socket takes between the choice and the bind is chosen again, and none
+        // can take it after.
+        if (OperatingSystem.IsWindows())
+        {
+            try { socket.ExclusiveAddressUse = true; }
+            catch (SocketException) { }                                                       // tuning, as in Datagram
+        }
+
         for (int attempt = 1; ; attempt++)
         {
             int port;
