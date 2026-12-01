@@ -185,19 +185,19 @@ public static class FathomServiceCollectionExtensions
         services.AddMetrics();
         services.TryAddSingleton<FathomMetrics>();
         // Discovered targets: the framework's resolver with its providers in order -- the Services: section of
-        // configuration, DNS SRV (over UDP for snmp, which the provider's default of _tcp would not say), and a
-        // bare hostname passed through -- and the discovery that follows what the configuration names.
+        // configuration, then a bare hostname through DNS A/AAAA, then pass-through -- and the discovery that
+        // follows what the configuration names.
+        //
+        // No DNS SRV provider, by decision (2026-12-01): it was the only source that asked an estate to publish
+        // records of its own (_snmp._udp.<service>.<suffix>) -- a convention of service meshes, where the
+        // platform writes those records, rather than of network estates, where nobody does. Every other source
+        // names what it reaches without anything to author: the Services: section is a list, a hostname is a
+        // name already in DNS, a network in CIDR notation is a sweep.
         // A container with no configuration of its own gets an empty one, so the providers that read the
         // Services: section can be built; the configuration itself was bound above, before this line could matter.
         services.TryAddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddServiceDiscoveryCore(discovery => discovery.AllowAllSchemes = true);
         services.AddConfigurationServiceEndpointProvider();
-        services.AddDnsSrvServiceEndpointProvider(dns => dns.ServiceDomainNameCallback = query =>
-        {
-            string suffix = dns.QuerySuffix?.Trim('.') ?? string.Empty;
-            string name = suffix.Length == 0 ? query.ServiceName : $"{query.ServiceName}.{suffix}";
-            return $"_{query.EndpointName ?? "snmp"}._udp.{name}";
-        });
         // A host name -- a target's, a profile's, a scope's service -- resolves through DNS A/AAAA here, refreshed
         // on the record's period, before pass-through hands an unresolved name on as itself.
         services.AddDnsServiceEndpointProvider();

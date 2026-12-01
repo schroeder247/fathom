@@ -320,6 +320,17 @@ public static class FathomConfigurationExtensions
     /// <summary>The community every discovered device answers to.</summary>
     public static FathomDiscoverOptions WithCommunity(this FathomDiscoverOptions discover, string community) => Set(discover, o => o.Community = community);
 
+    /// <summary>
+    /// The networks this source may discover into — <c>"10.0.0.0/8"</c>, or <c>"0.0.0.0/0"</c> for every address
+    /// there is. A neighbour source (<c>lldp://</c>) must name at least one: it is the one source with no extent
+    /// of its own, so the configuration states its reach rather than the estate deciding it.
+    /// </summary>
+    public static FathomDiscoverOptions WithNetworks(this FathomDiscoverOptions discover, params IEnumerable<string> networks)
+    {
+        ArgumentNullException.ThrowIfNull(networks);
+        return Set(discover, o => { foreach (string network in networks) o.Networks.Add(network); });
+    }
+
     /// <summary>The USM user every discovered device is spoken to as.</summary>
     public static FathomDiscoverOptions WithUser(this FathomDiscoverOptions discover, string user) => Set(discover, o => o.User = user);
 

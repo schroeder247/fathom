@@ -124,7 +124,7 @@ on the stream it already holds. Discovery follows the same way.
 FathomConfiguration configuration = new FathomConfiguration()
     .Environment("lab", lab => lab
         .Scope("switches", switches => switches
-            .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [ ... ] in configuration, or DNS SRV _snmp._udp.switches
+            .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [ ... ] in configuration
         .Scope("campus", campus => campus
             .Discover("10.20.0.0/24", sweep => sweep.WithCommunity("public"))));        // a sweep: a target per host address
 ```
@@ -139,7 +139,7 @@ Fathom:
       Scopes:
         switches:
           Discover:
-            Service: snmp://switches       # Services:switches:snmp: [ ... ] in configuration, or DNS SRV _snmp._udp.switches
+            Service: snmp://switches       # Services:switches:snmp: [ ... ] in configuration
             Community: public
         campus:
           Discover:

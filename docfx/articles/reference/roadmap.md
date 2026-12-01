@@ -10,7 +10,7 @@ every BCL networking type was checked against the seam it would land on.
    own `Fathom` section; the tree follows the configuration through one reconcile.
 2. **Resilience at the exchange.** Retransmit as the framework's retry, breaker, deadline, in-flight and
    rate, cascading from the environment down; found on the way: `Retries` had been dead on both channels.
-3. **Discovered targets.** A scope's `Discover` word over configuration, DNS SRV, a hostname, a swept network.
+3. **Discovered targets.** A scope's `Discover` word over configuration, a hostname, a swept network.
 4. **Telemetry at every layer.** The meter, the activity source, the health check, the readable
    `FathomPollStatus` folded up to `FathomContext.Status`; the breaker's state per target.
 5. **The corpus follows its directories.** `SnmpMibSource`, `Mibs:Follow`, `Mibs:Settle`.

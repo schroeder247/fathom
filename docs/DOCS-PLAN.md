@@ -146,7 +146,7 @@ word on a page. This table is the result of the naming research, as it stands on
 | **status** | `FathomPollStatus` | — | `Status` | what the polls know about themselves, folded up the tree: polls, answering, broken, ticks, failures, last tick, last failure — `monitor.Status`, `plane.Status`, `context.Status` |
 | **stream** | `IAsyncEnumerable<SnmpVariableSample>` | — | `IAsyncEnumerable<T>` | anything that arrives over time; pull with `await foreach`, query with async LINQ, `Windows` for the time axis; hot |
 | **batch** | `SnmpVariableSampleBatch` | — | `Batch` | what arrived together in one window |
-| **discovery** | `FathomDiscovery` (`Discover:`) | — | service discovery | where a scope's targets come from when it does not list them: the `Services:` section, DNS SRV, a host name, a network in CIDR notation (a sweep); followed live |
+| **discovery** | `FathomDiscovery` (`Discover:`) | — | service discovery | where a scope's targets come from when it does not list them: the `Services:` section, a host name, a network in CIDR notation (a sweep); followed live |
 | **agent** / **listener** | `ISnmpAgent` (`SnmpAgent`, `VacmAgent`, `SnmpNetworkCommunities`), `ISnmpListener` (`UdpSnmpListener`) | command responder (RFC 3411 §3.1.3.2) | `Host` | the server side: an agent answers from a variable set; a listener binds it to a socket, one socket per address; `set.Serve()`, `Agents:` in the configuration with `AddSnmpAgent` supplying the state |
 | **twin** | `SnmpTwin`, `SnmpServedTwins` | proxy forwarder (RFC 3413 §3.5) | — | a served variable set that follows its target; `plane.Serve(mib: mib)` is one twin per target |
 | **notification** | `SnmpNotification` | notification (RFC 3413 §3.3) | — | a trap or inform, sent or received as one type |

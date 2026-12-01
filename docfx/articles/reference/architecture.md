@@ -67,7 +67,7 @@ configuration all write it. `FathomEnvironmentComposition.Compose` walks it once
 every change (`FathomEnvironments.Reconcile`): a target whose words did not change is the same node with its
 poll untouched; one that changed or appeared is composed from its section; one that is gone is disposed. The
 environment follows three sources through that one reconcile: the options monitor, `FathomDiscovery` (the
-`Services:` section, DNS SRV, hostnames, swept networks), and `SnmpMibSource` (the corpus and its directories).
+`Services:` section, hostnames, swept networks), and `SnmpMibSource` (the corpus and its directories).
 Every node holds its own live section as `IFathomNode.Configuration`.
 
 The graph has three layers under the root. `Environments` is the tree and answers *where a device is and

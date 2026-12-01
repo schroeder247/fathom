@@ -13,7 +13,7 @@ namespace Fathom;
 /// <summary>
 /// <b>Discovered targets.</b> A scope may say where its targets come from instead of listing them
 /// (<see cref="FathomScopeOptions.Discover"/>): a service name the framework's service discovery resolves — the
-/// <c>Services:</c> section of configuration, DNS SRV, or a bare hostname — and this holds what each name
+/// <c>Services:</c> section of configuration, or a bare hostname — and this holds what each name
 /// resolved to, follows each source's change token, and asks the environment to compose itself again when the
 /// endpoints change. So a discovered target arrives and leaves the way a declared one does: under a reader
 /// that is never restarted, through the same reconcile.

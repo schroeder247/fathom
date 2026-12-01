@@ -164,6 +164,22 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
             else if (network.PrefixLength < SnmpNetworkEndpoints.NarrowestPrefix) problems.Add($"{here}:Discover:Service: a sweep of {service} is wider than /{SnmpNetworkEndpoints.NarrowestPrefix} and is refused");
         }
 
+        // A network named here is checked the way Agents:Communities' are: IPNetwork parses it, or the deployment
+        // stops with the path to the typo -- rather than an exploration silently refusing every neighbour it
+        // reaches because '10.0.0/8' is not a network.
+        foreach (string space in level.Discover?.Networks ?? [])
+            if (!System.Net.IPNetwork.TryParse(space, out _))
+                problems.Add($"{here}:Discover:Networks: '{space}' is not a network in CIDR notation");
+
+        // A neighbour source is the one source with no extent of its own: a sweep is a prefix, the Services:
+        // section is a list somebody wrote, a hostname is one device, but lldp:// follows whatever the devices
+        // advertise. So it must say where it may discover into, and saying nothing is refused here rather than at
+        // the first pass -- a configuration whose reach nobody can predict should not start. Asking for every
+        // address there is stays available, as something a configuration asks for out loud.
+        if (level.Discover is { Service: { Length: > 0 } neighbours } discovery
+            && neighbours.StartsWith(FathomEnvironments.NeighborScheme, StringComparison.OrdinalIgnoreCase)
+            && discovery.Networks.Count == 0)
+            problems.Add($"{here}:Discover:Networks: a neighbour source ('{neighbours}') must name the networks it may discover into, in CIDR notation; '0.0.0.0/0' and '::/0' together ask for every address there is, and '0.0.0.0/0' alone leaves out a neighbour that advertises only IPv6");
         Breaker(here, level.Breaker, level.Deadline, level.Timeout, problems);
         if (level.Discover is { } discover) Leaf($"{here}:Discover", new FathomDiscoverOptionsValidator().Validate(null, discover), problems);
         Assigned(here, level.Policies, level.Exempt, level.Watches, configuration, problems);

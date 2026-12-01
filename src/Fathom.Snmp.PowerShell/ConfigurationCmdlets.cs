@@ -162,9 +162,18 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
     public string[]? Policies { get; set; }
-    /// <summary>A service to discover targets from: <c>10.40.0.0/22</c>, <c>_snmp._udp.site</c>, <c>lldp://core-1</c>.</summary>
+    /// <summary>A service to discover targets from: <c>10.40.0.0/22</c>, <c>lldp://core-1</c>, a hostname.</summary>
     [Parameter]
     public string? Discover { get; set; }
+
+    /// <summary>
+    /// The networks a <c>-Discover</c> source may discover into, in CIDR notation — <c>10.0.0.0/8</c>, or
+    /// <c>0.0.0.0/0</c> and <c>::/0</c> together for every address there is — membership is per family. A neighbour source (<c>lldp://</c>) must name at least one:
+    /// it is the one source with no extent of its own, so what it reaches is stated here rather than found out.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
+    [Parameter]
+    public string[]? Networks { get; set; }
 
     /// <inheritdoc/>
     protected override void ProcessRecord()
@@ -174,7 +183,12 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
         Reach(scope, Community, Version, User, Timeout, Retries, Interval);
         foreach (string watch in Watches ?? []) scope.Watches.Add(watch);
         foreach (string policy in Policies ?? []) scope.Policies.Add(policy);
-        if (Discover is not null) scope.Discover = new FathomDiscoverOptions { Service = Discover, Community = Community, Version = Version, User = User };
+        if (Discover is not null)
+        {
+            scope.Discover = new FathomDiscoverOptions { Service = Discover, Community = Community, Version = Version, User = User };
+            foreach (string network in Networks ?? []) scope.Discover.Networks.Add(network);
+        }
+
         WriteObject(configuration);
     }
 }

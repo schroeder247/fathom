@@ -388,15 +388,46 @@ public sealed class FathomScopeOptions : IFathomScopeWords
 /// <summary>
 /// <b>Where a scope's targets come from, when it does not list them.</b> A service name the framework's service
 /// discovery resolves — <c>snmp://switches</c> through the <c>Services:</c> section of configuration
-/// (<c>Services:switches:snmp: [10.0.0.1, 10.0.0.2:1161]</c>), through DNS SRV (<c>_snmp._udp.switches.&lt;suffix&gt;</c>),
-/// or a bare hostname as one target — and the words every discovered target is spoken to with. Followed: a
-/// target that appears at the source appears in the scope, and one that leaves, leaves.
+/// (<c>Services:switches:snmp: [10.0.0.1, 10.0.0.2:1161]</c>), a network to sweep (<c>10.0.0.0/24</c>), the
+/// cables out of a seed (<c>lldp://core-1</c>), or a bare hostname as one target — and the words every
+/// discovered target is spoken to with. Followed: a target that appears at the source appears in the scope,
+/// and one that leaves, leaves.
 /// </summary>
 public sealed class FathomDiscoverOptions
 {
     /// <summary>The service to resolve: <c>snmp://switches</c>, <c>switches</c>, or a hostname.</summary>
     [Required(AllowEmptyStrings = false, ErrorMessage = "Discover needs a Service")]
     public string Service { get; set; } = string.Empty;
+
+    /// <summary>
+    /// <b>The networks this source may discover into</b> — <c>Networks: [10.0.0.0/8, 192.168.0.0/16]</c>, in CIDR
+    /// notation, the way <c>Agents:Communities</c> names one. A discovered address in none of them does not
+    /// become a target. <b>A neighbour source (<c>lldp://</c>) must name at least one</b>, and
+    /// <c>Networks: [0.0.0.0/0, ::/0]</c> is how a configuration says "every address there is" — out loud, on
+    /// purpose. Both prefixes, because membership is per family:
+    /// <see cref="System.Net.IPNetwork.Contains(System.Net.IPAddress)"/> answers <see langword="false"/> across
+    /// families, so <c>0.0.0.0/0</c> alone leaves out a neighbour that advertises only an IPv6 management
+    /// address — which an exploration takes when that is all the neighbour gives.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every other source states its own extent: a sweep is a prefix, refused wider than
+    /// <see cref="SnmpNetworkEndpoints.NarrowestPrefix"/>; the <c>Services:</c> section is a list somebody wrote;
+    /// a hostname is one device. A neighbour source states nothing — <c>lldp://</c> follows whatever a device
+    /// advertises, and a neighbour may advertise an address in somebody else's space: a provider's edge, a
+    /// handset, somebody's lab. <c>Identify:Hops</c> bounds how far out an exploration walks and never how wide,
+    /// so a seed in a well-connected estate reaches as far as the estate speaks LLDP.
+    /// </para>
+    /// <para>
+    /// Hence required rather than defaulted, and required rather than capped. A default would be a guess at
+    /// somebody's estate; a cap would be a number nobody chose, turning "scan the estate" into "scan some of the
+    /// estate" without saying which part. A configuration that must name its networks is predictable — what it
+    /// scans is what it says — and scanning everything stays possible, as something a configuration asks for.
+    /// <see cref="System.Net.IPNetwork.Contains(System.Net.IPAddress)"/> is the entire test; nothing here parses
+    /// an address itself.
+    /// </para>
+    /// </remarks>
+    public IList<string> Networks { get; } = [];
 
     /// <summary>Which protocol version every discovered target speaks.</summary>
     public SnmpVersion? Version { get; set; }

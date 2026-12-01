@@ -52,6 +52,7 @@
       "properties": {
         "Channel": { "$ref": "#/$defs/SnmpChannelOptions" },
         "Community": { "type": "string" },
+        "Networks": { "type": "array", "items": { "type": "string" } },
         "Service": { "type": "string", "x-required": true },
         "Tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
         "User": { "type": "string" },

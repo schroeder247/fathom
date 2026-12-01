@@ -275,6 +275,25 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **A neighbour source must say which networks it may discover into.** A scope whose `Discover:Service` is
+  `lldp://<seed>` (or `lldp://*`) now needs `Discover:Networks` — a list of networks in CIDR notation — and a
+  configuration that names none is refused where it binds, naming the path. Every other source states its own
+  extent: a sweep *is* a prefix (and none wider than a /16), the `Services:` section *is* a list somebody wrote, a
+  hostname *is* one device. A neighbour source is the only one whose reach came from the estate rather than from
+  the configuration, because `Identify:Hops` bounds how far out an exploration walks and never how wide, so one
+  seed in a well-connected estate reached as far as that estate speaks LLDP. Name the networks the estate actually
+  uses (`Networks: [10.0.0.0/8]`), or `Networks: [0.0.0.0/0, ::/0]` to ask for every address there is — both
+  prefixes, because membership is per family and `0.0.0.0/0` alone leaves out a neighbour that advertises only an
+  IPv6 management address. A neighbour left outside is said once a pass (event 1034). In code,
+  `service.WithNetworks("10.0.0.0/8")`; in PowerShell, `Add-FathomScope -Discover 'lldp://core-1' -Networks
+  '10.0.0.0/8'`.
+- **DNS SRV is no longer a discovery source.** `Discover:Service` used to resolve `_snmp._udp.<name>.<suffix>`
+  records through the framework's SRV provider; it no longer does, and a configuration that relied on those
+  records now resolves nothing from them. SRV asked an estate to publish records of its own — a convention of
+  service meshes, where the platform writes them, rather than of network estates, where nobody does — and it was
+  the only source whose records somebody had to author. What replaces it needs none: the `Services:`
+  section names the same endpoints (`Services:switches:snmp: [10.0.0.1, 10.0.0.2:1161]`), a hostname still
+  resolves through DNS A/AAAA, and a network in CIDR notation still sweeps.
 - **What ships is named `Fathom.Snmp`.** "fathom" is already other projects' name where Fathom is published: Debian
   and Ubuntu ship a `fathom` (a chess tablebase probe, at a version `apt` would prefer to Fathom's), Homebrew's `fathom`
   cask and winget's `Fathom.Fathom` are Fathom Video, and the AUR's `fathom-git` is Fathom Lite. So:

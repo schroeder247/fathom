@@ -597,7 +597,8 @@ A scope whose targets come from a service instead of a list.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `Service` | string | a name the framework's service discovery resolves: the `Services:` section of configuration (`Services:switches:snmp: [10.0.0.1, ...]`), DNS SRV (`_snmp._udp.<name>`), a hostname, a network in CIDR notation (IPv4, no wider than /16: a target per host address), or a seed device's neighbours (`lldp://core-1`; `lldp://*` for every device already in the scope) |
+| `Service` | string | a name the framework's service discovery resolves: the `Services:` section of configuration (`Services:switches:snmp: [10.0.0.1, ...]`), a hostname, a network in CIDR notation (IPv4, no wider than /16: a target per host address), or a seed device's neighbours (`lldp://core-1`; `lldp://*` for every device already in the scope) |
+| `Networks` | list | the networks this source may discover into, in CIDR notation (`[10.0.0.0/8, 192.168.0.0/16]`); `[0.0.0.0/0, ::/0]` is every address there is — both, because membership is per family, so `0.0.0.0/0` alone leaves out a neighbour that advertises only an IPv6 management address. A discovered address in none of them does not become a target. **A neighbour source (`lldp://`) must name at least one** — every other source states its own extent (a sweep is a prefix, `Services:` is a list, a hostname is one device), so this is the only one that has to say what it reaches, and a configuration that does not say is refused where it is written |
 | `Community`, `User`, `Version` | as a target's | what every discovered target is spoken to with |
 | `Tags` | map | what every discovered target is — `{ source: sweep, site: branch }` — so a swept range is selectable afterwards |
 | `Channel` | section | the wire words for every discovered target |
@@ -608,8 +609,11 @@ Discovered targets arrive and leave under a reader that is never restarted: the 
 **Neighbours.** `lldp://<seed>` names nothing until the tree explores: `root.ExploreAsync(hops)` identifies
 every device, reads the seed's LLDP neighbours, and the management address each neighbour reports becomes a
 discovered target spoken to with this block's words — then the tree composes again, and the next hop starts
-from the devices that arrived. A `Deny` policy over `In(...)` keeps an exploration inside the address space
-it belongs to; the `Channel` says which port the neighbours answer on when it is not 161. A neighbour the tree
+from the devices that arrived. `Networks` is what keeps an exploration inside the address space it belongs to,
+and a neighbour source without it is refused when the configuration binds — `Identify:Hops` says how far out an
+exploration walks and never how wide, so the configuration states the width. A `Deny` policy over `In(...)` is a
+different question: what a target may be asked, not what becomes one, since a denied device the tree holds is
+still a device it holds. The `Channel` says which port the neighbours answer on when it is not 161. A neighbour the tree
 already holds — a target with the system name LLDP reports, one at the address and port the neighbour would be
 read at, or one that claims the chassis id LLDP reports it by (`lldpLocChassisId`, whatever it is named here and
 whichever of its addresses the neighbour advertises) — is that target, not a second one; and a new device two seeds
