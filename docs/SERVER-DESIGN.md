@@ -1055,7 +1055,7 @@ about Fathom's own code were read at their sites on `main`; and the compute clai
 | 2 | Checkmk's default is again classic net-snmp (werk 18906) | Community runs net-snmp; commercial polls in-process. 18906 is the ClickHouse werk |
 | 2, 3 | Alertmanager brings HA for free | every alert to every instance, firing alerts re-sent until resolved |
 | 2 | LibreNMS shells out; Enlinkd needs a restart; Zabbix 7.4 current | by default; restarts its own daemon; 8.0 LTS shipped 2026-11-05 |
-| 2 | the dual-stack socket set, unqualified | on macOS its ephemeral port could collide with an IPv4 socket's; fixed in `SnmpSockets.BindEphemeral` |
+| 2 | the dual-stack socket set, unqualified | on macOS and Windows its ephemeral port could collide with an IPv4 socket's; fixed in `SnmpSockets.BindEphemeral` |
 | 5 | `Vector<T>`/`Vector512` + `ExtractMostSignificantBits` | `Vector128/256/512`; `Vector<T>` has none |
 | 5 | `TensorPrimitives` as if in the box | a package; no variance or EWMA primitive; `StdDev` is population |
 | 6 | the Apache edition lacks compression, aggregates, toolkit | and retention policies and the scheduler -- the "no leader" plan holds on TSL only |

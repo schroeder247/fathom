@@ -40,8 +40,8 @@ public sealed class AddressFamilyTests
     }
 
     /// <summary>
-    /// <b>A dual-mode socket takes no port an IPv4 socket holds, so every reply comes back to it.</b> macOS hands an
-    /// IPv6 socket an ephemeral port without asking whether an IPv4 socket holds it, and a reply to
+    /// <b>A dual-mode socket takes no port an IPv4 socket holds, so every reply comes back to it.</b> macOS and Windows
+    /// hand an IPv6 socket an ephemeral port without asking whether an IPv4 socket holds it, and a reply to
     /// <c>127.0.0.1:port</c> then goes to the IPv4 socket: the exchange's answer was delivered to another agent that
     /// happened to hold its port, and the read timed out. Two thousand loopback sockets hold an eighth of the ephemeral
     /// range, as a farm of twins in one process would; forty exchanges of one socket each then all read, where before

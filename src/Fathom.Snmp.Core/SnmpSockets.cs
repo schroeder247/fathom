@@ -42,7 +42,7 @@ internal static class SnmpSockets
         return socket;
     }
 
-    /// <summary>Bind a client's socket to a port of <paramref name="local"/> the kernel chooses -- on macOS, one it has also checked against IPv4.</summary>
+    /// <summary>Bind a client's socket to a port of <paramref name="local"/> the kernel chooses -- on macOS and Windows, one it has also checked against IPv4.</summary>
     /// <param name="socket">The socket, unbound.</param>
     /// <param name="local">The address; the unspecified one of the socket's family, or an address it can bind.</param>
     /// <remarks>
@@ -57,8 +57,11 @@ internal static class SnmpSockets
     /// refused, and another is chosen.
     /// </para>
     /// <para>
-    /// Linux checks both families when it chooses a dual-mode socket's port, and Windows draws both from one pool, so there
-    /// the kernel's own choice stands; <c>AddressFamilyTests</c> holds every platform the gate runs on to that.
+    /// Windows does the same: beside two thousand IPv4 sockets on <c>127.0.0.1</c>, a dual-mode socket bound to
+    /// <c>[::]:0</c> lost a reply to one of them within forty exchanges on the CI's Windows runner, and agents and twins
+    /// served on loopback in the same process timed reads out now and then the same way. So Windows chooses through the
+    /// IPv4 allocator too. Linux checks both families when it chooses a dual-mode socket's port, so there the kernel's own
+    /// choice stands; <c>AddressFamilyTests</c> holds every platform the gate runs on to that.
     /// </para>
     /// </remarks>
     public static void BindEphemeral(Socket socket, IPAddress local)
@@ -66,7 +69,7 @@ internal static class SnmpSockets
         // A socket that cannot receive IPv4 cannot have an IPv4 reply taken from it: v6-only, or bound to an IPv6 address.
         bool receivesIPv4 = Socket.OSSupportsIPv4 && socket.AddressFamily == AddressFamily.InterNetworkV6 && socket.DualMode
             && (local.Equals(IPAddress.IPv6Any) || local.IsIPv4MappedToIPv6);
-        if (!OperatingSystem.IsMacOS() || !receivesIPv4)
+        if (!(OperatingSystem.IsMacOS() || OperatingSystem.IsWindows()) || !receivesIPv4)
         {
             socket.Bind(new IPEndPoint(local, 0));
             return;
@@ -87,9 +90,10 @@ internal static class SnmpSockets
                 socket.Bind(new IPEndPoint(local, port));
                 return;
             }
-            catch (SocketException taken) when (taken.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt < ChoosingAttempts)
+            catch (SocketException taken) when (taken.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied && attempt < ChoosingAttempts)
             {
-                // Taken between the choice and the bind; choose again.
+                // Taken between the choice and the bind; choose again. Windows says AccessDenied for a port another socket
+                // holds with SO_EXCLUSIVEADDRUSE, as the SDK's own listeners do.
             }
         }
     }
