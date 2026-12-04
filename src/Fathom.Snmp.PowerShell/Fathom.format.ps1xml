@@ -81,7 +81,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
           <TableRowEntry>
             <TableColumnItems>
               <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
-              <TableColumnItem><PropertyName>Reachable</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.Pinged) { $_.Reachable }</ScriptBlock></TableColumnItem>
               <TableColumnItem><PropertyName>Answers</PropertyName></TableColumnItem>
               <TableColumnItem><ScriptBlock>if ($_.RoundTrip) { '{0:0}ms' -f $_.RoundTrip.TotalMilliseconds }</ScriptBlock></TableColumnItem>
               <TableColumnItem><PropertyName>SysName</PropertyName></TableColumnItem>

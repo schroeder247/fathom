@@ -334,6 +334,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     command exits 0 with nothing said, as `head` expects.
   - Standard output is UTF-8 without a byte order mark everywhere; stderr's colour follows stderr, not stdout.
   - `table` over a scope names each target that did not answer, as `get` does.
+  - A word given beside a configuration's target (`--community`, `--timeout`, `--retries`, `--snmp-version`, `--user`)
+    reaches it over the file's, as the help's precedence says.
+  - `probe` and `Test-SnmpTarget` leave reachability blank where no ICMP echo could be sent from here (a container
+    without the capability, a host with no ping), rather than reporting the host unreachable.
   - A key `mib build` signs with is created owner-only, rather than created with the umask's mode and narrowed after.
 
 - **The manager, against an agent that is broken or hostile:**

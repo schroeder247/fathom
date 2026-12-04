@@ -83,6 +83,36 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     }
 
     /// <summary>Two names on one address, in different scopes, are two targets of the configuration: each is read by its name.</summary>
+    /// <summary>
+    /// <b>A word on the command line beside a name in the configuration is that word.</b> Precedence is option, then
+    /// environment, then file: a community, a timeout, a version or a user given here reaches the configuration's
+    /// target over what the file says, rather than being taken and silently ignored.
+    /// </summary>
+    [Fact]
+    public async Task An_option_given_beside_a_configured_target_overrides_the_configurations_word()
+    {
+        await using ISnmpListener guarded = SnmpVariableSet.From(
+            [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("guarded-1"u8.ToArray()))], SnmpMib.Default).Serve(community: "s3cret-ro");
+        string configuration = Path.Combine(_folder, "guarded.yaml");
+        File.WriteAllText(configuration, $$"""
+            Fathom:
+              Environments:
+                lab:
+                  Community: public
+                  Timeout: 500ms
+                  Retries: 0
+                  Targets:
+                    - { Name: guarded, Address: "127.0.0.1:{{guarded.EndPoint.Port}}" }
+            """);
+
+        (int asFiled, _, _) = await Cli.RunAsync("get", "guarded", "sysName.0", "--config", configuration);
+        (int code, string output, string error) = await Cli.RunAsync("get", "guarded", "sysName.0", "--config", configuration, "--community", "s3cret-ro");
+
+        Assert.Equal(3, asFiled);                                                                   // the file's community: no answer
+        Assert.True(code == 0, error);
+        Assert.Contains("guarded-1", output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Two_names_on_one_address_are_each_a_target_of_the_configuration()
     {

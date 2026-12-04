@@ -939,7 +939,7 @@ public sealed class TestSnmpTargetCommand : SnmpReadCmdletBase
             refusal.TargetObject?.ToString() ?? string.Empty,
             new System.Net.IPEndPoint(System.Net.IPAddress.Any, SnmpAddress.DefaultPort),
             Reachable: false, PingRoundTrip: null, Answers: false, RoundTrip: null, SysName: null, UpTime: null,
-            Error: refusal.Exception.Message));
+            Error: refusal.Exception.Message) { Pinged = false });
 
     /// <inheritdoc/>
     private protected override Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> Reader()
