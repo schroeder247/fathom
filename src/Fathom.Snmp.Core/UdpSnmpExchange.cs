@@ -120,8 +120,9 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
     // cannot grow without limit, and the first in are the first judged.
     private static readonly BoundedChannelOptions Unjudged = new(16) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true };
 
-    private readonly Socket[] _sockets;
-    private readonly Task[] _receivers;
+    private readonly Socket[] _sockets;                    // IPv4: where nearly every target is
+    private readonly Lazy<Socket[]>? _sockets6;            // IPv6, opened by the first IPv6 target
+    private readonly ConcurrentQueue<Task> _receivers = new();
 
     // The id selects, the address decides. Keyed by the id alone, with every waiter under it beside each other,
     // because that is what the receive loop can ask without making an object of each datagram's source: a
@@ -151,24 +152,18 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
         options ??= new SnmpExchangeOptions();
         _codec = codec ?? new BerSnmpCodec();
 
-        // Dual-mode IPv6 where the platform has it: one socket speaks to IPv4 and IPv6 targets alike, the
-        // former as IPv4-mapped addresses, which is the shape the platform recommends. Ephemeral ports, and
-        // deliberately not shared.
-        _sockets = [.. Enumerable.Range(0, Math.Max(1, options.Sockets)).Select(_ =>
-        {
-            Socket socket = SnmpSockets.Datagram(SnmpSockets.Preferred, options.ReceiveBuffer, exclusive: false);
-            // The environment's own door when it names one (see SnmpExchangeOptions.Bind); any address otherwise.
-            IPAddress local = options.Bind is { Length: > 0 } bind
-                ? IPAddress.TryParse(bind, out IPAddress? parsed)
-                    ? parsed.AddressFamily == socket.AddressFamily || socket.AddressFamily == AddressFamily.InterNetworkV6 && parsed.AddressFamily == AddressFamily.InterNetwork
-                        ? parsed.AddressFamily == socket.AddressFamily ? parsed : parsed.MapToIPv6()
-                        : throw new InvalidOperationException($"Exchange:Bind: '{bind}' is not an address this socket's family can bind")
-                    : throw new InvalidOperationException($"Exchange:Bind: '{bind}' is not an IP address")
-                : SnmpSockets.Any(socket);
-            // A port no IPv4 socket holds, or replies to it go to that socket (SnmpSockets.BindEphemeral says where that happens).
-            SnmpSockets.BindEphemeral(socket, local);
-            return socket;
-        })];
+        // A socket array per family, each on ports its own family's allocator reserved. One dual-mode socket used to
+        // speak to both, IPv4 targets as IPv4-mapped addresses, but on Windows its port is held only among IPv6
+        // sockets: an IPv4 socket bound later -- another agent, another process -- could be handed the same number, and
+        // every reply to it went there instead, a read that timed out now and then on a loaded machine whichever test
+        // or poll it was. An IPv4 socket's port is the IPv4 allocator's own, and so is every later IPv4 socket's choice.
+        // Ephemeral ports, and deliberately not shared. The environment's own door when it names one (see
+        // SnmpExchangeOptions.Bind) is the one family that address is; any address of each family otherwise.
+        (IPAddress? local4, IPAddress? local6) = Locals(options.Bind);
+        int count = Math.Max(1, options.Sockets);
+        _sockets = local4 is null ? [] : Open(AddressFamily.InterNetwork, local4, count, options.ReceiveBuffer);
+        if (local6 is not null)
+            _sockets6 = new Lazy<Socket[]>(() => Open(AddressFamily.InterNetworkV6, local6, count, options.ReceiveBuffer), LazyThreadSafetyMode.ExecutionAndPublication);
 
         if (options.ResolveInFlight() is { } permits)
         {
@@ -182,14 +177,44 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
             });
         }
 
-        _receivers = [.. _sockets.Select(socket => Task.Run(() => ReceiveAsync(socket, _stop.Token)))];
+        foreach (Socket socket in _sockets) _receivers.Enqueue(Task.Run(() => ReceiveAsync(socket, _stop.Token)));
+    }
+
+    // The addresses each family binds: the one Exchange:Bind names, in its own family (an IPv4-mapped one is IPv4),
+    // or every address of each family the host has.
+    private static (IPAddress? V4, IPAddress? V6) Locals(string? bind)
+    {
+        if (bind is not { Length: > 0 })
+            return (Socket.OSSupportsIPv4 ? IPAddress.Any : null, Socket.OSSupportsIPv6 ? IPAddress.IPv6Any : null);
+        if (!IPAddress.TryParse(bind, out IPAddress? parsed)) throw new InvalidOperationException($"Exchange:Bind: '{bind}' is not an IP address");
+        return parsed.AddressFamily == AddressFamily.InterNetwork ? (parsed, null)
+            : parsed.IsIPv4MappedToIPv6 ? (parsed.MapToIPv4(), null)
+            : (null, parsed);
+    }
+
+    // The sockets of one family, bound to ports its allocator chooses, an IPv6 one for IPv6 alone, each read by a loop.
+    private Socket[] Open(AddressFamily family, IPAddress local, int count, int receiveBuffer)
+    {
+        var opened = new Socket[count];
+        for (int i = 0; i < count; i++)
+        {
+            // Exclusive: on Windows a socket bound later to one address of this port would take its replies otherwise.
+            Socket socket = SnmpSockets.Datagram(family, receiveBuffer, exclusive: true);
+            if (family == AddressFamily.InterNetworkV6) socket.DualMode = false;
+            socket.Bind(new IPEndPoint(local, 0));
+            opened[i] = socket;
+        }
+
+        if (family == AddressFamily.InterNetworkV6)
+            foreach (Socket socket in opened) _receivers.Enqueue(Task.Run(() => ReceiveAsync(socket, _stop.Token)));
+        return opened;
     }
 
     /// <summary>How many exchanges are outstanding. Zero once the callers are done, or something leaked.</summary>
     public int Pending => _pending.Sum(static waiting => waiting.Value.Length);
 
-    /// <summary>How many sockets this substrate holds.</summary>
-    public int Sockets => _sockets.Length;
+    /// <summary>How many sockets this substrate holds: its IPv4 ones, and its IPv6 ones once an IPv6 target opened them.</summary>
+    public int Sockets => _sockets.Length + (_sockets6 is { IsValueCreated: true } six ? six.Value.Length : 0);
 
     /// <inheritdoc/>
     /// <exception cref="SnmpUnreachableException">Nothing came back within <paramref name="timeout"/>, or this host could not send; its <see cref="SnmpUnreachableException.Reason"/> says which.</exception>
@@ -334,10 +359,16 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
     /// </remarks>
     private async ValueTask SendToAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken cancellationToken)
     {
-        Socket socket = _sockets[(uint)target.GetHashCode() % (uint)_sockets.Length];
+        // An IPv4-mapped address is an IPv4 target, and goes from an IPv4 socket.
+        IPEndPoint to = target.Address.IsIPv4MappedToIPv6 ? new IPEndPoint(target.Address.MapToIPv4(), target.Port) : target;
+        Socket[] sockets = to.AddressFamily == AddressFamily.InterNetwork ? _sockets : _sockets6?.Value ?? [];
+        if (sockets.Length == 0)
+            throw new SnmpUnreachableException(SnmpUnreachableReason.SendFailed, target,
+                $"'{target}' is an {(to.AddressFamily == AddressFamily.InterNetwork ? "IPv4" : "IPv6")} address, and this exchange has no socket of that family (the host has none, or Exchange:Bind names the other)");
+        Socket socket = sockets[(uint)to.GetHashCode() % (uint)sockets.Length];
         try
         {
-            await socket.SendToAsync(datagram, SocketFlags.None, target, cancellationToken).ConfigureAwait(false);
+            await socket.SendToAsync(datagram, SocketFlags.None, to, cancellationToken).ConfigureAwait(false);
         }
         catch (SocketException refused) when (refused.SocketErrorCode == SocketError.MessageSize)
         {
@@ -457,6 +488,7 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
         // The loops end before their sockets go (see UdpSnmpListener.DisposeAsync for the race the other order has).
         try { await Task.WhenAll(_receivers).ConfigureAwait(false); } catch (OperationCanceledException) { /* stopping */ }
         foreach (Socket socket in _sockets) socket.Dispose();
+        if (_sockets6 is { IsValueCreated: true } six) foreach (Socket socket in six.Value) socket.Dispose();
 
         foreach (Waiting waiting in _pending.Values.SelectMany(static held => held)) waiting.Cancel();
         _pending.Clear();
