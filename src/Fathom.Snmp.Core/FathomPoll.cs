@@ -162,7 +162,7 @@ internal sealed class FathomPoll : IAsyncDisposable
             await foreach (SnmpVariableSample sample in _source.GetAsync(_plan.Objects, stop).ConfigureAwait(false))
             {
                 Latest[sample.Object] = sample;                                          // true even with no reader
-                foreach (Subscription reader in _readers.Keys) reader.Write(sample);
+                foreach (KeyValuePair<Subscription, byte> reader in _readers) reader.Key.Write(sample);   // lock-free; .Keys locks and copies
             }
 
             TimeSpan took = _clock.GetElapsedTime(started);
@@ -200,7 +200,7 @@ internal sealed class FathomPoll : IAsyncDisposable
             foreach (SnmpObjectReference asked in _plan.Objects)
             {
                 SnmpVariableSample failed = SnmpVariableSample.FromFailure(asked, failure, at);
-                foreach (Subscription reader in _readers.Keys) reader.Write(failed);
+                foreach (KeyValuePair<Subscription, byte> reader in _readers) reader.Key.Write(failed);
             }
         }
     }
@@ -230,7 +230,7 @@ internal sealed class FathomPoll : IAsyncDisposable
 
         await _stop.CancelAsync().ConfigureAwait(false);
         try { await _loop.ConfigureAwait(false); } catch (OperationCanceledException) { /* stopping */ }
-        foreach (Subscription reader in _readers.Keys) reader.Complete();
+        foreach (KeyValuePair<Subscription, byte> reader in _readers) reader.Key.Complete();
         _timer?.Dispose();
         _stop.Dispose();
     }

@@ -202,6 +202,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A reload and a policy change no longer race on the same polls.** A changed configuration (`Reconcile`) and a
+  sample that put a policy in force (`RerouteAsync`) both replace each observation's polls, and nothing kept them
+  apart. They now take one route change at a time. The reroute waits asynchronously, and the reconcile no longer
+  holds a thread-affine lock while it waits. A configured host's sinks are started and stopped under a gate, so a
+  reload that lands while the host stops can't corrupt which sinks are running. The poll hands each sample to its
+  readers without copying the reader list under every lock.
 - **A descriptor is its own module's.** Importing two vendors' MIBs that each define `products` anchored the second
   vendor's objects under the first vendor's arc. Every descriptor resolved in one first-wins namespace, while RFC
   2578 makes a descriptor unique only within its module. A definition now anchors on its own module's descriptor
