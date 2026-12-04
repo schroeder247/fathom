@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Extensions.Compliance.Redaction;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Polly;
 
@@ -233,11 +234,16 @@ public static class FathomServiceCollectionExtensions
         // The limits a target's words set, shared by every channel to it.
         services.TryAddSingleton<FathomRateLimits>();
         // The one health check, under the host's health service: composed, and every target answering. Once,
-        // however many verbs call here.
+        // however many verbs call here -- and not at all when the host registered it itself, with its own name, tags,
+        // failure status or timeout (AddHealthChecks().AddFathom(...)), whichever was called first.
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(FathomHealthCheck)))
         {
             services.AddSingleton<FathomHealthCheck>();
-            services.AddHealthChecks().AddCheck<FathomHealthCheck>(FathomHealthCheck.Name);
+            services.AddHealthChecks();
+            services.AddOptions<HealthCheckServiceOptions>().Configure<IEnumerable<FathomHealthCheckChosen>>((health, chosen) =>
+            {
+                if (!chosen.Any()) health.Registrations.Add(new HealthCheckRegistration(FathomHealthCheck.Name, static provider => provider.GetRequiredService<FathomHealthCheck>(), null, null));
+            });
         }
 
         services.TryAddSingleton<ISnmpCodec, BerSnmpCodec>();
