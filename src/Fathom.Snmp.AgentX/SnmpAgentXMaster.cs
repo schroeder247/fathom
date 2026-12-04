@@ -312,9 +312,10 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         {
             _logger.Unframeable(remote, unframeable.Message);
         }
-        catch (Exception ended) when (ended is IOException or SocketException or ObjectDisposedException || (ended is OperationCanceledException && stoppingToken.IsCancellationRequested))
+        catch (Exception ended) when (ended is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
         {
-            // The subagent went away, or the host is stopping: both end the connection, and the sessions with it.
+            // The subagent went away, the master closed the connection, or the host is stopping: each ends the
+            // connection, and the sessions with it.
         }
         finally
         {

@@ -203,6 +203,20 @@ public sealed class MasterTests
     }
 
     [Fact]
+    public async Task Stopping_the_master_tells_every_subagent_and_ends_cleanly()
+    {
+        await using Lab lab = await Lab.StartAsync();
+        await lab.SubagentAsync(Enterprise(), "1.3.6.1.4.1.99999");
+        await lab.SubagentAsync(Enterprise(), "1.3.6.1.4.1.88888");
+
+        await lab.Master.StopAsync(CancellationToken.None);
+
+        Assert.True(lab.Master.ExecuteTask!.IsCompletedSuccessfully);                    // a stop is not a fault of the service
+        Assert.Empty(lab.Master.Sessions);
+        Assert.True(await Eventually.TrueAsync(() => lab.Log.GetSnapshot().Count(record => record.Id.Id == 1854 && record.Message.Contains("reasonShutdown", StringComparison.Ordinal)) == 2));
+    }
+
+    [Fact]
     public async Task A_subagent_that_does_not_answer_is_genErr_and_after_three_is_closed()
     {
         await using Lab lab = await Lab.StartAsync(TimeSpan.FromSeconds(1));

@@ -56,12 +56,17 @@ internal sealed class AgentXConnection : IAsyncDisposable
         var arrived = new List<AgentXPdu>();
         try
         {
-            while (true)
+            while (await NextAsync(reading.Token).ConfigureAwait(false) is { } result)
             {
-                ReadResult result = await _reader.ReadAsync(reading.Token).ConfigureAwait(false);
                 ReadOnlySequence<byte> buffer = result.Buffer;
-                while (TryFrame(ref buffer, out AgentXPdu? pdu)) arrived.Add(pdu);
-                _reader.AdvanceTo(buffer.Start, buffer.End);
+                try
+                {
+                    while (TryFrame(ref buffer, out AgentXPdu? pdu)) arrived.Add(pdu);
+                }
+                finally
+                {
+                    _reader.AdvanceTo(buffer.Start, buffer.End);
+                }
 
                 foreach (AgentXPdu pdu in arrived)
                 {
@@ -75,6 +80,21 @@ internal sealed class AgentXConnection : IAsyncDisposable
         finally
         {
             Abandon();
+        }
+    }
+
+    // The next read, or nothing once the connection is disposed under it: disposal ends the stream, it is not a failure.
+    // A caller's own cancellation still surfaces as one.
+    private async ValueTask<ReadResult?> NextAsync(CancellationToken cancellationToken)
+    {
+        if (_lifetime.IsCancellationRequested) return null;
+        try
+        {
+            return await _reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ended) when (_lifetime.IsCancellationRequested && ended is OperationCanceledException or InvalidOperationException or ObjectDisposedException)
+        {
+            return null;
         }
     }
 

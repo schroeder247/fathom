@@ -127,15 +127,20 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
             while (!stoppingToken.IsCancellationRequested)
             {
                 (Session session, Task serving) = await reconnecting.ExecuteAsync(ConnectAsync, stoppingToken).ConfigureAwait(false);
+                using var alive = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                Task pinging = KeepAliveAsync(session, alive.Token);
                 try
                 {
-                    await Task.WhenAny(serving, KeepAliveAsync(session, stoppingToken)).ConfigureAwait(false);
+                    // The session lasts until the master ends it, the connection breaks, or a Ping goes unanswered.
+                    await Task.WhenAny(serving, pinging).ConfigureAwait(false);
                 }
                 finally
                 {
                     Volatile.Write(ref _session, null);
+                    await alive.CancelAsync().ConfigureAwait(false);
                     await session.Connection.DisposeAsync().ConfigureAwait(false);
-                    await serving.ConfigureAwait(false);
+                    await serving.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    await pinging.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 }
             }
         }
@@ -316,9 +321,14 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                 if (pong.Error == (ushort)AgentXError.NotOpen) return;                    // the master no longer knows the session
             }
         }
-        catch (Exception unanswered) when (unanswered is TimeoutException or IOException or SocketException or ObjectDisposedException)
+        catch (Exception unanswered) when (unanswered is TimeoutException && !cancellationToken.IsCancellationRequested)
         {
+            // The master is connected and silent: the session is over, and the loop reconnects (and says so).
             _logger.SubagentDisconnected(unanswered, Name, _described, TimeSpan.Zero);
+        }
+        catch (Exception ended) when (ended is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
+        {
+            // The session ended under the Ping; the loop has already noticed.
         }
     }
 
