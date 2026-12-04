@@ -264,6 +264,9 @@ public sealed class MibAssemblyCompilerTests
     [Fact]
     public void A_cache_whose_key_another_user_could_write_is_never_trusted()
     {
+        // The machine's signing key is written administrators-only and read back, so on Windows only an elevated
+        // account compiles for all users -- the refusal an unelevated one gets is the test above's, by design.
+        Assert.SkipWhen(OperatingSystem.IsWindows() && !Environment.IsPrivilegedProcess, "compiling for all users needs an elevated account on Windows");
         string source = Write(AcmeMib.Replace("ACME-MIB", "ACME-TRUST-MIB", StringComparison.Ordinal));
         new MibAssemblyCompiler().Compile(source, MibAssemblyScope.AllUsers);
         string entry = MibAssemblyStore.Entry(MibAssemblyScope.AllUsers, source);

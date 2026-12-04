@@ -61,7 +61,7 @@ public sealed class FailurePathLogTests
 
     /// <summary>
     /// <b>1050.</b> A datagram this host will not send is said with the target and the socket's own word, and
-    /// raised as the target being unreachable. The broadcast address is the refusal every platform gives alike.
+    /// raised as the target being unreachable. The unspecified address on port 0 is the refusal every platform gives.
     /// </summary>
     [Fact]
     public async Task A_datagram_this_host_will_not_send_is_logged_with_the_sockets_word()
@@ -70,7 +70,7 @@ public sealed class FailurePathLogTests
         await using var exchange = new UdpSnmpExchange(logger: logger);
 
         SnmpUnreachableException refused = await Assert.ThrowsAsync<SnmpUnreachableException>(() => exchange
-            .ExchangeAsync(new byte[] { 0x30, 0x00 }, requestId: 7, new IPEndPoint(IPAddress.Broadcast, 161), TimeSpan.FromSeconds(5), CancellationToken.None)
+            .ExchangeAsync(new byte[] { 0x30, 0x00 }, requestId: 7, new IPEndPoint(IPAddress.Any, 0), TimeSpan.FromSeconds(5), CancellationToken.None)
             .AsTask());
 
         Assert.Equal(SnmpUnreachableReason.SendFailed, refused.Reason);

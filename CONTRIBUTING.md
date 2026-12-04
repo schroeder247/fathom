@@ -54,7 +54,8 @@ dotnet build Fathom.slnx -warnaserror && dotnet test --solution Fathom.slnx && d
 
 - `-warnaserror` covers analyzer and MSBuild diagnostics too; a clean build has zero warnings.
 - Every test project pins its own case count (`--minimum-expected-tests` in its `.csproj`), equal to the number of
-  tests it runs. Adding or deleting a test means updating that number in the same commit — a deleted test is a
+  tests it runs on the platform that runs fewest: a skipped test does not count, and CI runs Linux, macOS and
+  Windows. Adding or deleting a test means updating that number in the same commit — a deleted test is a
   deliberate edit, never a silent shrink.
 - New behaviour comes with tests. The suite runs against agents Fathom serves on loopback, so no hardware is needed.
 

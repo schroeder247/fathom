@@ -236,14 +236,15 @@ public sealed class UdpExchangeTests : IAsyncLifetime
     /// many targets, and neither the retransmit nor the breaker counted it.
     /// </summary>
     /// <remarks>
-    /// The broadcast address is the refusal every platform gives the same way: a socket that has not asked for
-    /// <c>SO_BROADCAST</c> is denied the send before anything leaves.
+    /// The unspecified address on port 0 is the one destination every platform refuses before anything leaves:
+    /// Linux refuses port 0, macOS both, and Windows the unspecified address. The broadcast address was the
+    /// premise first, and Windows sends a broadcast that Linux and macOS deny a socket without <c>SO_BROADCAST</c>.
     /// </remarks>
     [Fact]
     public async Task A_datagram_this_host_will_not_send_is_the_target_unreachable_and_releases_its_slot()
     {
         await using var exchange = new UdpSnmpExchange();
-        var nowhere = new IPEndPoint(IPAddress.Broadcast, 161);
+        var nowhere = new IPEndPoint(IPAddress.Any, 0);
 
         SnmpUnreachableException refused = await Assert.ThrowsAsync<SnmpUnreachableException>(async () =>
             await exchange.ExchangeAsync(Request(5), 5, nowhere, Patience));
@@ -261,7 +262,7 @@ public sealed class UdpExchangeTests : IAsyncLifetime
         await using var exchange = new UdpSnmpExchange();
 
         SnmpUnreachableException refused = await Assert.ThrowsAsync<SnmpUnreachableException>(async () =>
-            await exchange.SendAsync(Request(5), new IPEndPoint(IPAddress.Broadcast, 162)));
+            await exchange.SendAsync(Request(5), new IPEndPoint(IPAddress.Any, 0)));
 
         Assert.Equal(SnmpUnreachableReason.SendFailed, refused.Reason);
     }

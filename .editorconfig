@@ -6,6 +6,11 @@
 # adversarial pass found real defects with; leaving them at their defaults is how those defects got in.
 root = true
 
+# The line ending .gitattributes checks out (eol=lf): without it dotnet format takes the platform's, CRLF on
+# Windows, and the format gate fails there on every multi-line edit it would make.
+[*]
+end_of_line = lf
+
 [*.cs]
 # --- promoted to errors: each one caught a real bug in this repository ---
 

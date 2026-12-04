@@ -235,6 +235,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **The suite and the format gate pass on Windows.**
+  - The tests of a send the host refuses address `0.0.0.0:0`, the one destination Linux, macOS and Windows all refuse. Windows sends a broadcast from a dual-mode socket.
+  - `.editorconfig` says `end_of_line = lf`, as `.gitattributes` checks out. `dotnet format` had wanted CRLF on Windows.
+  - Each project's test-count floor is the lowest any CI platform runs: Windows skips five CLI tests.
+  - The all-users signing-key test skips on Windows unless the account is elevated, since that key is administrators-only by design.
 - **A lifted policy hold lets go of its timer, and says when it cannot re-route.** Each denial kept a timer and a
   stop registration for the data plane's whole life, and a re-route that failed when the hold lifted was dropped
   without a word. The timer and its registration now go when the hold lifts, and a failed re-route is logged
