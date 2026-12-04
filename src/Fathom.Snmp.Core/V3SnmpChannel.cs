@@ -598,7 +598,20 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     private SnmpAuthenticationException CredentialFailure(Oid counter)
     {
         _logger.V3AuthFailed(Target.ResolvedEndPoint);
-        return new SnmpAuthenticationException($"{UsmStats.NameOf(counter)} Report from {Target.ResolvedEndPoint}: the engine refused user '{_user.UserName}' (RFC 3414 §3.2)");
+        // What each credential counter means for the one asking (RFC 3414 §3.2 steps 4, 5, 6 and 8), so the failure
+        // says what to change rather than only which counter moved.
+        string why = counter switch
+        {
+            _ when counter == UsmStats.UnknownUserNames => $"the agent has no user '{_user.UserName}'",
+            _ when counter == UsmStats.WrongDigests => $"the authentication passphrase or protocol for '{_user.UserName}' is not the agent's",
+            _ when counter == UsmStats.DecryptionErrors => $"the privacy passphrase or protocol for '{_user.UserName}' is not the agent's",
+            _ when counter == UsmStats.UnsupportedSecLevels => $"the agent does not take '{_user.UserName}' at {Level(_user)}",
+            _ => $"the engine refused user '{_user.UserName}'",
+        };
+        return new SnmpAuthenticationException($"{UsmStats.NameOf(counter)} Report from {Target.ResolvedEndPoint}: {why} (RFC 3414 §3.2)");
+
+        static SnmpSecurityLevel Level(UsmUser user)
+            => user.Auth == AuthProtocol.None ? SnmpSecurityLevel.NoAuthNoPriv : user.Priv == PrivProtocol.None ? SnmpSecurityLevel.AuthNoPriv : SnmpSecurityLevel.AuthPriv;
     }
 
     // The Report that ends an exchange without being a credential failure, in the family the credential

@@ -285,6 +285,27 @@ public sealed class V3BrokenPeerTests
         Assert.Contains(Agent.ToString(), refused.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A credential Report says what to change, not only which counter moved: a wrong passphrase is a passphrase,
+    /// an unknown user is a user the agent lacks. An operator read <c>usmStatsWrongDigests ... the engine refused
+    /// user</c> and had to know RFC 3414 to learn it was the authentication passphrase.
+    /// </summary>
+    [Theory]
+    [InlineData("1.3.6.1.6.3.15.1.1.3.0", "has no user")]
+    [InlineData("1.3.6.1.6.3.15.1.1.5.0", "authentication passphrase or protocol")]
+    [InlineData("1.3.6.1.6.3.15.1.1.6.0", "privacy passphrase or protocol")]
+    [InlineData("1.3.6.1.6.3.15.1.1.1.0", "at AuthNoPriv")]
+    public async Task A_credential_report_says_what_to_change(string counter, string why)
+    {
+        UsmUser user = AuthNoPriv();
+        var engine = new Engine(user) { Boots = 0, Time = 0, Answer = (self, request) => self.Report(request, Oid.Parse(counter), signed: false) };
+        await using V3SnmpChannel channel = Channel(engine, user);
+
+        SnmpAuthenticationException refused = await Assert.ThrowsAsync<SnmpAuthenticationException>(() => ReadAsync(channel));
+
+        Assert.Contains(why, refused.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>A time-window Report is honoured once; a second names its counter rather than an error status nobody sent.</summary>
     [Fact]
     public async Task A_second_time_window_report_is_raised_naming_its_counter()

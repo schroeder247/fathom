@@ -40,6 +40,7 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     // dictionary can answer the span itself, so it costs none.
     private readonly FrozenDictionary<string, MibNode>.AlternateLookup<ReadOnlySpan<char>> _byNameSpan;
     private readonly Lazy<FrozenDictionary<string, MibModule>> _modules;
+    private readonly Lazy<FrozenDictionary<string, MibNode>> _conventions;
 
     /// <summary>A MIB of these nodes: what a collection expression <c>[node, node]</c> builds, as the constructor does.</summary>
     /// <param name="items">The elements, in order.</param>
@@ -75,7 +76,26 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
                 group => group.Key,
                 group => new MibModule(group.Key, group.Select(entry => entry.Node)),
                 StringComparer.Ordinal));
+
+        // Each textual convention an object here is typed by, as an object carries it: its base syntax, hint and
+        // labels. The one that says most stands for it: an object may refine a convention to fewer labels, and two
+        // modules may define a convention of one name (TOKEN-RING-RMON-MIB's MacAddress has no hint; SNMPv2-TC's does).
+        _conventions = new Lazy<FrozenDictionary<string, MibNode>>(() => _nodes
+            .Where(node => node.Syntax is not null && node.SyntaxName is { Length: > 0 })
+            .GroupBy(node => node.SyntaxName!, StringComparer.Ordinal)
+            .ToFrozenDictionary(
+                group => group.Key,
+                group => group.OrderByDescending(node => node.Enumeration.Count).ThenByDescending(node => node.DisplayHint is not null).First(),
+                StringComparer.Ordinal));
     }
+
+    /// <summary>
+    /// An object this MIB types by the textual convention <paramref name="convention"/>, which carries what the
+    /// convention reduces to; <see langword="null"/> when no object here uses it. This is how a vendor module that
+    /// imports <c>TruthValue</c> from SNMPv2-TC, a module the shipped corpus holds only as its objects, has a type.
+    /// </summary>
+    /// <param name="convention">The convention's name.</param>
+    internal MibNode? TypedBy(string convention) => _conventions.Value.GetValueOrDefault(convention);
 
     private static IEnumerable<string> Names(MibNode node)
     {

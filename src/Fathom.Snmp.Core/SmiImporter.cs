@@ -133,7 +133,7 @@ public static class SmiImporter
             // fact worth saying out loud: it means the module names a convention nothing in this import (or
             // the base corpus) defines, and every consumer downstream -- a SET's encoding, a template's
             // value type, a display hint -- silently loses its type. That used to be silent.
-            (SmiType? syntax, string? hint, string? labelled) = Reduce(d.Syntax ?? d.SyntaxTypeName, conventions);
+            (SmiType? syntax, string? hint, IReadOnlyList<SmiNamedNumber> labels) = Reduce(d.Syntax ?? d.SyntaxTypeName, conventions, baseProvider);
             if (syntax is null && kind is MibNodeKind.Scalar or MibNodeKind.Column && d.SyntaxTypeName is { Length: > 0 } named)
                 diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, d.Module,
                     $"SYNTAX '{named}' is neither a base type of RFC 2578 §7.1 nor a TEXTUAL-CONVENTION this "
@@ -151,7 +151,7 @@ public static class SmiImporter
                 DisplayHint = hint,
                 Units = d.Units,
                 Description = d.Description,
-                Enumeration = SmiParser.NamedNumbers(labelled),
+                Enumeration = labels,
                 Index = MibIndexCells.Index(d.Index),
                 Augments = d.Augments,
             });
@@ -170,28 +170,36 @@ public static class SmiImporter
     /// ones the RFC already fixed. The step limit is therefore not a guess about depth but a guard against a
     /// malformed corpus in which two conventions define each other.
     /// </remarks>
-    private static (SmiType? Syntax, string? DisplayHint, string? Labelled) Reduce(
-        string? syntax, IReadOnlyDictionary<string, SmiTextualConvention> conventions)
+    private static (SmiType? Syntax, string? DisplayHint, IReadOnlyList<SmiNamedNumber> Labels) Reduce(
+        string? syntax, IReadOnlyDictionary<string, SmiTextualConvention> conventions, SnmpMib? baseProvider)
     {
         string? hint = null;
         // The nearest clause that labels its numbers: the object's own `INTEGER { up(1) … }`, or the
         // convention's it names -- `SYNTAX IpAddressOriginTC` carries the convention's labels (M9).
-        string? labelled = null;
+        IReadOnlyList<SmiNamedNumber> labels = [];
         for (int step = 0; step < MaxConventionDepth && !string.IsNullOrWhiteSpace(syntax); step++)
         {
-            if (labelled is null && SmiParser.NamedNumbers(syntax).Count > 0) labelled = syntax;
-            if (MibIndex.ParseSyntax(syntax) is { } baseType) return (baseType, hint, labelled);
+            if (labels.Count == 0 && SmiParser.NamedNumbers(syntax) is { Count: > 0 } named) labels = named;
+            if (MibIndex.ParseSyntax(syntax) is { } baseType) return (baseType, hint, labels);
 
             // The declared type name is the clause's head token: `DisplayString (SIZE (0..255))` is a
             // DisplayString, constrained. Constraints narrow a type; they never change which type it is.
             string head = Head(syntax);
-            if (!conventions.TryGetValue(head, out SmiTextualConvention? convention)) return (null, hint, labelled);
+            if (!conventions.TryGetValue(head, out SmiTextualConvention? convention))
+            {
+                // A convention the import names and does not define -- a vendor's `SYNTAX TruthValue`, imported
+                // from SNMPv2-TC -- is the base corpus's: its objects carry what the convention reduces to.
+                // Without this the object had no type, so a SET of it went out as an OCTET STRING.
+                return baseProvider?.TypedBy(head) is { } typed
+                    ? (typed.Syntax, hint ?? typed.DisplayHint, labels.Count > 0 ? labels : typed.Enumeration)
+                    : (null, hint, labels);
+            }
 
             hint ??= convention.DisplayHint;   // the nearest hint wins; a refinement may restate its base's
             syntax = convention.Syntax;
         }
 
-        return (null, hint, labelled);
+        return (null, hint, labels);
     }
 
     // Two conventions that define each other would otherwise loop; the deepest real chain in the standard

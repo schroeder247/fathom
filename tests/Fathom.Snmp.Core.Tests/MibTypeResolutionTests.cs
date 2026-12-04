@@ -123,6 +123,47 @@ public sealed class MibTypeResolutionTests
         Assert.Equal("bits per second", speed.Units);
     }
 
+    /// <summary>
+    /// <b>A standard convention a vendor module imports is the one the corpus knows.</b> A module that writes
+    /// <c>SYNTAX TruthValue</c> imports it from SNMPv2-TC, which the shipped corpus holds as the objects it types,
+    /// not as text to parse. The object used to have no type at all, so writing <c>true</c> to it went out as four
+    /// ASCII octets and the agent answered wrongType; now it is the INTEGER the convention is, with its labels and
+    /// its hint.
+    /// </summary>
+    [Fact]
+    public void A_standard_convention_a_vendor_module_imports_types_its_objects()
+    {
+        const string Vendor = """
+            ACME-SWITCH-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, enterprises FROM SNMPv2-SMI
+                    TruthValue, MacAddress FROM SNMPv2-TC;
+            acmeEnable OBJECT-TYPE
+                SYNTAX      TruthValue
+                MAX-ACCESS  read-write
+                STATUS      current
+                DESCRIPTION "Whether the port forwards."
+                ::= { enterprises 32474 1 }
+            acmeBaseMac OBJECT-TYPE
+                SYNTAX      MacAddress
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "The chassis address."
+                ::= { enterprises 32474 2 }
+            END
+            """;
+        MibImportResult imported = SmiImporter.Import([("ACME-SWITCH-MIB", Vendor)], SnmpMib.Default);
+        SnmpMib mib = SnmpMib.Default.With(imported.Nodes);
+        MibNode enable = Assert.Single(imported.Nodes, n => n.Name == "acmeEnable");
+        MibNode mac = Assert.Single(imported.Nodes, n => n.Name == "acmeBaseMac");
+
+        Assert.Equal(SmiType.Integer, enable.Syntax);
+        Assert.Equal(SnmpValue.Integer(1), mib.Parse("true", enable));
+        Assert.Equal("false", mib.Format(SnmpValue.Integer(2), enable));
+        Assert.Equal(SmiType.OctetString, mac.Syntax);
+        Assert.Equal([0x00, 0x1A, 0x2B, 0x3C, 0x4D, 0x5E], mib.Parse(mib.Format(SnmpValue.OctetString([0x00, 0x1A, 0x2B, 0x3C, 0x4D, 0x5E]), mac), mac).AsBytes().ToArray());
+        Assert.DoesNotContain(imported.Diagnostics, d => d.Symbol is "acmeEnable" or "acmeBaseMac");
+    }
+
     // ── and when it cannot, it says why ────────────────────────────────────────────────────────────
 
     /// <summary>

@@ -198,6 +198,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A vendor MIB's objects typed by a standard convention had no type.** A module that imports `TruthValue`,
+  `MacAddress`, `RowStatus` or `DisplayString` from SNMPv2-TC names conventions that the shipped corpus holds
+  only through the objects it types. Its objects reduced to no syntax at all, with no labels and no hint, so
+  `fathom set` and `Set-SnmpValue` sent `true` as four ASCII octets and the agent answered wrongType. A convention
+  an import names but does not define is now read from the corpus objects that use it.
+- **An SNMPv3 credential failure says what to change.** `usmStatsWrongDigests Report … the engine refused user`
+  now reads "the authentication passphrase or protocol for 'ops' is not the agent's". An unknown user, a wrong
+  privacy passphrase and an unsupported security level are each named the same way.
 - **The second reader of a trap receiver got a stream that had already ended.** The guide reads traps with
   `await using var traps = Receivers.Create("traps")`. Disposing it closed the receiver the factory had cached,
   and the next `Create` handed back that closed receiver. A receiver its reader closed is now opened again by the
