@@ -426,6 +426,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     over MD5 or SHA-1 cost a 1 MB expansion per forged trap).
   - A user on a protocol the host cannot offer (MD5 or DES where the platform's cryptography refuses them) is
     refused by user and protocol where the engine is built, not as a `CryptographicException` from every datagram.
+- The CI, Repeat and Lab workflows run with a read-only token, as the others already did: no job in them writes to
+  the repository, so none is given a token that could.
+
 ## Breaking changes
 
 - **Absent is not zero: `Get<T>` of an object the agent does not hold throws `SnmpNoSuchObjectException`.**

@@ -17,6 +17,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Read the repository and nothing more: no job here writes to it, and a token that cannot write is one a
+# compromised step cannot misuse.
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     strategy:
