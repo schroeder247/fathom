@@ -599,6 +599,26 @@ public sealed class BuilderTests : IAsyncLifetime
         Assert.Equal("priv-passphrase-1", user.PrivPassword);
     }
 
+    /// <summary>
+    /// <c>-Auth SHA -Priv AES</c>, as snmpd.conf and the command line say them: the module took only the enumeration's
+    /// names (<c>HmacSha1</c>), so an administrator's first try was refused.
+    /// </summary>
+    [Fact]
+    public void A_users_protocols_are_named_as_snmpd_conf_names_them()
+    {
+        var configuration = (FathomConfiguration)Assert.Single(Run("""
+            $auth = ConvertTo-SecureString -String 'auth-passphrase-1' -AsPlainText -Force
+            New-FathomConfiguration | Add-SnmpUser -Name ops -Auth SHA -AuthPassword $auth -Priv AES-256C -PrivPassword $auth
+            """)).BaseObject;
+
+        SnmpUserOptions user = Assert.Single(configuration.Security!.Users);
+        Assert.Equal((AuthProtocol.HmacSha1, PrivProtocol.Aes256Reeder), (user.Auth, user.Priv));
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("New-FathomConfiguration | Add-SnmpUser -Name ops -Auth SHA3").Invoke();
+        Assert.Contains("SHA-256", string.Join(" ", shell.Streams.Error.Select(error => error.ToString())), StringComparison.Ordinal);   // the names that would be
+    }
+
     /// <summary>A credential is a user's name and authentication passphrase in the one object the shell already has for the pair.</summary>
     [Fact]
     public void A_credential_names_the_user_and_carries_its_passphrase()

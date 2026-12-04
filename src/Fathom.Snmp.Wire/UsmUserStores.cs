@@ -176,10 +176,10 @@ public static class UsmUserText
         foreach ((string key, string value) in KeyValueText.Lines(text))
         {
             // OrdinalIgnoreCase comparisons — no per-line lowercase allocation.
-            if (key.Equals("auth", StringComparison.OrdinalIgnoreCase)) auth = Protocol<AuthProtocol>(userName, key, value);
+            if (key.Equals("auth", StringComparison.OrdinalIgnoreCase)) auth = AuthProtocol.TryParseName(value, out AuthProtocol named) ? named : throw new FormatException($"USM user '{userName}': {AuthProtocol.ParseNameMessage(value)}");
             else if (key.Equals("authPassword", StringComparison.OrdinalIgnoreCase)) authPassword = value;
             else if (key.Equals("authKey", StringComparison.OrdinalIgnoreCase)) authKey = value;
-            else if (key.Equals("priv", StringComparison.OrdinalIgnoreCase)) priv = Protocol<PrivProtocol>(userName, key, value);
+            else if (key.Equals("priv", StringComparison.OrdinalIgnoreCase)) priv = PrivProtocol.TryParseName(value, out PrivProtocol named) ? named : throw new FormatException($"USM user '{userName}': {PrivProtocol.ParseNameMessage(value)}");
             else if (key.Equals("privPassword", StringComparison.OrdinalIgnoreCase)) privPassword = value;
             else if (key.Equals("privKey", StringComparison.OrdinalIgnoreCase)) privKey = value;
             else if (key.Equals("context", StringComparison.OrdinalIgnoreCase)) context = value;
@@ -206,16 +206,6 @@ public static class UsmUserText
         catch (ArgumentException unusable) { throw new FormatException(unusable.Message, unusable); }
         return user;
     }
-
-    // Enum.Parse said only "Requested value 'SHA-256' was not found" — no user, no field, no list of what
-    // WOULD have worked — and it also accepts bare numbers, so `auth = 4` silently meant HmacSha256 and
-    // `auth = 999` threw OverflowException. A credential file is written by hand; the message it gets back
-    // when it is wrong is the whole difference between a two-minute fix and an afternoon.
-    private static T Protocol<T>(string userName, string key, string value) where T : struct, Enum
-        => Enum.TryParse(value, ignoreCase: true, out T parsed) && Enum.IsDefined(parsed)
-            ? parsed
-            : throw new FormatException(
-                $"USM user '{userName}': '{value}' is not a valid {key} protocol (expected one of: {string.Join(", ", Enum.GetNames<T>())})");
 
     /// <summary>Parse from a raw UTF-8 payload (a keyring key's value).</summary>
     public static UsmUser Parse(string userName, ReadOnlySpan<byte> payload)

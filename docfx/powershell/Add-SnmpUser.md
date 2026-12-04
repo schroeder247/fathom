@@ -96,7 +96,7 @@ A user that carries its key and no passphrase, added to the session's context be
 ## PARAMETERS
 
 ### -Auth
-The authentication protocol: `HmacMd5`, `HmacSha1`, `HmacSha256`, `HmacSha384` or `HmacSha512`. `None`, the default, is noAuthNoPriv.
+The authentication protocol, by net-snmp's name or the enumeration's: `MD5` (`HmacMd5`), `SHA` (`HmacSha1`), `SHA-256` (`HmacSha256`), `SHA-384` (`HmacSha384`) or `SHA-512` (`HmacSha512`), in any case. `None`, the default, is noAuthNoPriv.
 
 ```yaml
 Type: AuthProtocol
@@ -187,7 +187,7 @@ Accept wildcard characters: False
 ```
 
 ### -Priv
-The privacy protocol: `Des`, `Aes128`, `Aes192`, `Aes256`, `Aes192Reeder` or `Aes256Reeder`. `None`, the default, is no privacy.
+The privacy protocol, by net-snmp's name or the enumeration's: `DES` (`Des`), `AES` (`Aes128`), `AES-192` (`Aes192`), `AES-256` (`Aes256`), `AES-192C` (`Aes192Reeder`) or `AES-256C` (`Aes256Reeder`), in any case. `None`, the default, is no privacy.
 
 ```yaml
 Type: PrivProtocol

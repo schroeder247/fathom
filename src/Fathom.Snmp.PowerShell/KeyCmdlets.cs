@@ -27,10 +27,12 @@ public sealed class ConvertToSnmpUsmKeyCommand : PSCmdlet
 
     /// <summary>Which authentication protocol's hash expands it.</summary>
     [Parameter(Position = 1, ValueFromPipelineByPropertyName = true)]
+    [AuthProtocolTransformation]
     public AuthProtocol Auth { get; set; } = AuthProtocol.HmacSha256;
 
     /// <summary>The privacy protocol, when a privacy key is wanted too.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
+    [PrivProtocolTransformation]
     public PrivProtocol Priv { get; set; } = PrivProtocol.None;
 
     /// <summary>The privacy passphrase; the authentication one when unset, as most deployments use one for both.</summary>

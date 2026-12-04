@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -130,7 +131,10 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
 
         public string? Value
         {
-            get => type == typeof(TimeSpan) || type == typeof(TimeSpan?) ? Duration(section) : section.Value;
+            get => type == typeof(TimeSpan) || type == typeof(TimeSpan?) ? Duration(section)
+                : type == typeof(AuthProtocol) || type == typeof(AuthProtocol?) ? Named<AuthProtocol>(section, AuthProtocol.TryParseName)
+                : type == typeof(PrivProtocol) || type == typeof(PrivProtocol?) ? Named<PrivProtocol>(section, PrivProtocol.TryParseName)
+                : section.Value;
             set => section.Value = value;
         }
 
@@ -165,6 +169,13 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
                     _ => null,
                 }
                 : null;
+
+        // A USM protocol as an operator writes one -- snmpd.conf's SHA-256 and AES, or the enumeration's own names -- in the
+        // text the binder reads. A name that is neither is left for the binder to refuse, naming the key.
+        private delegate bool NameReader<T>(string? name, out T value);
+
+        private static string? Named<T>(IConfigurationSection written, NameReader<T> read) where T : struct, Enum
+            => read(written.Value, out T named) ? named.ToString() : written.Value;
 
         // A duration as an operator writes one, in the text the binder reads. A number with no unit is refused here,
         // with its key: the binder would take `5` as five days, which is never what was written, and guessing seconds

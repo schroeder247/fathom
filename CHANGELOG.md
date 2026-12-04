@@ -6,6 +6,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **A USM protocol reads by the name an administrator gives it, on every face.** The names are net-snmp's (`MD5`,
+  `SHA`, `SHA-256`, `AES`, `AES-256`, `AES-256C`) or the enumeration's (`HmacSha256`, `Aes256Reeder`), in any case. The
+  command line took net-snmp's names, but the module's `-Auth`/`-Priv`, a configuration file's `Auth:`/`Priv:` and a
+  credential file took only the enumeration's, so `Auth: SHA`, written as snmpd.conf writes it, was refused. One parser
+  in Wire serves all four: `AuthProtocol.ParseName("SHA-256")` and `PrivProtocol.TryParseName(...)`, C# 14 static
+  extension members on the enumerations. A number is no longer taken as a protocol.
 - **`SnmpValue.OctetString(string)`: text as its UTF-8 octets.** An `SnmpAdminString` per RFC 3411 §5, and a
   `DisplayString` when the text is ASCII. `SnmpValue.OctetString("core-1")` replaces
   `SnmpValue.OctetString("core-1"u8.ToArray())`, which 35 places in the docs and samples spelled out, the landing

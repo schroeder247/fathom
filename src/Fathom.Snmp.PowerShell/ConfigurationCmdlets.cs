@@ -320,6 +320,7 @@ public sealed class AddSnmpUserCommand : FathomConfigurationCmdlet
 
     /// <summary>The authentication protocol; <c>None</c> (noAuthNoPriv) when not given.</summary>
     [Parameter]
+    [AuthProtocolTransformation]
     public AuthProtocol Auth { get; set; } = AuthProtocol.None;
 
     /// <summary>The authentication passphrase.</summary>
@@ -332,6 +333,7 @@ public sealed class AddSnmpUserCommand : FathomConfigurationCmdlet
 
     /// <summary>The privacy protocol; <c>None</c> (authNoPriv) when not given.</summary>
     [Parameter]
+    [PrivProtocolTransformation]
     public PrivProtocol Priv { get; set; } = PrivProtocol.None;
 
     /// <summary>The privacy passphrase.</summary>

@@ -50,4 +50,25 @@ public sealed class SnmpGraphUsmUserStoreTests
         Assert.NotSame(first, reloaded);
         Assert.Same(reloaded, store.GetUsers());
     }
+    /// <summary>
+    /// A configuration file names a user's protocols as snmpd.conf does — <c>Auth: SHA-256</c>, <c>Priv: AES</c> — and
+    /// the binder, which knew only the enumeration's names, refused them while the command line took them.
+    /// </summary>
+    [Fact]
+    public async Task A_file_names_a_users_protocols_as_snmpd_conf_does()
+    {
+        IConfigurationRoot root = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Fathom:Security:Users:0:Name"] = "ops",
+            ["Fathom:Security:Users:0:Auth"] = "SHA-256",
+            ["Fathom:Security:Users:0:AuthPassword"] = "auth-pass-2026",
+            ["Fathom:Security:Users:0:Priv"] = "aes",
+            ["Fathom:Security:Users:0:PrivPassword"] = "priv-pass-2026",
+        }).Build();
+        await using ServiceProvider services = new ServiceCollection().AddFathom(root.GetSection("Fathom")).BuildValidated();
+
+        UsmUser user = services.GetRequiredService<IUsmUserStore>().GetUsers()["ops"];
+
+        Assert.Equal((AuthProtocol.HmacSha256, PrivProtocol.Aes128), (user.Auth, user.Priv));
+    }
 }

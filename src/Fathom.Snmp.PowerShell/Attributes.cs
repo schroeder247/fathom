@@ -3,9 +3,44 @@
 using System.Collections;
 using System.Globalization;
 using System.Management.Automation;
+using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 
 namespace Fathom.PowerShell;
+
+/// <summary>
+/// <b>An authentication protocol by the name an administrator gives it</b>: <c>-Auth SHA</c>, <c>-Auth SHA-256</c>, as
+/// snmpd.conf and the command line say them, beside the enumeration's own (<c>HmacSha256</c>) that PowerShell binds alone
+/// (<see cref="Fathom.Snmp.SnmpAuthProtocolNames"/>).
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
+public sealed class AuthProtocolTransformationAttribute : ArgumentTransformationAttribute
+{
+    /// <inheritdoc/>
+    public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
+        => (inputData is PSObject wrapped ? wrapped.BaseObject : inputData) switch
+        {
+            string name => AuthProtocol.TryParseName(name, out AuthProtocol protocol)
+                ? protocol
+                : throw new ArgumentTransformationMetadataException(AuthProtocol.ParseNameMessage(name)),
+            object other => other,
+        };
+}
+
+/// <summary>A privacy protocol by the name an administrator gives it: <c>-Priv AES</c>, <c>-Priv AES-256C</c> (<see cref="Fathom.Snmp.SnmpPrivProtocolNames"/>).</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
+public sealed class PrivProtocolTransformationAttribute : ArgumentTransformationAttribute
+{
+    /// <inheritdoc/>
+    public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
+        => (inputData is PSObject wrapped ? wrapped.BaseObject : inputData) switch
+        {
+            string name => PrivProtocol.TryParseName(name, out PrivProtocol protocol)
+                ? protocol
+                : throw new ArgumentTransformationMetadataException(PrivProtocol.ParseNameMessage(name)),
+            object other => other,
+        };
+}
 
 /// <summary>
 /// Bind an interval the way an operator writes one. PowerShell converts a bare number to a

@@ -701,39 +701,21 @@ internal sealed class CliSyntax
         return null;
     }
 
+    // The names every face reads (SnmpAuthProtocolNames, SnmpPrivProtocolNames): net-snmp's and the enumeration's.
     private static AuthProtocol? ParseAuth(ArgumentResult result)
     {
         string text = result.Tokens[0].Value;
-        AuthProtocol? named = text.ToUpperInvariant() switch
-        {
-            "MD5" => Snmp.AuthProtocol.HmacMd5,
-            "SHA" or "SHA1" or "SHA-1" => Snmp.AuthProtocol.HmacSha1,
-            "SHA-256" or "SHA256" => Snmp.AuthProtocol.HmacSha256,
-            "SHA-384" or "SHA384" => Snmp.AuthProtocol.HmacSha384,
-            "SHA-512" or "SHA512" => Snmp.AuthProtocol.HmacSha512,
-            _ when Enum.TryParse(text, ignoreCase: true, out AuthProtocol parsed) && parsed is not Snmp.AuthProtocol.None && Enum.IsDefined(parsed) && !char.IsDigit(text[0]) => parsed,
-            _ => null,
-        };
-        if (named is null) result.AddError($"unknown authentication protocol '{text}'; try HmacMd5 (MD5), HmacSha1 (SHA), HmacSha256 (SHA-256), HmacSha384 (SHA-384) or HmacSha512 (SHA-512)");
-        return named;
+        if (Snmp.AuthProtocol.TryParseName(text, out AuthProtocol named)) return named;
+        result.AddError(Snmp.AuthProtocol.ParseNameMessage(text));
+        return null;
     }
 
     private static PrivProtocol? ParsePriv(ArgumentResult result)
     {
         string text = result.Tokens[0].Value;
-        PrivProtocol? named = text.ToUpperInvariant() switch
-        {
-            "DES" => Snmp.PrivProtocol.Des,
-            "AES" or "AES128" or "AES-128" => Snmp.PrivProtocol.Aes128,
-            "AES-192" => Snmp.PrivProtocol.Aes192,
-            "AES-256" => Snmp.PrivProtocol.Aes256,
-            "AES192C" or "AES-192C" => Snmp.PrivProtocol.Aes192Reeder,
-            "AES256C" or "AES-256C" => Snmp.PrivProtocol.Aes256Reeder,
-            _ when Enum.TryParse(text, ignoreCase: true, out PrivProtocol parsed) && parsed is not Snmp.PrivProtocol.None && Enum.IsDefined(parsed) && !char.IsDigit(text[0]) => parsed,
-            _ => null,
-        };
-        if (named is null) result.AddError($"unknown privacy protocol '{text}'; try Des (DES), Aes128 (AES), Aes192, Aes256, Aes192Reeder (AES-192C) or Aes256Reeder (AES-256C)");
-        return named;
+        if (Snmp.PrivProtocol.TryParseName(text, out PrivProtocol named)) return named;
+        result.AddError(Snmp.PrivProtocol.ParseNameMessage(text));
+        return null;
     }
 
     // ── help and version ───────────────────────────────────────────────────────────────────────────
