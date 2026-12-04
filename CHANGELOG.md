@@ -320,6 +320,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Two tests waited on a sleep.** The clock probe and the poll-offset test assumed a continuation had run after
   twenty milliseconds, which a loaded runner disproved one night in five; each now waits on what it needs.
 
+- **One cell an agent got wrong failed the whole typed table.** A Gauge32 answered where `ifInOctets` is a Counter32,
+  or a date written as HOST-RESOURCES-MIB writes "unknown" (year zero, RFC 2790), threw out of the bind and every row
+  the walk had read was lost. The cell keeps its type's default, as a column the agent did not report does.
+  `DateAndTime.TryParse` says whether octets are a date (RFC 2579's ranges, a leap second read as the second before),
+  and `DateAndTime.Parse` refuses what is not one by name.
 - **Every target's node held the community and every user's passphrase in clear for its life.** The key that decides
   whether a node is kept across a reload was the configuration's text — the row, its reach words, and the whole
   Security, Policies and Watches sections — so twenty thousand targets also held twenty thousand copies of the

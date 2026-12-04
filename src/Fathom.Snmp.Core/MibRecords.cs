@@ -43,7 +43,25 @@ public abstract record MibRow<[DynamicallyAccessedMembers(MibPlan.Members)] TSel
     /// <summary>The columns an agent can answer, in arc order.</summary>
     public static IReadOnlyList<SnmpObjectReference> Columns => Plan.Value.Columns;
 
-    /// <summary>Bind one row. A column the agent did not report keeps its type's default; the INDEX parts are decoded from the row's arcs.</summary>
+    // A cell the agent got wrong -- a Gauge32 where the column is a Counter32, a date that is not one -- is that cell's
+    // problem, not the table's: it keeps its type's default, as a column the agent did not report does, and the rows
+    // read beside it are not thrown away with it. The typed scalar read still refuses such a value (§5.9x); a table is
+    // a walk, and one wrong cell in it is the device's, not the caller's.
+    private static bool Readable(SnmpValue value, Func<SnmpValue, object?> read, out object? cell)
+    {
+        try
+        {
+            cell = read(value);
+            return true;
+        }
+        catch (Exception unreadable) when (unreadable is InvalidCastException or FormatException or OverflowException or ArgumentException)
+        {
+            cell = null;
+            return false;
+        }
+    }
+
+    /// <summary>Bind one row. A column the agent did not report, or reported unreadably, keeps its type's default; the INDEX parts are decoded from the row's arcs.</summary>
     /// <param name="row">The row, as a walk shaped it.</param>
     public static TSelf Bind(SnmpRow row)
     {
@@ -52,7 +70,8 @@ public abstract record MibRow<[DynamicallyAccessedMembers(MibPlan.Members)] TSel
         var bound = new TSelf { Index = row.Index };
         foreach ((PropertyInfo property, MibObject column, Func<SnmpValue, object?> read) in plan.Cells)
         {
-            if (row.TryGetValue(column.Name, out SnmpValue value) && !value.IsException) property.SetValue(bound, read(value));
+            if (row.TryGetValue(column.Name, out SnmpValue value) && !value.IsException && Readable(value, read, out object? cell))
+                property.SetValue(bound, cell);
         }
 
         // RFC 2578 §7.7: the INDEX columns are not-accessible, so their values live in the row's trailing arcs.

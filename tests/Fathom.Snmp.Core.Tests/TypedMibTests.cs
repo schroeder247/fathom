@@ -72,6 +72,48 @@ public sealed class TypedMibTests
         Assert.Equal("ten", rows[10].IfDescr);
     }
 
+    /// <summary>
+    /// <b>One cell an agent got wrong is that cell, not the table.</b> A Gauge32 answered where ifInOctets is a Counter32,
+    /// or an unknown date written as RFC 2790 writes one (year zero), threw out of the bind and failed every row the
+    /// walk had read. The cell keeps its type's default, as a column the agent did not report does, and the rest of the
+    /// table reads.
+    /// </summary>
+    [Fact]
+    public async Task One_unreadable_cell_does_not_fail_the_table()
+    {
+        await using ISnmpListener agent = SnmpVariableSet.From(
+        [
+            new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7)),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.7"), SnmpValue.OctetString("Gi1/0/7"u8.ToArray())),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.10.7"), SnmpValue.Counter32(500)),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.1.12"), SnmpValue.Integer(12)),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.12"), SnmpValue.OctetString("Gi1/0/12"u8.ToArray())),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.10.12"), SnmpValue.Gauge32(900)),            // the wrong syntax for this column
+        ], SnmpMib.Default).Serve();
+        await using FathomContext context = FathomContext.From(Reaching("sw-1", agent.EndPoint));
+
+        IReadOnlyDictionary<int, IfMib.IfEntry> table = await context.Environments["lab"].Targets["sw-1"].TableAsync(IfMib.IfTable);
+
+        Assert.Equal([7, 12], table.Keys);
+        Assert.Equal(new Counter32(500), table[7].IfInOctets);
+        Assert.Equal("Gi1/0/12", table[12].IfDescr);
+        Assert.Equal(default, table[12].IfInOctets);
+    }
+
+    /// <summary>
+    /// A DateAndTime of year zero is RFC 2790's "unknown" (hrFSLastFullBackupDate), not a date; a second of 60 is the
+    /// leap second RFC 2579 allows, which DateTimeOffset has no place for and reads as the second before it.
+    /// </summary>
+    [Fact]
+    public void A_date_of_year_zero_is_unknown_and_a_leap_second_is_read()
+    {
+        Assert.False(DateAndTime.TryParse([0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00], out _));
+        Assert.Throws<FormatException>(() => DateAndTime.Parse([0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00]));
+        Assert.True(DateAndTime.TryParse([0x07, 0xEA, 0x06, 0x1E, 0x17, 0x3B, 0x3C, 0x00], out DateTimeOffset leap));
+        Assert.Equal(new DateTimeOffset(2026, 6, 30, 23, 59, 59, TimeSpan.Zero), leap);
+        Assert.False(DateAndTime.TryParse([0x07, 0xEA, 0x0D, 0x01, 0x00, 0x00, 0x00, 0x00], out _));                // month 13
+    }
+
     /// <summary>A keyed read and a snapshot of the same device agree, key for key.</summary>
     [Fact]
     public async Task A_keyed_table_read_and_the_module_snapshot_agree()

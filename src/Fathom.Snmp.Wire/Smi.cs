@@ -19,17 +19,39 @@ namespace Fathom.Snmp;
 public static class DateAndTime
 {
     /// <summary>Decode an 8- or 11-octet DateAndTime into a <see cref="DateTimeOffset"/>.</summary>
+    /// <exception cref="FormatException">The octets are not a date: see <see cref="TryParse"/>.</exception>
     public static DateTimeOffset Parse(ReadOnlySpan<byte> bytes)
+        => TryParse(bytes, out DateTimeOffset value)
+            ? value
+            : throw new FormatException($"'{Convert.ToHexString(bytes)}' is not a DateAndTime (RFC 2579): 8 or 11 octets, a year above zero, a month 1-12, a day 1-31, an offset of at most 13:59");
+
+    /// <summary>
+    /// Decode an 8- or 11-octet DateAndTime, or say it is not a date. RFC 2579 gives each field its range; a year of
+    /// zero is what HOST-RESOURCES-MIB writes for a date that is not known (RFC 2790's
+    /// <c>00 00 01 01 00 00 00 00</c>), which no <see cref="DateTimeOffset"/> is. A second of 60 is the leap second
+    /// the convention allows and the BCL has no place for: it reads as the second before.
+    /// </summary>
+    /// <param name="bytes">The OCTET STRING's octets.</param>
+    /// <param name="value">The date, when the octets are one.</param>
+    public static bool TryParse(ReadOnlySpan<byte> bytes, out DateTimeOffset value)
     {
-        if (bytes.Length is not (8 or 11)) throw new FormatException("DateAndTime must be 8 or 11 octets");
+        value = default;
+        if (bytes.Length is not (8 or 11)) return false;
         int year = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(bytes);
+        (byte month, byte day, byte hour, byte minute, byte second, byte deci) = (bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]);
+        if (year is 0 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) || hour > 23 || minute > 59 || second > 60 || deci > 9)
+            return false;
+
         TimeSpan offset = TimeSpan.Zero;
         if (bytes.Length == 11)
         {
+            if (bytes[8] is not ((byte)'+' or (byte)'-') || bytes[9] > 13 || bytes[10] > 59) return false;
             offset = new TimeSpan(bytes[9], bytes[10], 0);
             if (bytes[8] == (byte)'-') offset = -offset;
         }
-        return new DateTimeOffset(year, bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7] * 100, offset);
+
+        value = new DateTimeOffset(year, month, day, hour, minute, Math.Min(second, (byte)59), deci * 100, offset);
+        return true;
     }
 
     /// <summary>Encode a <see cref="DateTimeOffset"/> as the 11-octet DateAndTime form.</summary>
