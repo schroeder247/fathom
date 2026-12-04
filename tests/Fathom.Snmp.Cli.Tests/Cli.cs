@@ -111,7 +111,18 @@ internal sealed class CliProcess : IDisposable
     /// <summary>The child's exit code and everything it wrote to standard error, once it has exited.</summary>
     public async Task<(int Code, string Error)> ExitAsync()
     {
-        await _process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(Eventually.Patience, TestContext.Current.CancellationToken);
+        try
+        {
+            await _process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(Eventually.Patience, TestContext.Current.CancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            // A child that did not exit says what it had said by then: killed, its standard error ends and can be read.
+            _process.Kill(entireProcessTree: true);
+            await _process.WaitForExitAsync(CancellationToken.None);
+            throw new TimeoutException($"fathom did not exit within {Eventually.Patience}; it had written to standard error: '{await _error}'");
+        }
+
         return (_process.ExitCode, await _error);
     }
 

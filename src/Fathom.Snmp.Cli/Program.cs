@@ -14,7 +14,9 @@ void Stop(PosixSignalContext signal)
     if (raised is not null) return;                                        // the second: the runtime's default ends it
     raised = signal.Signal;
     signal.Cancel = true;
-    stopping.Cancel();
+    // Cancelled asynchronously: the handler returns at once, so no callback the command registered runs on the
+    // runtime's signal thread, and none of them can hold it while the next signal waits.
+    _ = stopping.CancelAsync();
 }
 
 using PosixSignalRegistration interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);

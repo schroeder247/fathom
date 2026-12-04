@@ -29,7 +29,9 @@ public sealed class V3BrokenPeerTests
         EndPoint = at ?? Agent,
         Version = SnmpVersion.V3,
         User = user,
-        Timeout = TimeSpan.FromSeconds(5),
+        // The budget a busy machine cannot miss, as every served-v3 test has: the engine-discovery probe missed 5s
+        // twice under a loaded Windows run, and passed 25 of 25 alone.
+        Timeout = TimeSpan.FromSeconds(10),
     };
 
     private static UsmUser AuthPriv() => UsmUsers.Define("operator", u => u

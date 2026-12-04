@@ -245,6 +245,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **The command line's Ctrl-C handler returns at once.** It cancelled the command's token on the runtime's signal thread, which ran every cancellation callback there. It now cancels asynchronously, so no callback can hold that thread.
 - **The bundle's install registers the SDK packages in the user's NuGet configuration, wherever it is run from.** `install.sh` and `install.ps1` ran `dotnet nuget add source` in the current folder. Run inside a project or repository that has a `nuget.config`, the source went into that project's file, and the uninstall later removed it from there. They now run it from the filesystem root, so NuGet writes the user's own configuration.
 - **A compiled MIB assembly loads nothing from beside it.** Its load context resolved any DLL of a requested name from the cache entry's folder, through a dependency resolver with no `.deps.json` to read. The cache hashes and signs the module assembly alone, so such a file was unchecked. A module references only the host's Fathom assemblies and the framework, which still resolve; any other name is refused.
 - **A burst of changes is one discovery refresh, not one each.** A Wi-Fi reconnect raises several address changes, and an editor saves several times. Each change started its own re-resolution of every name, overlapping the last. Now one refresh runs, and at most one more follows to answer everything asked meanwhile.
