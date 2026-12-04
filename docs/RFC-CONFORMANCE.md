@@ -45,7 +45,7 @@ many varbinds — the RFC's batching, expressed as `IReadOnlyList<Oid>` in, `IRe
 |---|---|---|---|---|
 | §4.2.1 | GetRequest | `channel.GetAsync(oids)` | one PDU for as many oids as fit RFC 3417 §3.1's 1472 bytes (the smaller of that and the engine's `msgMaxSize` at v3), the parts answered in request order; a `tooBig` is asked again in half the size, remembered for the rest of the read; a nonexistent object returns **`noSuchObject`/`noSuchInstance` in the varbind** (v2c+), not an error-status. The **manager verifies correspondence**: a response must carry one binding per request binding, in order, or it is refused with `SnmpProtocolException` rather than handed to a caller that would read it positionally | **C\*** |
 | §4.2.2 | GetNextRequest | `channel.WalkAsync(root)` on a v1 target (one GETNEXT per step) | returns the lexicographic successor; past the end → **`endOfMibView`**, which ends the walk | **C\*** |
-| §4.2.3 | GetBulkRequest | `channel.WalkAsync(root)` on v2c and v3 (`SnmpChannel.BulkRepetitions` = 25 successors per round trip); `SnmpAgent` answers it | non-repeaters processed once; repeaters iterated up to max-repetitions, each advancing by GETNEXT; v2c+ only | **C\*** |
+| §4.2.3 | GetBulkRequest | `channel.WalkAsync(root)` on v2c and v3 (`SnmpChannel.BulkRepetitions` = 25 successors per round trip); `SnmpAgent` answers it | non-repeaters processed once; repeaters iterated up to max-repetitions, each advancing by GETNEXT; the answer is positional, a repeater that has ended keeping `endOfMibView` in its slot of every later repetition, and the repetitions stop after the first in which every repeater has ended, so a large max-repetitions over an ended tree costs one repetition (`A_finished_repeater_keeps_its_place_in_every_later_repetition`, `A_getbulk_with_nothing_left_to_repeat_returns_at_once`); bindings are only ever dropped from the end, a non-repeater that does not fit ending the response there; v2c+ only | **C\*** |
 | §4.2.4 | Response | (decoded automatically) | error-status ≠ 0 raised as `SnmpErrorException(status, index)` with the RFC name | **C** |
 | §4.2.5 | SetRequest | `channel.SetAsync(bindings)` | **two-phase on the agent**: every varbind is judged first (phase 1, in the RFC's precedence — `notWritable` where the agent does not hold the object or the MIB's MAX-ACCESS is not read-write/read-create, then `wrongType` where the value's type differs from the object's), and only then is the whole list applied (phase 2) — a refused varbind refuses the PDU with its 1-based index and writes nothing. No `commitFailed`/`undoFailed` path exists: a write into the twin cannot fail once judged. `AgentTests.A_set_of_a_read_only_object_is_refused_as_notWritable`, `A_set_of_the_wrong_type_is_refused_as_wrongType`, `A_set_is_all_or_nothing` | **C\*** |
 | §4.2.6 | SNMPv2-Trap | `SnmpNotifications.Trap(oid, sender)…SendAsync()` | fire-and-forget; RFC 3418 preamble auto-assembled | **C\*** |
@@ -246,17 +246,24 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   holds objects no compiled MIB names, and those stay writable — but never with a value of another type than
   they hold. `noCreation` is not emitted — a SET of an object the agent does not hold is `notWritable`; row
   creation is RowStatus's job (RFC 2579 §2.6, the row in the table above) and is not implemented.
-- **The size budget is enforced everywhere**: GETBULK truncates repetitions to fit (§4.2.3, never `tooBig`);
-  GET/GETNEXT/SET answer the §4.2.1/§4.2.5 alternate response — error-status `tooBig`, index 0, an EMPTY
-  varbind list — when the response would exceed the requester's budget (a SET is size-checked BEFORE the
-  commit, so a tooBig answer never leaves the store half-written).
+- **The size budget is enforced everywhere, on the whole message**: the budget is the size of the encoded message,
+  envelope and USM parameters included, not of its bindings alone, and never more than this host can send in one
+  datagram (`No_msgMaxSize_is_exceeded_at_any_size_under_the_widest_envelope`). GETBULK truncates repetitions to fit
+  (§4.2.3, never `tooBig`); GET/GETNEXT/SET answer the §4.2.1/§4.2.5 alternate response — error-status `tooBig`,
+  index 0, an EMPTY varbind list at v2c and v3, the request's own bindings at v1 (RFC 1157 §4.1.2) — when the
+  response would exceed it (a SET is size-checked BEFORE the commit, so a tooBig answer never leaves the store
+  half-written: `A_set_whose_answer_would_not_fit_is_tooBig_and_writes_nothing`).
 - **VACM implements the group/view subset of RFC 3415 §3.2**: community/USM principal → group, read/write
   views with subtree include/exclude and longest-prefix wins, enforced in the traversal. **Several
   communities really do map to different groups** — the com2sec half of the model, which was implemented but
   unreachable until a principal VACM has mapped became *vetted* (`SnmpRequestContext.PrincipalVetted`), the
   same rule that has always let a USM-vetted v3 principal past a responder's community check. A responder
   configured with `community: null` under a VACM therefore serves exactly the communities VACM declares, and
-  no others. NOT implemented:
+  no others. A principal VACM maps to a group
+  that was granted no view of the kind an operation needs (RFC 3415's `noSuchView`, or `noAccessEntry` for a group
+  granted nothing) is answered `authorizationError`, index 0 (RFC 3413 §3.2 (5)); at v1, which has no such status,
+  `noSuchName` naming the binding. An unknown principal is still dropped unanswered.
+  NOT implemented:
   contextName matching (`noSuchContext`), securityModel/securityLevel/contextPrefix dimensions in access
   selection, view-family MASKS (wildcard bits), and enforcement of the notify view — the view itself is
   modelled (`Grant(notifyView:)`, `AccessFor(group).Notify`, §2.5's third view), but no sender applies it
@@ -274,7 +281,9 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   view built from predicates could not be published through it if we ever did. Subtree rules therefore stay
   the default shape, and a predicate is the answer when a subtree genuinely cannot say it.
 - **Notifications at every version.** v1 traps are sent and received through the RFC 3584 §3.1/§3.2
-  translation (a received trap's `snmpTrapCommunity.0` carries `***`, never the community). v3 traps and
+  translation (a received trap's `snmpTrapCommunity.0` carries `***`, never the community). A notification carrying
+  a Counter64 cannot be translated (§3.2 (6)) and is refused before anything is sent; a v1 trap's agent-addr is the
+  address the trap leaves from, or `snmpTrapAddress.0` when the notification names where it began (§3.2 (2)). v3 traps and
   informs are sent by `V3SnmpNotificationSender` and received by a `UdpSnmpNotificationReceiver` with a
   `UsmEngine`: a trap under its sender's engine (RFC 3412 §6.4; keys derived for the engine ID it names,
   timeliness per RFC 3414 §3.2 step 7b against the learned sender clock), an inform under the receiver's

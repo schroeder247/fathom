@@ -23,9 +23,10 @@ namespace Fathom;
 /// </para>
 /// </remarks>
 /// <param name="budget">
-/// The largest the encoded varbind sequence may become. Sizes come from <c>BerLength</c> through
-/// <see cref="Varbind.EncodedLength"/>, so the estimate is the encoder's own arithmetic rather than a second
-/// opinion about it.
+/// The largest the encoded bindings may become: what is left of the requester's message once everything
+/// around them is paid for, which <c>SnmpResponseBudget</c> works out from the request. Sizes come from
+/// <c>BerLength</c> through <see cref="Varbind.EncodedLength"/>, so the estimate is the encoder's own
+/// arithmetic rather than a second opinion about it.
 /// </param>
 internal ref struct SnmpAnswerBuilder(int budget)
 {

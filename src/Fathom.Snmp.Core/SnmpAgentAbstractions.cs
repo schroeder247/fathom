@@ -28,12 +28,24 @@ public sealed record SnmpRequestContext
     public System.Net.IPEndPoint? Source { get; init; }
     /// <summary>
     /// The largest datagram RFC 3417 §3 recommends a UDP responder assume when the request does not say —
-    /// v1 and v2c carry no <c>msgMaxSize</c>, so this is the budget they get. Stated once, here, because a
-    /// responder and its transport disagreeing about the bound is not a bound.
+    /// v1 and v2c carry no <c>msgMaxSize</c>, so this is the message size their answers are held to. Stated
+    /// once, here, because a responder and its transport disagreeing about the bound is not a bound.
     /// </summary>
     public const int RecommendedMaxResponseSize = 1472;
 
-    /// <summary>The largest response the requester can accept (v3 msgMaxSize; <see cref="RecommendedMaxResponseSize"/> for v1/v2c UDP).</summary>
+    /// <summary>
+    /// What the variable bindings of the response may encode to — the sum of their
+    /// <see cref="Varbind.EncodedLength"/> — for the whole message to be one the requester can receive.
+    /// </summary>
+    /// <remarks>
+    /// RFC 3412's <c>maxSizeResponseScopedPDU</c>, taken down to the bindings by the tier that will wrap the
+    /// answer: the largest message the requester accepts (its v3 <c>msgMaxSize</c>;
+    /// <see cref="RecommendedMaxResponseSize"/> for v1 and v2c over UDP) or this host can send, whichever is
+    /// smaller, less the header, the security parameters and the PDU's own fields at the request's version and
+    /// security level. A responder that keeps its bindings within it has kept its message within the
+    /// requester's maximum (RFC 3416 §4.2.1, §4.2.3). A context made by hand, with no message to measure,
+    /// starts from the whole of <see cref="RecommendedMaxResponseSize"/>.
+    /// </remarks>
     public int MaxResponseSize { get; init; } = RecommendedMaxResponseSize;
 
     /// <summary>

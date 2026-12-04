@@ -47,7 +47,9 @@ public class VacmPrecedenceTests
             },
             new SnmpRequestContext { SecurityModel = 2, SecurityName = "public" });
 
-        return reply is not null
+        // A refusal of the whole request (a principal with no read view at all) carries the request's bindings
+        // back with an error-status, and is no more a read than an exception value is.
+        return reply is { Pdu.ErrorStatus: SnmpErrorStatus.NoError }
             && reply.Pdu.Varbinds.Count > 0
             && !reply.Pdu.Varbinds[0].Value.IsException;
     }

@@ -182,7 +182,7 @@ public sealed class UdpSnmpListener : ISnmpListener
         // v1/v2c carry no msgMaxSize, so the budget is RFC 3417 §3's recommended UDP payload. Stated rather
         // than left to the property's default: a responder that silently inherits a bound it never mentions
         // is how A3 came to be -- the value existed and nothing read or wrote it.
-        MaxResponseSize = SnmpRequestContext.RecommendedMaxResponseSize,
+        MaxResponseSize = SnmpResponseBudget.Bindings(request, SnmpRequestContext.RecommendedMaxResponseSize),
     };
 
     /// <inheritdoc/>

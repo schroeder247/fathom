@@ -240,6 +240,8 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
         SnmpVersion version = notification.Version ?? Target.Version;
         SnmpNotifications.RequireSendable(version, notification.Kind);   // the target's version just stamped on
         SnmpMessage stamped = notification.ToMessage(version, notification.Community ?? Target.Community.Reveal(), id);
+        // RFC 3584 §3.2 (2): a trap leaving at version 1 from where it originates names this entity's address.
+        if (version == SnmpVersion.V1) stamped = stamped with { Pdu = TrapV1Translation.Originating(stamped.Pdu, SourceAddress(Target.ResolvedEndPoint)) };
         using var buffer = new PooledBufferWriter();
         _codec.Encode(stamped, buffer);
 
@@ -281,6 +283,29 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
 
         await _transport.SendAsync(buffer.WrittenMemory, Target.ResolvedEndPoint, cancellationToken).ConfigureAwait(false);
         return true;
+    }
+
+    /// <summary>
+    /// The address this host sends from to reach <paramref name="manager"/> — its own address as that manager
+    /// sees it, which is what an RFC 1157 agent-addr is for. Connecting a UDP socket sends nothing: it has the
+    /// host choose, by its routing, the local address a datagram to that destination leaves from, and the
+    /// socket then says which. The substrate's sockets are bound to no address in particular and so cannot
+    /// say; and of a host's several addresses this is the one a manager can match against the datagram's source.
+    /// </summary>
+    private static IPAddress SourceAddress(IPEndPoint manager)
+    {
+        try
+        {
+            using var route = new Socket(manager.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+            route.Connect(manager);
+            return ((IPEndPoint)route.LocalEndPoint!).Address;
+        }
+        catch (SocketException)
+        {
+            // No route to learn an address by. The header then says 0.0.0.0, RFC 3584's "not said", and the
+            // send that follows is what reports the route.
+            return IPAddress.Any;
+        }
     }
 }
 

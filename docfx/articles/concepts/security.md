@@ -95,7 +95,9 @@ community and a USM user: which objects may this principal read, and which may i
 
 Enforcement happens **in the traversal**: a GETNEXT or GETBULK skips out-of-view objects and continues, so
 a confined walk returns fewer rows rather than stopping at the wall. A write outside the view answers
-`noAccess` at the offending binding's index. A request from a principal in **no group is dropped without a
+`noAccess` at the offending binding's index. A group with no view of the kind a request needs — no read view
+for a read, no write view for a write — is refused whole with `authorizationError`, index 0 (RFC 3413 §3.2;
+`noSuchName` to a v1 manager): the objects are there, and this principal has no right to them. A request from a principal in **no group is dropped without a
 response** — `authorizationError` is deliberately never emitted, so an agent is not an oracle for guessing
 communities. The view also admits **predicates** (`AddView("writables", mib, node => node.Access ==
 SmiAccess.ReadWrite)`) — a Fathom extension above RFC 3415 for selections a subtree cannot express; the

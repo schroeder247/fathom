@@ -307,6 +307,26 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Two tests waited on a sleep.** The clock probe and the poll-offset test assumed a continuation had run after
   twenty milliseconds, which a loaded runner disproved one night in five; each now waits on what it needs.
 
+- **The agent:**
+  - **One 37-byte GETBULK pinned a worker for seconds.** With non-repeaters 0, max-repetitions 2147483647 and one
+    binding past the end of the tree, the repetitions ran max-repetitions times though nothing was left to repeat.
+    They stop after the first repetition in which every repeater has ended (RFC 3416 §4.2.3).
+  - A GETBULK answer is positional, as RFC 3416 §4.2.3 lays it out: a repeater that has ended keeps
+    `endOfMibView` in its slot of every later repetition, where it was dropped and the next repeater's binding
+    took its place; and a non-repeater that does not fit ends the response there, rather than leaving a hole the
+    repeaters filled.
+  - The response budget is the size of the whole message: it was spent on the bindings alone, so an answer left
+    larger than the requester's maximum by its envelope (a v3 answer under msgMaxSize 484 was 738 bytes), and under
+    the largest msgMaxSize the agent could build a datagram the socket refused, which the manager saw only as
+    silence.
+  - A SET is size-checked before it is applied, so a `tooBig` answer never leaves the store half-written; and a v1
+    error answer carries the request's bindings back (RFC 1157 §4.1.2), `tooBig` included.
+  - A held object no MIB describes stays writable, as documented; it was refused as `notWritable` by the access of
+    the nearest node above it.
+  - A VACM group granted no read view (or nothing at all) is answered `authorizationError` (RFC 3413 §3.2 (5)),
+    not `noSuchObject`, which told a manager the agent had no such objects.
+  - A v1 trap carrying a Counter64 is refused before it is sent (RFC 3584 §3.2 (6)) rather than sent with a tag v1
+    has not got, and a v1 trap's agent-addr is the address it leaves from, not always `0.0.0.0`.
 - **SNMPv3 and the trap receiver:**
   - **A listener with no USM engine served a community message labelled version 3 as an authenticated v3
     principal.** A wrong community got silence at v2c and an answer at "v3", and a community equal to a write user's

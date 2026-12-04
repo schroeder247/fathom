@@ -45,7 +45,9 @@ internal sealed class SnmpSocketSet : IAsyncDisposable
         _bind = bind ?? throw new ArgumentNullException(nameof(bind));
         _logger = logger;
         _receiveBuffer = receiveBuffer;
-        _received = Channel.CreateBounded<Received>(new BoundedChannelOptions(Math.Max(1, capacity)) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
+        // Many writers (a receive loop per socket) and many readers (a listener's workers): neither single-reader
+        // nor single-writer is a promise this queue can make, so it makes neither.
+        _received = Channel.CreateBounded<Received>(new BoundedChannelOptions(Math.Max(1, capacity)) { FullMode = BoundedChannelFullMode.Wait });
         _port = bind.Port;
 
         if (Unspecified(bind.Address))

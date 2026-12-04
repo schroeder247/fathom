@@ -164,7 +164,9 @@ public sealed class SnmpAgent : ISnmpAgent
     /// <para>
     /// A v2 exception value has no v1 spelling at all, so the whole response becomes <c>noSuchName(2)</c>
     /// naming the offending binding, with the request's own varbinds echoed — RFC 3584 §4.1.2.3, and the
-    /// behaviour RFC 1157 §4.1.3 describes for a variable that cannot be returned.
+    /// behaviour RFC 1157 §4.1.3 describes for a variable that cannot be returned. Every other error comes
+    /// back with the request's varbinds too: RFC 1157 knows one shape of error response, the request "of
+    /// identical form", and <c>tooBig</c>, which RFC 3416 sends with no bindings at all, is no exception to it.
     /// </para>
     /// </remarks>
     /// <param name="answer">The responder's answer, in v2 vocabulary.</param>
@@ -184,14 +186,19 @@ public sealed class SnmpAgent : ISnmpAgent
             if (answer.Varbinds[i].Value.Type is SmiType.EndOfMibView or SmiType.NoSuchObject or SmiType.NoSuchInstance)
                 offending = i;
 
-        return offending >= 0
-            ? answer with
+        if (offending >= 0)
+            return answer with
             {
                 ErrorStatus = SnmpErrorStatus.NoSuchName,
                 ErrorIndex = offending + 1,
                 Varbinds = asked.Varbinds,
-            }
-            : answer with { ErrorStatus = SnmpErrorStatus.ToVersion1(answer.ErrorStatus) };
+            };
+
+        // RFC 1157 §4.1.2, §4.1.3 and §4.1.5: every error is answered with "the GetResponse-PDU of identical
+        // form" to the request, its error fields aside -- tooBig included, which RFC 3416 answers with no bindings.
+        return answer.ErrorStatus == SnmpErrorStatus.NoError
+            ? answer
+            : answer with { ErrorStatus = SnmpErrorStatus.ToVersion1(answer.ErrorStatus), Varbinds = asked.Varbinds };
     }
 
     /// <summary>
@@ -263,7 +270,7 @@ public sealed class SnmpAgent : ISnmpAgent
         // empty varbind list, not a truncated one -- the manager asked for specific objects and a short
         // answer would silently look like the rest do not exist.
         return answers.Overflowed
-            ? request with { ErrorStatus = 1, ErrorIndex = 0, Varbinds = [] }
+            ? TooBig(request)
             : request with { ErrorStatus = 0, ErrorIndex = 0, Varbinds = [.. answers.ToVarbinds()] };
     }
 
@@ -278,7 +285,7 @@ public sealed class SnmpAgent : ISnmpAgent
 
         // Like GET, and for the same reason: one varbind per request varbind or none at all.
         return answers.Overflowed
-            ? request with { ErrorStatus = 1, ErrorIndex = 0, Varbinds = [] }
+            ? TooBig(request)
             : request with { ErrorStatus = 0, ErrorIndex = 0, Varbinds = [.. answers.ToVarbinds()] };
     }
 
@@ -287,43 +294,25 @@ public sealed class SnmpAgent : ISnmpAgent
     /// rest are walked <c>max-repetitions</c> times. The slots that carry those two numbers are the
     /// error-status and error-index fields, which is the protocol's own reuse rather than ours.
     /// </summary>
+    /// <remarks>
+    /// The layout is the twin's (<see cref="SnmpTwin.Successors"/>): positional, a finished repeater holding
+    /// its place with <c>endOfMibView</c>, ended by the first repetition with nothing left in it. What the
+    /// agent adds is the requester: its view, and its budget — and the budget is a stopping condition, not an
+    /// error, because a GETBULK response may carry fewer bindings than were asked for, where a short GET would
+    /// misreport the objects the manager named. The first binding that does not fit ends the response,
+    /// non-repeater or repeater alike, so bindings are only ever missing from its end.
+    /// </remarks>
     private Pdu Bulk(Pdu request, SnmpRequestContext context)
     {
         int nonRepeaters = Math.Clamp(request.ErrorStatus, 0, request.Varbinds.Count);
         int repetitions = Math.Max(request.ErrorIndex, 0);
 
         var answers = new SnmpAnswerBuilder(context.MaxResponseSize);
-
-        for (int i = 0; i < nonRepeaters; i++)
-            if (!answers.TryAdd(Successor(request.Varbinds[i].Oid, context) ?? EndOfMibView(request.Varbinds[i].Oid)))
+        foreach (SnmpVariableSample next in _twin.Successors([.. request.Varbinds.Select(asked => asked.Oid)], nonRepeaters, repetitions, context.ReadView))
+            if (!answers.TryAdd(new Varbind(next.Object.Oid, next.Value)))
                 break;
 
-        // A repeater that reaches the end is finished: it contributes one endOfMibView and then stops being
-        // walked. RFC 3416 §4.2.3 lets the response be short, so the alternative -- repeating the marker for
-        // every remaining repetition -- pads the datagram with nothing and never terminates the walk.
-        Oid[] cursors = [.. request.Varbinds.Skip(nonRepeaters).Select(v => v.Oid)];
-        bool[] finished = new bool[cursors.Length];
-        for (int round = 0; round < repetitions; round++)
-        {
-            for (int i = 0; i < cursors.Length; i++)
-            {
-                if (finished[i]) continue;
-                if (Successor(cursors[i], context) is not { } next)
-                {
-                    if (!answers.TryAdd(EndOfMibView(cursors[i]))) return Truncated(request, ref answers);
-                    finished[i] = true;
-                    continue;
-                }
-
-                // RFC 3416 §4.2.3: a GETBULK response may carry fewer bindings than were asked for. The
-                // budget is therefore a stopping condition, not an error -- unlike GET, where a short answer
-                // would misreport the objects the manager named.
-                if (!answers.TryAdd(next)) return Truncated(request, ref answers);
-                cursors[i] = next.Oid;
-            }
-        }
-
-        return Truncated(request, ref answers);
+        return request with { ErrorStatus = 0, ErrorIndex = 0, Varbinds = [.. answers.ToVarbinds()] };
     }
 
     /// <summary>
@@ -337,12 +326,16 @@ public sealed class SnmpAgent : ISnmpAgent
     private Varbind? Successor(Oid after, SnmpRequestContext context)
         => _twin.Successor(after, context.ReadView);
 
-    /// <summary>The marker a verb mints when the walk has no successor to report (RFC 3416 §4.2.2).</summary>
+    /// <summary>The marker GETNEXT mints when the walk has no successor to report (RFC 3416 §4.2.2).</summary>
     private static Varbind EndOfMibView(Oid after) => new(after, SnmpValue.Exception(SmiType.EndOfMibView));
 
-    /// <summary>A GETBULK response carrying whatever fitted — short is legal, so this is a success (RFC 3416 §4.2.3).</summary>
-    private static Pdu Truncated(Pdu request, ref SnmpAnswerBuilder answers)
-        => request with { ErrorStatus = 0, ErrorIndex = 0, Varbinds = [.. answers.ToVarbinds()] };
+    /// <summary>
+    /// The alternate response RFC 3416 §4.2.1, §4.2.2 and §4.2.5 give a GET, a GETNEXT and a SET whose answer
+    /// would be larger than the requester can receive: <c>tooBig</c>, index 0, and no bindings. (A v1 requester
+    /// is sent its own bindings back instead; see <see cref="ForVersion"/>.)
+    /// </summary>
+    private static Pdu TooBig(Pdu request)
+        => request with { ErrorStatus = SnmpErrorStatus.TooBig, ErrorIndex = 0, Varbinds = [] };
 
     private static bool Visible(Oid oid, SnmpRequestContext context) => context.ReadView?.Invoke(oid) ?? true;
 
@@ -353,12 +346,26 @@ public sealed class SnmpAgent : ISnmpAgent
     /// so a SET is all or nothing. Creating on write would let anyone who can reach the port invent managed
     /// objects, and an SMI table's row creation is RowStatus's job rather than a side effect of SET.
     /// </summary>
+    /// <remarks>
+    /// The MIB's MAX-ACCESS judges only what a MIB describes as an object type — the same
+    /// <c>IsObjectType</c> guard <see cref="InView"/> reads by, and for the same reason: for an object no
+    /// MIB names, <see cref="SnmpMib.Find(Oid)"/> answers the nearest branch above it, whose access is not a
+    /// statement about the object. An agent serving a capture or standing in front of a device holds such
+    /// objects, and they stay writable, held only to the type they carry.
+    /// </remarks>
     private Pdu Set(Pdu request, SnmpRequestContext context)
     {
         // Access first, before anything about the objects is disclosed: a principal with no write view learns
         // nothing about which objects exist or are writable (RFC 3413 §3.2(5) precedes §4.2.5's phase 1).
         if (WritableFor(context) is not { } writable)
             return request with { ErrorStatus = SnmpErrorStatus.AuthorizationError, ErrorIndex = 0 };
+
+        // Then whether it can be answered at all, which needs nothing judged: the response to a SET is its
+        // own bindings back (RFC 3416 §4.2.5), so its size is the request's. One that would not fit ends
+        // here, as tooBig -- found after the commit, the write would stand and the manager never hear of it.
+        var echoed = new SnmpAnswerBuilder(context.MaxResponseSize);
+        foreach (Varbind write in request.Varbinds) echoed.TryAdd(write);
+        if (echoed.Overflowed) return TooBig(request);
 
         for (int i = 0; i < request.Varbinds.Count; i++)
         {
@@ -367,7 +374,7 @@ public sealed class SnmpAgent : ISnmpAgent
                 return request with { ErrorStatus = SnmpErrorStatus.NoAccess, ErrorIndex = i + 1 };   // outside the write view
             if (!_twin.TryGet(write.Oid, out SnmpVariableSample? held))
                 return request with { ErrorStatus = 17, ErrorIndex = i + 1 };   // notWritable: not an object here
-            if (_twin.Mib.Find(write.Oid) is { Access: not (SmiAccess.ReadWrite or SmiAccess.ReadCreate) })
+            if (_twin.Mib.Find(write.Oid) is { IsObjectType: true, Access: not (SmiAccess.ReadWrite or SmiAccess.ReadCreate) })
                 return request with { ErrorStatus = 17, ErrorIndex = i + 1 };   // notWritable: the MIB says so
             if (write.Value.Type != held.Value.Type)
                 return request with { ErrorStatus = 7, ErrorIndex = i + 1 };    // wrongType

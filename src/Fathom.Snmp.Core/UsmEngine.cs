@@ -309,7 +309,7 @@ public sealed class UsmEngine
         // the flags are the level.
         SecurityLevel = request.SecurityLevel,
         ContextName = scoped.ContextName,
-        MaxResponseSize = Math.Clamp(request.MaxSize, MinMessageSize, MaxMessageSize),
+        MaxResponseSize = SnmpResponseBudget.Bindings(request, user, scoped, Math.Clamp(request.MaxSize, MinMessageSize, MaxMessageSize)),
     };
 
     /// <summary>
