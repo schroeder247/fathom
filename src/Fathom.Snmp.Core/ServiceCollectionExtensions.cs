@@ -208,6 +208,16 @@ public static class FathomServiceCollectionExtensions
         // A host name -- a target's, a profile's, a scope's service -- resolves through DNS A/AAAA here, refreshed
         // on the record's period, before pass-through hands an unresolved name on as itself.
         services.AddDnsServiceEndpointProvider();
+        // On Windows the resolver's own server discovery came back empty on a host whose DNS server is on one adapter
+        // among several (a laptop's Wi-Fi beside idle Ethernet adapters), and its constructor refused to resolve
+        // anything ("At least one DNS server is required"). Given none, it is given the machine's servers as the BCL
+        // reads them from every adapter that is up; elsewhere its own reading of resolv.conf stands.
+        if (OperatingSystem.IsWindows())
+            services.PostConfigure<Microsoft.Extensions.ServiceDiscovery.Dns.DnsResolverOptions>(options =>
+            {
+                if (options.Servers.Count == 0)
+                    foreach (System.Net.IPEndPoint server in MachineDnsServers()) options.Servers.Add(server);
+            });
         services.AddPassThroughServiceEndpointProvider();
         // Discovery builds the resolver when a configured name first needs it, not when the host composes: building it
         // builds every provider, and DNS's throws from its constructor on a host where it finds no server, which would
@@ -385,6 +395,17 @@ public static class FathomServiceCollectionExtensions
     /// this, so a graph declared through any one verb — a MIB directory and nothing else — is validated at
     /// start like every other; <c>TryAddEnumerable</c> makes the second and hundredth call free.
     /// </summary>
+    // Every DNS server of every adapter that is up, as Windows itself lists them, without the deprecated site-local
+    // placeholders (fec0:0:0:ffff::1-3) it reports where IPv6 has none configured.
+    private static IEnumerable<System.Net.IPEndPoint> MachineDnsServers()
+        => System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(adapter => adapter.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
+                && adapter.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+            .SelectMany(adapter => adapter.GetIPProperties().DnsAddresses)
+            .Where(address => !address.IsIPv6SiteLocal)
+            .Distinct()
+            .Select(address => new System.Net.IPEndPoint(address, 53));
+
     /// <summary>
     /// The graph's annotations ([Range], [Required]) as validation rules, and the whole graph validated at start.
     /// </summary>

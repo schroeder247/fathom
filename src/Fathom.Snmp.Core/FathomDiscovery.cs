@@ -34,6 +34,7 @@ public sealed class FathomDiscovery : IDisposable
 {
     private readonly Func<ServiceEndpointResolver> _resolve;
     private ServiceEndpointResolver? _resolver;
+    private int _asked;                                                     // refreshes asked for and not yet begun, the running one included
     private readonly IOptionsMonitor<FathomConfiguration> _options;
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, IReadOnlyList<EndPoint>> _endpoints = new(StringComparer.OrdinalIgnoreCase);
@@ -63,7 +64,7 @@ public sealed class FathomDiscovery : IDisposable
         _resolve = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, "discovery")) ?? NullLogger.Instance;
-        _documentChanges = options.OnChange(configuration => Fire(RefreshAsync(CancellationToken.None)));
+        _documentChanges = options.OnChange(configuration => RefreshSoon());
         // The host's addresses changed -- a cable, a VPN, a move between networks -- and every name may now
         // answer differently: resolve them all again, and the tree follows.
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
@@ -76,9 +77,32 @@ public sealed class FathomDiscovery : IDisposable
     }
 
     // Built on first use and kept; a build that throws is tried again by the next resolution, as the container would.
+    // Two first uses at once both ask the container, which answers both with its one singleton.
     private ServiceEndpointResolver Resolver => _resolver ??= _resolve();
 
-    private void OnNetworkAddressChanged(object? sender, EventArgs e) => Fire(RefreshAsync(CancellationToken.None));
+    private void OnNetworkAddressChanged(object? sender, EventArgs e) => RefreshSoon();
+
+    // A change asks for a refresh; a burst of them (a Wi-Fi reconnect raises several address changes, an editor several
+    // saves) is the one refresh running and one after it, never one each over the top of each other. On the thread
+    // pool, not the callback's thread: the network-change and file-watch threads are the framework's.
+    private void RefreshSoon()
+    {
+        if (Interlocked.Increment(ref _asked) == 1) Fire(Task.Run(RefreshingAsync));
+    }
+
+    private async Task RefreshingAsync()
+    {
+        do
+        {
+            // Every change asked for so far happened before this refresh begins, so it answers them all.
+            Volatile.Write(ref _asked, 1);
+#pragma warning disable CA1031 // the loop must reach its decrement, or no change would ever refresh again; logged as 1012.
+            try { await RefreshAsync(CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception failure) when (failure is not OperationCanceledException) { FathomLog.DiscoveryFailed(_logger, failure, "*"); }
+#pragma warning restore CA1031
+        }
+        while (Interlocked.Decrement(ref _asked) != 0);
+    }
 
     /// <summary>
     /// A named target with the address its name resolved to, as discovery last saw it; the target as it was

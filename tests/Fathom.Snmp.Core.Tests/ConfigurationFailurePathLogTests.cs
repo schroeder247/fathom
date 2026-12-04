@@ -227,6 +227,74 @@ public sealed class ConfigurationFailurePathLogTests
         }
     }
 
+    /// <summary>
+    /// <b>A burst of changes is one refresh, and one after it.</b> A Wi-Fi reconnect raises several address changes and
+    /// an editor saves several times; each started its own resolution of every name, over the top of the last. Ten
+    /// changes while a refresh runs are answered by the one refresh after it.
+    /// </summary>
+    [Fact]
+    public async Task A_burst_of_changes_while_discovery_refreshes_is_one_refresh_after_it()
+    {
+        using var options = new HeldOptions();
+        ServiceProvider services = new ServiceCollection().AddServiceDiscoveryCore().BuildServiceProvider();
+        await using (services)
+        {
+            using var discovery = new FathomDiscovery(services.GetRequiredService<ServiceEndpointResolver>(), options);
+
+            options.Change();                                                                  // the first refresh, held in its read
+            await options.Reading.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            for (int i = 0; i < 10; i++) options.Change();
+            options.Release();
+
+            Assert.True(await Eventually.TrueAsync(() => options.Reads >= 2), "the burst should be answered by a refresh after the first");
+            await Task.Delay(200, TestContext.Current.CancellationToken);                      // and by that one alone
+            Assert.Equal(2, options.Reads);
+        }
+    }
+
+    /// <summary>A configuration whose first read waits to be released, and whose changes the test raises.</summary>
+    private sealed class HeldOptions : IOptionsMonitor<FathomConfiguration>, IDisposable
+    {
+        private readonly ManualResetEventSlim _released = new();
+        private readonly List<Action<FathomConfiguration, string?>> _listeners = [];
+        private int _reads;
+
+        public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int Reads => Volatile.Read(ref _reads);
+
+        public FathomConfiguration CurrentValue
+        {
+            get
+            {
+                if (Interlocked.Increment(ref _reads) == 1)
+                {
+                    Reading.TrySetResult();
+                    _released.Wait(TimeSpan.FromSeconds(10));
+                }
+
+                return new FathomConfiguration();
+            }
+        }
+
+        public FathomConfiguration Get(string? name) => CurrentValue;
+
+        public IDisposable? OnChange(Action<FathomConfiguration, string?> listener)
+        {
+            _listeners.Add(listener);
+            return null;
+        }
+
+        public void Change()
+        {
+            foreach (Action<FathomConfiguration, string?> listener in _listeners) listener(new FathomConfiguration(), Options.DefaultName);
+        }
+
+        public void Release() => _released.Set();
+
+        public void Dispose() => _released.Dispose();
+    }
+
     /// <summary>A resolver seam whose provider refuses, which is what a name nothing can answer looks like.</summary>
     private sealed class Unresolvable : IServiceEndpointProviderFactory
     {
