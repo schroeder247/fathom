@@ -70,10 +70,11 @@ internal sealed partial class CliApp
         foreach (MibAssemblyScope scope in Scopes(parse))
         {
             IReadOnlyList<ECDsa> keys = MibAssemblyStore.PublicKeys(scope);
+            string? distrusted = MibAssemblyStore.Distrusted(scope);                    // why every entry here is refused, when it is the key
             foreach (string entry in MibAssemblyStore.Entries(scope))
             {
                 MibAssemblyState state = MibAssemblyStore.Check(entry, keys, out MibAssemblyManifest? manifest, out _, out string reason);
-                yield return new CacheEntry(scope, entry, state, manifest, reason);
+                yield return new CacheEntry(scope, entry, state, manifest, state is MibAssemblyState.Refused && distrusted is not null ? distrusted : reason);
             }
         }
     }

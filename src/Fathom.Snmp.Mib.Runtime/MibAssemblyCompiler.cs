@@ -236,6 +236,10 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
                 if (File.Exists(publicPath) && File.ReadAllBytes(publicPath).AsSpan().SequenceEqual(published)) return;
                 string aside = publicPath + "." + Guid.NewGuid().ToString("N");
                 File.WriteAllBytes(aside, published);
+                // Readable by every loader, writable by its owner alone: the key is what every entry verifies under
+                // (MibAssemblyStore.Distrusted refuses one anyone else could write).
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(aside, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+                else if (scope is MibAssemblyScope.AllUsers) AdministratorsWriteUsersRead(aside);
                 File.Move(aside, publicPath, overwrite: true);
             });
 
@@ -286,6 +290,21 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
             new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null),
             System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+        new FileInfo(path).SetAccessControl(security);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void AdministratorsWriteUsersRead(string path)
+    {
+        var security = new System.Security.AccessControl.FileSecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        foreach (System.Security.Principal.WellKnownSidType writer in (System.Security.Principal.WellKnownSidType[])[System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, System.Security.Principal.WellKnownSidType.LocalSystemSid])
+            security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                new System.Security.Principal.SecurityIdentifier(writer, null),
+                System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+        security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+            new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null),
+            System.Security.AccessControl.FileSystemRights.ReadAndExecute, System.Security.AccessControl.AccessControlType.Allow));
         new FileInfo(path).SetAccessControl(security);
     }
 

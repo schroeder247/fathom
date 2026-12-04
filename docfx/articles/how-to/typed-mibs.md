@@ -304,9 +304,15 @@ reflection emit, the loader, a process or native code. MIB text is data: every s
 a C# literal by Roslyn's formatter and every name checked by Roslyn as an identifier, so a hostile module at worst
 fails to compile.
 
-This protects against a planted, swapped or tampered DLL, and against anyone who can write the cache without the
-scope's private key. It cannot protect against code already running as the same user: that code can use the user's
-key exactly as Fathom does.
+The key is trusted only when nobody but you or the machine's administrators could have written it. On Windows its
+owner must be you, Administrators, SYSTEM or TrustedInstaller, and no rule may let Everyone, Users or Authenticated
+Users write it. This matters because any user may create files in ProgramData, where the machine's cache lives.
+Elsewhere neither the key nor its folder may be writable by every user. A key that fails this signs nothing: every
+entry under it is refused (event 2012, and `fathom mib verify` says why), and the compiler writes keys that pass it.
+
+This protects against a planted, swapped or tampered DLL, against a planted key, and against anyone who can write the
+cache without the scope's private key. It cannot protect against code already running as the same user: that code
+can use the user's key exactly as Fathom does.
 
 ### Build once, ship, trust the key
 

@@ -277,18 +277,69 @@ public static class MibAssemblyStore
         return trusted;
     }
 
-    /// <summary>A scope's public key, when the scope has one: none, or the one its first compile made.</summary>
+    /// <summary>
+    /// A scope's public key, when the scope has one it can trust: none, or the one its first compile made. A key
+    /// another user could have written is no key at all (<see cref="Distrusted"/> says why).
+    /// </summary>
     /// <param name="scope">The scope.</param>
     public static IReadOnlyList<ECDsa> PublicKeys(MibAssemblyScope scope)
     {
         string path = Path.Combine(Directory(scope), PublicKeyFile);
-        if (!File.Exists(path)) return [];
+        if (!File.Exists(path) || Distrusted(scope) is not null) return [];
 #pragma warning disable CA2000 // the key is the caller's: it is returned, and a verifier holds it for as long as it checks
         var key = ECDsa.Create();
 #pragma warning restore CA2000
         key.ImportSubjectPublicKeyInfo(File.ReadAllBytes(path), out _);
         return [key];
     }
+
+    /// <summary>
+    /// <b>Why a scope's key cannot be trusted</b>, or <see langword="null"/> when it can (or there is none). Every
+    /// entry a scope holds is verified under the <see cref="PublicKeyFile"/> beside it, so whoever can write that
+    /// file decides what loads: a key is trusted only when nobody but this user or the machine's administrators could
+    /// have put it there. On Windows its owner must be this user, the Administrators group, SYSTEM or TrustedInstaller,
+    /// and no ACE may let Everyone, Users or Authenticated Users write it -- the ProgramData folder the machine's cache
+    /// sits in lets any user create files. Elsewhere neither the key nor its folder may be writable by every user.
+    /// </summary>
+    /// <param name="scope">The scope.</param>
+    public static string? Distrusted(MibAssemblyScope scope)
+    {
+        string path = Path.Combine(Directory(scope), PublicKeyFile);
+        if (!File.Exists(path)) return null;
+        if (OperatingSystem.IsWindows()) return DistrustedOnWindows(path);
+        foreach (string where in (string[])[path, Path.GetDirectoryName(path)!])
+            if ((File.GetUnixFileMode(where) & UnixFileMode.OtherWrite) != 0)
+                return $"{where} is writable by every user of this machine, so the key there says nothing about who signed the cache";
+        return null;
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static string? DistrustedOnWindows(string path)
+    {
+        System.Security.AccessControl.FileSecurity security = new FileInfo(path).GetAccessControl();
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        if (security.GetOwner(typeof(System.Security.Principal.SecurityIdentifier)) is not System.Security.Principal.SecurityIdentifier owner
+            || !(owner == me.User || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid)
+                 || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid) || owner.Value == TrustedInstaller))
+            return $"{path} is owned by neither this user nor the machine's administrators, so the key there says nothing about who signed the cache";
+
+        const System.Security.AccessControl.FileSystemRights Writes = System.Security.AccessControl.FileSystemRights.WriteData
+            | System.Security.AccessControl.FileSystemRights.AppendData | System.Security.AccessControl.FileSystemRights.ChangePermissions
+            | System.Security.AccessControl.FileSystemRights.TakeOwnership | System.Security.AccessControl.FileSystemRights.Delete;
+        foreach (System.Security.AccessControl.FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)))
+        {
+            if (rule.AccessControlType == System.Security.AccessControl.AccessControlType.Allow && (rule.FileSystemRights & Writes) != 0
+                && rule.IdentityReference is System.Security.Principal.SecurityIdentifier anyone
+                && (anyone.IsWellKnown(System.Security.Principal.WellKnownSidType.WorldSid) || anyone.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinUsersSid)
+                    || anyone.IsWellKnown(System.Security.Principal.WellKnownSidType.AuthenticatedUserSid)))
+                return $"{path} may be written by {anyone.Value}, so the key there says nothing about who signed the cache";
+        }
+
+        return null;
+    }
+
+    // NT SERVICE\TrustedInstaller, which owns what Windows Installer places.
+    private const string TrustedInstaller = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
 }
 
 /// <summary>

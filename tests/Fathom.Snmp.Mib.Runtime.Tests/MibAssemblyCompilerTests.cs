@@ -256,6 +256,50 @@ public sealed class MibAssemblyCompilerTests
     }
 
     /// <summary>
+    /// <b>A cache whose key another user could write is never trusted.</b> Every entry in a scope verifies under the
+    /// <c>signing.pub</c> beside it, so whoever can write that file decides what loads -- on Windows any user may create
+    /// files in ProgramData, where the machine's cache is. A key writable by every user signs nothing: each entry is
+    /// refused, saying why, and none is loaded.
+    /// </summary>
+    [Fact]
+    public void A_cache_whose_key_another_user_could_write_is_never_trusted()
+    {
+        string source = Write(AcmeMib.Replace("ACME-MIB", "ACME-TRUST-MIB", StringComparison.Ordinal));
+        new MibAssemblyCompiler().Compile(source, MibAssemblyScope.AllUsers);
+        string entry = MibAssemblyStore.Entry(MibAssemblyScope.AllUsers, source);
+        string key = Path.Combine(MibAssemblyStore.Directory(MibAssemblyScope.AllUsers), MibAssemblyStore.PublicKeyFile);
+        Assert.Null(MibAssemblyStore.Distrusted(MibAssemblyScope.AllUsers));
+        Assert.Equal(MibAssemblyState.Current, MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers), out _, out _, out _));
+
+        if (OperatingSystem.IsWindows())
+        {
+            var file = new FileInfo(key);
+            System.Security.AccessControl.FileSecurity before = file.GetAccessControl();
+            System.Security.AccessControl.FileSecurity opened = file.GetAccessControl();
+            opened.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null),
+                System.Security.AccessControl.FileSystemRights.Modify, System.Security.AccessControl.AccessControlType.Allow));
+            file.SetAccessControl(opened);
+            try { Refused(); }
+            finally { file.SetAccessControl(before); }
+        }
+        else
+        {
+            UnixFileMode was = File.GetUnixFileMode(key);
+            File.SetUnixFileMode(key, was | UnixFileMode.OtherWrite);
+            try { Refused(); }
+            finally { File.SetUnixFileMode(key, was); }
+        }
+
+        void Refused()
+        {
+            Assert.Contains(MibAssemblyStore.PublicKeyFile, MibAssemblyStore.Distrusted(MibAssemblyScope.AllUsers), StringComparison.Ordinal);
+            Assert.Empty(MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers));
+            Assert.Equal(MibAssemblyState.Refused, MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers), out _, out _, out _));
+        }
+    }
+
+    /// <summary>
     /// <b>A vendor module with a MAC address compiles.</b> MacAddress and PhysAddress columns are emitted as
     /// <c>System.Net.NetworkInformation.PhysicalAddress</c>, whose assembly the audit did not admit, so every module
     /// that had one -- most switch and router MIBs -- was refused before it was signed.

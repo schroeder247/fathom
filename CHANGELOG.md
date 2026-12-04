@@ -198,6 +198,25 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **The PowerShell drive's rows are the rows `Get-SnmpTable` writes, and the drive reads a device once per
+  command.**
+  - A row from `Fathom:\...\ifTable` was the raw `SnmpRow`, a dictionary. `Where-Object ifOperStatus -eq down`
+    matched nothing, and `Format-Table` listed its cells.
+  - It is now the module's compiled record when there is one, else a property per column, as `Get-SnmpTable`'s
+    rows are.
+  - PowerShell resolves a path several times for one command (`Get-Item` asks whether it exists, whether it is a
+    folder, then for it), and each resolution walked the table again. A drive read is now kept for two seconds, and
+    `Set-SnmpValue` forgets it.
+- **Security: a MIB cache's key is trusted only when another user could not have written it.** Every compiled MIB
+  in a scope verifies under the `signing.pub` beside it, so whoever could write that file decided what loaded. On
+  Windows any user may create files in ProgramData, where the machine's cache lives, so a user could plant a key
+  and a signed DLL for every other user of the machine, administrators included, to load.
+  - The key must now be owned by the user, Administrators, SYSTEM or TrustedInstaller, and writable by no broad
+    group. Elsewhere it must not be writable by every user.
+  - A key that fails this signs nothing. Every entry under it is refused (event 2012), and `fathom mib verify` says
+    why.
+  - The compiler writes the machine's key readable by users and writable by administrators alone.
+  - `MibAssemblyStore.Distrusted(scope)` answers why a scope's key is refused.
 - **`using Fathom;` no longer gives every dictionary an `Add(name)`.** The section verbs `Add(name)` and
   `Add(name, configure)` extended any `IDictionary<string, T>` whose `T` had a parameterless constructor, so a
   program's own dictionaries gained a verb that adds a new `T`. They now take only Fathom's named rows: the eight
