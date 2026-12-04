@@ -500,6 +500,9 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     {
         _ when displayHint is null or "" or "G" or "g" => ToString(),
         SmiType.Integer => DisplayHint.FormatInteger(displayHint, AsInt64()),
+        // A convention over an unsigned type takes an integer hint too (a temperature in hundredths as Gauge32 `d-2`),
+        // as net-snmp applies it; every 32-bit value fits a long.
+        SmiType.Gauge32 or SmiType.Counter32 when DisplayHint.IsIntegerHint(displayHint) => DisplayHint.FormatInteger(displayHint, AsInt64()),
         SmiType.OctetString or SmiType.Opaque when DisplayHint.IsOctetHint(displayHint) => DisplayHint.FormatOctets(displayHint, AsBytes()),
         _ => ToString(),
     };

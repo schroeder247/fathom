@@ -136,4 +136,27 @@ public class DisplayHintTests
 
         Assert.Contains(hint, refused.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// RFC 2579 §3.1's '*': the value's next octet is how many times the spec repeats, its groups separated by the
+    /// separator and the terminator after the last. It was read past, and the count octet rendered as data.
+    /// </summary>
+    [Fact]
+    public void A_star_spec_takes_its_repeat_count_from_the_value()
+        => Assert.Equal("1.2.3/10", DisplayHint.FormatOctets("*1d./1d", [3, 1, 2, 3, 10]));
+
+    /// <summary>A negative INTEGER under a hex, octal or binary hint is its sign and magnitude, not 64-bit two's complement.</summary>
+    [Theory]
+    [InlineData("x", -1L, "-1")]
+    [InlineData("x", -255L, "-FF")]
+    [InlineData("o", -8L, "-10")]
+    [InlineData("b", -2L, "-10")]
+    [InlineData("x", long.MinValue, "-8000000000000000")]
+    public void A_negative_integer_shows_its_sign(string hint, long value, string shown)
+        => Assert.Equal(shown, DisplayHint.FormatInteger(hint, value));
+
+    /// <summary>A convention over an unsigned type takes its integer hint, as net-snmp applies it (a Gauge32 in hundredths).</summary>
+    [Fact]
+    public void An_unsigned_value_takes_an_integer_hint()
+        => Assert.Equal("21.50", SnmpValue.Gauge32(2150).ToString("d-2"));
 }

@@ -70,6 +70,8 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1032 | Warning | `FathomLog.ReaderFellBehind` | `a reader of the plane fell behind: its buffer of {Buffer} sample(s) is full, so its oldest samples give way to the newest; the polls do not wait` |
 | Fathom.Snmp.Core | 1033 | Information | `FathomLog.ReaderCaughtUp` | `a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind` |
 | Fathom.Snmp.Core | 1034 | Information | `FathomLog.NeighborsOutside` | `{Service} leaves {Count} neighbour(s) in none of its Networks: {Addresses}` |
+| Fathom.Snmp.Core | 1035 | Error | `FathomLog.HoldLiftFailed` | `a policy's hold on {Target} ended but the tree could not be routed again; its polls stay as they were until the next change` |
+| Fathom.Snmp.Core | 1036 | Error | `FathomLog.IdentifyPassFailed` | `an identify pass failed; the devices are as the last pass left them, and the next pass runs on the cadence` |
 | Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
@@ -196,6 +198,8 @@ SDK logs is on this list or one of the two after it, and
 - **1027** the followed configuration changed to one that does not validate: the last good configuration stays live, and **1028** says when it validates again and the change is taken.
 - **1030** a rule could not be judged against a sample (its `When` threw): the other rules continue, and it is still asked of every sample, its later failures unsaid.
 - **1031** the plane's rules or its policies stopped on a failure: the plane and its other readers continue.
+- **1035** a policy's hold on a target ended, but the tree could not be routed again: its polls stay as they were until the next change routes it.
+- **1036** a pass of the identify cadence failed: the devices are as the last pass left them, and the next pass runs on the cadence.
 - **1109** a USM user's credential could not be read, from a file or the keyring: that user is skipped, so their requests are refused as an unknown user, and every other user still works.
 - **1301**, **1302**, **1303** a reply that matched no request, came from the wrong source, or could not be read: dropped, and the request that was waiting times out on its own.
 - **1304** receiving on a socket failed: the socket stays open and goes on receiving.

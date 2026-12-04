@@ -160,6 +160,7 @@ internal sealed class FathomHostedConfiguration(
     private async Task IdentifyAsync(SnmpIdentifyOptions identify, CancellationToken stopping)
     {
         TimeProvider clock = plane.GetService<TimeProvider>() ?? TimeProvider.System;
+        ILogger log = (plane.GetService<ILoggerFactory>() ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null));
         try
         {
             // Once now, then on the cadence: a PeriodicTimer, the core's one shape for a cadence (CONVENTIONS §3), so a
@@ -167,12 +168,23 @@ internal sealed class FathomHostedConfiguration(
             using PeriodicTimer? cadence = identify.Every is { } every ? new PeriodicTimer(every, clock) : null;
             do
             {
-                if (FathomEnvironments.NeighborSources(options.CurrentValue).Any()) await root.ExploreAsync(identify.Hops, stopping).ConfigureAwait(false);
-                else await root.IdentifyAsync(stopping).ConfigureAwait(false);
+                // One pass that fails is that pass, said (1036); the next runs on the cadence. It used to end the
+                // cadence for good, and the failure surfaced only when the host stopped.
+                try
+                {
+                    if (FathomEnvironments.NeighborSources(options.CurrentValue).Any()) await root.ExploreAsync(identify.Hops, stopping).ConfigureAwait(false);
+                    else await root.IdentifyAsync(stopping).ConfigureAwait(false);
+                }
+#pragma warning disable CA1031 // a pass that fails is said and the cadence goes on; the host is not the pass's to end
+                catch (Exception failure) when (failure is not OperationCanceledException || !stopping.IsCancellationRequested)
+#pragma warning restore CA1031
+                {
+                    FathomLog.IdentifyPassFailed(log, failure);
+                }
             }
             while (cadence is not null && await cadence.WaitForNextTickAsync(stopping).ConfigureAwait(false));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
             // the host stopped
         }

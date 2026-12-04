@@ -214,6 +214,18 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A lifted policy hold lets go of its timer, and says when it cannot re-route.** Each denial kept a timer and a
+  stop registration for the data plane's whole life, and a re-route that failed when the hold lifted was dropped
+  without a word. The timer and its registration now go when the hold lifts, and a failed re-route is logged
+  (event 1035).
+- **One failed identify pass no longer ends the cadence.** A pass that failed as a whole stopped identification for
+  good, and the failure surfaced only when the host stopped. It is now logged (event 1036), and the next pass runs
+  on the cadence.
+- **Display hints:**
+  - The `*` repeat indicator (RFC 2579 §3.1) takes its count from the value's next octet, with the terminator after
+    the last repetition. It used to render the count octet as data.
+  - A negative INTEGER under an `x`, `o` or `b` hint shows its sign: `-1`, not `FFFFFFFFFFFFFFFF`.
+  - A Gauge32 or Counter32 convention takes its integer hint (a temperature in hundredths as `d-2` reads `21.50`).
 - **Naming an instance no longer scans the corpus.** `SnmpMib.Find(oid)`, behind every rendered sample, walked back
   from the OID's place in the sorted corpus across every sibling subtree to its definition: milliseconds per sample
   in a large corpus. It now binary-searches each prefix, longest first, through the span `BinarySearch` with a

@@ -209,20 +209,36 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
             // Measured from the match, not from now: the sample was judged when it arrived, and this runs
             // after the re-route, however long that took -- the hold is the policy's word, not the plane's lag.
             if (target.DeniedUntil() is not { } until) return;
+            // Armed only once its stop registration exists, so the lift can let go of both: a timer and a registration
+            // per denial used to be held for the plane's whole life.
+            CancellationTokenRegistration registration = default;
             ITimer? timer = null;
             timer = clock.CreateTimer(_ =>
             {
                 if (stopped.IsCancellationRequested) return;
                 if (target.Expired(clock, audit))
                 {
-                    root.RerouteAsync().AsTask().ContinueWith(static _ => { }, TaskScheduler.Default);
+                    registration.Dispose();
+                    timer?.Dispose();
+                    _ = RerouteAsync(target.Target.Name);
                     return;
                 }
 
                 // Matched again since: the hold moved. Wait out the rest of it.
                 if (target.DeniedUntil() is { } later) timer?.Change(Remaining(later), Timeout.InfiniteTimeSpan);
-            }, null, Remaining(until), Timeout.InfiniteTimeSpan);
-            stopped.Register(timer.Dispose);
+            }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            registration = stopped.Register(timer.Dispose);
+            timer.Change(Remaining(until), Timeout.InfiniteTimeSpan);
+        }
+
+        // The re-route a lifted hold asks for, on the timer's thread: a failure is said (1035), where it was dropped.
+        private async Task RerouteAsync(string target)
+        {
+            try { await root.RerouteAsync(stopped).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (stopped.IsCancellationRequested) { /* the plane stopped */ }
+#pragma warning disable CA1031 // a hold that could not be lifted is said, and the plane goes on: the next change routes again
+            catch (Exception failure) { if (audit is not null) FathomLog.HoldLiftFailed(audit, failure, target); }
+#pragma warning restore CA1031
         }
 
         private TimeSpan Remaining(DateTimeOffset until)
