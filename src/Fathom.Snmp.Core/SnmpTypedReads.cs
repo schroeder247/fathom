@@ -59,7 +59,7 @@ public static class SnmpTypedReads
             // as a value would answer 0 or "" for "absent", which is the silent wrong answer this whole
             // layer exists to refuse.
             if (sample.Value.IsException)
-                throw new SnmpProtocolException($"{oid} is {sample.Value.Type}: the agent has no such value to read");
+                throw new SnmpNoSuchObjectException(oid.ToString(), oid.ToOid(), sample.Value.Type);
 
             return sample.Value.As<T>();
         }

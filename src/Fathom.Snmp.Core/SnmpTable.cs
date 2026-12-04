@@ -51,7 +51,12 @@ public sealed class SnmpRow : IReadOnlyDictionary<string, SnmpValue>
     /// <summary>The value of a column as <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">What to read it as.</typeparam>
     /// <param name="column">The column's descriptor.</param>
-    public T Get<T>(string column) => _columns[column].As<T>();
+    /// <exception cref="SnmpNoSuchObjectException">The agent answered that the row holds no value in that column.</exception>
+    public T Get<T>(string column)
+    {
+        SnmpValue value = _columns[column];
+        return value.IsException ? throw new SnmpNoSuchObjectException($"{column} of row {Index}", instance: null, value.Type) : value.As<T>();
+    }
 
     /// <inheritdoc/>
     public IEnumerable<string> Keys => _columns.Keys;

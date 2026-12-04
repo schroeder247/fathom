@@ -343,6 +343,56 @@ public sealed class SnmpProtocolException : SnmpException
 }
 
 /// <summary>
+/// Thrown when a value was asked for and the agent answered that it holds none: an exception value
+/// (<c>noSuchObject</c>, <c>noSuchInstance</c> or <c>endOfMibView</c>, RFC 3416 §4.2.1) where a value was read as a
+/// type. Not a failure of the exchange -- the agent answered, and absence is its answer -- so a reader that expects
+/// it asks <c>TryGet</c>, which says it found nothing; and never a value, because 0 for a counter the device does not
+/// have is the silent wrong answer.
+/// </summary>
+public sealed class SnmpNoSuchObjectException : SnmpException
+{
+    /// <summary>Initializes the exception.</summary>
+    public SnmpNoSuchObjectException()
+    {
+    }
+
+    /// <summary>Initializes the exception with a message.</summary>
+    public SnmpNoSuchObjectException(string? message) : base(message)
+    {
+    }
+
+    /// <summary>Initializes the exception with a message and an inner exception.</summary>
+    public SnmpNoSuchObjectException(string? message, Exception? innerException) : base(message, innerException)
+    {
+    }
+
+    /// <summary>Initializes the exception for the object that was asked for and what the agent answered.</summary>
+    /// <param name="name">The object as the caller named it, for the message.</param>
+    /// <param name="instance">The object's OID, when the reader knows it.</param>
+    /// <param name="kind">Which exception value the agent answered.</param>
+    public SnmpNoSuchObjectException(string name, Oid? instance, SmiType kind)
+        : base($"{name} is {Name(kind)}: the agent holds no value there to read")
+    {
+        Object = instance;
+        Kind = kind;
+    }
+
+    /// <summary>The object that has no value, when the reader knew its OID.</summary>
+    public Oid? Object { get; }
+
+    /// <summary>What the agent answered: <see cref="SmiType.NoSuchObject"/>, <see cref="SmiType.NoSuchInstance"/> or <see cref="SmiType.EndOfMibView"/>.</summary>
+    public SmiType Kind { get; }
+
+    private static string Name(SmiType kind) => kind switch
+    {
+        SmiType.NoSuchObject => "noSuchObject",
+        SmiType.NoSuchInstance => "noSuchInstance",
+        SmiType.EndOfMibView => "endOfMibView",
+        _ => kind.ToString(),
+    };
+}
+
+/// <summary>
 /// Thrown when a message is larger than the path will carry: this host refused to send it as one datagram
 /// (the socket's <c>SocketError.MessageSize</c>). Nothing was sent, so nothing was waited for, and the target
 /// is not at fault.

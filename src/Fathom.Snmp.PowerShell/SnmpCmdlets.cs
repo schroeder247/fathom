@@ -410,6 +410,7 @@ public abstract class SnmpCmdletBase : PSCmdlet
     internal static ErrorCategory Category(SnmpException failure) => failure switch
     {
         SnmpUnreachableException => ErrorCategory.ConnectionError,        // it did not answer
+        SnmpNoSuchObjectException => ErrorCategory.ObjectNotFound,        // it answered that there is nothing there
         SnmpAuthenticationException => ErrorCategory.SecurityError,       // it refused us
         SnmpErrorException => ErrorCategory.InvalidOperation,             // it answered, with an error-status
         SnmpOverloadedException => ErrorCategory.LimitsExceeded,          // too much at once

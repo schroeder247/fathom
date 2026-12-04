@@ -423,6 +423,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     refused by user and protocol where the engine is built, not as a `CryptographicException` from every datagram.
 ## Breaking changes
 
+- **Absent is not zero: `Get<T>` of an object the agent does not hold throws `SnmpNoSuchObjectException`.**
+  `SnmpVariableSet.Get<T>` and `SnmpRow.Get<T>` read `noSuchObject`, `noSuchInstance` and `endOfMibView` as a value —
+  `0` for a counter, `TimeSpan.Zero` for an uptime, the text "noSuchInstance" for a string — and `TryGet<T>` said it
+  had found one. `Get<T>` now throws `SnmpNoSuchObjectException` (an `SnmpException`, carrying the object and which
+  exception value the agent answered), and `TryGet<T>` returns `false`. The typed read (`GetValueAsync`) throws the
+  same type where it threw `SnmpProtocolException`. The value itself is still `set["ifInOctets.99"]`, whose
+  `IsException` is true. In PowerShell the error's category is `ObjectNotFound`.
+
 - **The command line's exit codes say what happened.** `1` was every device outcome, so a script retried a wrong
   passphrase as it would a timeout. Now: `0` done; `1` this machine could not (a file, a port, a permission); `2` the
   command was wrong; `3` no answer; `4` refused (credentials, or not permitted); `5` the agent answered with an
