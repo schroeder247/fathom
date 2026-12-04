@@ -571,7 +571,8 @@ public class V3ServerTests
         await using var writable = new UdpSnmpListener(new SnmpAgent(Served(), writeUsers: ["operator"]), new IPEndPoint(IPAddress.Loopback, 0), usm: new UsmEngine(EngineId, [user]));
         await using var exchange = new UdpSnmpExchange();
         V3SnmpChannel To(IPEndPoint at) => new(exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
-            new SnmpTarget { Name = "core-1", EndPoint = at, Version = SnmpVersion.V3, User = user, Timeout = TimeSpan.FromSeconds(5) });
+            // The assertion is the agent's answer, not its speed: 5s was missed twice on a loaded Windows runner, so the budget is the 10s other exchange tests give a busy machine.
+            new SnmpTarget { Name = "core-1", EndPoint = at, Version = SnmpVersion.V3, User = user, Timeout = TimeSpan.FromSeconds(10) });
         var renamed = new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("renamed"u8.ToArray()));
 
         await using V3SnmpChannel refusedChannel = To(readOnly.EndPoint);
