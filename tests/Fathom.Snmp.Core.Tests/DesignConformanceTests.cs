@@ -263,10 +263,15 @@ public sealed partial class DesignConformanceTests
         Assert.Empty(offenders);
     }
 
+    /// <summary>
+    /// One id is one event across everything that logs: the catalogue, the diagnostics page and an operator's filter
+    /// name an id without its assembly, so Wire's, Analysis's and Ldap's ids, which sit inside Core's ranges, are
+    /// held to the same rule as Core's own.
+    /// </summary>
     [Fact]
-    public void Logger_message_event_ids_are_unique_across_the_assembly()
+    public void Logger_message_event_ids_are_unique_across_every_assembly_that_logs()
     {
-        List<(MethodInfo Method, LoggerMessageAttribute Attribute)> messages = LoggerMessages(Library).ToList();
+        List<(MethodInfo Method, LoggerMessageAttribute Attribute)> messages = LoggingAssemblies().SelectMany(LoggerMessages).ToList();
         Assert.NotEmpty(messages);
 
         List<string> duplicates = messages

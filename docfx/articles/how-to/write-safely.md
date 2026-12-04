@@ -1,8 +1,10 @@
 # Write safely
 
-A SET is a read of the result: `SetAsync` writes and streams back what the agent now holds, so a write
-looks like every other verb. The safety comes from composition — a channel that cannot write, a channel
-confined to a subtree — refused by the SDK before a datagram leaves, never filtered silently.
+A write is one awaited call: `SetValueAsync` writes through the object's handle, so the value goes out as the MIB
+types it, and answers what the agent now holds. Beneath it, `SetAsync` is the protocol's verb: bindings in, the
+Response streamed back like every other read, and like every stream it sends nothing until it is enumerated. The
+safety comes from composition — a channel that cannot write, a channel confined to a subtree — refused by the SDK
+before a datagram leaves, never filtered silently.
 
 ## Prerequisites
 
@@ -16,11 +18,13 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 
 <!-- snippet: write-safely-one-object -->
 ```csharp
-var newName = new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("edge-9"u8.ToArray()));
-
-await foreach (SnmpVariableSample written in channel.SetAsync([newName]))
-    Console.WriteLine($"{written.Object.Name} is now {written.Value}");
+string now = await channel.SetValueAsync(SnmpV2Mib.SysName, "edge-9");     // one SET, typed by the MIB, awaited
+Console.WriteLine($"sysName.0 is now {now}");
 ```
+
+A cell takes its row's INDEX, and its column's type: `await channel.SetValueAsync(IfMib.IfAdminStatus, Oid.Parse("3"),
+IfMib.IfAdminStatusValue.Down)` sends the number 2, and a `[Flags]` BITS column goes out as its octets. The
+examples below use `SetAsync` with `newName`, the same write as a raw binding: `sysName.0` as an OCTET STRING.
 
 Output:
 

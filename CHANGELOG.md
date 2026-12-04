@@ -6,6 +6,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`SetValueAsync`: a write is one awaited call, typed by the MIB.**
+  `string now = await channel.SetValueAsync(SnmpV2Mib.SysName, "edge-9")` writes a scalar and answers what the agent
+  now holds. `SetValueAsync(IfMib.IfAdminStatus, index, IfAdminStatusValue.Down)` writes a cell, and also takes a
+  row key. The value goes out as the object's syntax: an enum as its number, a `[Flags]` BITS value as its octets,
+  a `PhysicalAddress` as six octets. A refusal throws the agent's error-status. `SetAsync` stays the protocol's
+  verb, but it streams, so as a bare statement it sent nothing.
 - **Fathom installs every way a platform installs software.** Each release now also carries:
   - **Windows:** an MSI per architecture (`fathom-snmp-<version>-win-x64.msi`, `-win-arm64.msi`; WiX v7), per machine, with
     three features: the command line on the system PATH (always), the PowerShell module in PowerShell 7's all-users
