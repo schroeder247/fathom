@@ -175,7 +175,7 @@ jobs:
           dotnet tool install --tool-path "$RUNNER_TEMP/pwsh" PowerShell --version '7.6.*'
           version="${GITHUB_REF_NAME#v}"
           unzip -q "artifacts/release/Fathom.Snmp-$version.zip" -d "$RUNNER_TEMP/module"
-          "$RUNNER_TEMP/pwsh/pwsh" -NoProfile -Command "Publish-PSResource -Path '$RUNNER_TEMP/module/Fathom' -Repository PSGallery -ApiKey \$env:PSGALLERY_API_KEY"
+          "$RUNNER_TEMP/pwsh/pwsh" -NoProfile -Command "Publish-PSResource -Path '$RUNNER_TEMP/module/Fathom.Snmp' -Repository PSGallery -ApiKey \$env:PSGALLERY_API_KEY"
 
   homebrew-and-scoop:
     needs: publish
