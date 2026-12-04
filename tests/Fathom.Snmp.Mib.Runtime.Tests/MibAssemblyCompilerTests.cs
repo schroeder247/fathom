@@ -255,6 +255,51 @@ public sealed class MibAssemblyCompilerTests
         }
     }
 
+    /// <summary>
+    /// <b>A vendor module with a MAC address compiles.</b> MacAddress and PhysAddress columns are emitted as
+    /// <c>System.Net.NetworkInformation.PhysicalAddress</c>, whose assembly the audit did not admit, so every module
+    /// that had one -- most switch and router MIBs -- was refused before it was signed.
+    /// </summary>
+    [Fact]
+    public void A_module_with_a_mac_address_column_compiles()
+    {
+        string source = Write(AcmeMib
+            .Replace("DisplayString\n                FROM SNMPv2-TC;", "DisplayString, MacAddress\n                FROM SNMPv2-TC;", StringComparison.Ordinal)
+            .Replace("END", """
+                acmeBaseMac OBJECT-TYPE
+                    SYNTAX      MacAddress
+                    MAX-ACCESS  read-only
+                    STATUS      current
+                    DESCRIPTION "The chassis's base MAC address."
+                    ::= { acmeSystem 2 }
+
+                END
+                """, StringComparison.Ordinal));
+
+        MibAssemblyManifest compiled = new MibAssemblyCompiler().Compile(source);
+
+        Assert.Contains("ACME-MIB", compiled.Modules);
+    }
+
+    /// <summary>
+    /// <b>A module saved with a byte-order mark is current once compiled.</b> Its sources were hashed as re-encoded text
+    /// at compile and as the file's bytes at the check, so a BOM (or any byte the re-encoding changed) made it stale the
+    /// moment it was built: compiled again at every start, and never loaded from the cache.
+    /// </summary>
+    [Fact]
+    public void A_module_saved_with_a_byte_order_mark_is_current_after_it_is_compiled()
+    {
+        string source = Write();
+        File.WriteAllText(source, AcmeMib, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        new MibAssemblyCompiler().Compile(source);
+        int compiles = MibAssemblyCompiler.Compiles;
+
+        using FathomContext context = Context(mibs => mibs.Modules.Add(source));
+
+        Assert.True(Types(context).TryGetValue("ACME-MIB", out _));
+        Assert.Equal(compiles, MibAssemblyCompiler.Compiles);                                 // loaded from the cache, not compiled again
+    }
+
     [Fact]
     public void A_mib_that_does_not_compile_names_its_module()
     {

@@ -192,6 +192,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A MIB with a MAC address column compiled to an assembly the cache refused.** A `MacAddress` column binds to
+  `System.Net.NetworkInformation.PhysicalAddress`, and the audit that reads every compiled MIB before it is signed
+  admitted no type from that assembly, so `Import-SnmpMib` and `fathom mib import` refused any module with one (most
+  vendor interface and bridge MIBs) as reaching "beyond what a MIB's types need". The audit now admits that one type;
+  the rest of the assembly (`Ping`, `NetworkInterface`) reaches the host and is still refused.
+- **A MIB saved with a byte order mark was compiled again on every load.** The compiler hashed a source's decoded
+  text, which drops the mark, while the cache checks the file's bytes, so such a module never matched its own
+  manifest. Both now hash the bytes on disk.
 - **A host whose DNS resolver could not start could not read even an address.** The framework's DNS resolver, which
   discovery uses for the names a configuration lists, throws "At least one DNS server is required" from its
   constructor on a host where it finds no server -- a Windows 11 host that lists one did -- and discovery built it
