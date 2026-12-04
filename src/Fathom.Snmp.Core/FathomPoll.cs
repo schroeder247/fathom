@@ -155,8 +155,8 @@ internal sealed class FathomPoll : IAsyncDisposable
         long tick = Interlocked.Increment(ref _tick);
         long started = _clock.GetTimestamp();
         // The tick's span: every exchange the read costs is a child of it, so one trace is one tick.
-        using Activity? activity = FathomTracing.Source.StartActivity("snmp.poll");
-        activity?.SetTag("fathom.node", _node).SetTag("fathom.tick", tick);
+        using Activity? activity = FathomTracing.Source.StartActivity(FathomTelemetryNames.SpanPoll);
+        activity?.SetTag(FathomTelemetryNames.TagNode, _node).SetTag(FathomTelemetryNames.TagTick, tick);
         try
         {
             await foreach (SnmpVariableSample sample in _source.GetAsync(_plan.Objects, stop).ConfigureAwait(false))

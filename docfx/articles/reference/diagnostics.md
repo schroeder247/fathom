@@ -248,8 +248,11 @@ SDK logs is on this list or one of the two after it, and
 The same layers export the meter `Fathom.Snmp.Core` (`fathom.poll.ticks`, `fathom.poll.failed`, `fathom.poll.duration`,
 `fathom.exchange.retransmits`, `fathom.reads`, `fathom.plane.dropped`, and the gauges `fathom.targets`, `fathom.exchange.pending`,
 `fathom.plane.readers`, `fathom.host.udp.undelivered`) and the activity source `Fathom.Snmp.Core` (a `snmp.poll` span per
-tick with a `snmp.exchange` client span per datagram). In process, `FathomContext.Status` is the same state folded up
-the tree. See [Scale an environment](../how-to/scale-an-environment.md).
+tick with a `snmp.exchange` client span per datagram). Every one of those names, and the tags on them, is a constant of
+`FathomTelemetryNames` (`PollDuration`, `TagNode`…), so a view or an alert written in code names them. Fathom's tags carry
+its namespace on metrics and spans alike (`fathom.node`, `fathom.target`, `fathom.operation`, `fathom.agent`,
+`fathom.usm.counter`); `error.type`, `server.address` and `server.port` are the semantic conventions' own. In process,
+`FathomContext.Status` is the same state folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md).
 
 ## Next
 

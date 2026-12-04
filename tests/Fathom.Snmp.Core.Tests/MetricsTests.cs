@@ -67,8 +67,8 @@ public sealed class MetricsTests
         await using ServiceProvider services = new ServiceCollection().AddMetrics().AddSingleton<TimeProvider>(clock).BuildServiceProvider();
         IMeterFactory meters = services.GetRequiredService<IMeterFactory>();
         var metrics = new FathomMetrics(meters);
-        using var ticks = new MetricCollector<long>(meters, FathomMetrics.MeterName, "fathom.poll.ticks");
-        using var duration = new MetricCollector<double>(meters, FathomMetrics.MeterName, "fathom.poll.duration");
+        using var ticks = new MetricCollector<long>(meters, FathomMetrics.MeterName, FathomTelemetryNames.PollTicks);
+        using var duration = new MetricCollector<double>(meters, FathomMetrics.MeterName, FathomTelemetryNames.PollDuration);
         var wire = new Wire();
         var target = new SnmpTarget { Name = "core-1", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161) };
         await using var node = new FathomTargetNode(target, wire, clock: clock, metrics: metrics);
@@ -80,7 +80,34 @@ public sealed class MetricsTests
 
         CollectedMeasurement<long> tick = Assert.Single(ticks.GetMeasurementSnapshot());
         Assert.Equal(1, tick.Value);
-        Assert.Equal("core-1", tick.Tags["node"]);
+        Assert.Equal("core-1", tick.Tags[FathomTelemetryNames.TagNode]);
         Assert.Single(duration.GetMeasurementSnapshot());
+    }
+
+    /// <summary>
+    /// <b>Every instrument the meter creates is named by a constant</b> (<see cref="FathomTelemetryNames"/>), and every
+    /// instrument constant names one it creates: a dashboard written against the constants cannot drift from the meter.
+    /// </summary>
+    [Fact]
+    public async Task Every_instrument_is_named_by_a_telemetry_constant_and_every_constant_by_an_instrument()
+    {
+        await using ServiceProvider services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        var metrics = new FathomMetrics(services.GetRequiredService<IMeterFactory>());
+        metrics.Readers(() => 0);
+        metrics.Dropped(() => 0);
+        metrics.Targets(() => 0);
+        metrics.Pending(() => 0);
+        var created = new HashSet<string>(StringComparer.Ordinal);
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, _) => { if (instrument.Meter.Name == FathomMetrics.MeterName) created.Add(instrument.Name); },
+        };
+        listener.Start();
+
+        string[] named = [.. typeof(FathomTelemetryNames).GetFields()
+            .Where(field => field.IsLiteral && !field.Name.StartsWith("Tag", StringComparison.Ordinal) && !field.Name.StartsWith("Span", StringComparison.Ordinal))
+            .Select(field => (string)field.GetRawConstantValue()!)];
+
+        Assert.Equal(named.Order(StringComparer.Ordinal), created.Order(StringComparer.Ordinal));
     }
 }

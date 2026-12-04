@@ -6,6 +6,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`FathomTelemetryNames`: every instrument, span and tag name as a constant.** A view, an alert or a dashboard written in code names them (`FathomTelemetryNames.PollDuration`, `TagNode`), and a conformance test holds the meter's instruments to the constants.
 - **`AddHealthChecks().AddFathom(name, failureStatus, tags, timeout)`.** A host registers Fathom's health check in its own words, as every `IHealthChecksBuilder` extension takes them. A readiness endpoint that selects checks by tag can now include it. It replaces the check `AddFathom` registers by itself, whichever of the two calls comes first, so there is never a duplicate name.
 - **A mistyped object name is answered with what it most likely meant.** `fathom get 10.0.0.1 sysNmae.0` and `Get-SnmpValue -Object ifDecsr.2` now say *did you mean sysName.0?* (or `ifDescr.2`). `SnmpMib.Suggest` returns the descriptors sharing the longest start with the one written (at least three letters, and at least half of it), keeping the instance. `SnmpUnknownObjectException.Suggestions` carries them for code. A name with nothing near it gets no suggestion.
 - **The MIB source generator reports what it could not read, against the `.mib` file.** It used to drop the parser's diagnostics, so a skipped definition just went missing from the types and a file that was no MIB generated nothing, with no message. Now **FA2001** (warning) reports a skipped definition, and **FA2002** (error) a file with no module the parser could read. Both rules are tracked in `AnalyzerReleases.Unshipped.md`, with help links.
@@ -686,6 +687,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **Metric tags carry Fathom's namespace, as the spans' already did.** `node`, `target`, `operation`, `agent` and `usm.counter` are now `fathom.node`, `fathom.target`, `fathom.operation`, `fathom.agent` and `fathom.usm.counter`. The same concept was `node` on a metric and `fathom.node` on its span, and an unprefixed `target` collides with other libraries' tags in a shared backend. `error.type` is unchanged. Dashboards that filter on the old tags need the new names.
 - **`Varbind` is no longer ordered.** It sorted by OID but compared equal by OID and value, so two bindings of one OID with different values were neither ordered nor equal, and a `SortedSet<Varbind>` kept only one. Sort by the key instead: `varbinds.OrderBy(v => v.Oid)`.
 - **A sender's `Trap(oid)` and `Inform(oid)` are extension members** (`SnmpNotificationSenderExtensions`), no longer default interface members. A default member is reachable only through the interface, so `sender.Trap(oid)` failed to compile on a variable typed as `SnmpNotificationSender`; now it works on any sender. An implementer that overrode them returns its builder from its own method.
 - **An `InetAddress` is a `SnmpInetAddress`, not an `IPAddress`.**

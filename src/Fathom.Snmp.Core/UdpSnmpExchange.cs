@@ -219,8 +219,8 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         // One client span per datagram sent, so a trace of a poll tick shows each attempt beneath it.
-        using Activity? activity = FathomTracing.Source.StartActivity("snmp.exchange", ActivityKind.Client);
-        activity?.SetTag("server.address", target.Address.ToString()).SetTag("server.port", target.Port).SetTag("snmp.request_id", requestId);
+        using Activity? activity = FathomTracing.Source.StartActivity(FathomTelemetryNames.SpanExchange, ActivityKind.Client);
+        activity?.SetTag(FathomTelemetryNames.TagServerAddress, target.Address.ToString()).SetTag(FathomTelemetryNames.TagServerPort, target.Port).SetTag(FathomTelemetryNames.TagRequestId, requestId);
 
         // The permit comes BEFORE the correlation slot, so a cancellation between them cannot orphan an
         // entry in the table. RateLimitLease releases on every path, including the throw below.
