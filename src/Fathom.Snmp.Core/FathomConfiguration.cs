@@ -230,7 +230,7 @@ public sealed class SnmpMibOptions
 /// </para>
 /// </remarks>
 [OptionsSection("environments", FathomOptionsCardinality.Named, Order = 40)]
-public sealed class FathomEnvironmentOptions : IFathomScopeWords
+public sealed class FathomEnvironmentOptions : IFathomScopeWords, IFathomNamedOptions
 {
     /// <inheritdoc/>
     public string? Name { get; set; }
@@ -313,7 +313,7 @@ public sealed class FathomEnvironmentOptions : IFathomScopeWords
 /// closet — nested because reach nests: the words it states cascade to the scopes and targets beneath it and
 /// the nearest wins, and a policy or a watch assigned here is in force beneath it.
 /// </summary>
-public sealed class FathomScopeOptions : IFathomScopeWords
+public sealed class FathomScopeOptions : IFathomScopeWords, IFathomNamedOptions
 {
     /// <inheritdoc/>
     public string? Name { get; set; }
@@ -631,7 +631,7 @@ public sealed class SnmpVariableOptions
 /// second declaration of one name continues configuring that row.
 /// </summary>
 [OptionsSection("channels", FathomOptionsCardinality.Named, Order = 80)]
-public sealed class SnmpChannelProfileOptions
+public sealed class SnmpChannelProfileOptions : IFathomNamedOptions
 {
     /// <summary>Where it is: <c>host</c>, <c>host:port</c>, or <c>[::1]:161</c>.</summary>
     [Required(AllowEmptyStrings = false, ErrorMessage = "a channel profile needs an Address")]
@@ -668,7 +668,7 @@ public sealed class SnmpChannelProfileOptions
 /// once — a public one and a management one are two receivers, not a setting.
 /// </summary>
 [OptionsSection("receivers", FathomOptionsCardinality.Named, Order = 100)]
-public sealed class SnmpReceiverOptions
+public sealed class SnmpReceiverOptions : IFathomNamedOptions
 {
     /// <summary>Where to listen: <c>host</c>, <c>host:port</c>, or <c>[::]:162</c>. Port 162 by default.</summary>
     [Required(AllowEmptyStrings = false, ErrorMessage = "a receiver needs a Bind")]
@@ -756,7 +756,7 @@ public sealed class SnmpUserOptions
 /// proxy on another are two agents, not a setting.
 /// </summary>
 [OptionsSection("agents", FathomOptionsCardinality.Named, Order = 120)]
-public sealed class SnmpAgentOptions
+public sealed class SnmpAgentOptions : IFathomNamedOptions
 {
     /// <summary>Where to listen: <c>host</c>, <c>host:port</c>, or <c>[::]:161</c>. Port 161 by default.</summary>
     [Required(AllowEmptyStrings = false, ErrorMessage = "an agent needs a Bind")]
@@ -858,7 +858,7 @@ public sealed class SnmpAgentOptions
 /// </para>
 /// </remarks>
 [OptionsSection("watches", FathomOptionsCardinality.Named, Order = 140)]
-public sealed class FathomWatchOptions
+public sealed class FathomWatchOptions : IFathomNamedOptions
 {
     /// <summary>The objects to poll, by name or OID: <c>sysUpTime.0</c>, <c>ifInOctets.1</c>, <c>1.3.6.1.2.1.1.5.0</c>.</summary>
     public IList<string> Objects { get; } = [];

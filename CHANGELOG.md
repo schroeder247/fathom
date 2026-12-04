@@ -198,6 +198,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **`using Fathom;` no longer gives every dictionary an `Add(name)`.** The section verbs `Add(name)` and
+  `Add(name, configure)` extended any `IDictionary<string, T>` whose `T` had a parameterless constructor, so a
+  program's own dictionaries gained a verb that adds a new `T`. They now take only Fathom's named rows: the eight
+  option types implement `IFathomNamedOptions`.
 - **A textual convention laid out across lines got the wrong type.** A convention's SYNTAX was read as the rest of
   its line plus the lines indented under it. `SYNTAX` alone on its line, a blank line among the labels, or a
   closing brace in the first column lost the labels or took in the next definition's words. The SYNTAX is now
