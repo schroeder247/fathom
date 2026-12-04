@@ -6,6 +6,9 @@
 # Arch packages on Linux, the pkgs on macOS -- each installed, used and removed by the job that built it -- and last the
 # Homebrew, Scoop and winget manifests and SHA256SUMS.txt over the whole folder. The release workflow calls this and
 # publishes what it assembled; a pull request that touches the packaging runs it to prove it, and so can anyone, by hand.
+#
+# The machine's NuGet sources are listed from outside the repository: its nuget.config clears every source but
+# nuget.org for a restore here, so a listing inside it would never show the source an installer registers.
 name: Packages
 
 on:
@@ -86,7 +89,7 @@ jobs:
               Arp      = @(Get-ItemProperty -ErrorAction SilentlyContinue 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -Like '*Fathom*' | ForEach-Object PSChildName)
               Products = @(Get-Products)
               MsiDirs  = @((Get-Item 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Installer\Folders').GetValueNames() -like '*Fathom*')
-              Sources  = @(dotnet nuget list source)
+              Sources  = @(& { Push-Location $env:RUNNER_TEMP; dotnet nuget list source; Pop-Location })
             } | ConvertTo-Json
           }
           # msiexec, quiet and logged; 3010 (a file replaced at the next restart) is not a clean result here.
@@ -109,7 +112,7 @@ jobs:
           $manifest = Join-Path $pf "PowerShell\Modules\Fathom.Snmp\$moduleVersion\Fathom.Snmp.psd1"
           if (-not (Test-Path $manifest)) { throw "the module is not at $manifest" }
           if ($PSVersionTable.PSVersion -ge [version]'7.6') { pwsh -NoProfile -Command 'Import-Module -Name Fathom.Snmp -ErrorAction Stop; (Get-Module -Name Fathom.Snmp).Version' }
-          if (-not (dotnet nuget list source | Select-String -SimpleMatch 'Fathom SNMP (installed)')) { throw 'the SDK packages are not a NuGet source' }
+          if (-not (& { Push-Location $env:RUNNER_TEMP; dotnet nuget list source; Pop-Location } | Select-String -SimpleMatch 'Fathom SNMP (installed)')) { throw 'the SDK packages are not a NuGet source' }
 
           # The all-users MIB cache Fathom writes as it runs: kept through every upgrade and feature change.
           $mib = Join-Path $env:ProgramData 'Fathom SNMP\mibs\x\signing.key'
@@ -126,7 +129,7 @@ jobs:
           $cached = $installer.ProductInfo((Get-Products), 'LocalPackage')
           Invoke-Msi sdk.log '/i', "`"$new`"", 'REMOVE=SdkPackages'
           Assert-Gone "$pf86\Fathom SNMP", "$pf86\NuGet\Config\Fathom.Snmp.Offline.config" 'REMOVE=SdkPackages'
-          if (dotnet nuget list source | Select-String -SimpleMatch 'Fathom SNMP (installed)') { throw 'REMOVE=SdkPackages left the source' }
+          if (& { Push-Location $env:RUNNER_TEMP; dotnet nuget list source; Pop-Location } | Select-String -SimpleMatch 'Fathom SNMP (installed)') { throw 'REMOVE=SdkPackages left the source' }
           Invoke-Msi module.log '/i', "`"$new`"", 'REMOVE=PowerShellModule'
           Assert-Gone "$pf\PowerShell\Modules\Fathom.Snmp" 'REMOVE=PowerShellModule'
           if (-not (Test-Path $fathom)) { throw 'a feature removal took the command line' }
@@ -149,13 +152,13 @@ jobs:
             "$($key.GetValueKind('Path')) $(@($key.GetValue('Path', '', 'DoNotExpandEnvironmentNames') -split ';' -ne '') -join ';')"
           }
           $userPath = Get-UserPath
-          $sources = dotnet nuget list source | Out-String
+          $sources = & { Push-Location $env:RUNNER_TEMP; dotnet nuget list source; Pop-Location } | Out-String
           Expand-Archive -Path "artifacts/release/fathom-snmp-$version-win-x64-bundle.zip" -DestinationPath bundle
           $installer = Join-Path bundle "fathom-snmp-$version-win-x64" 'install.ps1'
           & $installer -WithSdk
           & (Join-Path $root 'bin\fathom.exe') --version
           if ($LASTEXITCODE -ne 0) { throw 'fathom --version failed' }
-          if (-not (dotnet nuget list source | Select-String -SimpleMatch 'Fathom SNMP (installed)')) { throw 'the bundle did not register the SDK packages' }
+          if (-not (& { Push-Location $env:RUNNER_TEMP; dotnet nuget list source; Pop-Location } | Select-String -SimpleMatch 'Fathom SNMP (installed)')) { throw 'the bundle did not register the SDK packages' }
           # Installed again over itself, then removed with no switches: the manifest knows what the install did.
           & $installer -WithSdk
           $cache = Join-Path $env:LOCALAPPDATA 'fathom-snmp\mibs\x'
@@ -164,7 +167,7 @@ jobs:
           if (Test-Path $root) { Get-ChildItem -Recurse $root | Out-String | Write-Host; throw "uninstalling left $root" }
           if (Test-Path (Join-Path $env:LOCALAPPDATA 'fathom-snmp')) { throw 'the purge left the MIB cache' }
           if ((Get-UserPath) -ne $userPath) { throw "uninstalling did not restore the user PATH: $(Get-UserPath)" }
-          if ((dotnet nuget list source | Out-String) -ne $sources) { throw 'uninstalling did not restore the NuGet sources' }
+          if ((& { Push-Location $env:RUNNER_TEMP; dotnet nuget list source; Pop-Location } | Out-String) -ne $sources) { throw 'uninstalling did not restore the NuGet sources' }
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -209,13 +212,13 @@ jobs:
           test "$(fathom resolve sysUpTime.0)" = 1.3.6.1.2.1.1.3.0
           test -f "/usr/local/share/powershell/Modules/Fathom.Snmp/$module/Fathom.Snmp.psd1"
           if pwsh -NoProfile -c 'exit ($PSVersionTable.PSVersion -ge [version]"7.6" ? 0 : 1)'; then pwsh -NoProfile -c 'Import-Module -Name Fathom.Snmp -ErrorAction Stop'; fi
-          dotnet nuget list source | grep -F 'Fathom SNMP (installed)'
+          (cd / && dotnet nuget list source) | grep -F 'Fathom SNMP (installed)'
           # The all-users MIB cache, as fathom mib --scope all-users leaves it: kept by remove, taken by purge.
           sudo mkdir -p /var/lib/fathom-snmp/mibs && sudo touch /var/lib/fathom-snmp/mibs/x
           sudo apt-get remove -y fathom-snmp fathom-snmp-powershell fathom-snmp-sdk
           test -e /var/lib/fathom-snmp/mibs/x || fail 'apt remove took the MIB cache, which only a purge may'
           [ "$(states)" = "$(printf 'rc fathom-snmp\nrc fathom-snmp-powershell')" ] || fail "after remove: $(states)"
-          dotnet nuget list source | grep -F 'Fathom SNMP (installed)' && fail 'removing fathom-snmp-sdk left the NuGet source'
+          (cd / && dotnet nuget list source) | grep -F 'Fathom SNMP (installed)' && fail 'removing fathom-snmp-sdk left the NuGet source'
           sudo apt-get purge -y fathom-snmp fathom-snmp-powershell
           [ -z "$(states)" ] || fail "after purge: $(states)"
           present < owned | grep -vxFf before && fail 'removing the packages left these behind'
@@ -307,12 +310,12 @@ jobs:
           version=$(dotnet msbuild src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj -getProperty:Version)
           tar -xzf "artifacts/release/fathom-snmp-$version-linux-x64-bundle.tar.gz"
           bundle="./fathom-snmp-$version-linux-x64/install.sh"
-          snapshot() { { find ~/.local 2>/dev/null || true; } | sort; dotnet nuget list source; }
+          snapshot() { { find ~/.local 2>/dev/null || true; } | sort; (cd / && dotnet nuget list source); }
           snapshot > before.txt
           "$bundle" --with-sdk
           ~/.local/bin/fathom --version
           test "$(readlink ~/.local/bin/fathom)" = ../lib/fathom-snmp/fathom
-          dotnet nuget list source | grep -F 'Fathom SNMP (installed)'
+          (cd / && dotnet nuget list source) | grep -F 'Fathom SNMP (installed)'
           # Installed again over itself, then removed with no options: the manifest knows what the install did.
           "$bundle" --with-sdk
           "$bundle" --uninstall
@@ -378,7 +381,7 @@ jobs:
           /usr/local/bin/fathom --version
           test -f "/usr/local/share/powershell/Modules/Fathom.Snmp/$module/Fathom.Snmp.psd1"
           if pwsh -NoProfile -c 'exit ($PSVersionTable.PSVersion -ge [version]"7.6" ? 0 : 1)'; then pwsh -NoProfile -c 'Import-Module -Name Fathom.Snmp -ErrorAction Stop'; fi
-          dotnet nuget list source | grep -F 'Fathom SNMP (installed)'
+          (cd / && dotnet nuget list source) | grep -F 'Fathom SNMP (installed)'
           # What the three receipts list, read before they go, and the all-users MIB cache as fathom mib would leave it.
           receipts=$(pkgutil --pkgs | grep -F io.github.schroeder247.fathom-snmp.)
           test "$(echo "$receipts" | wc -l)" -eq 3
@@ -396,7 +399,7 @@ jobs:
                    "/Library/Application Support/Fathom SNMP"; do
             if [ -e "$p" ] || [ -L "$p" ]; then echo "uninstalling left $p"; exit 1; fi
           done
-          if dotnet nuget list source | grep -F 'Fathom SNMP (installed)'; then echo 'uninstalling left the NuGet source'; exit 1; fi
+          if (cd / && dotnet nuget list source) | grep -F 'Fathom SNMP (installed)'; then echo 'uninstalling left the NuGet source'; exit 1; fi
           if [ "$(owners)" != "$before" ]; then echo 'uninstalling changed a shared folder:'; diff <(echo "$before") <(owners) || true; exit 1; fi
           # Again, from the copy (the first run removed the script): it finds nothing, says so, and changes nothing.
           sudo sh "$RUNNER_TEMP/uninstall.sh" | tee again.txt
@@ -408,12 +411,12 @@ jobs:
           version=$(dotnet msbuild src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj -getProperty:Version)
           tar -xzf "artifacts/release/fathom-snmp-$version-osx-arm64-bundle.tar.gz"
           bundle="./fathom-snmp-$version-osx-arm64/install.sh"
-          snapshot() { { find ~/.local 2>/dev/null || true; } | sort; dotnet nuget list source; }
+          snapshot() { { find ~/.local 2>/dev/null || true; } | sort; (cd / && dotnet nuget list source); }
           snapshot > before.txt
           "$bundle" --with-sdk
           ~/.local/bin/fathom --version
           test "$(readlink ~/.local/bin/fathom)" = ../lib/fathom-snmp/fathom
-          dotnet nuget list source | grep -F 'Fathom SNMP (installed)'
+          (cd / && dotnet nuget list source) | grep -F 'Fathom SNMP (installed)'
           # Installed again over itself, then removed with no options: the manifest knows what the install did.
           "$bundle" --with-sdk
           "$bundle" --uninstall

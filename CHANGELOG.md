@@ -6,6 +6,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`-Verbose` shows how a read went on the wire.** A read cmdlet run with `-Verbose` (or with `$VerbosePreference` set to show it) writes its own requests, retransmits, replies and error-statuses as verbose records. They are scoped to that invocation, so a poll running meanwhile is not shown, and without the switch the shell stays quiet about them as before.
 - **`SnmpServedTwins.WhenServedAsync(target)`: await a twin instead of polling for it.** A twin is bound when its target first reports. The tutorial and cookbook polled `Count` with `Task.Delay` until then; they now await `Task.WhenAll` of the targets they read. The task faults with `ObjectDisposedException` if the twins close first.
 - **`Receive-SnmpTrap`: a receiver's traps and informs on the pipeline.**
   - It reads the context's receiver (the `Receivers` section) and writes each `SnmpNotification` as it arrives.
@@ -230,7 +231,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
-- **Every package version is written once, in `Directory.Packages.props`** (central package management). Restore uses nuget.org only, through a cleared and source-mapped `nuget.config`. `LangVersion` (14) and `AnalysisLevel` (`10.0-all`) are pinned, so an SDK that rolls forward cannot bring a new rule that fails an unchanged build.
+- **Every package version is written once, in `Directory.Packages.props`** (central package management). Restore uses nuget.org only: `nuget.config` clears every other source. `LangVersion` (14) and `AnalysisLevel` (`10.0-all`) are pinned, so an SDK that rolls forward cannot bring a new rule that fails an unchanged build.
 
 - **`AddFathom(configuration)` reads a root's `Fathom` section, as `FathomContext.From` does.** `builder.Services.AddFathom(builder.Configuration)` and `AddFathom(yaml)` bind without `.GetSection("Fathom")`, which every caller wrote. A section given directly binds as before.
 
