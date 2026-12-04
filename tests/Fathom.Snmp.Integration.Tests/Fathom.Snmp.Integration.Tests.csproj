@@ -4,7 +4,7 @@
     gate pins those 6. The same contract against the lab's real agents, and the facts only a real network or
     another implementation can settle (a subnet sweep, net-snmp's traps, Zabbix, snmp_exporter), are opt-in
     (FATHOM_LAB=1) and skip anywhere else; a skipped fact does not count toward the pin, so lab/test.sh pins
-    all 18 where every one of them runs.
+    all 24 where every one of them runs.
   -->
   <PropertyGroup>
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 6</TestingPlatformCommandLineArguments>
