@@ -6932,7 +6932,7 @@ core-1 127.0.0.1:1161</maml:para>
       <command:noun>SnmpMib</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The import is a word in the configuration — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the context is realised again from it, with its environments, targets and everything else the configuration says, so what the runspace resolves is always what its configuration says and `(Get-FathomContext).Options.Mibs` shows it. Files pipe in from Get-ChildItem. In a configuration file the same words are the `Mibs` section's `Modules` and `Directories` lists.
+      <maml:para>Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The import is a word in the configuration — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the context is realised again from it, with its environments, targets and everything else the configuration says, so what the runspace resolves is always what its configuration says and `(Get-FathomContext).Options.Mibs` shows it. Files pipe in from Get-ChildItem, or a wildcard names them (`-Path ./mibs/*.mib`); however many there are, the context is realised once, after the last. In a configuration file the same words are the `Mibs` section's `Modules` and `Directories` lists.
 
 Each file is also compiled into the module's types, by the same emitter the SDK's build uses for the modules it ships: parse, generate, compile, sign, each a stage of the progress bar, naming the module. The compiled assembly, `Fathom.Mibs.&lt;MODULE&gt;.dll`, goes into the -Scope's cache beside a manifest signed with that scope's key, and its path joins the configuration's `Mibs.Assemblies`. From then on Get-SnmpTable hands back the module's tables as their compiled records, Get-SnmpValue its groups as their records, and Get-SnmpModule the module as its snapshot — exactly as for IF-MIB. The next session, or a service reading the same configuration file, loads the cached assembly without compiling; a change to the MIB file, or a new Fathom, makes it stale, and it is compiled again rather than loaded. A file that parses but does not compile is an error (`MibCompileFailed`, InvalidData) naming the module, and the context stays as it was; in a directory it is a warning and the rest import.
 
@@ -6949,12 +6949,53 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Import-SnmpMib</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="PSPath, FullName">
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
           <maml:name>Path</maml:name>
           <maml:description />
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
           <dev:type>
-            <maml:name>String</maml:name>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="PSPath, FullName, LP">
+          <maml:name>LiteralPath</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>PassThru</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Scope</maml:name>
+          <maml:description />
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">CurrentUser</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">AllUsers</command:parameterValue>
+          </command:parameterValueGroup>
+          <command:parameterValue required="true" variableLength="false">MibAssemblyScope</command:parameterValue>
+          <dev:type>
+            <maml:name>MibAssemblyScope</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>WhatIf</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Confirm</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
@@ -7002,6 +7043,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>SwitchParameter</maml:name>
         </dev:type>
       </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="PSPath, FullName, LP">
+        <maml:name>LiteralPath</maml:name>
+        <maml:description>
+          <maml:para>A file or directory taken exactly as written, wildcard characters and all. What a file piped from Get-ChildItem binds to, by its PSPath or FullName.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>PassThru</maml:name>
         <maml:description>
@@ -7011,14 +7062,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>SwitchParameter</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="PSPath, FullName">
+      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue)" position="0" aliases="none">
         <maml:name>Path</maml:name>
         <maml:description>
-          <maml:para>A `.mib` file, or a directory of them; a relative path is taken from the current location. A file joins the configuration's `Mibs.Modules`, a directory its `Mibs.Directories`. Pipes in from Get-ChildItem, which binds by FullName or PSPath.</maml:para>
+          <maml:para>A `.mib` file, or a directory of them, or a wildcard naming several (`./mibs/*.mib`); a relative path is taken from the current location. A file joins the configuration's `Mibs.Modules`, a directory its `Mibs.Directories`. A path that names nothing is a PathNotFound error, and the rest still import.</maml:para>
         </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
-          <maml:name>String</maml:name>
+          <maml:name>String[]</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -7202,7 +7253,8 @@ Import-SnmpMib -Path ./vendor-mibs -PassThru | Group-Object -Property Module -No
         <maml:title>--------- EXAMPLE 3 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Import-SnmpMib -Path ./more-mibs -WhatIf
+        <dev:code>$null = New-Item -ItemType Directory -Path ./more-mibs
+Import-SnmpMib -Path ./more-mibs -WhatIf
 $mibs = (Get-FathomContext).Options.Mibs
 $mibs.Modules | Split-Path -Leaf
 $mibs.Directories | Split-Path -Leaf</dev:code>

@@ -37,7 +37,7 @@ public sealed class GetSnmpIdentityCommand : PSCmdlet
             catch (SnmpException failure)
             {
                 // Non-terminating, as every read is: a piped list of names carries on past the one that is dark.
-                WriteError(new ErrorRecord(failure, "SnmpFailed", SnmpCmdletBase.Category(failure), name));
+                WriteError(new ErrorRecord(failure, SnmpCmdletBase.ErrorId(failure), SnmpCmdletBase.Category(failure), name));
             }
 
             return;

@@ -41,7 +41,7 @@ public abstract class SnmpCmdletBase : PSCmdlet
 
     /// <summary>The community string, for an address given here; <c>public</c> when not given.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
-    [SecretTextTransformation]
+    [SecretTextTransformation(Blank = "public")]
     public string Community { get; set; } = "public";
 
     /// <summary>
@@ -50,7 +50,7 @@ public abstract class SnmpCmdletBase : PSCmdlet
     /// </summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
     [Alias("TimeoutSeconds")]
-    [IntervalTransformation]
+    [IntervalTransformation(Blank = "5s")]
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
@@ -59,10 +59,12 @@ public abstract class SnmpCmdletBase : PSCmdlet
     /// </summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
     [ValidateRange(0, 100)]
+    [BlankIsUnset(2)]
     public int Retries { get; set; } = 2;
 
     /// <summary>The protocol version, for an address given here; v2c when not given. <c>V3</c> needs <see cref="User"/>.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
+    [BlankIsUnset(null)]
     public SnmpVersion? Version { get; set; }
 
     /// <summary>
@@ -71,6 +73,7 @@ public abstract class SnmpCmdletBase : PSCmdlet
     /// </summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
     [Alias("UserName")]
+    [BlankIsUnset(null)]
     public string? User { get; set; }
 
     /// <summary>
@@ -404,7 +407,7 @@ public abstract class SnmpCmdletBase : PSCmdlet
     /// match, and the target it happened to.
     /// </summary>
     private protected void Failed(SnmpException failure, object? target = null)
-        => WriteError(new ErrorRecord(failure, "SnmpFailed", Category(failure), target ?? TargetName));
+        => WriteError(new ErrorRecord(failure, ErrorId(failure), Category(failure), target ?? TargetName));
 
     /// <summary>What kind of failure this is, in the shell's own words rather than ours.</summary>
     internal static ErrorCategory Category(SnmpException failure) => failure switch
@@ -416,7 +419,30 @@ public abstract class SnmpCmdletBase : PSCmdlet
         SnmpOverloadedException => ErrorCategory.LimitsExceeded,          // too much at once
         SnmpMessageSizeException => ErrorCategory.LimitsExceeded,         // too large for one datagram
         SnmpProtocolException => ErrorCategory.ProtocolError,             // the bytes did not parse
+        SnmpRefusedException => ErrorCategory.PermissionDenied,           // this process's own policy said no
+        SnmpUnknownObjectException => ErrorCategory.InvalidArgument,      // a name no MIB here defines
+        SnmpRequestIdInUseException => ErrorCategory.ResourceBusy,        // the exchange had no free request id
         _ => ErrorCategory.NotSpecified,
+    };
+
+    /// <summary>
+    /// The id a script matches a failure on (<c>$_.FullyQualifiedErrorId</c>, <c>-ErrorVariable</c>), one per kind:
+    /// a timeout is not a refusal, and a script that retries the one should not retry the other. Every failure was
+    /// <c>SnmpFailed</c>.
+    /// </summary>
+    internal static string ErrorId(SnmpException failure) => failure switch
+    {
+        SnmpUnreachableException => "SnmpNoAnswer",
+        SnmpNoSuchObjectException => "SnmpNoSuchObject",
+        SnmpAuthenticationException => "SnmpAuthenticationFailed",
+        SnmpErrorException => "SnmpErrorStatus",
+        SnmpOverloadedException => "SnmpOverloaded",
+        SnmpMessageSizeException => "SnmpMessageTooLarge",
+        SnmpProtocolException => "SnmpProtocolError",
+        SnmpRefusedException => "SnmpRefused",
+        SnmpUnknownObjectException => "SnmpUnknownObject",
+        SnmpRequestIdInUseException => "SnmpBusy",
+        _ => "SnmpFailed",
     };
 
     /// <summary>What to call the device in an error record, without asking the configuration to resolve it again.</summary>

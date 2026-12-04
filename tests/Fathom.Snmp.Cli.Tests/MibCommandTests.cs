@@ -88,15 +88,15 @@ public sealed class MibCommandTests
     {
         string file = Path.Combine(Folder(("ACME-IMPORT-MIB.mib", Module("ACME-IMPORT-MIB"))), "ACME-IMPORT-MIB.mib");
 
-        (int imported, string importOut, _) = await Cli.RunAsync("mib", "import", file);
-        (int listed, string listOut, _) = await Cli.RunAsync("mib", "list");
-        (int verified, string verifyOut, _) = await Cli.RunAsync("mib", "verify");
+        (int imported, string importOut, string importError) = await Cli.RunAsync("mib", "import", file);
+        (int listed, string listOut, string listError) = await Cli.RunAsync("mib", "list");
+        (int verified, string verifyOut, string verifyError) = await Cli.RunAsync("mib", "verify");
 
-        Assert.Equal(0, imported);
+        Assert.True(imported == 0, importError);
         Assert.StartsWith("ACME-IMPORT-MIB\tcurrent-user\t", importOut, StringComparison.Ordinal);
-        Assert.Equal(0, listed);
+        Assert.True(listed == 0, listError);
         Assert.Contains($"ACME-IMPORT-MIB\tcurrent-user\tcurrent\t{file}", listOut, StringComparison.Ordinal);
-        Assert.Equal(0, verified);
+        Assert.True(verified == 0, $"{verifyError}\n{verifyOut}");
         Assert.Contains(" hold", verifyOut, StringComparison.Ordinal);
     }
 

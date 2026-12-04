@@ -209,6 +209,23 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A blank cell in a target CSV is a value not given.** A row from `Import-Csv` binds its columns by name, and an
+  empty cell arrives as the empty string:
+  - a blank `Community` was sent as an empty community, and the agent stayed silent;
+  - a blank `Timeout` refused to bind;
+  - a blank `Retries` became 0.
+  Each now reads as the parameter's default (`public`, 5 seconds, 2), and a blank `Version` or `User` as not given.
+- **`Get-ChildItem ./mibs | Import-SnmpMib` realises the session once, not once per file.** Each piped file rebuilt
+  and restarted the whole context. The imports are now collected and realised after the last. `-Path` expands
+  wildcards (`./mibs/*.mib`), and `-LiteralPath` takes a path as written (what a piped file binds to).
+- **A MIB cache entry is written whole and moved into place.** A reader (another process loading the cache, or
+  `fathom mib verify`) could land between the manifest and its signature, and report the entry refused. An entry
+  is now written beside itself and moved in at once, and an entry still being written is not listed.
+- **A script can tell a timeout from a refusal.** Every failure a cmdlet wrote was `SnmpFailed`. The error ID now
+  says which kind it was: `SnmpNoAnswer`, `SnmpAuthenticationFailed`, `SnmpErrorStatus`, `SnmpNoSuchObject`,
+  `SnmpProtocolError`, `SnmpRefused`, `SnmpUnknownObject`, `SnmpOverloaded`, `SnmpMessageTooLarge` or `SnmpBusy`. A
+  refusal by this process's own policy, and a name no MIB defines, have categories (PermissionDenied,
+  InvalidArgument) instead of NotSpecified. **BREAKING** for a script that matched `SnmpFailed`.
 - **A MIB's layout no longer changes what it means.**
   - `SEQUENCE  OF` and `OCTET  STRING` with two spaces now read as the types they are; before, a table read as a
     scalar.

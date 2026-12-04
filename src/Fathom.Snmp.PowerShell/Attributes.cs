@@ -18,10 +18,17 @@ namespace Fathom.PowerShell;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class IntervalTransformationAttribute : ArgumentTransformationAttribute
 {
+    /// <summary>
+    /// What a blank value means -- a CSV cell left empty, bound by property name -- written as an interval is
+    /// (<c>5s</c>); a blank is refused when this is not set.
+    /// </summary>
+    public string? Blank { get; set; }
+
     /// <inheritdoc/>
     public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
     {
         object value = inputData is PSObject wrapped ? wrapped.BaseObject : inputData;
+        if (value is string blank && string.IsNullOrWhiteSpace(blank) && Blank is { } unset) return Parse(unset);
         return value switch
         {
             TimeSpan span => span,
@@ -132,9 +139,16 @@ public sealed class ConfigurationTransformationAttribute : ArgumentTransformatio
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class SecretTextTransformationAttribute : ArgumentTransformationAttribute
 {
+    /// <summary>What a blank value means -- a CSV cell left empty, bound by property name; it stays blank when this is not set.</summary>
+    public string? Blank { get; set; }
+
     /// <inheritdoc/>
     public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
-        => Reveal(inputData is PSObject wrapped ? wrapped.BaseObject : inputData) ?? inputData;
+    {
+        object value = inputData is PSObject wrapped ? wrapped.BaseObject : inputData;
+        if (value is string blank && string.IsNullOrWhiteSpace(blank) && Blank is { } unset) return unset;
+        return Reveal(value) ?? inputData;
+    }
 
     /// <summary>The text a secure value holds; <see langword="null"/> for anything that is not one.</summary>
     /// <param name="value">The value as the shell holds it.</param>
@@ -144,4 +158,22 @@ public sealed class SecretTextTransformationAttribute : ArgumentTransformationAt
         PSCredential credential => credential.GetNetworkCredential().Password,
         _ => null,
     };
+}
+
+/// <summary>
+/// <b>A blank cell is a value not given.</b> A row from <c>Import-Csv</c> binds its columns by name, and a cell left
+/// empty arrives as the empty string: for a count the shell turns that into <c>0</c> (<c>-Retries 0</c>, asked once,
+/// without a word), and for a version or a user into a value that names nothing. This reads a blank as the
+/// parameter's own default.
+/// </summary>
+/// <param name="unset">What the parameter is when not given.</param>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
+public sealed class BlankIsUnsetAttribute(object? unset) : ArgumentTransformationAttribute
+{
+    /// <summary>What the parameter is when not given.</summary>
+    public object? Unset { get; } = unset;
+
+    /// <inheritdoc/>
+    public override object? Transform(EngineIntrinsics engineIntrinsics, object inputData)
+        => (inputData is PSObject wrapped ? wrapped.BaseObject : inputData) is string text && string.IsNullOrWhiteSpace(text) ? Unset : inputData;
 }

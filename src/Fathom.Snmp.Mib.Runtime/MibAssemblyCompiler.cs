@@ -64,7 +64,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         string cache = MibAssemblyStore.Directory(scope);
         using ECDsa key = SigningKey(scope, cache, name);
         string entry = MibAssemblyStore.Entry(scope, path);
-        return Produce(path, name, entry, key, progress, fathomVersion, search, write => Writable(scope, cache, name, write), cancellationToken);
+        return Produce(path, name, entry, key, progress, fathomVersion, search, write => Writable(scope, cache, name, write), staged: true, cancellationToken);
     }
 
     /// <summary>
@@ -86,12 +86,12 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         string path = Path.GetFullPath(source);
         string name = Path.GetFileName(path);
         if (!File.Exists(path)) throw new MibCompileException(name, $"Cannot find path '{path}' because it does not exist.");
-        return Produce(path, name, Path.GetFullPath(output), signingKey, null, MibAssemblyManifest.CurrentFathomVersion, search, write => write(), cancellationToken);
+        return Produce(path, name, Path.GetFullPath(output), signingKey, null, MibAssemblyManifest.CurrentFathomVersion, search, write => write(), staged: false, cancellationToken);
     }
 
     // Parse, resolve imports, generate, compile, audit -- then write the assembly, its manifest and the signature into
     // `entry` with `key`, through `guard` (which turns a cache that cannot be written into the designed error).
-    private static MibAssemblyManifest Produce(string path, string name, string entry, ECDsa key, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, Action<Action> guard, CancellationToken cancellationToken)
+    private static MibAssemblyManifest Produce(string path, string name, string entry, ECDsa key, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, Action<Action> guard, bool staged, CancellationToken cancellationToken)
     {
         // Parse: the runtime's own parser, the one the build reads modules with.
         (string text, MibSourceHash hash) = MibImports.ReadSource(path);
@@ -163,10 +163,24 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         byte[] signed = MibAssemblyStore.Serialize(manifest);
         guard(() =>
         {
-            Directory.CreateDirectory(entry);
-            File.WriteAllBytes(Path.Combine(entry, dll), bytes);
-            File.WriteAllBytes(Path.Combine(entry, MibAssemblyStore.ManifestFile), signed);
-            File.WriteAllBytes(Path.Combine(entry, MibAssemblyStore.SignatureFile), key.SignData(signed, HashAlgorithmName.SHA256));
+            // A cache entry is written whole beside itself and moved into place: a reader -- another process loading
+            // the cache, `fathom mib verify` -- sees the old entry or the new one, never a manifest whose signature is
+            // not written yet, which it would report as refused. An output folder the caller named is theirs, and is
+            // written into as it is.
+            string into = staged ? $"{entry}.{Guid.NewGuid():N}.partial" : entry;
+            Directory.CreateDirectory(into);
+            File.WriteAllBytes(Path.Combine(into, dll), bytes);
+            File.WriteAllBytes(Path.Combine(into, MibAssemblyStore.ManifestFile), signed);
+            File.WriteAllBytes(Path.Combine(into, MibAssemblyStore.SignatureFile), key.SignData(signed, HashAlgorithmName.SHA256));
+            if (!staged) return;
+            if (Directory.Exists(entry))
+            {
+                string old = $"{entry}.{Guid.NewGuid():N}.old";
+                Directory.Move(entry, old);
+                Directory.Move(into, entry);
+                Directory.Delete(old, recursive: true);
+            }
+            else Directory.Move(into, entry);
         });
         progress?.Report(new MibCompileProgress("sign", path, modules, 100));
         return manifest;

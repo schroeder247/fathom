@@ -610,7 +610,24 @@ public sealed class CmdletTests : IAsyncLifetime
             $"one row cost {askedForOne} request(s) and the whole table cost {askedForAll}: the walk did not stop, so the stream is being drained before it is written");
     }
 
-    /// <summary>A target that does not answer is the shell's own error -- SnmpFailed, ConnectionError, the target -- from a read, a walk and a table alike.</summary>
+    /// <summary>
+    /// Each kind of failure has its own id and category, so a script retries a timeout and not a refusal. Every
+    /// failure was <c>SnmpFailed</c>, and a refusal by this process's own policy or a name no MIB defines was
+    /// NotSpecified.
+    /// </summary>
+    [Fact]
+    public void Each_kind_of_failure_has_its_own_id_and_category()
+    {
+        Assert.Equal(("SnmpNoAnswer", System.Management.Automation.ErrorCategory.ConnectionError), Kind(new SnmpUnreachableException("x")));
+        Assert.Equal(("SnmpAuthenticationFailed", System.Management.Automation.ErrorCategory.SecurityError), Kind(new SnmpAuthenticationException("x")));
+        Assert.Equal(("SnmpRefused", System.Management.Automation.ErrorCategory.PermissionDenied), Kind(new SnmpRefusedException("x")));
+        Assert.Equal(("SnmpUnknownObject", System.Management.Automation.ErrorCategory.InvalidArgument), Kind(new SnmpUnknownObjectException("x")));
+
+        static (string, System.Management.Automation.ErrorCategory) Kind(SnmpException failure)
+            => (Fathom.PowerShell.SnmpCmdletBase.ErrorId(failure), Fathom.PowerShell.SnmpCmdletBase.Category(failure));
+    }
+
+    /// <summary>A target that does not answer is the shell's own error -- SnmpNoAnswer, ConnectionError, the target -- from a read, a walk and a table alike.</summary>
     [Theory]
     [InlineData("Get-SnmpValue 127.0.0.1:1 sysName.0 -TimeoutSeconds 1")]
     [InlineData("Invoke-SnmpWalk 127.0.0.1:1 system -TimeoutSeconds 1")]
@@ -625,7 +642,7 @@ public sealed class CmdletTests : IAsyncLifetime
 
         Assert.True(shell.HadErrors);
         System.Management.Automation.ErrorRecord error = shell.Streams.Error[0];
-        Assert.Equal("SnmpFailed", error.FullyQualifiedErrorId.Split(',')[0]);
+        Assert.Equal("SnmpNoAnswer", error.FullyQualifiedErrorId.Split(',')[0]);
         Assert.Equal(System.Management.Automation.ErrorCategory.ConnectionError, error.CategoryInfo.Category);
         Assert.NotNull(error.TargetObject);
     }
@@ -1445,6 +1462,34 @@ public sealed class CmdletTests : IAsyncLifetime
             var context = (FathomContext)Run("Get-FathomContext").Single().BaseObject;
             Assert.Contains(context.Options.Mibs!.Modules, m => m.EndsWith("ACME-MIB.mib", StringComparison.Ordinal));
             Assert.Equal("1.3.6.1.4.1.9999.1.1", Run("Resolve-SnmpName acmeSerial").Single().BaseObject.ToString());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A wildcard path imports what it matches, and an import of many files realises the session once: piped one by
+    /// one, each file rebuilt and restarted the whole context.
+    /// </summary>
+    [Fact]
+    public void Import_SnmpMib_takes_a_wildcard_and_realises_the_session_once()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-mibs-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "ACME-ONE-MIB.mib"), AcmeMib.Replace("ACME-MIB", "ACME-ONE-MIB", StringComparison.Ordinal));
+            File.WriteAllText(Path.Combine(folder, "ACME-TWO-MIB.mib"), AcmeMib.Replace("ACME-MIB", "ACME-TWO-MIB", StringComparison.Ordinal)
+                .Replace("acme", "beta", StringComparison.Ordinal).Replace("9999", "9998", StringComparison.Ordinal));
+            object before = Run("Get-FathomContext").Single().BaseObject;
+
+            Run($"Import-SnmpMib -Path '{Path.Combine(folder, "*.mib")}'");
+
+            var after = (FathomContext)Run("Get-FathomContext").Single().BaseObject;
+            Assert.NotSame(before, after);
+            Assert.Equal(2, after.Options.Mibs!.Modules.Count(m => m.StartsWith(folder, StringComparison.Ordinal)));
+            Assert.Equal("1.3.6.1.4.1.9998.1.1", Run("Resolve-SnmpName betaSerial").Single().BaseObject.ToString());
         }
         finally
         {

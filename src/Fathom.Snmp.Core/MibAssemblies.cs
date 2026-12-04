@@ -146,7 +146,10 @@ public static class MibAssemblyStore
     {
         string cache = Directory(scope);
         return System.IO.Directory.Exists(cache)
-            ? System.IO.Directory.EnumerateDirectories(cache).Where(entry => File.Exists(Path.Combine(entry, ManifestFile))).Order(StringComparer.Ordinal)
+            // An entry is named by a hash; a name with a dot is one the compiler is still writing or replacing.
+            ? System.IO.Directory.EnumerateDirectories(cache)
+                .Where(entry => !Path.GetFileName(entry).Contains('.', StringComparison.Ordinal) && File.Exists(Path.Combine(entry, ManifestFile)))
+                .Order(StringComparer.Ordinal)
             : [];
     }
 

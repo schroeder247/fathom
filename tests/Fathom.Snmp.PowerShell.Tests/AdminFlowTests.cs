@@ -112,6 +112,24 @@ public sealed class AdminFlowTests : IAsyncLifetime
         Assert.StartsWith("TargetNotFound", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// <b>A blank cell is a value not given.</b> A row from Import-Csv binds its columns by name and an empty cell
+    /// arrives as the empty string: a blank Community was sent as an empty community (the agent stays silent), a blank
+    /// Timeout refused to bind, and a blank Retries became 0. Each now reads as the parameter's default.
+    /// </summary>
+    [Fact]
+    public async Task A_blank_cell_in_a_row_is_the_parameters_default()
+    {
+        await using ISnmpListener strict = SnmpVariableSet.From(
+            [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-2"u8.ToArray()))], SnmpMib.Default).Serve(community: "public");
+
+        (Collection<PSObject> read, IReadOnlyList<ErrorRecord> errors) = Invoke(
+            $"'Address,Community,Timeout,Retries,Version,User', '127.0.0.1:{strict.EndPoint.Port},,,,,' | ConvertFrom-Csv | Get-SnmpValue -Object sysName.0");
+
+        Assert.Empty(errors);
+        Assert.Equal("core-2", Assert.Single(read).Properties["Value"].Value?.ToString());
+    }
+
     /// <summary>A row with no device column, among rows that have one: its error, and the others are read.</summary>
     [Fact]
     public void A_row_without_a_device_column_does_not_end_the_rows_beside_it()
