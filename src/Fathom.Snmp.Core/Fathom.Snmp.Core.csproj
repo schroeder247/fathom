@@ -19,51 +19,51 @@
     <!-- Async LINQ is the BCL's own: System.Linq.AsyncEnumerable is in the box on .NET 10. The N-way merge a
          container needs is System.Threading.Channels — one channel, one writer per child (FathomContainer.Gather)
          or one channel per reader attached to every leaf poll (FathomMonitor). No Ix, no Rx. -->
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <!-- Not only the abstractions: a logging POLICY declared in the configuration becomes LoggerFilterRules, and
          LoggerFilterOptions lives in the implementation package. Providers stay the host's choice. -->
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
     <!-- The context is a host over a configuration manager: HostApplicationBuilder is the framework's own
          composition root (configuration, options, logging, lifetime), and what the configuration declares runs
          as its hosted service. An application that already has a host calls AddFathom() on it instead. -->
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
     <!-- Resilience is Polly, through Microsoft's package: one pipeline per target at the exchange, built from
          the configuration's words: retransmit (RFC 3413's loop as the framework's retry: the same bytes, the same
          request id), circuit breaker, deadline; with Polly's telemetry on the host's logging and meter. -->
-    <PackageReference Include="Microsoft.Extensions.Resilience" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.Resilience" />
     <!-- Discovered targets: a scope may name a service instead of listing targets, resolved through the
          framework's providers (configuration, the Services: section; DNS SRV; a bare hostname) and followed
          as they change. -->
-    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" Version="10.9.0" />
-    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Dns" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" />
+    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Dns" />
     <!-- Mibs:Directories may be globs (cisco/**, **/*.mib): the framework's matcher, not a hand-rolled one. -->
-    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" />
     <!-- One health check, registered when the SDK is added: are the targets answering, are the polls ticking. -->
-    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
     <!-- A bounded engine cache: USM engine state expires when a target has not been spoken to for a while. -->
-    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
     <!-- Redaction of what the taxonomy marks Secret, registered by AddFathom so a host that enables redaction has it. -->
-    <PackageReference Include="Microsoft.Extensions.Compliance.Redaction" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.Compliance.Redaction" />
     <!-- [LogProperties]: a target logged as structured state, redacted by classification. -->
-    <PackageReference Include="Microsoft.Extensions.Telemetry.Abstractions" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.Telemetry.Abstractions" />
     <!-- The configuration's Buffer words become rules on the host's global log buffer (GlobalLogBufferingOptions lives here). -->
-    <PackageReference Include="Microsoft.Extensions.Telemetry" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.Telemetry" />
     <!-- The in-flight bound. Polly v8 deleted its v7 bulkhead in favour of this package — "the new
          counterpart to bulkhead is ConcurrencyLimiter" — so a hand-written SemaphoreSlim here would be a
          reimplementation of something the framework already owns, and one that cannot be resized safely. -->
-    <PackageReference Include="System.Threading.RateLimiting" Version="10.0.11" />
+    <PackageReference Include="System.Threading.RateLimiting" />
     <!-- The one third-party package in the core, by decision (the maintainer, 2026-09-07): the data plane is the
          integration hub, and a string predicate handed to it by a cmdlet, an HTTP query string or an alert
          rule must be parsed once, here, not in every presentation layer. The BCL has no string-to-expression
          parser; Roslyn scripting (Microsoft.CodeAnalysis.CSharp.Scripting) was rejected as arbitrary code
          execution and a compiler in-process. Reaches only FathomDataPlane.Where(string). -->
-    <PackageReference Include="System.Linq.Dynamic.Core" Version="1.7.4" />
+    <PackageReference Include="System.Linq.Dynamic.Core" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Fathom.Snmp.Wire/Fathom.Snmp.Wire.csproj" />

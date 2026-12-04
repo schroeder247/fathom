@@ -41,20 +41,20 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   <ItemGroup>
     <!-- xunit v3 is the MTP-native xunit; the VS adapter stays for IDE discovery only. Versions verified
          against nuget.org on 2026-09-06. -->
-    <PackageReference Include="xunit.v3" Version="4.0.0" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
     <!-- Coverage on the MTP runner (the `coverage` switch of `dotnet test`), generated output excluded so nobody hunts
          tests that should not exist. -->
-    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.11.0" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
     <!-- CI publishes a TRX report per module (the report-trx switch of the test executable). -->
-    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.4.0" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
     <!-- The hang dump above (the hangdump switch of the test executable). -->
-    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.0" />
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
     <!-- The clock a node polls by, so a test drives the cadence instead of waiting for it. -->
-    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <!-- FakeLogger/FakeLogCollector: every failure path asserts its event id (general VIII.3). -->
-    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
     <!-- FakeRedactor: classified data is asserted redacted before the sink (general VIII.1). -->
-    <PackageReference Include="Microsoft.Extensions.Compliance.Testing" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.Compliance.Testing" />
   </ItemGroup>
 </Project>

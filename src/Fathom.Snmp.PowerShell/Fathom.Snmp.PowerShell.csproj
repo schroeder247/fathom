@@ -27,9 +27,9 @@
          The engine's own assembly at the version the manifest requires (7.6), not the PowerShell Standard 5.1 contract:
          that contract predates Cmdlet.PipelineStopToken, the token the engine cancels when a pipeline stops, and
          without it every cmdlet kept a token source of its own or, where one was forgotten, could not be stopped. -->
-    <PackageReference Include="System.Management.Automation" Version="7.6.5" PrivateAssets="all" IncludeAssets="compile" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.14" />
-    <PackageReference Include="YamlDotNet" Version="16.2.1" />
+    <PackageReference Include="System.Management.Automation" PrivateAssets="all" IncludeAssets="compile" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="YamlDotNet" />
     <!-- Set-FathomContext and Import-FathomConfiguration read YAML through the provider the CLI and every host use;
          YamlDotNet above writes it, for Export-FathomConfiguration. -->
     <ProjectReference Include="../Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />

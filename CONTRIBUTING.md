@@ -84,6 +84,10 @@ What it publishes, and what each channel needs:
 
 A channel without its secret is skipped with a notice, so a release never waits on one.
 
+**A dependency's version is written once, in `Directory.Packages.props`** (NuGet central package management): a project
+names the package and that file says which version. Packages come from nuget.org alone (`nuget.config`, cleared and
+source-mapped). `LangVersion` and `AnalysisLevel` are pinned in `Directory.Build.props` and move with the SDK, on purpose.
+
 **The third-party notices are rendered, not written.** `THIRD-PARTY-NOTICES.md` (below its marker) and the deb's copyright
 file, `installer/linux/copyright`, are rendered from what the command line and the module ship: each one's `*.deps.json`,
 and each package's `.nuspec` and notice files. Adding or updating a dependency fails `ThirdPartyNoticesTests` until they

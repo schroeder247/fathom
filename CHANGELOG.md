@@ -6,6 +6,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`SnmpServedTwins.WhenServedAsync(target)`: await a twin instead of polling for it.** A twin is bound when its target first reports. The tutorial and cookbook polled `Count` with `Task.Delay` until then; they now await `Task.WhenAll` of the targets they read. The task faults with `ObjectDisposedException` if the twins close first.
 - **`Receive-SnmpTrap`: a receiver's traps and informs on the pipeline.**
   - It reads the context's receiver (the `Receivers` section) and writes each `SnmpNotification` as it arrives.
   - It stops on Ctrl+C, after `-First` notifications, or when `-Timeout` passes. A timeout with nothing received is not an error.
@@ -229,12 +230,21 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **Every package version is written once, in `Directory.Packages.props`** (central package management). Restore uses nuget.org only, through a cleared and source-mapped `nuget.config`. `LangVersion` (14) and `AnalysisLevel` (`10.0-all`) are pinned, so an SDK that rolls forward cannot bring a new rule that fails an unchanged build.
+
+- **`AddFathom(configuration)` reads a root's `Fathom` section, as `FathomContext.From` does.** `builder.Services.AddFathom(builder.Configuration)` and `AddFathom(yaml)` bind without `.GetSection("Fathom")`, which every caller wrote. A section given directly binds as before.
+
 - **The direct `Microsoft.Extensions.*` runtime packages are aligned on 10.0.14.** Every shipped closure now holds
   one version of each package Fathom references. `Features`, `Http` and `ObjectPool` stay at the 10.0.11 floor the
   10.9 extension packages require.
 
 ## Fixed
 
+- **An encode leaves no community or plaintext PDU in the shared buffer pool.**
+  - The v1/v2c and v3 encoders return their pooled 64 KB scratch with the bytes they wrote zeroed. That is the tail of the buffer, since they write tail-first, so the cost is not 64 KB per message.
+  - Those bytes held the community in the clear, and a v3 message's scoped PDU before encryption. `ArrayPool<byte>.Shared` belongs to the whole process, so the next renter could read them.
+  - The receive loops clear their buffer when they end, and a community longer than 256 bytes is cleared too.
+  - The GET path encodes into the pooled writer, which clears on return, instead of a new array per request.
 - **The suite and the format gate pass on Windows.**
   - The tests of a send the host refuses address `0.0.0.0:0`, the one destination Linux, macOS and Windows all refuse. Windows sends a broadcast from a dual-mode socket.
   - `.editorconfig` says `end_of_line = lf`, as `.gitattributes` checks out. `dotnet format` had wanted CRLF on Windows.
@@ -658,6 +668,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **`Varbind` is no longer ordered.** It sorted by OID but compared equal by OID and value, so two bindings of one OID with different values were neither ordered nor equal, and a `SortedSet<Varbind>` kept only one. Sort by the key instead: `varbinds.OrderBy(v => v.Oid)`.
+- **A sender's `Trap(oid)` and `Inform(oid)` are extension members** (`SnmpNotificationSenderExtensions`), no longer default interface members. A default member is reachable only through the interface, so `sender.Trap(oid)` failed to compile on a variable typed as `SnmpNotificationSender`; now it works on any sender. An implementer that overrode them returns its builder from its own method.
 - **An `InetAddress` is a `SnmpInetAddress`, not an `IPAddress`.**
   - `IPAddress` holds 4 or 16 octets, so a zoned address (`ipv4z`, `ipv6z`) or a DNS name read as `null`. Every such row of a table keyed on one collapsed onto one key: five rows came back as two.
   - The new struct holds the octets RFC 4001 §3 defines, is equal by them, and sorts as the INDEX does. It reads as `Address` (an IPv6 zone becomes its `ScopeId`), `Zone` or `Host`.

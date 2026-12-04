@@ -8,6 +8,6 @@
     <ProjectReference Include="../../src/Fathom.Snmp.Asn/Fathom.Snmp.Asn.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="CsCheck" Version="4.9.0" />
+    <PackageReference Include="CsCheck" />
   </ItemGroup>
 </Project>

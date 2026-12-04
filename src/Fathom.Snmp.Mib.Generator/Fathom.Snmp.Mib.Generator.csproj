@@ -17,7 +17,7 @@
     <NoWarn>$(NoWarn);CS1574;CS1580</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
   <!-- Why this project is not on netstandard2.0, and what that costs. The shared parser is written with
        [GeneratedRegex], which the regex source generator cannot emit for netstandard2.0, so sharing it at
