@@ -152,10 +152,22 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
             throw new SnmpUnknownObjectException(table, $"no loaded MIB defines a table named '{table}'");
         if (definition.Kind is not MibNodeKind.Table)
             throw new SnmpUnknownObjectException(table,
-                $"'{table}' is not a table: the MIB defines {definition.Name} as a {definition.Kind.ToString().ToLowerInvariant()}"
+                $"'{table}' is not a table: the MIB defines {definition.Name} as a {Kind(definition.Kind)}"
                 + (definition.Kind is MibNodeKind.Scalar ? $"; read it as {definition.Name}.0" : string.Empty));
         return definition;
     }
+
+    // The kind as the sentence says it ("a column"): RFC 2578's words, not the enum's casing.
+    private static string Kind(MibNodeKind kind) => kind switch
+    {
+        MibNodeKind.Node => "node",
+        MibNodeKind.Scalar => "scalar",
+        MibNodeKind.Table => "table",
+        MibNodeKind.Row => "row",
+        MibNodeKind.Column => "column",
+        MibNodeKind.Notification => "notification",
+        _ => kind.ToString(),
+    };
 
     /// <summary>
     /// Shape a walk into rows. The MIB says where the entry is, which arc names the column and which arcs

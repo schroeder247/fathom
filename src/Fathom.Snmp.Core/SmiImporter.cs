@@ -250,6 +250,10 @@ public static class SmiImporter
 /// <summary>Loads and imports MIB text files from a directory (the vendor-MIB "MIBDIRS" model). A file holds one module or several — each is named from its own header, never from the file.</summary>
 public static class MibDirectoryLoader
 {
+    // What a directory's MIB modules are called (.mib/.txt, and the common .my/.smi spellings; none at all), in any case.
+    private static readonly System.Collections.Frozen.FrozenSet<string> ModuleExtensions =
+        System.Collections.Frozen.FrozenSet.ToFrozenSet([".mib", ".txt", ".my", ".smi", ""], StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// The files a directory word names. A plain directory is every file beneath it; a word with a wildcard
     /// (<c>mibs/cisco/**</c>, <c>mibs/**/*-MIB</c>, <c>vendors/*/</c>) is a glob, matched by the framework's
@@ -335,7 +339,7 @@ public static class MibDirectoryLoader
         // spellings) — reading EVERY file turned a .git object or a README into import diagnostics for
         // files nobody meant to import.
         foreach (string file in Files(directory)
-                     .Where(static f => Path.GetExtension(f).ToLowerInvariant() is ".mib" or ".txt" or ".my" or ".smi" or ""))
+                     .Where(static f => ModuleExtensions.Contains(Path.GetExtension(f))))
         {
             string source = Path.GetFileNameWithoutExtension(file);   // names the fragment only when the text has no header
             try { sources.Add((source, File.ReadAllText(file))); }

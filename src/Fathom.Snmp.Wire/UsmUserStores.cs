@@ -114,7 +114,7 @@ internal static class KeyValueText
         {
             string line = raw.Trim();
             if (line.Length == 0 || line[0] == '#') continue;
-            int eq = line.IndexOf('=');
+            int eq = line.IndexOf('=', StringComparison.Ordinal);
             if (eq <= 0) continue;
             yield return (line[..eq].Trim(), line[(eq + 1)..].Trim());
         }

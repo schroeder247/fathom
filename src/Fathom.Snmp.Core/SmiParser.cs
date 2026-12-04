@@ -173,13 +173,13 @@ public static partial class SmiParser
     public static IReadOnlyList<SmiNamedNumber> NamedNumbers(string? syntax)
     {
         if (syntax is null) return [];
-        int open = syntax.IndexOf('{');
+        int open = syntax.IndexOf('{', StringComparison.Ordinal);
         int close = syntax.LastIndexOf('}');
         if (open < 0 || close <= open) return [];
 
         var numbers = new List<SmiNamedNumber>();
         foreach (Match number in EnumeratedNumber().Matches(syntax[(open + 1)..close]))
-            if (long.TryParse(number.Groups["value"].Value, out long value))
+            if (long.TryParse(number.Groups["value"].Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long value))
                 numbers.Add(new SmiNamedNumber(number.Groups["name"].Value, value));
         return numbers;
     }
@@ -382,7 +382,7 @@ public static partial class SmiParser
         for (; i < tokens.Length; i++)
         {
             Match named = BraceNamedNumber().Match(tokens[i]);
-            if (named.Success && uint.TryParse(named.Groups[1].Value, out uint arc)) subs.Add(arc);
+            if (named.Success && uint.TryParse(named.Groups[1].Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint arc)) subs.Add(arc);
             else return false; // an unexpected token (or an arc beyond uint) — skip this definition
         }
         return anchor.Length > 0 || subs.Count > 0;

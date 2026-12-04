@@ -329,6 +329,41 @@ public sealed class MibAssemblyCompilerTests
     }
 
     /// <summary>
+    /// <b>A module compiles the same in every culture.</b> <c>Import-SnmpMib</c> generates and compiles in the shell,
+    /// under its user's culture, and a culture whose minus sign is U+2212 (sv-SE and nb-NO with ICU) wrote an
+    /// enumeration's <c>-1</c> into the generated C# as <c>−1</c>, which does not compile. The generator writes its
+    /// numbers in the invariant culture.
+    /// </summary>
+    [Fact]
+    public void A_module_with_a_negative_enumeration_compiles_under_a_culture_with_another_minus_sign()
+    {
+        string source = Write(AcmeMib.Replace("END", """
+                acmeLevel OBJECT-TYPE
+                    SYNTAX      INTEGER { unknown(-1), low(1), high(2) }
+                    MAX-ACCESS  read-only
+                    STATUS      current
+                    DESCRIPTION "A level."
+                    ::= { acmeSystem 3 }
+
+                END
+                """, StringComparison.Ordinal));
+        var minus = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.InvariantCulture.Clone();
+        minus.NumberFormat.NegativeSign = "\u2212";
+        System.Globalization.CultureInfo was = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = minus;
+        try
+        {
+            MibAssemblyManifest compiled = new MibAssemblyCompiler().Compile(source);
+
+            Assert.Contains("ACME-MIB", compiled.Modules);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = was;
+        }
+    }
+
+    /// <summary>
     /// <b>A module saved with a byte-order mark is current once compiled.</b> Its sources were hashed as re-encoded text
     /// at compile and as the file's bytes at the check, so a BOM (or any byte the re-encoding changed) made it stale the
     /// moment it was built: compiled again at every start, and never loaded from the cache.

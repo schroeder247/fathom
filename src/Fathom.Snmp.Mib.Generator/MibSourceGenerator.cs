@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 // Implicit usings are on so the shared Fathom.Snmp.Core parser compiles here exactly as it does there.
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
@@ -331,18 +332,18 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         text.AppendLine();
         if (hook.Namespace.Length > 0)
         {
-            text.AppendLine($"namespace {hook.Namespace}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"namespace {hook.Namespace}");
             text.AppendLine("{");
         }
 
         string pad = hook.Namespace.Length > 0 ? "    " : "";
-        text.AppendLine($"{pad}partial class {hook.Name}");
-        text.AppendLine($"{pad}{{");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}partial class {hook.Name}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}{{");
 
         if (placed.Count == 0)
         {
-            text.AppendLine($"{pad}    // No readable object was found among the MIB modules given to the compiler.");
-            text.AppendLine($"{pad}    // Add the .mib file as an <AdditionalFiles> item.");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    // No readable object was found among the MIB modules given to the compiler.");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    // Add the .mib file as an <AdditionalFiles> item.");
         }
 
         // Where each root sits is a corpus fact, resolved once on first use: RFC 2578 §3.5 lets another
@@ -350,9 +351,9 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         // mean a vendor MIB no longer compiles on its own.
         foreach (string root in placed.Select(p => p.Root).Distinct(StringComparer.Ordinal).OrderBy(r => r, StringComparer.Ordinal))
         {
-            text.AppendLine($"{pad}    /// <summary>Where <c>{root}</c> sits, read from the corpus once.</summary>");
-            text.AppendLine($"{pad}    private static readonly global::Fathom.Snmp.Oid {RootField(root)} =");
-            text.AppendLine($"{pad}        global::Fathom.SnmpMib.Default.Resolve(\"{root}\").Oid;");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    /// <summary>Where <c>{root}</c> sits, read from the corpus once.</summary>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    private static readonly global::Fathom.Snmp.Oid {RootField(root)} =");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}        global::Fathom.SnmpMib.Default.Resolve(\"{root}\").Oid;");
             text.AppendLine();
         }
 
@@ -366,14 +367,14 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         {
             if (!taken.Add(p.Property))
             {
-                text.AppendLine($"{pad}    // {p.Name} is also registered by {p.Module} at another position;");
-                text.AppendLine($"{pad}    //   reach that one by its path, which is what tells them apart.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    // {p.Name} is also registered by {p.Module} at another position;");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    //   reach that one by its path, which is what tells them apart.");
                 continue;
             }
 
-            text.AppendLine($"{pad}    /// <summary><c>{p.Name}</c> — {p.Syntax} ({p.Module}).</summary>");
-            text.AppendLine($"{pad}    public static global::Fathom.Snmp.Oid<{p.Clr}> {p.Property}");
-            text.AppendLine($"{pad}        => new({RootField(p.Root)}{string.Concat(p.Arcs.Select(a => $".Append({a}u)"))});");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    /// <summary><c>{p.Name}</c> — {p.Syntax} ({p.Module}).</summary>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    public static global::Fathom.Snmp.Oid<{p.Clr}> {p.Property}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}        => new({RootField(p.Root)}{string.Concat(p.Arcs.Select(a => $".Append({a}u)"))});");
             text.AppendLine();
         }
 
@@ -382,7 +383,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         List<Placed> structured = [.. placed.Where(one => one.Path.Length > 1)];
         if (structured.Count > 0) Nest(text, structured, [], pad + "    ", hook.Name);
 
-        text.AppendLine($"{pad}}}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}}}");
         if (hook.Namespace.Length > 0) text.AppendLine("}");
         return text.ToString();
     }
@@ -446,16 +447,16 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             if (leaf.Length > 0 && !deeper)
             {
                 Placed one = leaf[0];
-                text.AppendLine($"{pad}/// <summary><c>{one.Name}</c> — {one.Syntax} ({one.Module}).</summary>");
-                text.AppendLine($"{pad}public static global::Fathom.Snmp.Oid<{one.Clr}> {Pascal(level.Key)} => {owner}.{one.Property};");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{pad}/// <summary><c>{one.Name}</c> — {one.Syntax} ({one.Module}).</summary>");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{pad}public static global::Fathom.Snmp.Oid<{one.Clr}> {Pascal(level.Key)} => {owner}.{one.Property};");
                 continue;
             }
 
-            text.AppendLine($"{pad}/// <summary>What is registered under <c>{level.Key}</c>.</summary>");
-            text.AppendLine($"{pad}public static class {Pascal(level.Key)}");
-            text.AppendLine($"{pad}{{");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}/// <summary>What is registered under <c>{level.Key}</c>.</summary>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}public static class {Pascal(level.Key)}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}{{");
             Nest(text, placed, here, pad + "    ", owner);
-            text.AppendLine($"{pad}}}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}}}");
         }
     }
 
@@ -544,29 +545,29 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         text.AppendLine();
         if (hook.Namespace.Length > 0)
         {
-            text.AppendLine($"namespace {hook.Namespace}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"namespace {hook.Namespace}");
             text.AppendLine("{");
         }
 
         string pad = hook.Namespace.Length > 0 ? "    " : "";
-        text.AppendLine($"{pad}partial {hook.Keyword} {hook.Name} : global::Fathom.IMibRowBound<{hook.Name}>");
-        text.AppendLine($"{pad}{{");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}partial {hook.Keyword} {hook.Name} : global::Fathom.IMibRowBound<{hook.Name}>");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}{{");
 
         if (columns.Count == 0)
         {
-            text.AppendLine($"{pad}    // No table called '{hook.Table}' was found among the MIB modules given to the");
-            text.AppendLine($"{pad}    // compiler, or it declares no columns. Add the .mib file as an <AdditionalFiles> item.");
-            text.AppendLine($"{pad}    /// <summary>The table these rows come from.</summary>");
-            text.AppendLine($"{pad}    public static string Table => \"{hook.Table}\";");
-            text.AppendLine($"{pad}    /// <summary>Bind one row.</summary>");
-            text.AppendLine($"{pad}    public static {hook.Name} Bind(global::Fathom.SnmpRow row) => new();");
-            text.AppendLine($"{pad}}}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    // No table called '{hook.Table}' was found among the MIB modules given to the");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    // compiler, or it declares no columns. Add the .mib file as an <AdditionalFiles> item.");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    /// <summary>The table these rows come from.</summary>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    public static string Table => \"{hook.Table}\";");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    /// <summary>Bind one row.</summary>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    public static {hook.Name} Bind(global::Fathom.SnmpRow row) => new();");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}}}");
             if (hook.Namespace.Length > 0) text.AppendLine("}");
             return text.ToString();
         }
 
-        text.AppendLine($"{pad}    /// <summary>The table these rows come from.</summary>");
-        text.AppendLine($"{pad}    public static string Table => \"{hook.Table}\";");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    /// <summary>The table these rows come from.</summary>");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    public static string Table => \"{hook.Table}\";");
         text.AppendLine();
 
         // An enumerated INTEGER is a C# enum written in another language, so it becomes one -- nested in the
@@ -574,52 +575,52 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         // column's own name, which the property already has, so it is the column's name plus Value.
         foreach (Definition column in columns.Where(IsEnumerated))
         {
-            text.AppendLine($"{pad}    /// <summary>What <c>{column.Name}</c> can be ({column.Module}).</summary>");
-            text.AppendLine(GeneratedCode.Replace("    [", pad + "    ["));
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    /// <summary>What <c>{column.Name}</c> can be ({column.Module}).</summary>");
+            text.AppendLine(GeneratedCode.Replace("    [", pad + "    [", StringComparison.Ordinal));
             // BITS names bit positions, any number set at once: a [Flags] enum whose member n is 1 << n.
             bool flags = IsFlags(column);
-            if (flags) text.AppendLine($"{pad}    [global::System.Flags]");
-            text.AppendLine($"{pad}    public enum {EnumName(column)}{(flags ? " : ulong" : "")}");
-            text.AppendLine($"{pad}    {{");
+            if (flags) text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    [global::System.Flags]");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    public enum {EnumName(column)}{(flags ? " : ulong" : "")}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    {{");
             List<(string Label, long Value, string Member)> members = [.. Members(column)];
             if (flags && !members.Any(m => m.Member == "None"))
             {
-                text.AppendLine($"{pad}        /// <summary>No bit set.</summary>");
-                text.AppendLine($"{pad}        None = 0,");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{pad}        /// <summary>No bit set.</summary>");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{pad}        None = 0,");
             }
             foreach ((string label, long value, string member) in members)
             {
-                text.AppendLine($"{pad}        /// <summary>The module's <c>{label}({value})</c>{(flags ? $": bit {value}" : "")}.</summary>");
-                text.AppendLine($"{pad}        {member} = {(flags ? $"1UL << {value}" : value.ToString(System.Globalization.CultureInfo.InvariantCulture))},");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{pad}        /// <summary>The module's <c>{label}({value})</c>{(flags ? $": bit {value}" : "")}.</summary>");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{pad}        {member} = {(flags ? $"1UL << {value}" : value.ToString(System.Globalization.CultureInfo.InvariantCulture))},");
             }
-            text.AppendLine($"{pad}    }}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    }}");
             text.AppendLine();
         }
 
         foreach (Definition column in columns)
         {
-            text.AppendLine($"{pad}    /// <summary><c>{column.Name}</c> — {Readable(column.Syntax)} ({column.Module}).</summary>");
-            text.AppendLine($"{pad}    public {Nullable(PropertyType(column))} {Pascal(column.Name)} {{ get; init; }}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    /// <summary><c>{column.Name}</c> — {Readable(column.Syntax)} ({column.Module}).</summary>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    public {Nullable(PropertyType(column))} {Pascal(column.Name)} {{ get; init; }}");
         }
 
         text.AppendLine();
-        text.AppendLine($"{pad}    /// <summary>Bind one row. A column the agent did not report takes its type's default.</summary>");
-        text.AppendLine($"{pad}    public static {hook.Name} Bind(global::Fathom.SnmpRow row) => new()");
-        text.AppendLine($"{pad}    {{");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    /// <summary>Bind one row. A column the agent did not report takes its type's default.</summary>");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    public static {hook.Name} Bind(global::Fathom.SnmpRow row) => new()");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    {{");
         foreach (Definition column in columns)
         {
             string read = IsEnumerated(column) && !IsFlags(column)
                 ? $"({EnumName(column)})Read<int>(row, \"{column.Name}\")"
                 : $"Read<{PropertyType(column)}>(row, \"{column.Name}\")";
-            text.AppendLine($"{pad}        {Pascal(column.Name)} = {read},");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}        {Pascal(column.Name)} = {read},");
         }
-        text.AppendLine($"{pad}    }};");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    }};");
         text.AppendLine();
-        text.AppendLine($"{pad}    // A sparse row is normal: an agent reports the columns it implements, and a table that");
-        text.AppendLine($"{pad}    // throws on the first absent one would be unusable against real devices.");
-        text.AppendLine($"{pad}    private static T Read<T>(global::Fathom.SnmpRow row, string column)");
-        text.AppendLine($"{pad}        => row.TryGetValue(column, out var value) ? value.As<T>() : default!;");
-        text.AppendLine($"{pad}}}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    // A sparse row is normal: an agent reports the columns it implements, and a table that");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    // throws on the first absent one would be unusable against real devices.");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    private static T Read<T>(global::Fathom.SnmpRow row, string column)");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}        => row.TryGetValue(column, out var value) ? value.As<T>() : default!;");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}}}");
         if (hook.Namespace.Length > 0) text.AppendLine("}");
         return text.ToString();
     }

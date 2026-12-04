@@ -18,6 +18,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     <WarningsAsErrors>$(WarningsAsErrors);xUnit2001;xUnit2020;xUnit1012;xUnit1026</WarningsAsErrors>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- A test process runs in the invariant culture, so what the documentation harness and the golden files compare
+         is the same text on every machine; the libraries themselves are analysed for culture (Directory.Build.props). -->
+    <InvariantGlobalization>true</InvariantGlobalization>
     <!-- A Microsoft.Testing.Platform test project IS an executable: run it directly to run the tests. -->
     <OutputType>Exe</OutputType>
     <!-- GenerateDocumentationFile stays on (inherited): it is what enables IDE0005 in the build and validates

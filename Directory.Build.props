@@ -51,7 +51,8 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
          async-iterator cancellation (CS8424-8426), switch exhaustiveness (CS8509/8524/8846/8655/8847),
          trim and AOT analysis. -->
     <WarningsAsErrors>$(WarningsAsErrors);nullable;CS1591;CS8424;CS8425;CS8426;CS8509;CS8524;CS8846;CS8655;CS8847;IL2026;IL3050;IL2125</WarningsAsErrors>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- No InvariantGlobalization here: it is a runtime switch for an app (the CLI sets it), and on a library it only
+         turns the culture analyzers off (CA1304/1305/1310/1311) while the library runs in a shell under the user's culture. -->
     <!-- IntelliSense XML + compiler cref validation — without it, rename fallout in <see cref> rots silently.
          It also enables IDE0005 (unnecessary usings) in the build. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

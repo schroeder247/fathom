@@ -204,7 +204,7 @@ public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOpera
                 destination[charsWritten++] = '.';
             }
 
-            if (!arcs[i].TryFormat(destination[charsWritten..], out int arcChars)) { charsWritten = 0; return false; }
+            if (!arcs[i].TryFormat(destination[charsWritten..], out int arcChars, default, System.Globalization.CultureInfo.InvariantCulture)) { charsWritten = 0; return false; }
             charsWritten += arcChars;
         }
 
@@ -224,7 +224,7 @@ public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOpera
                 utf8Destination[bytesWritten++] = (byte)'.';
             }
 
-            if (!arcs[i].TryFormat(utf8Destination[bytesWritten..], out int arcBytes)) { bytesWritten = 0; return false; }
+            if (!arcs[i].TryFormat(utf8Destination[bytesWritten..], out int arcBytes, default, System.Globalization.CultureInfo.InvariantCulture)) { bytesWritten = 0; return false; }
             bytesWritten += arcBytes;
         }
 

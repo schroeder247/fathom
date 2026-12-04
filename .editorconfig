@@ -14,6 +14,11 @@ end_of_line = lf
 [*.cs]
 # --- promoted to errors: each one caught a real bug in this repository ---
 
+# CA1305 asks for the IFormatProvider overload wherever one exists, and IParsable gives Fathom's own dotted-text types
+# one they ignore: an OID, a varbind, a value and an InetAddress read the same in every culture, so Oid.Parse("1.3.6") stays
+# as written. Everything else -- the BCL's numbers, interpolation into a StringBuilder -- says its culture.
+dotnet_code_quality.CA1305.excluded_symbol_names = T:Fathom.Snmp.Oid|T:Fathom.Snmp.Oid`1|T:Fathom.Snmp.Varbind|T:Fathom.Snmp.SnmpInetAddress|T:Fathom.Snmp.SnmpValue
+
 # A disposable field that is never disposed. Found DisposeAsync leaking a CancellationTokenSource per
 # connection while the synchronous Dispose freed it — and `await using` is the pattern the docs use.
 dotnet_diagnostic.CA2213.severity = error

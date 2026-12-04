@@ -240,6 +240,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A MIB with a negative enumeration compiles under any culture.**
+  - `Import-SnmpMib` and the source generator wrote numbers in the current culture. Under a culture whose minus sign is U+2212 (sv-SE and nb-NO with ICU), an enumeration's `-1` came out as `−1` in the generated C#, and the module did not compile.
+  - The generator now writes every interpolation in the invariant culture.
+  - The libraries no longer set `InvariantGlobalization`. It only turned off the culture analyzers (CA1305/1307/1310/1311) for code that runs in a shell under the user's culture. The CLI, an app, and the test projects keep it.
+  - The analyzers then found the rest: OID arc formatting, number parses in the SMI parser and name resolution, and ordinal string searches.
 - **An encode leaves no community or plaintext PDU in the shared buffer pool.**
   - The v1/v2c and v3 encoders return their pooled 64 KB scratch with the bytes they wrote zeroed. That is the tail of the buffer, since they write tail-first, so the cost is not 64 KB per message.
   - Those bytes held the community in the clear, and a v3 message's scoped PDU before encryption. `ArrayPool<byte>.Shared` belongs to the whole process, so the next renter could read them.

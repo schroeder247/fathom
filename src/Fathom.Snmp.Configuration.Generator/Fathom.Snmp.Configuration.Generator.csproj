@@ -7,7 +7,6 @@
     <Description>Roslyn source generator + analyzer: [OptionsSection] types -&gt; the one FathomConfiguration graph, and the build rules that keep composition and configuration one thing.</Description>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
-    <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IncludeBuildOutput>false</IncludeBuildOutput>

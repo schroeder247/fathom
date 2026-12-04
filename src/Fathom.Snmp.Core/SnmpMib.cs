@@ -318,7 +318,7 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
             }
 
             // Once a path has begun, a number is an index arc and a name is a child.
-            if (uint.TryParse(segment, out uint arc)) { oid = oid.Append(arc); continue; }
+            if (uint.TryParse(segment, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint arc)) { oid = oid.Append(arc); continue; }
             if (!TryChild(oid, segment, out oid)) return false;
         }
 
