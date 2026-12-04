@@ -61,7 +61,7 @@ internal static class Components
     public static SnmpVariableSet VariableSet(SnmpMib mib)
     {
         #region components-variable-set
-        SnmpVariableSet data = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim-1"u8.ToArray()))], mib);
+        SnmpVariableSet data = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim-1"))], mib);
         Console.WriteLine(data.Get<string>("sysName"));                 // prints: sim-1
         #endregion
         return data;

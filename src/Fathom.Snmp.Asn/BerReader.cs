@@ -8,6 +8,20 @@ namespace Fathom.Asn;
 /// and low-tag-number identifiers, so the DER-ish subset here is sufficient and strict (it rejects
 /// indefinite length, high-tag-number form, and truncation).
 /// </summary>
+/// <remarks>
+/// <b>Why not the BCL's <c>System.Formats.Asn1.AsnReader</c>.</b> It was weighed first, as every hand-roll is
+/// (CONVENTIONS §0a), and declined for SNMP's decode path on three counts. It is a class over
+/// <see cref="ReadOnlyMemory{Byte}"/>, and each constructed value it opens (<c>ReadSequence</c>) is another reader
+/// object: a GETBULK response is hundreds of SEQUENCEs, so a datagram would cost hundreds of allocations, where this
+/// <see langword="ref"/> <see langword="struct"/> costs none. It reads SNMP's unsigned application types — Counter32,
+/// Gauge32, TimeTicks, Counter64 — through INTEGER's two's-complement rules, while agents in the field send a large
+/// counter with the 0x00 sign pad or without it, and an interoperable manager reads both
+/// (<see cref="DecodeUnsignedInteger"/>). And its rule sets decide strictness for a whole document, where SNMP needs
+/// to be lenient about that one value encoding and strict everywhere else: definite lengths, no truncation, and an OID
+/// in its one minimal encoding (<see cref="DecodeOid"/>), so a name compared as bytes is the name decoded. The BCL's
+/// reader is used where it fits: as the differential oracle the codec's tests decode beside this one
+/// (<c>BerCodecTests</c>).
+/// </remarks>
 public ref struct BerReader
 {
     private ReadOnlySpan<byte> _data;

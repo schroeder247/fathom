@@ -58,8 +58,8 @@ One `SetAsync` call is one PDU, and RFC 3416 §4.2.5 makes a SET atomic: every v
 ```csharp
 await foreach (SnmpVariableSample _ in channel.SetAsync(
 [
-    new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("edge-9"u8.ToArray())),
-    new Varbind(Oid.Parse("1.3.6.1.2.1.1.6.0"), SnmpValue.OctetString("DC1 rack A"u8.ToArray())),
+    new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("edge-9")),
+    new Varbind(Oid.Parse("1.3.6.1.2.1.1.6.0"), SnmpValue.OctetString("DC1 rack A")),
 ])) { }
 ```
 

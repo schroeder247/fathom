@@ -424,7 +424,7 @@ ISnmpChannelFactory channels = services.GetRequiredService<ISnmpChannelFactory>(
 ISnmpChannel readOnly = channels.Create(core.Target).AsReadOnly();
 try
 {
-    await foreach (SnmpVariableSample _ in readOnly.SetAsync([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("renamed"u8.ToArray()))])) { }
+    await foreach (SnmpVariableSample _ in readOnly.SetAsync([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("renamed"))])) { }
 }
 catch (SnmpRefusedException refused)
 {
@@ -641,7 +641,7 @@ The twin stands as a target's channel inside an environment.
 ```csharp
 SnmpVariableSample[] yesterday =
 [
-    new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-9"u8.ToArray()), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
+    new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-9"), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
     new(Oid.Parse("1.3.6.1.2.1.2.2.1.10.1"), SnmpValue.Counter32(31337), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
 ];
 await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-9", EndPoint = SnmpAddress.Parse("10.0.0.9") });

@@ -27,7 +27,7 @@ internal static class TrapV1Translation
     /// clear past every guard on the property, so the varbind keeps RFC 3584's shape (present, an OCTET STRING,
     /// in its place) and says <c>***</c>, the SDK's one redaction.
     /// </summary>
-    private static SnmpValue RedactedCommunity => SnmpValue.OctetString("***"u8.ToArray());   // fresh octets per trap: nothing shared to alias
+    private static SnmpValue RedactedCommunity => SnmpValue.OctetString("***");   // fresh octets per trap: nothing shared to alias
 
     internal readonly record struct V1Fields(
         Oid Enterprise, IPAddress AgentAddr, int Generic, int Specific, uint Timestamp, IReadOnlyList<Varbind> Varbinds);

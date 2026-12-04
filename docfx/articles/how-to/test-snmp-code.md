@@ -19,7 +19,7 @@ for `MetricCollector<T>`, and `System.Net`, `System.Runtime.CompilerServices`, `
 <!-- snippet: test-snmp-code-serve-a-fixture -->
 ```csharp
 SnmpVariableSet values = SnmpVariableSet.From(
-    [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("fixture-1"u8.ToArray()))], mib);
+    [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("fixture-1"))], mib);
 await using ISnmpListener device = values.Serve();                           // loopback, any free port
 
 ISnmpChannel channel = factory.Create(new SnmpTarget { Name = "fixture", EndPoint = device.EndPoint, Community = "public" });

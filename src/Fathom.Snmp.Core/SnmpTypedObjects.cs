@@ -60,9 +60,7 @@ public static class SnmpTypedObjects
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(group);
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in source.GetAsync(TGroup.Objects, cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.GetAsync(TGroup.Objects, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpSingleTarget.Ensure(samples, nameof(GetValueAsync));
         return TGroup.Bind(SnmpVariableSet.From(samples));
     }
@@ -82,9 +80,7 @@ public static class SnmpTypedObjects
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(table);
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in source.WalkAsync(table, cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.WalkAsync(table, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpSingleTarget.Ensure(samples, nameof(TableAsync));
         return Keyed(table, samples);
     }
@@ -113,9 +109,7 @@ public static class SnmpTypedObjects
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(table);
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in source.WalkAsync(table, cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.WalkAsync(table, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpSingleTarget.Ensure(samples, nameof(TableAsync));
         return Shape(table, samples);
     }
@@ -161,9 +155,7 @@ public static class SnmpTypedObjects
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(table);
         SnmpObjectReference[] cells = [.. TRow.Columns.Select(column => new SnmpObjectReference($"{column.Name}.{index}", column.Oid.Concat(index)))];
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in source.GetAsync(cells, cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.GetAsync(cells, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpSingleTarget.Ensure(samples, nameof(RowAsync));
         if (samples.All(sample => sample.Value.IsException))
             throw new SnmpProtocolException($"{table.Name} has no row indexed {index}: every column answered {samples.FirstOrDefault()?.Value.Type.ToString() ?? "nothing"}");

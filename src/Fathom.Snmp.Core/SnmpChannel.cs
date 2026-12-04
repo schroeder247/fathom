@@ -250,8 +250,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         List<SnmpVariableSample> instance = [];
         try
         {
-            await foreach (SnmpVariableSample sample in get([root], cancellationToken).ConfigureAwait(false))
-                if (!sample.Value.IsException) instance.Add(sample);
+            instance = await get([root], cancellationToken).Where(sample => !sample.Value.IsException).ToListAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (SnmpErrorException refused) when (target.Version == SnmpVersion.V1 && refused.ErrorStatus == SnmpErrorStatus.NoSuchName)
         {

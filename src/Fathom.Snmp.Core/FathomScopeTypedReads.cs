@@ -279,8 +279,8 @@ public static class FathomScopeTypedReads
     private static async ValueTask<IReadOnlyDictionary<string, T>> PerTargetAsync<T>(
         IFathomScope scope, IAsyncEnumerable<SnmpVariableSample> stream, Func<IReadOnlyList<SnmpVariableSample>, (bool Has, T Value)> fold)
     {
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in stream.ConfigureAwait(false)) samples.Add(sample);
+        // The stream carries its caller's token: the read was asked with it.
+        List<SnmpVariableSample> samples = await stream.ToListAsync().ConfigureAwait(false);
         ILookup<string?, SnmpVariableSample> byTarget = samples.ToLookup(sample => sample.Target, StringComparer.OrdinalIgnoreCase);
 
         var answers = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);

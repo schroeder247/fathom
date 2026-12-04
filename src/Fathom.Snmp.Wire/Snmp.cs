@@ -399,6 +399,14 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     public static SnmpValue Null { get; } = new(SmiType.Null, 0, null);
     /// <summary>An OCTET STRING (bytes not copied — treat as immutable).</summary>
     public static SnmpValue OctetString(byte[] bytes) => new(SmiType.OctetString, 0, bytes);
+    /// <summary>
+    /// An OCTET STRING holding <paramref name="text"/>'s UTF-8 octets: an <c>SnmpAdminString</c> as RFC 3411 §5 defines it,
+    /// and a <c>DisplayString</c> (RFC 2579) when the text is ASCII — what <c>sysName</c>, <c>sysDescr</c> and
+    /// <c>ifDescr</c> hold, without spelling the encoding at every call.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    public static SnmpValue OctetString(string text)
+        => new(SmiType.OctetString, 0, System.Text.Encoding.UTF8.GetBytes(text ?? throw new ArgumentNullException(nameof(text))));
     /// <summary>An Opaque.</summary>
     public static SnmpValue Opaque(byte[] bytes) => new(SmiType.Opaque, 0, bytes);
     /// <summary>An IpAddress (4 bytes).</summary>

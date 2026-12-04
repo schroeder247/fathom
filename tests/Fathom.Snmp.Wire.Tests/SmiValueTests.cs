@@ -332,4 +332,16 @@ public sealed class SmiValueTests
         Assert.Equal(161, ((System.Net.DnsEndPoint)new SnmpTarget { EndPoint = new System.Net.DnsEndPoint("core-1", 0) }.EndPoint).Port);
         Assert.Equal(1161, ((IPEndPoint)new SnmpTarget { EndPoint = IPEndPoint.Parse("10.0.0.5:1161") }.EndPoint).Port);
     }
+    /// <summary>
+    /// Text is an OCTET STRING of its UTF-8 octets (RFC 3411 §5's SnmpAdminString; a DisplayString when it is ASCII), so
+    /// a caller says <c>OctetString("core-1")</c> rather than the encoding at every call.
+    /// </summary>
+    [Fact]
+    public void Text_is_an_octet_string_of_its_utf8_octets()
+    {
+        Assert.Equal(SnmpValue.OctetString("core-1"u8.ToArray()), SnmpValue.OctetString("core-1"));
+        Assert.Equal(Encoding.UTF8.GetBytes("Zürich edge"), SnmpValue.OctetString("Zürich edge").AsBytes().ToArray());
+        Assert.Equal("Zürich edge", SnmpValue.OctetString("Zürich edge").ToString());
+        Assert.Throws<ArgumentNullException>(() => SnmpValue.OctetString((string)null!));
+    }
 }

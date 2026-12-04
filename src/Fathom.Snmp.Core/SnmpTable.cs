@@ -263,9 +263,7 @@ public static class SnmpTables
         // rather than as an empty result that reads like a device with nothing to say.
         SnmpObjectReference root = SnmpTable.Definition(mib, table);
 
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in source.WalkAsync(root, cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.WalkAsync(root, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
 
         SnmpSingleTarget.Ensure(samples, nameof(TableAsync));
         return SnmpTable.Shape(mib, table, samples);
