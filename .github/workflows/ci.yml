@@ -65,6 +65,15 @@ jobs:
         # Coverage once, on Linux: it shows what no test reaches, which is where the next test belongs.
         run: dotnet test --solution Fathom.slnx --configuration Release --no-build --results-directory trx -- --report-trx ${{ matrix.os == 'ubuntu-latest' && '--coverage --coverage-output-format cobertura' || '' }}
 
+      # A hung project is dumped after 20 minutes (tests/Directory.Build.props), and the dump's log names the tests that
+      # were still running; said here, so a hang reads from the job's log without downloading a dump of hundreds of MB.
+      - name: Say which tests hung
+        if: failure()
+        shell: bash
+        run: |
+          for log in trx/*_hang.log; do [ -f "$log" ] && { echo "== $log"; cat "$log"; }; done
+          true
+
       - name: Pack the libraries (package validation runs here)
         if: matrix.os == 'ubuntu-latest'
         run: dotnet pack Fathom.slnx --configuration Release --no-build -warnaserror --output packages
