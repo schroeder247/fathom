@@ -202,6 +202,17 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A module conflict stops the import at once, saying which.** A session holds one version of each assembly. When
+  another module (one of the Az modules, say) had already loaded an older copy of a `Microsoft.Extensions` assembly
+  Fathom ships, the first cmdlet that touched it threw a `FileLoadException` that named neither the module nor the
+  fix. The import now compares what the session holds with the highest version the module's own assemblies
+  reference, read from their metadata. On a conflict it refuses, naming each assembly, both versions, where the
+  older one was loaded from, and the fix. Loading the dependencies in a context of their own, which would remove
+  the conflict, changes how the module is laid out and installed, and is still to do.
+- **A column typed by its module's own convention is that convention's type at build time too.** The source
+  generator read `SYNTAX AcmeHealth` as text, so a `[MibTable]` row made the column a `string`, and a
+  `[MibModule]` class lost its type and labels. The runtime compiler made it the enum. Both generators now
+  reduce a SYNTAX through the conventions its file defines, so the three agree.
 - **A reload and a policy change no longer race on the same polls.** A changed configuration (`Reconcile`) and a
   sample that put a policy in force (`RerouteAsync`) both replace each observation's polls, and nothing kept them
   apart. They now take one route change at a time. The reroute waits asynchronously, and the reconcile no longer
