@@ -132,7 +132,8 @@ samples/Lab/lab.yaml` still reads the device at that address.
 
 ## When something is wrong
 
-A device that does not answer is one clean line, and exit code `1`; a command that is wrong is exit code `2`:
+A device that does not answer is one clean line, and exit code `3`; a command that is wrong is exit code `2`
+(every code is in `fathom --help`):
 
 ```text
 fathom get 127.0.0.1:9 sysName --timeout 1s

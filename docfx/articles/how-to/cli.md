@@ -81,19 +81,22 @@ prints the tool's version.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--community <text>` | `public` | the community string, for an address given on the command line |
+| `--community <text>` | `FATHOM_COMMUNITY`, else `public` | the community string. An argument is seen in the process list and kept in shell history; `FATHOM_COMMUNITY` is not |
 | `--snmp-version 1\|2c\|3` | `2c` | the protocol version; `--user` implies `3` |
 | `--timeout <duration>` | `5s` | how long one exchange may take: `2s`, `500ms`, `00:00:02`, or seconds — as the module binds `-Timeout` |
 | `--retries <n>` | `2` | how many times a request is sent again after the first |
 | `--mibs <path>` | none | a MIB file or directory to load before the command resolves names; repeat for more |
-| `--config <file>` | none | the configuration (`fathom.yaml`, `.json`, `.ini`, or a key-per-file directory), read as every face reads one: the file, its environment overlay, `Fathom__…` environment variables and the credentials directory over it. A target is then a name in it, a scope a path (`lab`, `lab/dc-a`, `*`), a v3 user a name in its `Security` section |
-| `--output text\|table\|json\|csv` | `text` | how the records are written; see [Output formats](#output-formats) |
+| `--config <file>` | `FATHOM_CONFIG`, else `fathom.yaml` in the per-user configuration folder | the configuration (`fathom.yaml`, `.json`, `.ini`, or a key-per-file directory), read as every face reads one: the file, its environment overlay, `Fathom__…` environment variables and the credentials directory over it. A target is then a name in it, a scope a path (`lab`, `lab/dc-a`, `*`), a v3 user a name in its `Security` section |
+| `--output text\|table\|json\|jsonl\|csv` | `text` | how the records are written; see [Output formats](#output-formats) |
+| `--verbose`, `--quiet` | neither | the wire log (each request, each retransmit) on stderr; or stderr kept to failures |
 | `--user <name>` | none | the SNMPv3 user; see [SNMPv3](#snmpv3) |
 | `--auth-protocol`, `--priv-protocol` | none | the v3 user's protocols, when the configuration does not declare the user |
 | `--engine-id <hex>` | discovered | the agent's engine ID, when known: the keys are localized to it and discovery is skipped |
 
-A command's own options — `get --next`, `walk --page-size`, `set --yes` and `--what-if`, `export --format` and
-`--template-name` — are under that command below.
+A word given on the command line wins over the environment, which wins over the configuration file — beside a
+target the configuration names, too. A command's own options — `get --next`, `walk --page-size`, `set --yes`,
+`--what-if` and `--type`, `export --format` and `--template-name` — are under that command below. A target of `-`
+reads targets from standard input, one a line, as one scope: `cut -f1 hosts.tsv | fathom get - sysName`.
 
 ## get
 
@@ -242,7 +245,13 @@ A value the object cannot hold is refused before anything is asked or sent, nami
 fathom: 'sideways' cannot be written to ifAdminStatus.2: 'sideways' is not a value of ifAdminStatus: give one of up(1), down(2), testing(3)
 ```
 
-The agent refusing the write — `notWritable`, `noAccess`, a read-only community — is the device's answer (exit `1`).
+The agent refusing the write is its answer: `noAccess` or `authorizationError` exits `4` (refused), any other
+error-status — `notWritable`, `wrongType` — `5`.
+
+An object no loaded MIB defines has no syntax to type the value by, so `--type` says it: `integer`, `unsigned`,
+`counter32`, `counter64`, `gauge`, `timeticks`, `string`, `hex`, `oid` or `ipaddress` (net-snmp's letters `i u c
+s x o a t` are taken too). Without it, such an object is refused before anything is sent; with a MIB, `--type` is
+not needed and a disagreeing one is refused.
 
 ## probe
 
@@ -262,8 +271,9 @@ target          endpoint        reachable  ping_ms  answers  round_trip_ms  sys_
 127.0.0.1:9     127.0.0.1:9     true       0        false                                         '127.0.0.1:9' did not answer within 0.5s
 ```
 
-Every target is probed; when any did not answer, the command exits `1`, so a script can tell part of the list is
-dark. `reachable` is `false` too where ICMP cannot be sent from this host; the SNMP answer decides.
+Every target is probed; when some did not answer the command exits `6`, and `3` when none did, so a script can
+tell part of the list is dark. `reachable` is blank where no ICMP echo can be sent from this host (a container
+without the capability, a host with no `ping`); the SNMP answer decides.
 
 ## describe
 
@@ -378,7 +388,8 @@ of a configuration exports as the configuration says — see [With a configurati
 ## Output formats
 
 `--output` writes the same records in the form the reader needs: `text` is the command's own lines (above),
-`table` aligned columns, `json` one array of objects a program parses, `csv` the same columns with a header,
+`table` aligned columns, `json` one array of objects a program parses, `jsonl` one object a line, written and
+flushed as each arrives (the form for `watch`, and for anything a script reads as it goes), `csv` the same columns with a header,
 quoted as RFC 4180 says. A read's record is its target, the object's name, its OID, its type, the value as the MIB
 renders it, and the raw value where the rendering is not it — an enumeration's number, a TimeTicks count — as a
 number:
@@ -496,7 +507,7 @@ core-1	linux (netSnmp)	IF-MIB, IP-MIB, LLDP-MIB
 core-2	linux (netSnmp)	IF-MIB, IP-MIB, LLDP-MIB
 ```
 
-A target that did not answer is listed as `did not answer`, and the command exits `1`.
+A target that did not answer is listed as `did not answer`, and the command exits `6` (`3` when none did).
 
 `neighbors` is who is on each port, as LLDP hears it — the port, the neighbour, its port and where it is managed:
 
@@ -711,13 +722,22 @@ state is erased before it is written.
 
 ## When it fails
 
+Each outcome has its own exit code, so a script can tell a dark switch from a wrong passphrase from a typo;
+`fathom --help` prints the same table. Everything a failure says is one line on stderr, beginning `fathom:`.
+
 | Exit code | Means | On stderr |
 | --- | --- | --- |
 | `0` | done (and `set` declined at its prompt) | |
-| `1` | the device's fault: it did not answer, or answered an error; for `probe` and `identify`, any target did not answer | `fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s)` |
-| `2` | the command's fault: an unknown command or option, a missing argument, an unknown object, subtree or table name, an unknown version, v3 without `--user`, a passphrase that is missing or cannot work, a value the MIB cannot hold, `set` with no terminal and no `--yes`, a host name that resolves to nothing | `fathom: no loaded MIB defines 'thereIsNoSuchObject.0'; load the module that does, or write the OID` |
+| `1` | it could not be done on this machine: a file, a port or a permission; a MIB that does not compile or no longer holds | `fathom: … another program holds that address and port; choose another port.` |
+| `2` | the command was wrong: an unknown command or option, a missing argument, an unknown object, subtree or table name, an unknown version, v3 without `--user`, a passphrase that is missing or cannot work, a value the MIB cannot hold, `set` with no terminal and no `--yes`, a host name that resolves to nothing | `fathom: no loaded MIB defines 'thereIsNoSuchObject.0'; load the module that does, or write the OID` |
+| `3` | no answer: the target did not answer in time, or could not be reached | `fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s) …` |
+| `4` | refused: the agent rejected the SNMPv3 user or its passphrases, or the principal may not do this | `fathom: usmStatsWrongDigests Report from …: the engine refused user 'ops'` |
+| `5` | the agent answered with an error-status (`noSuchName`, `notWritable`, `wrongType`, …) or broke the protocol | `fathom: agent returned error-status 17 (notWritable) at index 1` |
+| `6` | some targets answered and some did not; each that did not is named | `fathom: core-2: did not answer` |
+| `7` | an error inside fathom: a bug, reported with its stack and a request to report it | |
+| `130`, `143` | interrupted by Ctrl-C, or ended by SIGTERM (`watch` and `serve` run until then, and exit `0`) | |
 
-A script retries on `1` and stops on `2`. A usage error says where the help is:
+A script retries on `3`, stops on `2` and `4`, and reads `6` as a partial answer. A usage error says where the help is:
 
 ```text
 fathom: unknown SNMP version '4'; try 1, 2c or 3
@@ -736,11 +756,23 @@ fathom is not Net-SNMP, and its old Net-SNMP-shaped spellings are refused naming
 `-c` is `--community`, `-v` `--snmp-version`, `-t` `--timeout`, `-u` `--user`, `-a`/`-x` `--auth-protocol`/`--priv-protocol`,
 `-e` `--engine-id`, `-m` `--mibs`, `-p`/`--plan` `--config`, `-f` `--format`, `-T`/`--template` `--template-name`,
 `-Cn`/`-Cr` `walk --page-size`, `getnext` `get --next`, `bulkget` `walk --page-size`, `translate` `resolve`; `-A`/`-X`
-say where a passphrase comes from instead, and `set`'s type letters are gone because the MIB types the value:
+say where a passphrase comes from instead, and `set`'s type letters are `--type`, needed only where no MIB types the value:
 
 ```text
 fathom: -c is not an option; use --community
 see: fathom get --help
+```
+
+## Shell completion
+
+`fathom completion bash`, `zsh`, `fish` or `pwsh` prints a completion script for commands, options and the values
+an option takes. Install it where the shell looks, or source it:
+
+```text
+fathom completion bash > ~/.local/share/bash-completion/completions/fathom
+fathom completion zsh > "${fpath[1]}/_fathom"
+fathom completion fish > ~/.config/fish/completions/fathom.fish
+fathom completion pwsh >> $PROFILE
 ```
 
 ## Next steps
