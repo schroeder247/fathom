@@ -110,7 +110,13 @@ function Undo-Install {
     switch ($record.NuGet.Kind) {
         'Machine' { Remove-Item -LiteralPath $record.NuGet.Config -Force -ErrorAction SilentlyContinue }
         'User' {
-            if (Get-Command -Name dotnet -ErrorAction SilentlyContinue) { Push-Location -LiteralPath ([IO.Path]::GetPathRoot($env:USERPROFILE)); try { & dotnet nuget remove source $sourceName *> $null } finally { Pop-Location } }
+            if (Get-Command -Name dotnet -ErrorAction SilentlyContinue) {
+                Push-Location -LiteralPath ([IO.Path]::GetPathRoot($env:USERPROFILE))
+                try { & dotnet nuget remove source $sourceName *> $null } finally { Pop-Location }
+                # Repeat-safe: a source already gone (a retry after a refused uninstall) is the state asked for, and dotnet's
+                # exit code 1 for it must not reach a caller who checks $LASTEXITCODE after a successful run.
+                $global:LASTEXITCODE = 0
+            }
             else { "No dotnet on PATH: unregister the packages with  dotnet nuget remove source `"$sourceName`"" }
         }
     }
@@ -203,8 +209,9 @@ if ($WithSdk) {
         # nuget.config above it (a project, a repository), dotnet nuget adds the source to that file instead.
         Push-Location -LiteralPath ([IO.Path]::GetPathRoot($env:USERPROFILE))
         try {
-            & dotnet nuget remove source $sourceName *> $null
+            & dotnet nuget remove source $sourceName *> $null           # none yet is the usual case, and fine
             & dotnet nuget add source $packages --name $sourceName | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "dotnet nuget add source could not register $packages as '$sourceName' (exit $LASTEXITCODE)" }
         }
         finally { Pop-Location }
         $nuget = @{ Kind = 'User' }
