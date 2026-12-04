@@ -6,6 +6,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **The MIB source generator reports what it could not read, against the `.mib` file.** It used to drop the parser's diagnostics, so a skipped definition just went missing from the types and a file that was no MIB generated nothing, with no message. Now **FA2001** (warning) reports a skipped definition, and **FA2002** (error) a file with no module the parser could read. Both rules are tracked in `AnalyzerReleases.Unshipped.md`, with help links.
 - **`-Verbose` shows how a read went on the wire.** A read cmdlet run with `-Verbose` (or with `$VerbosePreference` set to show it) writes its own requests, retransmits, replies and error-statuses as verbose records. They are scoped to that invocation, so a poll running meanwhile is not shown, and without the switch the shell stays quiet about them as before.
 - **`SnmpServedTwins.WhenServedAsync(target)`: await a twin instead of polling for it.** A twin is bound when its target first reports. The tutorial and cookbook polled `Count` with `Task.Delay` until then; they now await `Task.WhenAll` of the targets they read. The task faults with `ObjectDisposedException` if the twins close first.
 - **`Receive-SnmpTrap`: a receiver's traps and informs on the pipeline.**
@@ -241,6 +242,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A burst of changes is one discovery refresh, not one each.** A Wi-Fi reconnect raises several address changes, and an editor saves several times. Each change started its own re-resolution of every name, overlapping the last. Now one refresh runs, and at most one more follows to answer everything asked meanwhile.
+- **Host names resolve on a Windows machine whose DNS server is on one adapter among several.** The framework's DNS resolver found no servers there and refused to start ("At least one DNS server is required"). On Windows, when it ends up with none, it is now given the servers that every adapter that is up reports.
 - **A MIB with a negative enumeration compiles under any culture.**
   - `Import-SnmpMib` and the source generator wrote numbers in the current culture. Under a culture whose minus sign is U+2212 (sv-SE and nb-NO with ICU), an enumeration's `-1` came out as `−1` in the generated C#, and the module did not compile.
   - The generator now writes every interpolation in the invariant culture.

@@ -37,6 +37,8 @@
     <!-- The same corpus index Fathom.Snmp.Core embeds, so [MibModule("IF-MIB")] types a standard module with no .mib
          file to ship: the build reads the index the runtime reads, and the two cannot disagree. -->
     <EmbeddedResource Include="../Fathom.Snmp.Core/Resources/mib-index.tsv" Link="Resources/mib-index.tsv" />
+    <!-- The rules the generator reports (FA2001, FA2002), tracked as RS2008 requires of a descriptor. -->
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
   <ItemGroup>
     <!-- The corpus carries BSD-licensed MIB descriptions, whose notices travel with every package. -->

@@ -35,6 +35,37 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
 {
     private const string GeneratedCode = "    [global::System.CodeDom.Compiler.GeneratedCode(\"Fathom.Snmp.Mib.Generator\", \"1.0\")]";
 
+    private const string Category = "Fathom.Mib";
+
+    private const string HelpLink = "https://schroeder247.github.io/fathom/articles/reference/mibs-as-types.html";
+
+    /// <summary>FA2001 — the parser skipped a definition of a .mib file, or left a reference unresolved; the rest is generated.</summary>
+    internal static readonly DiagnosticDescriptor DefinitionSkipped = new(
+        id: "FA2001",
+        title: "A MIB definition was skipped",
+        messageFormat: "{0}: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The SMI parser could not read one definition of a module given as a .mib additional file, or could not resolve what it names. "
+                     + "The module's other definitions are generated; this one is missing from its types, as it would be from the run-time import.",
+        helpLinkUri: HelpLink);
+
+    /// <summary>FA2002 — a .mib file holds no module the parser could read; nothing of it is generated.</summary>
+    internal static readonly DiagnosticDescriptor ModuleUnreadable = new(
+        id: "FA2002",
+        title: "A MIB module could not be read",
+        messageFormat: "{0}: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A .mib additional file that holds no module the SMI parser could read generates nothing; a class that asks for its module "
+                     + "would be empty, so the build says why instead.",
+        helpLinkUri: HelpLink);
+
+    /// <summary>What the parser said about one file, as a value the pipeline can compare.</summary>
+    private readonly record struct FileDiagnostic(SmiSeverity Severity, string Module, string Message, string Path);
+
     /// <summary>
     /// One parsed assignment, reduced to what emission needs. Every member is a string, an enum or a
     /// <see cref="uint"/>, so the struct's value equality is real value equality — which is exactly what
@@ -90,6 +121,21 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         IncrementalValuesProvider<ImmutableArray<Definition>> modules = context.AdditionalTextsProvider
             .Where(static file => file.Path.EndsWith(".mib", StringComparison.OrdinalIgnoreCase))
             .Select(static (file, cancellationToken) => Read(file, cancellationToken));
+
+        // What the parser said about each file, said by the build against that file: a definition it skipped (FA2001),
+        // a file it could not read at all (FA2002). The run-time importer says the same of the same text.
+        IncrementalValuesProvider<ImmutableArray<FileDiagnostic>> said = context.AdditionalTextsProvider
+            .Where(static file => file.Path.EndsWith(".mib", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellationToken) => Diagnose(file, cancellationToken));
+        context.RegisterSourceOutput(said, static (production, diagnostics) =>
+        {
+            foreach (FileDiagnostic diagnostic in diagnostics)
+                production.ReportDiagnostic(Diagnostic.Create(
+                    diagnostic.Severity is SmiSeverity.Error ? ModuleUnreadable : DefinitionSkipped,
+                    Location.Create(diagnostic.Path, default, default),
+                    diagnostic.Module,
+                    diagnostic.Message));
+        });
 
         // The classes an author declared for filling. A generator that emits types nobody asked for is the
         // anti-pattern the general philosophy names by name (XIII: "generated new members the author did not
@@ -197,12 +243,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         // One configuration can hold several modules (RFC 3413 holds three) and each names itself, so the file
         // name is only the fallback for a headerless fragment.
         //
-        // The parser's diagnostics are dropped here, and that is a deferral, not a judgement that they do
-        // not matter. Reporting one means declaring a DiagnosticDescriptor, and RS2008 then requires
-        // analyzer release tracking (AnalyzerReleases.Shipped/Unshipped.md) -- verified by declaring one and
-        // watching the build fail. That tracking is Wave 2.7's work, alongside the analyzers/dotnet/cs
-        // layout this project also lacks. Until then the same problems surface, with the same messages, from
-        // the run-time importer: MibDirectoryLoader.LoadWithDiagnostics reads the very same module.
+        // The parser's diagnostics are the build's, reported by their own stage (Diagnose, FA2001/FA2002).
         //
         // A column typed by a convention the file defines (`SYNTAX AcmeHealth`, an enumerated INTEGER) is that
         // convention's type: the SYNTAX is reduced through the file's own conventions before the type is chosen,
@@ -231,6 +272,18 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         }
 
         return syntax;
+    }
+
+    private static ImmutableArray<FileDiagnostic> Diagnose(AdditionalText file, CancellationToken cancellationToken)
+    {
+        string text = file.GetText(cancellationToken)?.ToString() ?? string.Empty;
+        var diagnostics = new List<SmiDiagnostic>();
+        _ = SmiParser.ParseModules(text, Source(file.Path), diagnostics);
+        return [.. diagnostics.Select(diagnostic => new FileDiagnostic(
+            diagnostic.Severity,
+            diagnostic.Module,
+            diagnostic.Symbol is null ? diagnostic.Message : $"{diagnostic.Symbol}: {diagnostic.Message}",
+            file.Path))];
     }
 
     private static ImmutableArray<SmiRawDefinition> ReadRaw(AdditionalText file, CancellationToken cancellationToken)

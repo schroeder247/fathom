@@ -115,6 +115,10 @@ its rows and their typed keys, and its `Snapshot`. Dropping a vendor's MIB into 
 takes; a module a class already declares with `[MibModule]` stays that class's. The INDEX, AUGMENTS, UNITS and
 named numbers come from the module's own text, the same way a runtime import reads them.
 
+What the parser cannot read, the build says, against the file: **FA2001** (a warning) for a definition it
+skipped, such as a `TRAP-TYPE` with no `ENTERPRISE`, which is then missing from the types; **FA2002** (an error)
+for a `.mib` file that holds no module at all. The runtime import reports the same text's problems in the same words.
+
 ## A module is a client
 
 As a gRPC service compiles to `Greeter.GreeterClient`, every module compiles to a client. `AcmeFanMib.Client` reads
