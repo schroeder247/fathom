@@ -208,6 +208,55 @@ public sealed class MibTypeResolutionTests
         Assert.Equal(2, node.Enumeration.Count);
     }
 
+    /// <summary>
+    /// <b>An SMIv1 module reads as RFC 3584 translates it.</b> A plain type assignment (<c>OldState ::= INTEGER
+    /// {…}</c>) is a convention, so its objects have a type and labels. <c>ACCESS write-only</c> is read-write. A
+    /// TRAP-TYPE is the notification <c>enterprise.0.n</c>, and a generic one (ENTERPRISE snmp) is snmpTraps.(n+1).
+    /// Each of these was lost: the object had no type, the write-only object read as not-accessible, and the trap a
+    /// v1 agent sends was never named.
+    /// </summary>
+    [Fact]
+    public void An_smiv1_module_reads_as_rfc_3584_translates_it()
+    {
+        const string Old = """
+            OLD-MIB DEFINITIONS ::= BEGIN
+            IMPORTS enterprises FROM RFC1155-SMI
+                    OBJECT-TYPE FROM RFC-1212
+                    TRAP-TYPE FROM RFC-1215;
+            old OBJECT IDENTIFIER ::= { enterprises 32476 }
+            OldState ::= INTEGER { on(1), off(2) }
+            oldState OBJECT-TYPE
+                SYNTAX  OldState
+                ACCESS  read-only
+                STATUS  mandatory
+                ::= { old 1 }
+            oldSecret OBJECT-TYPE
+                SYNTAX  INTEGER
+                ACCESS  write-only
+                STATUS  mandatory
+                ::= { old 2 }
+            oldFailed TRAP-TYPE
+                ENTERPRISE  old
+                VARIABLES   { oldState }
+                DESCRIPTION "It failed."
+                ::= 7
+            oldCold TRAP-TYPE
+                ENTERPRISE  snmp
+                DESCRIPTION "It started."
+                ::= 0
+            END
+            """;
+        IReadOnlyList<MibNode> nodes = SmiImporter.Import([("OLD-MIB", Old)], SnmpMib.Default).Nodes;
+        MibNode state = Assert.Single(nodes, n => n.Name == "oldState");
+        MibNode failed = Assert.Single(nodes, n => n.Name == "oldFailed");
+
+        Assert.Equal(SmiType.Integer, state.Syntax);
+        Assert.Equal([new SmiNamedNumber("on", 1), new SmiNamedNumber("off", 2)], state.Enumeration);
+        Assert.Equal(SmiAccess.ReadWrite, Assert.Single(nodes, n => n.Name == "oldSecret").Access);
+        Assert.Equal((Oid.Parse("1.3.6.1.4.1.32476.0.7"), MibNodeKind.Notification, "It failed."), (failed.Oid, failed.Kind, failed.Description));
+        Assert.Equal(Oid.Parse("1.3.6.1.6.3.1.1.5.1"), Assert.Single(nodes, n => n.Name == "oldCold").Oid);
+    }
+
     // ── and when it cannot, it says why ────────────────────────────────────────────────────────────
 
     /// <summary>

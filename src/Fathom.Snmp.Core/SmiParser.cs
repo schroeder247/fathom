@@ -228,6 +228,18 @@ public static partial class SmiParser
                 hint.Success ? hint.Groups["hint"].Value : null));
         }
 
+        // A type assignment with no TEXTUAL-CONVENTION macro -- SMIv1's `DisplayString ::= OCTET STRING` (RFC 1213),
+        // a vendor's `OldState ::= INTEGER { on(1), off(2) }` -- names a type as a convention does, with no hint
+        // (RFC 3584 §2.1.2). Productions inside a MACRO's own definition are grammar, not types, and are skipped.
+        Range[] macros = [.. MacroDefinition().Matches(clean).Select(match => new Range(match.Index, match.Index + match.Length))];
+        foreach (Match assigned in TypeAssignment().Matches(clean))
+        {
+            string name = assigned.Groups["name"].Value;
+            if (macros.Any(range => assigned.Index >= range.Start.Value && assigned.Index < range.End.Value)
+                || conventions.Exists(known => string.Equals(known.Name, name, StringComparison.Ordinal))) continue;
+            conventions.Add(new SmiTextualConvention(name, TypeExpression(clean, assigned.Index + assigned.Length), null));
+        }
+
         foreach (Match m in MacroObject().Matches(clean))
         {
             string name = m.Groups["name"].Value;
@@ -267,6 +279,27 @@ public static partial class SmiParser
             }
             defs.Add(new SmiRawDefinition(name, moduleName, anchor, subs, MibNodeKind.Node, null, SmiAccess.NotAccessible, null));
         }
+
+        // SMIv1's TRAP-TYPE (RFC 1215): `x TRAP-TYPE ENTERPRISE e ... ::= n` is the notification RFC 3584 §3.1 names
+        // e.0.n, and a generic trap (ENTERPRISE snmp, 0..5) the SNMPv2 one it became, snmpTraps.(n+1). Dropped, the
+        // trap a v1 agent sends was never named.
+        foreach (Match trap in TrapType().Matches(clean))
+        {
+            string name = trap.Groups["name"].Value;
+            Match enterprise = TrapEnterprise().Match(trap.Groups["body"].Value);
+            if (!enterprise.Success || !uint.TryParse(trap.Groups["number"].Value, System.Globalization.CultureInfo.InvariantCulture, out uint specific))
+            {
+                diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, moduleName, "a TRAP-TYPE with no ENTERPRISE or no trap number names no notification (RFC 1215)", name));
+                continue;
+            }
+
+            bool generic = enterprise.Groups["enterprise"].Value == "snmp";
+            Match description = DescriptionClause().Match(raw, trap.Index, trap.Length);
+            defs.Add(new SmiRawDefinition(name, moduleName, generic ? "snmpTraps" : enterprise.Groups["enterprise"].Value,
+                generic ? [specific + 1] : [0, specific], MibNodeKind.Notification, null, SmiAccess.NotAccessible, null,
+                Description: description.Success ? WhiteSpace().Replace(description.Groups["text"].Value, " ").Trim() : null));
+        }
+
         return new SmiParsedModule(moduleName, imports, defs, conventions);
     }
 
@@ -306,6 +339,7 @@ public static partial class SmiParser
         {
             "read-only" => SmiAccess.ReadOnly,
             "read-write" => SmiAccess.ReadWrite,
+            "write-only" => SmiAccess.ReadWrite,                  // SMIv1; RFC 3584 §2.1.1 (5): it becomes read-write
             "read-create" => SmiAccess.ReadCreate,
             "accessible-for-notify" => SmiAccess.AccessibleForNotify,
             _ => SmiAccess.NotAccessible,
@@ -395,6 +429,21 @@ public static partial class SmiParser
     // that share the parentheses but name nothing.
     [GeneratedRegex(@"(?<name>[a-z][\w-]*)\s*\(\s*(?<value>-?\d+)\s*\)")]
     private static partial Regex EnumeratedNumber();
+
+    // A type assignment: an upper-case name, `::=`, and a type -- not a SEQUENCE (a row's), a CHOICE, a macro, a
+    // module header or a convention (read above), and not an ASN.1 tag (`[APPLICATION 0]`, the SMI's own types).
+    [GeneratedRegex(@"(?<![\w-])(?<name>[A-Z][\w-]*)\s*::=\s*(?=[A-Za-z])(?!SEQUENCE\b|CHOICE\b|TEXTUAL-CONVENTION\b|BEGIN\b|OBJECT-TYPE\b|TRAP-TYPE\b)")]
+    private static partial Regex TypeAssignment();
+
+    // A macro's own definition (`OBJECT-TYPE MACRO ::= BEGIN ... END`): grammar productions, not types.
+    [GeneratedRegex(@"\bMACRO\s*::=\s*BEGIN\b.*?\bEND\b", RegexOptions.Singleline)]
+    private static partial Regex MacroDefinition();
+
+    // An SMIv1 trap (RFC 1215 §2), and its ENTERPRISE clause; the TRAP-TYPE macro's own definition is not one.
+    [GeneratedRegex(@"(?<name>[a-z][\w-]*)\s+TRAP-TYPE\b(?!\s+MACRO)(?<body>.*?)::=\s*(?<number>\d+)", RegexOptions.Singleline)]
+    private static partial Regex TrapType();
+    [GeneratedRegex(@"\bENTERPRISE\s+(?<enterprise>[A-Za-z][\w-]*)")]
+    private static partial Regex TrapEnterprise();
 
     // A TEXTUAL-CONVENTION assignment (RFC 2579 §3), up to its SYNTAX keyword. SYNTAX is the LAST clause, so no
     // keyword follows to stop at: what it names is read by structure (TypeExpression), never by line.

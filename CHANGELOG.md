@@ -198,6 +198,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **An SMIv1 module reads as RFC 3584 translates it.** Older vendor MIBs lost three things:
+  - A plain type assignment such as `OldState ::= INTEGER { on(1), off(2) }` (or RFC1213-MIB's own
+    `DisplayString ::= OCTET STRING`) was not a type, so the objects that named it had none. It is now a convention
+    without a hint.
+  - `ACCESS write-only` read as not-accessible. It is now read-write.
+  - A `TRAP-TYPE` was dropped without a word, so the trap a v1 agent sends was never named. It is now the
+    notification `enterprise.0.n`, and a generic trap (`ENTERPRISE snmp`) is `snmpTraps.(n+1)`.
 - **The PowerShell drive's rows are the rows `Get-SnmpTable` writes, and the drive reads a device once per
   command.**
   - A row from `Fathom:\...\ifTable` was the raw `SnmpRow`, a dictionary. `Where-Object ifOperStatus -eq down`
