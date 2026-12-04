@@ -76,6 +76,8 @@
       href: how-to/durability.md
     - name: Serve an agent
       href: how-to/serve-an-agent.md
+    - name: Extend an agent with AgentX
+      href: how-to/agentx.md
     - name: Run as a service
       href: how-to/run-as-a-service.md
     - name: Serve the context over HTTP

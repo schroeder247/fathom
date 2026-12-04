@@ -261,6 +261,7 @@ sysUpTimeInstance = 3.04:05:06
 | `src/Fathom.Snmp.PowerShell` | the cmdlets |
 | `src/Fathom.Snmp.Cli` | the command line |
 | `src/Fathom.Snmp.Ldap` | the estate from an LDAP directory (AD LDS, Active Directory, OpenLDAP): the OU tree is the environment tree, attributes are the words, groups are the assignments, and USM identities come from the directory |
+| `src/Fathom.Snmp.AgentX` | AgentX (RFC 2741): an agent as the master snmpd's subagents register with, and an agent served into another master as a subagent; the AgentX MIB (RFC 2742) |
 | `src/Fathom.Snmp.Analysis` | spikes and change points over the plane with ML.NET, and the `spikes` sink |
 | `src/Fathom.Snmp.AspNetCore` | `MapFathom()`: the control plane and the data plane as minimal API endpoints, where the configuration's `Api` says |
 | `src/Fathom.Snmp.Configuration.Generator`, `src/Fathom.Snmp.Mib.Generator` | the source generators behind the configuration and MIBs as types (`[MibModule("IF-MIB")]`; the standard modules ship typed in `Fathom.Mibs`) |

@@ -1,6 +1,6 @@
 # Event ids
 
-Generated from every `[LoggerMessage]` in Fathom.Snmp.Analysis, Fathom.Snmp.Core, Fathom.Snmp.Ldap, Fathom.Snmp.Wire: the projects under `src/` that declare one. `DesignConformanceTests.The_event_id_catalogue_is_generated_from_the_attributes` renders this table from the attributes and diffs it against this file, so the catalogue cannot rot (general VIII.1). Blocks are an id's hundreds (10xx, 11xx, 13xx, 14xx, 15xx, 16xx, 17xx, 20xx). The diagnostics page (`docfx/articles/reference/diagnostics.md`) shows these rows block by block and says what each block is for; `DesignConformanceTests.The_diagnostics_page_shows_the_catalogue_block_by_block` diffs its tables the same way.
+Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analysis, Fathom.Snmp.Core, Fathom.Snmp.Ldap, Fathom.Snmp.Wire: the projects under `src/` that declare one. `DesignConformanceTests.The_event_id_catalogue_is_generated_from_the_attributes` renders this table from the attributes and diffs it against this file, so the catalogue cannot rot (general VIII.1). Blocks are an id's hundreds (10xx, 11xx, 13xx, 14xx, 15xx, 16xx, 17xx, 18xx, 20xx). The diagnostics page (`docfx/articles/reference/diagnostics.md`) shows these rows block by block and says what each block is for; `DesignConformanceTests.The_diagnostics_page_shows_the_catalogue_block_by_block` diffs its tables the same way.
 
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
@@ -83,6 +83,32 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.Analysis, Fathom.Snmp.Core
 | Fathom.Snmp.Ldap | 1701 | Warning | `LdapLog.NoAddress` | `{Dn} carries none of {Attributes}, so it is no device; it is left out` |
 | Fathom.Snmp.Ldap | 1702 | Error | `LdapLog.RefreshFailed` | `{BaseDn} could not be read again; the estate stands as it was` |
 | Fathom.Snmp.Ldap | 1703 | Warning | `LdapLog.Unnameable` | `{Dn}: '{Name}' cannot be a level's name because it contains ':', which separates configuration keys; the entry and everything under it is left out` |
+| Fathom.Snmp.AgentX | 1800 | Information | `AgentXLog.Listening` | `AgentX master for agent '{Agent}' listening on {Endpoint}` |
+| Fathom.Snmp.AgentX | 1801 | Warning | `AgentXLog.ListeningBeyondHost` | `AgentX master listening on {Endpoint}, which other hosts can reach: AgentX authenticates no one (RFC 2741 §9), so anything that connects may register subtrees and answer for them. Listen on a Unix socket or loopback, or put the port behind a firewall` |
+| Fathom.Snmp.AgentX | 1802 | Information | `AgentXLog.SessionOpened` | `AgentX session {Session} opened from {Remote}: '{Description}' ({ObjectId})` |
+| Fathom.Snmp.AgentX | 1803 | Information | `AgentXLog.SessionClosed` | `AgentX session {Session} ('{Description}') closed ({Reason}); its {Registrations} registration(s) are withdrawn` |
+| Fathom.Snmp.AgentX | 1804 | Information | `AgentXLog.Registered` | `AgentX session {Session} registered {Subtree} in context '{Context}' at priority {Priority}` |
+| Fathom.Snmp.AgentX | 1805 | Warning | `AgentXLog.RegisterRefused` | `AgentX session {Session} was refused {Subtree} in context '{Context}' at priority {Priority}: {Error}` |
+| Fathom.Snmp.AgentX | 1806 | Debug | `AgentXLog.Unregistered` | `AgentX session {Session} unregistered {Subtree} in context '{Context}'` |
+| Fathom.Snmp.AgentX | 1807 | Warning | `AgentXLog.Unparsable` | `A {PduType} from {Remote} could not be parsed and was answered parseError: {Reason}` |
+| Fathom.Snmp.AgentX | 1808 | Warning | `AgentXLog.Unframeable` | `The AgentX connection with {Remote} is closed: its stream cannot be framed past {Reason}` |
+| Fathom.Snmp.AgentX | 1809 | Warning | `AgentXLog.TimedOut` | `AgentX session {Session} ('{Description}') did not answer a {PduType} within {Timeout}; that part of the request is answered genErr` |
+| Fathom.Snmp.AgentX | 1810 | Warning | `AgentXLog.Unresponsive` | `AgentX session {Session} ('{Description}') missed {Count} requests in a row and is closed as unable to respond (RFC 2741 §7.2.5.1)` |
+| Fathom.Snmp.AgentX | 1811 | Warning | `AgentXLog.NotifyRefused` | `A notification from AgentX session {Session} was refused: {Reason}` |
+| Fathom.Snmp.AgentX | 1812 | Debug | `AgentXLog.Notified` | `AgentX session {Session} sent notification {TrapOid}` |
+| Fathom.Snmp.AgentX | 1813 | Warning | `AgentXLog.ForwardFailed` | `A subagent's notification {TrapOid} could not be sent on to '{Target}'` |
+| Fathom.Snmp.AgentX | 1814 | Error | `AgentXLog.AcceptFailed` | `The AgentX listener on {Endpoint} stopped accepting connections` |
+| Fathom.Snmp.AgentX | 1815 | Warning | `AgentXLog.UndoFailed` | `A SET committed in part could not be wholly undone ({Status}); the objects it reached may hold the values it wrote` |
+| Fathom.Snmp.AgentX | 1816 | Warning | `AgentXLog.WrongDirection` | `AgentX session {Session} sent a {PduType}, which only a master sends; answered processingError` |
+| Fathom.Snmp.AgentX | 1817 | Information | `AgentXLog.ClosedByManager` | `AgentX session {Session} ('{Description}') closed by a manager through agentxSessionAdminStatus` |
+| Fathom.Snmp.AgentX | 1818 | Error | `AgentXLog.ProcessingFailed` | `Handling a {PduType} from AgentX session {Session} failed; answered processingError` |
+| Fathom.Snmp.AgentX | 1850 | Information | `AgentXLog.SubagentOpened` | `Subagent '{Name}' opened session {Session} with the master at {Master} and registered {Registered} of {Subtrees} subtree(s)` |
+| Fathom.Snmp.AgentX | 1851 | Warning | `AgentXLog.SubagentRefused` | `Subagent '{Name}': the master refused {Subtree} in context '{Context}' at priority {Priority}: {Error}` |
+| Fathom.Snmp.AgentX | 1852 | Warning | `AgentXLog.SubagentDisconnected` | `Subagent '{Name}' is not connected to the master at {Master}; trying again in {Delay}` |
+| Fathom.Snmp.AgentX | 1853 | Error | `AgentXLog.SubagentAnswerFailed` | `Subagent '{Name}': the agent failed answering a {PduType}; answered genErr` |
+| Fathom.Snmp.AgentX | 1854 | Information | `AgentXLog.SubagentClosedByMaster` | `Subagent '{Name}': the master closed session {Session} ({Reason})` |
+| Fathom.Snmp.AgentX | 1855 | Warning | `AgentXLog.SubagentNotifyRefused` | `Subagent '{Name}': the master refused a notification ({Error})` |
+| Fathom.Snmp.AgentX | 1856 | Warning | `AgentXLog.SubagentOpenRefused` | `Subagent '{Name}' was refused by the master at {Master} ({Error}) and will try again` |
 | Fathom.Snmp.Core | 2000 | Debug | `MibLog.ModulesImported` | `Imported {ModuleCount} MIB module(s): {NodeCount} object(s) resolved` |
 | Fathom.Snmp.Core | 2001 | Warning | `MibLog.DefinitionUnresolved` | `MIB object '{Name}' from module {Module} could not be resolved to an OID (unresolved anchor '{Anchor}')` |
 | Fathom.Snmp.Core | 2002 | Information | `MibLog.DirectoryLoading` | `Loading MIB modules from directory {Directory}` |

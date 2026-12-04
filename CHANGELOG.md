@@ -6,6 +6,28 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **AgentX (RFC 2741), both ways: `Fathom.Snmp.AgentX`.** A Fathom agent is the master that net-snmp's subagents, and
+  any other, register with, and a Fathom agent can be served into another master as a subagent.
+  - `AddAgentXMaster()` on an agent's builder, or `Fathom:AgentX:Master`, makes the agent the master. Subagents connect
+    where snmpd's would (`unix:/var/agentx/master`, or `tcp:localhost:705`), and the subtrees they register become part
+    of its tree. Authority follows RFC 2741 §7.1.4: the most specific registration, then the lowest priority value,
+    across contexts and range registrations. A walk crosses between the agent's objects and a subagent's, a GETBULK asks
+    for whole columns, and a SET is tested, committed and undone across every part.
+  - The agent's communities, write grants and VACM cover the subagents' objects too, whatever order they were
+    registered in. The master enters through `ISnmpAgentExtension`, which the agent host applies beneath the decorators.
+  - The master serves the AgentX MIB (RFC 2742): `snmpwalk` shows its connections, sessions and registrations, and
+    setting `agentxSessionAdminStatus` to `down` closes a session. It also serves sysORTable from the subagents'
+    capabilities.
+  - Subagents' notifications are a stream (`ReadNotificationsAsync`), and can be sent on to channel profiles
+    (`NotificationTargets`).
+  - `AddSnmpAgentXSubagent(name, agent)`, or `Fathom:AgentX:Subagents` with a `Serves` file, serves an agent into
+    another master. It reconnects with backoff and re-registers, pings its master, and is an `ISnmpNotificationSender`
+    whose traps go through the master.
+  - Held to net-snmp 5.9 in the lab, both ways. `snmpd -X` registers 393 regions with Fathom's master, and Fathom's
+    subagent is read through snmpd.
+- **`ISnmpAgentExtension`: what a bound agent serves, extended in the container**, beneath its decorators.
+  HttpClientFactory's handler filters are the precedent. `SnmpAnswerBuilder` is public, for any `ISnmpAgent` to hold its
+  answer to the requester's size budget.
 - **`Get-FathomContext` shows a summary; `FathomContext.Files` names the files it reads.** With no view, a context
   printed every property: the MIB's first nodes as record text, the service provider, the configuration's sources.
   It now shows its files, any configuration error, its environments and targets, how its polls are going, its

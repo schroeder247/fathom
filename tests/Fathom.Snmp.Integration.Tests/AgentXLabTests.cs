@@ -85,8 +85,10 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
                 "snmpd -X registered the system group");
             await Task.Delay(TimeSpan.FromSeconds(2));                                        // and the rest of its regions after it
             SnmpAgentXSession session = Assert.Single(master.Sessions);
-            output.WriteLine($"session {session.Id} '{session.Description}' ({session.ObjectId}): {master.Registrations.Count} registration(s), " +
-                $"{master.Registrations.Count(region => region.Instance)} of them instances, {master.Registrations.Count(region => region.RangeSubid != 0)} ranges");
+            // The how-to's line (docfx/articles/how-to/agentx.md §3), run against net-snmp.
+            output.WriteLine($"session {session.Id} '{session.Description}' ({session.ObjectId}): "
+                + $"{master.Registrations.Count(region => region.Session == session.Id)} region(s)");
+            output.WriteLine($"{master.Registrations.Count(region => region.Instance)} of them instances, {master.Registrations.Count(region => region.RangeSubid != 0)} ranges");
 
             await using var exchange = new UdpSnmpExchange();
             await using SnmpChannel fathom = Channel(agent.EndPoint, exchange);
