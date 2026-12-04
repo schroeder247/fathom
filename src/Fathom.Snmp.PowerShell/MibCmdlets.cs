@@ -65,7 +65,7 @@ public sealed class GetSnmpMibNodeCommand : PSCmdlet
             // A name nothing defines is the caller's typo, and the shell's way of saying so is an error
             // record naming what was not found -- not an empty result that reads like an empty MIB.
             WriteError(new ErrorRecord(
-                new SnmpUnknownObjectException(Name), "UnknownObject", ErrorCategory.ObjectNotFound, Name));
+                mib.Unknown(Name), "UnknownObject", ErrorCategory.ObjectNotFound, Name));
             return;
         }
 
@@ -274,6 +274,6 @@ public sealed class ResolveSnmpNameCommand : PSCmdlet
         }
 
         WriteError(new ErrorRecord(
-            new SnmpUnknownObjectException(Name), "UnknownObject", ErrorCategory.ObjectNotFound, Name));
+            mib.Unknown(Name), "UnknownObject", ErrorCategory.ObjectNotFound, Name));
     }
 }

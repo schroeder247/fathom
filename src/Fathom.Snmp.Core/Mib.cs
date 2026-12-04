@@ -161,11 +161,26 @@ public sealed class SnmpUnknownObjectException : Fathom.Snmp.SnmpException
     /// <summary>The name that could not be resolved.</summary>
     public string ObjectName { get; }
 
+    /// <summary>What it most likely meant, nearest first (<see cref="SnmpMib.Suggest"/>); none when nothing is near.</summary>
+    public IReadOnlyList<string> Suggestions { get; } = [];
+
     /// <summary>Create the exception.</summary>
     /// <param name="objectName">The name that could not be resolved.</param>
     public SnmpUnknownObjectException(string objectName)
         : base($"no loaded MIB defines '{objectName}'; load the module that does, or write the OID")
         => ObjectName = objectName;
+
+    /// <summary>Create the exception, saying what the name most likely meant.</summary>
+    /// <param name="objectName">The name that could not be resolved.</param>
+    /// <param name="suggestions">What it most likely meant, nearest first.</param>
+    public SnmpUnknownObjectException(string objectName, IReadOnlyList<string> suggestions)
+        : base(suggestions is { Count: > 0 }
+            ? $"no loaded MIB defines '{objectName}' (did you mean {string.Join(", ", suggestions)}?); load the module that does, or write the OID"
+            : $"no loaded MIB defines '{objectName}'; load the module that does, or write the OID")
+    {
+        ObjectName = objectName;
+        Suggestions = suggestions ?? [];
+    }
 
     /// <summary>Create the exception.</summary>
     /// <param name="objectName">The name that could not be resolved.</param>

@@ -238,6 +238,51 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     // ── down: a name becomes a position ────────────────────────────────────────────────────────────
 
     /// <summary>
+    /// The names a typo most likely meant: the descriptors sharing the longest beginning with the one written -- at
+    /// least three letters of it, and at least half -- nearest in length first, with what followed it (<c>.0</c>) kept.
+    /// Nothing for a descriptor the MIB defines, an OID, or a name too short to say.
+    /// </summary>
+    /// <remarks>
+    /// A prefix, not an edit distance: the corpus is ordered by name nowhere this could use, the BCL has no edit
+    /// distance, and the typos an operator makes at a prompt (<c>sysNmae</c>, <c>ifDecsr</c>) keep the name's start.
+    /// </remarks>
+    /// <param name="name">What the caller wrote.</param>
+    public IReadOnlyList<string> Suggest(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        int qualifier = name.IndexOf("::", StringComparison.Ordinal);
+        string written = qualifier >= 0 ? name[(qualifier + 2)..] : name;
+        int dot = written.IndexOf('.', StringComparison.Ordinal);
+        string descriptor = dot >= 0 ? written[..dot] : written;
+        string rest = dot >= 0 ? written[dot..] : string.Empty;
+        if (descriptor.Length < 3 || char.IsDigit(descriptor[0]) || Find(descriptor) is not null) return [];
+
+        int best = Math.Max(3, (descriptor.Length + 1) / 2);
+        var candidates = new List<string>();
+        foreach (MibNode node in _nodes)
+        {
+            int shared = descriptor.AsSpan().CommonPrefixLength(node.Name, CaseInsensitive);
+            if (shared < best) continue;
+            if (shared > best) { best = shared; candidates.Clear(); }
+            candidates.Add(node.Name);
+        }
+
+        return [.. candidates
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(candidate => Math.Abs(candidate.Length - descriptor.Length))
+            .ThenBy(candidate => candidate, StringComparer.Ordinal)
+            .Take(3)
+            .Select(candidate => candidate + rest)];
+    }
+
+    private static readonly IEqualityComparer<char> CaseInsensitive = EqualityComparer<char>.Create(
+        static (a, b) => char.ToUpperInvariant(a) == char.ToUpperInvariant(b), static c => char.ToUpperInvariant(c).GetHashCode());
+
+    /// <summary>The exception a name nothing defines is: it, with what it most likely meant (<see cref="Suggest"/>).</summary>
+    /// <param name="name">What the caller wrote.</param>
+    public SnmpUnknownObjectException Unknown(string name) => new(name, Suggest(name));
+
+    /// <summary>
     /// Resolve a name to its OID. Accepts a bare descriptor (<c>sysDescr</c>), a module-qualified one
     /// (<c>IF-MIB::ifInOctets</c>), either followed by an instance suffix (<c>sysDescr.0</c>,
     /// <c>ifInOctets.3</c>), a dotted OID, which needs no MIB at all, or a <b>path</b> down the tree

@@ -85,7 +85,7 @@ public static class SnmpNaming
         if (reference.IsResolved) return reference;
 
         SnmpObjectReference resolved = mib.Reference(reference.Name);
-        return resolved.IsResolved ? resolved : throw new SnmpUnknownObjectException(reference.Name);
+        return resolved.IsResolved ? resolved : throw mib.Unknown(reference.Name);
     }
 
     /// <summary>

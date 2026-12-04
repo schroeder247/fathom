@@ -250,7 +250,7 @@ internal sealed partial class CliApp
         // A name, an instance (sysName.0) or an OID: the node that defines it, or the nearest above an instance --
         // an instance is data, and what the MIB says of it is what it says of its object.
         MibNode node = reach.Mib.Find(asked) ?? reach.Mib.Find(reach.Mib.Resolve(asked).Oid)
-            ?? throw new SnmpUnknownObjectException(asked);
+            ?? throw reach.Mib.Unknown(asked);
         (string Column, string? Value)[] facts =
         [
             ("name", node.Name),
@@ -289,7 +289,7 @@ internal sealed partial class CliApp
             : (asked, reach.Mib.TryResolve(asked, out Oid resolved)
                 ? resolved.ToString()
                 // A name nothing defines is the caller's typo: the code that means "your command was wrong".
-                : throw new SnmpUnknownObjectException(asked));
+                : throw reach.Mib.Unknown(asked));
 
         await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["name", "oid"]);
         await output.WriteAsync(new CliRecord(Oid.TryParse(asked, out _) ? name : oid, name, oid)).ConfigureAwait(false);
