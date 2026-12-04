@@ -8,6 +8,9 @@
     <Description>The command line over the Fathom SDK: commands named for the task, mirroring the PowerShell module.</Description>
     <!-- The tests drive the verbs in-process, so the surface under test is the one the binary runs. -->
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- System.CommandLine and Roslyn (fathom mib import's compiler) ship a dozen localized resource folders; the
+         command's messages are English, and so is every one of theirs it shows. As the module does. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <!-- The .NET tool (installed with dotnet tool install, as Fathom.Snmp.Cli), packed by tools/release.ps1 with -p:FathomTool=true: a
        property only this project reads, because PackageId given on the command line would name every project it

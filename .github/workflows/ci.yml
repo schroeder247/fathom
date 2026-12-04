@@ -69,6 +69,15 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: dotnet pack Fathom.slnx --configuration Release --no-build -warnaserror --output packages
 
+      # What the build and the suite generate -- the module's help, the notices, the Debian copyright file, the
+      # mirrored RFC page -- is committed, and a test fails when it drifts; a file a step writes into the tree that
+      # nothing tracks, or a tracked one it changes, is the same drift by another route. Outputs are ignored files.
+      - name: The build and the tests leave the tree as committed
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          changed=$(git status --porcelain --untracked-files=all -- . ':!trx' ':!packages')
+          if [ -n "$changed" ]; then echo "the build or the tests changed the tree:"; echo "$changed"; exit 1; fi
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

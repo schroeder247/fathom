@@ -307,12 +307,9 @@ public static class V3Codec
             // sender zeroed it: Overlaps answers that, with no second walk of an envelope the read has just validated.
             bytes.Overlaps(authField, out int offset);
             int length = authField.Length;
-            // THIS copy is load-bearing and stays: RFC 3414 §6.3.2 computes the MAC over the message exactly
-            // as received with msgAuthenticationParameters zeroed, so the digest needs a mutable copy of the
-            // received bytes — it cannot be computed over a slice of the immutable original.
-            byte[] copy = datagram.ToArray();
-            Array.Clear(copy, offset, length);   // zero the auth field, as the sender did before signing
-            byte[] mac = UsmCrypto.Authenticate(credentials.Auth, credentials.AuthKey.Span, copy);
+            // RFC 3414 §6.3.2: the MAC over the message as received with msgAuthenticationParameters zeroed, as the
+            // sender signed it -- appended around the field with zeros in its place, never over a copy of the datagram.
+            byte[] mac = UsmCrypto.Authenticate(credentials.Auth, credentials.AuthKey.Span, bytes, offset, length);
             authenticated = UsmCrypto.VerifyMac(authParams, mac);
         }
 

@@ -230,6 +230,30 @@ public static class UsmCrypto
         return full.Length == spec.MacLength ? full : full[..spec.MacLength];
     }
 
+    /// <summary>
+    /// The msgAuthenticationParameters of a message as received: the HMAC over it with its own auth field read as zeros
+    /// (RFC 3414 §6.3.2), appended in three pieces -- before the field, zeros, after it -- rather than over a copy of
+    /// the datagram with the field cleared.
+    /// </summary>
+    /// <param name="protocol">The user's authentication protocol.</param>
+    /// <param name="localizedKey">The user's localized authentication key.</param>
+    /// <param name="message">The whole message, as it arrived.</param>
+    /// <param name="field">Where msgAuthenticationParameters lies in it.</param>
+    /// <param name="length">Its length; at most 48, SHA-512's HMAC.</param>
+    public static byte[] Authenticate(AuthProtocol protocol, ReadOnlySpan<byte> localizedKey, ReadOnlySpan<byte> message, int field, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(length, 48);
+        AuthSpec spec = Spec(protocol);
+        using IncrementalHash hmac = IncrementalHash.CreateHMAC(spec.Hash, localizedKey);
+        hmac.AppendData(message[..field]);
+        Span<byte> zeros = stackalloc byte[48];
+        zeros.Clear();                                                   // stack memory is not zeroed under SkipLocalsInit
+        hmac.AppendData(zeros[..length]);
+        hmac.AppendData(message[(field + length)..]);
+        byte[] full = hmac.GetHashAndReset();
+        return full.Length == spec.MacLength ? full : full[..spec.MacLength];
+    }
+
     /// <summary>Constant-time comparison of two MACs (never branch on secret-dependent content).</summary>
     public static bool VerifyMac(ReadOnlySpan<byte> expected, ReadOnlySpan<byte> actual)
         => CryptographicOperations.FixedTimeEquals(expected, actual);

@@ -1,6 +1,5 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
@@ -348,30 +347,26 @@ public static class MibAssemblyStore
 /// <summary>
 /// <b>A compiled MIB assembly's load context</b> — the .NET plugin pattern: collectible, so a re-import replaces
 /// the types and the old ones can unload, with Fathom.Snmp.Core, Fathom.Snmp.Wire and the runtime shared from the host's
-/// context (never loaded twice: the plugin's <c>MibTable&lt;T&gt;</c> must be the host's), and an
-/// <see cref="AssemblyDependencyResolver"/> for anything its <c>.deps.json</c> names — which the emitter's
-/// assemblies have none of.
+/// context (never loaded twice: the plugin's <c>MibTable&lt;T&gt;</c> must be the host's).
 /// </summary>
-internal sealed class MibAssemblyLoadContext : AssemblyLoadContext
+/// <remarks>
+/// Nothing is resolved from beside the assembly. The emitter's assemblies reference the host's Fathom and the
+/// framework, nothing else, and the cache hashes and signs the assembly alone: an <see cref="AssemblyDependencyResolver"/>
+/// with no <c>.deps.json</c> to read loaded any file of a requested name from the entry's folder, unhashed. A name
+/// neither the host nor the framework has is not one this assembly may load.
+/// </remarks>
+internal sealed class MibAssemblyLoadContext(string path) : AssemblyLoadContext($"Fathom MIB {Path.GetFileNameWithoutExtension(path)}", isCollectible: true)
 {
     private static readonly AssemblyLoadContext Host = GetLoadContext(typeof(MibAssemblyLoadContext).Assembly) ?? Default;
-    private readonly AssemblyDependencyResolver? _resolver;
-
-    /// <summary>A context for the assembly at <paramref name="path"/>.</summary>
-    /// <param name="path">Where the assembly is; its dependencies resolve from beside it, by its deps.json.</param>
-    public MibAssemblyLoadContext(string path)
-        : base($"Fathom MIB {Path.GetFileNameWithoutExtension(path)}", isCollectible: true)
-        => _resolver = File.Exists(path) ? new AssemblyDependencyResolver(path) : null;
 
     /// <inheritdoc/>
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "A plugin is code the host did not reference; a trimmed host cannot load one, and the SDK documents that MIB assemblies need an untrimmed host.")]
     protected override Assembly? Load(AssemblyName assemblyName)
     {
         // The host's Fathom and runtime, always: a plugin's own copy of Fathom.Snmp.Core would make its MibTable<T> a
-        // different type from the one the host's MibTypes looks for.
+        // different type from the one the host's MibTypes looks for. Anything else falls to the default context.
         foreach (Assembly loaded in Host.Assemblies)
             if (AssemblyName.ReferenceMatchesDefinition(assemblyName, loaded.GetName())) return loaded;
-        return _resolver?.ResolveAssemblyToPath(assemblyName) is { } path ? LoadFromAssemblyPath(path) : null;
+        return null;
     }
 }
 

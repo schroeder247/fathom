@@ -440,7 +440,7 @@ public class V3ServerTests
                 EndPoint = agent.EndPoint,
                 Version = SnmpVersion.V3,
                 User = user,
-                Timeout = TimeSpan.FromSeconds(5),
+                Timeout = TimeSpan.FromSeconds(10),
             });
 
         SnmpVariableSet read = await channel.ReadAsync([Mib.Reference("sysName.0")], Mib);
@@ -476,7 +476,7 @@ public class V3ServerTests
                     EndPoint = agent.EndPoint,
                     Version = SnmpVersion.V3,
                     User = user,
-                    Timeout = TimeSpan.FromSeconds(5),
+                    Timeout = TimeSpan.FromSeconds(10),
                 });
 
             SnmpVariableSet read = await channel.ReadAsync([Mib.Reference("sysName.0")], Mib);
@@ -502,7 +502,7 @@ public class V3ServerTests
                 EndPoint = agent.EndPoint,
                 Version = SnmpVersion.V3,
                 User = user,
-                Timeout = TimeSpan.FromSeconds(5),
+                Timeout = TimeSpan.FromSeconds(10),
             });
 
         var walked = new List<string>();

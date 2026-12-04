@@ -3094,9 +3094,7 @@ Comment: Microsoft.AspNetCore.Cryptography.Internal 10.0.14, https://github.com/
  THE SOFTWARE.
 
 Files: */Microsoft.CodeAnalysis.CSharp.dll
- */Microsoft.CodeAnalysis.CSharp.resources.dll
  */Microsoft.CodeAnalysis.dll
- */Microsoft.CodeAnalysis.resources.dll
 Copyright: © Microsoft Corporation. All rights reserved.
 License: MIT
 Comment: Microsoft.CodeAnalysis.Common 5.0.0, https://github.com/dotnet/roslyn/tree/6c4a46a31302167b425d5e0a31ea83c9a9aa1d09
@@ -3142,7 +3140,6 @@ Files: */Microsoft.Extensions.AmbientMetadata.Application.dll
  */Microsoft.Extensions.Telemetry.Abstractions.dll
  */Microsoft.Extensions.Telemetry.dll
  */System.CommandLine.dll
- */System.CommandLine.resources.dll
 Copyright: © Microsoft Corporation. All rights reserved.
 License: MIT
 Comment: Microsoft.Extensions.AmbientMetadata.Application 10.9.0, https://github.com/dotnet/extensions/tree/b10f9c0a081b5dbb7755b8f5592e1d3c3f550a3a

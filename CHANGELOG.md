@@ -232,6 +232,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **A received v3 message is authenticated without copying the datagram.** The HMAC is computed over the message before the auth field, zeros, and the message after it (RFC 3414 §6.3.2), instead of over a copy with the field cleared.
+- **The command line ships English resources only, as the module does.** It drops the dozen localized folders of System.CommandLine and Roslyn.
+- **CI fails when the build or the tests change the tree.** Generated files (help, notices, the Debian copyright file) are committed, so a step that rewrites or adds one is drift. A test also holds the module manifest's `ModuleVersion` and `Prerelease` to the version the module is built as.
 - **Every package version is written once, in `Directory.Packages.props`** (central package management). Restore uses nuget.org only: `nuget.config` clears every other source. `LangVersion` (14) and `AnalysisLevel` (`10.0-all`) are pinned, so an SDK that rolls forward cannot bring a new rule that fails an unchanged build.
 
 - **`AddFathom(configuration)` reads a root's `Fathom` section, as `FathomContext.From` does.** `builder.Services.AddFathom(builder.Configuration)` and `AddFathom(yaml)` bind without `.GetSection("Fathom")`, which every caller wrote. A section given directly binds as before.
@@ -242,6 +245,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **The bundle's install registers the SDK packages in the user's NuGet configuration, wherever it is run from.** `install.sh` and `install.ps1` ran `dotnet nuget add source` in the current folder. Run inside a project or repository that has a `nuget.config`, the source went into that project's file, and the uninstall later removed it from there. They now run it from the filesystem root, so NuGet writes the user's own configuration.
+- **A compiled MIB assembly loads nothing from beside it.** Its load context resolved any DLL of a requested name from the cache entry's folder, through a dependency resolver with no `.deps.json` to read. The cache hashes and signs the module assembly alone, so such a file was unchecked. A module references only the host's Fathom assemblies and the framework, which still resolve; any other name is refused.
 - **A burst of changes is one discovery refresh, not one each.** A Wi-Fi reconnect raises several address changes, and an editor saves several times. Each change started its own re-resolution of every name, overlapping the last. Now one refresh runs, and at most one more follows to answer everything asked meanwhile.
 - **Host names resolve on a Windows machine whose DNS server is on one adapter among several.** The framework's DNS resolver found no servers there and refused to start ("At least one DNS server is required"). On Windows, when it ends up with none, it is now given the servers that every adapter that is up reports.
 - **A MIB with a negative enumeration compiles under any culture.**

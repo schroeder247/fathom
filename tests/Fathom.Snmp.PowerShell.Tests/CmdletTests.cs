@@ -968,6 +968,29 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal("Fathom", imported[1].BaseObject.ToString());
     }
 
+    /// <summary>
+    /// <b>The module says the version its assemblies are.</b> Its <c>ModuleVersion</c> and <c>Prerelease</c> were
+    /// bumped by hand beside <c>Directory.Build.props</c>, and the gallery publishes what the manifest says: a manifest a
+    /// release forgot to bump would publish this build as the last one. PowerShell's prerelease is the package's
+    /// suffix without its dots (<c>alpha.6</c> is <c>alpha6</c>).
+    /// </summary>
+    [Fact]
+    public void The_manifest_names_the_version_the_module_is_built_as()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.AddScript($"Import-PowerShellDataFile -LiteralPath '{Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1")}'");
+        var manifest = (Hashtable)Assert.Single(shell.Invoke()).BaseObject;
+        string prerelease = (string)((Hashtable)((Hashtable)manifest["PrivateData"]!)["PSData"]!)["Prerelease"]!;
+
+        string built = typeof(GetSnmpValueCommand).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().Single().InformationalVersion.Split('+')[0];
+        string[] parts = built.Split('-', 2);
+
+        Assert.Equal(parts[0], (string)manifest["ModuleVersion"]!);
+        Assert.Equal(parts.Length > 1 ? parts[1].Replace(".", string.Empty, StringComparison.Ordinal) : string.Empty, prerelease);
+    }
+
     /// <summary>A write asks first, because it changes a production device.</summary>
     [Fact]
     public void Set_SnmpValue_supports_whatif()

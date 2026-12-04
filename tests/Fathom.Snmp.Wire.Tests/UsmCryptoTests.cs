@@ -341,4 +341,24 @@ public sealed class UsmCryptoTests
         Assert.True(UsmCrypto.IsSupported(PrivProtocol.None));
         Assert.True(UsmCrypto.IsSupported(PrivProtocol.Aes256));
     }
+
+    /// <summary>
+    /// <b>A received message is authenticated in place.</b> The MAC over it with its auth field read as zeros is the MAC
+    /// over a copy with the field cleared (RFC 3414 §6.3.2), for every protocol, without the copy.
+    /// </summary>
+    [Theory]
+    [InlineData(AuthProtocol.HmacMd5, 12)]
+    [InlineData(AuthProtocol.HmacSha1, 12)]
+    [InlineData(AuthProtocol.HmacSha256, 24)]
+    [InlineData(AuthProtocol.HmacSha512, 48)]
+    public void A_message_is_authenticated_with_its_field_zeroed_in_place(AuthProtocol protocol, int length)
+    {
+        byte[] key = [.. Enumerable.Range(1, 64).Select(i => (byte)i)];
+        byte[] message = [.. Enumerable.Range(0, 160).Select(i => (byte)(i * 7))];
+        const int Field = 57;
+        byte[] cleared = [.. message];
+        Array.Clear(cleared, Field, length);
+
+        Assert.Equal(UsmCrypto.Authenticate(protocol, key, cleared), UsmCrypto.Authenticate(protocol, key, message, Field, length));
+    }
 }
