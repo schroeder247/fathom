@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>The SNMP wire for Fathom: SMI value types (Counter32, TimeTicks, Oid and the rest), v1/v2c/v3 message codecs, USM authentication and privacy, and display hints.</Description>
     <!-- [LibraryImport] emits source-generated marshalling, which is unsafe by construction. It is the
          AOT-safe form of P/Invoke (no runtime IL stub), and it is what the kernel keyring needs. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

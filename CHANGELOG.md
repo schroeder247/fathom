@@ -6,6 +6,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Every package says what it is and where its source is.**
+  - `Fathom.Snmp.Core`, `.Wire` and `.Asn` gained descriptions.
+  - Every library package carries the README, the repository and project links, and tags.
+  - Each package has a `.snupkg` symbol package (nuget.org's symbol server takes them).
+  - SourceLink maps each PDB to the commit it was built from.
+  - CI builds are deterministic in their paths.
 - **Native AOT is checked, not only claimed.** `tools/aot-smoke` composes a context over a served device and reads it
   typed. CI's `aot` job publishes it as one native binary with warnings as errors, and runs it. Fathom's own code
   publishes with no trim or AOT warning (the last three, in the compiled-MIB reader, are documented: no module

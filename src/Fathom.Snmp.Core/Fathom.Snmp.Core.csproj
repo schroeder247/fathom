@@ -5,6 +5,7 @@
     implementation of an interface defined here, never as a change to the shape.
   -->
   <PropertyGroup>
+    <Description>The Fathom SNMP SDK: channels, typed MIB reads and writes, the environment tree, polls, the data plane, notifications and agents, composed through Microsoft.Extensions dependency injection, options and configuration.</Description>
     <RootNamespace>Fathom</RootNamespace>
     <AssemblyName>Fathom.Snmp.Core</AssemblyName>
     <!-- The MIB text the embedded corpus carries is under its modules' own licences (THIRD-PARTY-NOTICES.md). -->

@@ -106,7 +106,8 @@ jobs:
       - name: The NuGet packages and the .NET tool, on GitHub Packages
         run: |
           for package in artifacts/release/nuget/*.nupkg artifacts/release/tool/*.nupkg; do
-            dotnet nuget push "$package" --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" --api-key "${{ secrets.GITHUB_TOKEN }}" --skip-duplicate
+            # GitHub Packages hosts no symbol packages; nuget.org takes each .snupkg beside its package, below.
+            dotnet nuget push "$package" --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" --api-key "${{ secrets.GITHUB_TOKEN }}" --skip-duplicate --no-symbols
           done
 
       - uses: docker/login-action@v3

@@ -21,6 +21,18 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
          work says so in its project (Fathom.Snmp.Core and Fathom.Snmp.Mib.Runtime the MIB text, the .NET tool its
          libraries), and ThirdPartyNoticesTests holds each one to what it holds (THIRD-PARTY-NOTICES.md). -->
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
+    <!-- What a package page shows and a debugger follows: who, where the source is (SourceLink, which the SDK carries,
+         maps each PDB to the commit), the symbols as a .snupkg beside each package, and a CI build that is
+         deterministic in its paths, so the same commit builds the same bytes anywhere. -->
+    <Authors>Fathom contributors</Authors>
+    <RepositoryUrl>https://github.com/schroeder247/fathom</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://schroeder247.github.io/fathom/</PackageProjectUrl>
+    <PackageTags>snmp;mib;network;monitoring</PackageTags>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
