@@ -1438,8 +1438,9 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   conflict is refused at import naming the module that loaded the older copy (`ModuleDependencies`), and type
   literals (`[Fathom.Snmp.SnmpTarget]`) keep working. Isolation in a load context of its own is revisited if users
   meet conflicts.
-- *Optional value defaults become overloads before the 1.0 freeze*, in one pass with the API baseline, not piecemeal
-  while the surface still moves (null sentinels stay).
+- *Optional value defaults become overloads before the 1.0 freeze*, in one pass with the API baseline
+  (PublicApiAnalyzers' PublicAPI.Shipped.txt per package), not piecemeal while the surface still moves (null sentinels
+  stay); until then the CHANGELOG's breaking-changes section is the record.
 - *A receiver is a cmdlet*: `Receive-SnmpTrap` reads the context's receiver onto the pipeline (`-First`, `-Timeout`),
   where §4 said notifications had none and the traps step read a cursor by hand.
 

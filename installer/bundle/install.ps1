@@ -147,7 +147,7 @@ if ($Uninstall) {
         $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
         if ($elevated -and (Test-Path -LiteralPath $machineCache)) { Remove-Item -LiteralPath $machineCache -Recurse -Force; "removed $machineCache" }
     }
-    return
+    exit 0                                                     # said, not left to whichever native command ran last
 }
 
 $null = Undo-Install                                           # an earlier install here, undone first
@@ -232,3 +232,4 @@ finally {
     }
 }
 'Open a new terminal for PATH to take effect.'
+exit 0
