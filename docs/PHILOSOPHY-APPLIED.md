@@ -1421,6 +1421,16 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
 | Census | traps written and read as raw OIDs (9 of 9 sends, 6 of 6 receives) | resolve names on send, deserialize on receipt (§5.9d) |
 | Census | MIB import resolves against nothing by default; exporters are handed the MIB and configuration their argument already holds | default to `SnmpMib.Default`; read them from the argument |
 
+**Decided by the maintainer, 2026-12-04** (production-readiness review):
+
+- *A MIB cache trusts what its owner and the machine's administrators wrote.* Each scope's `signing.pub` lives in the
+  cache it verifies; a key another user could have written signs nothing (`MibAssemblyStore.Distrusted`: owner and ACL
+  on Windows, the mode bits elsewhere), and the compiler writes the machine's key administrators-only. No trust anchor
+  outside the cache before 1.0.
+- *`SnmpErrorStatus` is an enum* (breaking, alpha): `SnmpErrorException.ErrorStatus` and `Pdu.Status` carry names, and
+  the RFC 3584 translation is the enum's own extension members.
+- *The direct `Microsoft.Extensions.*` runtime packages move together*: one version across every shipped closure.
+
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,
 `ExploreAsync`'s two loops (the held devices' chassis, the seeds' neighbours), `LinksAsync`, and the module's read of

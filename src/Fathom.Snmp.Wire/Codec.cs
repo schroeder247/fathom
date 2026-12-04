@@ -77,6 +77,12 @@ public sealed record Pdu : IReadOnlyList<Varbind>
 
     /// <summary>GetBulk non-repeaters (aliases <see cref="ErrorStatus"/>).</summary>
     public int NonRepeaters { get => ErrorStatus; init => ErrorStatus = value; }
+
+    /// <summary>
+    /// The error-status by name — the same field as <see cref="ErrorStatus"/>, read and written as
+    /// <see cref="SnmpErrorStatus"/>, which is how an agent says <c>NotWritable</c> rather than <c>17</c>.
+    /// </summary>
+    public SnmpErrorStatus Status { get => (SnmpErrorStatus)ErrorStatus; init => ErrorStatus = (int)value; }
     /// <summary>GetBulk max-repetitions (aliases <see cref="ErrorIndex"/>).</summary>
     public int MaxRepetitions { get => ErrorIndex; init => ErrorIndex = value; }
 

@@ -101,7 +101,7 @@ public sealed class SnmpAgent : ISnmpAgent
             // rather than silence: the sender is a peer that got its own version wrong, not a prober, and an
             // answer is what tells it so.
             PduType.GetBulkRequest => request.Version == SnmpVersion.V1
-                ? request.Pdu with { ErrorStatus = (int)SnmpErrorStatus.GenErr, ErrorIndex = 0 }
+                ? request.Pdu with { Status = SnmpErrorStatus.GenErr, ErrorIndex = 0 }
                 : Bulk(request.Pdu, seen),
             PduType.SetRequest => Set(request.Pdu, context),
 
@@ -178,8 +178,8 @@ public sealed class SnmpAgent : ISnmpAgent
 
         // A refusal no single binding caused (authorizationError, index 0) has no v1 spelling: RFC 1157 §4.1.5
         // answers a SET the community may not make with noSuchName naming the binding, so it names the first.
-        if (answer.ErrorStatus == SnmpErrorStatus.AuthorizationError && answer.ErrorIndex == 0 && answer.Varbinds.Count > 0)
-            return answer with { ErrorStatus = SnmpErrorStatus.NoSuchName, ErrorIndex = 1 };
+        if (answer.Status == SnmpErrorStatus.AuthorizationError && answer.ErrorIndex == 0 && answer.Varbinds.Count > 0)
+            return answer with { Status = SnmpErrorStatus.NoSuchName, ErrorIndex = 1 };
 
         int offending = -1;
         for (int i = 0; i < answer.Varbinds.Count && offending < 0; i++)
@@ -189,16 +189,16 @@ public sealed class SnmpAgent : ISnmpAgent
         if (offending >= 0)
             return answer with
             {
-                ErrorStatus = SnmpErrorStatus.NoSuchName,
+                Status = SnmpErrorStatus.NoSuchName,
                 ErrorIndex = offending + 1,
                 Varbinds = asked.Varbinds,
             };
 
         // RFC 1157 §4.1.2, §4.1.3 and §4.1.5: every error is answered with "the GetResponse-PDU of identical
         // form" to the request, its error fields aside -- tooBig included, which RFC 3416 answers with no bindings.
-        return answer.ErrorStatus == SnmpErrorStatus.NoError
+        return answer.Status == SnmpErrorStatus.NoError
             ? answer
-            : answer with { ErrorStatus = SnmpErrorStatus.ToVersion1(answer.ErrorStatus), Varbinds = asked.Varbinds };
+            : answer with { Status = answer.Status.ToVersion1(), Varbinds = asked.Varbinds };
     }
 
     /// <summary>
@@ -251,7 +251,7 @@ public sealed class SnmpAgent : ISnmpAgent
 
             // v1 has no exception values (RFC 3416 §4.2.1), so the whole request fails at this index.
             if (version == SnmpVersion.V1)
-                return request with { ErrorStatus = 2, ErrorIndex = i + 1, Varbinds = request.Varbinds };
+                return request with { Status = SnmpErrorStatus.NoSuchName, ErrorIndex = i + 1, Varbinds = request.Varbinds };
 
             // RFC 3416 §4.2.1 distinguishes the two and the MIB is what tells them apart: an object the MIB
             // defines, for which the twin holds no instance, is `noSuchInstance`; anything else is
@@ -335,7 +335,7 @@ public sealed class SnmpAgent : ISnmpAgent
     /// is sent its own bindings back instead; see <see cref="ForVersion"/>.)
     /// </summary>
     private static Pdu TooBig(Pdu request)
-        => request with { ErrorStatus = SnmpErrorStatus.TooBig, ErrorIndex = 0, Varbinds = [] };
+        => request with { Status = SnmpErrorStatus.TooBig, ErrorIndex = 0, Varbinds = [] };
 
     private static bool Visible(Oid oid, SnmpRequestContext context) => context.ReadView?.Invoke(oid) ?? true;
 
@@ -358,7 +358,7 @@ public sealed class SnmpAgent : ISnmpAgent
         // Access first, before anything about the objects is disclosed: a principal with no write view learns
         // nothing about which objects exist or are writable (RFC 3413 §3.2(5) precedes §4.2.5's phase 1).
         if (WritableFor(context) is not { } writable)
-            return request with { ErrorStatus = SnmpErrorStatus.AuthorizationError, ErrorIndex = 0 };
+            return request with { Status = SnmpErrorStatus.AuthorizationError, ErrorIndex = 0 };
 
         // Then whether it can be answered at all, which needs nothing judged: the response to a SET is its
         // own bindings back (RFC 3416 §4.2.5), so its size is the request's. One that would not fit ends
@@ -371,18 +371,18 @@ public sealed class SnmpAgent : ISnmpAgent
         {
             Varbind write = request.Varbinds[i];
             if (!writable(write.Oid))
-                return request with { ErrorStatus = SnmpErrorStatus.NoAccess, ErrorIndex = i + 1 };   // outside the write view
+                return request with { Status = SnmpErrorStatus.NoAccess, ErrorIndex = i + 1 };   // outside the write view
             if (!_twin.TryGet(write.Oid, out SnmpVariableSample? held))
-                return request with { ErrorStatus = 17, ErrorIndex = i + 1 };   // notWritable: not an object here
+                return request with { Status = SnmpErrorStatus.NotWritable, ErrorIndex = i + 1 };   // not an object here
             if (_twin.Mib.Find(write.Oid) is { IsObjectType: true, Access: not (SmiAccess.ReadWrite or SmiAccess.ReadCreate) })
-                return request with { ErrorStatus = 17, ErrorIndex = i + 1 };   // notWritable: the MIB says so
+                return request with { Status = SnmpErrorStatus.NotWritable, ErrorIndex = i + 1 };   // the MIB says so
             if (write.Value.Type != held.Value.Type)
-                return request with { ErrorStatus = 7, ErrorIndex = i + 1 };    // wrongType
+                return request with { Status = SnmpErrorStatus.WrongType, ErrorIndex = i + 1 };
             // RFC 3416 §4.2.5(6): a value the object could under no circumstances hold is wrongValue, and it
             // is refused in phase 1 so that nothing is written. The MIB carries the named numbers; asking it
             // is what stops an ifAdminStatus of 99 being committed and then served back forever.
             if (_twin.Mib.Find(write.Oid) is { IsObjectType: true } definition && !definition.Admits(write.Value))
-                return request with { ErrorStatus = 10, ErrorIndex = i + 1 };   // wrongValue
+                return request with { Status = SnmpErrorStatus.WrongValue, ErrorIndex = i + 1 };
         }
 
         DateTimeOffset at = TimeProvider.System.GetUtcNow();

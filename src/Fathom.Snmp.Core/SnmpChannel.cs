@@ -432,8 +432,8 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         // different fact from a timeout and must not arrive as one.
         if (response.Pdu.ErrorStatus != 0)
         {
-            _logger.OperationError(type, Target.ResolvedEndPoint, response.Pdu.ErrorStatus, response.Pdu.ErrorIndex, requestId);
-            throw new SnmpErrorException(response.Pdu.ErrorStatus, response.Pdu.ErrorIndex);
+            _logger.OperationError(type, Target.ResolvedEndPoint, response.Pdu.Status, response.Pdu.ErrorIndex, requestId);
+            throw new SnmpErrorException(response.Pdu.Status, response.Pdu.ErrorIndex);
         }
 
         // RFC 3416 §4.2.1: a GET/SET response carries one binding per requested binding, in order. Checked

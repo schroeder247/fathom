@@ -249,7 +249,7 @@ public sealed class FailurePathLogTests
         SnmpErrorException refused = await Assert.ThrowsAsync<SnmpErrorException>(
             () => channel.GetAsync([new SnmpObjectReference(Oid.Parse("1.3.6.1.2.1.1.5.0"))]).ToListAsync().AsTask());
 
-        Assert.Equal(5, refused.ErrorStatus);                                   // genErr, as the agent said it
+        Assert.Equal(SnmpErrorStatus.GenErr, refused.ErrorStatus);                                   // genErr, as the agent said it
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1102);
     }
 

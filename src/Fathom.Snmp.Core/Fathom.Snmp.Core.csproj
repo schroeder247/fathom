@@ -19,20 +19,20 @@
     <!-- Async LINQ is the BCL's own: System.Linq.AsyncEnumerable is in the box on .NET 10. The N-way merge a
          container needs is System.Threading.Channels — one channel, one writer per child (FathomContainer.Gather)
          or one channel per reader attached to every leaf poll (FathomMonitor). No Ix, no Rx. -->
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.11" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.11" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.11" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
     <!-- Not only the abstractions: a logging POLICY declared in the configuration becomes LoggerFilterRules, and
          LoggerFilterOptions lives in the implementation package. Providers stay the host's choice. -->
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.11" />
-    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.11" />
-    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.11" />
-    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.14" />
     <!-- The context is a host over a configuration manager: HostApplicationBuilder is the framework's own
          composition root (configuration, options, logging, lifetime), and what the configuration declares runs
          as its hosted service. An application that already has a host calls AddFathom() on it instead. -->
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
     <!-- Resilience is Polly, through Microsoft's package: one pipeline per target at the exchange, built from
          the configuration's words: retransmit (RFC 3413's loop as the framework's retry: the same bytes, the same
          request id), circuit breaker, deadline; with Polly's telemetry on the host's logging and meter. -->
@@ -43,11 +43,11 @@
     <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" Version="10.9.0" />
     <PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Dns" Version="10.9.0" />
     <!-- Mibs:Directories may be globs (cisco/**, **/*.mib): the framework's matcher, not a hand-rolled one. -->
-    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.14" />
     <!-- One health check, registered when the SDK is added: are the targets answering, are the polls ticking. -->
-    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.14" />
     <!-- A bounded engine cache: USM engine state expires when a target has not been spoken to for a while. -->
-    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.14" />
     <!-- Redaction of what the taxonomy marks Secret, registered by AddFathom so a host that enables redaction has it. -->
     <PackageReference Include="Microsoft.Extensions.Compliance.Redaction" Version="10.9.0" />
     <!-- [LogProperties]: a target logged as structured state, redacted by classification. -->

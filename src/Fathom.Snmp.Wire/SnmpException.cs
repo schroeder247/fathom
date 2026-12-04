@@ -234,8 +234,59 @@ public sealed class SnmpOverloadedException : SnmpException
 }
 
 /// <summary>
+/// <b>An SNMP error-status</b> — what an agent's Response says went wrong, by the names RFC 3416 §3 gives them
+/// (0–5 are RFC 1157's own). An enum, so a caller compares and switches on a name, and a log or a message shows
+/// <c>AuthorizationError</c> rather than <c>16</c>. A peer may send a number outside the set; it is kept as that
+/// number, which an enum holds.
+/// </summary>
+public enum SnmpErrorStatus
+{
+    /// <summary>noError(0).</summary>
+    NoError = 0,
+    /// <summary>tooBig(1) — the response does not fit the requester's budget.</summary>
+    TooBig = 1,
+    /// <summary>noSuchName(2) — v1's single answer for "not there, or not yours".</summary>
+    NoSuchName = 2,
+    /// <summary>badValue(3) — v1's single answer for a value the object cannot take.</summary>
+    BadValue = 3,
+    /// <summary>readOnly(4) — reserved by RFC 1157; agents use noSuchName in practice.</summary>
+    ReadOnly = 4,
+    /// <summary>genErr(5) — the catch-all.</summary>
+    GenErr = 5,
+    /// <summary>noAccess(6) — access control refused this binding. Not in v1's set.</summary>
+    NoAccess = 6,
+    /// <summary>wrongType(7) — the value's syntax is not the object's.</summary>
+    WrongType = 7,
+    /// <summary>wrongLength(8) — the value's length is not one the object takes.</summary>
+    WrongLength = 8,
+    /// <summary>wrongEncoding(9) — the value's ASN.1 encoding is inconsistent with its tag.</summary>
+    WrongEncoding = 9,
+    /// <summary>wrongValue(10) — the object can never take this value.</summary>
+    WrongValue = 10,
+    /// <summary>noCreation(11) — the instance does not exist and cannot be created.</summary>
+    NoCreation = 11,
+    /// <summary>inconsistentValue(12) — the object cannot take this value now.</summary>
+    InconsistentValue = 12,
+    /// <summary>resourceUnavailable(13) — the agent lacks what the write needs.</summary>
+    ResourceUnavailable = 13,
+    /// <summary>commitFailed(14) — the write failed and every binding was undone.</summary>
+    CommitFailed = 14,
+    /// <summary>undoFailed(15) — the write failed and could not be undone everywhere.</summary>
+    UndoFailed = 15,
+    /// <summary>
+    /// authorizationError(16) — RFC 3416 §4.2.5.1: refused at the configuration level, the principal holding no
+    /// view of this kind at all. RFC 3413 §3.2(5) pairs it with error-index 0, because no single binding is at fault.
+    /// </summary>
+    AuthorizationError = 16,
+    /// <summary>notWritable(17) — the object exists and is not writable.</summary>
+    NotWritable = 17,
+    /// <summary>inconsistentName(18) — the instance cannot be created by this name now.</summary>
+    InconsistentName = 18,
+}
+
+/// <summary>
 /// RFC 3584 §4.3 — translating an SNMPv2 error-status into the SNMPv1 set, for a bilingual agent answering a
-/// v1 manager.
+/// v1 manager, as members of <see cref="SnmpErrorStatus"/> itself (C# 14 extension members).
 /// <para>
 /// RFC 1157 defines exactly six statuses (0–5). Everything above <c>genErr(5)</c> arrived with RFC 3416, so
 /// answering a v1 request with <c>wrongType(7)</c>, <c>noAccess(6)</c> or <c>commitFailed(14)</c> sends a
@@ -243,92 +294,63 @@ public sealed class SnmpOverloadedException : SnmpException
 /// exists because an agent that speaks both must say the v1 thing to a v1 caller, and this is that table.
 /// </para>
 /// </summary>
-public static class SnmpErrorStatus
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "C# 14 extension blocks compile to nested marker types; there is no nested type in the source")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1708:Identifiers should differ by more than case", Justification = "the compiler's names for two extension blocks over one type; not identifiers anyone writes")]
+public static class SnmpErrorStatusTranslation
 {
-    /// <summary>noError.</summary>
-    public const int NoError = 0;
-    /// <summary>tooBig — the response does not fit the requester's budget.</summary>
-    public const int TooBig = 1;
-    /// <summary>noSuchName — v1's single answer for "not there, or not yours".</summary>
-    public const int NoSuchName = 2;
-    /// <summary>badValue — v1's single answer for a value the object cannot take.</summary>
-    public const int BadValue = 3;
-    /// <summary>readOnly — reserved by RFC 1157; agents use noSuchName in practice.</summary>
-    public const int ReadOnly = 4;
-    /// <summary>genErr — the catch-all.</summary>
-    public const int GenErr = 5;
-    /// <summary>noAccess — RFC 3416; access control refused this binding. Not in v1's set.</summary>
-    public const int NoAccess = 6;
-    /// <summary>wrongType — RFC 3416; the value's syntax is not the object's.</summary>
-    public const int WrongType = 7;
-    /// <summary>wrongLength — RFC 3416; the value's length is not one the object takes.</summary>
-    public const int WrongLength = 8;
-    /// <summary>wrongEncoding — RFC 3416; the value's ASN.1 encoding is inconsistent with its tag.</summary>
-    public const int WrongEncoding = 9;
-    /// <summary>wrongValue — RFC 3416; the object can never take this value.</summary>
-    public const int WrongValue = 10;
-    /// <summary>noCreation — RFC 3416; the instance does not exist and cannot be created.</summary>
-    public const int NoCreation = 11;
-    /// <summary>inconsistentValue — RFC 3416; the object cannot take this value now.</summary>
-    public const int InconsistentValue = 12;
-    /// <summary>resourceUnavailable — RFC 3416; the agent lacks what the write needs.</summary>
-    public const int ResourceUnavailable = 13;
-    /// <summary>commitFailed — RFC 3416; the write failed and every binding was undone.</summary>
-    public const int CommitFailed = 14;
-    /// <summary>undoFailed — RFC 3416; the write failed and could not be undone everywhere.</summary>
-    public const int UndoFailed = 15;
-
-    /// <summary>
-    /// <c>authorizationError(16)</c> — RFC 3416 §4.2.5.1. The request was refused at the *configuration*
-    /// level: the principal holds no view of this kind at all, as opposed to holding one that excludes the
-    /// object. RFC 3413 §3.2(5) pairs it with error-index <b>0</b>, because no single binding is at fault.
-    /// </summary>
-    public const int AuthorizationError = 16;
-    /// <summary>notWritable — RFC 3416; the object exists and is not writable.</summary>
-    public const int NotWritable = 17;
-    /// <summary>inconsistentName — RFC 3416; the instance cannot be created by this name now.</summary>
-    public const int InconsistentName = 18;
-
-    /// <summary>
-    /// The error-status this PDU may legally carry at <paramref name="version"/> — the identity for v2c and
-    /// v3, and the RFC 3584 §4.3 translation for v1.
-    /// <para>
-    /// Applied by the codec, on the way to the wire, so that <b>no agent implementation can emit a status
-    /// its peer cannot name</b> — not this SDK's agents, not a decorator above them, not one a consumer
-    /// writes. An agent decides in RFC 3416's vocabulary because that is the vocabulary it validates in;
-    /// making each of them also remember the v1 dialect is how one of them eventually does not.
-    /// </para>
-    /// </summary>
-    /// <param name="version">The version the message will be sent at.</param>
-    /// <param name="pdu">The PDU as the agent produced it.</param>
-    /// <returns>The same PDU, or one whose error-status has been translated.</returns>
-    public static Pdu ForVersion(SnmpVersion version, Pdu pdu)
+    extension(SnmpErrorStatus)
     {
-        ArgumentNullException.ThrowIfNull(pdu);
-        if (version != SnmpVersion.V1) return pdu;
-        // The slot is only an error-status where the PDU type says it is: in a GETBULK it carries
-        // non-repeaters (RFC 3416 §4.2.3), and translating that would corrupt the count. GETBULK inside a
-        // v1 message is already illegal (RFC 3584 §4.1.1) — the channel refuses to build one — but a codec
-        // handed one anyway must encode it faithfully or not at all, never quietly rewrite a field.
-        if (pdu.Type is PduType.GetBulkRequest) return pdu;
-        int legal = ToVersion1(pdu.ErrorStatus);
-        return legal == pdu.ErrorStatus ? pdu : pdu with { ErrorStatus = legal };
+        /// <summary>
+        /// The error-status this PDU may legally carry at <paramref name="version"/> — the identity for v2c and
+        /// v3, and the RFC 3584 §4.3 translation for v1.
+        /// <para>
+        /// Applied by the codec, on the way to the wire, so that <b>no agent implementation can emit a status
+        /// its peer cannot name</b> — not this SDK's agents, not a decorator above them, not one a consumer
+        /// writes. An agent decides in RFC 3416's vocabulary because that is the vocabulary it validates in;
+        /// making each of them also remember the v1 dialect is how one of them eventually does not.
+        /// </para>
+        /// </summary>
+        /// <param name="version">The version the message will be sent at.</param>
+        /// <param name="pdu">The PDU as the agent produced it.</param>
+        /// <returns>The same PDU, or one whose error-status has been translated.</returns>
+        public static Pdu ForVersion(SnmpVersion version, Pdu pdu)
+        {
+            ArgumentNullException.ThrowIfNull(pdu);
+            if (version != SnmpVersion.V1) return pdu;
+            // The slot is only an error-status where the PDU type says it is: in a GETBULK it carries
+            // non-repeaters (RFC 3416 §4.2.3), and translating that would corrupt the count. GETBULK inside a
+            // v1 message is already illegal (RFC 3584 §4.1.1) — the channel refuses to build one — but a codec
+            // handed one anyway must encode it faithfully or not at all, never quietly rewrite a field.
+            if (pdu.Type is PduType.GetBulkRequest) return pdu;
+            int legal = (int)((SnmpErrorStatus)pdu.ErrorStatus).ToVersion1();
+            return legal == pdu.ErrorStatus ? pdu : pdu with { ErrorStatus = legal };
+        }
     }
 
-    /// <summary>
-    /// The SNMPv1 equivalent of an SNMPv2 error-status, per RFC 3584 §4.3. Statuses 0–5 already exist in v1
-    /// and pass through; the rest fold into <see cref="NoSuchName"/> (access and existence failures),
-    /// <see cref="BadValue"/> (value failures), or <see cref="GenErr"/> (resource and commit failures).
-    /// </summary>
-    /// <param name="errorStatus">An RFC 3416 error-status.</param>
-    /// <returns>The status to put on a v1 response.</returns>
-    public static int ToVersion1(int errorStatus) => errorStatus switch
+    extension(SnmpErrorStatus status)
     {
-        <= GenErr => errorStatus,                                    // 0–5 are RFC 1157's own set
-        NoAccess or NoCreation or AuthorizationError or NotWritable or InconsistentName => NoSuchName,
-        WrongType or WrongLength or WrongEncoding or WrongValue or InconsistentValue => BadValue,
-        _ => GenErr,                                                 // resourceUnavailable, commitFailed, undoFailed
-    };
+        /// <summary>
+        /// The SNMPv1 equivalent of an SNMPv2 error-status, per RFC 3584 §4.3. Statuses 0–5 already exist in v1
+        /// and pass through; the rest fold into <see cref="SnmpErrorStatus.NoSuchName"/> (access and existence
+        /// failures), <see cref="SnmpErrorStatus.BadValue"/> (value failures), or <see cref="SnmpErrorStatus.GenErr"/>
+        /// (resource and commit failures).
+        /// </summary>
+        /// <returns>The status to put on a v1 response.</returns>
+        public SnmpErrorStatus ToVersion1() => status switch
+        {
+            <= SnmpErrorStatus.GenErr => status,                                                  // 0–5 are RFC 1157's own set
+            SnmpErrorStatus.NoAccess or SnmpErrorStatus.NoCreation or SnmpErrorStatus.AuthorizationError
+                or SnmpErrorStatus.NotWritable or SnmpErrorStatus.InconsistentName => SnmpErrorStatus.NoSuchName,
+            SnmpErrorStatus.WrongType or SnmpErrorStatus.WrongLength or SnmpErrorStatus.WrongEncoding
+                or SnmpErrorStatus.WrongValue or SnmpErrorStatus.InconsistentValue => SnmpErrorStatus.BadValue,
+            _ => SnmpErrorStatus.GenErr,                                                          // resourceUnavailable, commitFailed, undoFailed
+        };
+
+        /// <summary>The status as RFC 3416 spells it (<c>authorizationError</c>), or its number when it is not one of the nineteen.</summary>
+        public string RfcName => Enum.IsDefined(status) && status.ToString() is { } name
+            ? string.Concat(char.ToLowerInvariant(name[0]).ToString(), name.AsSpan(1))
+            : ((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>
@@ -462,8 +484,8 @@ public sealed class SnmpMessageSizeException : SnmpException
 public sealed class SnmpErrorException : SnmpException
 {
     /// <summary>Create an SNMP error from an agent's error-status and index.</summary>
-    public SnmpErrorException(int errorStatus, int errorIndex)
-        : base($"agent returned error-status {errorStatus} ({DescribeStatus(errorStatus)}) at index {errorIndex}")
+    public SnmpErrorException(SnmpErrorStatus errorStatus, int errorIndex)
+        : base($"agent returned error-status {(int)errorStatus} ({errorStatus.RfcName}) at index {errorIndex}")
     {
         ErrorStatus = errorStatus;
         ErrorIndex = errorIndex;
@@ -484,31 +506,9 @@ public sealed class SnmpErrorException : SnmpException
     {
     }
 
-    /// <summary>The SNMP error-status code (RFC 3416).</summary>
-    public int ErrorStatus { get; }
+    /// <summary>The SNMP error-status (RFC 3416), by name.</summary>
+    public SnmpErrorStatus ErrorStatus { get; }
     /// <summary>The 1-based index of the offending varbind, or 0.</summary>
     public int ErrorIndex { get; }
 
-    private static string DescribeStatus(int status) => status switch
-    {
-        1 => "tooBig",
-        2 => "noSuchName",
-        3 => "badValue",
-        4 => "readOnly",
-        5 => "genErr",
-        6 => "noAccess",
-        7 => "wrongType",
-        8 => "wrongLength",
-        9 => "wrongEncoding",
-        10 => "wrongValue",
-        11 => "noCreation",
-        12 => "inconsistentValue",
-        13 => "resourceUnavailable",
-        14 => "commitFailed",
-        15 => "undoFailed",
-        16 => "authorizationError",
-        17 => "notWritable",
-        18 => "inconsistentName",
-        _ => "unknown",
-    };
 }

@@ -101,7 +101,7 @@ genErr, two-phase SET writes-nothing-on-mismatch, GETBULK size cap).
 
 RFC 1157's enumeration stops at `genErr(5)`; everything above it arrived with RFC 3416. A bilingual agent
 validates in the v2 vocabulary and must answer a v1 caller in v1's, so every error-status leaving on a v1
-response passes through `SnmpErrorStatus.ToVersion1`:
+response passes through `SnmpErrorStatus.ToVersion1()`:
 
 | RFC 3416 status | v1 |
 |---|---|
@@ -120,7 +120,7 @@ vocabulary because that is the vocabulary it validates in; making each of them a
 is how one of them eventually does not. An out-of-view **GET** under v1 likewise answers `noSuchName(2)` with the binding index rather than
 masking to `noSuchObject`, which is a context-specific NULL tag a v1 manager cannot decode. Verified:
 `AgentTests.A_missing_object_is_noSuchObject_at_v2c_and_noSuchName_at_v1`; the translation itself is
-`SnmpErrorStatus.ToVersion1` (`SnmpException.cs`). No named test pins the v1 `badValue` translation or the
+`SnmpErrorStatus.ToVersion1()` (`SnmpException.cs`). No named test pins the v1 `badValue` translation or the
 out-of-view v1 GET on this branch.
 
 **Access control admits both community versions.** RFC 3584 §2.1 makes the community the security name for

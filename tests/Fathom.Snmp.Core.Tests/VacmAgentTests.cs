@@ -60,7 +60,7 @@ public sealed class VacmAgentTests
 
         Assert.NotNull(reply);
         Assert.Equal(PduType.Response, reply!.Pdu.Type);
-        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply.Pdu.Status);
         Assert.Equal(0, reply.Pdu.ErrorIndex);
         Assert.Equal(SmiType.Null, Assert.Single(reply.Pdu.Varbinds).Value.Type);          // the request's bindings back: nothing disclosed
     }
@@ -72,7 +72,7 @@ public sealed class VacmAgentTests
         SnmpMessage? reply = await Guarded().HandleAsync(Ask(PduType.GetRequest, "lobby"), From("lobby"));
 
         Assert.NotNull(reply);
-        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply!.Pdu.Status);
         Assert.Equal(0, reply.Pdu.ErrorIndex);
     }
 
@@ -89,7 +89,7 @@ public sealed class VacmAgentTests
 
         Assert.NotNull(reply);
         Pdu sent = SnmpErrorStatus.ForVersion(SnmpVersion.V1, reply!.Pdu);       // as the codec writes it for a v1 manager (RFC 3584 §4.3)
-        Assert.Equal(SnmpErrorStatus.NoSuchName, sent.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoSuchName, sent.Status);
         Assert.Equal(1, sent.ErrorIndex);
     }
 
@@ -105,7 +105,7 @@ public sealed class VacmAgentTests
 
         SnmpMessage? reply = await Guarded().HandleAsync(ask, From("public"));
 
-        Assert.Equal(SnmpErrorStatus.NoError, reply!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoError, reply!.Pdu.Status);
         Assert.Equal(SmiType.NoSuchObject, Assert.Single(reply.Pdu.Varbinds).Value.Type);
     }
 

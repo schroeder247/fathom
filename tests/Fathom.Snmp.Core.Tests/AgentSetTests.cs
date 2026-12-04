@@ -46,7 +46,7 @@ public sealed class AgentSetTests
 
         Pdu reply = await AnswerAsync(agent, Set(SnmpVersion.V2c, new Varbind(vendor, SnmpValue.Integer(2))));
 
-        Assert.Equal(SnmpErrorStatus.NoError, reply.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoError, reply.Status);
         Assert.Equal(2, agent.Values.Get<int>(vendor.ToString()));
     }
 
@@ -80,7 +80,7 @@ public sealed class AgentSetTests
             Set(SnmpVersion.V2c, new Varbind(name, SnmpValue.OctetString(new byte[600]))),
             Writer with { MaxResponseSize = 484 });
 
-        Assert.Equal(SnmpErrorStatus.TooBig, reply.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.TooBig, reply.Status);
         Assert.Equal(0, reply.ErrorIndex);
         Assert.Empty(reply.Varbinds);
         Assert.Equal("core-1", agent.Values.Get<string>("sysName.0"));
@@ -99,7 +99,7 @@ public sealed class AgentSetTests
 
         Pdu reply = await AnswerAsync(agent, Set(SnmpVersion.V1, write), Writer with { SecurityModel = 1, MaxResponseSize = 484 });
 
-        Assert.Equal(SnmpErrorStatus.TooBig, reply.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.TooBig, reply.Status);
         Assert.Equal(0, reply.ErrorIndex);
         Assert.Equal(write, Assert.Single(reply.Varbinds));
         Assert.Equal("core-1", agent.Values.Get<string>("sysName.0"));

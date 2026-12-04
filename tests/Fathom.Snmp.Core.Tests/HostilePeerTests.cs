@@ -200,7 +200,7 @@ public sealed class HostilePeerTests
         Oid one = Oid.Parse("1.3.6.1.2.1.1.1.0");
         var peer = new Liar(request => request.Varbinds[0].Oid < one
             ? new Pdu { Type = PduType.Response, Varbinds = [new Varbind(one, SnmpValue.OctetString("a device"u8.ToArray()))] }
-            : new Pdu { Type = PduType.Response, ErrorStatus = SnmpErrorStatus.NoSuchName, ErrorIndex = 1, Varbinds = request.Varbinds });
+            : new Pdu { Type = PduType.Response, Status = SnmpErrorStatus.NoSuchName, ErrorIndex = 1, Varbinds = request.Varbinds });
 
         var channel = new SnmpChannel(Target(SnmpVersion.V1), peer, Codec);
 
@@ -214,7 +214,7 @@ public sealed class HostilePeerTests
     [Fact]
     public async Task A_v1_walk_still_raises_an_error_that_is_not_the_end_of_the_mib()
     {
-        var peer = new Liar(request => new Pdu { Type = PduType.Response, ErrorStatus = SnmpErrorStatus.GenErr, ErrorIndex = 1, Varbinds = request.Varbinds });
+        var peer = new Liar(request => new Pdu { Type = PduType.Response, Status = SnmpErrorStatus.GenErr, ErrorIndex = 1, Varbinds = request.Varbinds });
         var channel = new SnmpChannel(Target(SnmpVersion.V1), peer, Codec);
 
         await Assert.ThrowsAsync<SnmpErrorException>(
@@ -225,7 +225,7 @@ public sealed class HostilePeerTests
     [Fact]
     public async Task A_v2c_walk_does_not_treat_noSuchName_as_the_end()
     {
-        var peer = new Liar(request => new Pdu { Type = PduType.Response, ErrorStatus = SnmpErrorStatus.NoSuchName, ErrorIndex = 1, Varbinds = request.Varbinds });
+        var peer = new Liar(request => new Pdu { Type = PduType.Response, Status = SnmpErrorStatus.NoSuchName, ErrorIndex = 1, Varbinds = request.Varbinds });
         var channel = new SnmpChannel(Target(), peer, Codec);
 
         await Assert.ThrowsAsync<SnmpErrorException>(

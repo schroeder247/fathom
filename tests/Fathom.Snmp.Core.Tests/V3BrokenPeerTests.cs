@@ -352,7 +352,7 @@ public sealed class V3BrokenPeerTests
     public async Task An_encrypted_set_refused_in_cleartext_is_a_downgrade_not_an_error_status()
     {
         UsmUser user = AuthPriv();
-        var engine = new Engine(user) { Answer = (self, request) => self.Respond(request, pdu => pdu with { ErrorStatus = SnmpErrorStatus.NoAccess, ErrorIndex = 1 }, clear: true) };
+        var engine = new Engine(user) { Answer = (self, request) => self.Respond(request, pdu => pdu with { Status = SnmpErrorStatus.NoAccess, ErrorIndex = 1 }, clear: true) };
         await using V3SnmpChannel channel = Channel(engine, user);
 
         SnmpAuthenticationException refused = await Assert.ThrowsAsync<SnmpAuthenticationException>(
@@ -366,7 +366,7 @@ public sealed class V3BrokenPeerTests
     public async Task An_error_status_from_an_honest_engine_is_still_raised_as_one()
     {
         UsmUser user = AuthPriv();
-        var engine = new Engine(user) { Answer = (self, request) => self.Respond(request, pdu => pdu with { ErrorStatus = SnmpErrorStatus.NoAccess, ErrorIndex = 1 }) };
+        var engine = new Engine(user) { Answer = (self, request) => self.Respond(request, pdu => pdu with { Status = SnmpErrorStatus.NoAccess, ErrorIndex = 1 }) };
         await using V3SnmpChannel channel = Channel(engine, user);
 
         SnmpErrorException refused = await Assert.ThrowsAsync<SnmpErrorException>(

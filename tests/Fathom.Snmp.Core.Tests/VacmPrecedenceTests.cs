@@ -49,7 +49,7 @@ public class VacmPrecedenceTests
 
         // A refusal of the whole request (a principal with no read view at all) carries the request's bindings
         // back with an error-status, and is no more a read than an exception value is.
-        return reply is { Pdu.ErrorStatus: SnmpErrorStatus.NoError }
+        return reply is { Pdu.Status: SnmpErrorStatus.NoError }
             && reply.Pdu.Varbinds.Count > 0
             && !reply.Pdu.Varbinds[0].Value.IsException;
     }
@@ -388,7 +388,7 @@ public class VacmPrecedenceTests
         Assert.NotNull(reply);
         Assert.DoesNotContain(reply!.Pdu.Varbinds, v =>
             v.Value.Type is SmiType.NoSuchObject or SmiType.NoSuchInstance or SmiType.EndOfMibView);
-        Assert.NotEqual(SnmpErrorStatus.NoError, reply.Pdu.ErrorStatus);
+        Assert.NotEqual(SnmpErrorStatus.NoError, reply.Pdu.Status);
         Assert.Equal(2, reply.Pdu.ErrorIndex);      // the offending binding, 1-based
     }
 
@@ -472,7 +472,7 @@ public class VacmPrecedenceTests
             new SnmpRequestContext { SecurityModel = 2, SecurityName = "public" });
 
         Assert.NotNull(reply);
-        Assert.Equal(SnmpErrorStatus.NoAccess, reply!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoAccess, reply!.Pdu.Status);
         Assert.Equal(2, reply.Pdu.ErrorIndex);
     }
 }

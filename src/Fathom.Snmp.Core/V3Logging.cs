@@ -19,7 +19,7 @@ internal static partial class V3Log
     public static partial void OperationCompleted(this ILogger logger, PduType operation, IPEndPoint endPoint, int count, int requestId);
 
     [LoggerMessage(EventId = 1102, Level = LogLevel.Warning, Message = "{Operation} to {EndPoint} returned error-status {ErrorStatus} at index {ErrorIndex} (request-id {RequestId})")]
-    public static partial void OperationError(this ILogger logger, PduType operation, IPEndPoint endPoint, int errorStatus, int errorIndex, int requestId);
+    public static partial void OperationError(this ILogger logger, PduType operation, IPEndPoint endPoint, SnmpErrorStatus errorStatus, int errorIndex, int requestId);
 
     [LoggerMessage(EventId = 1107, Level = LogLevel.Information, Message = "{Operation} to {EndPoint} answered tooBig for {Count} varbind(s) (max-repetitions {MaxRepetitions}); asking again for less")]
     public static partial void OperationSplit(this ILogger logger, PduType operation, IPEndPoint endPoint, int count, int maxRepetitions);

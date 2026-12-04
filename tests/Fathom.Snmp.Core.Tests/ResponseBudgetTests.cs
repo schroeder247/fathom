@@ -188,7 +188,7 @@ public sealed class ResponseBudgetTests
         Assert.NotNull(answer);
         Assert.InRange(answer!.Length, 1, 484);
         Pdu reply = V3Codec.Decode(answer, _ => credentials, out _, out _).ScopedPdu!.Pdu;
-        Assert.Equal(SnmpErrorStatus.TooBig, reply.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.TooBig, reply.Status);
         Assert.Empty(reply.Varbinds);
     }
 
@@ -228,7 +228,7 @@ public sealed class ResponseBudgetTests
         SnmpMessage? reply = await new SnmpAgent(SnmpVariableSet.From(wide, SnmpMib.Default)).HandleAsync(
             request, new SnmpRequestContext { SecurityModel = 1, SecurityName = "public", MaxResponseSize = 484 });
 
-        Assert.Equal(SnmpErrorStatus.TooBig, reply!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.TooBig, reply!.Pdu.Status);
         Assert.Equal(0, reply.Pdu.ErrorIndex);
         Assert.Equal(asked, reply.Pdu.Varbinds);
     }

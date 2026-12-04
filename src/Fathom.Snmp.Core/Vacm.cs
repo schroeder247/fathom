@@ -499,13 +499,13 @@ public sealed class VacmAgent : ISnmpAgent
 
     // The status is RFC 3416's; the codec translates it for a v1 peer (SnmpErrorStatus.ForVersion), so this
     // decorator says what it means and nothing here has to know which version asked.
-    private static SnmpMessage Denied(SnmpMessage request, int errorStatus, int errorIndex) => request with
+    private static SnmpMessage Denied(SnmpMessage request, SnmpErrorStatus errorStatus, int errorIndex) => request with
     {
         Pdu = new Pdu
         {
             Type = PduType.Response,
             RequestId = request.Pdu.RequestId,
-            ErrorStatus = errorStatus,
+            Status = errorStatus,
             ErrorIndex = errorIndex,
             Varbinds = request.Pdu.Varbinds,
         },

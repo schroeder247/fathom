@@ -183,7 +183,7 @@ public class HostileManagerTests
             Ask(PduType.GetRequest, SnmpVersion.V2c, [.. wide.Select(v => v.Oid.ToString())]),
             small);
 
-        Assert.Equal(SnmpErrorStatus.TooBig, reply.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.TooBig, reply.Status);
         Assert.Equal(0, reply.ErrorIndex);
         Assert.Empty(reply.Varbinds);
     }
@@ -202,7 +202,7 @@ public class HostileManagerTests
 
         Assert.DoesNotContain(reply.Varbinds, v =>
             v.Value.Type is SmiType.EndOfMibView or SmiType.NoSuchObject or SmiType.NoSuchInstance);
-        Assert.Equal(SnmpErrorStatus.NoSuchName, reply.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoSuchName, reply.Status);
     }
 
     /// <summary>
@@ -217,7 +217,7 @@ public class HostileManagerTests
 
         Pdu reply = await AnswerAsync(new SnmpAgent(served), Ask(PduType.GetRequest, SnmpVersion.V1, "1.3.6.1.2.1.31.1.1.1.6.1"));
 
-        Assert.Equal(SnmpErrorStatus.NoSuchName, reply.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoSuchName, reply.Status);
         Assert.DoesNotContain(reply.Varbinds, v => v.Value.Type == SmiType.Counter64);
     }
 
@@ -254,7 +254,7 @@ public class HostileManagerTests
     {
         Pdu reply = await AnswerAsync(new SnmpAgent(System()), Bulk(SnmpVersion.V1, 0, 3, "1.3"));
 
-        Assert.Equal(SnmpErrorStatus.GenErr, reply.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.GenErr, reply.Status);
     }
 
     /// <summary>
@@ -283,8 +283,8 @@ public class HostileManagerTests
 
         Pdu reply = await AnswerAsync(new SnmpAgent(System(), writeCommunity: "public"), ask);   // a writer, so the object rules are what refuse
 
-        Assert.NotEqual(SnmpErrorStatus.NoError, reply.ErrorStatus);    // the case must actually provoke one
-        Assert.InRange(reply.ErrorStatus, SnmpErrorStatus.NoError, SnmpErrorStatus.GenErr);
+        Assert.NotEqual(SnmpErrorStatus.NoError, reply.Status);    // the case must actually provoke one
+        Assert.InRange(reply.Status, SnmpErrorStatus.NoError, SnmpErrorStatus.GenErr);
     }
 
     // ── A5: not-accessible means not readable, on every verb ───────────────────────────────────────
@@ -402,7 +402,7 @@ public class HostileManagerTests
         SnmpMessage ask = Ask(PduType.SetRequest, SnmpVersion.V2c, AdminStatus);
         ask = ask with { Pdu = ask.Pdu with { Varbinds = [new Varbind(Oid.Parse(AdminStatus), SnmpValue.Integer(2))] } };
 
-        Assert.Equal(SnmpErrorStatus.NoError, (await AnswerAsync(agent, ask)).ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoError, (await AnswerAsync(agent, ask)).Status);
         Pdu read = await AnswerAsync(agent, Ask(PduType.GetRequest, SnmpVersion.V2c, AdminStatus));
         Assert.Equal(2L, read.Varbinds[0].Value.AsInt64());
     }
@@ -455,7 +455,7 @@ public class HostileManagerTests
 
         Pdu reply = await AnswerAsync(new SnmpAgent(System(), writeCommunity: "public"), ask);   // a writer, so the object rules are what refuse
 
-        Assert.Equal(SnmpErrorStatus.NoError, reply.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoError, reply.Status);
         Assert.NotEqual("ignore me", reply.Varbinds[0].Value.As<string>());
     }
 }

@@ -272,7 +272,7 @@ public sealed class UsmEngine
                     : Answer(request, user, snapshot, scoped, scoped.Pdu with
                     {
                         Type = PduType.Response,
-                        ErrorStatus = SnmpErrorStatus.AuthorizationError,
+                        Status = SnmpErrorStatus.AuthorizationError,
                         ErrorIndex = 0,
                     }),
                 BelowLevel);

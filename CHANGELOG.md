@@ -218,6 +218,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   - `--verbose` puts the wire log (each request, each retransmit) on stderr; `--quiet` keeps stderr to failures.
   - `fathom --help` lists the exit codes, the environment variables and their precedence.
 
+## Changed
+
+- **The direct `Microsoft.Extensions.*` runtime packages are aligned on 10.0.14.** Every shipped closure now holds
+  one version of each package Fathom references. `Features`, `Http` and `ObjectPool` stay at the 10.0.11 floor the
+  10.9 extension packages require.
+
 ## Fixed
 
 - **A lifted policy hold lets go of its timer, and says when it cannot re-route.** Each denial kept a timer and a
@@ -638,6 +644,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **`SnmpErrorStatus` is an enum.** It was a static class of `int` constants.
+  - `SnmpErrorException.ErrorStatus` is a `SnmpErrorStatus`, so a caller switches on names, and a message or log
+    shows `AuthorizationError`, not `16`.
+  - `Pdu.Status` reads and writes the error-status field by name. `Pdu.ErrorStatus` stays the raw `int`, which a
+    GETBULK uses for non-repeaters.
+  - The RFC 3584 translation is now C# 14 extension members on the enum: `status.ToVersion1()`, `status.RfcName`,
+    and `SnmpErrorStatus.ForVersion(version, pdu)`.
 - **Absent is not zero: `Get<T>` of an object the agent does not hold throws `SnmpNoSuchObjectException`.**
   `SnmpVariableSet.Get<T>` and `SnmpRow.Get<T>` read `noSuchObject`, `noSuchInstance` and `endOfMibView` as a value —
   `0` for a counter, `TimeSpan.Zero` for an uptime, the text "noSuchInstance" for a string — and `TryGet<T>` said it

@@ -297,7 +297,7 @@ public class AgentTests
         SnmpMessage? reply = await agent.HandleAsync(Rename("public"), Community("public"));
 
         Assert.NotNull(reply);
-        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply!.Pdu.Status);
         Assert.Equal(0, reply.Pdu.ErrorIndex);
         Assert.Equal("core-1", agent.Values.Get<string>("sysName.0"));
     }
@@ -315,7 +315,7 @@ public class AgentTests
         SnmpMessage? reply = await agent.HandleAsync(Rename("public", SnmpVersion.V1), Community("public", model: 1));
 
         Assert.NotNull(reply);
-        Assert.Equal(SnmpErrorStatus.NoSuchName, reply!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoSuchName, reply!.Pdu.Status);
         Assert.Equal(1, reply.Pdu.ErrorIndex);
         Assert.Equal("core-1", agent.Values.Get<string>("sysName.0"));
     }
@@ -331,7 +331,7 @@ public class AgentTests
 
         SnmpMessage? reply = await agent.HandleAsync(Rename("whatever"), Community("whatever"));
 
-        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply!.Pdu.Status);
         Assert.Equal("core-1", agent.Values.Get<string>("sysName.0"));
     }
 
@@ -346,7 +346,7 @@ public class AgentTests
 
         SnmpMessage? reply = await agent.HandleAsync(Rename("public"), Anyone);
 
-        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply!.Pdu.Status);
         Assert.Equal("core-1", agent.Values.Get<string>("sysName.0"));
     }
 
@@ -359,7 +359,7 @@ public class AgentTests
         SnmpMessage? wrote = await agent.HandleAsync(Rename("private"), Community("private"));
         SnmpMessage? read = await agent.HandleAsync(Request(PduType.GetRequest, "1.3.6.1.2.1.1.5.0") with { Community = "private" }, Community("private"));
 
-        Assert.Equal(SnmpErrorStatus.NoError, wrote!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoError, wrote!.Pdu.Status);
         Assert.Equal("renamed", Assert.Single(read!.Pdu.Varbinds).Value.As<string>());
     }
 
@@ -374,7 +374,7 @@ public class AgentTests
 
         SnmpMessage? wrote = await agent.HandleAsync(Rename("public"), Community("public"));
 
-        Assert.Equal(SnmpErrorStatus.NoError, wrote!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoError, wrote!.Pdu.Status);
         Assert.Equal("renamed", agent.Values.Get<string>("sysName.0"));
     }
 
@@ -399,7 +399,7 @@ public class AgentTests
         SnmpMessage? wrote = await agent.HandleAsync(Rename(string.Empty, SnmpVersion.V3), User("operator"));
 
         Assert.Equal("core-1", Assert.Single(read!.Pdu.Varbinds).Value.As<string>());
-        Assert.Equal(SnmpErrorStatus.AuthorizationError, wrote!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, wrote!.Pdu.Status);
         Assert.Equal(0, wrote.Pdu.ErrorIndex);
         Assert.Equal("core-1", agent.Values.Get<string>("sysName.0"));
     }
@@ -413,8 +413,8 @@ public class AgentTests
         SnmpMessage? refused = await agent.HandleAsync(Rename(string.Empty, SnmpVersion.V3), User("operator"));
         SnmpMessage? wrote = await agent.HandleAsync(Rename(string.Empty, SnmpVersion.V3), User("admin"));
 
-        Assert.Equal(SnmpErrorStatus.AuthorizationError, refused!.Pdu.ErrorStatus);
-        Assert.Equal(SnmpErrorStatus.NoError, wrote!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, refused!.Pdu.Status);
+        Assert.Equal(SnmpErrorStatus.NoError, wrote!.Pdu.Status);
         Assert.Equal("renamed", agent.Values.Get<string>("sysName.0"));
     }
 
@@ -430,7 +430,7 @@ public class AgentTests
 
         SnmpMessage? reply = await agent.HandleAsync(Rename("admin"), Community("admin"));
 
-        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply!.Pdu.Status);
         Assert.Equal("core-1", agent.Values.Get<string>("sysName.0"));
     }
 
@@ -448,7 +448,7 @@ public class AgentTests
 
         SnmpMessage? wrote = await agent.HandleAsync(Rename(string.Empty, SnmpVersion.V3), User("operator"));
 
-        Assert.Equal(SnmpErrorStatus.NoError, wrote!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoError, wrote!.Pdu.Status);
     }
 
     /// <summary>
@@ -465,7 +465,7 @@ public class AgentTests
 
         SnmpMessage? wrote = await agent.HandleAsync(Rename("ops"), Community("ops"));
 
-        Assert.Equal(SnmpErrorStatus.NoError, wrote!.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.NoError, wrote!.Pdu.Status);
     }
 
     /// <summary>
@@ -737,7 +737,7 @@ public class VacmTests
         // noAccess(6) with the binding's index (RFC 3416 §4.2.5.1) is the *other* denial: a binding outside a
         // view that exists. This test previously asserted that second pair for the first situation, so it
         // pinned the non-conformant answer and had to be inverted before A11 could be fixed.
-        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply.Pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, reply.Pdu.Status);
         Assert.Equal(0, reply.Pdu.ErrorIndex);
     }
 }

@@ -54,7 +54,7 @@ catch (SnmpUnreachableException unreachable)
 }
 catch (SnmpErrorException error)
 {
-    Console.WriteLine($"the agent said error-status {error.ErrorStatus} at varbind {error.ErrorIndex}");   // SnmpErrorStatus.NoSuchName, .TooBig, ...
+    Console.WriteLine($"the agent said {error.ErrorStatus} at varbind {error.ErrorIndex}");   // an SnmpErrorStatus by name: NoSuchName, TooBig, ...
 }
 ```
 

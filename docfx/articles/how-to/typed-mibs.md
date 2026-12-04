@@ -311,7 +311,8 @@ Elsewhere neither the key nor its folder may be writable by every user. A key th
 entry under it is refused (event 2012, and `fathom mib verify` says why), and the compiler writes keys that pass it.
 
 This protects against a planted, swapped or tampered DLL, against a planted key, and against anyone who can write the
-cache without the scope's private key. It cannot protect against code already running as the same user: that code
+cache without the scope's private key. The machine's cache trusts what its administrators wrote: that is the line,
+by decision, and there is no trust anchor beyond it. It cannot protect against code already running as the same user: that code
 can use the user's key exactly as Fathom does.
 
 ### Build once, ship, trust the key

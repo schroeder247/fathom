@@ -33,9 +33,9 @@
     <ProjectReference Include="../Fathom.Snmp.Mib.Runtime/Fathom.Snmp.Mib.Runtime.csproj" />
     <!-- The configuration option reads YAML through the same provider every host does. -->
     <ProjectReference Include="../Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.14" />
     <!-- The context log (a rule that matched, a poll that failed) goes to stderr through the framework's console provider. -->
-    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.14" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fathom.Snmp.Cli.Tests" />

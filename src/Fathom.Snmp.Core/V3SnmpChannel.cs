@@ -532,8 +532,8 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
 
             if (payload.Pdu.ErrorStatus != 0)
             {
-                _logger.OperationError(type, Target.ResolvedEndPoint, payload.Pdu.ErrorStatus, payload.Pdu.ErrorIndex, 0);
-                throw new SnmpErrorException(payload.Pdu.ErrorStatus, payload.Pdu.ErrorIndex);
+                _logger.OperationError(type, Target.ResolvedEndPoint, payload.Pdu.Status, payload.Pdu.ErrorIndex, 0);
+                throw new SnmpErrorException(payload.Pdu.Status, payload.Pdu.ErrorIndex);
             }
 
             // Same rule as v1/v2c. Authentication proves who sent the answer, never that it answers the
