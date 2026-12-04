@@ -810,6 +810,10 @@ Install as for 0.1.0-alpha.1 below, with `0.1.0-alpha.6` in the file names.
 
 # Fathom 0.1.0-alpha.5
 
+**Withdrawn, superseded by 0.1.0-alpha.6.** The repository was rebuilt after this release, and its tag no longer
+passes today's format gate, so its assets were not re-published. Use 0.1.0-alpha.6 or later; the notes below say
+what it carried.
+
 Fixes the low-severity findings of the functional review ([docs/REVIEW-0.1.0-alpha.2.md](docs/REVIEW-0.1.0-alpha.2.md))
 and the last logging gap, each with tests written first; new protocol verbs checked against Net-SNMP 5.9.5.
 
