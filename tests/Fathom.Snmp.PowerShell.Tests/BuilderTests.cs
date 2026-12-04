@@ -468,7 +468,9 @@ public sealed class BuilderTests : IAsyncLifetime
 
         Assert.Equal("core-1", Text(Run("Get-Item Fathom:\\lab\\hq\\core-1\\SNMPv2-MIB\\sysName").Single(), "Value"));
         PSObject row = Run("Get-ChildItem Fathom:\\lab\\hq\\core-1\\IF-MIB\\ifTable").Single();
-        Assert.Equal("Gi1/0/1", ((SnmpRow)row.BaseObject)["ifDescr"].As<string>());
+        Assert.IsType<Fathom.Mibs.IfMib.IfEntry>(row.BaseObject);                                                   // the row Get-SnmpTable writes: the compiled record
+        Assert.Equal("Gi1/0/1", Text(row, "ifDescr"));
+        Assert.Single(Run("Get-ChildItem Fathom:\\lab\\hq\\core-1\\IF-MIB\\ifTable | Where-Object ifDescr -eq 'Gi1/0/1'"));
 
         Assert.Equal(["core-2"], Run("Get-ChildItem Fathom:\\lab\\hq\\core-1\\neighbors -Name").Select(i => i.BaseObject.ToString()));
         PSObject link = Run("Get-Item Fathom:\\lab\\hq\\core-1\\neighbors\\core-2").Single();                       // a leaf that links: one path per device

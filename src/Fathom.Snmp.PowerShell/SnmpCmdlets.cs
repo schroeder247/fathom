@@ -790,28 +790,15 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
 
         progress.Reporter.Report(new ProgressRecord(progress.Ids.Id, activity, $"{walk.Count:N0} cells read; shaping rows") { ParentActivityId = progress.Ids.Parent });
 
-        if (types.TryGetTable(definition.Oid, out MibObject? compiled))
-        {
-            object shaped = SnmpCompiled.Shape(compiled, walk);
-            if (keyed)
-            {
-                yield return SnmpCompiled.Stamped(shaped, target.Name);
-                yield break;
-            }
-
-            foreach (object row in SnmpCompiled.Rows(shaped)) yield return SnmpCompiled.Stamped(row, target.Name, compiled);
-            yield break;
-        }
-
-        SnmpTable rows = SnmpTable.Shape(mib, definition.Name, walk);
         if (keyed)
         {
-            yield return SnmpCompiled.Stamped(rows, target.Name);
+            yield return types.TryGetTable(definition.Oid, out MibObject? compiled)
+                ? SnmpCompiled.Stamped(SnmpCompiled.Shape(compiled, walk), target.Name)
+                : SnmpCompiled.Stamped(SnmpTable.Shape(mib, definition.Name, walk), target.Name);
             yield break;
         }
 
-        IReadOnlySet<string> indexing = SnmpRowView.Indexing(rows.Name, mib);   // the table's own name: it may have been asked for by OID
-        foreach (SnmpRow row in rows) yield return SnmpRowView.From(row, target.Name, mib, indexing);
+        foreach (PSObject row in SnmpRowView.Rows(definition, walk, mib, types, target.Name)) yield return row;
     }
 }
 
@@ -946,6 +933,7 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
         ISnmpChannel channel = Context.Channels.Create(device);
         WriteProgress(new ProgressRecord(1, "Setting SNMP values", $"{target.Name} on {device.Name}") { CurrentOperation = $"{++_set:N0} so far" });
         WriteAll(channel.SetAsync([new Varbind(target.Oid, value)]).Select(object (sample) => sample));
+        FathomProvider.Forget();                                                     // the drive shows what is there now
     }
 
     private int _set;

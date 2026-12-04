@@ -84,23 +84,24 @@ Target             Object                       Value
 core-1             sysLocation.0                dc-a, rack 4
 ```
 
-and a table is a folder whose items are its rows, one walk. A row from the drive is the SDK's `SnmpRow`:
-its `Index`, and its columns by name as raw values. It is a dictionary, so `Format-Table` would list its
-cells as key and value pairs; pick the columns into an object first:
+and a table is a folder whose items are its rows, one walk. A row from the drive is the row
+[Get-SnmpTable](../../powershell/Get-SnmpTable.md) writes: the module's record when the table is compiled (IF-MIB's
+`IfEntry`), with a property per column and an enumeration as its value. So the pipeline filters and formats it as
+it stands:
 
 ```powershell
-Get-ChildItem -Path Fathom:\lab\dc-a\core-1\IF-MIB\ifTable | ForEach-Object -Process { [pscustomobject]@{ Row = $_.Index.Text; ifDescr = [string]$_['ifDescr']; ifOperStatus = [int]$_['ifOperStatus'] } } | Format-Table
+Get-ChildItem -Path Fathom:\lab\dc-a\core-1\IF-MIB\ifTable | Where-Object -Property ifOperStatus -EQ -Value Down | Format-Table -Property IfIndex, IfDescr, IfOperStatus
 ```
 
 ```Output
-Row ifDescr ifOperStatus
---- ------- ------------
-1   Gi1/0/1            1
-2   Gi1/0/2            2
+IfIndex IfDescr IfOperStatus
+------- ------- ------------
+      2 Gi1/0/2         Down
 ```
 
-`ifOperStatus` is the raw INTEGER here (`2` is `down`); [Get-SnmpTable](../../powershell/Get-SnmpTable.md)
-reads the same table as rows with a property per column and enumerations by their labels.
+What the drive reads is kept for two seconds, so one command reads a table once however often PowerShell resolves
+the path, and the next command reads it fresh. `Set-SnmpValue` forgets what the drive holds, so a value you set is
+the value you see.
 
 ## Across the cables
 

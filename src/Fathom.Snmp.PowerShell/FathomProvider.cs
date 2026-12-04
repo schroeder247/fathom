@@ -5,6 +5,8 @@ using System.Management.Automation;
 using System.Management.Automation.Provider;
 using System.Management.Automation.Runspaces;
 using Fathom.Snmp;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Fathom.PowerShell;
 
@@ -72,6 +74,22 @@ public sealed class FathomProvider : NavigationCmdletProvider
     private static string Join(string path, string child) => path.Length == 0 ? child : path.TrimEnd('\\', '/') + Separator + child;
 
     private string Full(string path) => (PSDriveInfo?.Name ?? "Fathom") + ":" + Separator + path.Replace('\\', Separator).Replace('/', Separator).Trim(Separator);
+
+    // One read of a device per command, however many times PowerShell resolves the path: a single Get-Item asks
+    // ItemExists, IsItemContainer and GetItem, each resolving from the root, and each walked the table again (and a
+    // listing asked HasChildItems of every folder). A read is kept two seconds -- one command's calls, not the next
+    // command's -- and a write through the module forgets them all (Forget), so a value set is the value shown.
+    private static readonly MemoryCache Reads = new(new MemoryCacheOptions());
+
+    private static T Read<T>(FathomContext context, IFathomTargetNode node, string what, Func<T> read)
+        => Reads.GetOrCreate((context, node.Target.Name, what), entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(2);
+            return read();
+        })!;
+
+    /// <summary>Forget every read the drive holds: a value was written, so the next look reads the device.</summary>
+    internal static void Forget() => Reads.Clear();
 
     private static Location? Resolve(string path)
     {
@@ -142,38 +160,54 @@ public sealed class FathomProvider : NavigationCmdletProvider
         public override IEnumerable<Location> Children()
         {
             foreach (MibNode table in module.Where(n => n.Kind is MibNodeKind.Table)) yield return new TableLocation(context, node, table);
-            foreach (MibNode scalar in module.Where(n => n.Kind is MibNodeKind.Scalar && n.Access is not SmiAccess.NotAccessible)) yield return new ScalarLocation(node, scalar);
+            foreach (MibNode scalar in module.Where(n => n.Kind is MibNodeKind.Scalar && n.Access is not SmiAccess.NotAccessible)) yield return new ScalarLocation(context, node, scalar);
         }
     }
 
     private sealed class TableLocation(FathomContext context, IFathomTargetNode node, MibNode table) : Location(table.Name, true)
     {
         public override object Item() => table;
+
+        // Each row as Get-SnmpTable writes it (SnmpRowView.Rows): the module's record when it is compiled, else a
+        // property per column -- so `dir ifTable | Where-Object ifOperStatus -eq down` finds the rows that are down,
+        // and Format-Table shows a row, where the raw SnmpRow (a dictionary) was listed as its cells.
         public override IEnumerable<Location> Children()
-            => node.TableAsync(table.Name, context.Mib).AsTask().GetAwaiter().GetResult().Select(row => new RowLocation(row));
+            => Read(context, node, table.Name, () =>
+            {
+                List<SnmpVariableSample> walk = [.. node.WalkAsync(table).ToBlockingEnumerable()];
+                MibTypes types = context.Services.GetRequiredService<MibTypesSource>().Current;
+                return SnmpRowView.Rows(table, walk, context.Mib, types, node.Target.Name)
+                    .Select(row => new RowLocation(row.Properties["Index"]?.Value?.ToString() ?? "?", row))
+                    .ToArray();
+            });
     }
 
-    private sealed class RowLocation(SnmpRow row) : Location(row.Index.ToString(), false)
+    private sealed class RowLocation(string index, PSObject row) : Location(index, false)
     {
         public override object Item() => row;
     }
 
-    private sealed class ScalarLocation(IFathomTargetNode node, MibNode scalar) : Location(scalar.Name, false)
+    private sealed class ScalarLocation(FathomContext context, IFathomTargetNode node, MibNode scalar) : Location(scalar.Name, false)
     {
         public override object Item()
-        {
-            foreach (SnmpVariableSample sample in node.GetAsync([new SnmpObjectReference($"{scalar.Name}.0", scalar.Oid.Append(0))]).ToBlockingEnumerable())
-                return sample;
-            return scalar;
-        }
+            => Read<object>(context, node, scalar.Name, () =>
+            {
+                foreach (SnmpVariableSample sample in node.GetAsync([new SnmpObjectReference($"{scalar.Name}.0", scalar.Oid.Append(0))]).ToBlockingEnumerable())
+                    return sample;
+                return scalar;
+            });
     }
 
     private sealed class NeighborsLocation(FathomContext context, IFathomTargetNode node) : Location("neighbors", true)
     {
-        public override object Item() => node.NeighborsAsync().AsTask().GetAwaiter().GetResult();
+        public override object Item() => Neighbors();
+
+        private IReadOnlyList<SnmpNeighbor> Neighbors()
+            => Read(context, node, "neighbors", () => node.NeighborsAsync().AsTask().GetAwaiter().GetResult());
+
         public override IEnumerable<Location> Children()
         {
-            foreach (SnmpNeighbor neighbor in node.NeighborsAsync().AsTask().GetAwaiter().GetResult())
+            foreach (SnmpNeighbor neighbor in Neighbors())
             {
                 string name = neighbor.SystemName is { Length: > 0 } known ? known : neighbor.ChassisId;
                 // A neighbour is a leaf that links: its Path is the one place the device is in the tree, when it is.
@@ -189,9 +223,10 @@ public sealed class FathomProvider : NavigationCmdletProvider
 
     private sealed class ArpLocation(FathomContext context, IFathomTargetNode node) : Location("arp", true)
     {
-        public override object Item() => SnmpArp.Entries(node, CancellationToken.None);
-        public override IEnumerable<Location> Children()
-            => SnmpArp.Entries(node, CancellationToken.None).Select(entry => new ArpEntryLocation(context, entry));
+        public override object Item() => Entries();
+        public override IEnumerable<Location> Children() => Entries().Select(entry => new ArpEntryLocation(context, entry));
+
+        private PSObject[] Entries() => Read(context, node, "arp", () => SnmpArp.Entries(node, CancellationToken.None).ToArray());
     }
 
     private sealed class ArpEntryLocation(FathomContext context, PSObject entry) : Location(entry.Properties["Address"].Value?.ToString() ?? "?", false)
@@ -202,7 +237,7 @@ public sealed class FathomProvider : NavigationCmdletProvider
             string address = entry.Properties["Address"].Value?.ToString() ?? string.Empty;
             IFathomTargetNode? known = context.Environments.Targets
                 .FirstOrDefault(node => node.Target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) && at.Address.ToString() == address);
-            entry.Properties.Add(new PSNoteProperty("Path", known is null ? null : PathOf(known)));
+            if (entry.Properties["Path"] is null) entry.Properties.Add(new PSNoteProperty("Path", known is null ? null : PathOf(known)));   // read once, shown again
             return entry;
         }
     }
