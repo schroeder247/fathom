@@ -235,7 +235,8 @@ public static class FathomServiceCollectionExtensions
             var exchange = new UdpSnmpExchange(
                 provider.GetService<SnmpExchangeOptions>() ?? provider.GetRequiredService<IOptions<FathomConfiguration>>().Value.Exchange,
                 provider.GetRequiredService<ISnmpCodec>(),
-                provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, null)));
+                provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, null)),
+                provider.GetService<TimeProvider>());
             provider.GetService<FathomMetrics>()?.Pending(() => exchange.Pending);
             return exchange;
         });

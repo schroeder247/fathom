@@ -47,4 +47,12 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
     <!-- The wire codec is Span/stackalloc-heavy; allow it where it earns real zero-copy wins. -->
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
   </PropertyGroup>
+  <!-- The clock rule (CONVENTIONS §0a) as the compiler's own error, RS0030, in library code: a clock read, a delay or a
+       timeout goes through a TimeProvider, so a test drives it with FakeTimeProvider. It was a regex over the
+       source in a test, which saw a clock read but not a Task.Delay or a WaitAsync(timeout) that ran on the real
+       clock. Tests and samples may wait on the real clock. -->
+  <ItemGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/'))">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
 </Project>

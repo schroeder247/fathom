@@ -209,6 +209,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A request's timeout runs on the clock it is given.** The exchange waited for a reply on the real clock, whatever
+  `TimeProvider` the container held, so a test of a silent device waited the timeout out in real time.
+  `UdpSnmpExchange` takes a clock, and the container passes it its own. The clock rule (CONVENTIONS §0a) is now
+  the compiler's: library code that reads the time, delays or times out other than through a `TimeProvider` fails
+  the build (RS0030, `BannedSymbols.txt`). Before, a regex over the source saw clock reads but missed delays and
+  timeouts.
 - **A blank cell in a target CSV is a value not given.** A row from `Import-Csv` binds its columns by name, and an
   empty cell arrives as the empty string:
   - a blank `Community` was sent as an empty community, and the agent stayed silent;

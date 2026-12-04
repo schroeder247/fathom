@@ -280,7 +280,11 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
     // Short, jittered: several processes released together must not collide again in lockstep.
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "retry jitter for a file lock — timing spread, not a secret; nothing here is guessable to any advantage")]
+    // RS0030: a blocking backoff inside the synchronous retry of a file lock another process holds -- nothing waits
+    // on it to observe time, so there is no clock to inject.
+#pragma warning disable RS0030
     private static void Backoff(int attempt) => Thread.Sleep(Math.Min(50, 1 + attempt) + Random.Shared.Next(5));
+#pragma warning restore RS0030
 
     /// <summary>How long to wait for another starting process to finish its update before giving up.</summary>
     private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(10);

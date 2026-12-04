@@ -99,7 +99,8 @@ internal sealed class SnmpChannelFactory(
                 _own.Add(environment, own = new UdpSnmpExchange(
                     declared.Exchange,
                     codec,
-                    loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, environment))));
+                    loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, environment)),
+                    time));
             return own;
         }
     }

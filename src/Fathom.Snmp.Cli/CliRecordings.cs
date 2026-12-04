@@ -88,7 +88,7 @@ internal sealed partial class CliApp
         {
             // The community is a credential, even a lab's: said by where it came from, never echoed.
             await NoteAsync(parse, $"serving {recorded.Count} object(s) from {Path.GetFileName(path)} at {served.EndPoint} until Ctrl-C").ConfigureAwait(false);
-            try { await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false); }
+            try { await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* Ctrl-C: the agent stops, and that is the answer */ }
             return CliExit.Done;
         }

@@ -130,6 +130,7 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
     // array swapped whole (almost always one of them), so the loops read it without a lock.
     private readonly ConcurrentDictionary<int, ImmutableArray<Waiting>> _pending = new();
     private readonly ILogger _logger;
+    private readonly TimeProvider _clock;
     private readonly ConcurrencyLimiter? _inFlight;
     private readonly ISnmpCodec _codec;
     private readonly CancellationTokenSource _stop = new();
@@ -138,13 +139,15 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
     /// <summary>Create the substrate.</summary>
     /// <param name="options">How to size it; the defaults suit a single machine.</param>
     /// <param name="codec">
-    /// <param name="logger">Where dropped datagrams and timeouts are reported; silent when <see langword="null"/>.</param>
     /// Used only to peek a datagram's request id. The loop deliberately does not decode further: parsing here
     /// would put one malformed datagram between an agent and every other conversation on the socket.
     /// </param>
-    public UdpSnmpExchange(SnmpExchangeOptions? options = null, ISnmpCodec? codec = null, ILogger? logger = null)
+    /// <param name="logger">Where dropped datagrams and timeouts are reported; silent when <see langword="null"/>.</param>
+    /// <param name="clock">The clock a request's timeout runs on; the system clock by default, a fake one in a test.</param>
+    public UdpSnmpExchange(SnmpExchangeOptions? options = null, ISnmpCodec? codec = null, ILogger? logger = null, TimeProvider? clock = null)
     {
         _logger = logger ?? NullLogger.Instance;
+        _clock = clock ?? TimeProvider.System;
         options ??= new SnmpExchangeOptions();
         _codec = codec ?? new BerSnmpCodec();
 
@@ -236,7 +239,7 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
             await SendToAsync(request, target, cancellationToken).ConfigureAwait(false);
 
             Task<ReadOnlyMemory<byte>> reply = vet is null ? waiting.Reply! : AcceptedAsync(waiting.Arrived!.Reader, vet);
-            return await reply.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+            return await reply.WaitAsync(timeout, _clock, cancellationToken).ConfigureAwait(false);   // the injected clock's timeout
         }
         catch (TimeoutException)
         {
