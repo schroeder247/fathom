@@ -1294,6 +1294,30 @@ public sealed class CmdletTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A word given beside the context's devices is this call's, however the devices arrive: by name, or as the nodes of
+    /// a piped scope. A piped node took the configuration's words alone, so <c>-Community</c>, <c>-Timeout</c> and
+    /// <c>-Retries</c> applied to <c>-Target core-1</c> and were dropped from <c>$scope | Get-SnmpValue</c> -- found
+    /// timing a dark device in the lab, whose 1 s override took the configuration's 2 s.
+    /// </summary>
+    [Fact]
+    public async Task A_piped_scopes_devices_take_this_calls_words_as_a_named_one_does()
+    {
+        await using ISnmpListener guarded = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("guarded"))], SnmpMib.Default).Serve(community: "secret");
+        try
+        {
+            Run($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Community = 'public'; Timeout = '1s'; Retries = 0; Targets = @(@{{ Name = 'guarded'; Address = '127.0.0.1:{guarded.EndPoint.Port}' }}) }} }} }}");
+
+            PSObject read = Assert.Single(Run("(Get-FathomContext).Environments | Get-SnmpValue -Object sysName.0 -Community secret"));
+
+            Assert.Equal("guarded", Text(read, "Value"));
+        }
+        finally
+        {
+            Run($"Set-FathomContext -Properties {Configuration}");
+        }
+    }
+
+    /// <summary>
     /// A bad save to a followed file keeps the last good configuration live and says which key (M8); the next good
     /// save is taken; a deleted file keeps its targets and says so.
     /// </summary>

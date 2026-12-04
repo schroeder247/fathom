@@ -258,6 +258,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **`$scope | Get-SnmpValue -Timeout 1s` uses the 1 s.** A word given beside the context's devices (`-Community`,
+  `-Timeout`, `-Retries`, `-Version`, `-User`) is the call's override of the configuration. It applied to
+  `-Target core-1` and was dropped for the same device piped as a scope's node, which took the configuration's words
+  alone. Found timing a dark device in the lab, where the 1 s override took the configuration's 2 s. The same was true
+  of a neighbour the context knows.
 - **A followed file that is deleted keeps its targets even when an environment variable says a key over it.** The guard
   asked whether the whole configuration had gone empty. A `Fathom__…` environment variable, which a followed file's
   configuration reads over the file, kept it from being empty. A deleted or emptied file was then taken as a

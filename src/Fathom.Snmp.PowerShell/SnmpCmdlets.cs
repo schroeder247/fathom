@@ -201,12 +201,16 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     /// <summary>A channel to it, minted by the context.</summary>
     protected ISnmpChannel Open() => Context.Channels.Create(Device);
 
+    // A device the context holds -- by name, as a node piped from a scope, as a neighbour it knows -- is what the
+    // configuration says it is, with this call's words over it (Override). A node piped from a scope took the
+    // configuration's words alone, so -Timeout, -Retries and -Community applied to `-Target core-1` and not to
+    // `$scope | Get-SnmpValue`, the same device.
     private SnmpTarget Resolve(object target) => (target is PSObject wrapped ? wrapped.BaseObject : target) switch
     {
         SnmpTarget device => device,
-        IFathomTargetNode node => node.Target,
+        IFathomTargetNode node => Override(node.Target),
         // A neighbour heard on LLDP: the device it names when that is in the context, else the address it is managed at.
-        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Context.Environments.TryGet(named, out IFathomTargetNode? known) => known.Target,
+        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Context.Environments.TryGet(named, out IFathomTargetNode? known) => Override(known.Target),
         SnmpNeighbor neighbor when neighbor.ManagementAddresses.Count > 0 => new SnmpTarget
         {
             Name = neighbor.SystemName is { Length: > 0 } named ? named : neighbor.ChassisId,
