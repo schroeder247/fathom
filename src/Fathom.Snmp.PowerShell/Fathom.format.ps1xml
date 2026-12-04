@@ -14,6 +14,34 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
   <ViewDefinitions>
 
     <!-- A sample: what a read, a walk and the plane all emit, so this is the view an operator sees most. -->
+    <!-- A neighbour cache entry: which device heard it, the address, the MAC it is at, on which interface. -->
+    <View>
+      <Name>Fathom.SnmpArpEntry</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpArpEntry</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Target</Label><Width>18</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Address</Label><Width>40</Width></TableColumnHeader>
+          <TableColumnHeader><Label>PhysicalAddress</Label><Width>17</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Interface</Label><Width>9</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>State</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Address</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>PhysicalAddress</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Interface</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>State</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
     <View>
       <Name>Fathom.SnmpVariableSample</Name>
       <ViewSelectedBy>

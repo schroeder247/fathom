@@ -1426,7 +1426,7 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal("core-1", Text(Run("'core-1' | Get-SnmpValue -Object sysName.0").Single(), "Value"));
     }
 
-    /// <summary>Tab completes the configuration's keys, the context's targets and the MIB's names.</summary>
+    /// <summary>Tab completes the configuration's keys, the context's targets, environments, scopes and sink kinds, and the MIB's names.</summary>
     [Theory]
     [InlineData("Set-FathomContext -Env", "Environments")]
     [InlineData("Set-FathomContext -Wat", "Watches")]
@@ -1434,6 +1434,10 @@ public sealed class CmdletTests : IAsyncLifetime
     [InlineData("Get-SnmpValue core-1 -Object sysNa", "sysName")]
     [InlineData("Invoke-SnmpWalk core-1 ifTa", "ifTable")]
     [InlineData("Get-SnmpMibNode -Subtree sysUpT", "sysUpTime")]
+    [InlineData("Add-SnmpTarget -Environment l", "lab")]
+    [InlineData("Add-SnmpTarget -Environment lab -Scope d", "dc-a")]
+    [InlineData("Get-SnmpLink -Scope lab/d", "lab/dc-a")]
+    [InlineData("Add-FathomSink -Kind lo", "log")]
     public void The_shell_completes_keys_targets_and_names(string typed, string expected)
     {
         Run($"Set-FathomContext -Properties {Configuration}");

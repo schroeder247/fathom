@@ -74,6 +74,7 @@ public abstract class SnmpCmdletBase : PSCmdlet
     [Parameter(ValueFromPipelineByPropertyName = true)]
     [Alias("UserName")]
     [BlankIsUnset(null)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? User { get; set; }
 
     /// <summary>

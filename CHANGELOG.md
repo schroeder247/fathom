@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Native AOT is checked, not only claimed.** `tools/aot-smoke` composes a context over a served device and reads it
+  typed. CI's `aot` job publishes it as one native binary with warnings as errors, and runs it. Fathom's own code
+  publishes with no trim or AOT warning (the last three, in the compiled-MIB reader, are documented: no module
+  assembly can be loaded at run time under native AOT). System.Linq.Dynamic.Core, which only
+  `FathomDataPlane.Where(string)` reaches, reports its own.
 - **`now - before` on a counter is its increase.** `Counter32` and `Counter64` implement `ISubtractionOperators`.
   The difference is wrap-safe, under `checked` too (RFC 2578 gives a counter meaning only as a difference). Through
   the implicit conversion to an integer it was a plain subtraction, which throws in a checked context at the wrap
@@ -209,6 +214,30 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **Naming an instance no longer scans the corpus.** `SnmpMib.Find(oid)`, behind every rendered sample, walked back
+  from the OID's place in the sorted corpus across every sibling subtree to its definition: milliseconds per sample
+  in a large corpus. It now binary-searches each prefix, longest first, through the span `BinarySearch` with a
+  ref-struct comparable, without allocating.
+- **The tutorial reads a table in one verb.** Step 3 walked, collected and shaped `ifTable` by hand. `TableAsync`
+  does all three, on a channel as on a node.
+- **Two names for one OID both resolve.** A module that named an arc another module had already named (a vendor's
+  `acmeSystem ::= { mib-2 1 }`) folded in under the newcomer's name, and `system` stopped resolving. The first name
+  stays the node's, and the second is in `MibNode.Aliases` and resolves too.
+- **Tab completes what the session holds.** `-Environment`, `-Scope` (a path such as `acme/hq`, or beneath the
+  `-Environment` already typed), `-User` and a sink's `-Kind` complete from the context. MIB name completion filters
+  before it sorts, so a Tab no longer sorts the whole corpus.
+- **An ARP entry names the device it came from, and prints as a table.** `'core-1', 'core-2' | Get-SnmpArpEntry`
+  was one list of entries that did not say which device heard each. Each entry carries `Target`, and a table view
+  shows Target, Address, PhysicalAddress, Interface and State. The drive's `arp` folder lists the same.
+- **The module says what it runs on and where it comes from.** The manifest declares `CompatiblePSEditions = Core`,
+  the `PSEdition_Core` and platform tags, `ProjectUri` and `ReleaseNotes`. Every cmdlet's help carries its online
+  page, so `Get-Help Get-SnmpValue -Online` opens it.
+- **Docs:**
+  - RFC-CONFORMANCE's v1 mapping table put `inconsistentValue(12)` under `noSuchName`. RFC 3584 §4.4, and the code,
+    map it to `badValue`.
+  - The codec's summary named a codec and an option that do not exist.
+  - An example used `WithUser` for `AddUser`.
+  - The scope reads' remarks said a silent target fails the read, where it is left out of the answer.
 - **A request's timeout runs on the clock it is given.** The exchange waited for a reply on the real clock, whatever
   `TimeProvider` the container held, so a test of a silent device waited the timeout out in real time.
   `UdpSnmpExchange` takes a clock, and the container passes it its own. The clock rule (CONVENTIONS §0a) is now

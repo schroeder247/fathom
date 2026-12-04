@@ -95,6 +95,7 @@ public sealed class GetSnmpLinkCommand : PSCmdlet
 {
     /// <summary>The scope: an environment, or a path <c>acme/hq</c>; the whole context when omitted.</summary>
     [Parameter(Position = 0)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? Scope { get; set; }
 
     /// <inheritdoc/>
@@ -122,8 +123,9 @@ public sealed class GetSnmpArpEntryCommand : SnmpCmdletBase
     {
         object target = Target is PSObject wrapped ? wrapped.BaseObject : Target;
         ISnmpQueryable device = target is string name && Context.Environments.TryGet(name, out IFathomTargetNode? node) ? node : Open();
+        string named = Device.Name;
         CancellationToken stopping = StoppingToken;
-        if (!TryRun(() => Task.FromResult(SnmpArp.Entries(device, stopping)), out IReadOnlyList<PSObject>? entries)) return;
+        if (!TryRun(() => Task.FromResult(SnmpArp.Entries(device, named, stopping)), out IReadOnlyList<PSObject>? entries)) return;
         foreach (PSObject entry in entries) WriteObject(entry);
     }
 }
@@ -131,8 +133,14 @@ public sealed class GetSnmpArpEntryCommand : SnmpCmdletBase
 /// <summary>The neighbour cache as objects: shared by the cmdlet and the drive's <c>arp</c> folder.</summary>
 internal static class SnmpArp
 {
-    /// <summary>The Entries.</summary>
-    public static IReadOnlyList<PSObject> Entries(ISnmpQueryable device, CancellationToken cancellationToken)
+    /// <summary>
+    /// The device's neighbour cache, one object per entry, each naming the device it came from: several devices piped
+    /// in (<c>'core-1', 'core-2' | Get-SnmpArpEntry</c>) are one list, and an entry without its device says nothing.
+    /// </summary>
+    /// <param name="device">What to read.</param>
+    /// <param name="target">The device's name, for each entry's <c>Target</c>.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    public static IReadOnlyList<PSObject> Entries(ISnmpQueryable device, string target, CancellationToken cancellationToken)
     {
         List<PSObject> entries = [];
         foreach (IpMib.IpNetToPhysicalEntry row in device.TableAsync(IpMib.IpNetToPhysicalTable, cancellationToken).AsTask().GetAwaiter().GetResult().Values)
@@ -145,6 +153,7 @@ internal static class SnmpArp
             byte[] bytes = new byte[length];
             for (int i = 0; i < length; i++) bytes[i] = (byte)row.Index[3 + i];
             var entry = new PSObject();
+            entry.Properties.Add(new PSNoteProperty("Target", target));
             entry.Properties.Add(new PSNoteProperty("Interface", (int)ifIndex));
             entry.Properties.Add(new PSNoteProperty("Address", family is 1 && length is 4 || family is 2 && length is 16 ? new System.Net.IPAddress(bytes).ToString() : Convert.ToHexString(bytes)));
             entry.Properties.Add(new PSNoteProperty("PhysicalAddress", row.IpNetToPhysicalPhysAddress?.ToString()));

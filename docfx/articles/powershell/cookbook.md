@@ -405,11 +405,9 @@ Get-SnmpArpEntry -Target core-1
 ```
 
 ```Output
-Interface       : 1
-Address         : 10.40.0.9
-PhysicalAddress : 001A2B000009
-Type            : Dynamic
-State           : Reachable
+Target             Address                                  PhysicalAddress   Interface State
+------             -------                                  ---------------   --------- -----
+core-1             10.40.0.9                                001A2B000009              1 Reachable
 ```
 
 ## 22. Walk the lab as a drive

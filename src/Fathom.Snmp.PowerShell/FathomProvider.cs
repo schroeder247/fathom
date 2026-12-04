@@ -226,7 +226,7 @@ public sealed class FathomProvider : NavigationCmdletProvider
         public override object Item() => Entries();
         public override IEnumerable<Location> Children() => Entries().Select(entry => new ArpEntryLocation(context, entry));
 
-        private PSObject[] Entries() => Read(context, node, "arp", () => SnmpArp.Entries(node, CancellationToken.None).ToArray());
+        private PSObject[] Entries() => Read(context, node, "arp", () => SnmpArp.Entries(node, node.Target.Name, CancellationToken.None).ToArray());
     }
 
     private sealed class ArpEntryLocation(FathomContext context, PSObject entry) : Location(entry.Properties["Address"].Value?.ToString() ?? "?", false)

@@ -1,7 +1,7 @@
 ---
 external help file: Fathom.Snmp.PowerShell.dll-Help.xml
 Module Name: Fathom.Snmp
-online version:
+online version: https://schroeder247.github.io/fathom/powershell/Get-SnmpArpEntry.html
 schema: 2.0.0
 ---
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
@@ -37,11 +37,9 @@ Get-SnmpArpEntry -Target core-1
 ```
 
 ```Output
-Interface       : 1
-Address         : 10.40.0.9
-PhysicalAddress : 001A2B000009
-Type            : Dynamic
-State           : Reachable
+Target             Address                                  PhysicalAddress   Interface State
+------             -------                                  ---------------   --------- -----
+core-1             10.40.0.9                                001A2B000009              1 Reachable
 ```
 
 core-1's one cache entry: 10.40.0.9, learned on interface 1.

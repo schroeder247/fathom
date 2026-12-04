@@ -95,6 +95,7 @@ public sealed class AddFathomEnvironmentCommand : FathomConfigurationCmdlet
     public SnmpVersion? Version { get; set; }
     /// <summary>The USM user, for v3.</summary>
     [Parameter]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? User { get; set; }
     /// <summary>How long to wait for an answer.</summary>
     [Parameter]
@@ -129,6 +130,7 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
 {
     /// <summary>The environment.</summary>
     [Parameter(Mandatory = true, Position = 0)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string Environment { get; set; } = string.Empty;
 
     /// <summary>The scope's path under the environment: <c>hq</c>, <c>hq/rack-4</c>.</summary>
@@ -144,6 +146,7 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
     public SnmpVersion? Version { get; set; }
     /// <summary>The USM user, for v3.</summary>
     [Parameter]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? User { get; set; }
     /// <summary>How long to wait for an answer.</summary>
     [Parameter]
@@ -210,10 +213,12 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
 
     /// <summary>The environment.</summary>
     [Parameter(Mandatory = true)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string Environment { get; set; } = string.Empty;
 
     /// <summary>The scope's path under the environment, when the device is not directly beneath it.</summary>
     [Parameter]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? Scope { get; set; }
 
     /// <summary>The name.</summary>
@@ -235,6 +240,7 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
     public SnmpVersion? Version { get; set; }
     /// <summary>The USM user, for v3.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? User { get; set; }
     /// <summary>Labels: <c>@{ role = 'core'; site = 'dc-a' }</c>, or <c>role=core</c>, <c>poe</c>.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
@@ -548,6 +554,7 @@ public sealed class AddFathomSinkCommand : FathomConfigurationCmdlet
 
     /// <summary>A registered kind: <c>log</c>, <c>store</c>, <c>spikes</c>.</summary>
     [Parameter(Mandatory = true, Position = 1)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string Kind { get; set; } = string.Empty;
 
     /// <summary>Which samples, in the plane's grammar.</summary>

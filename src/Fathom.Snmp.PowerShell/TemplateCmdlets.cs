@@ -17,6 +17,7 @@ public sealed class ExportSnmpTemplateCommand : SnmpCmdletBase
 {
     /// <summary>A scope of the context to project — <c>acme</c>, <c>acme/hq</c>, <c>*</c>: hosts, groups, the templates their watches make, triggers from their rules.</summary>
     [Parameter(Mandatory = true, ParameterSetName = "Scope")]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string Scope { get; set; } = string.Empty;
 
     /// <summary>Which format. The exporters name themselves, so this is what they answer to.</summary>
