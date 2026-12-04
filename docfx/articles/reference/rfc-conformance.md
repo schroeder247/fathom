@@ -288,8 +288,9 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   timeliness per RFC 3414 §3.2 step 7b against the learned sender clock), an inform under the receiver's
   (discovery, a v3 Response as the acknowledgement). A response echoes the request's contextEngineID
   (RFC 3412 §7.1 step 3).
-- **AgentX (RFC 2741) is not needed, by decision (2026-12-04).** AgentX lets a master agent hand subtrees to
-  subagents in other processes; Fathom's agent is its own implementation of that composition, in process: an
-  `ISnmpAgent` serves whatever variable sets and twins it is given, decorated per principal. The pieces of a
+- **Subtree composition without AgentX (by decision, 2026-12-04).** AgentX (RFC 2741) is the protocol a master
+  agent uses to hand subtrees to subagents in other processes; Fathom's agent composes every subtree it serves in
+  process instead (an `ISnmpAgent` serves whatever variable sets and twins it is given, decorated per principal), and
+  does not speak RFC 2741: it neither registers under another agent's master nor hosts another agent's subagents. The pieces of a
   managed-object agent that *are* the supported surface: per-object write policy from MAX-ACCESS (above) and VACM
   per principal. The RowStatus row lifecycle is not implemented.
