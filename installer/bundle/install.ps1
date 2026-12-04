@@ -104,7 +104,7 @@ function Undo-Install {
     switch ($record.NuGet.Kind) {
         'Machine' { Remove-Item -LiteralPath $record.NuGet.Config -Force -ErrorAction SilentlyContinue }
         'User' {
-            if (Get-Command -Name dotnet -ErrorAction SilentlyContinue) { & dotnet nuget remove source $sourceName *> $null }
+            if (Get-Command -Name dotnet -ErrorAction SilentlyContinue) { Push-Location -LiteralPath ([IO.Path]::GetPathRoot($env:USERPROFILE)); try { & dotnet nuget remove source $sourceName *> $null } finally { Pop-Location } }
             else { "No dotnet on PATH: unregister the packages with  dotnet nuget remove source `"$sourceName`"" }
         }
     }
@@ -190,8 +190,14 @@ if ($WithSdk) {
         $nuget = @{ Kind = 'Machine'; Config = $config }
     }
     elseif (Get-Command -Name dotnet -ErrorAction SilentlyContinue) {
-        & dotnet nuget remove source $sourceName *> $null
-        & dotnet nuget add source $packages --name $sourceName | Out-Null
+        # From the drive's root, so the user's own NuGet configuration is the one written: run in a folder with a
+        # nuget.config above it (a project, a repository), dotnet nuget adds the source to that file instead.
+        Push-Location -LiteralPath ([IO.Path]::GetPathRoot($env:USERPROFILE))
+        try {
+            & dotnet nuget remove source $sourceName *> $null
+            & dotnet nuget add source $packages --name $sourceName | Out-Null
+        }
+        finally { Pop-Location }
         $nuget = @{ Kind = 'User' }
     }
     else { "No dotnet on PATH: register the packages with  dotnet nuget add source `"$packages`" --name `"$sourceName`"" }
