@@ -70,6 +70,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     private readonly Counter<long>? _dispatched;
     private readonly Counter<long>? _timeouts;
     private readonly Counter<long>? _notifications;
+    private volatile bool _stopping;
     private int _sessionIds;
     private int _connectionIds;
     private int _transactions;
@@ -228,6 +229,8 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     /// <param name="cancellationToken">Abandons the graceful part of the stop.</param>
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        // Said first: the listeners close under their accepts below, before the host's token says why.
+        _stopping = true;
         foreach (AgentXMasterSession session in _sessions.Values)
             await CloseAsync(session, AgentXCloseReason.Shutdown, "the master is shutting down", tell: true).ConfigureAwait(false);
         lock (_listeners) CloseListeners();
@@ -290,13 +293,10 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
                 serving.Add(ServeAsync(accepted, endpoint, stoppingToken));
             }
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (Exception stopped) when (stopped is OperationCanceledException or ObjectDisposedException or SocketException
+            && (_stopping || stoppingToken.IsCancellationRequested))
         {
-            // The host is stopping.
-        }
-        catch (ObjectDisposedException) when (stoppingToken.IsCancellationRequested)
-        {
-            // Stopping closed the listener under the accept.
+            // The master is stopping: it closed the listener under the accept, or the host cancelled it.
         }
         catch (SocketException failure)
         {
