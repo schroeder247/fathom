@@ -198,6 +198,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A descriptor is its own module's.** Importing two vendors' MIBs that each define `products` anchored the second
+  vendor's objects under the first vendor's arc. Every descriptor resolved in one first-wins namespace, while RFC
+  2578 makes a descriptor unique only within its module. A definition now anchors on its own module's descriptor
+  first, then on another module's, then on the shipped corpus. Each module's node stays its own.
 - **An SMIv1 module reads as RFC 3584 translates it.** Older vendor MIBs lost three things:
   - A plain type assignment such as `OldState ::= INTEGER { on(1), off(2) }` (or RFC1213-MIB's own
     `DisplayString ::= OCTET STRING`) was not a type, so the objects that named it had none. It is now a convention

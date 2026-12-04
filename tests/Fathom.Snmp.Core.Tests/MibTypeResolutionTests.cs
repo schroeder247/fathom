@@ -257,6 +257,39 @@ public sealed class MibTypeResolutionTests
         Assert.Equal(Oid.Parse("1.3.6.1.6.3.1.1.5.1"), Assert.Single(nodes, n => n.Name == "oldCold").Oid);
     }
 
+    /// <summary>
+    /// <b>A descriptor is its own module's.</b> RFC 2578 §3.1 makes a descriptor unique within a module, not across
+    /// them: two vendors may each define <c>products</c>, and <c>{ products 1 }</c> in each means that vendor's own.
+    /// One global first-wins namespace anchored the second vendor's objects under the first vendor's arc. A module
+    /// that does not define the descriptor still finds it in another.
+    /// </summary>
+    [Fact]
+    public void A_descriptor_is_its_own_modules()
+    {
+        const string Two = """
+            A-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI;
+            products OBJECT IDENTIFIER ::= { enterprises 32477 1 }
+            aWidget OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current DESCRIPTION "a" ::= { products 1 }
+            END
+            B-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI;
+            products OBJECT IDENTIFIER ::= { enterprises 32478 1 }
+            bWidget OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current DESCRIPTION "b" ::= { products 1 }
+            END
+            C-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, Integer32 FROM SNMPv2-SMI products FROM A-MIB;
+            cWidget OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current DESCRIPTION "c" ::= { products 2 }
+            END
+            """;
+        IReadOnlyList<MibNode> nodes = SmiImporter.Import([("VENDORS", Two)], SnmpMib.Default).Nodes;
+
+        Assert.Equal(Oid.Parse("1.3.6.1.4.1.32477.1.1"), Assert.Single(nodes, n => n.Name == "aWidget").Oid);
+        Assert.Equal(Oid.Parse("1.3.6.1.4.1.32478.1.1"), Assert.Single(nodes, n => n.Name == "bWidget").Oid);
+        Assert.Equal(Oid.Parse("1.3.6.1.4.1.32477.1.2"), Assert.Single(nodes, n => n.Name == "cWidget").Oid);
+        Assert.Equal(2, nodes.Count(n => n.Name == "products"));                             // both vendors' arcs are nodes
+    }
+
     // ── and when it cannot, it says why ────────────────────────────────────────────────────────────
 
     /// <summary>
