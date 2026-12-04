@@ -71,7 +71,7 @@ Target             Object                       Value
 ------             ------                       -----
 core-1             sysName.0                    core-1
 core-1             sysDescr.0                   Fathom lab switch
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 core-1             sysContact.0                 noc@example.net
 core-1             sysLocation.0                dc-a, rack 4
 ```

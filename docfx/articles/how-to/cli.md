@@ -110,7 +110,7 @@ Output:
 
 ```text
 sysName.0 = core-1
-sysUpTimeInstance = 3.04:05:06
+sysUpTimeInstance = 3.04:05:06.00
 sysLocation.0 = dc-a, rack 4
 ```
 

@@ -635,15 +635,28 @@ public readonly record struct TimeTicks(uint Ticks) : ISmiValue<TimeTicks>, ICom
         return false;
     }
 
+    /// <summary>
+    /// The duration at the resolution TimeTicks has: hundredths of a second (<c>00:05:11.03</c>, a day and more as
+    /// <c>3.04:05:06.07</c>), never <see cref="TimeSpan"/>'s seven decimals of digits the agent never sent.
+    /// <see cref="Parse(string)"/> and <see cref="TimeSpan.Parse(string)"/> both read it back.
+    /// </summary>
+    public override string ToString() => ToTimeSpan().ToString(Hundredths, CultureInfo.InvariantCulture);
     /// <inheritdoc/>
-    public override string ToString() => ToTimeSpan().ToString();
+    public string ToString(string? format, IFormatProvider? formatProvider)
+        => string.IsNullOrEmpty(format) ? ToString() : ToTimeSpan().ToString(format, formatProvider);
+
+    // The default format, which interpolation reaches through TryFormat with an empty format as ToString() does.
+    private string Hundredths => Ticks >= 24 * 60 * 60 * 100 ? @"d\.hh\:mm\:ss\.ff" : @"hh\:mm\:ss\.ff";
     /// <inheritdoc/>
-    public string ToString(string? format, IFormatProvider? formatProvider) => ToTimeSpan().ToString(format, formatProvider);
-    /// <inheritdoc/>
-    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => ToTimeSpan().TryFormat(destination, out charsWritten, format, provider);
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => format.IsEmpty
+            ? ToTimeSpan().TryFormat(destination, out charsWritten, Hundredths, CultureInfo.InvariantCulture)
+            : ToTimeSpan().TryFormat(destination, out charsWritten, format, provider);
     /// <inheritdoc/>
     public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
-        => ToTimeSpan().TryFormat(utf8Destination, out bytesWritten, format, provider);
+        => format.IsEmpty
+            ? ToTimeSpan().TryFormat(utf8Destination, out bytesWritten, Hundredths, CultureInfo.InvariantCulture)
+            : ToTimeSpan().TryFormat(utf8Destination, out bytesWritten, format, provider);
     /// <inheritdoc/>
     public static TimeTicks Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Utf8Text.Parse<TimeTicks>(utf8Text, provider);
     /// <inheritdoc/>

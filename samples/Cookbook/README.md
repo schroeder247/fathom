@@ -165,7 +165,7 @@ string name = read.Get<string>("sysName");
 Output:
 
 ```text
-   sysName.0 = core-1; sysUpTime.0 = 00:20:34.5600000
+   sysName.0 = core-1; sysUpTime.0 = 00:20:34.56
 ```
 
 ### 4. Read across everything beneath a node
@@ -312,8 +312,8 @@ Output:
    dc-a/core-1 ifOperStatus.1 = 1 at 57.749
    dc-a/core-2 sysName.0 = core-2 at 58.253
    dc-a/core-1 sysName.0 = core-1 at 58.253
-   dc-a/core-2 sysUpTimeInstance = 00:20:34.5600000 at 58.253
-   dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000 at 58.253
+   dc-a/core-2 sysUpTimeInstance = 00:20:34.56 at 58.253
+   dc-a/core-1 sysUpTimeInstance = 00:20:34.56 at 58.253
 ```
 
 ### 11. Current is the latest sample of every object
@@ -329,11 +329,11 @@ foreach (SnmpVariableSample sample in monitor.Current.OrderBy(sample => sample.T
 Output:
 
 ```text
-   dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000
+   dc-a/core-1 sysUpTimeInstance = 00:20:34.56
    dc-a/core-1 sysName.0 = core-1
    dc-a/core-1 ifOperStatus.1 = 1
    dc-a/core-1 ifInOctets.1 = 18161
-   dc-a/core-2 sysUpTimeInstance = 00:20:34.5600000
+   dc-a/core-2 sysUpTimeInstance = 00:20:34.56
    dc-a/core-2 sysName.0 = core-2
    dc-a/core-2 ifOperStatus.1 = 1
    dc-a/core-2 ifInOctets.1 = 18162
@@ -767,7 +767,7 @@ configuration.Watches.Add("counters", w => w.WithInterval(TimeSpan.FromSeconds(1
 
 // A lambda condition lives in code, so this context is composed through the container rather than through a
 // dictionary -- a file would carry the same policy as text.
-using FathomContext fluent = FathomContext.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(configuration, snmp)));
+await using FathomContext fluent = FathomContext.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(configuration, snmp)));
 await fluent.StartAsync();                                                               // the tree, the plane, the receiver
 
 foreach (SnmpTarget target in fluent.Environments.Targets.Select(node => node.Target))                               // the words, where they landed

@@ -83,7 +83,7 @@ Fathom:
 ```csharp
 IConfiguration configuration = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml", optional: false, reloadOnChange: true).Build();
 
-using FathomContext context = FathomContext.From(configuration.GetSection("Fathom"));   // a context over the section
+await using FathomContext context = FathomContext.From(configuration.GetSection("Fathom"));   // a context over the section
 // or, in a container:
 await using ServiceProvider provider = new ServiceCollection().AddFathom(configuration.GetSection("Fathom")).BuildServiceProvider();
 FathomEnvironment environment = provider.GetRequiredService<FathomEnvironments>()["lab"];

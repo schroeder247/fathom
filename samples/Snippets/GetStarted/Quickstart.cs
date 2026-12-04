@@ -37,7 +37,7 @@ internal static class Quickstart
     public static async Task ReadByNameAsync(FathomConfiguration configuration, Func<FathomContext, Task> steps)
     {
         #region quickstart-read-by-name
-        using FathomContext context = FathomContext.From(configuration);
+        await using FathomContext context = FathomContext.From(configuration);
         SnmpVariableSet read = await context.Environments.Targets["core-1"].ReadAsync(["sysName"]);
         Console.WriteLine(read.Get<string>("sysName"));
         #endregion

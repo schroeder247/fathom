@@ -31,7 +31,7 @@ are all under test. A context over a served address is the whole tree under test
 
 <!-- snippet: test-snmp-code-context-over-a-fixture -->
 ```csharp
-using FathomContext context = FathomContext.From(new FathomConfiguration()
+await using FathomContext context = FathomContext.From(new FathomConfiguration()
     .Environment("test", test => test.Target("fixture", $"127.0.0.1:{device.EndPoint.Port}", t => t.WithCommunity("public"))));
 ```
 

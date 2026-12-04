@@ -49,7 +49,7 @@ passed Fathom.Integration.Tests.LabTests.A_probe_says_the_agent_answers
 passed Fathom.Integration.Tests.LabTests.The_lab_polled_as_a_service_reports_every_agent_answering
 passed Fathom.Integration.Tests.LabTests.Net_snmp_traps_and_informs_arrive_at_the_receiver_and_the_inform_is_acknowledged
 passed Fathom.Integration.Tests.ZabbixLabTests.A_plan_exported_to_zabbix_polls_the_same_values_fathom_reads
-  ok        sysUpTime                    zabbix=727542                   fathom=02:01:18.5200000
+  ok        sysUpTime                    zabbix=727542                   fathom=02:01:18.52
   ok        sysName                      zabbix=lab-fw-edge-06           fathom=lab-fw-edge-06
   ok        ifDescr[2]                   zabbix=eth0                     fathom=eth0
   ok        ifPhysAddress[2]             zabbix=22:66:cc:b5:94:a7        fathom=2266CCB594A7

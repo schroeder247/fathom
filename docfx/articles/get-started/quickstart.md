@@ -53,7 +53,7 @@ The context composes it, and the read is by MIB name — `sysName` is the scalar
 
 <!-- snippet: quickstart-read-by-name -->
 ```csharp
-using FathomContext context = FathomContext.From(configuration);
+await using FathomContext context = FathomContext.From(configuration);
 SnmpVariableSet read = await context.Environments.Targets["core-1"].ReadAsync(["sysName"]);
 Console.WriteLine(read.Get<string>("sysName"));
 ```

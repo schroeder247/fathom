@@ -109,7 +109,9 @@ internal sealed class FathomHostedConfiguration(
             _sinks.Add(Task.Run(async () =>
             {
                 try { await sink.RunAsync(samples, token).ConfigureAwait(false); }
-                catch (OperationCanceledException) { /* stopped */ }
+                // Stopped only when this token says so: a sink's own deadline (an HttpClient timeout is a
+                // TaskCanceledException) is that sink failing, and is said, not taken for a stop.
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { /* stopped */ }
 #pragma warning disable CA1031 // a sink that fails is this sink's failure, said with its name; the plane and the other sinks continue
                 catch (Exception failure) { FathomLog.SinkFailed(log, failure, name, kind.Kind); }
 #pragma warning restore CA1031

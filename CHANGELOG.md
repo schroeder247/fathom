@@ -192,6 +192,22 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A configuration that failed validation, then a changed MIB file, ended the process.** The corpus rebuilds on a
+  timer when a followed MIB file changes, and it read the configuration outside the guard that keeps a failed
+  import from escaping. Validation that refuses the configuration throws from that read, and an exception on a
+  timer's thread ends the process. The read is now inside the guard: the refusal is logged (event 1014) and the
+  corpus that imported stays in place.
+- **A TimeTicks value shows the hundredths it carries.** `sysUpTime` read `00:05:11.0300000`: a `TimeSpan`'s seven
+  decimals, five of them digits no agent sent. It now reads `00:05:11.03` (a day and more as `3.04:05:06.07`) in
+  the command line, the module, `ToString()` and string interpolation alike, and `TimeTicks.Parse` reads it back.
+- **A sink whose own deadline passed ended without a word.** Every cancellation inside a configured sink, or a
+  reader of the data plane, was taken for a stop. An HTTP sink whose `HttpClient` timed out throws
+  `TaskCanceledException`, so it ended silently. Only a stop that Fathom asked for is a stop now; anything else is
+  the sink failing, logged with its name (event 1024).
+- **The documentation reached a target in a way that throws.** Six pages wrote `environment["core-1"]`, but an
+  environment's indexer is by site and throws `KeyNotFoundException` naming the fix. They now write
+  `environment.Targets["core-1"]`. Every example also disposes a `FathomContext` with `await using`, never
+  `using`, which blocked a thread on its asynchronous shutdown.
 - **BITS read backwards, showed as raw bytes and could not be written.** RFC 3417 §8(3) puts bit 0 in the high-order
   bit of the first octet; `As<BitArray>()` numbered from the low-order bit, so LLDP's bridge(2) and router(4) read as
   bits 3 and 5. A BITS object now:

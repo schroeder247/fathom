@@ -257,7 +257,7 @@ and the context over it, with the compiler registered:
 
 <!-- snippet: typed-mibs-compile-at-run-time -->
 ```csharp
-using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
+await using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
 MibTypes types = context.Services.GetRequiredService<MibTypes>();
 MibModuleTypes fans = types["ACME-FANS-MIB"];          // the class Fathom.Mibs.AcmeFansMib, its tables and its Snapshot
 ```

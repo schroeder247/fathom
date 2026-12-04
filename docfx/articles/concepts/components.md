@@ -153,12 +153,12 @@ Fathom:
 
 <!-- snippet: components-tree-context -->
 ```csharp
-using FathomContext context = FathomContext.From(configuration);
+await using FathomContext context = FathomContext.From(configuration);
 Console.WriteLine(context.Environments.Targets.Count);           // prints: 2
 Console.WriteLine(context.Environments["lab"]["dc-a"]["core-1"].Target.Name);   // prints: core-1
 ```
 
-**Composes into** a read at any depth (`environment.GetAsync`, `environment["core-1"].GetAsync`), a poll
+**Composes into** a read at any depth (`environment.GetAsync`, `environment.Targets["core-1"].GetAsync`), a poll
 (`Observe(plan)`), a narrowed scope (`Where`), and the plane.
 
 ## 8. `FathomMonitor`: a poll, from now on

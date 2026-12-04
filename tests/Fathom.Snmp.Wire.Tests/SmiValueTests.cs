@@ -294,4 +294,21 @@ public sealed class SmiValueTests
             Assert.Equal(read, wire.Read<T>());
         }
     }
+
+    /// <summary>
+    /// TimeTicks are hundredths of a second (RFC 2578 §7.1.8), and show at that resolution: <c>00:05:11.03</c>, as
+    /// net-snmp shows it, not <see cref="TimeSpan"/>'s <c>00:05:11.0300000</c>. Every path to the text agrees, and
+    /// the text parses back.
+    /// </summary>
+    [Theory]
+    [InlineData(31_103u, "00:05:11.03")]
+    [InlineData(0u, "00:00:00.00")]
+    [InlineData(30_847_607u, "3.13:41:16.07")]
+    public void TimeTicks_show_the_hundredths_they_carry(uint ticks, string shown)
+    {
+        Assert.Equal(shown, new TimeTicks(ticks).ToString());
+        Assert.Equal(shown, $"{new TimeTicks(ticks)}");
+        Assert.Equal(shown, SnmpValue.TimeTicks(ticks).ToString());
+        Assert.Equal(new TimeTicks(ticks), TimeTicks.Parse(shown));
+    }
 }

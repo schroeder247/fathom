@@ -74,7 +74,7 @@ the file's `Fathom` section — and its plane is the watch, observed:
 
 <!-- snippet: composition-context -->
 ```csharp
-using FathomContext context = FathomContext.From(configuration);
+await using FathomContext context = FathomContext.From(configuration);
 await context.StartAsync();
 await foreach (SnmpVariableSample sample in context.Plane!) Console.WriteLine(sample);
 ```

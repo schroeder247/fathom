@@ -85,10 +85,10 @@ internal static class Components
         return configuration;
     }
 
-    public static void TreeContext(FathomConfiguration configuration)
+    public static async Task TreeContextAsync(FathomConfiguration configuration)
     {
         #region components-tree-context
-        using FathomContext context = FathomContext.From(configuration);
+        await using FathomContext context = FathomContext.From(configuration);
         Console.WriteLine(context.Environments.Targets.Count);           // prints: 2
         Console.WriteLine(context.Environments["lab"]["dc-a"]["core-1"].Target.Name);   // prints: core-1
         #endregion

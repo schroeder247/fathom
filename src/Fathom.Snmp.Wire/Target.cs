@@ -49,7 +49,7 @@ public sealed record SnmpTarget
         return endPoint is not null;
     }
     /// <summary>
-    /// The target's name — the key it is looked up by in the environment (<c>env["core-sw1"]</c>).
+    /// The target's name — the key it is looked up by in the environment (<c>env.Targets["core-sw1"]</c>).
     /// Defaults to the endpoint string (<c>"10.0.0.5:161"</c>) so every target is addressable unnamed.
     /// </summary>
     public string Name { get => _name ?? SnmpAddress.Describe(EndPoint); init => _name = value; }

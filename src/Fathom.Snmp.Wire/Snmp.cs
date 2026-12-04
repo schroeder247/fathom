@@ -470,7 +470,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     {
         SmiType.Integer => AsInt64().ToString(System.Globalization.CultureInfo.InvariantCulture),
         SmiType.Counter32 or SmiType.Gauge32 or SmiType.Counter64 => AsUInt64().ToString(System.Globalization.CultureInfo.InvariantCulture),
-        SmiType.TimeTicks => TimeSpan.FromMilliseconds(AsUInt64() * 10).ToString(),
+        SmiType.TimeTicks => new TimeTicks((uint)AsUInt64()).ToString(),
         SmiType.OctetString or SmiType.Opaque => RenderOctets(AsBytes()),
         SmiType.IpAddress => AsBytes().Length == 4 ? new IPAddress(AsBytes().ToArray()).ToString() : Convert.ToHexString(AsBytes()),
         SmiType.ObjectIdentifier => AsOid().ToString(),

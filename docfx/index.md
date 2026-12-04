@@ -58,7 +58,7 @@ The context realises it, and the read is by name:
 
 <!-- snippet: index-read-one-device -->
 ```csharp
-using FathomContext context = FathomContext.From(configuration);
+await using FathomContext context = FathomContext.From(configuration);
 
 SnmpVariableSet system = await context.Environments.Targets["core-1"].SnapshotAsync("system");
 Console.WriteLine(system.Get<string>("sysName"));

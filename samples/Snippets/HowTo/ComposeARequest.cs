@@ -21,7 +21,7 @@ internal static class ComposeARequest
     public static async Task SetupAsync(FathomConfiguration configuration)
     {
         #region compose-a-request-setup
-        using FathomContext context = FathomContext.From(configuration);
+        await using FathomContext context = FathomContext.From(configuration);
 
         ISnmpChannelFactory factory = context.Channels;        // mints channels over the context's one socket set
         SnmpMib mib = context.Mib;                             // the names the context resolves against
@@ -55,7 +55,7 @@ internal static class ComposeARequest
         SnmpVariableSet later = await channel.SnapshotAsync("system");
 
         foreach (SnmpVariableDelta change in system.Diff(later).Changed)
-            Console.WriteLine(change);                          // sysUpTimeInstance: 00:20:34.5700000 → 00:20:34.5800000
+            Console.WriteLine(change);                          // sysUpTimeInstance: 00:20:34.57 → 00:20:34.58
         #endregion
     }
 

@@ -140,12 +140,37 @@ public sealed class ConfigurationFailurePathLogTests
         Assert.Equal(generation, source.Generation);
     }
 
+    /// <summary>
+    /// <b>1014, from a refused graph.</b> A configuration its validation refuses throws from
+    /// <see cref="Microsoft.Extensions.Options.IOptionsMonitor{TOptions}.CurrentValue"/>, and the corpus rebuilds on a
+    /// timer's thread when a followed MIB file changes -- where an exception ends the process. A graph that will not
+    /// read is a corpus that will not import: said, and the one that did stands.
+    /// </summary>
+    [Fact]
+    public void A_corpus_whose_graph_is_refused_is_logged_and_the_one_that_imported_stands()
+    {
+        (FakeLogCollector log, ILoggerFactory loggers) = Logging();
+        var options = new Monitor(new FathomConfiguration { Mibs = new SnmpMibOptions() });
+        using var source = new SnmpMibSource(options, loggers);
+        SnmpMib imported = source.Current;
+
+        options.Refuse(
+            new FathomConfiguration { Mibs = new SnmpMibOptions { Directories = { "vendor" } } },
+            new Microsoft.Extensions.Options.OptionsValidationException(string.Empty, typeof(FathomConfiguration), ["Environments:lab:Timeout: no unit"]));
+
+        Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1014 && r.Exception is Microsoft.Extensions.Options.OptionsValidationException);
+        Assert.Same(imported, source.Current);
+    }
+
     /// <summary>An options monitor a test can change, which is what a reload is to everything downstream of it.</summary>
     private sealed class Monitor(FathomConfiguration initial) : Microsoft.Extensions.Options.IOptionsMonitor<FathomConfiguration>
     {
         private readonly List<Action<FathomConfiguration, string?>> _listeners = [];
 
-        public FathomConfiguration CurrentValue { get; private set; } = initial;
+        private Exception? _refused;
+        private FathomConfiguration _current = initial;
+
+        public FathomConfiguration CurrentValue => _refused is { } refused ? throw refused : _current;
 
         public FathomConfiguration Get(string? name) => CurrentValue;
 
@@ -157,7 +182,14 @@ public sealed class ConfigurationFailurePathLogTests
 
         public void Set(FathomConfiguration next)
         {
-            CurrentValue = next;
+            (_current, _refused) = (next, null);
+            foreach (Action<FathomConfiguration, string?> listener in _listeners.ToArray()) listener(next, null);
+        }
+
+        // A graph the validation refuses: the change is announced, and reading the value throws, as OptionsMonitor's does.
+        public void Refuse(FathomConfiguration next, Exception why)
+        {
+            _refused = why;
             foreach (Action<FathomConfiguration, string?> listener in _listeners.ToArray()) listener(next, null);
         }
 
@@ -241,6 +273,33 @@ public sealed class ConfigurationFailurePathLogTests
     }
 
     /// <summary>
+    /// <b>1024, again.</b> A sink whose own deadline passes -- an HTTP sink's <see cref="HttpClient"/> timing out throws
+    /// <see cref="TaskCanceledException"/> -- has failed, and is said; it was not stopped, because nothing stopped it.
+    /// Taking every cancellation for a stop ended such a sink with no word at all.
+    /// </summary>
+    [Fact]
+    public async Task A_sink_whose_own_deadline_passes_has_failed_and_is_said()
+    {
+        await using ISnmpListener agent = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1" }).Serve();
+        await using FathomContext context = FathomContext.From(
+            new FathomConfiguration()
+                .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
+                .Watch("system", w => w.WithObjects("sysName.0").WithInterval(TimeSpan.FromSeconds(10)))
+                .Sink("webhook", s => s.WithKind("timing-out")),
+            services =>
+            {
+                services.AddFakeLogging();
+                services.AddFathomSink<TimingOutSink>();
+            });
+        var log = context.Services.GetRequiredService<FakeLogCollector>();
+
+        await context.StartAsync();
+
+        Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1024)));
+        Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1024 && r.Exception is TaskCanceledException);
+    }
+
+    /// <summary>
     /// <b>1026.</b> A changed configuration whose sinks will not compose is refused whole and said; the sinks that
     /// were running keep running. At start the same refusal is thrown — a host must not come up half-configured
     /// — so this is stated over a live write, which is the only way the refusal is survivable.
@@ -264,6 +323,15 @@ public sealed class ConfigurationFailurePathLogTests
 
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1026)));
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1026 && r.Exception is InvalidOperationException);
+    }
+
+    /// <summary>A sink whose request outlives its own timeout, as an HTTP sink's does when the far end hangs.</summary>
+    private sealed class TimingOutSink(string name, FathomSinkOptions options) : IFathomSink, IFathomSinkKind
+    {
+        public static string Kind => "timing-out";
+
+        public Task RunAsync(IAsyncEnumerable<SnmpVariableSample> samples, CancellationToken cancellationToken)
+            => throw new TaskCanceledException($"the sink '{name}' ({options.Kind}) timed out waiting for its endpoint");
     }
 
     /// <summary>A sink that fails the moment it is fed, which is the shape of a sink whose store is gone.</summary>

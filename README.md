@@ -94,7 +94,7 @@ is a valid file too (`using Fathom;` and `using Microsoft.Extensions.Configurati
 <!-- snippet: readme-from-the-file -->
 ```csharp
 IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("samples/Lab/lab.yaml")).Build();
-using FathomContext context = FathomContext.From(file);
+await using FathomContext context = FathomContext.From(file);
 
 SnmpVariableSet system = await context.Environments.Targets["core-1"].ReadAsync(["sysName", "sysUpTime"]);
 Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
@@ -137,7 +137,7 @@ Get-SnmpValue -Target core-1 -Object sysName, sysUpTime
 Target             Object                       Value
 ------             ------                       -----
 core-1             sysName.0                    core-1
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 ```
 
 Or with the cmdlets, and no file:
@@ -154,7 +154,7 @@ Get-SnmpValue -Target core-1 -Object sysName, sysUpTime
 Target             Object                       Value
 ------             ------                       -----
 core-1             sysName.0                    core-1
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 ```
 
 What the cmdlets built is the file's configuration, and `Export-FathomConfiguration` writes it back, with the community

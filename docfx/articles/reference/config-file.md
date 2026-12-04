@@ -18,7 +18,7 @@ HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddFathom();
 
 // Or a section given explicitly; or a configuration in code; or a hashtable from a shell.
-using FathomContext context = FathomContext.From(configuration.GetSection("Fathom"));
+await using FathomContext context = FathomContext.From(configuration.GetSection("Fathom"));
 ```
 
 `configuration` there is any `IConfiguration`, built as in [Configure from a file](../tutorial/08-configure-from-a-file.md).
@@ -625,7 +625,7 @@ and says so (warning 1029, naming the seed and the targets the environment holds
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Address` | string, required | `host`, `host:port`, `[::1]:161`; a name resolves through discovery before the tree composes and re-resolves on the record's period and when the host's addresses change |
-| `Name` | string | what to call it; the address when unset; how `environment["name"]` finds it |
+| `Name` | string | what to call it; the address when unset; how `environment.Targets["name"]` finds it |
 | `Version` | `V1` · `V2c` · `V3` | `V2c` when unset |
 | `Community` | string, `[Secret]` | for v1/v2c; `public` when unset |
 | `User` | string | a USM user's `Name` from `Security`, for v3 |

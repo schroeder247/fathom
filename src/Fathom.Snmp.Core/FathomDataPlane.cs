@@ -176,7 +176,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
         Task reading = Task.Run(async () =>
         {
             try { await read(stop.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException) { /* stopped */ }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { /* stopped */ }
 #pragma warning disable CA1031 // the reader's failure is its own, said here; it must not surface as the plane's, in DisposeAsync
             catch (Exception failure) { if (logger is not null) FathomLog.ReaderFailed(logger, failure, name); }
 #pragma warning restore CA1031

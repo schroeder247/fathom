@@ -59,7 +59,7 @@ Target             Object                       Value
 ------             ------                       -----
 core-1             sysName.0                    core-1
 core-1             sysDescr.0                   Fathom lab switch
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 core-1             sysContact.0                 noc@example.net
 core-1             sysLocation.0                dc-a, rack 4
 ```
@@ -113,7 +113,7 @@ Object : sysName.0
 Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 12/04/2026 06:20:18 +00:00
+At     : 12/04/2026 14:04:57 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString
@@ -212,7 +212,7 @@ Get-SnmpValue -Target core-1 -Object sysUpTime, ifDescr, ifOperStatus -NonRepeat
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 core-1             ifDescr.1                    Gi1/0/1
 core-1             ifOperStatus.1               up
 core-1             ifDescr.2                    Gi1/0/2
