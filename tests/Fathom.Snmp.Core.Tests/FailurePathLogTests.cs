@@ -59,6 +59,24 @@ public sealed class FailurePathLogTests
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1300);
     }
 
+    /// <summary>
+    /// <b>1050.</b> A datagram this host will not send is said with the target and the socket's own word, and
+    /// raised as the target being unreachable. The broadcast address is the refusal every platform gives alike.
+    /// </summary>
+    [Fact]
+    public async Task A_datagram_this_host_will_not_send_is_logged_with_the_sockets_word()
+    {
+        (FakeLogCollector log, ILogger logger) = Logging();
+        await using var exchange = new UdpSnmpExchange(logger: logger);
+
+        SnmpUnreachableException refused = await Assert.ThrowsAsync<SnmpUnreachableException>(() => exchange
+            .ExchangeAsync(new byte[] { 0x30, 0x00 }, requestId: 7, new IPEndPoint(IPAddress.Broadcast, 161), TimeSpan.FromSeconds(5), CancellationToken.None)
+            .AsTask());
+
+        Assert.Equal(SnmpUnreachableReason.SendFailed, refused.Reason);
+        Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1050 && r.Exception is SocketException);
+    }
+
     /// <summary><b>1600.</b> A datagram the codec cannot parse is one sender's problem, said with the sender's address.</summary>
     [Fact]
     public async Task A_request_that_will_not_decode_is_logged_and_the_listener_serves_on()
@@ -254,16 +272,26 @@ public sealed class FailurePathLogTests
     [Fact]
     public async Task A_reply_from_an_address_nobody_asked_is_logged_and_never_answers_the_waiter()
     {
-        // Two loopback addresses: one the request goes to, one the reply comes from. The alias is not
-        // configurable on every host, so the rule is stated where it can be and skipped where it cannot.
+        // Two loopback addresses: one the request goes to, one the reply comes from. The IPv6 loopback is the
+        // second on every dual-stack host, 127.0.0.2 on a host that has only IPv4's block; the rule is stated
+        // where either exists and skipped where neither does.
         using var asked = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        using var stranger = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        try
+        asked.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        Socket? other = null;
+        foreach (IPAddress second in (IPAddress[])[IPAddress.IPv6Loopback, IPAddress.Parse("127.0.0.2")])
         {
-            asked.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-            stranger.Bind(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+            var candidate = new Socket(second.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+            try
+            {
+                candidate.Bind(new IPEndPoint(second, 0));
+                other = candidate;
+                break;
+            }
+            catch (SocketException) { candidate.Dispose(); }
         }
-        catch (SocketException) { Assert.Skip("this host has only one loopback address, so no reply can come from the wrong one"); return; }
+
+        if (other is null) { Assert.Skip("this host has only one loopback address, so no reply can come from the wrong one"); return; }
+        using Socket stranger = other;
 
         (FakeLogCollector log, ILogger logger) = Logging();
         await using var exchange = new UdpSnmpExchange(logger: logger);
@@ -276,7 +304,10 @@ public sealed class FailurePathLogTests
         // Whoever asked, answered by somebody else — with the right request id, which is the whole point.
         var buffer = new byte[65535];
         SocketReceiveFromResult arrived = await asked.ReceiveFromAsync(buffer, new IPEndPoint(IPAddress.Any, 0));
-        await stranger.SendToAsync(Reply(requestId), SocketFlags.None, (IPEndPoint)arrived.RemoteEndPoint);
+        // To the port the question came from, at the stranger's own kind of address: the exchange's socket hears both.
+        int port = ((IPEndPoint)arrived.RemoteEndPoint).Port;
+        IPAddress asker = stranger.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
+        await stranger.SendToAsync(Reply(requestId), SocketFlags.None, new IPEndPoint(asker, port));
 
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1302)));
         await Assert.ThrowsAsync<SnmpUnreachableException>(() => waiting);      // and the waiter was never given it

@@ -95,10 +95,11 @@ public sealed class V3SnmpNotificationSender : ISnmpNotificationSender, IAsyncDi
 
         if (message.Pdu.Type == PduType.InformRequest)
         {
-            // Receiver-authoritative: the one exchange loop does discovery, timeliness and retransmit.
+            // Receiver-authoritative: the one exchange loop does discovery, timeliness and retransmit. The context
+            // is still this engine's, as a trap's is (RFC 3413 §3.3: where the management information exists).
             try
             {
-                await _informs.ExecuteAsync(PduType.InformRequest, message.Pdu.Varbinds, 0, 0, cancellationToken).ConfigureAwait(false);
+                await _informs.ExecuteAsync(PduType.InformRequest, message.Pdu.Varbinds, 0, 0, cancellationToken, _identity.EngineId).ConfigureAwait(false);
                 return true;
             }
             catch (SnmpUnreachableException) { return false; }   // unacknowledged after the retransmit budget: the exchange's word for silence

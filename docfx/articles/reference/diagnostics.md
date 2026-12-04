@@ -71,6 +71,8 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1033 | Information | `FathomLog.ReaderCaughtUp` | `a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind` |
 | Fathom.Snmp.Core | 1034 | Information | `FathomLog.NeighborsOutside` | `{Service} leaves {Count} neighbour(s) in none of its Networks: {Addresses}` |
 | Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
+| Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
+| Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
 
 ### 11xx: the wire, v3 and USM
 
@@ -179,6 +181,7 @@ SDK logs is on this list or one of the two after it, and
 - **1102** the agent answered with an error-status: `SnmpErrorException` carries the status and its index.
 - **1106** a v3 exchange failed USM: the reply did not authenticate, fell outside the time window, or came back unencrypted to an authPriv request, or the engine refused the user; `SnmpAuthenticationException` says which.
 - **1300** a target did not answer within its timeout: said for each attempt, and once the retransmits are spent the caller gets `SnmpUnreachableException`. In a poll, that is a failed tick (1006).
+- **1050** a datagram could not be sent from this host (no route to the target's network or host, an interface down): the caller gets `SnmpUnreachableException` with `Reason` `SendFailed` and the socket's own error inside, retransmitted and counted by the breaker as silence is.
 
 ## Failures that are logged, not thrown
 
@@ -214,6 +217,9 @@ SDK logs is on this list or one of the two after it, and
 - **1110** a v3 engine's clock went backwards: it restarted without keeping `snmpEngineBoots`, or the Report is a replay.
   The engine is discovered again, once per exchange.
 - **1302** replies from the wrong source: two agents on one host, or a spoofed reply.
+- **1051** a v3 reply that failed USM authentication was discarded and the request went on waiting for one that
+  authenticates: someone who can see the request's message-id is answering for the agent, or the agent holds another
+  key for the user (RFC 3414 §3.2 step 6).
 - **1305** retransmits: a target that answers, late.
 - **1504** an inform could not be acknowledged: the sender will send it again.
 - **1505** a notification was dropped: the receiver's buffer was full under its policy, and `DroppedCount` counts each

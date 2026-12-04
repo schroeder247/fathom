@@ -134,6 +134,11 @@ public ref struct BerReader
 
     private static uint ReadBase128(ReadOnlySpan<byte> content, ref int pos)
     {
+        // X.690 §8.19.2: a sub-identifier is written in the fewest octets possible, so its leading octet is
+        // never 0x80 -- a leading zero in base 128. Read leniently, one OID has as many encodings as a sender
+        // cares to pad, and whatever compared the bytes saw a different name than the one decoded here.
+        if (pos < content.Length && content[pos] == 0x80)
+            throw new BerException("OID sub-identifier is not minimally encoded (X.690 §8.19.2)");
         uint value = 0;
         byte b;
         do

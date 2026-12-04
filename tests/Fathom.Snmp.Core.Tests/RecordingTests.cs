@@ -70,6 +70,23 @@ public sealed class RecordingTests
         Assert.Contains("variation module", refused.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A recording is read through the same bounds a datagram is: an INTEGER is Integer32 (RFC 2578 §7.1.1) and an
+    /// IpAddress four octets (§7.1.5). A line outside them would otherwise be served to a manager as a value no
+    /// decoder accepts.
+    /// </summary>
+    [Theory]
+    [InlineData("1.3.6.1.2.1.2.2.1.7.1|2|5000000000")]
+    [InlineData("1.3.6.1.2.1.4.20.1.1.10.0.0.1|64x|0a00000109")]
+    [InlineData("1.3.6.1.2.1.4.20.1.1.10.0.0.1|64x|00000000000000000000000000000001")]
+    [InlineData("1.3.6.1.2.1.4.20.1.1.10.0.0.1|64|::1")]
+    public void A_value_outside_its_syntax_is_refused_naming_its_line(string line)
+    {
+        FormatException refused = Assert.Throws<FormatException>(() => SnmpRecording.ReadSnmprec(new StringReader("1.3.6.1.2.1.1.3.0|67|1\n" + line + "\n")));
+
+        Assert.Contains("line 2", refused.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_recording_served_answers_as_the_device_did()
     {

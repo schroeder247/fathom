@@ -532,8 +532,15 @@ public readonly record struct TimeTicks(uint Ticks) : ISmiValue<TimeTicks>, ICom
 {
     /// <summary>As a duration.</summary>
     public TimeSpan ToTimeSpan() => TimeSpan.FromMilliseconds(Ticks * 10L);
-    /// <summary>From a duration.</summary>
-    public static TimeTicks FromTimeSpan(TimeSpan span) => new((uint)(span.TotalMilliseconds / 10));
+    /// <summary>From a duration, modulo 2^32 hundredths of a second.</summary>
+    /// <remarks>
+    /// RFC 2578 §7.1.8 defines the type as the time between two epochs <b>modulo 2^32</b>: a clock that wraps
+    /// after 497 days, as sysUpTime does on every agent that has been up that long. The count is taken in whole
+    /// hundredths from the duration's own ticks and wrapped, never pinned at the ceiling.
+    /// </remarks>
+    public static TimeTicks FromTimeSpan(TimeSpan span) => new(unchecked((uint)(span.Ticks / TicksPerHundredth)));
+
+    private const long TicksPerHundredth = TimeSpan.TicksPerMillisecond * 10;
 
     /// <summary>To a duration.</summary>
     public static implicit operator TimeSpan(TimeTicks v) => v.ToTimeSpan();

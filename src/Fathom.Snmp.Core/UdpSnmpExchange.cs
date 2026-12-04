@@ -2,9 +2,11 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading.Channels;
 using System.Threading.RateLimiting;
 using Fathom.Snmp;
 
@@ -68,10 +70,13 @@ public sealed record SnmpExchangeOptions
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Correlation is by request id and source address together.</b> The id alone is not enough: two agents
-/// on one host, or a late reply from a conversation that already timed out, would otherwise be able to
+/// <b>Correlation is by request id and source address together.</b> The id alone is not enough: a reply
+/// from another address, or a late one from a conversation that already timed out, would otherwise be able to
 /// satisfy the wrong waiter — and that failure reads as a correct value from the wrong target, which is the
-/// worst kind because it looks like working software.
+/// worst kind because it looks like working software. It is also what lets one id be in flight to two targets
+/// at once: ids are independent random draws, so across a thousand conversations two alike is a matter of
+/// minutes, and the address tells their replies apart. Only the same id to the same address cannot be told
+/// apart, and that one is refused (<see cref="SnmpRequestIdInUseException"/>) for the caller to draw again.
 /// </para>
 /// <para>
 /// <b>The in-flight bound is a permit, and it refuses in Fathom's vocabulary.</b> Eleven filters across the
@@ -85,13 +90,45 @@ public sealed record SnmpExchangeOptions
 /// silently splitting one conversation. Nothing here asks for it.
 /// </para>
 /// </remarks>
-public sealed class UdpSnmpExchange : ISnmpExchange
+public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
 {
-    private sealed record Waiting(IPAddress From, TaskCompletionSource<ReadOnlyMemory<byte>> Reply);
+    /// <summary>
+    /// One request in flight: the address its reply must come from, and where a datagram from there goes — to
+    /// the waiter that takes the first (<paramref name="reply"/>), or onto the queue of a waiter that judges
+    /// each (<paramref name="arrived"/>).
+    /// </summary>
+    private sealed class Waiting(IPAddress from, TaskCompletionSource<ReadOnlyMemory<byte>>? reply, Channel<ReadOnlyMemory<byte>>? arrived)
+    {
+        public IPAddress From { get; } = from;
+        public Task<ReadOnlyMemory<byte>>? Reply => reply?.Task;
+        public Channel<ReadOnlyMemory<byte>>? Arrived => arrived;
+
+        public void Offer(ReadOnlyMemory<byte> datagram)
+        {
+            if (arrived is not null) arrived.Writer.TryWrite(datagram);
+            else reply!.TrySetResult(datagram);
+        }
+
+        public void Cancel()
+        {
+            arrived?.Writer.TryComplete();
+            reply?.TrySetCanceled();
+        }
+    }
+
+    // What a waiter that judges its datagrams may have queued and unjudged: a bound, so a flood under one id
+    // cannot grow without limit, and the first in are the first judged.
+    private static readonly BoundedChannelOptions Unjudged = new(16) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true };
 
     private readonly Socket[] _sockets;
     private readonly Task[] _receivers;
-    private readonly ConcurrentDictionary<int, Waiting> _pending = new();
+
+    // The id selects, the address decides. Keyed by the id alone, with every waiter under it beside each other,
+    // because that is what the receive loop can ask without making an object of each datagram's source: a
+    // stray's id finds nothing and is dropped at no cost, and a reply from the wrong address is still known to
+    // be one somebody was waiting for, which is worth a warning. The waiters under one id are an immutable
+    // array swapped whole (almost always one of them), so the loops read it without a lock.
+    private readonly ConcurrentDictionary<int, ImmutableArray<Waiting>> _pending = new();
     private readonly ILogger _logger;
     private readonly ConcurrencyLimiter? _inFlight;
     private readonly ISnmpCodec _codec;
@@ -146,18 +183,34 @@ public sealed class UdpSnmpExchange : ISnmpExchange
     }
 
     /// <summary>How many exchanges are outstanding. Zero once the callers are done, or something leaked.</summary>
-    public int Pending => _pending.Count;
+    public int Pending => _pending.Sum(static waiting => waiting.Value.Length);
 
     /// <summary>How many sockets this substrate holds.</summary>
     public int Sockets => _sockets.Length;
 
     /// <inheritdoc/>
-    public async ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
+    /// <exception cref="SnmpUnreachableException">Nothing came back within <paramref name="timeout"/>, or this host could not send; its <see cref="SnmpUnreachableException.Reason"/> says which.</exception>
+    /// <exception cref="SnmpRequestIdInUseException">A request under <paramref name="requestId"/> is already waiting on <paramref name="target"/>'s address; nothing was sent.</exception>
+    public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
         ReadOnlyMemory<byte> request,
         int requestId,
         IPEndPoint target,
         TimeSpan timeout,
         CancellationToken cancellationToken = default)
+        => ExchangeAsync(request, requestId, target, timeout, vet: null, cancellationToken);
+
+    /// <inheritdoc/>
+    ValueTask<ReadOnlyMemory<byte>> ISnmpVettedExchange.ExchangeAsync(
+        ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, Func<ReadOnlyMemory<byte>, bool> vet, CancellationToken cancellationToken)
+        => ExchangeAsync(request, requestId, target, timeout, vet ?? throw new ArgumentNullException(nameof(vet)), cancellationToken);
+
+    private async ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
+        ReadOnlyMemory<byte> request,
+        int requestId,
+        IPEndPoint target,
+        TimeSpan timeout,
+        Func<ReadOnlyMemory<byte>, bool>? vet,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -170,17 +223,20 @@ public sealed class UdpSnmpExchange : ISnmpExchange
         // entry in the table. RateLimitLease releases on every path, including the throw below.
         using RateLimitLease lease = await AcquireAsync(target, cancellationToken).ConfigureAwait(false);
 
-        var waiting = new Waiting(target.Address, new TaskCompletionSource<ReadOnlyMemory<byte>>(
-            TaskCreationOptions.RunContinuationsAsynchronously));
+        // The address as the agent names itself, so a reply on a dual-mode socket from an IPv4 agent, which
+        // arrives IPv4-mapped, is compared like with like.
+        var waiting = vet is null
+            ? new Waiting(SnmpSockets.Unmapped(target.Address), new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously), null)
+            : new Waiting(SnmpSockets.Unmapped(target.Address), null, Channel.CreateBounded<ReadOnlyMemory<byte>>(Unjudged));
 
-        if (!_pending.TryAdd(requestId, waiting))
-            throw new InvalidOperationException($"a request with id {requestId} is already in flight");
+        if (!TryRegister(requestId, waiting)) throw new SnmpRequestIdInUseException(requestId, target);
 
         try
         {
             await SendToAsync(request, target, cancellationToken).ConfigureAwait(false);
 
-            return await waiting.Reply.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+            Task<ReadOnlyMemory<byte>> reply = vet is null ? waiting.Reply! : AcceptedAsync(waiting.Arrived!.Reader, vet);
+            return await reply.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -188,11 +244,54 @@ public sealed class UdpSnmpExchange : ISnmpExchange
             // on, and a raw TimeoutException from WaitAsync says nothing about which target went quiet.
             _logger.NoAnswer(target, timeout.TotalSeconds, requestId);
             activity?.SetStatus(ActivityStatusCode.Error, "no answer");
-            throw new SnmpUnreachableException($"'{target}' did not answer within {timeout.TotalSeconds:0.##}s");
+            throw new SnmpUnreachableException(
+                SnmpUnreachableReason.NoAnswer, target, $"'{target}' did not answer within {timeout.TotalSeconds:0.##}s");
         }
         finally
         {
-            _pending.TryRemove(requestId, out _);
+            Release(requestId, waiting);
+            waiting.Arrived?.Writer.TryComplete();
+        }
+    }
+
+    /// <summary>
+    /// The wait of an exchange whose caller judges each datagram: the first it takes is the reply, and one it
+    /// refuses is discarded as though it had never arrived, the wait going on inside the same timeout.
+    /// </summary>
+    /// <remarks>
+    /// Judged here, on the waiter's side, and never in the receive loop: judging is a decode and a MAC, and
+    /// doing that in the loop would put one conversation's datagram between an agent and every other.
+    /// </remarks>
+    private static async Task<ReadOnlyMemory<byte>> AcceptedAsync(ChannelReader<ReadOnlyMemory<byte>> arrived, Func<ReadOnlyMemory<byte>, bool> vet)
+    {
+        await foreach (ReadOnlyMemory<byte> datagram in arrived.ReadAllAsync().ConfigureAwait(false))
+            if (vet(datagram)) return datagram;
+        return default;                                 // the wait ended first, and nobody is left to read this
+    }
+
+    /// <summary>Put a waiter beside the others under its id, unless one of them already waits on the same address.</summary>
+    private bool TryRegister(int requestId, Waiting waiting)
+    {
+        ImmutableArray<Waiting> now = _pending.AddOrUpdate(
+            requestId,
+            static (_, mine) => [mine],
+            static (_, others, mine) => others.Any(other => other.From.Equals(mine.From)) ? others : others.Add(mine),
+            waiting);
+        return now.Contains(waiting);
+    }
+
+    /// <summary>Take a waiter out from under its id, and the id with it when it was the last.</summary>
+    private void Release(int requestId, Waiting waiting)
+    {
+        // Compare and swap, because another request under the same id may be arriving or leaving at this moment.
+        while (_pending.TryGetValue(requestId, out ImmutableArray<Waiting> held))
+        {
+            ImmutableArray<Waiting> rest = held.Remove(waiting);
+            if (rest.Length == held.Length) return;
+            if (rest.IsEmpty
+                    ? _pending.TryRemove(new KeyValuePair<int, ImmutableArray<Waiting>>(requestId, held))
+                    : _pending.TryUpdate(requestId, rest, held))
+                return;
         }
     }
 
@@ -215,12 +314,20 @@ public sealed class UdpSnmpExchange : ISnmpExchange
     /// one socket — which is what keeps a reply's source address a meaningful check rather than a coincidence.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A datagram the host will not send (<see cref="SocketError.MessageSize"/>: past 65,507 bytes over IPv4,
     /// or past a smaller per-host ceiling such as macOS's <c>net.inet.udp.maxdgram</c>) is translated into
     /// <see cref="SnmpMessageSizeException"/>. Raw, the socket's exception was outside every
     /// <c>SnmpException</c> filter in the SDK and the shell, so one oversized GET terminated a whole run; and
     /// it is not <see cref="SnmpUnreachableException"/>, because nothing is wrong with the target and sending
     /// the same bytes again — a retry, or a breaker counting it — would only be refused again.
+    /// </para>
+    /// <para>
+    /// Every other refusal is about reaching the target — no route to its network or host, the interface
+    /// down, an address this host may not send to — and is <see cref="SnmpUnreachableException"/> with
+    /// <see cref="SnmpUnreachableReason.SendFailed"/>: the same thing to a caller as silence, so the
+    /// retransmit asks again and the breaker counts it, and the socket's own word is the inner exception.
+    /// </para>
     /// </remarks>
     private async ValueTask SendToAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken cancellationToken)
     {
@@ -232,6 +339,12 @@ public sealed class UdpSnmpExchange : ISnmpExchange
         catch (SocketException refused) when (refused.SocketErrorCode == SocketError.MessageSize)
         {
             throw new SnmpMessageSizeException(datagram.Length, target, refused);
+        }
+        catch (SocketException refused)
+        {
+            if (_logger.IsEnabled(LogLevel.Warning)) _logger.SendFailed(refused, target, refused.SocketErrorCode);
+            throw new SnmpUnreachableException(
+                SnmpUnreachableReason.SendFailed, target, $"'{target}' could not be sent to from this host: {refused.Message} ({refused.SocketErrorCode})", refused);
         }
     }
 
@@ -249,8 +362,8 @@ public sealed class UdpSnmpExchange : ISnmpExchange
     }
 
     /// <summary>
-    /// One receive loop per socket. It never decodes: it peeks the request id, finds the waiter, checks the
-    /// reply came from the address that was asked, and hands over the bytes. Parsing is the channel's job and
+    /// One receive loop per socket. It never decodes: it peeks the request id, finds the waiter that asked the
+    /// address the reply came from, and hands over the bytes. Parsing is the channel's job and
     /// doing it here would put a malformed datagram between an agent and every other conversation.
     /// </summary>
     private async Task ReceiveAsync(Socket socket, CancellationToken token)
@@ -289,7 +402,7 @@ public sealed class UdpSnmpExchange : ISnmpExchange
                     continue;
                 }
 
-                if (!_pending.TryGetValue(id, out Waiting? waiting))
+                if (!_pending.TryGetValue(id, out ImmutableArray<Waiting> asked))
                 {
                     if (_logger.IsEnabled(LogLevel.Debug)) _logger.ReplyUnmatched(id, Peer().ToString());   // nobody waiting: drop it
                     continue;
@@ -297,14 +410,24 @@ public sealed class UdpSnmpExchange : ISnmpExchange
 
                 // A reply on a dual-mode socket from an IPv4 agent arrives IPv4-mapped; compared as the agent names itself.
                 IPEndPoint source = Peer();
-                if (!SnmpSockets.Unmapped(source.Address).Equals(SnmpSockets.Unmapped(waiting.From)))
+                IPAddress from = SnmpSockets.Unmapped(source.Address);
+                Waiting? waiting = null;
+                foreach (Waiting candidate in asked)
                 {
-                    if (_logger.IsEnabled(LogLevel.Warning)) _logger.ReplyFromWrongSource(id, source.ToString(), waiting.From);
+                    if (!candidate.From.Equals(from)) continue;
+                    waiting = candidate;
+                    break;
+                }
+
+                if (waiting is null)
+                {
+                    if (_logger.IsEnabled(LogLevel.Warning)) _logger.ReplyFromWrongSource(id, source.ToString(), asked[0].From);
                     continue;
                 }
 
-                if (_pending.TryRemove(id, out Waiting? claimed))
-                    claimed.Reply.TrySetResult(buffer.AsSpan(0, received).ToArray());
+                // The waiter leaves the table itself, when its exchange ends: one that judges its datagrams is
+                // still waiting after the first, and one that takes the first ignores a second.
+                waiting.Offer(buffer.AsSpan(0, received).ToArray());
             }
         }
         finally
@@ -332,11 +455,54 @@ public sealed class UdpSnmpExchange : ISnmpExchange
         try { await Task.WhenAll(_receivers).ConfigureAwait(false); } catch (OperationCanceledException) { /* stopping */ }
         foreach (Socket socket in _sockets) socket.Dispose();
 
-        foreach (Waiting waiting in _pending.Values) waiting.Reply.TrySetCanceled();
+        foreach (Waiting waiting in _pending.Values.SelectMany(static held => held)) waiting.Cancel();
         _pending.Clear();
         _inFlight?.Dispose();
         _stop.Dispose();
     }
+}
+
+/// <summary>
+/// An exchange whose caller can refuse a datagram and go on waiting for its reply.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The msgID of an SNMPv3 message travels in the clear, so whoever can see a request can answer it first.
+/// RFC 3412 §7.2 and RFC 3414 §3.2 step 6 have a message that fails its checks <i>discarded</i> — the request
+/// stays outstanding — and only the channel, which holds the keys, can make those checks. So the channel
+/// judges and the exchange keeps waiting: the first datagram <c>vet</c> takes is the reply.
+/// </para>
+/// <para>
+/// A capability beside <see cref="ISnmpExchange"/>, as <see cref="IFathomCircuit"/> is, so an exchange that
+/// cannot keep waiting owes nothing: a caller that finds it absent takes the first datagram and judges it
+/// afterwards.
+/// </para>
+/// </remarks>
+internal interface ISnmpVettedExchange
+{
+    /// <summary>Send <paramref name="request"/> and wait for the first datagram carrying <paramref name="requestId"/> that <paramref name="vet"/> takes.</summary>
+    /// <param name="request">The encoded message.</param>
+    /// <param name="requestId">The id the reply must echo.</param>
+    /// <param name="target">Where to send it.</param>
+    /// <param name="timeout">How long to wait, refused datagrams included, before this attempt is spent.</param>
+    /// <param name="vet">Whether a datagram is the reply; one it refuses is discarded and the wait goes on.</param>
+    /// <param name="cancellationToken">A cancellation token, which aborts the socket operation.</param>
+    ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
+        ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, Func<ReadOnlyMemory<byte>, bool> vet, CancellationToken cancellationToken);
+}
+
+/// <summary>The one place a channel asks for a judged exchange, whatever exchange it was given.</summary>
+internal static class SnmpVettedExchange
+{
+    /// <summary>
+    /// <see cref="ISnmpVettedExchange.ExchangeAsync"/> where <paramref name="exchange"/> offers it; otherwise one
+    /// plain exchange, whose first datagram comes back unjudged for the caller to judge.
+    /// </summary>
+    public static ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
+        this ISnmpExchange exchange, ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, Func<ReadOnlyMemory<byte>, bool> vet, CancellationToken cancellationToken)
+        => exchange is ISnmpVettedExchange vetted
+            ? vetted.ExchangeAsync(request, requestId, target, timeout, vet, cancellationToken)
+            : exchange.ExchangeAsync(request, requestId, target, timeout, cancellationToken);
 }
 
 /// <summary>What the socket layer has to say for itself: every datagram it dropped, and why.</summary>
@@ -356,6 +522,9 @@ internal static partial class ExchangeLog
 
     [LoggerMessage(EventId = 1304, Level = LogLevel.Warning, Message = "Receiving on {Socket} failed; the socket stays open")]
     public static partial void ReceiveFailed(this ILogger logger, Exception failure, string socket);
+
+    [LoggerMessage(EventId = 1050, Level = LogLevel.Warning, Message = "A datagram to '{Target}' could not be sent from this host ({Error})")]
+    public static partial void SendFailed(this ILogger logger, Exception failure, IPEndPoint target, SocketError error);
 
     [LoggerMessage(EventId = 1305, Level = LogLevel.Debug, Message = "'{Target}' did not answer; retransmitting ({Attempt} of {Retries})")]
     public static partial void Retransmitting(ILogger logger, IPEndPoint target, int attempt, int retries);

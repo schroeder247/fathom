@@ -85,6 +85,54 @@ public sealed class ResilienceTests
         Assert.Equal($"'{Device}' did not answer within 3s (3 attempts of 1s)", failed.Message);
     }
 
+    /// <summary>
+    /// Whichever way a target is unreachable — silence past the retransmits, an open circuit, a passed deadline
+    /// — the failure names the target and says which, so a caller branches on a value rather than on nulls.
+    /// </summary>
+    [Fact]
+    public async Task Spent_retransmits_name_the_target_and_say_no_answer()
+    {
+        ResilientSnmpExchange exchange = Resilient(new Silent(failures: 10), Target(retries: 2));
+
+        SnmpUnreachableException failed = await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await exchange.ExchangeAsync(new byte[] { 1 }, 7, Device, TimeSpan.FromSeconds(1)));
+
+        Assert.Equal(Device, failed.EndPoint);
+        Assert.Equal(SnmpUnreachableReason.NoAnswer, failed.Reason);
+    }
+
+    /// <summary>
+    /// A send the host refuses is retransmitted and, once the retransmits are spent, still says what it was:
+    /// the last attempt's own failure, never rewritten as a silence that did not happen.
+    /// </summary>
+    [Fact]
+    public async Task A_send_the_host_refuses_is_retransmitted_like_silence_and_keeps_its_reason()
+    {
+        var wire = new Unroutable();
+        ResilientSnmpExchange exchange = Resilient(wire, Target(retries: 2));
+
+        SnmpUnreachableException failed = await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await exchange.ExchangeAsync(new byte[] { 1 }, 7, Device, TimeSpan.FromSeconds(1)));
+
+        Assert.Equal(3, wire.Attempts);
+        Assert.Equal(SnmpUnreachableReason.SendFailed, failed.Reason);
+        Assert.Equal(Device, failed.EndPoint);
+    }
+
+    /// <summary>An exchange whose host has no route to anything: every send is refused before it leaves.</summary>
+    private sealed class Unroutable : ISnmpExchange
+    {
+        public int Attempts { get; private set; }
+
+        public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            Attempts++;
+            throw new SnmpUnreachableException(SnmpUnreachableReason.SendFailed, target, innerException: new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.NetworkUnreachable));
+        }
+
+        public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     /// <summary>Once enough of a window's exchanges fail, the device is left alone: refused at once, without a datagram, until the break passes.</summary>
     [Fact]
     public async Task A_device_that_stopped_answering_is_left_alone_until_the_break_passes()
@@ -103,6 +151,7 @@ public sealed class ResilienceTests
         Assert.Equal(FathomCircuit.Open, exchange.Circuit);                                  // and the state says why
         SnmpUnreachableException refused = await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await exchange.ExchangeAsync(new byte[] { 1 }, 3, Device, TimeSpan.FromSeconds(1)));
         Assert.Equal(Device, refused.EndPoint);
+        Assert.Equal(SnmpUnreachableReason.CircuitOpen, refused.Reason);
         Assert.Equal(2, wire.Attempts.Count);                                              // no datagram left
 
         // After the break, one probe goes through -- and the device answers now.
@@ -124,6 +173,8 @@ public sealed class ResilienceTests
 
         SnmpUnreachableException failed = await Assert.ThrowsAsync<SnmpUnreachableException>(() => asking);
         Assert.Contains("deadline", failed.Message, StringComparison.Ordinal);
+        Assert.Equal(Device, failed.EndPoint);
+        Assert.Equal(SnmpUnreachableReason.DeadlineExceeded, failed.Reason);
     }
 
     /// <summary>An exchange that never answers and never times out on its own: only a deadline ends it.</summary>

@@ -199,6 +199,41 @@ public class BerCodecTests
         });
     }
 
+    /// <summary>
+    /// X.690 §8.19.2: a sub-identifier is written in the fewest octets possible, so its leading octet is never
+    /// 0x80 — that octet is a leading zero in base 128. Accepting it gives one OID many encodings, which is what
+    /// lets a sender slip a name past anything that compares the bytes. The BCL's reader is the oracle: what it
+    /// refuses, this reader refuses.
+    /// </summary>
+    [Theory]
+    [InlineData(new byte[] { 0x2B, 0x80, 0x01 })]                // 1.3.1, the last arc padded
+    [InlineData(new byte[] { 0x80, 0x2B, 0x06 })]                // 1.3.6, the packed root padded
+    [InlineData(new byte[] { 0x2B, 0x06, 0x80, 0x80, 0x01 })]    // 1.3.6.1, padded twice
+    [InlineData(new byte[] { 0x2B, 0x80, 0x00 })]                // 1.3.0, a zero written in two octets
+    public void A_sub_identifier_padded_with_a_leading_0x80_is_refused_as_the_BCL_refuses_it(byte[] content)
+    {
+        Assert.Throws<BerException>(() =>
+        {
+            Span<uint> arcs = stackalloc uint[BerReader.MaxOidArcs];
+            BerReader.DecodeOid(content, arcs);
+        });
+
+        byte[] tlv = [AsnIdentifiers.ObjectIdentifier, (byte)content.Length, .. content];
+        Assert.Throws<AsnContentException>(() => new AsnReader(tlv, AsnEncodingRules.BER).ReadObjectIdentifier());
+    }
+
+    /// <summary>And 0x80 anywhere but first is a digit like any other: 16384 is 0x81 0x80 0x00.</summary>
+    [Fact]
+    public void A_0x80_octet_inside_a_sub_identifier_is_still_read()
+    {
+        Span<uint> arcs = stackalloc uint[BerReader.MaxOidArcs];
+
+        int count = BerReader.DecodeOid([0x2B, 0x81, 0x80, 0x00], arcs);
+
+        Assert.Equal([1u, 3u, 16384u], arcs[..count].ToArray());
+        Assert.Equal("1.3.16384", new AsnReader(new byte[] { 0x06, 0x04, 0x2B, 0x81, 0x80, 0x00 }, AsnEncodingRules.BER).ReadObjectIdentifier());
+    }
+
     // Re-tag helper: copy bytes and swap the identifier octet (to feed SNMP app-typed ints to the BCL INTEGER reader).
     private static byte[] Retag(byte[] tlv, byte newTag)
     {

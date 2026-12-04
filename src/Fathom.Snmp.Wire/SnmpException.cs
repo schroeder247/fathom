@@ -4,10 +4,11 @@ namespace Fathom.Snmp;
 
 /// <summary>
 /// The base of Fathom's protocol exceptions — one type to catch for "the SNMP exchange itself failed"
-/// (<c>SnmpErrorException</c> for an agent-reported error-status, <c>SnmpAuthenticationException</c>
-/// for a v3 security failure, <see cref="SnmpUnreachableException"/> for a target whose circuit is open).
-/// Timeouts deliberately stay <see cref="TimeoutException"/> for BCL affinity, so the full "expected target
-/// failure" filter is <c>ex is TimeoutException or SnmpException</c>.
+/// (<see cref="SnmpUnreachableException"/> for a target that could not be reached or did not answer,
+/// <see cref="SnmpErrorException"/> for an agent-reported error-status, <see cref="SnmpProtocolException"/> for
+/// an answer that is not the protocol's, <c>SnmpAuthenticationException</c> for a v3 security failure).
+/// Everything a peer or the network can cause leaves as one of these — a timeout, an unroutable network and
+/// an undecodable reply included — so the whole "expected target failure" filter is <c>catch (SnmpException)</c>.
 /// </summary>
 public abstract class SnmpException : Exception
 {
@@ -28,12 +29,42 @@ public abstract class SnmpException : Exception
 }
 
 /// <summary>
-/// Thrown when a target's circuit breaker is open: the SDK declined to send, because this endpoint has been
-/// failing. It is not a <see cref="TimeoutException"/> — nothing waited, and nothing was sent — but it means
-/// the same thing to a caller, so it belongs in the <see cref="SnmpException"/> hierarchy every "this target
-/// is not answering" filter already catches. Polly's own <c>BrokenCircuitException</c> is the inner exception
-/// for anyone who wants to look.
+/// Why a target could not be reached — what <see cref="SnmpUnreachableException.Reason"/> says, so code
+/// branches on a value rather than on which of the exception's other members happen to be set.
 /// </summary>
+public enum SnmpUnreachableReason
+{
+    /// <summary>
+    /// The request was sent and nothing came back within the timeout, every retransmit included — the one
+    /// failure signal RFC 3413 §3 gives a manager, and what an exception built with no other word means.
+    /// </summary>
+    NoAnswer,
+
+    /// <summary>The target's circuit breaker is open: it has been failing, and nothing was sent.</summary>
+    CircuitOpen,
+
+    /// <summary>The target's deadline passed before an answer came, retransmits included.</summary>
+    DeadlineExceeded,
+
+    /// <summary>
+    /// This host could not send the request: no route to the target's network or host, or the interface is
+    /// down. The socket's own refusal is the inner exception.
+    /// </summary>
+    SendFailed,
+}
+
+/// <summary>
+/// Thrown when a target cannot be reached: it did not answer within its timeout and retransmits, its circuit
+/// breaker is open, its deadline passed, or this host could not send to it at all. Four causes and one type,
+/// because they mean the same thing to a caller — this target is not answering — and
+/// <see cref="Reason"/> tells them apart for the caller that needs to.
+/// </summary>
+/// <remarks>
+/// Translated at the seam where each happens, because the raw forms are outside every filter the SDK and the
+/// shell apply: a <see cref="TimeoutException"/> from the wait, Polly's <c>BrokenCircuitException</c> and
+/// <c>TimeoutRejectedException</c>, a <c>SocketException</c> from the send. The raw exception is the inner
+/// one for anyone who wants to look, and <see cref="EndPoint"/> names the target on every one of them.
+/// </remarks>
 public sealed class SnmpUnreachableException : SnmpException
 {
     /// <summary>Initializes the exception.</summary>
@@ -55,10 +86,78 @@ public sealed class SnmpUnreachableException : SnmpException
     /// <param name="endPoint">The endpoint the SDK declined to send to.</param>
     /// <param name="innerException">The circuit-breaker exception that caused it.</param>
     public SnmpUnreachableException(System.Net.IPEndPoint endPoint, Exception? innerException)
-        : base($"the circuit for {endPoint} is open — not sending", innerException)
-        => EndPoint = endPoint;
+        : this(SnmpUnreachableReason.CircuitOpen, endPoint, null, innerException)
+    {
+    }
 
-    /// <summary>The endpoint whose circuit is open, when known.</summary>
+    /// <summary>Create an unreachable-target failure that names the target and says why.</summary>
+    /// <param name="reason">Why the target could not be reached.</param>
+    /// <param name="endPoint">The target.</param>
+    /// <param name="message">The message; one that states the reason and names the target when <see langword="null"/>.</param>
+    /// <param name="innerException">The raw failure this translates, when there is one.</param>
+    public SnmpUnreachableException(SnmpUnreachableReason reason, System.Net.IPEndPoint endPoint, string? message = null, Exception? innerException = null)
+        : base(message ?? Describe(reason, endPoint ?? throw new ArgumentNullException(nameof(endPoint))), innerException)
+    {
+        Reason = reason;
+        EndPoint = endPoint;
+    }
+
+    /// <summary>Why the target could not be reached; <see cref="SnmpUnreachableReason.NoAnswer"/> when the exception was built with no other word.</summary>
+    public SnmpUnreachableReason Reason { get; }
+
+    /// <summary>The target that could not be reached; <see langword="null"/> only for an exception built without one.</summary>
+    public System.Net.IPEndPoint? EndPoint { get; }
+
+    private static string Describe(SnmpUnreachableReason reason, System.Net.IPEndPoint endPoint) => reason switch
+    {
+        SnmpUnreachableReason.CircuitOpen => $"the circuit for {endPoint} is open — not sending",
+        SnmpUnreachableReason.DeadlineExceeded => $"'{endPoint}' did not answer within its deadline, retransmits included",
+        SnmpUnreachableReason.SendFailed => $"'{endPoint}' could not be sent to from this host",
+        _ => $"'{endPoint}' did not answer",
+    };
+}
+
+/// <summary>
+/// Thrown when a request would leave under an id another request to the same target is already waiting on.
+/// A reply is matched to its question by its id and where it came from and by nothing else, so the second
+/// could not be told from the first; nothing was sent.
+/// </summary>
+/// <remarks>
+/// Ids are random draws (<see cref="RandomRequestIds"/>), and two alike in flight to one target is a
+/// coincidence, not a fault of either caller. The SDK's channels never let this out — they draw another id
+/// and ask again — so it reaches only a caller that hands an exchange ids of its own, which does the same.
+/// </remarks>
+public sealed class SnmpRequestIdInUseException : SnmpException
+{
+    /// <summary>Initializes the exception.</summary>
+    public SnmpRequestIdInUseException()
+    {
+    }
+
+    /// <summary>Initializes the exception with a message.</summary>
+    public SnmpRequestIdInUseException(string? message) : base(message)
+    {
+    }
+
+    /// <summary>Initializes the exception with a message and an inner exception.</summary>
+    public SnmpRequestIdInUseException(string? message, Exception? innerException) : base(message, innerException)
+    {
+    }
+
+    /// <summary>Create the refusal, naming the id and the target it is in flight to.</summary>
+    /// <param name="requestId">The id that is taken.</param>
+    /// <param name="endPoint">The target a request under it is already waiting on.</param>
+    public SnmpRequestIdInUseException(int requestId, System.Net.IPEndPoint endPoint)
+        : base($"a request with id {requestId} is already in flight to {endPoint}; draw another id")
+    {
+        RequestId = requestId;
+        EndPoint = endPoint;
+    }
+
+    /// <summary>The id that is taken.</summary>
+    public int RequestId { get; }
+
+    /// <summary>The target a request under that id is already waiting on, when known.</summary>
     public System.Net.IPEndPoint? EndPoint { get; }
 }
 
@@ -213,8 +312,10 @@ public static class SnmpErrorStatus
 }
 
 /// <summary>
-/// Thrown when a peer's answer does not conform to the protocol — most usefully, a GET or SET response whose
-/// variable bindings do not correspond to the request's (RFC 3416 §4.2.1 / §4.2.5).
+/// Thrown when a peer's answer does not conform to the protocol: a datagram that cannot be decoded as an SNMP
+/// message where a reply was expected (the decoder's own error is the inner exception), a reply that is not a
+/// Response, a walk whose OIDs do not increase — and, most usefully, a GET or SET response whose variable
+/// bindings do not correspond to the request's (RFC 3416 §4.2.1 / §4.2.5).
 /// <para>
 /// This is the failure that must not be silent. A non-corresponding response is not an error anywhere else:
 /// the caller indexes <c>result[0]</c> believing it is the first object it asked for and gets whatever the

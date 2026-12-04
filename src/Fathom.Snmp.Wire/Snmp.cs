@@ -408,11 +408,12 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     /// An IpAddress from an <see cref="IPAddress"/>, refusing anything SMI cannot carry.
     /// <para>
     /// RFC 2578 fixes IpAddress at four octets, and there is no IPv6 SMI type — an IPv6 address belongs in
-    /// an <c>InetAddress</c> OCTET STRING, not here. The <c>byte[]</c> overload stays unchecked because it
-    /// is also how the decoder lifts whatever an agent actually sent (which this library renders as hex when
-    /// it is not four octets, rather than rejecting a datagram over it). This overload is the AUTHORING
-    /// path, where the caller has the address type in hand and a mistake would put a malformed value on the
-    /// wire under Fathom's name.
+    /// an <c>InetAddress</c> OCTET STRING, not here. The <c>byte[]</c> overload takes the octets as given, so
+    /// a value of another length can still be built in code (it renders as hex) — which is how an agent is
+    /// shown the malformed one RFC 3416 §4.2.5 has it refuse. A peer cannot produce one: the decoder refuses
+    /// an IpAddress that is not four octets (RFC 2578 §7.1.5), as it refuses every value outside its syntax's
+    /// bounds. This overload is the AUTHORING path, where the caller has the address type in hand and a
+    /// mistake would put a malformed value on the wire under Fathom's name.
     /// </para>
     /// </summary>
     /// <param name="address">The address; must be IPv4.</param>
@@ -568,10 +569,11 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         // Enum.GetValues<SmiType>() so a member added without an arm fails a test rather than shipping.
         return syntax switch
         {
-            SmiType.Integer => Integer(System.Convert.ToInt64(value, ic)),
+            // Integer32 (RFC 2578 §7.1.1): held to its range here, as the 32-bit unsigned syntaxes below are.
+            SmiType.Integer => Integer(System.Convert.ToInt32(value, ic)),
             SmiType.Counter32 => Counter32(System.Convert.ToUInt32(value, ic)),
             SmiType.Gauge32 => Gauge32(System.Convert.ToUInt32(value, ic)),
-            SmiType.TimeTicks => TimeTicks(value is TimeSpan ts ? (uint)(ts.TotalMilliseconds / 10) : System.Convert.ToUInt32(value, ic)),
+            SmiType.TimeTicks => TimeTicks(value is TimeSpan ts ? Fathom.Snmp.TimeTicks.FromTimeSpan(ts).Ticks : System.Convert.ToUInt32(value, ic)),
             SmiType.Counter64 => Counter64(System.Convert.ToUInt64(value, ic)),
             SmiType.ObjectIdentifier => ObjectIdentifier(value is Oid oid ? oid : Oid.Parse(value?.ToString() ?? string.Empty)),
             SmiType.IpAddress => IpAddress(value switch
@@ -895,7 +897,7 @@ public readonly record struct Varbind(Oid Oid, SnmpValue Value)
         SmiType.Gauge32 => $"Gauge32: {v.AsUInt64()}",
         SmiType.Counter64 => $"Counter64: {v.AsUInt64()}",
         SmiType.TimeTicks => $"TimeTicks: {v.AsUInt64()}",
-        SmiType.IpAddress => $"IpAddress: {new IPAddress(v.AsBytes().ToArray())}",
+        SmiType.IpAddress => $"IpAddress: {v}",                  // dotted, or its octets when it is not four: text never throws
         SmiType.ObjectIdentifier => $"OID: {v.AsOid()}",
         SmiType.OctetString => $"OctetString: 0x{Convert.ToHexString(v.AsBytes())}",
         SmiType.Opaque => $"Opaque: 0x{Convert.ToHexString(v.AsBytes())}",

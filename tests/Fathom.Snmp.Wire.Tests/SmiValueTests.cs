@@ -224,6 +224,48 @@ public sealed class SmiValueTests
         Assert.Equal(7L, SnmpValue.Counter32(7).As<long>());
     }
 
+    // ── a value keeps to the range its syntax has ──────────────────────────────────────────────────
+
+    /// <summary>
+    /// RFC 2578 §7.1.8: TimeTicks is the time between two epochs <b>modulo 2^32</b>, in hundredths of a second
+    /// — a clock that wraps after 497 days, as every agent's sysUpTime does. Pinned at its ceiling instead, an
+    /// uptime past that read as 497 days for ever.
+    /// </summary>
+    [Fact]
+    public void A_duration_past_497_days_wraps_as_time_ticks_do()
+    {
+        TimeSpan uptime = TimeSpan.FromDays(498);                                   // 4,302,720,000 hundredths
+        const uint Wrapped = unchecked((uint)4_302_720_000);
+
+        Assert.Equal(7_752_704u, Wrapped);
+        Assert.Equal(new TimeTicks(Wrapped), TimeTicks.FromTimeSpan(uptime));
+        Assert.Equal(SnmpValue.TimeTicks(Wrapped), SnmpValue.From(uptime, SmiType.TimeTicks));
+    }
+
+    /// <summary>And a duration inside the range is the count it always was, to the hundredth.</summary>
+    [Fact]
+    public void A_duration_inside_the_range_is_its_hundredths()
+    {
+        Assert.Equal(new TimeTicks(123_456), TimeTicks.FromTimeSpan(TimeSpan.FromMilliseconds(1_234_560)));
+        Assert.Equal(new TimeTicks(uint.MaxValue), TimeTicks.FromTimeSpan(TimeSpan.FromMilliseconds(uint.MaxValue * 10L)));
+        Assert.Equal(new TimeTicks(0), TimeTicks.FromTimeSpan(TimeSpan.FromMilliseconds(uint.MaxValue * 10L + 10)));
+    }
+
+    /// <summary>
+    /// A number offered for an INTEGER is held to Integer32 (RFC 2578 §7.1.1) where it is coerced, as one
+    /// offered for a Counter32 is held to 32 bits: the one coercion every writing face shares refuses both the
+    /// same way.
+    /// </summary>
+    [Fact]
+    public void A_number_outside_Integer32_is_refused_for_an_integer_as_one_outside_32_bits_is_for_a_counter()
+    {
+        Assert.Throws<OverflowException>(() => SnmpValue.From(5_000_000_000L, SmiType.Counter32));
+        Assert.Throws<OverflowException>(() => SnmpValue.From(5_000_000_000L, SmiType.Integer));
+        Assert.Throws<OverflowException>(() => SnmpValue.From("-2147483649", SmiType.Integer));
+
+        Assert.Equal(SnmpValue.Integer(int.MinValue), SnmpValue.From("-2147483648", SmiType.Integer));
+    }
+
     // ── the interface holds for every implementer ──────────────────────────────────────────────────
 
     /// <summary>

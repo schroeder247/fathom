@@ -1,7 +1,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Buffers;
+using System.Net;
 using System.Runtime.CompilerServices;
+using Fathom.Asn;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -67,7 +69,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         ArgumentNullException.ThrowIfNull(objects);
         // As many PDUs as it takes to fit, read as one GET; a tooBig is asked again for less, and remembered.
         return SnmpRequestBudget.GetAsync(
-            [.. objects.Select(o => new Varbind(o.Oid, SnmpValue.Null))],
+            Asking(objects),
             _ => ValueTask.FromResult(SnmpRequestBudget.Unfragmented - Envelope()),
             (part, ct) => OnceAsync(PduType.GetRequest, part, ct),
             refused => _logger.OperationSplit(PduType.GetRequest, Target.ResolvedEndPoint, refused, 0),
@@ -99,7 +101,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         ArgumentNullException.ThrowIfNull(values);
         // One PDU, always: RFC 3416 §4.2.5 makes a SET one transaction, and two PDUs would be two.
-        return OnceAsync(PduType.SetRequest, values, cancellationToken);
+        return OnceAsync(PduType.SetRequest, Writing(values), cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -107,7 +109,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(objects);
-        return OnceAsync(PduType.GetNextRequest, [.. objects.Select(o => new Varbind(o.Oid, SnmpValue.Null))], cancellationToken);
+        return OnceAsync(PduType.GetNextRequest, Asking(objects), cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -117,9 +119,48 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         RequireBulk(objects, nonRepeaters, maxRepetitions);
         if (Target.Version == SnmpVersion.V1) throw NoBulkAtV1(Target);
         return OnceAsync(
-            PduType.GetBulkRequest, [.. objects.Select(o => new Varbind(o.Oid, SnmpValue.Null))], cancellationToken,
+            PduType.GetBulkRequest, Asking(objects), cancellationToken,
             maxRepetitions: maxRepetitions, nonRepeaters: nonRepeaters);
     }
+
+    /// <summary>
+    /// The read form of what a caller asked for: one binding an object, carrying NULL (RFC 3416 §4.2.1) — and
+    /// the one place a reference becomes a name on the wire, so the one place a reference that names nothing
+    /// is refused.
+    /// </summary>
+    /// <param name="objects">The objects to ask for.</param>
+    /// <exception cref="SnmpUnknownObjectException">A reference has no OID, or an OID of one arc.</exception>
+    internal static Varbind[] Asking(IReadOnlyList<SnmpObjectReference> objects)
+    {
+        var bindings = new Varbind[objects.Count];
+        for (int i = 0; i < bindings.Length; i++) bindings[i] = new Varbind(Named(objects[i]), SnmpValue.Null);
+        return bindings;
+    }
+
+    /// <summary>The bindings of a SET, each naming an object that can be named on the wire.</summary>
+    /// <param name="values">The bindings to write.</param>
+    /// <exception cref="SnmpUnknownObjectException">A binding's OID has fewer than two arcs.</exception>
+    internal static IReadOnlyList<Varbind> Writing(IReadOnlyList<Varbind> values)
+    {
+        foreach (Varbind value in values) Named(new SnmpObjectReference(value.Oid));
+        return values;
+    }
+
+    /// <summary>
+    /// A reference's OID, when it is one an agent can be asked for. X.690 §8.19.4 packs an OID's first two arcs
+    /// into its first octet, so an OID of one arc has no encoding and names no object; and a name no MIB resolved
+    /// has no OID at all. Refused here, where the caller wrote it, in the words of what was asked — never left
+    /// for the encoder to refuse as a BER error about a question nobody recognises.
+    /// </summary>
+    /// <param name="reference">What the caller asked for.</param>
+    internal static Oid Named(SnmpObjectReference reference) => reference.Oid.Length switch
+    {
+        >= 2 => reference.Oid,
+        0 => throw new SnmpUnknownObjectException(reference.Name),
+        _ => throw new SnmpUnknownObjectException(
+            reference.Name,
+            $"'{reference.Name}' names no object an agent can be asked for: an OID needs at least two arcs (X.690 §8.19.4)"),
+    };
 
     /// <summary>The counts a GETBULK PDU can carry: neither negative (RFC 3416 §4.2.3 makes both non-negative INTEGERs).</summary>
     internal static void RequireBulk(IReadOnlyList<SnmpObjectReference> objects, int nonRepeaters, int maxRepetitions)
@@ -147,18 +188,26 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     /// object at a time.
     /// </para>
     /// <para>
-    /// <b>Five ways a walk ends</b>, and every one of them is the agent telling us so. Three are read off a
-    /// binding: an exception value, an OID outside the subtree, an OID that did not increase. The fourth is
+    /// <b>Four ways a walk ends</b>, and every one of them is the agent telling us so. Two are read off a
+    /// binding: an exception value, an OID outside the subtree. The third is
     /// read off the <i>round trip</i> -- a reply that advanced the cursor by nothing, which includes the
-    /// empty variable-binding list RFC 3416 §4.2.3 explicitly permits. Testing only the first three per
-    /// binding meant an empty reply tested none of them and the loop re-sent the same request for ever, at
+    /// empty variable-binding list RFC 3416 §4.2.3 explicitly permits. Testing only the bindings
+    /// meant an empty reply tested none of them and the loop re-sent the same request for ever, at
     /// full speed, which is a flood the manager aims at its own device (<c>HostilePeerTests</c>).
     /// </para>
     /// <para>
-    /// The fifth belongs to v1 alone: RFC 1157 §4.1.3 has an agent answer a GETNEXT with no successor by
+    /// The fourth belongs to v1 alone: RFC 1157 §4.1.3 has an agent answer a GETNEXT with no successor by
     /// refusing it, <c>noSuchName(2)</c>. That is the conformant end of every v1 walk, so it ends the
     /// enumeration rather than escaping as an error -- while any other error status, and the same status at
     /// v2c (which ends a walk with <c>endOfMibView</c> instead), still raises.
+    /// </para>
+    /// <para>
+    /// <b>And one way it is cut short</b>: an OID that did not increase. RFC 3416 §4.2.2 answers each binding
+    /// with its lexicographic successor, so an agent that answers the same OID again, or an earlier one, has
+    /// stopped walking and started looping. The walk stops there -- the peer is not assumed honest, and asking
+    /// again would never end -- but it stops as an <see cref="SnmpProtocolException"/> after the rows already
+    /// yielded, as a timeout part-way through does: what was read is the caller's, and what lies beyond was
+    /// never read. Ended quietly instead, a table with its tail missing read as the whole table.
     /// </para>
     /// <para>
     /// <b>A walk rooted at an instance answers the instance</b>, as <c>snmpwalk sysName.0</c> does: a subtree
@@ -169,6 +218,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     public IAsyncEnumerable<SnmpVariableSample> WalkAsync(
         SnmpObjectReference root, CancellationToken cancellationToken = default)
     {
+        Named(root);
         var beyond = new StrongBox<bool>();
         return OrInstanceAsync(SubtreeAsync(root, beyond, cancellationToken), root, beyond, GetAsync, Target, cancellationToken);
     }
@@ -261,7 +311,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
                     Oid found = sample.Object.Oid;
                     if (sample.Value.IsException) { ended = beyond.Value = true; break; }
                     if (!found.StartsWith(subtree)) { ended = beyond.Value = true; break; }
-                    if (found.CompareTo(cursor) <= 0) { ended = true; break; }
+                    if (found.CompareTo(cursor) <= 0) throw NotIncreasing(Target.ResolvedEndPoint, cursor, found);
 
                     cursor = found;
                     yield return sample;
@@ -292,6 +342,37 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     private bool EndsAWalk(SnmpErrorException refused)
         => Target.Version == SnmpVersion.V1 && refused.ErrorStatus == SnmpErrorStatus.NoSuchName;
 
+    /// <summary>What a walk raises when the agent answers an OID that is not past the one before it (RFC 3416 §4.2.2).</summary>
+    /// <param name="from">The agent.</param>
+    /// <param name="after">The last OID the walk had reached.</param>
+    /// <param name="answered">The OID answered next.</param>
+    internal static SnmpProtocolException NotIncreasing(IPEndPoint from, Oid after, Oid answered)
+        => new($"{from} cut the walk short with an OID not increasing: {answered} after {after}. RFC 3416 §4.2.2 answers with the " +
+               "lexicographic successor; the rows before it were read, and whatever lies beyond it was not");
+
+    /// <summary>What a reply is when its bytes are not an SNMP message: the decoder's refusal, in the family every caller filters on.</summary>
+    /// <param name="from">The peer that sent it.</param>
+    /// <param name="malformed">The decoder's own exception.</param>
+    internal static SnmpProtocolException Undecodable(IPEndPoint from, Exception malformed)
+        => new($"{from} answered with a datagram that is not an SNMP message: {malformed.Message}", malformed);
+
+    /// <summary>
+    /// RFC 3416 §4.2.1: a request is answered with a Response-PDU. Any other PDU carrying the request's id from
+    /// the request's address is not an answer — and the one that passes every other check is the request
+    /// itself, reflected: it corresponds binding for binding, reports no error, and its values are the NULLs it
+    /// was sent with.
+    /// </summary>
+    /// <param name="answer">The PDU that came back.</param>
+    /// <param name="asked">The operation that was sent.</param>
+    /// <param name="from">The peer, named in the message.</param>
+    internal static void RequireResponse(Pdu answer, PduType asked, IPEndPoint from)
+    {
+        if (answer.Type != PduType.Response)
+            throw new SnmpProtocolException(
+                $"{from} answered a {asked} with a {answer.Type} PDU where RFC 3416 §4.2.1 has a {nameof(PduType.Response)}; " +
+                "it is not an answer, and reading it as one would report the values the request itself carried");
+    }
+
     /// <summary>
     /// One exchange, streamed. The reply's varbinds become samples as they are read, each stamped with the
     /// target — the first stamp of the journey up, and the reason a merged stream stays attributable.
@@ -300,27 +381,52 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         PduType type, IReadOnlyList<Varbind> bindings, [EnumeratorCancellation] CancellationToken cancellationToken, int maxRepetitions = 0, int nonRepeaters = 0)
     {
         SnmpRequestBudget.RequireSendable(bindings, Envelope, Target.ResolvedEndPoint);
-        int requestId = _ids.NextId();
         var buffer = new ArrayBufferWriter<byte>();
-        _codec.Encode(
-            new SnmpMessage
+        int requestId;
+        ReadOnlyMemory<byte> reply;
+        while (true)
+        {
+            requestId = _ids.NextId();
+            _codec.Encode(
+                new SnmpMessage
+                {
+                    Version = Target.Version,
+                    Community = Target.Community.Reveal(),
+                    // A GETBULK carries its repetitions where a response carries its error index (RFC 3416 §4.2.3).
+                    Pdu = type == PduType.GetBulkRequest
+                        ? new Pdu { Type = type, RequestId = requestId, Varbinds = bindings, NonRepeaters = nonRepeaters, MaxRepetitions = maxRepetitions }
+                        : new Pdu { Type = type, RequestId = requestId, Varbinds = bindings },
+                },
+                buffer);
+
+            _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, requestId);
+            _metrics?.Read(Target.Name, type.ToString());
+            try
             {
-                Version = Target.Version,
-                Community = Target.Community.Reveal(),
-                // A GETBULK carries its repetitions where a response carries its error index (RFC 3416 §4.2.3).
-                Pdu = type == PduType.GetBulkRequest
-                    ? new Pdu { Type = type, RequestId = requestId, Varbinds = bindings, NonRepeaters = nonRepeaters, MaxRepetitions = maxRepetitions }
-                    : new Pdu { Type = type, RequestId = requestId, Varbinds = bindings },
-            },
-            buffer);
+                reply = await _exchange
+                    .ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+            }
+            catch (SnmpRequestIdInUseException)
+            {
+                // Ids are random draws, and this one is in flight to the same target under another request:
+                // nothing was sent, so the request is written again under a fresh one.
+                buffer.ResetWrittenCount();
+            }
+        }
 
-        _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, requestId);
-        _metrics?.Read(Target.Name, type.ToString());
-        ReadOnlyMemory<byte> reply = await _exchange
-            .ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
-            .ConfigureAwait(false);
+        SnmpMessage response;
+        try
+        {
+            response = _codec.Parse(reply);
+        }
+        catch (Exception malformed) when (malformed is BerException or FormatException)
+        {
+            throw Undecodable(Target.ResolvedEndPoint, malformed);
+        }
 
-        SnmpMessage response = _codec.Parse(reply);
+        RequireResponse(response.Pdu, type, Target.ResolvedEndPoint);
 
         // An error status is the AGENT's answer — it heard the question and refused it — which is a
         // different fact from a timeout and must not arrive as one.

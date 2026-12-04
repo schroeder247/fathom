@@ -159,6 +159,10 @@ public static class VarbindCodec
     {
         switch (value.Type)
         {
+            // The decoder's bound (RFC 3416 §3: an INTEGER value is -2147483648..2147483647), so the encoder
+            // writes nothing the decoder refuses -- five octets a conformant peer drops, sent under Fathom's name.
+            case SmiType.Integer when value.AsInt64() is < int.MinValue or > int.MaxValue:
+                throw new BerException($"INTEGER {value.AsInt64()} is outside Integer32 (RFC 3416 §3) and has no encoding");
             case SmiType.Integer: w.WriteSignedInteger(value.AsInt64()); break;
             case SmiType.OctetString: w.WriteOctetString(value.AsBytes()); break;
             case SmiType.Null: w.WriteNull(); break;
@@ -198,23 +202,45 @@ public static class VarbindCodec
         return new Varbind(oid, DecodeValue(valTag, valContent));
     }
 
+    // The decode is where a peer's bytes meet the SMI's bounds (RFC 2578 §7.1): BER carries an INTEGER of any
+    // width and an OCTET STRING of any length, a syntax does not. Each value is read THROUGH its bound, so
+    // nothing above the codec -- a rendering, a typed read, a recording -- ever holds one outside it.
     private static SnmpValue DecodeValue(AsnTag tag, ReadOnlySpan<byte> content) => tag.Value switch
     {
-        AsnIdentifiers.Integer => SnmpValue.Integer(BerReader.DecodeSignedInteger(content)),
+        AsnIdentifiers.Integer => SnmpValue.Integer(DecodeInt32(content)),
         AsnIdentifiers.OctetString => SnmpValue.OctetString(content.ToArray()),
-        AsnIdentifiers.Null => SnmpValue.Null,
+        AsnIdentifiers.Null => Empty(content, tag, SnmpValue.Null),
         AsnIdentifiers.ObjectIdentifier => SnmpValue.ObjectIdentifier(DecodeOid(content)),
-        AsnIdentifiers.IpAddress => SnmpValue.IpAddress(content.ToArray()),
+        AsnIdentifiers.IpAddress => SnmpValue.IpAddress(DecodeIpAddress(content)),
         AsnIdentifiers.Counter32 => SnmpValue.Counter32(DecodeUInt32(content)),
         AsnIdentifiers.Gauge32 => SnmpValue.Gauge32(DecodeUInt32(content)),
         AsnIdentifiers.TimeTicks => SnmpValue.TimeTicks(DecodeUInt32(content)),
         AsnIdentifiers.Opaque => SnmpValue.Opaque(content.ToArray()),
         AsnIdentifiers.Counter64 => SnmpValue.Counter64(BerReader.DecodeUnsignedInteger(content)),
-        AsnIdentifiers.NoSuchObject => SnmpValue.Exception(SmiType.NoSuchObject),
-        AsnIdentifiers.NoSuchInstance => SnmpValue.Exception(SmiType.NoSuchInstance),
-        AsnIdentifiers.EndOfMibView => SnmpValue.Exception(SmiType.EndOfMibView),
+        AsnIdentifiers.NoSuchObject => Empty(content, tag, SnmpValue.Exception(SmiType.NoSuchObject)),
+        AsnIdentifiers.NoSuchInstance => Empty(content, tag, SnmpValue.Exception(SmiType.NoSuchInstance)),
+        AsnIdentifiers.EndOfMibView => Empty(content, tag, SnmpValue.Exception(SmiType.EndOfMibView)),
         _ => throw new BerException($"undecodable value tag {tag}"),
     };
+
+    // X.690 §8.8.2: a NULL has no contents octets, and RFC 3416 §3 makes the three exception values IMPLICIT NULLs.
+    private static SnmpValue Empty(ReadOnlySpan<byte> content, AsnTag tag, SnmpValue value)
+        => content.IsEmpty ? value : throw new BerException($"{tag} carries {content.Length} octet(s); a NULL has none (X.690 §8.8.2)");
+
+    // RFC 3416 §3 bounds an INTEGER value to Integer32 (RFC 2578 §7.1.1). A wider one is refused rather than
+    // read into 64 bits and narrowed by whoever asks for an int, which reports a number the agent never held.
+    private static int DecodeInt32(ReadOnlySpan<byte> content)
+    {
+        long value = BerReader.DecodeSignedInteger(content);
+        if (value is < int.MinValue or > int.MaxValue) throw new BerException("INTEGER exceeds Integer32 (RFC 3416 §3)");
+        return (int)value;
+    }
+
+    // RFC 2578 §7.1.5: an IpAddress is exactly four octets.
+    private static byte[] DecodeIpAddress(ReadOnlySpan<byte> content)
+        => content.Length == 4
+            ? content.ToArray()
+            : throw new BerException($"IpAddress is {content.Length} octet(s); RFC 2578 §7.1.5 fixes it at four");
 
     private static Oid DecodeOid(ReadOnlySpan<byte> content)
     {

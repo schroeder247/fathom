@@ -307,6 +307,32 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Two tests waited on a sleep.** The clock probe and the poll-offset test assumed a continuation had run after
   twenty milliseconds, which a loaded runner disproved one night in five; each now waits on what it needs.
 
+- **The manager, against an agent that is broken or hostile:**
+  - **A reply that did not decode left as the decoder's own exception,** outside `SnmpException`, so `fathom get`
+    ended with a stack trace, one such device ended a whole PowerShell read and `SnmpProbe` missed it. It is
+    `SnmpProtocolException` naming the target, as is a v3 discovery not answered with a Report naming an engine.
+  - **A send the host refused (no route to the network or host) left as a raw `SocketException`,** neither retried
+    nor counted by the breaker. It is `SnmpUnreachableException` (logged as 1050), asked again like silence.
+  - `SnmpUnreachableException` names its target and says why: `Reason` is `NoAnswer`, `CircuitOpen`,
+    `DeadlineExceeded` or `SendFailed`, where the endpoint was null for a timeout and code told the cases apart by
+    which properties were null.
+  - Two requests in flight under one request-id threw `InvalidOperationException` (roughly once in 36 minutes at
+    1,000 requests a second with 1,000 in flight). Replies are matched by request-id and source address together,
+    as documented, and an id already in flight to the same target is drawn again.
+  - A request reflected back to its sender was read as a Response of NULL values; a reply must be a Response.
+  - An agent that answers a walk with OIDs that do not increase ends it as `SnmpProtocolException` after the rows
+    already read, where it ended as if the table were complete.
+  - SNMPv3: a reply that fails authentication is discarded and the request waits for the genuine one, where anyone
+    who saw the message-id could fail every poll (logged as 1051); a failed engine discovery is asked again by the
+    next caller instead of being handed to it, and one caller's cancellation no longer fails the others waiting on
+    it; a Report outside the usmStats counters is raised naming its counter, not as a `genErr` the agent never sent;
+    the engine clock is adopted only after the reply's engine ID is checked, and an error-status reply is held to
+    the same checks; an inform names its sender's engine as its context (RFC 3413 §3.3).
+  - Values at the edge of their syntax: an INTEGER wider than Integer32 is a decode error, and is not encoded; an
+    IpAddress that is not four octets is a decode error rather than an `ArgumentException` wherever it was
+    rendered; a NULL with content and an OID sub-identifier padded with `0x80` are refused (X.690 §8.19.2); a
+    TimeTicks made from a duration past 497 days wraps as TimeTicks do. An OID of one arc is refused where it is
+    asked, before anything is sent.
 - **The agent:**
   - **One 37-byte GETBULK pinned a worker for seconds.** With non-repeaters 0, max-repetitions 2147483647 and one
     binding past the end of the tree, the repetitions ran max-repetitions times though nothing was left to repeat.

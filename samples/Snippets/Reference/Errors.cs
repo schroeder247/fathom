@@ -18,7 +18,7 @@ internal static class Errors
         catch (SnmpUnreachableException unreachable)
         {
             // the one thing every caller filters on: this target is not answering
-            Console.WriteLine($"{unreachable.EndPoint}: no answer");
+            Console.WriteLine($"{unreachable.EndPoint}: {unreachable.Reason}");   // 10.0.0.1:161: NoAnswer
         }
         catch (SnmpErrorException error)
         {
