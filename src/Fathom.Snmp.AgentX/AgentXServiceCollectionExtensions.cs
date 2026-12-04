@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics.Metrics;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -179,19 +180,19 @@ internal sealed class AgentXRuntime : IHostedService, ISnmpAgentExtension, IDisp
     private CancellationTokenSource? _forwarding;
     private Task _forwarded = Task.CompletedTask;
 
-    public AgentXRuntime(IServiceProvider provider, IOptions<SnmpAgentXOptions> options, ILoggerFactory? loggers = null, TimeProvider? time = null)
+    public AgentXRuntime(IServiceProvider provider, IOptions<SnmpAgentXOptions> options, ILoggerFactory? loggers = null, TimeProvider? time = null, IMeterFactory? meters = null)
     {
         _provider = provider;
         _options = options.Value;
         _loggers = loggers;
-        if (_options.Master is { } master) Master = new SnmpAgentXMaster(master, time, loggers);
+        if (_options.Master is { } master) Master = new SnmpAgentXMaster(master, time, loggers, meters);
 
         SnmpMib mib = provider.GetService<SnmpMib>() ?? SnmpMib.Default;
         foreach ((string name, SnmpAgentXSubagentOptions subagent) in _options.Subagents)
         {
             ISnmpAgent agent = subagent.Agent?.Invoke(provider)
                 ?? new SnmpAgent(SnmpVariableSet.FromJson(File.ReadAllText(subagent.Serves!), mib));
-            _subagents[name] = new SnmpAgentXSubagent(name, agent, subagent, mib, time, loggers);
+            _subagents[name] = new SnmpAgentXSubagent(name, agent, subagent, mib, time, loggers, meters);
         }
     }
 

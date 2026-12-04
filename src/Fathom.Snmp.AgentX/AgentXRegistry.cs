@@ -225,6 +225,15 @@ internal sealed class AgentXRegistry(Func<uint> sysUpTime)
     public AgentXPartition Partition(string context)
         => Volatile.Read(ref _partitions).TryGetValue(context, out AgentXPartition? partition) ? partition : AgentXPartition.Empty;
 
+    /// <summary>How many registrations are in force.</summary>
+    public int Count
+    {
+        get
+        {
+            lock (_gate) return _regions.Count;
+        }
+    }
+
     /// <summary>The registrations, as they stand.</summary>
     public AgentXRegion[] Regions()
     {

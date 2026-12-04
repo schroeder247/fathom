@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
@@ -66,6 +67,9 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     private readonly List<ChannelWriter<SnmpNotification>> _readers = [];
     private readonly SemaphoreSlim _sets = new(1, 1);
     private readonly AgentXOwnObjects _own;
+    private readonly Counter<long>? _dispatched;
+    private readonly Counter<long>? _timeouts;
+    private readonly Counter<long>? _notifications;
     private int _sessionIds;
     private int _connectionIds;
     private int _transactions;
@@ -74,7 +78,13 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     /// <param name="options">Where it listens, how long it waits, which agent it extends.</param>
     /// <param name="timeProvider">The clock its sysUpTime and its timeouts run on; the system clock when <see langword="null"/>.</param>
     /// <param name="loggerFactory">Where it logs; nowhere when <see langword="null"/>.</param>
-    public SnmpAgentXMaster(SnmpAgentXMasterOptions options, TimeProvider? timeProvider = null, ILoggerFactory? loggerFactory = null)
+    /// <param name="meterFactory">
+    /// Where it measures (<see cref="SnmpAgentXTelemetryNames"/>); nowhere when <see langword="null"/>. A host's container
+    /// supplies its own.
+    /// </param>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "a meter from IMeterFactory is the factory's to dispose, with the container -- the documented contract of the factory")]
+    public SnmpAgentXMaster(SnmpAgentXMasterOptions options, TimeProvider? timeProvider = null, ILoggerFactory? loggerFactory = null, IMeterFactory? meterFactory = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
@@ -85,7 +95,20 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         Registry = new AgentXRegistry(() => SysUpTime);
         _own = new AgentXOwnObjects(this);
         Registry.Own(_own.Regions);
+
+        if (meterFactory is not null)
+        {
+            Meter meter = meterFactory.Create(new MeterOptions(SnmpAgentXTelemetryNames.MeterName) { Version = typeof(SnmpAgentXMaster).Assembly.GetName().Version?.ToString() });
+            meter.CreateObservableGauge(SnmpAgentXTelemetryNames.Sessions, () => _sessions.Count, "{session}", "Subagent sessions open on the master");
+            meter.CreateObservableGauge(SnmpAgentXTelemetryNames.Registrations, () => Registry.Count, "{registration}", "Registrations in force on the master");
+            _dispatched = meter.CreateCounter<long>(SnmpAgentXTelemetryNames.Dispatched, "{pdu}", "PDUs the master sent subagents for SNMP requests");
+            _timeouts = meter.CreateCounter<long>(SnmpAgentXTelemetryNames.Timeouts, "{pdu}", "PDUs a subagent did not answer in time");
+            _notifications = meter.CreateCounter<long>(SnmpAgentXTelemetryNames.Notifications, "{notification}", "Notifications subagents sent the master");
+        }
     }
+
+    /// <summary>A PDU sent a subagent for an SNMP request, counted.</summary>
+    internal void Dispatching(AgentXPduType type) => _dispatched?.Add(1, new KeyValuePair<string, object?>(SnmpAgentXTelemetryNames.TagPdu, type.ToString()));
 
     internal TimeProvider Time { get; }
 
@@ -457,6 +480,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     internal async ValueTask TimedOutAsync(AgentXMasterSession session, AgentXPduType type, TimeSpan timeout)
     {
         _logger.TimedOut(session.Id, session.Description, type, timeout);
+        _timeouts?.Add(1, new KeyValuePair<string, object?>(SnmpAgentXTelemetryNames.TagSubagent, session.Description));
         int missed = Interlocked.Increment(ref session.Missed);
         if (missed < UnresponsiveAfter) return;
         _logger.Unresponsive(session.Id, session.Description, missed);
@@ -502,6 +526,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
             Uptime: TimeSpan.FromMilliseconds(uptime * 10.0),
             Varbinds: [.. varbinds.Skip(trapAt + 1)]);
         if (_logger.IsEnabled(LogLevel.Debug)) _logger.Notified(session.Id, notification.TrapOid.ToString());
+        _notifications?.Add(1, new KeyValuePair<string, object?>(SnmpAgentXTelemetryNames.TagSubagent, session.Description));
         lock (_readers)
             foreach (ChannelWriter<SnmpNotification> reader in _readers) reader.TryWrite(notification);
         return AgentXResponse.Done(notify.Header, up);
@@ -586,6 +611,7 @@ internal sealed class AgentXSessionResponder(AgentXMasterSession session, SnmpAg
 {
     private async ValueTask<AgentXAnswer> AskAsync(AgentXPdu pdu, AgentXRequest request, CancellationToken cancellationToken)
     {
+        master.Dispatching(pdu.Header.Type);
         try
         {
             AgentXResponse response = await session.Connection.Connection
@@ -630,6 +656,7 @@ internal sealed class AgentXSessionResponder(AgentXMasterSession session, SnmpAg
     public async ValueTask CleanupSetAsync(AgentXRequest request, CancellationToken cancellationToken)
     {
         // CleanupSet gets no Response (§7.2.4.4): sent, and done.
+        master.Dispatching(AgentXPduType.CleanupSet);
         try
         {
             await session.Connection.Connection.SendAsync(new AgentXBare(session.Header(AgentXPduType.CleanupSet, request.TransactionId)), cancellationToken).ConfigureAwait(false);

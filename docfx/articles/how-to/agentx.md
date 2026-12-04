@@ -170,7 +170,9 @@ await using ISnmpListener agent = master.Extend(new SnmpAgent(values)).Serve(new
 The master logs under `Fathom.AgentX.Master` and each subagent under `Fathom.AgentX.Subagent.<name>`, in the 18xx block
 of [Diagnostics](../reference/diagnostics.md): a subagent that does not answer within its timeout is 1809, and the third
 in a row closes its session (1810); a registration another session already holds at that priority is 1805 on the master
-and 1851 on the subagent; a subagent that cannot reach its master is 1852, and it keeps trying.
+and 1851 on the subagent; a subagent that cannot reach its master is 1852, and it keeps trying. The meter
+`Fathom.Snmp.AgentX` counts the same: sessions and registrations, the PDUs sent to subagents, the ones that timed out
+(`SnmpAgentXTelemetryNames`).
 
 ## Next steps
 

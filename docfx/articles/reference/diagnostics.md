@@ -313,6 +313,11 @@ its namespace on metrics and spans alike (`fathom.node`, `fathom.target`, `fatho
 `fathom.usm.counter`); `error.type`, `server.address` and `server.port` are the semantic conventions' own. In process,
 `FathomContext.Status` is the same state folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md).
 
+AgentX measures on a meter of its own, `Fathom.Snmp.AgentX`: the gauges `fathom.agentx.sessions` and
+`fathom.agentx.registrations`, and the counters `fathom.agentx.dispatched` (by `fathom.agentx.pdu`), `fathom.agentx.timeouts`
+and `fathom.agentx.notifications` (by `fathom.agentx.subagent`) on the master, `fathom.agentx.opened` on a subagent — a
+subagent that keeps reconnecting is one whose count keeps rising. The names are constants of `SnmpAgentXTelemetryNames`.
+
 ## Next
 
 - [Errors](errors.md): what is thrown.

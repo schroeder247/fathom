@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
 using Fathom.Snmp;
@@ -42,6 +43,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     private readonly ILogger _logger;
     private readonly AgentXAgentResponder _responder;
     private readonly SnmpMessage _template = new() { Version = SnmpVersion.V2c, Community = "agentx", Pdu = new Pdu { Type = PduType.GetRequest } };
+    private readonly Counter<long>? _opened;
     private Session? _session;
 
     // What the master has, while it has it: the connection, the session it assigned, and what it accepted.
@@ -54,9 +56,12 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     /// <param name="mib">How the subtrees and object id the options name are resolved; the default MIB when <see langword="null"/>.</param>
     /// <param name="timeProvider">The clock its waits run on; the system clock when <see langword="null"/>.</param>
     /// <param name="loggerFactory">Where it logs; nowhere when <see langword="null"/>.</param>
+    /// <param name="meterFactory">Where it counts the sessions it opens (<see cref="SnmpAgentXTelemetryNames.Opened"/>); nowhere when <see langword="null"/>.</param>
     /// <exception cref="ArgumentException">The options name a subtree or object id the MIB cannot resolve, or no subtree at all.</exception>
     /// <exception cref="FormatException">The master's address is not one AgentX reaches.</exception>
-    public SnmpAgentXSubagent(string name, ISnmpAgent agent, SnmpAgentXSubagentOptions options, SnmpMib? mib = null, TimeProvider? timeProvider = null, ILoggerFactory? loggerFactory = null)
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "a meter from IMeterFactory is the factory's to dispose, with the container -- the documented contract of the factory")]
+    public SnmpAgentXSubagent(string name, ISnmpAgent agent, SnmpAgentXSubagentOptions options, SnmpMib? mib = null, TimeProvider? timeProvider = null, ILoggerFactory? loggerFactory = null, IMeterFactory? meterFactory = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(agent);
@@ -75,6 +80,8 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         _objectId = options.ObjectId is { Length: > 0 } id ? Resolve(mib, id, $"Fathom:AgentX:Subagents:{name}:ObjectId") : default;
         _responder = new AgentXAgentResponder(agent);
         Target = new SnmpTarget { EndPoint = _master, Name = $"agentx:{name}" };
+        _opened = meterFactory?.Create(new MeterOptions(SnmpAgentXTelemetryNames.MeterName) { Version = typeof(SnmpAgentXSubagent).Assembly.GetName().Version?.ToString() })
+            .CreateCounter<long>(SnmpAgentXTelemetryNames.Opened, "{session}", "Sessions a subagent opened with its master");
     }
 
     internal static Oid Resolve(SnmpMib mib, string name, string where)
@@ -211,6 +218,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                 else _logger.SubagentRefused(Name, subtree.ToString(), _options.Context ?? string.Empty, _options.Priority, Refusal(registering.Error));
             }
             Volatile.Write(ref _session, session);
+            _opened?.Add(1, new KeyValuePair<string, object?>(SnmpAgentXTelemetryNames.TagSubagent, Name));
             _logger.SubagentOpened(Name, id, _described, registered.Count, _subtrees.Count);
             return (session, serving);
         }
