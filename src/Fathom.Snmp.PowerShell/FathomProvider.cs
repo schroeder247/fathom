@@ -142,7 +142,7 @@ public sealed class FathomProvider : NavigationCmdletProvider
         public override IEnumerable<Location> Children()
         {
             foreach (MibNode table in module.Where(n => n.Kind is MibNodeKind.Table)) yield return new TableLocation(context, node, table);
-            foreach (MibNode scalar in module.Where(n => n.Kind is MibNodeKind.Scalar && n.Access is not SmiAccess.NotAccessible)) yield return new ScalarLocation(context, node, scalar);
+            foreach (MibNode scalar in module.Where(n => n.Kind is MibNodeKind.Scalar && n.Access is not SmiAccess.NotAccessible)) yield return new ScalarLocation(node, scalar);
         }
     }
 
@@ -158,12 +158,12 @@ public sealed class FathomProvider : NavigationCmdletProvider
         public override object Item() => row;
     }
 
-    private sealed class ScalarLocation(FathomContext context, IFathomTargetNode node, MibNode scalar) : Location(scalar.Name, false)
+    private sealed class ScalarLocation(IFathomTargetNode node, MibNode scalar) : Location(scalar.Name, false)
     {
         public override object Item()
         {
             foreach (SnmpVariableSample sample in node.GetAsync([new SnmpObjectReference($"{scalar.Name}.0", scalar.Oid.Append(0))]).ToBlockingEnumerable())
-                return SnmpSampleView.From(sample, context.Mib);
+                return sample;
             return scalar;
         }
     }

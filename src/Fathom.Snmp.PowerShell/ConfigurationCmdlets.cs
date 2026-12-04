@@ -88,6 +88,7 @@ public sealed class AddFathomEnvironmentCommand : FathomConfigurationCmdlet
 
     /// <summary>The community string, for v1 and v2c.</summary>
     [Parameter]
+    [SecretTextTransformation]
     public string? Community { get; set; }
     /// <summary>Which protocol version.</summary>
     [Parameter]
@@ -136,6 +137,7 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
 
     /// <summary>The community string, for v1 and v2c.</summary>
     [Parameter]
+    [SecretTextTransformation]
     public string? Community { get; set; }
     /// <summary>Which protocol version.</summary>
     [Parameter]
@@ -226,6 +228,7 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
 
     /// <summary>The community string, for v1 and v2c.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
+    [SecretTextTransformation]
     public string? Community { get; set; }
     /// <summary>Which protocol version.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
@@ -285,6 +288,76 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
             int eq = text.IndexOf('=', StringComparison.Ordinal);
             return eq < 0 ? (text.Trim(), string.Empty) : (text[..eq].Trim(), text[(eq + 1)..].Trim());
         }
+    }
+}
+
+/// <summary>
+/// Write an SNMPv3 user into the configuration: the entry <c>Security:Users</c> a target's <c>User</c> and a read's
+/// <c>-User</c> name. Every secret is a <c>SecureString</c> -- or the user's name and authentication passphrase
+/// together as a <c>PSCredential</c> -- so none is typed where the shell's history, a transcript or script-block
+/// logging would keep it.
+/// </summary>
+/// <example>
+///   <code>New-FathomConfiguration | Add-SnmpUser -Credential (Get-Credential -UserName ops) -Auth HmacSha256 -Priv Aes128 -PrivPassword (Read-Host -Prompt 'privacy' -AsSecureString) | Set-FathomContext</code>
+/// </example>
+[Cmdlet(VerbsCommon.Add, "SnmpUser", DefaultParameterSetName = "Name")]
+[OutputType(typeof(FathomConfiguration))]
+public sealed class AddSnmpUserCommand : FathomConfigurationCmdlet
+{
+    /// <summary>The USM user name. Writing a name the configuration already has replaces that user whole.</summary>
+    [Parameter(Mandatory = true, Position = 0, ParameterSetName = "Name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The user's name and authentication passphrase as one credential (<c>Get-Credential</c>).</summary>
+    [Parameter(Mandatory = true, ParameterSetName = "Credential")]
+    public PSCredential Credential { get; set; } = null!;
+
+    /// <summary>The authentication protocol; <c>None</c> (noAuthNoPriv) when not given.</summary>
+    [Parameter]
+    public AuthProtocol Auth { get; set; } = AuthProtocol.None;
+
+    /// <summary>The authentication passphrase.</summary>
+    [Parameter(ParameterSetName = "Name")]
+    public System.Security.SecureString? AuthPassword { get; set; }
+
+    /// <summary>The authentication key as hex (<c>ConvertTo-SnmpUsmKey</c>), instead of the passphrase.</summary>
+    [Parameter(ParameterSetName = "Name")]
+    public System.Security.SecureString? AuthKey { get; set; }
+
+    /// <summary>The privacy protocol; <c>None</c> (authNoPriv) when not given.</summary>
+    [Parameter]
+    public PrivProtocol Priv { get; set; } = PrivProtocol.None;
+
+    /// <summary>The privacy passphrase.</summary>
+    [Parameter]
+    public System.Security.SecureString? PrivPassword { get; set; }
+
+    /// <summary>The privacy key as hex, instead of the passphrase.</summary>
+    [Parameter]
+    public System.Security.SecureString? PrivKey { get; set; }
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord()
+    {
+        FathomConfiguration configuration = Written;
+        string name = ParameterSetName == "Credential" ? Credential.UserName : Name;
+        var user = new SnmpUserOptions
+        {
+            Name = name,
+            Auth = Auth,
+            AuthPassword = ParameterSetName == "Credential" ? SecretTextTransformationAttribute.Reveal(Credential) : SecretTextTransformationAttribute.Reveal(AuthPassword),
+            AuthKey = SecretTextTransformationAttribute.Reveal(AuthKey),
+            Priv = Priv,
+            PrivPassword = SecretTextTransformationAttribute.Reveal(PrivPassword),
+            PrivKey = SecretTextTransformationAttribute.Reveal(PrivKey),
+        };
+
+        // A user name is a key (RFC 3414 §2.4, compared octet for octet): the same name again is that user, replaced whole.
+        IList<SnmpUserOptions> users = (configuration.Security ??= new SnmpSecurityOptions()).Users;
+        for (int i = users.Count - 1; i >= 0; i--)
+            if (string.Equals(users[i].Name, name, StringComparison.Ordinal)) users.RemoveAt(i);
+        users.Add(user);
+        WriteObject(configuration);
     }
 }
 

@@ -28,10 +28,20 @@ public sealed class IntervalTransformationAttribute : ArgumentTransformationAttr
             string text => Parse(text),
             // Every numeric type at once (int, long, double, decimal…) — a count of seconds, which is how a
             // poll interval is spoken. Ordered after string, which is itself IConvertible.
-            IConvertible number and not bool => TimeSpan.FromSeconds(Convert.ToDouble(number, CultureInfo.InvariantCulture)),
+            IConvertible number and not bool => Literal(inputData) is { } written
+                ? Parse(written)
+                : TimeSpan.FromSeconds(Convert.ToDouble(number, CultureInfo.InvariantCulture)),
             _ => value,                                       // let the binder reject anything else against TimeSpan
         };
     }
+
+    // In argument mode the shell reads an unquoted `1d` as the decimal literal 1 before any cmdlet sees it
+    // (about_Numeric_Literals: `d` is decimal, `s` short, `l` long, `y` sbyte...), so "a number is seconds" turned
+    // `-Every 1d` into one second. The engine keeps what was typed on the object it wraps the number in, and that
+    // is what the object answers to ToString(): where it carries a suffix, the operator wrote a unit (or a literal
+    // that is not a duration, refused as one), and the text is read rather than the number.
+    private static string? Literal(object inputData)
+        => inputData is PSObject wrapped && wrapped.ToString() is { Length: > 0 } written && char.IsAsciiLetter(written[^1]) ? written : null;
 
     /// <summary>
     /// A duration an operator wrote with its unit — <c>30s</c>, <c>5m</c>, <c>1h</c>, <c>1d</c> — as the text the
@@ -94,6 +104,9 @@ public sealed class ConfigurationTransformationAttribute : ArgumentTransformatio
     internal static object? Plain(object? value) => value switch
     {
         PSObject wrapped => Plain(wrapped.BaseObject),
+        // A secret the shell holds securely is the secret it holds: flattened as any other object it became the
+        // text "System.Security.SecureString", and a user declared the careful way could never authenticate.
+        System.Security.SecureString or PSCredential => SecretTextTransformationAttribute.Reveal(value),
         // A duration written with its unit, wherever in the configuration it sits: `Interval = '30s'` under an
         // environment binds as thirty seconds, not as the thirty days the binder would read a bare "30" as.
         string text => IntervalTransformationAttribute.Suffixed(text) ?? text,
@@ -109,4 +122,26 @@ public sealed class ConfigurationTransformationAttribute : ArgumentTransformatio
             plain[Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? string.Empty] = Plain(entry.Value);
         return plain;
     }
+}
+
+/// <summary>
+/// <b>A secret parameter takes what the shell keeps secrets in.</b> A <see cref="System.Security.SecureString"/>
+/// (<c>Read-Host -AsSecureString</c>, a vault's answer) or a <see cref="PSCredential"/> binds to a parameter that
+/// reads text -- a community, which an operator may equally type as <c>public</c> -- as the text it holds.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
+public sealed class SecretTextTransformationAttribute : ArgumentTransformationAttribute
+{
+    /// <inheritdoc/>
+    public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
+        => Reveal(inputData is PSObject wrapped ? wrapped.BaseObject : inputData) ?? inputData;
+
+    /// <summary>The text a secure value holds; <see langword="null"/> for anything that is not one.</summary>
+    /// <param name="value">The value as the shell holds it.</param>
+    internal static string? Reveal(object? value) => value switch
+    {
+        System.Security.SecureString secure => new System.Net.NetworkCredential(string.Empty, secure).Password,
+        PSCredential credential => credential.GetNetworkCredential().Password,
+        _ => null,
+    };
 }

@@ -20,6 +20,8 @@
       href: Add-FathomScope.md
     - name: Add-SnmpTarget
       href: Add-SnmpTarget.md
+    - name: Add-SnmpUser
+      href: Add-SnmpUser.md
     - name: Add-FathomWatch
       href: Add-FathomWatch.md
     - name: Add-FathomPolicy

@@ -27,7 +27,7 @@ public sealed class BuilderTests : IAsyncLifetime
         _core2 = Device("core-2", ChassisB, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
         _core1 = Device("core-1", ChassisA, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", _core2.EndPoint.Address).Serve();
         InitialSessionState state = InitialSessionState.CreateDefault();
-        state.ImportPSModule(typeof(GetSnmpValueCommand).Assembly.Location);
+        state.ImportPSModule(Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1"));   // as Import-Module loads it: the manifest, with its types and format files
         _runspace = RunspaceFactory.CreateRunspace(state);
         _runspace.Open();
         return ValueTask.CompletedTask;
@@ -522,5 +522,98 @@ public sealed class BuilderTests : IAsyncLifetime
         Assert.Contains("template: Acme - ports", yaml, StringComparison.Ordinal);           // a template per watch
         Assert.Contains("template: Acme - system", yaml, StringComparison.Ordinal);
         Assert.Contains("port is down", yaml, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <b>A secret the shell holds is the secret it holds.</b> A <c>SecureString</c> under <c>AuthPassword</c> reached the
+    /// configuration as the text <c>System.Security.SecureString</c> -- its type's name -- so the one way to keep a
+    /// passphrase out of history and transcripts produced a user who could never authenticate.
+    /// </summary>
+    [Fact]
+    public void A_secure_string_in_a_configuration_is_the_passphrase_it_holds()
+    {
+        string views = string.Join("\n", Run("""
+            $auth = ConvertTo-SecureString -String 'auth-passphrase-1' -AsPlainText -Force
+            Set-FathomContext -Security @{ Users = @(@{ Name = 'ops'; Auth = 'HmacSha256'; AuthPassword = $auth }) }
+            $path = Join-Path ([IO.Path]::GetTempPath()) "fathom-secure-$PID.yaml"
+            (Get-FathomContext).Options | Export-FathomConfiguration -Path $path -IncludeSecret
+            Get-Content -Path $path -Raw
+            Remove-Item -Path $path
+            """).Select(item => item.ToString()));
+
+        Assert.Contains("AuthPassword: auth-passphrase-1", views, StringComparison.Ordinal);
+        Assert.DoesNotContain("SecureString", views, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <b>A user is a verb, and its secrets are never text on a command line.</b> <c>Add-SnmpUser</c> writes
+    /// <c>Security:Users</c> as the other builder verbs write their sections, with each secret a
+    /// <c>SecureString</c> -- what <c>Read-Host -AsSecureString</c> and a vault hand over -- so no passphrase is typed
+    /// where history, a transcript or script-block logging keeps it.
+    /// </summary>
+    [Fact]
+    public void A_user_is_added_with_its_secrets_held_securely()
+    {
+        var configuration = (FathomConfiguration)Assert.Single(Run("""
+            $auth = ConvertTo-SecureString -String 'auth-passphrase-1' -AsPlainText -Force
+            $priv = ConvertTo-SecureString -String 'priv-passphrase-1' -AsPlainText -Force
+            New-FathomConfiguration | Add-SnmpUser -Name ops -Auth HmacSha256 -AuthPassword $auth -Priv Aes128 -PrivPassword $priv
+            """)).BaseObject;
+
+        SnmpUserOptions user = Assert.Single(configuration.Security!.Users);
+        Assert.Equal("ops", user.Name);
+        Assert.Equal(AuthProtocol.HmacSha256, user.Auth);
+        Assert.Equal("auth-passphrase-1", user.AuthPassword);
+        Assert.Equal(PrivProtocol.Aes128, user.Priv);
+        Assert.Equal("priv-passphrase-1", user.PrivPassword);
+    }
+
+    /// <summary>A credential is a user's name and authentication passphrase in the one object the shell already has for the pair.</summary>
+    [Fact]
+    public void A_credential_names_the_user_and_carries_its_passphrase()
+    {
+        var configuration = (FathomConfiguration)Assert.Single(Run("""
+            $credential = [pscredential]::new('ops', (ConvertTo-SecureString -String 'auth-passphrase-1' -AsPlainText -Force))
+            New-FathomConfiguration | Add-SnmpUser -Credential $credential -Auth HmacSha256
+            """)).BaseObject;
+
+        SnmpUserOptions user = Assert.Single(configuration.Security!.Users);
+        Assert.Equal("ops", user.Name);
+        Assert.Equal("auth-passphrase-1", user.AuthPassword);
+    }
+
+    /// <summary>The same name again replaces that user whole, as a sink's or a watch's does: the last word written is the user.</summary>
+    [Fact]
+    public void Adding_a_user_again_replaces_it()
+    {
+        var configuration = (FathomConfiguration)Assert.Single(Run("""
+            $first = ConvertTo-SecureString -String 'first-passphrase' -AsPlainText -Force
+            $second = ConvertTo-SecureString -String 'second-passphrase' -AsPlainText -Force
+            New-FathomConfiguration | Add-SnmpUser -Name ops -Auth HmacSha1 -AuthPassword $first | Add-SnmpUser -Name ops -Auth HmacSha256 -AuthPassword $second
+            """)).BaseObject;
+
+        SnmpUserOptions user = Assert.Single(configuration.Security!.Users);
+        Assert.Equal(AuthProtocol.HmacSha256, user.Auth);
+        Assert.Equal("second-passphrase", user.AuthPassword);
+    }
+
+    /// <summary>
+    /// <b>No cmdlet takes a secret as text.</b> Every parameter that names a passphrase, a password or a key is a
+    /// <c>SecureString</c> or a <c>PSCredential</c>: a <c>string</c> one is a secret in the shell's history by design.
+    /// </summary>
+    [Fact]
+    public void No_cmdlet_takes_a_secret_as_text()
+    {
+        string[] plain = [.. typeof(GetSnmpValueCommand).Assembly.GetTypes()
+            .Where(type => type.GetCustomAttributes(typeof(CmdletAttribute), false).Length > 0)
+            .SelectMany(type => type.GetProperties()
+                .Where(property => property.GetCustomAttributes(typeof(ParameterAttribute), true).Length > 0)
+                .Where(property => property.Name.Contains("Passphrase", StringComparison.OrdinalIgnoreCase)
+                    || property.Name.Contains("Password", StringComparison.OrdinalIgnoreCase)
+                    || property.Name.EndsWith("Key", StringComparison.Ordinal))
+                .Where(property => property.PropertyType != typeof(System.Security.SecureString) && property.PropertyType != typeof(PSCredential))
+                .Select(property => $"{type.Name}.{property.Name}: {property.PropertyType.Name}"))];
+
+        Assert.Empty(plain);
     }
 }

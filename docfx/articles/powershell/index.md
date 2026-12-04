@@ -26,7 +26,7 @@ two switches served on your own machine — and every later step reads, writes, 
 | Step | You will | Cmdlets |
 | --- | --- | --- |
 | [0. Install and start the lab](00-install-and-lab-agent.md) | build, import, start the lab, point the session at it, read a value | `Set-FathomContext`, `Get-SnmpValue`, `Test-SnmpTarget` |
-| [1. Read a device](01-read-a-device.md) | read one object, several in one request; cast the value; handle a target that does not answer | `Get-SnmpValue` |
+| [1. Read a device](01-read-a-device.md) | read one object, several in one request; compute with the value; handle a target that does not answer | `Get-SnmpValue` |
 | [2. Walk and read tables](02-walks-and-tables.md) | stream a subtree; read a conceptual table as rows | `Invoke-SnmpWalk`, `Get-SnmpTable` |
 | [3. Targets and the context](03-targets-and-sessions.md) | look inside the context, read across its tree, write the configuration and edit it live | `Get-FathomContext`, `Set-FathomContext` |
 | [4. Write safely](04-write-safely.md) | rehearse a write, then do it | `Set-SnmpValue` |

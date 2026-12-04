@@ -15,7 +15,7 @@ A device's neighbour cache (IP-MIB ipNetToPhysicalTable): which address is at wh
 ## SYNTAX
 
 ```
-Get-SnmpArpEntry [-Target] <Object> [-Community <string>] [-Timeout <timespan>] [-Version <SnmpVersion>]
+Get-SnmpArpEntry [-Target] <Object> [-Community <string>] [-Timeout <timespan>] [-Retries <int>] [-Version <SnmpVersion>]
  [-User <string>] [<CommonParameters>]
 ```
 
@@ -105,6 +105,21 @@ Get-SnmpArpEntry: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)
 A device that does not answer is a non-terminating error naming the address and the timeout.
 
 ## PARAMETERS
+
+### -Retries
+How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.
+
+```yaml
+Type: Int32
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: 2
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
 
 ### -Target
 The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.

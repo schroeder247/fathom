@@ -68,7 +68,7 @@ $manager = [Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.End
 $sender = (Get-FathomContext).Senders.Create($manager)
 $linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
 $ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
-$uptime = [timespan](Get-SnmpValue -Target core-1 -Object sysUpTime).Value
+$uptime = (Get-SnmpValue -Target core-1 -Object sysUpTime).Value
 
 [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
 [Fathom.SnmpNotifications]::Inform($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()

@@ -80,8 +80,8 @@ Compare-Object -ReferenceObject ($one | Select-Object -Property $name, $value) -
 ```Output
 Object         Value SideIndicator
 ------         ----- -------------
-ifOperStatus.2 2     <=
-ifOperStatus.2 1     =>
+ifOperStatus.2 down  <=
+ifOperStatus.2 up    =>
 ```
 
 ## Is it up?

@@ -31,7 +31,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
               <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
               <!-- The object's own name, not the reference's ToString: `sysName.0`, never the OID. -->
               <TableColumnItem><ScriptBlock>$_.Object.Name</ScriptBlock></TableColumnItem>
-              <TableColumnItem><PropertyName>Value</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Text</PropertyName></TableColumnItem>
             </TableColumnItems>
           </TableRowEntry>
         </TableRowEntries>
@@ -50,8 +50,8 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
             <ListItems>
               <ListItem><Label>Object</Label><ScriptBlock>$_.Object.Name</ScriptBlock></ListItem>
               <ListItem><Label>Oid</Label><ScriptBlock>$_.Object.Oid.ToString()</ScriptBlock></ListItem>
-              <ListItem><PropertyName>Value</PropertyName></ListItem>
-              <ListItem><Label>Type</Label><ScriptBlock>$_.Value.Type</ScriptBlock></ListItem>
+              <ListItem><Label>Value</Label><PropertyName>Text</PropertyName></ListItem>
+              <ListItem><Label>Type</Label><ScriptBlock>$_.Raw.Type</ScriptBlock></ListItem>
               <ListItem><PropertyName>At</PropertyName></ListItem>
               <ListItem><PropertyName>Target</PropertyName></ListItem>
               <ListItem><Label>Scope</Label><ScriptBlock>if ($_.Environment) { "$($_.Environment)/$($_.Scope)" } else { $_.Scope }</ScriptBlock></ListItem>

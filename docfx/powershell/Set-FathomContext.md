@@ -195,7 +195,7 @@ A context piped in is a configuration to build on: the new context starts from t
 ### EXAMPLE 8
 ```powershell
 Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysUpTime -Interval 1s | Set-FathomContext
-Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, @{ Name = 'Value'; Expression = { [timespan]$_.Value } }
+Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
 ```
 
 ```Output

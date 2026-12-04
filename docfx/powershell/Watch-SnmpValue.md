@@ -50,29 +50,29 @@ A watch written into the lab's context, then the first two samples the plane pro
 ### EXAMPLE 2
 ```powershell
 Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus'); Interval = '1s' } }
-Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, @{ Name = 'Status'; Expression = { [int]$_.Value } }
+Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
-Target Object         Status
------- ------         ------
-core-1 ifOperStatus.2      2
+Target Object         Value
+------ ------         -----
+core-1 ifOperStatus.2 down
 ```
 
-Only the samples that match: a port whose ifOperStatus is 2 (down), cast to an integer.
+Only the samples that match: a port whose ifOperStatus is 2. The predicate is the plane's and reads the value as it travelled; the sample's Value in the shell is its label.
 
 ### EXAMPLE 3
 ```powershell
 (Get-FathomContext).Options.Watches.Keys
-Watch-SnmpValue -Where 'Target == "core-2" && Object.Name == "ifOperStatus.2"' -First 1 | ForEach-Object -Process { '{0} {1} is {2}' -f $_.Target, $_.Object.Name, [int]$_.Value }
+Watch-SnmpValue -Where 'Target == "core-2" && Object.Name == "ifOperStatus.2"' -First 1 | ForEach-Object -Process { '{0} {1} is {2}' -f $_.Target, $_.Object.Name, $_.Value }
 ```
 
 ```Output
 ports
-core-2 ifOperStatus.2 is 1
+core-2 ifOperStatus.2 is up
 ```
 
-Writing `-Watches` in place replaced the section, so the context now watches `ports` alone; the predicate picks one object on one switch, and the value is cast to read as a number.
+Writing `-Watches` in place replaced the section, so the context now watches `ports` alone; the predicate picks one object on one switch.
 
 ### EXAMPLE 4
 ```powershell
@@ -83,7 +83,7 @@ $fired[0].Message
 ```
 
 ```Output
-port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-11-28T01:21:03.0073840+00:00
+port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-04T06:20:09.9238710+00:00
 ```
 
 A rule on the watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.

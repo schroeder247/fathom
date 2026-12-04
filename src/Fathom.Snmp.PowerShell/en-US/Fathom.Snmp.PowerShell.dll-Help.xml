@@ -2020,6 +2020,383 @@ core-1b sysUpTimeInstance 3.04:05:06</maml:para>
   </command:command>
   <command:command>
     <command:details>
+      <command:name>Add-SnmpUser</command:name>
+      <maml:description>
+        <maml:para>Write an SNMPv3 user into the configuration, with every secret held as a secure string.</maml:para>
+      </maml:description>
+      <command:verb>Add</command:verb>
+      <command:noun>SnmpUser</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Add-SnmpUser writes a user into the `Security:Users` section of the configuration it is given and hands the configuration on. A v3 target names the user (`User: ops` on its row, or `-User ops` on a read), and the user says how it authenticates: a name alone is noAuthNoPriv, -Auth with a passphrase or a key is authNoPriv, and -Priv with its own is authPriv. Privacy without authentication is not a level RFC 3414 has, and the configuration refuses a user shaped that way when it is set.
+
+Every secret is a secure string, never text on the command line, where the shell's history, a transcript and script-block logging keep what was typed: take one with `Read-Host -AsSecureString`, from `Get-Credential`, or from a vault. -Credential is the user's name and authentication passphrase in one object. The examples below build their secure strings from text only so that they run unattended.
+
+A key in place of a passphrase (-AuthKey, -PrivKey, the hex ConvertTo-SnmpUsmKey derives) keeps the passphrase out of the configuration altogether. Writing a name the configuration already has replaces that user whole.
+
+The lab the examples below run against is described in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Add-SnmpUser</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+          <maml:name>Name</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Auth</maml:name>
+          <maml:description />
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacMd5</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha1</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha256</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha384</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha512</command:parameterValue>
+          </command:parameterValueGroup>
+          <command:parameterValue required="true" variableLength="false">AuthProtocol</command:parameterValue>
+          <dev:type>
+            <maml:name>AuthProtocol</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>AuthPassword</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>AuthKey</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Priv</maml:name>
+          <maml:description />
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Des</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes128</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes192</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes256</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes192Reeder</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes256Reeder</command:parameterValue>
+          </command:parameterValueGroup>
+          <command:parameterValue required="true" variableLength="false">PrivProtocol</command:parameterValue>
+          <dev:type>
+            <maml:name>PrivProtocol</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>PrivPassword</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>PrivKey</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Configuration</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomConfiguration</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomConfiguration</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+      <command:syntaxItem>
+        <maml:name>Add-SnmpUser</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Credential</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">pscredential</command:parameterValue>
+          <dev:type>
+            <maml:name>PSCredential</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Auth</maml:name>
+          <maml:description />
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacMd5</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha1</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha256</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha384</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha512</command:parameterValue>
+          </command:parameterValueGroup>
+          <command:parameterValue required="true" variableLength="false">AuthProtocol</command:parameterValue>
+          <dev:type>
+            <maml:name>AuthProtocol</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Priv</maml:name>
+          <maml:description />
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Des</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes128</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes192</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes256</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes192Reeder</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes256Reeder</command:parameterValue>
+          </command:parameterValueGroup>
+          <command:parameterValue required="true" variableLength="false">PrivProtocol</command:parameterValue>
+          <dev:type>
+            <maml:name>PrivProtocol</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>PrivPassword</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>PrivKey</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Configuration</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomConfiguration</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomConfiguration</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Auth</maml:name>
+        <maml:description>
+          <maml:para>The authentication protocol: `HmacMd5`, `HmacSha1`, `HmacSha256`, `HmacSha384` or `HmacSha512`. `None`, the default, is noAuthNoPriv.</maml:para>
+        </maml:description>
+        <command:parameterValueGroup>
+          <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacMd5</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacSha1</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacSha256</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacSha384</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacSha512</command:parameterValue>
+        </command:parameterValueGroup>
+        <command:parameterValue required="true" variableLength="true">AuthProtocol</command:parameterValue>
+        <dev:type>
+          <maml:name>AuthProtocol</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>AuthKey</maml:name>
+        <maml:description>
+          <maml:para>The authentication key as hex, in place of the passphrase: what ConvertTo-SnmpUsmKey derives, held as a secure string.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
+        <dev:type>
+          <maml:name>SecureString</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>AuthPassword</maml:name>
+        <maml:description>
+          <maml:para>The authentication passphrase, at least eight characters (RFC 3414 §11.2), as a secure string.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
+        <dev:type>
+          <maml:name>SecureString</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByValue)" position="Named" aliases="none">
+        <maml:name>Configuration</maml:name>
+        <maml:description>
+          <maml:para>The configuration to write into; a new one when not given. It binds from the pipeline, so the builder verbs chain.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">FathomConfiguration</command:parameterValue>
+        <dev:type>
+          <maml:name>FathomConfiguration</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Credential</maml:name>
+        <maml:description>
+          <maml:para>The user's name and authentication passphrase as one credential, in place of -Name and -AuthPassword.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">PSCredential</command:parameterValue>
+        <dev:type>
+          <maml:name>PSCredential</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+        <maml:name>Name</maml:name>
+        <maml:description>
+          <maml:para>The USM user name. A name the configuration already has is replaced whole.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Priv</maml:name>
+        <maml:description>
+          <maml:para>The privacy protocol: `Des`, `Aes128`, `Aes192`, `Aes256`, `Aes192Reeder` or `Aes256Reeder`. `None`, the default, is no privacy.</maml:para>
+        </maml:description>
+        <command:parameterValueGroup>
+          <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Des</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Aes128</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Aes192</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Aes256</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Aes192Reeder</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Aes256Reeder</command:parameterValue>
+        </command:parameterValueGroup>
+        <command:parameterValue required="true" variableLength="true">PrivProtocol</command:parameterValue>
+        <dev:type>
+          <maml:name>PrivProtocol</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>PrivKey</maml:name>
+        <maml:description>
+          <maml:para>The privacy key as hex, in place of the privacy passphrase, as a secure string.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
+        <dev:type>
+          <maml:name>SecureString</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>PrivPassword</maml:name>
+        <maml:description>
+          <maml:para>The privacy passphrase, as a secure string.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
+        <dev:type>
+          <maml:name>SecureString</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.FathomConfiguration</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>The configuration to write into.</maml:para>
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.FathomConfiguration</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>The configuration, with the user written.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para />
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$auth = ConvertTo-SecureString -String 'auth-pass-2026' -AsPlainText -Force
+New-FathomConfiguration | Add-SnmpUser -Name operator -Auth HmacSha256 -AuthPassword $auth | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml</dev:code>
+        <dev:remarks>
+          <maml:para>Fathom:
+  Security:
+    Users:
+    - Name: operator
+      Auth: HmacSha256
+      AuthPassword: '***'
+      Priv: None</maml:para>
+          <maml:para>An authNoPriv user. Written to a file, its passphrase is redacted like any other credential; `Export-FathomConfiguration -IncludeSecret` writes it.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$credential = [pscredential]::new('operator', (ConvertTo-SecureString -String 'auth-pass-2026' -AsPlainText -Force))
+$privacy = ConvertTo-SecureString -String 'priv-pass-2026' -AsPlainText -Force
+$configuration = New-FathomConfiguration | Add-SnmpUser -Credential $credential -Auth HmacSha256 -Priv Aes128 -PrivPassword $privacy
+$configuration.Security.Users | Format-List -Property Name, Auth, Priv</dev:code>
+        <dev:remarks>
+          <maml:para>Name : operator
+Auth : HmacSha256
+Priv : Aes128</maml:para>
+          <maml:para>An authPriv user from a credential, which carries the name and the authentication passphrase together, as `Get-Credential -UserName operator` hands one over at a prompt.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass-2026' -AsPlainText -Force
+$key = ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256
+$authKey = ConvertTo-SecureString -String $key.AuthKey -AsPlainText -Force
+Get-FathomContext | New-FathomConfiguration | Add-SnmpUser -Name monitor -Auth HmacSha256 -AuthKey $authKey | Set-FathomContext
+(Get-FathomContext).Options.Security.Users | Format-List -Property Name, Auth, AuthPassword, AuthKey</dev:code>
+        <dev:remarks>
+          <maml:para>Name         : monitor
+Auth         : HmacSha256
+AuthPassword :
+AuthKey      : ***</maml:para>
+          <maml:para>A user that carries its key and no passphrase, added to the session's context beside what it already holds.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>New-FathomConfiguration</maml:linkText>
+        <maml:uri>New-FathomConfiguration.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>ConvertTo-SnmpUsmKey</maml:linkText>
+        <maml:uri>ConvertTo-SnmpUsmKey.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-FathomContext</maml:linkText>
+        <maml:uri>Set-FathomContext.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-SnmpValue</maml:linkText>
+        <maml:uri>Get-SnmpValue.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
       <command:name>ConvertTo-SnmpUsmKey</command:name>
       <maml:description>
         <maml:para>The key a USM passphrase expands to, so a secret store holds the key instead of the words.</maml:para>
@@ -2032,6 +2409,8 @@ core-1b sysUpTimeInstance 3.04:05:06</maml:para>
 
 It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
 
+A passphrase is a secure string, never text on the command line, where the shell's history and a transcript keep what was typed: take it with `Read-Host -AsSecureString` or from a vault. The examples below build theirs from text only so that they run unattended.
+
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
     <command:syntax>
@@ -2040,9 +2419,9 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
           <maml:name>Passphrase</maml:name>
           <maml:description />
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <command:parameterValue required="true" variableLength="false">SecureString</command:parameterValue>
           <dev:type>
-            <maml:name>String</maml:name>
+            <maml:name>SecureString</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
@@ -2081,9 +2460,9 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>PrivPassphrase</maml:name>
           <maml:description />
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <command:parameterValue required="true" variableLength="false">SecureString</command:parameterValue>
           <dev:type>
-            <maml:name>String</maml:name>
+            <maml:name>SecureString</maml:name>
           </dev:type>
         </command:parameter>
       </command:syntaxItem>
@@ -2110,11 +2489,11 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="none">
         <maml:name>Passphrase</maml:name>
         <maml:description>
-          <maml:para>The authentication passphrase. From the pipeline it binds a string or a row's `Passphrase` property.</maml:para>
+          <maml:para>The authentication passphrase, as a secure string. From the pipeline it binds a secure string or a row's `Passphrase` property.</maml:para>
         </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
         <dev:type>
-          <maml:name>String</maml:name>
+          <maml:name>SecureString</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
@@ -2139,11 +2518,11 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>PrivPassphrase</maml:name>
         <maml:description>
-          <maml:para>The privacy passphrase. When not given, the authentication passphrase expands the privacy key too, as most deployments use one passphrase for both.</maml:para>
+          <maml:para>The privacy passphrase, as a secure string. When not given, the authentication passphrase expands the privacy key too, as most deployments use one passphrase for both.</maml:para>
         </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
         <dev:type>
-          <maml:name>String</maml:name>
+          <maml:name>SecureString</maml:name>
         </dev:type>
       </command:parameter>
     </command:parameters>
@@ -2185,7 +2564,8 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:title>--------- EXAMPLE 1 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>ConvertTo-SnmpUsmKey -Passphrase 'auth-pass'</dev:code>
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+ConvertTo-SnmpUsmKey -Passphrase $passphrase</dev:code>
         <dev:remarks>
           <maml:para>      Auth AuthKey
       ---- -------
@@ -2197,7 +2577,9 @@ HmacSha256 C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6</mam
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>ConvertTo-SnmpUsmKey -Passphrase 'auth-pass' -Auth HmacSha1 -Priv Aes128 -PrivPassphrase 'priv-pass' | Format-List</dev:code>
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+$privacy = ConvertTo-SecureString -String 'priv-pass' -AsPlainText -Force
+ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha1 -Priv Aes128 -PrivPassphrase $privacy | Format-List</dev:code>
         <dev:remarks>
           <maml:para>Auth    : HmacSha1
 AuthKey : A41CC3E62D2E6C725FBD4A3CBD3E02D81DDB3916
@@ -2210,7 +2592,8 @@ PrivKey : FF5E085A0EA62531C893B91E7341EE760C10C5F6</maml:para>
         <maml:title>--------- EXAMPLE 3 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>[pscustomobject]@{ Passphrase = 'auth-pass'; Auth = 'HmacMd5' }, [pscustomobject]@{ Passphrase = 'auth-pass'; Auth = 'HmacSha384' } | ConvertTo-SnmpUsmKey | Format-List</dev:code>
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+[pscustomobject]@{ Passphrase = $passphrase; Auth = 'HmacMd5' }, [pscustomobject]@{ Passphrase = $passphrase; Auth = 'HmacSha384' } | ConvertTo-SnmpUsmKey | Format-List</dev:code>
         <dev:remarks>
           <maml:para>Auth    : HmacMd5
 AuthKey : 2745D1907FDD0B07994B39D40CEFCC8F
@@ -2224,7 +2607,8 @@ AuthKey : C4161562E923745D03F406E7515C1537B2AC196081E0F21848BC552A9287421B8DF7E0
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$key = ConvertTo-SnmpUsmKey -Passphrase 'auth-pass' -Auth HmacSha256 -Priv Aes128
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+$key = ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256 -Priv Aes128
 $user = @{ Name = 'monitor'; Auth = [string]$key.Auth; AuthKey = $key.AuthKey; Priv = [string]$key.Priv; PrivKey = $key.PrivKey }
 Set-FathomContext -Security @{ Users = @($user) }
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./with-user.yaml
@@ -2245,7 +2629,8 @@ Get-Content -Path ./with-user.yaml | Select-Object -First 8</dev:code>
         <maml:title>--------- EXAMPLE 5 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>ConvertTo-SnmpUsmKey -Passphrase 'auth-pass' -Auth None</dev:code>
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth None</dev:code>
         <dev:remarks>
           <maml:para>ConvertTo-SnmpUsmKey: noAuthNoPriv has no key to derive (Parameter 'protocol')</maml:para>
           <maml:para>noAuthNoPriv has no key to derive, so `-Auth None` is refused.</maml:para>
@@ -2640,6 +3025,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -2699,6 +3092,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -2915,6 +3318,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -2986,6 +3397,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -3026,6 +3445,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -3980,6 +4409,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -4006,6 +4443,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
@@ -4807,6 +5254,14 @@ The snapshot carries the Target it came from; several targets piped in are read 
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -4843,6 +5298,16 @@ The snapshot carries the Target it came from; several targets piped in are read 
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
@@ -5054,6 +5519,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -5080,6 +5553,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
@@ -5363,6 +5846,14 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -5398,6 +5889,16 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
@@ -5662,7 +6163,7 @@ IpNetToPhysicalState       : Reachable</maml:para>
     <maml:description>
       <maml:para>Get-SnmpValue reads every object -Object names and emits one SnmpVariableSample per instance it read. A name means every instance it names: a scalar's name its one instance (`sysName` reads `sysName.0`) and an instance itself (`IF-MIB::ifInOctets.3`), all of them in one GetRequest — several objects cost one round trip, not one each; a column's or a table's name (`ifDescr`) every row, walked after the GET. A name resolves against the context's MIB when the cmdlet runs, a dotted OID works anywhere a name does, and names tab-complete.
 
-Each sample is the SDK's own: Object (the name and OID), Value (the typed SnmpValue), At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). Cast Value to the CLR type you want — `[string]$_.Value`, `[long]$_.Value`, `[timespan]$_.Value` for TimeTicks — or compare it as text with -like. On screen and in Export-Csv, Value reads the way the object's MIB defines it — the same rule Get-SnmpTable and the CLI follow: an enumeration by its label (`up`), an OID by its name (`hrStorageRam`), and an OCTET STRING by its textual convention's DISPLAY-HINT (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`); the cast still reaches the typed value. A v2 exception in the reply (noSuchObject, noSuchInstance) is a value that renders by name, not a failure.
+Each sample is the SDK's own: Object (the name and OID), Value, At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). In the shell, Value is the value you compare and compute with, by the rule a Get-SnmpTable cell follows: a counter or a gauge is a number, TimeTicks a timespan, an enumeration its label (`up`), an OID its name (`hrStorageRam`), and an OCTET STRING what its textual convention's DISPLAY-HINT makes of it (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`). So `Where-Object Value -gt 1000`, `Where-Object Value -eq 'up'`, `Sort-Object Value`, `Measure-Object Value -Sum` and `$_.Value * 8` do what they say, with no cast. Text is the value as the screen and the CLI show it. Raw is the value as the agent sent it, typed, for a script that asks: `$_.Raw.Type`, `$_.Raw.As[long]()`. A v2 exception in the reply (noSuchObject, noSuchInstance) is not a failure: its Value is `$null`, its Text names it, and `$_.Raw.IsException` is true.
 
 A name that is a group of scalars the context knows as a type — `system`, or any group of a module the SDK ships typed or Import-SnmpMib compiled — reads as that group's compiled record instead of samples: `Get-SnmpValue -Object system` is one GET of the group's scalars bound to `Fathom.Mibs.SnmpV2Mib+SystemGroup`, the object C#'s `GetValueAsync(SnmpV2Mib.System)` returns, each scalar a typed property, with the Target it came from. Other names in the same call are read as samples, as before.
 
@@ -5737,6 +6238,14 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -5802,6 +6311,16 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
         <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
           <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
@@ -5946,16 +6465,16 @@ core-1             sysLocation.0                dc-a, rack 4</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$uptime = Get-SnmpValue -Target core-1 -Object sysUpTime
-([timespan]$uptime.Value).TotalHours
+$uptime.Value.TotalHours
 $octets = Get-SnmpValue -Target core-1 -Object ifInOctets.1
-[long]$octets.Value / 1MB
+$octets.Value / 1MB
 $location = Get-SnmpValue -Target core-1 -Object sysLocation
-([string]$location.Value).Split(', ')[1]</dev:code>
+$location.Value.Split(', ')[1]</dev:code>
         <dev:remarks>
           <maml:para>76.085
 5
 rack 4</maml:para>
-          <maml:para>Each Value cast to the CLR type it holds: TimeTicks to `[timespan]`, a Counter32 to `[long]`, an OCTET STRING to `[string]`.</maml:para>
+          <maml:para>Each Value is already the type it reads as: TimeTicks a timespan, a Counter32 a number, an OCTET STRING text.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -5983,7 +6502,7 @@ core-2             sysLocation.0                dc-a, rack 5</maml:para>
 Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 11/30/2026 16:24:42 +00:00
+At     : 12/04/2026 06:20:18 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString</maml:para>
@@ -6008,11 +6527,13 @@ Syntax : DisplayString</maml:para>
         </maml:introduction>
         <dev:code>$missing = Get-SnmpValue -Target core-1 -Object ifDescr.9
 $missing
-$missing.Value.IsException</dev:code>
+$null -eq $missing.Value
+$missing.Raw.IsException</dev:code>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
 core-1             ifDescr.9                    noSuchInstance
+True
 True</maml:para>
           <maml:para>An instance the agent does not hold is a value, `noSuchInstance`, not an error, and `IsException` says so.</maml:para>
         </dev:remarks>
@@ -6839,7 +7360,7 @@ dc-a, rack 4</maml:para>
     <maml:description>
       <maml:para>Invoke-SnmpWalk asks a device for every object beneath -Subtree, in OID order, and emits one SnmpVariableSample per object as it arrives. On a v2c or v3 target the walk is GETBULK — up to twenty-five successors per round trip, fewer if the agent answers tooBig — and on a v1 target it is one GETNEXT per object; it ends at the first object outside the subtree, or at endOfMibView. A subtree with nothing beneath its root — an instance such as `sysName.0` — is read with one GET and answers that instance, as `snmpwalk` does. -Subtree is a MIB name (`system`, `ifTable`, `interfaces`) or a dotted OID.
 
-Every sample has the same shape Get-SnmpValue emits, so the shell's own verbs compose on names and values: `Where-Object { $_.Object.Name -like 'ifInOctets.*' }`, `Group-Object { $_.Definition.Name }`, `[long]$_.Value`. The walk is a stream: `Select-Object -First` stops it at the device, and a long walk of one target reports progress.
+Every sample has the same shape Get-SnmpValue emits, so the shell's own verbs compose on names and values: `Where-Object { $_.Object.Name -like 'ifInOctets.*' }`, `Group-Object { $_.Definition.Name }`, `Where-Object Value -gt 1000`, `Sort-Object Value`. The walk is a stream: `Select-Object -First` stops it at the device, and a long walk of one target reports progress.
 
 Several targets piped in are walked side by side, at most -ThrottleLimit at once, and each sample says which target it came from. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
     </maml:description>
@@ -6887,6 +7408,14 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -6913,6 +7442,16 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="Oid">
@@ -7066,11 +7605,11 @@ core-1             sysORUpTime.3                00:00:00</maml:para>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Invoke-SnmpWalk -Target core-1 -Subtree ifTable | Where-Object { $_.Object.Name -like 'ifInOctets.*' } | ForEach-Object { '{0} = {1:N0} octets' -f $_.Object.Name, [long]$_.Value }</dev:code>
+        <dev:code>Invoke-SnmpWalk -Target core-1 -Subtree ifTable | Where-Object { $_.Object.Name -like 'ifInOctets.*' } | ForEach-Object { '{0} = {1:N0} octets' -f $_.Object.Name, $_.Value }</dev:code>
         <dev:remarks>
           <maml:para>ifInOctets.1 = 5,242,880 octets
 ifInOctets.2 = 0 octets</maml:para>
-          <maml:para>One column of the table, filtered by name on the way past and each Value cast to `[long]` to format it as a number.</maml:para>
+          <maml:para>One column of the table, filtered by name on the way past; each Value is a number, so it formats as one.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -8029,7 +8568,7 @@ core-2</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysUpTime -Interval 1s | Set-FathomContext
-Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, @{ Name = 'Value'; Expression = { [timespan]$_.Value } }</dev:code>
+Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
           <maml:para>Target Object            Value
 ------ ------            -----
@@ -8339,6 +8878,14 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -8398,6 +8945,16 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
@@ -8550,11 +9107,13 @@ core-1             sysLocation.0                dc-a, rack 6</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$written = Set-SnmpValue -Target core-1 -Object ifAdminStatus.2 -Value 2 -Confirm:$false
-$written.Value.Type
-[long]$written.Value
+$written.Raw.Type
+$written.Value
+[long]$written.Raw
 Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property IfIndex, ifDescr, ifAdminStatus, ifOperStatus</dev:code>
         <dev:remarks>
           <maml:para>Integer
+down
 2
 
 IfIndex IfDescr IfAdminStatus IfOperStatus
@@ -8678,6 +9237,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -8704,6 +9271,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
@@ -9011,12 +9588,12 @@ core-2             sysName.0                    core-2</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus'); Interval = '1s' } }
-Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, @{ Name = 'Status'; Expression = { [int]$_.Value } }</dev:code>
+Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
-          <maml:para>Target Object         Status
------- ------         ------
-core-1 ifOperStatus.2      2</maml:para>
-          <maml:para>Only the samples that match: a port whose ifOperStatus is 2 (down), cast to an integer.</maml:para>
+          <maml:para>Target Object         Value
+------ ------         -----
+core-1 ifOperStatus.2 down</maml:para>
+          <maml:para>Only the samples that match: a port whose ifOperStatus is 2. The predicate is the plane's and reads the value as it travelled; the sample's Value in the shell is its label.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -9024,11 +9601,11 @@ core-1 ifOperStatus.2      2</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>(Get-FathomContext).Options.Watches.Keys
-Watch-SnmpValue -Where 'Target == "core-2" &amp;&amp; Object.Name == "ifOperStatus.2"' -First 1 | ForEach-Object -Process { '{0} {1} is {2}' -f $_.Target, $_.Object.Name, [int]$_.Value }</dev:code>
+Watch-SnmpValue -Where 'Target == "core-2" &amp;&amp; Object.Name == "ifOperStatus.2"' -First 1 | ForEach-Object -Process { '{0} {1} is {2}' -f $_.Target, $_.Object.Name, $_.Value }</dev:code>
         <dev:remarks>
           <maml:para>ports
-core-2 ifOperStatus.2 is 1</maml:para>
-          <maml:para>Writing `-Watches` in place replaced the section, so the context now watches `ports` alone; the predicate picks one object on one switch, and the value is cast to read as a number.</maml:para>
+core-2 ifOperStatus.2 is up</maml:para>
+          <maml:para>Writing `-Watches` in place replaced the section, so the context now watches `ports` alone; the predicate picks one object on one switch.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -9040,7 +9617,7 @@ Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.2'); Interval
 $samples = Watch-SnmpValue -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message</dev:code>
         <dev:remarks>
-          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-11-28T01:21:03.0073840+00:00</maml:para>
+          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-04T06:20:09.9238710+00:00</maml:para>
           <maml:para>A rule on the watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
         </dev:remarks>
       </command:example>

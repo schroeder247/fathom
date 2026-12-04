@@ -61,7 +61,7 @@ public sealed class CmdletTests : IAsyncLifetime
         _wide = _counting.Serve();
 
         InitialSessionState state = InitialSessionState.CreateDefault();
-        state.ImportPSModule(typeof(GetSnmpValueCommand).Assembly.Location);
+        state.ImportPSModule(Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1"));   // as Import-Module loads it: the manifest, with its types and format files
 
         _runspace = RunspaceFactory.CreateRunspace(state);
         _runspace.Open();
@@ -418,25 +418,95 @@ public sealed class CmdletTests : IAsyncLifetime
     public void Invoke_SnmpWalk_renders_a_value_by_its_definition()
         => Assert.Equal("00:1A:2B:3C:4D:5E", Text(Assert.Single(Run($"Invoke-SnmpWalk {Address} ifPhysAddress")), "Value"));
 
-    /// <summary><b>L1.</b> The rendering is a view: the value itself stays typed, so a script still casts and computes.</summary>
+    /// <summary>
+    /// <b>A read's value is what an operator compares, as a table's cell already is.</b> <c>Where-Object Value -gt</c>,
+    /// <c>-eq</c> against the text the screen shows, <c>Sort-Object</c>, <c>Measure-Object -Sum</c> and arithmetic all
+    /// meet a number, a label, a <see cref="TimeSpan"/> or text -- not the wire value, which compared equal to
+    /// nothing and summed to an error. The wire value stays one member away, as <c>Raw</c>.
+    /// </summary>
     [Fact]
-    public void A_rendered_value_still_casts_as_its_type()
+    public void A_read_value_compares_sorts_and_sums_as_what_it_is()
     {
-        Collection<PSObject> typed = Run($"$s = Get-SnmpValue {Address} ifAdminStatus.1; [long]$s.Value; $s.Value.Type; $s.Value.As[int]()");
+        Collection<PSObject> got = Run($$"""
+            $octets = Get-SnmpValue {{Address}} ifInOctets.1
+            $octets.Value -gt 100                                                     # a counter is a number
+            $octets.Value * 8
+            (Get-SnmpValue {{Address}} ifInOctets.1 | Measure-Object Value -Sum).Sum
+            @(Get-SnmpValue {{Address}} sysName.0, sysDescr.0 | Where-Object Value -eq 'core-1').Count   # text is text
+            $status = Get-SnmpValue {{Address}} ifAdminStatus.1
+            $status.Value -eq 'down'                                                  # an enumeration is its label, as the screen shows it
+            $status.Value
+            (Get-SnmpValue {{Address}} ifPhysAddress.1).Value                         # a hinted octet string is its rendering
+            """);
 
-        Assert.Equal(2L, typed[0].BaseObject);
-        Assert.Equal(SmiType.Integer, typed[1].BaseObject);
-        Assert.Equal(2, typed[2].BaseObject);
+        Assert.Equal(true, got[0].BaseObject);
+        Assert.Equal(4000UL, got[1].BaseObject);
+        Assert.Equal(500d, got[2].BaseObject);
+        Assert.Equal(1, got[3].BaseObject);
+        Assert.Equal(true, got[4].BaseObject);
+        Assert.Equal("down", got[5].BaseObject);
+        Assert.Equal("00:1A:2B:3C:4D:5E", got[6].BaseObject);
     }
 
-    /// <summary><b>L2.</b> ConvertTo-Json of a sample carries the value as it reads, and its type — it used to drop the value.</summary>
+    /// <summary><b>L1.</b> The wire value is still there, typed, for the script that asks what the agent sent: <c>Raw</c>.</summary>
     [Fact]
-    public void ConvertTo_Json_of_a_sample_carries_its_rendered_value()
+    public void The_wire_value_is_one_member_away()
     {
-        JsonNode json = JsonNode.Parse((string)Assert.Single(Run($"Get-SnmpValue {Address} ifAdminStatus.1 | ConvertTo-Json -Depth 2 -WarningAction SilentlyContinue")).BaseObject)!;
+        Collection<PSObject> typed = Run($"$s = Get-SnmpValue {Address} ifAdminStatus.1; [long]$s.Raw; $s.Raw.Type; $s.Raw.As[int](); $s.Raw.IsException");
 
-        Assert.Equal("down", (string?)json["Text"]);
-        Assert.Equal((int)SmiType.Integer, (int?)json["Value"]?["Type"]);
+        Assert.Equal(2L, typed[0].BaseObject);                                      // the number behind the label
+        Assert.Equal(SmiType.Integer, typed[1].BaseObject);
+        Assert.Equal(2, typed[2].BaseObject);
+        Assert.Equal(false, typed[3].BaseObject);
+    }
+
+    /// <summary>What the agent says is absent has no value to compare: <c>$null</c>, with the reason in <c>Text</c> and <c>Raw</c>.</summary>
+    [Fact]
+    public void An_absent_instance_has_no_value_and_says_why()
+    {
+        Collection<PSObject> got = Run($"$s = Get-SnmpValue {Address} sysName.7; $null -eq $s.Value; $s.Text; $s.Raw.IsException");
+
+        Assert.Equal(true, got[0].BaseObject);
+        Assert.Equal("noSuchInstance", got[1].BaseObject);
+        Assert.Equal(true, got[2].BaseObject);
+    }
+
+    /// <summary><b>L2.</b> ConvertTo-Json of a read carries the value as a script reads it: a number as a number, a label as its label.</summary>
+    [Fact]
+    public void ConvertTo_Json_of_a_read_carries_its_value()
+    {
+        JsonNode json = JsonNode.Parse((string)Assert.Single(Run($"Get-SnmpValue {Address} ifAdminStatus.1, ifInOctets.1 | Select-Object Target, Text, Value | ConvertTo-Json")).BaseObject)!;
+
+        Assert.Equal("down", (string?)json[0]!["Value"]);
+        Assert.Equal("down", (string?)json[0]!["Text"]);
+        Assert.Equal(500, (long?)json[1]!["Value"]);
+    }
+
+    /// <summary>
+    /// <b>A parameter takes several values.</b> <c>-Target a, b</c> is the shell's first idiom (the cmdlet guidelines'
+    /// "support arrays for parameters"); it was refused as "'System.Object[]' is not a target".
+    /// </summary>
+    [Fact]
+    public void A_read_takes_several_targets_as_an_array()
+    {
+        Collection<PSObject> got = Run($"Get-SnmpValue -Target {Address}, {WideAddress} -Object ifDescr.1 | Sort-Object Value | ForEach-Object Value");
+
+        Assert.Equal(["eth0", "eth1"], got.Select(value => (string)value.BaseObject));
+    }
+
+    /// <summary>A read says how many times it asks again, as the command line's <c>--retries</c> does: a dark host costs one timeout when told so.</summary>
+    [Fact]
+    public void A_read_says_its_retries()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("Get-SnmpValue -Target 127.0.0.1:9 -Object sysName.0 -Timeout 200ms -Retries 0");
+
+        shell.Invoke();
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.Contains("did not answer within 0.2s", refused.Exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("attempts", refused.Exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -572,6 +642,82 @@ public sealed class CmdletTests : IAsyncLifetime
 
         Assert.Equal("core-1", read.Text);
         Assert.Equal(TimeSpan.FromMilliseconds(milliseconds), new IntervalTransformationAttribute().Transform(null!, written));
+    }
+
+    /// <summary>An agent that hears every request and answers none, so a read of it lasts as long as its timeout.</summary>
+    private sealed class Silent : ISnmpAgent
+    {
+        private int _heard;
+
+        public int Heard => Volatile.Read(ref _heard);
+
+        public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _heard);
+            return ValueTask.FromResult<SnmpMessage?>(null);
+        }
+    }
+
+    /// <summary>
+    /// <b>Ctrl+C reaches every cmdlet that reads.</b> <c>Get-SnmpIdentity</c>, <c>Get-SnmpLink</c> and
+    /// <c>Find-SnmpDevice</c> called the SDK without a token and waited for it on the pipeline thread, so stopping one
+    /// over a fleet with dark devices in it waited out every timeout first. They run on the engine's own stop token
+    /// now, as the reads do: stopped, the request in flight is abandoned at once.
+    /// </summary>
+    [Theory]
+    [InlineData("Get-SnmpIdentity")]
+    [InlineData("Get-SnmpLink")]
+    [InlineData("Find-SnmpDevice")]
+    public async Task Stopping_a_cmdlet_that_explores_abandons_the_request_in_flight(string command)
+    {
+        var silent = new Silent();
+        await using ISnmpListener dark = silent.Serve();
+        Run($"Set-FathomContext -Environments @{{ lab = @{{ Timeout = '60s'; Retries = 0; Targets = @(@{{ Name = 'dark'; Address = '127.0.0.1:{dark.EndPoint.Port}' }}) }} }} -Identify @{{ }}");
+        int before = silent.Heard;                                                       // the context may have asked on its own account already
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript(command);
+
+        IAsyncResult running = shell.BeginInvoke();
+        Assert.True(await Eventually.TrueAsync(() => silent.Heard > before), "the cmdlet should have asked the target");
+        long stopped = System.Diagnostics.Stopwatch.GetTimestamp();
+        shell.Stop();
+
+        Assert.True(running.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(20)), "a stopped cmdlet should end long before its sixty-second timeout");
+        Assert.InRange(System.Diagnostics.Stopwatch.GetElapsedTime(stopped), TimeSpan.Zero, TimeSpan.FromSeconds(20));
+    }
+
+    /// <summary>
+    /// <b>A day is a day.</b> In argument mode the shell reads an unquoted <c>1d</c> as the decimal literal 1 before any
+    /// cmdlet sees it (about_Numeric_Literals: <c>d</c> is decimal, <c>s</c> short, <c>l</c> long), and a bare number
+    /// is seconds here -- so <c>-Every 1d</c> ran eighty-six thousand four hundred times too often, silently. The
+    /// engine keeps the text the operator typed beside the number it made of it, and the interval is read from that.
+    /// Through the binder, because that is where the literal is made: a transformation handed the string <c>"1d"</c>
+    /// was always right.
+    /// </summary>
+    [Theory]
+    [InlineData("1d", 86_400)]
+    [InlineData("2d", 172_800)]
+    [InlineData("30s", 30)]
+    [InlineData("90", 90)]
+    [InlineData("'1d'", 86_400)]
+    public void An_interval_written_with_its_unit_binds_as_that_unit(string written, int seconds)
+    {
+        var configuration = (FathomConfiguration)Assert.Single(Run($"New-FathomConfiguration | Set-SnmpIdentify -Every {written}")).BaseObject;
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), configuration.Identify!.Every);
+    }
+
+    /// <summary>A numeric literal whose suffix is no unit of time (<c>2l</c> is the long 2) is refused, never read as seconds by guess.</summary>
+    [Fact]
+    public void A_numeric_literal_with_another_suffix_is_not_an_interval()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("New-FathomConfiguration | Set-SnmpIdentify -Every 2l");
+
+        Assert.Empty(shell.Invoke());
+        Assert.Contains("'2l' is not an interval", Assert.Single(shell.Streams.Error).Exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -735,7 +881,7 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void The_manifest_exports_exactly_the_compiled_cmdlets()
     {
-        string[] exported = [.. Run("Get-Command -Module Fathom.Snmp.PowerShell | Select-Object -ExpandProperty Name").Select(v => v.BaseObject.ToString()!)];
+        string[] exported = [.. Run("Get-Command -Module Fathom.Snmp | Select-Object -ExpandProperty Name").Select(v => v.BaseObject.ToString()!)];
         string[] compiled = [.. typeof(GetSnmpValueCommand).Assembly.GetTypes()
             .Select(t => t.GetCustomAttributes(typeof(CmdletAttribute), false).OfType<CmdletAttribute>().SingleOrDefault())
             .Where(a => a is not null)
@@ -746,9 +892,10 @@ public sealed class CmdletTests : IAsyncLifetime
 
     /// <summary>
     /// The manifest an operator imports is a manifest PowerShell accepts, and it brings every cmdlet and the
-    /// drive. The other cases load the assembly directly, which never parses the .psd1 -- so an invalid key in it
-    /// (ProvidersToExport, which no PowerShell version accepts) failed every <c>Import-Module Fathom.Snmp</c> while
-    /// the suite stayed green.
+    /// drive, in a session that starts without it. The cases once loaded the assembly directly, which never
+    /// parses the .psd1 -- so an invalid key in it (ProvidersToExport, which no PowerShell version accepts) failed
+    /// every <c>Import-Module Fathom.Snmp</c> while the suite stayed green. They import the manifest now, since the
+    /// types file it names is where a sample gets the value the shell compares.
     /// </summary>
     [Fact]
     public void The_shipped_manifest_imports_and_brings_every_cmdlet_and_the_drive()
@@ -1445,7 +1592,7 @@ public sealed class CmdletTests : IAsyncLifetime
     public void Two_runspaces_have_their_own_contexts()
     {
         InitialSessionState state = InitialSessionState.CreateDefault();
-        state.ImportPSModule(typeof(GetSnmpValueCommand).Assembly.Location);
+        state.ImportPSModule(Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1"));   // as Import-Module loads it: the manifest, with its types and format files
         using Runspace other = RunspaceFactory.CreateRunspace(state);
         other.Open();
 

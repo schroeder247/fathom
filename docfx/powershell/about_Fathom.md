@@ -6,7 +6,7 @@
 Typed, MIB-aware SNMP from the PowerShell prompt, over the Fathom SDK — and the rules every Fathom cmdlet shares.
 
 # LONG DESCRIPTION
-Every Fathom cmdlet emits objects, not text. A read emits the SDK's own SnmpVariableSample — one object's value on one target at one instant: Object (the name and OID), Value (the typed SnmpValue), At (when it was read), Definition (what the MIB says about the object), and Target, Scope and Environment (where in the context's tree it came from: a read fills Target only; samples from the plane, through Watch-SnmpValue, carry Scope and Environment too). Cast Value to the CLR type you want — [string]$s.Value, [long]$s.Value, [int]$s.Value, [timespan]$s.Value for TimeTicks — or compare it as text with -like; -eq against a string needs the cast. A v2 exception in a reply (noSuchObject, noSuchInstance, endOfMibView) is a value, not a failure: it renders by name and $s.Value.IsException is true.
+Every Fathom cmdlet emits objects, not text. A read emits the SDK's own SnmpVariableSample — one object's value on one target at one instant: Object (the name and OID), Value, At (when it was read), Definition (what the MIB says about the object), and Target, Scope and Environment (where in the context's tree it came from: a read fills Target only; samples from the plane, through Watch-SnmpValue, carry Scope and Environment too). In the shell, Value is the value you compare and compute with: a counter or gauge a number, TimeTicks a timespan, an enumeration its label, anything else what its MIB renders it as — so Where-Object Value -gt 1000, Sort-Object Value and Measure-Object Value -Sum work with no cast. Text is the value as the screen shows it, and Raw is the value as the agent sent it, typed ($s.Raw.Type, $s.Raw.As[long]()). A v2 exception in a reply (noSuchObject, noSuchInstance, endOfMibView) is an answer, not a failure: its Value is $null, its Text names it and $s.Raw.IsException is true.
 
 A MIB name resolves against the context's MIB when the cmdlet runs and tab-completes as you type; a target name resolves against the context's tree; a write asks first; a context follows its configuration.
 
@@ -17,8 +17,9 @@ This topic holds the rules that are the same for every cmdlet, so that each cmdl
 ```
 The context               Set-FathomContext, Get-FathomContext, Get-FathomConfiguration
 The configuration         New-FathomConfiguration, Add-FathomEnvironment, Add-FathomScope,
-                          Add-SnmpTarget, Add-FathomWatch, Add-FathomPolicy, Add-FathomSink,
-                          Set-SnmpIdentify, Export-FathomConfiguration, Import-FathomConfiguration
+                          Add-SnmpTarget, Add-SnmpUser, Add-FathomWatch, Add-FathomPolicy,
+                          Add-FathomSink, Set-SnmpIdentify, Export-FathomConfiguration,
+                          Import-FathomConfiguration
 Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue,
                           Test-SnmpTarget
 Explore the network       Get-SnmpIdentity, Get-SnmpNeighbor, Get-SnmpLink,
@@ -138,10 +139,10 @@ core-1             sysName.0                    core-1
 core-2             sysName.0                    core-2
 ```
 
-The value is typed; cast it to the type you want.
+The value is already the type it reads as.
 
 ```powershell
-([timespan](Get-SnmpValue -Target core-1 -Object sysUpTime).Value).TotalHours
+(Get-SnmpValue -Target core-1 -Object sysUpTime).Value.TotalHours
 ```
 
 ```Output
@@ -199,7 +200,7 @@ catch { $_.Exception.Message }
 # SEE ALSO
 Get-Help Get-SnmpValue -Full — every cmdlet's own help: synopsis, description, parameters, inputs, outputs and examples, the same text as the cmdlet reference on the documentation site (docfx/powershell).
 
-Get-Command -Module Fathom.Snmp — the twenty-nine cmdlets.
+Get-Command -Module Fathom.Snmp — the thirty-three cmdlets.
 
 The PowerShell cookbook on the documentation site — short recipes, one task each, run against the lab.
 

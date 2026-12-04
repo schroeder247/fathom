@@ -121,13 +121,13 @@ core-1             sysUpTimeInstance            3.04:05:06
 
 ## 4. Use a value as a number, a string or a time
 
-`Value` is the typed SNMP value; cast it to the .NET type you want.
+`Value` is already the .NET value it reads as: a counter a number, TimeTicks a timespan, text a string.
 
 ```powershell
 $upTime = Get-SnmpValue -Target core-1 -Object sysUpTime
 $octets = Get-SnmpValue -Target core-1 -Object ifInOctets.1
-"core-1 has been up {0:N0} hours" -f ([timespan]$upTime.Value).TotalHours
-"port 1 has received {0:N0} MB" -f ([long]$octets.Value / 1MB)
+"core-1 has been up {0:N0} hours" -f $upTime.Value.TotalHours
+"port 1 has received {0:N0} MB" -f ($octets.Value / 1MB)
 ```
 
 ```Output
@@ -482,7 +482,8 @@ RFC 3414 expands a passphrase to a key before any engine is involved; that key, 
 secret store should hold.
 
 ```powershell
-ConvertTo-SnmpUsmKey -Passphrase 'auth-pass' -Auth HmacSha256 | Format-List
+$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256 | Format-List
 ```
 
 ```Output

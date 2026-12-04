@@ -1,52 +1,75 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Management.Automation;
+using System.Management.Automation.Runspaces;
 using Fathom.Snmp;
 
 namespace Fathom.PowerShell;
 
 /// <summary>
-/// <b>A sample as the shell shows it: the same record, its value reading the way its MIB says.</b>
+/// <b>A sample as the shell reads it: the same record, with the value an operator compares.</b> The getters of
+/// the members <c>Fathom.types.ps1xml</c> gives <see cref="SnmpVariableSample"/>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The SDK's sample keeps its value typed, and that is right: <c>[long]$s.Value</c>, <c>$s.Value.Type</c> and
-/// <c>$s.Value.As[long]()</c> are what a script computes with. But the shell prints a property by its
-/// <c>ToString()</c>, and a bare <see cref="SnmpValue"/> does not know its definition, so a MAC address went
-/// to the screen and to <c>Export-Csv</c> as <c>0x001A2B…</c> while <c>Get-SnmpTable</c> printed the same
-/// object as <c>00:1A:2B:…</c> (L1).
+/// The SDK's sample carries the wire value, an <see cref="SnmpValue"/>, and that is right for C#: a program asks
+/// it <c>As&lt;T&gt;()</c>. At a prompt it is the wrong thing to hand over. The shell compares, sorts, sums and
+/// multiplies with its own operators, and they do not reach inside a tagged union:
+/// <c>Where-Object Value -eq 'core-1'</c> matched nothing, <c>-gt 1000</c> failed as "not IComparable",
+/// <c>Measure-Object Value -Sum</c> as "not numeric", and <c>$s.Value * 8</c> for want of an operator -- while
+/// <c>Get-SnmpTable</c> answered the same object as a number, a label or a <see cref="TimeSpan"/>, and every one of
+/// those worked on it.
 /// </para>
 /// <para>
-/// So the sample is emitted as itself, with its <c>Value</c> shadowed by the same value wrapped once in a
-/// <see cref="PSObject"/> that prints by <see cref="SnmpMib.Format(SnmpVariableSample)"/> — the rule the CLI
-/// and the table view use. Every cast and member still reaches the <see cref="SnmpValue"/> beneath, because
-/// that is what a <see cref="PSObject"/> is for.
+/// So in the shell a sample's <c>Value</c> is what a table's cell is, by the one rule both use
+/// (<see cref="SnmpRowView.Plain"/>): a counter or gauge as a number, an enumerated INTEGER as its label,
+/// TimeTicks as a <see cref="TimeSpan"/>, anything else as its MIB renders it, and <see langword="null"/> where
+/// the agent says there is nothing or the read failed. <c>Text</c> is that value as the screen shows it, and
+/// <c>Raw</c> is the wire value for the script that asks what the agent sent (<c>$s.Raw.Type</c>,
+/// <c>$s.Raw.IsException</c>, <c>$s.Raw.As[long]()</c>).
+/// </para>
+/// <para>
+/// They are members of the type, not of each object a cmdlet writes: the shell's extended type system puts a
+/// member a types file declares in front of the .NET property of the same name, wherever the object came from.
+/// So a sample a cmdlet emitted, one read from the context's plane and one a script made with the SDK all compare
+/// the same way, and the object is the SDK's own record throughout (applied §5.9t: the module adapts to the shell,
+/// the SDK does not). An earlier form wrapped each emitted sample's value in an object that printed as its
+/// rendering; it printed right and compared wrong, and only on the samples a cmdlet had touched.
 /// </para>
 /// </remarks>
-internal static class SnmpSampleView
+public static class SnmpSampleView
 {
-    /// <summary>The sample, ready for the shell: a failure prints as what happened, never as the NULL its value holds.</summary>
-    /// <param name="sample">What the device answered, or why it could not (PHILOSOPHY-APPLIED §5.9ai).</param>
-    /// <param name="mib">The MIB its value renders through.</param>
-    public static PSObject From(SnmpVariableSample sample, SnmpMib mib)
+    /// <summary>The value as an operator compares it: <c>Value</c> in the shell.</summary>
+    /// <param name="sample">The sample, as the shell holds it.</param>
+    public static object? Value(PSObject sample)
     {
-        ArgumentNullException.ThrowIfNull(sample);
-        ArgumentNullException.ThrowIfNull(mib);
-        var view = new PSObject(sample);
-        string text = sample.Failure is { } failure ? $"failed: {failure.Message}" : mib.Format(sample);
-        view.Properties.Add(new PSNoteProperty(nameof(SnmpVariableSample.Value), new Rendered(sample.Value, text)));
-        view.Properties.Add(new PSNoteProperty(nameof(SnmpVariableSample.Text), text));   // the context's MIB names an OID value too
-        return view;
+        SnmpVariableSample read = Sample(sample);
+        return read.Failure is null ? SnmpRowView.Plain(read.Value, Definition(read), Mib) : null;
     }
 
-    /// <summary>
-    /// A value that prints as its MIB renders it — to whoever calls <see cref="object.ToString()"/>: the
-    /// formatter, <c>Export-Csv</c>, <c>ConvertTo-Csv</c> — and is the value for everything else. The shell's
-    /// own string conversion (<c>"$($s.Value)"</c>, <c>[string]</c>) reaches the value beneath and keeps its
-    /// natural text, as it always has.
-    /// </summary>
-    private sealed class Rendered(SnmpValue value, string text) : PSObject(value)
+    /// <summary>The value as the screen shows it, or what went wrong: <c>Text</c> in the shell.</summary>
+    /// <param name="sample">The sample, as the shell holds it.</param>
+    public static string Text(PSObject sample)
     {
-        public override string ToString() => text;
+        SnmpVariableSample read = Sample(sample);
+        return read.Failure is { } failure ? $"failed: {failure.Message}" : Mib.Format(read.Value, Definition(read));
     }
+
+    /// <summary>The wire value, typed as the agent sent it: <c>Raw</c> in the shell.</summary>
+    /// <param name="sample">The sample, as the shell holds it.</param>
+    public static SnmpValue Raw(PSObject sample) => Sample(sample).Value;
+
+    private static SnmpVariableSample Sample(PSObject sample)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+        return (SnmpVariableSample)sample.BaseObject;
+    }
+
+    // The session's MIB names what a sample does not carry: an OID value, and the definition of a sample read
+    // before its module was loaded. A member read where there is no runspace (a test, a host's own thread) has
+    // the built-in MIB.
+    private static SnmpMib Mib => Runspace.DefaultRunspace is { } runspace ? FathomContexts.Current(runspace).Mib : SnmpMib.Default;
+
+    private static MibNode? Definition(SnmpVariableSample sample)
+        => sample.Definition ?? (sample.Object.IsResolved ? Mib.Find(sample.Object.Oid) : Mib.Find(sample.Object.Name));
 }

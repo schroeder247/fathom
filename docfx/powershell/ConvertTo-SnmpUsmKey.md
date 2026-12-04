@@ -15,8 +15,8 @@ The key a USM passphrase expands to, so a secret store holds the key instead of 
 ## SYNTAX
 
 ```
-ConvertTo-SnmpUsmKey [-Passphrase] <String> [[-Auth] <AuthProtocol>] [-Priv <PrivProtocol>]
- [-PrivPassphrase <String>] [<CommonParameters>]
+ConvertTo-SnmpUsmKey [-Passphrase] <SecureString> [[-Auth] <AuthProtocol>] [-Priv <PrivProtocol>]
+ [-PrivPassphrase <SecureString>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -25,13 +25,16 @@ RFC 3414 §2.6 expands an SNMPv3 passphrase to a key before any engine is involv
 
 It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
 
+A passphrase is a secure string, never text on the command line, where the shell's history and a transcript keep what was typed: take it with `Read-Host -AsSecureString` or from a vault. The examples below build theirs from text only so that they run unattended.
+
 The lab the examples below run against is described in about_Fathom.
 
 ## EXAMPLES
 
 ### EXAMPLE 1
 ```powershell
-ConvertTo-SnmpUsmKey -Passphrase 'auth-pass'
+$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+ConvertTo-SnmpUsmKey -Passphrase $passphrase
 ```
 
 ```Output
@@ -44,7 +47,9 @@ The authentication key for a passphrase, under HMAC-SHA-256 when no protocol is 
 
 ### EXAMPLE 2
 ```powershell
-ConvertTo-SnmpUsmKey -Passphrase 'auth-pass' -Auth HmacSha1 -Priv Aes128 -PrivPassphrase 'priv-pass' | Format-List
+$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+$privacy = ConvertTo-SecureString -String 'priv-pass' -AsPlainText -Force
+ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha1 -Priv Aes128 -PrivPassphrase $privacy | Format-List
 ```
 
 ```Output
@@ -58,7 +63,8 @@ An authentication key and a privacy key, each from its own passphrase.
 
 ### EXAMPLE 3
 ```powershell
-[pscustomobject]@{ Passphrase = 'auth-pass'; Auth = 'HmacMd5' }, [pscustomobject]@{ Passphrase = 'auth-pass'; Auth = 'HmacSha384' } | ConvertTo-SnmpUsmKey | Format-List
+$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+[pscustomobject]@{ Passphrase = $passphrase; Auth = 'HmacMd5' }, [pscustomobject]@{ Passphrase = $passphrase; Auth = 'HmacSha384' } | ConvertTo-SnmpUsmKey | Format-List
 ```
 
 ```Output
@@ -73,7 +79,8 @@ Rows from the pipeline bind by property name: the same passphrase gives a differ
 
 ### EXAMPLE 4
 ```powershell
-$key = ConvertTo-SnmpUsmKey -Passphrase 'auth-pass' -Auth HmacSha256 -Priv Aes128
+$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+$key = ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256 -Priv Aes128
 $user = @{ Name = 'monitor'; Auth = [string]$key.Auth; AuthKey = $key.AuthKey; Priv = [string]$key.Priv; PrivKey = $key.PrivKey }
 Set-FathomContext -Security @{ Users = @($user) }
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./with-user.yaml
@@ -95,7 +102,8 @@ The keys as a user in the context's `Security:` section, with no passphrase in t
 
 ### EXAMPLE 5
 ```powershell
-ConvertTo-SnmpUsmKey -Passphrase 'auth-pass' -Auth None
+$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth None
 ```
 
 ```Output
@@ -107,10 +115,10 @@ noAuthNoPriv has no key to derive, so `-Auth None` is refused.
 ## PARAMETERS
 
 ### -Passphrase
-The authentication passphrase. From the pipeline it binds a string or a row's `Passphrase` property.
+The authentication passphrase, as a secure string. From the pipeline it binds a secure string or a row's `Passphrase` property.
 
 ```yaml
-Type: String
+Type: SecureString
 Parameter Sets: (All)
 Aliases:
 
@@ -154,10 +162,10 @@ Accept wildcard characters: False
 ```
 
 ### -PrivPassphrase
-The privacy passphrase. When not given, the authentication passphrase expands the privacy key too, as most deployments use one passphrase for both.
+The privacy passphrase, as a secure string. When not given, the authentication passphrase expands the privacy key too, as most deployments use one passphrase for both.
 
 ```yaml
-Type: String
+Type: SecureString
 Parameter Sets: (All)
 Aliases:
 

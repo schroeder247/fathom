@@ -45,6 +45,7 @@ Add-FathomScope
 Add-FathomSink
 Add-FathomWatch
 Add-SnmpTarget
+Add-SnmpUser
 ConvertTo-SnmpUsmKey
 Export-FathomConfiguration
 Export-SnmpSnapshot

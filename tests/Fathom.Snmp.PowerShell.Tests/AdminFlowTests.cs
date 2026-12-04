@@ -36,7 +36,7 @@ public sealed class AdminFlowTests : IAsyncLifetime
         ], SnmpMib.Default).Serve();
 
         InitialSessionState state = InitialSessionState.CreateDefault();
-        state.ImportPSModule(typeof(GetSnmpValueCommand).Assembly.Location);
+        state.ImportPSModule(Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1"));   // as Import-Module loads it: the manifest, with its types and format files
         _runspace = RunspaceFactory.CreateRunspace(state);
         _runspace.Open();
         return ValueTask.CompletedTask;
@@ -92,6 +92,68 @@ public sealed class AdminFlowTests : IAsyncLifetime
 
         ErrorRecord error = Assert.Single(errors);
         Assert.Contains("ComputerName", error.Exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <b>One unusable item in a piped list is that item's error.</b> A name nothing answers to, in the middle of a
+    /// list, used to end the run before anything was read: the name is resolved as the pipeline delivers it, and its
+    /// refusal was a terminating error. So the list a migration most needs read -- one with a decommissioned host in
+    /// it -- was the one that could not be. The refusal is the item's own record, and the rest are read.
+    /// </summary>
+    [Fact]
+    public void A_name_that_does_not_resolve_in_a_piped_list_is_one_error_and_the_rest_are_read()
+    {
+        (Collection<PSObject> read, IReadOnlyList<ErrorRecord> errors) = Invoke($"'{Address}', 'no-such-host.invalid', '{Address}' | Get-SnmpValue -Object sysName.0");
+
+        Assert.Equal(2, read.Count);
+        ErrorRecord refused = Assert.Single(errors);
+        Assert.Equal(ErrorCategory.ObjectNotFound, refused.CategoryInfo.Category);
+        Assert.Equal("no-such-host.invalid", refused.TargetObject);
+        Assert.StartsWith("TargetNotFound", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
+    }
+
+    /// <summary>A row with no device column, among rows that have one: its error, and the others are read.</summary>
+    [Fact]
+    public void A_row_without_a_device_column_does_not_end_the_rows_beside_it()
+    {
+        (Collection<PSObject> read, IReadOnlyList<ErrorRecord> errors) = Invoke($"[pscustomobject]@{{ Site = 'hq' }}, [pscustomobject]@{{ Address = '{Address}' }} | Get-SnmpValue -Object sysName.0");
+
+        Assert.Single(read);
+        Assert.Contains("ComputerName", Assert.Single(errors).Exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <b>Any object names its device by a property, as a row does.</b> A directory's computer object, an inventory
+    /// tool's record, a class a script declared: none is a <c>[pscustomobject]</c>, and each was refused as "not a
+    /// target" although it carried the same <c>Address</c> or <c>DNSHostName</c> a spreadsheet row would.
+    /// </summary>
+    [Fact]
+    public void A_typed_object_names_its_device_by_a_property()
+    {
+        Collection<PSObject> read = Run($$"""
+            class Computer { [string]$DNSHostName; [string]$Site }
+            [Computer]@{ DNSHostName = '{{Address}}'; Site = 'hq' } | Get-SnmpValue -Object sysName.0
+            """);
+
+        Assert.Equal("core-1", Property(Assert.Single(read), "Value"));
+    }
+
+    /// <summary>
+    /// <b>A test answers; it does not fail.</b> <c>Test-SnmpTarget</c> writes nothing to the error stream
+    /// (PHILOSOPHY-APPLIED §4), and a name nothing answers to is the first thing it is asked about:
+    /// <c>Import-Csv hosts.csv | Test-SnmpTarget | Where-Object -Not Answers</c> is how the decommissioned are found.
+    /// </summary>
+    [Fact]
+    public void A_test_of_a_name_that_does_not_resolve_answers_that_it_does_not()
+    {
+        (Collection<PSObject> probes, IReadOnlyList<ErrorRecord> errors) = Invoke($"'no-such-host.invalid', '{Address}' | Test-SnmpTarget | Sort-Object -Property Answers");
+
+        Assert.Empty(errors);
+        Assert.Equal(2, probes.Count);
+        Assert.Equal(false, Property(probes[0], "Answers"));
+        Assert.Equal("no-such-host.invalid", Property(probes[0], "Target"));
+        Assert.Contains("no-such-host.invalid", (string)Property(probes[0], "Error")!, StringComparison.Ordinal);
+        Assert.Equal(true, Property(probes[1], "Answers"));
     }
 
     [Fact]

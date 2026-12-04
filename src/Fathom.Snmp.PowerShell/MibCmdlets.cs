@@ -130,7 +130,7 @@ public sealed class ImportSnmpMibCommand : PSCmdlet
         // warning and the rest still compile — a directory is a corpus, and its other modules are still names.
         var compiled = new List<string>();
         var refused = new List<MibCompileException>();
-        SnmpProgress.Run(this, Activity, 1, progress =>
+        SnmpProgress.Run(this, Activity, 1, (progress, stopping) =>
         {
             for (int i = 0; i < files.Length; i++)
             {
@@ -138,7 +138,7 @@ public sealed class ImportSnmpMibCommand : PSCmdlet
                 int done = i;
                 try
                 {
-                    MibAssemblyManifest manifest = compiler.Compile(file, scope, new Stages(progress, done, files.Length), search: directory ? files : null);
+                    MibAssemblyManifest manifest = compiler.Compile(file, scope, new Stages(progress, done, files.Length), search: directory ? files : null, cancellationToken: stopping);
                     if (manifest.Modules.Count > 0) compiled.Add(System.IO.Path.Combine(MibAssemblyStore.Entry(scope, file), manifest.Assembly));
                 }
                 catch (MibCompileException failed) { refused.Add(failed); }

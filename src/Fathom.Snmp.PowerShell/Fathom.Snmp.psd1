@@ -28,6 +28,7 @@
         'Add-FathomEnvironment',
         'Add-FathomScope',
         'Add-SnmpTarget',
+        'Add-SnmpUser',
         'Add-FathomWatch',
         'Add-FathomPolicy',
         'Add-FathomSink',

@@ -16,7 +16,7 @@ Read one or more objects from a device in one GET, by MIB name or by OID — or 
 
 ```
 Get-SnmpValue [-Target] <Object> [-Object] <String[]> [-Next] [-NonRepeaters <Int32>] [-MaxRepetitions <Int32>]
- [-ThrottleLimit <Int32>] [-Community <String>] [-Timeout <TimeSpan>] [-Version <SnmpVersion>] [-User <String>]
+ [-ThrottleLimit <Int32>] [-Community <String>] [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>]
  [<CommonParameters>]
 ```
 
@@ -24,7 +24,7 @@ Get-SnmpValue [-Target] <Object> [-Object] <String[]> [-Next] [-NonRepeaters <In
 
 Get-SnmpValue reads every object -Object names and emits one SnmpVariableSample per instance it read. A name means every instance it names: a scalar's name its one instance (`sysName` reads `sysName.0`) and an instance itself (`IF-MIB::ifInOctets.3`), all of them in one GetRequest — several objects cost one round trip, not one each; a column's or a table's name (`ifDescr`) every row, walked after the GET. A name resolves against the context's MIB when the cmdlet runs, a dotted OID works anywhere a name does, and names tab-complete.
 
-Each sample is the SDK's own: Object (the name and OID), Value (the typed SnmpValue), At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). Cast Value to the CLR type you want — `[string]$_.Value`, `[long]$_.Value`, `[timespan]$_.Value` for TimeTicks — or compare it as text with -like. On screen and in Export-Csv, Value reads the way the object's MIB defines it — the same rule Get-SnmpTable and the CLI follow: an enumeration by its label (`up`), an OID by its name (`hrStorageRam`), and an OCTET STRING by its textual convention's DISPLAY-HINT (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`); the cast still reaches the typed value. A v2 exception in the reply (noSuchObject, noSuchInstance) is a value that renders by name, not a failure.
+Each sample is the SDK's own: Object (the name and OID), Value, At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). In the shell, Value is the value you compare and compute with, by the rule a Get-SnmpTable cell follows: a counter or a gauge is a number, TimeTicks a timespan, an enumeration its label (`up`), an OID its name (`hrStorageRam`), and an OCTET STRING what its textual convention's DISPLAY-HINT makes of it (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`). So `Where-Object Value -gt 1000`, `Where-Object Value -eq 'up'`, `Sort-Object Value`, `Measure-Object Value -Sum` and `$_.Value * 8` do what they say, with no cast. Text is the value as the screen and the CLI show it. Raw is the value as the agent sent it, typed, for a script that asks: `$_.Raw.Type`, `$_.Raw.As[long]()`. A v2 exception in the reply (noSuchObject, noSuchInstance) is not a failure: its Value is `$null`, its Text names it, and `$_.Raw.IsException` is true.
 
 A name that is a group of scalars the context knows as a type — `system`, or any group of a module the SDK ships typed or Import-SnmpMib compiled — reads as that group's compiled record instead of samples: `Get-SnmpValue -Object system` is one GET of the group's scalars bound to `Fathom.Mibs.SnmpV2Mib+SystemGroup`, the object C#'s `GetValueAsync(SnmpV2Mib.System)` returns, each scalar a typed property, with the Target it came from. Other names in the same call are read as samples, as before.
 
@@ -70,11 +70,11 @@ Five objects in one GET; `sysUpTime` reads `sysUpTime.0`, which prints as `sysUp
 
 ```powershell
 $uptime = Get-SnmpValue -Target core-1 -Object sysUpTime
-([timespan]$uptime.Value).TotalHours
+$uptime.Value.TotalHours
 $octets = Get-SnmpValue -Target core-1 -Object ifInOctets.1
-[long]$octets.Value / 1MB
+$octets.Value / 1MB
 $location = Get-SnmpValue -Target core-1 -Object sysLocation
-([string]$location.Value).Split(', ')[1]
+$location.Value.Split(', ')[1]
 ```
 
 ```Output
@@ -83,7 +83,7 @@ $location = Get-SnmpValue -Target core-1 -Object sysLocation
 rack 4
 ```
 
-Each Value cast to the CLR type it holds: TimeTicks to `[timespan]`, a Counter32 to `[long]`, an OCTET STRING to `[string]`.
+Each Value is already the type it reads as: TimeTicks a timespan, a Counter32 a number, an OCTET STRING text.
 
 ### EXAMPLE 4
 
@@ -113,7 +113,7 @@ Object : sysName.0
 Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 11/30/2026 16:24:42 +00:00
+At     : 12/04/2026 06:20:18 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString
@@ -140,13 +140,15 @@ An address given inline is read with a target built on the spot (v2c, community 
 ```powershell
 $missing = Get-SnmpValue -Target core-1 -Object ifDescr.9
 $missing
-$missing.Value.IsException
+$null -eq $missing.Value
+$missing.Raw.IsException
 ```
 
 ```Output
 Target             Object                       Value
 ------             ------                       -----
 core-1             ifDescr.9                    noSuchInstance
+True
 True
 ```
 
@@ -236,6 +238,21 @@ SysContact : noc@example.net
 The system group read as its compiled record: one GET, every scalar a typed property — sysUpTime a TimeSpan.
 
 ## PARAMETERS
+
+### -Retries
+How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.
+
+```yaml
+Type: Int32
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: 2
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
 
 ### -Target
 The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.

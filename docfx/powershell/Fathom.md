@@ -34,6 +34,9 @@ Add a scope under an environment: a group of targets, the same words narrowed, o
 ### [Add-SnmpTarget](Add-SnmpTarget.md)
 Add a device by name and address, from parameters or from any object with a name and an address.
 
+### [Add-SnmpUser](Add-SnmpUser.md)
+Add an SNMPv3 user, with every secret held as a secure string.
+
 ### [Add-FathomWatch](Add-FathomWatch.md)
 Add a watch: what to collect, how often, from which devices, and the rules on what comes back.
 

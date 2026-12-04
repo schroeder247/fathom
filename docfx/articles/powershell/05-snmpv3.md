@@ -51,10 +51,14 @@ own. `$listener.EndPoint` is where it answers.
 
 The user goes in `Security.Users`, written into the context in place beside the lab's two switches. The
 context's configuration, written out with `Export-FathomConfiguration`, is the YAML a file says for it — the
-passphrases as `***`, unless `-IncludeSecret` asks for them:
+passphrases as `***`, unless `-IncludeSecret` asks for them. A passphrase is a secure string, so it is never
+text in the shell's history or a transcript: at a prompt it comes from `Read-Host -AsSecureString` or a vault,
+and this page builds its own from text only so that it runs unattended:
 
 ```powershell
-Set-FathomContext -Security @{ Users = @( @{ Name = 'operator'; Auth = 'HmacSha256'; AuthPassword = 'auth-pass-2026'; Priv = 'Aes128'; PrivPassword = 'priv-pass-2026' } ) }
+$auth = ConvertTo-SecureString -String 'auth-pass-2026' -AsPlainText -Force
+$priv = ConvertTo-SecureString -String 'priv-pass-2026' -AsPlainText -Force
+Set-FathomContext -Security @{ Users = @( @{ Name = 'operator'; Auth = 'HmacSha256'; AuthPassword = $auth; Priv = 'Aes128'; PrivPassword = $priv } ) }
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
@@ -150,7 +154,8 @@ grants the user a write view.
 `Auth`: `HmacMd5`, `HmacSha1`, `HmacSha256`, `HmacSha384`, `HmacSha512`. `Priv`: `Des`, `Aes128`,
 `Aes192`, `Aes256`. Prefer SHA-2 and AES; MD5 and DES are there for devices that have nothing newer. A user
 can carry keys instead of passphrases (`AuthKey`, `PrivKey`), so no passphrase is written anywhere:
-[ConvertTo-SnmpUsmKey](../../powershell/ConvertTo-SnmpUsmKey.md).
+[ConvertTo-SnmpUsmKey](../../powershell/ConvertTo-SnmpUsmKey.md). In a configuration built a verb at a time, a
+user is [Add-SnmpUser](../../powershell/Add-SnmpUser.md).
 
 ## When authentication fails
 
@@ -158,7 +163,8 @@ A known user with the wrong passphrase is answered with a `usmStatsWrongDigests`
 engine say that the digest did not verify — so it reads as a refused credential, not a dead agent:
 
 ```powershell
-Set-FathomContext -Security @{ Users = @( @{ Name = 'operator'; Auth = 'HmacSha256'; AuthPassword = 'wrong-pass-2026'; Priv = 'Aes128'; PrivPassword = 'priv-pass-2026' } ) }
+$wrong = ConvertTo-SecureString -String 'wrong-pass-2026' -AsPlainText -Force
+Set-FathomContext -Security @{ Users = @( @{ Name = 'operator'; Auth = 'HmacSha256'; AuthPassword = $wrong; Priv = 'Aes128'; PrivPassword = $priv } ) }
 Get-SnmpValue -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable failed -ErrorAction SilentlyContinue
 $failed.CategoryInfo.Category
 $failed.Exception.GetType().Name

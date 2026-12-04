@@ -167,6 +167,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   page, checked by the same two tests. The pairs found and fixed: a directory's tags written as a list, a watch
   assigned but never declared, a user named but not defined, and a truncated signing key.
 
+- **A user is a verb in the shell, and its secrets are never text.** `Add-SnmpUser` writes `Security:Users` as the
+  other builder verbs write their sections, with every secret a `SecureString` (`-AuthPassword`, `-AuthKey`,
+  `-PrivPassword`, `-PrivKey`) or the user's name and authentication passphrase together as `-Credential`. A
+  `SecureString` or a `PSCredential` anywhere in a configuration hashtable (`Set-FathomContext -Security @{ … }`) is the
+  passphrase it holds, and `-Community` takes one too.
+- **A read says its retries.** `-Retries` on every cmdlet that reads or writes a target, as the command line's
+  `--retries`: `-Retries 0` asks once, so a silent target costs one timeout rather than three.
+- **`-Target` takes several.** `Get-SnmpValue -Target core-1, core-2 -Object sysName` reads both, as the same list
+  piped does.
+
 ## Fixed
 
 - **A host whose DNS resolver could not start could not read even an address.** The framework's DNS resolver, which
@@ -273,7 +283,44 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   cmdlets before its providers, and a session built between the two got the cmdlets alone. The tests build the
   process's first session alone, as `pwsh` does.
 
+- **The module:**
+  - A read's `Value` compares, sorts and sums. `Where-Object Value -eq 'core-1'` matched nothing, `-gt 1000` failed as
+    "not IComparable", `Measure-Object Value -Sum` as "not numeric" and `$s.Value * 8` for want of an operator, because
+    the shell was handed the wire value; see the breaking change below.
+  - One unusable item in a piped list is that item's error, and the rest are read. A host name that no longer
+    resolves, or a row with no device column, ended the run before anything was read. `Test-SnmpTarget` answers for
+    such an item (`Answers` false, the reason in `Error`) and writes no error, so
+    `Import-Csv hosts.csv | Test-SnmpTarget | Where-Object -Not Answers` finds the decommissioned.
+  - Any object names its device by a property, as a row does: a directory's computer object (`DNSHostName`), or a
+    record of a class a script declares, was refused as "not a target".
+  - `-Every 1d` is a day. The shell reads an unquoted `1d` as the decimal literal 1 before a cmdlet sees it, and a
+    bare number is seconds, so it bound as one second; the interval is now read from the text that was typed. A
+    literal whose suffix is no unit of time (`2l`) is refused.
+  - A `SecureString` under `AuthPassword` reached the configuration as the text `System.Security.SecureString`, so
+    the user it declared could never authenticate.
+  - Ctrl+C reaches `Get-SnmpIdentity`, `Get-SnmpLink`, `Find-SnmpDevice` and `Import-SnmpMib`: they run on the
+    engine's own stop token, as the reads do, where they waited out every timeout of a fleet first.
+  - `Export-SnmpSnapshot` given a second device refuses it, where it replaced the first device's recording at the
+    same `-Path` without a word.
+- **The release's PowerShell Gallery step publishes the folder the release zips** (`Fathom.Snmp`); it named a folder
+  the archive does not hold, so the first publish would have failed.
+- **Two tests waited on a sleep.** The clock probe and the poll-offset test assumed a continuation had run after
+  twenty milliseconds, which a loaded runner disproved one night in five; each now waits on what it needs.
+
 ## Breaking changes
+
+- **In the shell, a sample's `Value` is the value an operator compares; the wire value is `Raw`.** `Get-SnmpValue`,
+  `Invoke-SnmpWalk`, `Watch-SnmpValue`, `Set-SnmpValue` and every sample read from the context (`.Plane.Current`) show
+  `Value` as a `Get-SnmpTable` cell already was: a counter or gauge a number, TimeTicks a `[timespan]`, an enumerated
+  INTEGER its label (`up`), anything else as its MIB renders it, and `$null` for a v2 exception or a failed read. So
+  the casts go (`[long]$s.Value` is `$s.Value`), `$s.Value.Type` is `$s.Raw.Type`, `$s.Value.IsException` is
+  `$s.Raw.IsException` (or `$null -eq $s.Value`), and `[int]` of an enumeration is `[int]$s.Raw`. The members come
+  from the module's types file, so import the module by its manifest (`Import-Module Fathom.Snmp`), not its DLL. The
+  SDK's `SnmpVariableSample.Value` in C# is unchanged.
+- **`ConvertTo-SnmpUsmKey -Passphrase` and `-PrivPassphrase` are `SecureString`.** A passphrase typed as an argument
+  stays in the shell's history; take it with `Read-Host -AsSecureString` or from a vault.
+- **The module compiles against PowerShell 7.6's own assembly** (`System.Management.Automation` 7.6.5, compile-time
+  only) rather than the PowerShell Standard 5.1 contract. The manifest already required 7.6; nothing more is shipped.
 
 - **A neighbour source must say which networks it may discover into.** A scope whose `Discover:Service` is
   `lldp://<seed>` (or `lldp://*`) now needs `Discover:Networks` — a list of networks in CIDR notation — and a

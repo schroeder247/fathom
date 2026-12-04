@@ -27,10 +27,10 @@ public sealed class GetSnmpIdentityCommand : PSCmdlet
             if (!context.Environments.TryGet(name, out IFathomTargetNode? node)) throw new PSArgumentException($"'{name}' is not a target in the context");
             try
             {
-                SnmpDeviceIdentity who = SnmpProgress.Run(this, $"Identifying {name}", 1, progress =>
+                SnmpDeviceIdentity who = SnmpProgress.Run(this, $"Identifying {name}", 1, (progress, stopping) =>
                 {
                     progress.Report(new ProgressRecord(1, $"Identifying {name}", "reading sysObjectID, sysDescr and sysORTable"));
-                    return node.IdentifyAsync(context.Mib).AsTask().GetAwaiter().GetResult();
+                    return node.IdentifyAsync(context.Mib, stopping).AsTask().GetAwaiter().GetResult();
                 });
                 WriteObject(View(name, who));
             }
@@ -45,10 +45,10 @@ public sealed class GetSnmpIdentityCommand : PSCmdlet
 
         int count = context.Environments.Targets.Count;
         string activity = $"Identifying {count:N0} targets";
-        SnmpProgress.Run(this, activity, 1, progress =>
+        SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
         {
             progress.Report(new ProgressRecord(1, activity, "reading each target's sysObjectID, sysDescr and sysORTable, side by side"));
-            context.Environments.IdentifyAsync().AsTask().GetAwaiter().GetResult();
+            context.Environments.IdentifyAsync(stopping).AsTask().GetAwaiter().GetResult();
             return count;
         });
         this.WriteLog(context);                                                          // who answered and who did not, as the context logged it
@@ -77,7 +77,7 @@ public sealed class GetSnmpIdentityCommand : PSCmdlet
 public sealed class GetSnmpNeighborCommand : SnmpCmdletBase
 {
     /// <inheritdoc/>
-    protected override void ProcessRecord()
+    protected override void ProcessTarget()
     {
         object target = Target is PSObject wrapped ? wrapped.BaseObject : Target;
         ISnmpQueryable device = target is string name && Context.Environments.TryGet(name, out IFathomTargetNode? node) ? node : Open();
@@ -103,10 +103,10 @@ public sealed class GetSnmpLinkCommand : PSCmdlet
         FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
         IFathomScope at = SnmpPaths.Scope(context, Scope);
         string activity = $"Reading LLDP neighbours of {at.Targets.Count:N0} targets";
-        IReadOnlyList<SnmpLink> links = SnmpProgress.Run(this, activity, 1, progress =>
+        IReadOnlyList<SnmpLink> links = SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
         {
             progress.Report(new ProgressRecord(1, activity, "walking lldpRemTable on each target, side by side"));
-            return at.LinksAsync().AsTask().GetAwaiter().GetResult();
+            return at.LinksAsync(stopping).AsTask().GetAwaiter().GetResult();
         });
         foreach (SnmpLink link in links) WriteObject(link);
     }
@@ -118,7 +118,7 @@ public sealed class GetSnmpLinkCommand : PSCmdlet
 public sealed class GetSnmpArpEntryCommand : SnmpCmdletBase
 {
     /// <inheritdoc/>
-    protected override void ProcessRecord()
+    protected override void ProcessTarget()
     {
         object target = Target is PSObject wrapped ? wrapped.BaseObject : Target;
         ISnmpQueryable device = target is string name && Context.Environments.TryGet(name, out IFathomTargetNode? node) ? node : Open();
@@ -175,10 +175,10 @@ public sealed class FindSnmpDeviceCommand : PSCmdlet
         HashSet<string> before = [.. context.Environments.Targets.Select(t => t.Name)];
         string activity = $"Exploring {Hops} hop(s) out from {before.Count:N0} targets";
         int hops = Hops;
-        SnmpProgress.Run(this, activity, 1, progress =>
+        SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
         {
             progress.Report(new ProgressRecord(1, activity, "reading LLDP neighbours, then identifying what they reach"));
-            context.Environments.ExploreAsync(hops).AsTask().GetAwaiter().GetResult();
+            context.Environments.ExploreAsync(hops, stopping).AsTask().GetAwaiter().GetResult();
             return hops;
         });
         this.WriteLog(context);
@@ -193,7 +193,7 @@ public sealed class FindSnmpDeviceCommand : PSCmdlet
 /// </summary>
 [Cmdlet(VerbsCommon.Watch, "SnmpValue")]
 [OutputType(typeof(SnmpVariableSample))]
-public sealed class WatchSnmpValueCommand : PSCmdlet, IDisposable
+public sealed class WatchSnmpValueCommand : PSCmdlet
 {
     /// <summary>Which samples: <c>Object.Name == "ifOperStatus.1" &amp;&amp; Value.ToInt64() == 2</c>.</summary>
     [Parameter(Position = 0)]
@@ -203,7 +203,6 @@ public sealed class WatchSnmpValueCommand : PSCmdlet, IDisposable
     [Parameter]
     public int? First { get; set; }
 
-    private readonly CancellationTokenSource _stopping = new();
 
     /// <inheritdoc/>
     protected override void ProcessRecord()
@@ -211,7 +210,7 @@ public sealed class WatchSnmpValueCommand : PSCmdlet, IDisposable
         FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
         if (context.Plane is not { } plane) throw new PSInvalidOperationException("the context watches nothing: give it a watch (Add-FathomWatch, or Watches: in the configuration) before watching its values");
         IAsyncEnumerable<SnmpVariableSample> samples = string.IsNullOrWhiteSpace(Where) ? plane : plane.Where(Where);
-        IAsyncEnumerator<SnmpVariableSample> reading = samples.GetAsyncEnumerator(_stopping.Token);
+        IAsyncEnumerator<SnmpVariableSample> reading = samples.GetAsyncEnumerator(PipelineStopToken);
         PowerShellLoggerProvider? log = PowerShellLog.Of(context);
         Task<bool>? logged = null;
         int written = 0;
@@ -226,7 +225,7 @@ public sealed class WatchSnmpValueCommand : PSCmdlet, IDisposable
                 Task<bool> next = reading.MoveNextAsync().AsTask();
                 while (log is not null)
                 {
-                    logged ??= log.Records.WaitToReadAsync(_stopping.Token).AsTask();
+                    logged ??= log.Records.WaitToReadAsync(PipelineStopToken).AsTask();
                     if (Task.WhenAny(next, logged).GetAwaiter().GetResult() == next) break;
                     if (!logged.IsCompletedSuccessfully || !logged.Result) log = null;    // stopped, or the context ended: nothing more to wait for
                     logged = null;
@@ -235,7 +234,7 @@ public sealed class WatchSnmpValueCommand : PSCmdlet, IDisposable
 
                 if (!next.GetAwaiter().GetResult()) break;
                 this.WriteLog(context);
-                WriteObject(SnmpSampleView.From(reading.Current, context.Mib));
+                WriteObject(reading.Current);
                 ++written;
                 // A watch has no end to measure against, so its bar is a count: how many samples, and the last.
                 if (TimeProvider.System.GetElapsedTime(since) > TimeSpan.FromMilliseconds(250) || written == 1)
@@ -260,11 +259,7 @@ public sealed class WatchSnmpValueCommand : PSCmdlet, IDisposable
         this.WriteLog(context);
     }
 
-    /// <inheritdoc/>
-    protected override void StopProcessing() => _stopping.Cancel();
 
-    /// <inheritdoc/>
-    public void Dispose() => _stopping.Dispose();
 }
 
 /// <summary>A scope path in the context: <c>acme</c>, <c>acme/hq</c>; the whole context for none.</summary>

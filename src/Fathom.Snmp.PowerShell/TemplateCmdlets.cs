@@ -34,7 +34,7 @@ public sealed class ExportSnmpTemplateCommand : SnmpCmdletBase
     public string? TemplateName { get; set; }
 
     /// <inheritdoc/>
-    protected override void ProcessRecord()
+    protected override void ProcessTarget()
     {
         if (ParameterSetName == "Scope")
         {
