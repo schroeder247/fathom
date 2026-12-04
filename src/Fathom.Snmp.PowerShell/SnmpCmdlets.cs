@@ -885,6 +885,17 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
     [AllowEmptyString]
     public string Value { get; set; } = string.Empty;
 
+    /// <summary>
+    /// What the value is, for an object no loaded MIB defines: <c>Integer</c>, <c>Gauge32</c> (Unsigned32 shares its
+    /// tag), <c>Counter32</c>, <c>Counter64</c>, <c>TimeTicks</c>, <c>OctetString</c>, <c>IpAddress</c> or
+    /// <c>ObjectIdentifier</c>. Not needed where the MIB defines the object, whose syntax types the value; given there
+    /// and different, it is refused. Without it, an object no MIB defines is refused before anything is sent.
+    /// </summary>
+    [Parameter]
+    [ValidateSet(nameof(SmiType.Integer), nameof(SmiType.Gauge32), nameof(SmiType.Counter32), nameof(SmiType.Counter64),
+        nameof(SmiType.TimeTicks), nameof(SmiType.OctetString), nameof(SmiType.IpAddress), nameof(SmiType.ObjectIdentifier))]
+    public SmiType? Type { get; set; }
+
     /// <inheritdoc/>
     protected override void ProcessTarget()
     {
@@ -893,9 +904,34 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
         SnmpTarget device = Device;
 
         // Encoded before it asks: a label the enumeration does not name is the operator's typo, refused
-        // naming the labels it does, before a confirmation prompt or a datagram.
+        // naming the labels it does, before a confirmation prompt or a datagram. An object no MIB defines has no
+        // syntax to type the value by, so -Type says it, or nothing is sent: an OCTET STRING by guess is a wrongType
+        // from the agent at best, and at worst a value of the wrong kind written.
+        MibNode? found = Mib.Find(target.Oid);
+        MibNode? definition = found?.IsObjectType == true ? found : null;               // the nearest node above is not this object's definition
+        if (definition is null && Type is null)
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                new PSArgumentException($"no loaded MIB defines {target.Name}, so the type of '{Value}' is not known: say it with -Type (Integer, Gauge32, Counter32, Counter64, TimeTicks, OctetString, IpAddress, ObjectIdentifier), or load the MIB that defines it"),
+                "UntypedValue", ErrorCategory.InvalidArgument, Value));
+            return;
+        }
+
+        if (definition?.Syntax is { } syntax && Type is { } given && given != syntax)
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                new PSArgumentException($"{target.Name} is {syntax} by its MIB, not {given}: leave -Type out, and the MIB types the value"),
+                "ConflictingType", ErrorCategory.InvalidArgument, Value));
+            return;
+        }
+
         SnmpValue value;
-        try { value = Mib.Parse(Value, Mib.Find(target.Oid)); }
+        try
+        {
+            value = definition is not null ? Mib.Parse(Value, definition)
+                : Type is SmiType.ObjectIdentifier ? SnmpValue.ObjectIdentifier(Oid.TryParse(Value, out Oid dotted) ? dotted : Mib.Resolve(Value).Oid)
+                : SnmpValue.From(Value, Type);
+        }
         catch (FormatException wrong)
         {
             ThrowTerminatingError(new ErrorRecord(new PSArgumentException(wrong.Message, wrong), "InvalidSnmpValue", ErrorCategory.InvalidArgument, Value));

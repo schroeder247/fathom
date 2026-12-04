@@ -417,7 +417,8 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     /// <summary>
     /// <b>The inverse of <see cref="Format(SnmpValue, MibNode?)"/>: text a caller wrote, as the value the object
     /// takes.</b> An enumerated INTEGER takes its label (<c>down</c>) or its number; an OBJECT IDENTIFIER takes a
-    /// name this MIB resolves (<c>hrStorageRam</c>) or a dotted OID; everything else encodes by the object's
+    /// name this MIB resolves (<c>hrStorageRam</c>) or a dotted OID; an OCTET STRING with a DISPLAY-HINT takes the
+    /// text in the hint's form (<see cref="DisplayHint.ParseOctets"/>); everything else encodes by the object's
     /// syntax (<see cref="SnmpValue.From(object?, SmiType?)"/>) — the empty string included, which is how a
     /// DisplayString is cleared.
     /// </summary>
@@ -441,6 +442,11 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
 
         if (definition?.Syntax is SmiType.ObjectIdentifier && !Oid.TryParse(text, out _) && TryResolve(text, out Oid named))
             return SnmpValue.ObjectIdentifier(named);
+
+        // An OCTET STRING whose convention renders it (a MAC as 1x:, a DateAndTime, an address as 1d.1d.1d.1d) takes
+        // the text in that form, as Format wrote it; a text-only hint (255a) is the text's UTF-8, as before.
+        if (definition is { Syntax: SmiType.OctetString, DisplayHint: { Length: > 0 } hint } && DisplayHint.IsOctetHint(hint))
+            return SnmpValue.OctetString(DisplayHint.ParseOctets(hint, text));
 
         return SnmpValue.From(text, definition?.Syntax);
     }

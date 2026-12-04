@@ -136,6 +136,83 @@ public static class DisplayHint
         return specs;
     }
 
+    /// <summary>
+    /// <b>The octets text in a hint's form stands for</b> -- the inverse of <see cref="FormatOctets"/>, so a value an
+    /// operator writes the way the screen showed it (<c>00:1A:2B:3C:4D:5E</c> under <c>1x:</c>) is the value it showed,
+    /// not its characters. Each group is read by its format as the renderer wrote it (hexadecimal, decimal or octal
+    /// digits into its octets, big-endian; text as UTF-8) and its separator expected after it; the last
+    /// specification repeats for what remains, as RFC 2579 §3.1 has it on the way out.
+    /// </summary>
+    /// <param name="hint">The object's DISPLAY-HINT.</param>
+    /// <param name="text">What the operator wrote.</param>
+    /// <returns>The octets; the text's UTF-8 when there is no octet hint to apply.</returns>
+    /// <exception cref="FormatException">The text is not in the hint's form, which the message names.</exception>
+    public static byte[] ParseOctets(string? hint, string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        List<OctetSpec> specs = ParseSpecs(hint);
+        if (specs.Count == 0) return SnmpText.Value.GetBytes(text);
+
+        var octets = new List<byte>();
+        int at = 0, index = 0;
+        while (at < text.Length)
+        {
+            OctetSpec spec = specs[index];
+            // The group runs to its separator; with none, a text group is as many characters as it has octets and a
+            // number is the run of digits its format takes.
+            int end = spec.Separator is not '\0' && text.IndexOf(spec.Separator, at) is int found and >= 0
+                ? found
+                : spec.Format is 'a' or 't' ? Math.Min(text.Length, at + spec.Count) : Digits(text, at, spec.Format);
+            ReadOnlySpan<char> group = text.AsSpan(at, end - at);
+
+            if (spec.Format is 'a' or 't')
+            {
+                octets.AddRange(SnmpText.Value.GetBytes(group.ToString()));
+            }
+            else
+            {
+                int radix = spec.Format switch { 'x' => 16, 'o' => 8, _ => 10 };
+                if (group.IsEmpty || !TryNumber(group, radix, out ulong number) || (spec.Count < 8 && number >> (spec.Count * 8) != 0))
+                    throw new FormatException($"'{text}' is not in the form of the DISPLAY-HINT '{hint}': '{group}' is not {spec.Count} octet(s) written {Written(spec.Format)}");
+                for (int shift = (spec.Count - 1) * 8; shift >= 0; shift -= 8) octets.Add((byte)(number >> shift));
+            }
+
+            at = end;
+            if (at < text.Length && spec.Separator is not '\0')
+            {
+                if (text[at] != spec.Separator)
+                    throw new FormatException($"'{text}' is not in the form of the DISPLAY-HINT '{hint}': '{spec.Separator}' was expected after '{group}'");
+                at++;
+            }
+
+            index = index + 1 < specs.Count ? index + 1 : specs.Count - 1;
+        }
+
+        return [.. octets];
+
+        static int Digits(string text, int from, char format)
+        {
+            int end = from;
+            while (end < text.Length && (format switch { 'x' => char.IsAsciiHexDigit(text[end]), 'o' => text[end] is >= '0' and <= '7', _ => char.IsAsciiDigit(text[end]) })) end++;
+            return end;
+        }
+
+        static bool TryNumber(ReadOnlySpan<char> digits, int radix, out ulong number)
+        {
+            number = 0;
+            foreach (char digit in digits)
+            {
+                int value = digit switch { >= '0' and <= '9' => digit - '0', >= 'a' and <= 'f' => digit - 'a' + 10, >= 'A' and <= 'F' => digit - 'A' + 10, _ => radix };
+                if (value >= radix || number > (ulong.MaxValue - (ulong)value) / (ulong)radix) return false;
+                number = (number * (ulong)radix) + (ulong)value;
+            }
+
+            return true;
+        }
+
+        static string Written(char format) => format switch { 'x' => "in hexadecimal", 'o' => "in octal", _ => "in decimal" };
+    }
+
     /// <summary>Whether <paramref name="hint"/> is an octet DISPLAY-HINT this renderer can apply.</summary>
     internal static bool IsOctetHint(string? hint) => ParseSpecs(hint).Count > 0;
 

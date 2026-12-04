@@ -320,6 +320,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Two tests waited on a sleep.** The clock probe and the poll-offset test assumed a continuation had run after
   twenty milliseconds, which a loaded runner disproved one night in five; each now waits on what it needs.
 
+- **A value written the way the screen shows it is that value.** `SnmpMib.Parse`, which `fathom set` and
+  `Set-SnmpValue` use, ignored DISPLAY-HINT, so a MAC written as `00:1A:2B:3C:4D:5E` was sent as seventeen ASCII
+  octets and a DateAndTime as its characters. An OCTET STRING whose convention renders it takes the text in that
+  form (`DisplayHint.ParseOctets`, the inverse of `FormatOctets`), and text not in it is refused naming the hint.
+- **`Set-SnmpValue -Type`** writes an object no loaded MIB defines (`-Type Integer`, as snmpset's `i`); such a write
+  without it is refused before anything is sent, where it went out as an OCTET STRING by guess and came back
+  `wrongType`.
 - **One cell an agent got wrong failed the whole typed table.** A Gauge32 answered where `ifInOctets` is a Counter32,
   or a date written as HOST-RESOURCES-MIB writes "unknown" (year zero, RFC 2790), threw out of the bind and every row
   the walk had read was lost. The cell keeps its type's default, as a column the agent did not report does.

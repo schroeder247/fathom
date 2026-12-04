@@ -644,6 +644,42 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal(TimeSpan.FromMilliseconds(milliseconds), new IntervalTransformationAttribute().Transform(null!, written));
     }
 
+    /// <summary>
+    /// <b>An object no MIB defines is written with the type the operator names.</b> Without a definition the value went
+    /// out as an OCTET STRING by guess, so an integer write to a vendor OID was refused wrongType where
+    /// <c>snmpset host oid i 4</c> works. <c>-Type</c> says what it is; without it, such a write is refused before
+    /// anything is sent.
+    /// </summary>
+    [Fact]
+    public async Task Set_SnmpValue_writes_an_object_no_mib_defines_with_the_type_it_is_given()
+    {
+        await using ISnmpListener vendor = SnmpVariableSet.From(
+            [new Varbind(Oid.Parse("1.3.6.1.4.1.99999.7.1.0"), SnmpValue.Integer(1))], SnmpMib.Default).Serve(writeCommunity: "public");
+        string at = $"127.0.0.1:{vendor.EndPoint.Port}";
+
+        Collection<PSObject> written = Run($"Set-SnmpValue -Target {at} -Object 1.3.6.1.4.1.99999.7.1.0 -Value 4 -Type Integer -Confirm:$false; (Get-SnmpValue -Target {at} -Object 1.3.6.1.4.1.99999.7.1.0).Raw.AsInt64()");
+
+        Assert.Equal(4L, written[^1].BaseObject);
+    }
+
+    [Fact]
+    public async Task Set_SnmpValue_refuses_an_object_no_mib_defines_without_a_type_and_sends_nothing()
+    {
+        var asked = new Counting(new SnmpAgent(SnmpVariableSet.From(
+            [new Varbind(Oid.Parse("1.3.6.1.4.1.99999.7.1.0"), SnmpValue.Integer(1))], SnmpMib.Default), community: null, writeCommunity: "public"));
+        await using ISnmpListener vendor = asked.Serve();
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript($"Set-SnmpValue -Target 127.0.0.1:{vendor.EndPoint.Port} -Object 1.3.6.1.4.1.99999.7.1.0 -Value 4 -Confirm:$false");
+
+        shell.Invoke();
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.Equal("UntypedValue,Fathom.PowerShell.SetSnmpValueCommand", refused.FullyQualifiedErrorId);
+        Assert.Contains("-Type", refused.Exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, asked.Asked);
+    }
+
     /// <summary>An agent that hears every request and answers none, so a read of it lasts as long as its timeout.</summary>
     private sealed class Silent : ISnmpAgent
     {
