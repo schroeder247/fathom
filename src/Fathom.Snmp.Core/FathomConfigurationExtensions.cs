@@ -49,7 +49,7 @@ public interface IFathomNamedOptions;
 /// <code>
 /// services.AddFathom(snmp =>
 /// {
-///     snmp.WithUser("ops", AuthProtocol.HmacSha256, "auth-pass", PrivProtocol.Aes128, "priv-pass");
+///     snmp.AddUser("ops", AuthProtocol.HmacSha256, "auth-pass", PrivProtocol.Aes128, "priv-pass");
 ///     snmp.Environments.Add("acme", acme => acme
 ///         .WithTimeout(TimeSpan.FromSeconds(2))
 ///         .Scope("hq", hq => hq

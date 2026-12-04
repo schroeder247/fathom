@@ -76,6 +76,30 @@ jobs:
           name: test-results-${{ matrix.os }}
           path: trx/
 
+  # Native AOT, end to end: the library is stamped IsAotCompatible, and the stamp is only a claim until a composed
+  # context, a served device and a typed read are published as one native binary and run (tools/aot-smoke).
+  # Fathom's own code may raise no trim or AOT warning; the data plane's string predicate library reports its own.
+  aot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out Fathom
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: The native toolchain (Native AOT links with clang)
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Publish the smoke app as one native binary
+        run: dotnet publish tools/aot-smoke -c Release -r linux-x64 -o aot -warnaserror
+
+      - name: Run it
+        run: ./aot/AotSmoke
+
   # The files a user downloads, not the source: built the way the release builds them, for this OS only.
   smoke:
     strategy:

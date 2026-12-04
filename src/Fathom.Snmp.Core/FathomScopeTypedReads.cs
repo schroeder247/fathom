@@ -20,7 +20,8 @@ namespace Fathom;
 /// <b>Absence is a missing key.</b> A target that does not implement the object, or has no such row, has no
 /// entry, and <c>TryGetValue</c> says so — where a single target's read has to throw, because it must return
 /// a value. A table is the exception that proves it: an empty table is an answer, so every target has one.
-/// A target that does not answer at all fails the read, as a scope's snapshot does.
+/// A target that does not answer at all, or answers with an error, is left out of the answer and the others are
+/// read: one dark device does not cost the scope its reading. Ask a single target to have its failure thrown.
 /// </para>
 /// <para>
 /// A target node is a scope of one, and the overloads on <see cref="IFathomTargetNode"/> keep its answer the

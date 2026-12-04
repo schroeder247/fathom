@@ -259,9 +259,8 @@ public static class VarbindCodec
 }
 
 /// <summary>
-/// The zero-copy <see cref="ISnmpCodec"/> — a BER v1/v2c message codec over Fathom.Snmp.Asn, opted into with
-/// <c>AddFathom(o =&gt; o.Codec = SnmpCodecKind.ZeroCopy)</c> (the registered default is
-/// <c>Asn1SnmpCodec</c>, <c>SnmpOptions.Codec</c>). Stateless and thread-safe, so it is
+/// The <see cref="ISnmpCodec"/> — a zero-copy BER v1/v2c message codec over Fathom.Snmp.Asn, and the one
+/// <c>AddFathom</c> registers (a container may register its own before it). Stateless and thread-safe, so it is
 /// registered as a singleton. Encoding rents one scratch buffer and writes the whole message tail-first;
 /// parsing slices the datagram (only OID arcs, octet payloads, and the community string materialize).
 /// v3/USM message wrapping is not layered here: it lives in <c>V3Codec</c>, which shares

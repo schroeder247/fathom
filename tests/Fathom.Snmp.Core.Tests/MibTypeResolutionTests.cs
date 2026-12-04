@@ -338,6 +338,30 @@ public sealed class MibTypeResolutionTests
         Assert.Equal((MibNodeKind.Column, SmiType.OctetString, "names"), (name.Kind, name.Syntax, name.Units));
     }
 
+    /// <summary>
+    /// <b>Two names for one OID both resolve.</b> A module that names an arc another already named (a vendor's
+    /// <c>acmeSystem ::= { mib-2 1 }</c>) folded into the MIB under the newcomer's name, and <c>system</c> stopped
+    /// resolving. The first name stays the node's, and the second is an alias.
+    /// </summary>
+    [Fact]
+    public void A_second_name_for_an_oid_is_an_alias_and_the_first_still_resolves()
+    {
+        const string Renamer = """
+            ACME-ALIAS-MIB DEFINITIONS ::= BEGIN
+            IMPORTS mib-2 FROM SNMPv2-SMI;
+            acmeSystem OBJECT IDENTIFIER ::= { mib-2 1 }
+            END
+            """;
+        SnmpMib mib = SnmpMib.Default.With(SmiImporter.Import([("ACME-ALIAS-MIB", Renamer)], SnmpMib.Default).Nodes);
+
+        Assert.True(mib.TryResolve("system", out Oid system));
+        Assert.Equal(Oid.Parse("1.3.6.1.2.1.1"), system);
+        Assert.True(mib.TryResolve("acmeSystem", out Oid alias));
+        Assert.Equal(system, alias);
+        Assert.Equal("system", mib.Find(system)!.Name);
+        Assert.Contains("acmeSystem", mib.Find(system)!.Aliases);
+    }
+
     // ── and when it cannot, it says why ────────────────────────────────────────────────────────────
 
     /// <summary>

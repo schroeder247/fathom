@@ -199,6 +199,7 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDis
     // MibModuleReference, its handles as static properties, and a nested Snapshot.
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated module classes are read by their public static properties, which the emitter always writes and a trimmed host keeps by rooting the assembly it loads.")]
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "As above: the reflected members are the generated public statics.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2065", Justification = "As above: the types are an assembly's exported module classes, read by name; under native AOT no module assembly can be loaded at run time, so this only ever reads the ones compiled in.")]
     private static IEnumerable<MibModuleTypes> Read(Assembly assembly)
     {
         foreach (Type type in assembly.GetExportedTypes())

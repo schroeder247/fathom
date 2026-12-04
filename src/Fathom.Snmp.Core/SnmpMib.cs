@@ -99,9 +99,12 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
 
     private static IEnumerable<string> Names(MibNode node)
     {
-        yield return node.Name;
-        foreach (string module in node.Module.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            yield return $"{module}::{node.Name}";
+        string[] modules = node.Module.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (string name in node.Aliases.Prepend(node.Name))
+        {
+            yield return name;
+            foreach (string module in modules) yield return $"{module}::{name}";
+        }
     }
 
     /// <summary>The standard RFC corpus, parsed once on first use.</summary>
@@ -191,6 +194,16 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     // node stands and only learns what it lacked. That is what keeps RFC1213's read-write columns read-write
     // when IP-MIB restates them read-create, and an enumeration a re-read without its convention would lose.
     private static MibNode Fold(MibNode known, MibNode incoming)
+    {
+        // One OID, two descriptors (M15): the name the MIB knew stays the node's, and the newcomer's becomes an alias,
+        // so neither stops resolving -- a vendor module naming mib-2's first arc used to take `system` away.
+        MibNode folded = FoldFields(known, incoming);
+        string[] aliases = [.. known.Aliases.Concat(incoming.Aliases).Append(incoming.Name).Append(known.Name)
+            .Where(name => !string.Equals(name, known.Name, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal)];
+        return folded with { Name = known.Name, Aliases = aliases };
+    }
+
+    private static MibNode FoldFields(MibNode known, MibNode incoming)
     {
         string[] knownModules = ModulesOf(known), incomingModules = ModulesOf(incoming);
         string modules = string.Join(',', incomingModules.Union(knownModules, StringComparer.Ordinal));
@@ -389,14 +402,24 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     /// <param name="oid">The position.</param>
     public MibNode? Find(Oid oid)
     {
-        int index = Array.BinarySearch(_oids, oid);
-        if (index >= 0) return _nodes[index];
-
-        for (index = ~index - 1; index >= 0; index--)
-            if (oid.StartsWith(_oids[index]))
-                return _nodes[index];
+        // Each prefix of the OID, longest first, by binary search over the sorted OIDs: O(arcs × log nodes). Walking
+        // back from the insertion point instead crossed every sibling subtree between the object and its definition,
+        // which in a large corpus was milliseconds per sample.
+        ReadOnlySpan<Oid> sorted = _oids;
+        ReadOnlySpan<uint> arcs = oid.Arcs;
+        for (int length = arcs.Length; length > 0; length--)
+            if (sorted.BinarySearch(new Prefix(arcs[..length])) is >= 0 and int at)
+                return _nodes[at];
 
         return null;
+    }
+
+    // An OID's leading arcs, compared as an Oid is (arc by arc), without making one: what Find searches for.
+    private readonly ref struct Prefix(ReadOnlySpan<uint> arcs) : IComparable<Oid>
+    {
+        private readonly ReadOnlySpan<uint> _arcs = arcs;
+
+        public int CompareTo(Oid other) => _arcs.SequenceCompareTo(other.Arcs);
     }
 
     /// <summary>

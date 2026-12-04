@@ -109,8 +109,8 @@ response passes through `SnmpErrorStatus.ToVersion1`:
 | RFC 3416 status | v1 |
 |---|---|
 | `noError(0)` … `genErr(5)` | unchanged — RFC 1157's own set |
-| `noAccess(6)`, `noCreation(11)`, `inconsistentValue(12)`, `authorizationError(16)`, `notWritable(17)`, `inconsistentName(18)` | `noSuchName(2)` |
-| `wrongType(7)`, `wrongLength(8)`, `wrongEncoding(9)`, `wrongValue(10)` | `badValue(3)` |
+| `noAccess(6)`, `noCreation(11)`, `authorizationError(16)`, `notWritable(17)`, `inconsistentName(18)` | `noSuchName(2)` |
+| `wrongType(7)`, `wrongLength(8)`, `wrongEncoding(9)`, `wrongValue(10)`, `inconsistentValue(12)` | `badValue(3)` |
 | `resourceUnavailable(13)`, `commitFailed(14)`, `undoFailed(15)` | `genErr(5)` |
 
 The translation is applied by the **codec**, on the way to the wire, so it covers every response from every

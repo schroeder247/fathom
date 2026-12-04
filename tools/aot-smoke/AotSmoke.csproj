@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Native AOT, end to end (CI's aot job): the library stamps IsAotCompatible, and this is the proof a stamp is not:
+       a composed context, a served device and a typed read, published as one native binary and run. Fathom's own
+       code must publish without a trim or AOT warning; System.Linq.Dynamic.Core, which only the data plane's
+       string predicate (FathomDataPlane.Where(string)) reaches, reports its own, and those stay warnings. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <IsPackable>false</IsPackable>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053;IL3000</WarningsNotAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+  </ItemGroup>
+</Project>
