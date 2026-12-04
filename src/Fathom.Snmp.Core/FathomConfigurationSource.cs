@@ -196,10 +196,14 @@ internal sealed class FathomConfigurationProvider(FathomConfigurationSource sour
 /// </remarks>
 /// <param name="configuration">The live configuration: a followed file's section, another context.</param>
 /// <param name="over">The writable layer above it.</param>
-internal sealed class FathomLayeredSource(IConfiguration configuration, FathomConfigurationSource over) : IConfigurationSource
+/// <param name="origin">
+/// The root the configuration is a section of, when it is one: its file layers are what "went empty" asks about, since the
+/// layers over them -- environment variables, a credentials directory -- still speak when the file is gone.
+/// </param>
+internal sealed class FathomLayeredSource(IConfiguration configuration, FathomConfigurationSource over, IConfigurationRoot? origin = null) : IConfigurationSource
 {
     /// <inheritdoc/>
-    public IConfigurationProvider Build(IConfigurationBuilder builder) => new FathomLayeredProvider(configuration, over);
+    public IConfigurationProvider Build(IConfigurationBuilder builder) => new FathomLayeredProvider(configuration, over, origin);
 }
 
 /// <summary>The provider over a <see cref="FathomLayeredSource"/>: the configuration's last good snapshot, less the lists the writable layer owns.</summary>
@@ -211,11 +215,13 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
     private readonly ConfigurationRoot _view;
     private readonly IDisposable? _following;
     private ConfigurationReloadToken _reload = new();
+    private readonly FileConfigurationProvider[] _files = [];
 
-    public FathomLayeredProvider(IConfiguration configuration, FathomConfigurationSource over)
+    public FathomLayeredProvider(IConfiguration configuration, FathomConfigurationSource over, IConfigurationRoot? origin = null)
         : this(Flat(configuration), over)
     {
         _configuration = configuration;
+        _files = [.. origin?.Providers.OfType<FileConfigurationProvider>() ?? []];
         _following = Microsoft.Extensions.Primitives.ChangeToken.OnChange(configuration.GetReloadToken, Follow);
     }
 
@@ -285,7 +291,8 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
     private void Follow()
     {
         Dictionary<string, string?> candidate = Flat(_configuration!);
-        Exception? fault = !candidate.Values.Any(value => value is not null) && _good.HasValues
+        bool emptied = !candidate.Values.Any(value => value is not null) || FilesEmptied();
+        Exception? fault = emptied && _good.HasValues
             ? new InvalidOperationException(
                 "the followed configuration is now empty -- its file deleted, unreadable, or without a Fathom root; "
                 + "the last good configuration stays live until a configuration is saved there again")
@@ -304,6 +311,11 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
         if (recovered) Reported?.Invoke(null);
         Interlocked.Exchange(ref _reload, new ConfigurationReloadToken()).OnReload();
     }
+
+    // Whether every file the configuration is followed from now holds nothing under Fathom -- deleted, emptied, or without
+    // the root -- whatever the layers over it still say: one environment variable is not a configuration the file meant.
+    private bool FilesEmptied()
+        => _files.Length > 0 && _files.All(file => !file.GetChildKeys([], FathomConfiguration.Section).Any());
 
     private Exception? Validate(Dictionary<string, string?> candidate)
     {

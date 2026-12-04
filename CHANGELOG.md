@@ -248,6 +248,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A followed file that is deleted keeps its targets even when an environment variable says a key over it.** The guard
+  asked whether the whole configuration had gone empty. A `Fathom__…` environment variable, which a followed file's
+  configuration reads over the file, kept it from being empty. A deleted or emptied file was then taken as a
+  configuration with no targets, and every target was dropped. Now the guard asks whether the file layers went empty.
+  Found because a test that sets such a variable could, running in parallel, empty another test's context.
 - **On Windows, a read no longer times out because another socket took its replies.** The exchange read on one dual-mode IPv6 socket, whose port Windows reserves only among IPv6 sockets. An IPv4 socket bound later, by another agent or another process, could be given the same port number, and every reply to `127.0.0.1:port` then went to it. Reads timed out now and then on a busy machine, in whichever test or poll was reading. The exchange now has one socket per address family: IPv4 targets go from IPv4 sockets, whose ports the IPv4 allocator reserves, exclusively on Windows. IPv6 sockets open at the first IPv6 target. This was the cause of the loopback stalls on Windows CI.
 - **The Windows bundle's `-Uninstall` no longer reports success while leaving the module behind.** A PowerShell that had imported Fathom.Snmp held its assemblies loaded, and the uninstall swallowed each failed delete. It printed "removed", deleted its manifest, and left a half-module on the module path that no second run could find. It now names the files it could not remove and keeps its manifest. Run again from a session that hasn't loaded them, it finishes the job.
 - **The command line's Ctrl-C handler returns at once.** It cancelled the command's token on the runtime's signal thread, which ran every cancellation callback there. It now cancels asynchronously, so no callback can hold that thread.

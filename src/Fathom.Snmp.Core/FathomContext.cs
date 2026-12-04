@@ -94,7 +94,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
         // through FathomLayeredSource rather than AddConfiguration so a list the layer writes is the layer's
         // whole: the base's items at that key are hidden, never merged with the written ones by position.
         var writable = new FathomConfigurationSource();
-        manager.Sources.Add(new FathomLayeredSource(configuration, writable));
+        manager.Sources.Add(new FathomLayeredSource(configuration, writable, origin));
         manager.Sources.Add(writable);
         FathomContext context = Realise(manager, services);
         context._origin = origin;
