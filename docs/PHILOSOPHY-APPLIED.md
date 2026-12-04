@@ -1432,6 +1432,8 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
 - *`SnmpErrorStatus` is an enum* (breaking, alpha): `SnmpErrorException.ErrorStatus` and `Pdu.Status` carry names, and
   the RFC 3584 translation is the enum's own extension members.
 - *The direct `Microsoft.Extensions.*` runtime packages move together*: one version across every shipped closure.
+- *An InetAddress is its octets* (breaking, alpha): `SnmpInetAddress`, equal and ordered as the INDEX is, with the
+  address, zone and name as views, because an `IPAddress` collapsed every zoned or named row onto one key.
 - *A receiver is a cmdlet*: `Receive-SnmpTrap` reads the context's receiver onto the pipeline (`-First`, `-Timeout`),
   where §4 said notifications had none and the traps step read a cursor by hand.
 

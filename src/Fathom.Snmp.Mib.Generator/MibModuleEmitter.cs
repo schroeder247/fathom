@@ -591,7 +591,9 @@ internal static class MibModuleEmitter
         "TruthValue" => "bool",
         "DateAndTime" => "global::System.DateTimeOffset",
         "MacAddress" or "PhysAddress" => "global::System.Net.NetworkInformation.PhysicalAddress",
-        "InetAddress" or "InetAddressIPv4" or "InetAddressIPv6" => "global::System.Net.IPAddress",   // INET-ADDRESS-MIB: the address's octets
+        // INET-ADDRESS-MIB: a fixed-size address is an IPAddress; one whose type is a sibling's (or has a zone) is its octets.
+        "InetAddressIPv4" or "InetAddressIPv6" => "global::System.Net.IPAddress",
+        "InetAddress" or "InetAddressIPv4z" or "InetAddressIPv6z" => "global::Fathom.Snmp.SnmpInetAddress",
         "InterfaceIndex" or "InterfaceIndexOrZero" => "int",
         "TimeStamp" or "TimeInterval" => "global::System.TimeSpan",
         "DisplayString" or "SnmpAdminString" or "LldpChassisId" or "LldpPortId" or "LldpManAddress" => e.Syntax.StartsWith("OCTET", StringComparison.Ordinal) && e.Tc is "LldpChassisId" or "LldpPortId" or "LldpManAddress" ? "byte[]" : "string",

@@ -495,6 +495,7 @@ internal static class MibPlan
         _ when type == typeof(Oid) => v => v.As<Oid>(),
         _ when type == typeof(TimeSpan) => v => v.As<TimeSpan>(),
         _ when type == typeof(IPAddress) => v => v.As<IPAddress>(),
+        _ when type == typeof(SnmpInetAddress) => v => v.As<SnmpInetAddress>(),
         _ when type == typeof(PhysicalAddress) => v => v.As<PhysicalAddress>(),
         _ when type == typeof(DateTimeOffset) => v => v.As<DateTimeOffset>(),
         _ when type == typeof(BitArray) => v => v.As<BitArray>(),

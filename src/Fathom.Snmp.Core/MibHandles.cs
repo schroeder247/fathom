@@ -534,6 +534,7 @@ public static class MibValues
         PhysicalAddress mac => SnmpValue.OctetString(mac.GetAddressBytes()),
         // An InetAddress is an OCTET STRING of the address's own octets -- never its dotted text.
         System.Net.IPAddress address when syntax is SmiType.OctetString => SnmpValue.OctetString(address.GetAddressBytes()),
+        SnmpInetAddress inet => inet.ToSnmpValue(),
         System.Net.IPAddress address => SnmpValue.IpAddress(address),
         DateTimeOffset when_ => SnmpValue.OctetString(EncodeDateAndTime(when_)),
         Counter32 c => SnmpValue.Counter32(c.Value),

@@ -48,7 +48,10 @@ Console.WriteLine(BridgeMib.Dot1dTpFdbEntry.Key(PhysicalAddress.Parse("00-1A-2B-
 
 The key knows its table, so `RowAsync(key)` needs nothing else, and a column of another table will not take
 it: `GetValueAsync(IpMib.IpAddressIfIndex, IfMib.IfEntry.Key(3))` does not compile. Reading a row back
-decodes the same arcs onto the record (`row.IpAddressAddr` is the `IPAddress` the INDEX carried).
+decodes the same arcs onto the record. `row.IpAddressAddr` is the `SnmpInetAddress` the INDEX carried: the octets
+RFC 4001 defines, which read as an `IPAddress` (an IPv6 zone becomes its `ScopeId`), a `Zone` or a DNS `Host`, so
+rows whose addresses differ only in zone are separate rows. An `IPAddress` converts to it implicitly, as the key
+above shows.
 
 `device` is a channel or a target, and the verbs answer one value, record, table or row. On a scope — an
 environment, a site, the root — the same verbs answer **one per target**, keyed by the target's name:

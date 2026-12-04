@@ -143,19 +143,14 @@ internal static class SnmpArp
     public static IReadOnlyList<PSObject> Entries(ISnmpQueryable device, string target, CancellationToken cancellationToken)
     {
         List<PSObject> entries = [];
-        foreach (IpMib.IpNetToPhysicalEntry row in device.TableAsync(IpMib.IpNetToPhysicalTable, cancellationToken).AsTask().GetAwaiter().GetResult().Values)
+        // INDEX { ipNetToPhysicalIfIndex, ipNetToPhysicalNetAddressType, ipNetToPhysicalNetAddress }: each row's key,
+        // typed; the address is its octets, written as its type says (10.0.0.1, fe80::1%4).
+        foreach (((int ifIndex, _, SnmpInetAddress address), IpMib.IpNetToPhysicalEntry row) in device.TableAsync(IpMib.IpNetToPhysicalTable, cancellationToken).AsTask().GetAwaiter().GetResult())
         {
-            // INDEX { ipNetToPhysicalIfIndex, ipNetToPhysicalNetAddressType, ipNetToPhysicalNetAddress }: the
-            // address is length-prefixed in the arcs, its family in the type before it.
-            if (row.Index.Length < 3) continue;
-            uint ifIndex = row.Index[0], family = row.Index[1], length = row.Index[2];
-            if (row.Index.Length < 3 + length) continue;
-            byte[] bytes = new byte[length];
-            for (int i = 0; i < length; i++) bytes[i] = (byte)row.Index[3 + i];
             var entry = new PSObject();
             entry.Properties.Add(new PSNoteProperty("Target", target));
-            entry.Properties.Add(new PSNoteProperty("Interface", (int)ifIndex));
-            entry.Properties.Add(new PSNoteProperty("Address", family is 1 && length is 4 || family is 2 && length is 16 ? new System.Net.IPAddress(bytes).ToString() : Convert.ToHexString(bytes)));
+            entry.Properties.Add(new PSNoteProperty("Interface", ifIndex));
+            entry.Properties.Add(new PSNoteProperty("Address", address.ToString()));
             entry.Properties.Add(new PSNoteProperty("PhysicalAddress", row.IpNetToPhysicalPhysAddress?.ToString()));
             entry.Properties.Add(new PSNoteProperty("Type", row.IpNetToPhysicalType.ToString()));
             entry.Properties.Add(new PSNoteProperty("State", row.IpNetToPhysicalState.ToString()));

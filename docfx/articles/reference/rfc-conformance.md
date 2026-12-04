@@ -182,8 +182,8 @@ type. This is "the MIB is the type system" at the value level.
 | Gauge32 / Unsigned32 | `Gauge32` / `Unsigned32` | MacAddress / PhysAddress | `PhysicalAddress` |
 | Counter64 | `Counter64` | TruthValue | `bool` |
 | TimeTicks | `TimeTicks` → `TimeSpan` | BITS | a generated `[Flags]` enum (bit 0 = the first octet's high-order bit, RFC 3417 §8(3)); `BitArray` |
-| IpAddress | `IpAddress` → `IPAddress` | RowStatus, InetAddress… | enums |
-| OBJECT IDENTIFIER | `Oid` | — | — |
+| IpAddress | `IpAddress` → `IPAddress` | RowStatus, InetAddressType… | enums |
+| OBJECT IDENTIFIER | `Oid` | InetAddress (RFC 4001) | `SnmpInetAddress`: the octets, read as an `IPAddress` (an IPv6 zone its `ScopeId`), a `Zone` or a `Host`; `InetAddressIPv4`/`IPv6` are `IPAddress` |
 | OCTET STRING | `byte[]` | — | — |
 
 `SnmpValue.As<T>()` is the single conversion source of truth; each branch defers to the explicit operator

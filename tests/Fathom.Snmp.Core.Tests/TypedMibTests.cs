@@ -49,7 +49,7 @@ public sealed class TypedMibTests
     public void A_keyed_table_s_handle_carries_its_index_type()
     {
         Assert.IsType<MibTable<IfMib.IfEntry, int>>(IfMib.IfTable);
-        Assert.IsType<MibTable<IpMib.IpNetToPhysicalEntry, (int, IpMib.InetAddressType, System.Net.IPAddress)>>(IpMib.IpNetToPhysicalTable);
+        Assert.IsType<MibTable<IpMib.IpNetToPhysicalEntry, (int, IpMib.InetAddressType, SnmpInetAddress)>>(IpMib.IpNetToPhysicalTable);
         Assert.IsNotType<MibTable<LldpMib.LldpRemManAddrEntry, int>>(LldpMib.LldpRemManAddrTable);
         Assert.Equal(typeof(IReadOnlyDictionary<int, IfMib.IfEntry>), typeof(IfMib.Snapshot).GetProperty(nameof(IfMib.Snapshot.IfTable))!.PropertyType);
         Assert.Equal(typeof(IReadOnlyList<LldpMib.LldpRemManAddrEntry>), typeof(LldpMib.Snapshot).GetProperty(nameof(LldpMib.Snapshot.LldpRemManAddrTable))!.PropertyType);

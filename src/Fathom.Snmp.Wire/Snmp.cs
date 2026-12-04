@@ -736,6 +736,8 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         // An IpAddress is four octets; an InetAddress (INET-ADDRESS-MIB) is the octets of whatever its type says, so
         // four or sixteen are an address and anything else (a DNS name, say) is no IPAddress at all: null.
         if (typeof(T) == typeof(IPAddress)) return AsBytes().Length is 4 or 16 ? (T)(object)(IPAddress)this : default!;
+        // ... and SnmpInetAddress is all of them: the octets, whatever their type, with the address, zone or name as views.
+        if (typeof(T) == typeof(SnmpInetAddress)) return (T)(object)SnmpInetAddress.FromSnmpValue(this);
         // textual conventions mapped to their natural BCL types (RFC 2579 + friends)
         if (typeof(T) == typeof(bool)) return (T)(object)(AsInt64() == 1);   // TruthValue: 1 = true, 2 = false
         if (typeof(T) == typeof(PhysicalAddress)) return (T)(object)new PhysicalAddress(AsBytes().ToArray());

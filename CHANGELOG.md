@@ -653,6 +653,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **An `InetAddress` is a `SnmpInetAddress`, not an `IPAddress`.**
+  - `IPAddress` holds 4 or 16 octets, so a zoned address (`ipv4z`, `ipv6z`) or a DNS name read as `null`. Every such row of a table keyed on one collapsed onto one key: five rows came back as two.
+  - The new struct holds the octets RFC 4001 §3 defines, is equal by them, and sorts as the INDEX does. It reads as `Address` (an IPv6 zone becomes its `ScopeId`), `Zone` or `Host`.
+  - It prints as each type's display hint (`10.0.0.1%3`, `fe80::1%4`), parses the same text, and writes UTF-8.
+  - The generator types `InetAddress`, `InetAddressIPv4z` and `InetAddressIPv6z` columns and index parts as `SnmpInetAddress`. `InetAddressIPv4` and `InetAddressIPv6`, always 4 or 16 octets, stay `IPAddress`.
+  - An `IPAddress` converts implicitly, so `rows[(InetAddressType.Ipv4, IPAddress.Parse("10.0.0.1"))]` still compiles. A declared `IReadOnlyDictionary<(…, IPAddress), …>` must name `SnmpInetAddress`.
+  - `Get-SnmpArpEntry` reads its address from the typed key, so a zoned neighbour shows as `fe80::1%4`, not hex.
 - **`SnmpErrorStatus` is an enum.** It was a static class of `int` constants.
   - `SnmpErrorException.ErrorStatus` is a `SnmpErrorStatus`, so a caller switches on names, and a message or log
     shows `AuthorizationError`, not `16`.

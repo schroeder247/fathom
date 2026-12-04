@@ -54,7 +54,7 @@ public class RowIndexTests
         await using ISnmpListener agent = OneAddress().Serve();
         await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
 
-        IReadOnlyDictionary<(IpMib.InetAddressType, System.Net.IPAddress), IpMib.IpAddressEntry> rows =
+        IReadOnlyDictionary<(IpMib.InetAddressType, SnmpInetAddress), IpMib.IpAddressEntry> rows =
             await context.Environments["lab"].Targets["core-1"].TableAsync(IpMib.IpAddressTable);
 
         IpMib.IpAddressEntry row = Assert.Single(rows).Value;
@@ -83,11 +83,46 @@ public class RowIndexTests
         await using ISnmpListener agent = two.Serve();
         await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
 
-        IReadOnlyDictionary<(IpMib.InetAddressType, System.Net.IPAddress), IpMib.IpAddressEntry> rows =
+        IReadOnlyDictionary<(IpMib.InetAddressType, SnmpInetAddress), IpMib.IpAddressEntry> rows =
             await context.Environments["lab"].Targets["core-1"].TableAsync(IpMib.IpAddressTable);
 
         Assert.Equal(2, rows.Count);
         Assert.Equal(2, rows.Values.Select(r => r.IpAddressAddr).Distinct().Count());
+    }
+
+    /// <summary>
+    /// <b>An InetAddress is its octets, whatever its type (RFC 4001 §3).</b> Read as an IPAddress, the zoned ones and
+    /// the name were all <see langword="null"/>, and the five rows below were two keys. Each is its own key, and reads
+    /// as what its type says: an address, an address in a zone, or a name.
+    /// </summary>
+    [Fact]
+    public async Task Zoned_addresses_and_names_are_rows_of_their_own()
+    {
+        SnmpVariableSet five = SnmpVariableSet.From(
+        [
+            new Varbind(Oid.Parse("1.3.6.1.2.1.4.34.1.3.1.4.10.0.0.1"), SnmpValue.Integer(1)),                         // ipv4 10.0.0.1
+            new Varbind(Oid.Parse("1.3.6.1.2.1.4.34.1.3.3.8.10.0.0.1.0.0.0.3"), SnmpValue.Integer(2)),                 // ipv4z 10.0.0.1%3
+            new Varbind(Oid.Parse("1.3.6.1.2.1.4.34.1.3.3.8.10.0.0.1.0.0.0.5"), SnmpValue.Integer(3)),                 // ipv4z 10.0.0.1%5
+            new Varbind(Oid.Parse("1.3.6.1.2.1.4.34.1.3.4.20.254.128.0.0.0.0.0.0.0.0.0.0.0.0.0.1.0.0.0.4"), SnmpValue.Integer(4)), // ipv6z fe80::1%4
+            new Varbind(Oid.Parse("1.3.6.1.2.1.4.34.1.3.16.6.114.111.117.116.101.114"), SnmpValue.Integer(5)),         // dns router
+        ], SnmpMib.Default);
+
+        await using ISnmpListener agent = five.Serve();
+        await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
+
+        IReadOnlyDictionary<(IpMib.InetAddressType, SnmpInetAddress), IpMib.IpAddressEntry> rows =
+            await context.Environments["lab"].Targets["core-1"].TableAsync(IpMib.IpAddressTable);
+
+        Assert.Equal(5, rows.Count);
+        Assert.Equal(1, rows[(IpMib.InetAddressType.Ipv4, System.Net.IPAddress.Parse("10.0.0.1"))].IpAddressIfIndex);
+        IpMib.IpAddressEntry zoned = rows[(IpMib.InetAddressType.Ipv4z, SnmpInetAddress.Parse("10.0.0.1%5"))];
+        Assert.Equal(3, zoned.IpAddressIfIndex);
+        Assert.Equal((System.Net.IPAddress.Parse("10.0.0.1"), 5u), (zoned.IpAddressAddr.Address, zoned.IpAddressAddr.Zone));
+        IpMib.IpAddressEntry linkLocal = rows[(IpMib.InetAddressType.Ipv6z, System.Net.IPAddress.Parse("fe80::1%4"))];
+        Assert.Equal(4, linkLocal.IpAddressIfIndex);
+        Assert.Equal(4, linkLocal.IpAddressAddr.Address!.ScopeId);
+        Assert.Equal("router", rows[(IpMib.InetAddressType.Dns, SnmpInetAddress.Parse("router"))].IpAddressAddr.Host);
+        Assert.Equal(["10.0.0.1", "10.0.0.1%3", "10.0.0.1%5", "fe80::1%4", "router"], rows.Keys.Select(key => key.Item2.ToString()));
     }
 
     /// <summary>
