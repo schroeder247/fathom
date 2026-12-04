@@ -60,10 +60,12 @@
       href: Get-SnmpArpEntry.md
     - name: Find-SnmpDevice
       href: Find-SnmpDevice.md
-- name: Watch
+- name: Watch and listen
   items:
     - name: Watch-SnmpValue
       href: Watch-SnmpValue.md
+    - name: Receive-SnmpTrap
+      href: Receive-SnmpTrap.md
 - name: The MIB
   items:
     - name: Get-SnmpMibNode

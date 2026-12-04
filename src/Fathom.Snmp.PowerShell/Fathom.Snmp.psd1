@@ -43,6 +43,7 @@
         'Get-SnmpArpEntry',
         'Find-SnmpDevice',
         'Watch-SnmpValue',
+        'Receive-SnmpTrap',
         'ConvertTo-SnmpUsmKey',
         'Get-SnmpValue',
         'Set-SnmpValue',

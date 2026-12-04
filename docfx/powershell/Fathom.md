@@ -90,9 +90,12 @@ A device's ARP cache: which address is at which MAC, on which interface.
 ### [Find-SnmpDevice](Find-SnmpDevice.md)
 Follow the cables: identify every device, and make its neighbours targets, that many hops out.
 
-## Watch
+## Watch and listen
 ### [Watch-SnmpValue](Watch-SnmpValue.md)
 The data plane, live: every sample the configuration's watches produce, filtered, until you stop it.
+
+### [Receive-SnmpTrap](Receive-SnmpTrap.md)
+The traps and informs a receiver hears, as they arrive, until you stop it.
 
 ## The MIB
 ### [Get-SnmpMibNode](Get-SnmpMibNode.md)

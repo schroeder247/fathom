@@ -11,6 +11,16 @@ definition across four lines and a table of them is unreadable. That is why a pa
 say `| Format-Table Object, Value` — the formatter is doing work the module should have done once, here.
 -->
 <Configuration>
+  <!-- A notification is also the list of its varbinds; the formatter shows a list's items unless told to show the
+       object itself, and a notification is one row. -->
+  <DefaultSettings>
+    <EnumerableExpansions>
+      <EnumerableExpansion>
+        <EntrySelectedBy><TypeName>Fathom.SnmpNotification</TypeName></EntrySelectedBy>
+        <Expand>CoreOnly</Expand>
+      </EnumerableExpansion>
+    </EnumerableExpansions>
+  </DefaultSettings>
   <ViewDefinitions>
 
     <!-- A sample: what a read, a walk and the plane all emit, so this is the view an operator sees most. -->
@@ -205,7 +215,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
       </ListControl>
     </View>
 
-    <!-- A trap or an inform, as it arrived. -->
+    <!-- A trap or an inform, as it arrived: who sent it, which one the MIB says it is, and what it carried. -->
     <View>
       <Name>Fathom.SnmpNotification</Name>
       <ViewSelectedBy>
@@ -213,20 +223,20 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
       </ViewSelectedBy>
       <TableControl>
         <TableHeaders>
-          <TableColumnHeader><Label>Kind</Label><Width>12</Width></TableColumnHeader>
-          <TableColumnHeader><Label>Source</Label><Width>22</Width></TableColumnHeader>
-          <TableColumnHeader><Label>TrapOid</Label><Width>26</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Kind</Label><Width>13</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Source</Label><Width>21</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Notification</Label><Width>22</Width></TableColumnHeader>
           <TableColumnHeader><Label>Uptime</Label><Width>14</Width></TableColumnHeader>
-          <TableColumnHeader><Label>Varbinds</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Payload</Label></TableColumnHeader>
         </TableHeaders>
         <TableRowEntries>
           <TableRowEntry>
             <TableColumnItems>
               <TableColumnItem><PropertyName>Kind</PropertyName></TableColumnItem>
               <TableColumnItem><PropertyName>Source</PropertyName></TableColumnItem>
-              <TableColumnItem><ScriptBlock>$_.TrapOid.ToString()</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Notification</PropertyName></TableColumnItem>
               <TableColumnItem><PropertyName>Uptime</PropertyName></TableColumnItem>
-              <TableColumnItem><PropertyName>Count</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Payload</PropertyName></TableColumnItem>
             </TableColumnItems>
           </TableRowEntry>
         </TableRowEntries>

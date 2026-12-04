@@ -4648,11 +4648,9 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:introduction>
         <dev:code>Get-SnmpArpEntry -Target core-1</dev:code>
         <dev:remarks>
-          <maml:para>Interface       : 1
-Address         : 10.40.0.9
-PhysicalAddress : 001A2B000009
-Type            : Dynamic
-State           : Reachable</maml:para>
+          <maml:para>Target             Address                                  PhysicalAddress   Interface State
+------             -------                                  ---------------   --------- -----
+core-1             10.40.0.9                                001A2B000009              1 Reachable</maml:para>
           <maml:para>core-1's one cache entry: 10.40.0.9, learned on interface 1.</maml:para>
         </dev:remarks>
       </command:example>
@@ -8126,6 +8124,194 @@ Get-Content -Path ./fathom.yaml</dev:code>
       <maml:navigationLink>
         <maml:linkText>Get-FathomContext</maml:linkText>
         <maml:uri>Get-FathomContext.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Fathom</maml:linkText>
+        <maml:uri>about_Fathom.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
+      <command:name>Receive-SnmpTrap</command:name>
+      <maml:description>
+        <maml:para>The traps and informs a receiver hears, as they arrive, until stopped.</maml:para>
+      </maml:description>
+      <command:verb>Receive</command:verb>
+      <command:noun>SnmpTrap</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Receive-SnmpTrap reads one of the context's receivers, the sockets the configuration's `Receivers:` section binds, and writes each notification to the pipeline as it arrives: an SnmpNotification, with Source (who sent it), Kind (TrapV2, InformRequest, or Trap for SNMPv1), TrapOid (which notification it is), Uptime (the sender's sysUpTime.0), Varbinds (the payload) and Community. In the shell it also has Notification, the TrapOid as the MIB names it (`linkDown`), and Payload, the varbinds as the screen shows them (`ifIndex.2 = 2`). An inform is acknowledged by the receiver when it arrives, whether or not anything reads it.
+
+It keeps going until it is stopped: Ctrl+C, -First, -Timeout, or a downstream `Select-Object -First`. Nothing arriving before -Timeout is not an error.
+
+The receiver belongs to the context, not to the command: it is opened on first use and kept open, so what arrives while nothing reads waits in its buffer (the receiver's `Buffer`) for the next Receive-SnmpTrap. When the buffer has had to drop notifications, Receive-SnmpTrap warns with the count. A receiver has one reader at a time: a script that holds the receiver's own cursor (`(Get-FathomContext).Receivers.Create(name).GetAsyncEnumerator(...)`) must dispose it first.
+
+While it waits, Receive-SnmpTrap writes what the context logs to its own streams, as Watch-SnmpValue does: a notification the receiver refused (a v3 one from an unknown user, say) is a record of this cmdlet's.
+
+A notification is also the list of its varbinds. Receive-SnmpTrap writes each one whole, and the prompt shows it as one row; a script block that outputs one itself (`ForEach-Object -Process { $_ }`) has PowerShell unroll it into its varbinds, so select properties instead.
+
+The lab the examples below run against is described in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Receive-SnmpTrap</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+          <maml:name>Receiver</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>First</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Timeout</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>First</maml:name>
+        <maml:description>
+          <maml:para>Stop after this many notifications. When not given, the cmdlet writes notifications until it is stopped.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+        <maml:name>Receiver</maml:name>
+        <maml:description>
+          <maml:para>The receiver to read, by its name in the context's `Receivers:` section. When not given, the one receiver the context declares; a context that declares several asks which.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Timeout</maml:name>
+        <maml:description>
+          <maml:para>How long to listen: `30s`, `5m`, `1h` (a bare number is seconds). When not given, the cmdlet listens until it is stopped. Nothing arriving in time is not an error.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>None</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.SnmpNotification</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>One per trap or inform, as it arrived.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para>Binding port 162, where devices send by default, needs privileges (root, or CAP_NET_BIND_SERVICE, on Linux). A service that reacts to notifications is the C# side: the receiver is an IAsyncEnumerable&lt;SnmpNotification&gt;, and the SDK's how-to "Traps and informs" shows it.</maml:para>
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 256 } }
+$receiver = (Get-FathomContext).Receivers.Create('traps')
+$sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
+$linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
+$ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
+$uptime = (Get-SnmpValue -Target core-1 -Object sysUpTime).Value
+$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notification, Uptime, Payload</dev:code>
+        <dev:remarks>
+          <maml:para>  Kind Notification Uptime     Payload
+  ---- ------------ ------     -------
+TrapV2 linkDown     3.04:05:06 ifIndex.2 = 2</maml:para>
+          <maml:para>A receiver on a free loopback port, a trap sent to it as core-1 would send one (its second port went down), and the trap as it arrived. The context declares one receiver, so -Receiver is not needed.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+$null = [Fathom.SnmpNotifications]::Inform($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+Receive-SnmpTrap -Receiver traps -First 2 -Timeout 5s | Where-Object -Property Kind -EQ -Value InformRequest | Format-List -Property Kind, Notification, Payload</dev:code>
+        <dev:remarks>
+          <maml:para>Kind         : InformRequest
+Notification : linkDown
+Payload      : ifIndex.2 = 2</maml:para>
+          <maml:para>With the receiver and sender of Example 1: a trap and an inform, both waiting in the receiver's buffer by the time it is read, and only the inform kept.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Receive-SnmpTrap -Receiver traps -Timeout 1s
+(Get-FathomContext).Receivers.Create('traps').DroppedCount</dev:code>
+        <dev:remarks>
+          <maml:para>0</maml:para>
+          <maml:para>Nothing more was sent, so a second of listening writes nothing, and the receiver has dropped nothing.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 4 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Set-FathomContext -Path ./samples/Lab/lab.yaml
+Receive-SnmpTrap -Timeout 1s</dev:code>
+        <dev:remarks>
+          <maml:para>Receive-SnmpTrap: the context declares no receiver: give it one (Set-FathomContext -Receivers @{ traps = @{ Bind = '0.0.0.0:162' } }, or Receivers: in the configuration) before receiving</maml:para>
+          <maml:para>The lab's configuration declares no receiver, so there is nothing to read; Receive-SnmpTrap says how to declare one.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Receive-SnmpTrap.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-FathomContext</maml:linkText>
+        <maml:uri>Set-FathomContext.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Watch-SnmpValue</maml:linkText>
+        <maml:uri>Watch-SnmpValue.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Resolve-SnmpName</maml:linkText>
+        <maml:uri>Resolve-SnmpName.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>about_Fathom</maml:linkText>

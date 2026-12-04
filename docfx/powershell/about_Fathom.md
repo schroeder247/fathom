@@ -24,7 +24,7 @@ Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-Snm
                           Test-SnmpTarget
 Explore the network       Get-SnmpIdentity, Get-SnmpNeighbor, Get-SnmpLink,
                           Get-SnmpArpEntry, Find-SnmpDevice, and the Fathom: drive
-Watch                     Watch-SnmpValue
+Watch and listen          Watch-SnmpValue, Receive-SnmpTrap
 The MIB                   Get-SnmpMibNode, Resolve-SnmpName, Import-SnmpMib
 Credentials and templates ConvertTo-SnmpUsmKey, Export-SnmpTemplate
 Recordings                Export-SnmpSnapshot, Import-SnmpSnapshot
@@ -90,12 +90,12 @@ Several targets piped into Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-Sn
 
 ## PROGRESS
 
-Everything that takes time shows a progress bar on the progress stream, completed when the work ends: a walk (the objects so far and the object it has reached), a table read (the cells walked and the column it is in), a module read (the scalars' GET and each table's walk, as steps of the whole), a fan-out over several targets (n of m done, each target's own read a child bar beneath it), Import-SnmpMib (parse, generate, compile and sign, naming the module), Get-SnmpIdentity, Find-SnmpDevice, Get-SnmpLink, Export-SnmpTemplate's and Export-SnmpSnapshot's walks, Set-SnmpValue over piped targets, and Watch-SnmpValue (how many samples, and the last one). The SDK reports with the BCL's IProgress<T> from wherever the work runs, and the cmdlet writes each record on the pipeline thread, as PowerShell requires. $ProgressPreference = 'SilentlyContinue' hides it; output, warnings and errors are unchanged by it.
+Everything that takes time shows a progress bar on the progress stream, completed when the work ends: a walk (the objects so far and the object it has reached), a table read (the cells walked and the column it is in), a module read (the scalars' GET and each table's walk, as steps of the whole), a fan-out over several targets (n of m done, each target's own read a child bar beneath it), Import-SnmpMib (parse, generate, compile and sign, naming the module), Get-SnmpIdentity, Find-SnmpDevice, Get-SnmpLink, Export-SnmpTemplate's and Export-SnmpSnapshot's walks, Set-SnmpValue over piped targets, Watch-SnmpValue (how many samples, and the last one) and Receive-SnmpTrap (how many notifications, and the last). The SDK reports with the BCL's IProgress<T> from wherever the work runs, and the cmdlet writes each record on the pipeline thread, as PowerShell requires. $ProgressPreference = 'SilentlyContinue' hides it; output, warnings and errors are unchanged by it.
 
 ## WHAT THE CONTEXT LOGS
 A context logs what it does on its own: a rule of a watch that matched (Watches: Rules: When, Level, Message), a policy's audit, the log sink, a poll that failed, a sink that stopped. The module gives every context a logging provider named PowerShell, and Fathom cmdlets write what it logged to the shell's own streams: Warning, Error and Critical records as warnings, Information as information records (tagged Fathom and the record's category; their MessageData is a FathomLogRecord with the level, event id, category, message and structured state), Debug to the debug stream and Trace to the verbose stream. The ordinary preferences and common parameters apply: -WarningAction, -InformationVariable, $InformationPreference = 'Continue' to show information at the prompt.
 
-A stream can only be written by the cmdlet that is running, from its own thread, so the records wait in a queue for one: Watch-SnmpValue writes them live, as they arrive while it waits for samples — which is where a rule fires — and Get-FathomContext, Set-FathomContext, Get-SnmpIdentity and Find-SnmpDevice write what waited when they run. The queue keeps the latest 1000 records; older ones are dropped, and the next cmdlet says how many. Get-FathomContext alone is the way to read what the context said while nothing was running.
+A stream can only be written by the cmdlet that is running, from its own thread, so the records wait in a queue for one: Watch-SnmpValue and Receive-SnmpTrap write them live, as they arrive while each waits for the next sample or notification — which is where a rule fires — and Get-FathomContext, Set-FathomContext, Get-SnmpIdentity and Find-SnmpDevice write what waited when they run. The queue keeps the latest 1000 records; older ones are dropped, and the next cmdlet says how many. Get-FathomContext alone is the way to read what the context said while nothing was running.
 
 The configuration's Logging section decides what is logged, as in any host: Information and up by default, Logging: { Level: Warning } for warnings only, Logging: { Kinds: { Rules: Debug } } per kind, Logging: { Providers: { PowerShell: Debug } } for this provider alone, and the same words on an environment, a scope or a target for its subtree. The context enables redaction, so a community or a passphrase a record carries as structured state arrives erased.
 
@@ -200,7 +200,7 @@ catch { $_.Exception.Message }
 # SEE ALSO
 Get-Help Get-SnmpValue -Full — every cmdlet's own help: synopsis, description, parameters, inputs, outputs and examples, the same text as the cmdlet reference on the documentation site (docfx/powershell).
 
-Get-Command -Module Fathom.Snmp — the thirty-three cmdlets.
+Get-Command -Module Fathom.Snmp — the thirty-four cmdlets.
 
 The PowerShell cookbook on the documentation site — short recipes, one task each, run against the lab.
 

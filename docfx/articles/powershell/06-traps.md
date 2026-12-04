@@ -3,8 +3,8 @@
 
 A **notification** is what a device sends unasked: a **trap**, fire and forget, or an **inform**, which the
 manager acknowledges. The configuration's `Receivers` section binds a **receiver** — a stream of notifications
-on a socket — and the context's senders send them. There is no cmdlet for either; this step uses the SDK's
-own verbs from the prompt, through the context.
+on a socket — and `Receive-SnmpTrap` reads it onto the pipeline. Sending is what a device does, so it has no
+cmdlet: this step sends with the SDK's own verbs from the prompt, through the context's senders.
 
 ## Prerequisites
 
@@ -86,34 +86,21 @@ retransmits an unacknowledged inform with the same request id up to the target's
 
 ## Read what arrived
 
-The receiver is a stream (`IAsyncEnumerable<SnmpNotification>`). A cmdlet pipeline is synchronous, so read
-it with its cursor — here the two that were sent, waiting up to five seconds for each:
+`Receive-SnmpTrap` writes each notification to the pipeline as it arrives, until it is stopped (Ctrl+C), `-First`
+have arrived, or `-Timeout` has passed — here the two that were sent, giving up after five seconds:
 
 ```powershell
-$cursor = $receiver.GetAsyncEnumerator([System.Threading.CancellationToken]::None)
-foreach ($i in 1..2) {
-    if (-not $cursor.MoveNextAsync().AsTask().Wait(5000)) { break }
-    $notification = $cursor.Current
-    [pscustomobject]@{
-        Kind         = $notification.Kind
-        From         = $notification.Source.Address
-        Notification = Resolve-SnmpName -Name $notification.TrapOid.Text
-        Uptime       = $notification.Uptime
-        Payload      = ($notification.Varbinds | ForEach-Object -Process { '{0} = {1}' -f (Resolve-SnmpName -Name $_.Oid.Text), $_.Value }) -join '; '
-    }
-}
+Receive-SnmpTrap -Receiver traps -First 2 -Timeout 5s | Format-List -Property Kind, Notification, Uptime, Payload
 "dropped: $($receiver.DroppedCount)"
 ```
 
 ```Output
 Kind         : TrapV2
-From         : 127.0.0.1
 Notification : linkDown
 Uptime       : 3.04:05:06
 Payload      : ifIndex.2 = 2
 
 Kind         : InformRequest
-From         : 127.0.0.1
 Notification : linkDown
 Uptime       : 3.04:05:06
 Payload      : ifIndex.2 = 2
@@ -121,22 +108,27 @@ Payload      : ifIndex.2 = 2
 dropped: 0
 ```
 
-Each notification is one `SnmpNotification`: `Source` (who sent it), `Kind` (`TrapV2` or
-`InformRequest`), `TrapOid` (its identity, which the MIB names), `Uptime` (the sender's `sysUpTime.0`),
-`Varbinds` (the payload, the preamble stripped) and `Community`. `DroppedCount` counts what the buffer
-could not hold — never a silent loss and never a stalled socket. A notification is also the list of its
-varbinds, so PowerShell unrolls one written to the pipeline as it stands; shape it into an object first, as
-the loop does. A receiver has one reader at a time; a
-second `GetAsyncEnumerator` is refused until the first is disposed.
+Each notification is one `SnmpNotification`: `Source` (who sent it), `Kind` (`TrapV2` or `InformRequest`),
+`TrapOid` (its identity), `Uptime` (the sender's `sysUpTime.0`), `Varbinds` (the payload, the preamble stripped) and
+`Community`. In the shell it also has `Notification`, the identity as the MIB names it, and `Payload`, the varbinds
+as the screen shows them, so `Where-Object -Property Notification -EQ -Value linkDown` keeps the link-downs.
+`-Receiver` can be left out when the context declares one receiver; at the prompt a notification is a row of
+`Kind`, `Source`, `Notification`, `Uptime` and `Payload`.
 
-Receiving is where a shell is at its weakest: a loop like this is fine to test a receiver or to drain a
-backlog, and a service that reacts to notifications is the C# side — [Traps and informs](../how-to/traps-and-informs.md).
+The receiver belongs to the context, not the command: what arrives while nothing reads waits in its buffer
+(`Buffer`, 256 here) for the next `Receive-SnmpTrap`, and `DroppedCount` counts what the buffer could not hold —
+never a silent loss and never a stalled socket; the cmdlet warns when it is not zero. A receiver has one reader at
+a time. A notification is also the list of its varbinds, so a script that writes one out of a `ForEach-Object`
+block unrolls it; select its properties instead, as `Format-List` does here.
+
+Receiving is where a shell is at its weakest: the cmdlet is for testing a receiver, draining a backlog or watching
+a device at the prompt, and a service that reacts to notifications is the C# side — [Traps and informs](../how-to/traps-and-informs.md).
 
 ## What a device sends
 
 Point a real device's trap destination at the receiver's address and port — net-snmp's
-`snmptrap -v2c -c public <address> '' linkDown ifIndex i 2` sends the same trap from a shell — and the same
-loop shows it.
+`snmptrap -v2c -c public <address> '' linkDown ifIndex i 2` sends the same trap from a shell — and
+`Receive-SnmpTrap` shows it.
 
 ## Clean up
 
@@ -144,12 +136,11 @@ The receiver, its socket included, belongs to the context; a new configuration r
 it:
 
 ```powershell
-$cursor.DisposeAsync().AsTask().Wait()
 Set-FathomContext -Path ./samples/Lab/lab.yaml
 ```
 
 ## Next steps
 
 - [7. Explore the MIB](07-explore-the-mib.md)
-- Reference: [Set-FathomContext](../../powershell/Set-FathomContext.md); the `Receivers` section: [Configuration file](../reference/config-file.md)
+- Reference: [Receive-SnmpTrap](../../powershell/Receive-SnmpTrap.md), [Set-FathomContext](../../powershell/Set-FathomContext.md); the `Receivers` section: [Configuration file](../reference/config-file.md)
 - The same in C#: [Traps and informs](../how-to/traps-and-informs.md)

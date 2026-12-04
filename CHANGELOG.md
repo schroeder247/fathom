@@ -6,6 +6,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`Receive-SnmpTrap`: a receiver's traps and informs on the pipeline.**
+  - It reads the context's receiver (the `Receivers` section) and writes each `SnmpNotification` as it arrives.
+  - It stops on Ctrl+C, after `-First` notifications, or when `-Timeout` passes. A timeout with nothing received is not an error.
+  - `-Receiver` can be left out when the context declares one receiver, and it tab-completes.
+  - The receiver stays open after the command, so the next run starts with what arrived in between. The cmdlet warns when the buffer dropped any.
+  - In the shell a notification gains `Notification` (`linkDown`) and `Payload` (`ifIndex.2 = 2`), named by the session's MIB.
+  - The prompt shows a notification as one row, never unrolled into its varbinds.
+  - The traps step (`06-traps.md`) reads with the cmdlet instead of a hand-held cursor.
+  - It shares one streaming loop with `Watch-SnmpValue`, with live log records and a count progress bar.
 - **Every package says what it is and where its source is.**
   - `Fathom.Snmp.Core`, `.Wire` and `.Asn` gained descriptions.
   - Every library package carries the README, the repository and project links, and tags.

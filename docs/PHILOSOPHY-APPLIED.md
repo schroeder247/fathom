@@ -115,9 +115,11 @@ because every step addresses the same space.
 ## 4. The shell surface
 
 PowerShell cmdlets use `VerbsCommon`/`VerbsData`/… constants so an unapproved verb **cannot compile**.
-Notifications have no cmdlet: a receiver is the configuration's `Receivers:` section
-(`Set-FathomContext -Receivers`) read as a stream from `(Get-FathomContext).Receivers.Create(name)`, and a trap is
-sent with `[Fathom.SnmpNotifications]::Trap(…).SendAsync()`. Parameter
+A receiver is the configuration's `Receivers:` section (`Set-FathomContext -Receivers`), and `Receive-SnmpTrap` is
+its stream on the pipeline — each `SnmpNotification` written whole, since one is also the list of its varbinds — the
+same loop `Watch-SnmpValue` runs over the plane; a script that wants the stream itself has
+`(Get-FathomContext).Receivers.Create(name)`. Sending stays the SDK's verb, `[Fathom.SnmpNotifications]::Trap(…).SendAsync()`:
+a manager receives, and a shell that sends a trap is a test. Parameter
 conversions that PowerShell gets wrong by default (`-Interval 30` = 30 ticks, `'30'` = 30 days) get an
 argument transformation attribute, not a doc note (`[IntervalTransformation]`, `[ConfigurationTransformation]`).
 `Test-*` writes nothing to the error stream. The session's root is its context (§5.9i): the module holds no
@@ -1430,6 +1432,8 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
 - *`SnmpErrorStatus` is an enum* (breaking, alpha): `SnmpErrorException.ErrorStatus` and `Pdu.Status` carry names, and
   the RFC 3584 translation is the enum's own extension members.
 - *The direct `Microsoft.Extensions.*` runtime packages move together*: one version across every shipped closure.
+- *A receiver is a cmdlet*: `Receive-SnmpTrap` reads the context's receiver onto the pipeline (`-First`, `-Timeout`),
+  where §4 said notifications had none and the traps step read a cursor by hand.
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

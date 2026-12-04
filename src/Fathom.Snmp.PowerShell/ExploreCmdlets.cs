@@ -219,56 +219,9 @@ public sealed class WatchSnmpValueCommand : PSCmdlet
         FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
         if (context.Plane is not { } plane) throw new PSInvalidOperationException("the context watches nothing: give it a watch (Add-FathomWatch, or Watches: in the configuration) before watching its values");
         IAsyncEnumerable<SnmpVariableSample> samples = string.IsNullOrWhiteSpace(Where) ? plane : plane.Where(Where);
-        IAsyncEnumerator<SnmpVariableSample> reading = samples.GetAsyncEnumerator(PipelineStopToken);
-        PowerShellLoggerProvider? log = PowerShellLog.Of(context);
-        Task<bool>? logged = null;
-        int written = 0;
-        long since = TimeProvider.System.GetTimestamp();
-        try
-        {
-            while (true)
-            {
-                // The rules fire where the samples are watched: while the next sample is awaited, what the
-                // context logs goes out as it arrives -- a stream is writable only from this thread, so the
-                // wait is on both. One wait on the log is kept across samples, never one per sample.
-                Task<bool> next = reading.MoveNextAsync().AsTask();
-                while (log is not null)
-                {
-                    logged ??= log.Records.WaitToReadAsync(PipelineStopToken).AsTask();
-                    if (Task.WhenAny(next, logged).GetAwaiter().GetResult() == next) break;
-                    if (!logged.IsCompletedSuccessfully || !logged.Result) log = null;    // stopped, or the context ended: nothing more to wait for
-                    logged = null;
-                    this.WriteLog(context);
-                }
-
-                if (!next.GetAwaiter().GetResult()) break;
-                this.WriteLog(context);
-                WriteObject(reading.Current);
-                ++written;
-                // A watch has no end to measure against, so its bar is a count: how many samples, and the last.
-                if (TimeProvider.System.GetElapsedTime(since) > TimeSpan.FromMilliseconds(250) || written == 1)
-                {
-                    since = TimeProvider.System.GetTimestamp();
-                    WriteProgress(new ProgressRecord(1, "Watching the plane", $"{written:N0} sample(s), last {reading.Current.Target}: {reading.Current.Object.Name}")
-                    {
-                        PercentComplete = First is { } of ? (int)Math.Min(100, written * 100L / of) : -1,
-                    });
-                }
-
-                if (First is { } limit && written >= limit) break;
-            }
-        }
-        catch (OperationCanceledException) { /* stopped */ }
-        finally
-        {
-            if (written > 0) WriteProgress(new ProgressRecord(1, "Watching the plane", $"{written:N0} sample(s)") { RecordType = ProgressRecordType.Completed });
-            reading.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        }
-
-        this.WriteLog(context);
+        SnmpPipelineStream.Write(this, context, samples.GetAsyncEnumerator(PipelineStopToken), First,
+            "Watching the plane", "sample(s)", sample => $"{sample.Target}: {sample.Object.Name}", PipelineStopToken);
     }
-
-
 }
 
 /// <summary>A scope path in the context: <c>acme</c>, <c>acme/hq</c>; the whole context for none.</summary>

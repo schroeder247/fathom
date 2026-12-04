@@ -135,6 +135,7 @@ public sealed class FathomNameCompleter : IArgumentCompleter
             "Scope" => Scopes(context, fakeBoundParameters?["Environment"] as string),
             "User" => (context.Options.Security?.Users ?? []).Select(user => (user.Name, $"{user.Auth}/{user.Priv}")),
             "Kind" => context.Services.GetServices<FathomSinkKind>().Select(kind => (kind.Kind, "a registered sink kind")),
+            "Receiver" => context.Options.Receivers.Select(receiver => (receiver.Key, $"bound to {receiver.Value.Bind}")),
             _ => [],
         };
         return names

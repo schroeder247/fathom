@@ -1726,6 +1726,80 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Contains(streams.Warning, w => w.Message.StartsWith("RULE-FIRED sysName seen: lab/dc-a/core-1 sysName.0 = core-1", StringComparison.Ordinal));
     }
 
+    /// <summary>A receiver on a free loopback port, and a trap and an inform sent to it by the context's own sender, as core-1 would send them.</summary>
+    private const string TrapAndInform = """
+        Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 16 } }
+        $receiver = (Get-FathomContext).Receivers.Create('traps')
+        $sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
+        $linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
+        $ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
+        $null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+        $null = [Fathom.SnmpNotifications]::Inform($linkDown, $sender).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+
+        """;
+
+    /// <summary>
+    /// <b>A notification is one object on the pipeline, named by the MIB.</b> It is also the list of its varbinds,
+    /// which a script's output unrolls; the cmdlet writes each whole, and the shell reads it as <c>Notification</c>
+    /// and <c>Payload</c>.
+    /// </summary>
+    [Fact]
+    public void Receive_SnmpTrap_writes_each_notification_whole_and_named()
+    {
+        Collection<PSObject> received = Run(TrapAndInform + "Receive-SnmpTrap -First 2 -Timeout 10s");
+
+        Assert.Equal(2, received.Count);
+        Assert.All(received, notification =>
+        {
+            Assert.IsType<SnmpNotification>(notification.BaseObject);
+            Assert.Equal("linkDown", notification.Properties["Notification"].Value);
+            Assert.Equal("ifIndex.2 = 2", notification.Properties["Payload"].Value);
+        });
+        Assert.Equal([PduType.TrapV2, PduType.InformRequest], received.Select(n => ((SnmpNotification)n.BaseObject).Kind));
+    }
+
+    /// <summary>At the prompt a notification is a row of its view, never the varbinds it also is.</summary>
+    [Fact]
+    public void Receive_SnmpTrap_shows_a_notification_as_one_row()
+    {
+        string shown = string.Concat(Run(TrapAndInform + "Receive-SnmpTrap traps -First 2 -Timeout 10s | Out-String -Width 200").Select(line => line.BaseObject));
+
+        Assert.Contains("Notification", shown, StringComparison.Ordinal);
+        Assert.Contains("TrapV2", shown, StringComparison.Ordinal);
+        Assert.Contains("InformRequest", shown, StringComparison.Ordinal);
+        Assert.Equal(2, shown.Split('\n').Count(line => line.Contains("linkDown", StringComparison.Ordinal) && line.Contains("ifIndex.2 = 2", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// <b>Listening has an end you choose, and lets the receiver go.</b> Nothing arriving within <c>-Timeout</c> is
+    /// no error, and the cursor is given back: the receiver has one reader at a time, and the next command reads it.
+    /// </summary>
+    [Fact]
+    public void Receive_SnmpTrap_times_out_quietly_and_lets_the_receiver_go()
+    {
+        Collection<PSObject> received = Run("""
+            Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0' } }
+            Receive-SnmpTrap -Timeout 200ms
+            Receive-SnmpTrap -Timeout 200ms
+            """);
+
+        Assert.Empty(received);
+    }
+
+    /// <summary>A context with no receiver says how to declare one, rather than listening on nothing.</summary>
+    [Fact]
+    public void Receive_SnmpTrap_without_a_receiver_says_how_to_declare_one()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript($"Set-FathomContext -Properties {Configuration}; Receive-SnmpTrap");
+
+        Assert.Empty(shell.Invoke());
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.Contains("declares no receiver", refused.Exception.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>The configuration's Logging words decide what reaches the streams: Information is recorded by default, and not under Level Warning.</summary>
     [Fact]
     public void The_configurations_logging_level_decides_what_reaches_the_streams()

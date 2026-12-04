@@ -44,6 +44,25 @@ property of the same name, so every sample reads this way, whichever cmdlet or p
     </Members>
   </Type>
   <Type>
+    <Name>Fathom.SnmpNotification</Name>
+    <Members>
+      <CodeProperty>
+        <Name>Notification</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.SnmpNotificationView</TypeName>
+          <MethodName>Notification</MethodName>
+        </GetCodeReference>
+      </CodeProperty>
+      <CodeProperty>
+        <Name>Payload</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.SnmpNotificationView</TypeName>
+          <MethodName>Payload</MethodName>
+        </GetCodeReference>
+      </CodeProperty>
+    </Members>
+  </Type>
+  <Type>
     <Name>Fathom.Snmp.Oid</Name>
     <Members>
       <ScriptProperty>
