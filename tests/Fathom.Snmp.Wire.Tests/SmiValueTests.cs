@@ -311,4 +311,25 @@ public sealed class SmiValueTests
         Assert.Equal(shown, SnmpValue.TimeTicks(ticks).ToString());
         Assert.Equal(new TimeTicks(ticks), TimeTicks.Parse(shown));
     }
+
+    /// <summary>
+    /// A counter is read as a difference (RFC 2578 §7.1.6), and the difference is wrap-safe: <c>now - before</c>
+    /// across a wrap is the increase, even under <c>checked</c>. Through the implicit conversion to an integer it
+    /// was a plain subtraction, which throws there.
+    /// </summary>
+    [Fact]
+    public void A_counter_minus_an_earlier_one_is_the_increase_across_a_wrap()
+    {
+        Assert.Equal(15u, checked(new Counter32(5) - new Counter32(uint.MaxValue - 9)));
+        Assert.Equal(15ul, checked(new Counter64(4) - new Counter64(ulong.MaxValue - 10)));
+    }
+
+    /// <summary>An address written without a port is the SNMP port, not port 0, where a datagram goes nowhere.</summary>
+    [Fact]
+    public void A_target_with_no_port_is_the_snmp_port()
+    {
+        Assert.Equal(161, ((IPEndPoint)new SnmpTarget { EndPoint = IPEndPoint.Parse("10.0.0.5") }.EndPoint).Port);
+        Assert.Equal(161, ((System.Net.DnsEndPoint)new SnmpTarget { EndPoint = new System.Net.DnsEndPoint("core-1", 0) }.EndPoint).Port);
+        Assert.Equal(1161, ((IPEndPoint)new SnmpTarget { EndPoint = IPEndPoint.Parse("10.0.0.5:1161") }.EndPoint).Port);
+    }
 }

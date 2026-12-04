@@ -290,6 +290,54 @@ public sealed class MibTypeResolutionTests
         Assert.Equal(2, nodes.Count(n => n.Name == "products"));                             // both vendors' arcs are nodes
     }
 
+    /// <summary>
+    /// <b>A module's layout is not its meaning.</b> <c>SEQUENCE  OF</c> with two spaces was read as a scalar, a row
+    /// type not named <c>*Entry</c> left its row a scalar and its columns scalars, and a DESCRIPTION that said
+    /// EXPORTS blanked the text after it, the next object's UNITS with it.
+    /// </summary>
+    [Fact]
+    public void A_modules_layout_is_not_its_meaning()
+    {
+        const string Odd = """
+            ODD-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI;
+            oddTable OBJECT-TYPE
+                SYNTAX      SEQUENCE  OF OddRow
+                MAX-ACCESS  not-accessible
+                STATUS      current
+                DESCRIPTION "Lists what each peer EXPORTS to its neighbours"
+                ::= { enterprises 32479 1 }
+            oddRow OBJECT-TYPE
+                SYNTAX      OddRow
+                MAX-ACCESS  not-accessible
+                STATUS      current
+                DESCRIPTION "A peer."
+                INDEX       { oddIndex }
+                ::= { oddTable 1 }
+            OddRow ::= SEQUENCE { oddIndex Integer32, oddName OCTET  STRING }
+            oddIndex OBJECT-TYPE
+                SYNTAX      Integer32
+                MAX-ACCESS  not-accessible
+                STATUS      current
+                DESCRIPTION "Which."
+                ::= { oddRow 1 }
+            oddName OBJECT-TYPE
+                SYNTAX      OCTET  STRING
+                UNITS       "names"
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "What."
+                ::= { oddRow 2 }
+            END
+            """;
+        IReadOnlyList<MibNode> nodes = SmiImporter.Import([("ODD-MIB", Odd)], SnmpMib.Default).Nodes;
+        MibNode name = Assert.Single(nodes, n => n.Name == "oddName");
+
+        Assert.Equal(MibNodeKind.Table, Assert.Single(nodes, n => n.Name == "oddTable").Kind);
+        Assert.Equal(MibNodeKind.Row, Assert.Single(nodes, n => n.Name == "oddRow").Kind);
+        Assert.Equal((MibNodeKind.Column, SmiType.OctetString, "names"), (name.Kind, name.Syntax, name.Units));
+    }
+
     // ── and when it cannot, it says why ────────────────────────────────────────────────────────────
 
     /// <summary>

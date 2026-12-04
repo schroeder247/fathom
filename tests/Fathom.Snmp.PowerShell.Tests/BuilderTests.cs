@@ -185,6 +185,35 @@ public sealed class BuilderTests : IAsyncLifetime
 
             Run($"$configuration | Export-FathomConfiguration '{path}' -IncludeSecret");
             Assert.Contains("public", File.ReadAllText(path), StringComparison.Ordinal);   // the control: it can still write one
+            if (!OperatingSystem.IsWindows())
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));   // credentials are the owner's alone
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// An export says what it will do and keeps what it is told to keep: <c>-WhatIf</c> writes nothing, and
+    /// <c>-NoClobber</c> refuses a file that is there, as <c>Export-Csv</c>'s do. It replaced a file without a word.
+    /// </summary>
+    [Fact]
+    public void An_export_asks_before_replacing_what_it_is_told_to_keep()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "fathom.yaml");
+            Run(Plan);
+
+            Run($"$configuration | Export-FathomConfiguration '{path}' -WhatIf");
+            Assert.False(File.Exists(path));
+
+            File.WriteAllText(path, "kept");
+            Exception refused = Assert.ThrowsAny<Exception>(() => Run($"$configuration | Export-FathomConfiguration '{path}' -NoClobber"));
+            Assert.Contains("-NoClobber", refused.Message, StringComparison.Ordinal);
+            Assert.Equal("kept", File.ReadAllText(path));
         }
         finally
         {

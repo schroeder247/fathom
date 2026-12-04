@@ -32,6 +32,34 @@ public sealed class MetricsTests
         public IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken ct = default) => GetAsync([root], ct);
     }
 
+    /// <summary>
+    /// A poll's duration is bucketed for what a poll takes, milliseconds on a LAN to seconds through a timeout, and the
+    /// meter says which release it is. The default boundaries are for request latencies in milliseconds, and put
+    /// every poll measured in seconds in the first bucket or two.
+    /// </summary>
+    [Fact]
+    public async Task A_polls_duration_is_bucketed_for_polls_and_the_meter_is_versioned()
+    {
+        await using ServiceProvider services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        IMeterFactory meters = services.GetRequiredService<IMeterFactory>();
+        Instrument? duration = null;
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, _) =>
+            {
+                if (instrument is { Name: "fathom.poll.duration", Meter.Name: FathomMetrics.MeterName }) duration = instrument;
+            },
+        };
+        listener.Start();
+
+        _ = new FathomMetrics(meters);
+
+        Histogram<double> histogram = Assert.IsType<Histogram<double>>(duration);
+        Assert.Equal(0.001, histogram.Advice!.HistogramBucketBoundaries![0]);
+        Assert.Equal(30, histogram.Advice.HistogramBucketBoundaries[^1]);
+        Assert.False(string.IsNullOrEmpty(histogram.Meter.Version));
+    }
+
     [Fact]
     public async Task A_polls_ticks_are_counted_by_node()
     {

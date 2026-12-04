@@ -26,7 +26,20 @@ public sealed record SnmpTarget
     // so the logging generator refuses it (LOGGEN036). Nothing is lost -- Name renders exactly this, via
     // SnmpAddress.Describe(EndPoint), and Name is a tag.
     [Microsoft.Extensions.Logging.LogPropertyIgnore]
-    public required EndPoint EndPoint { get; init; }
+    // A port of 0 is no port: IPEndPoint.Parse("10.0.0.5") and a DnsEndPoint built without one both carry it, and a
+    // datagram to port 0 goes nowhere. It is the SNMP port (RFC 3417 §3), as an address written without one is.
+    public required EndPoint EndPoint
+    {
+        get;
+        init => field = value switch
+        {
+            IPEndPoint { Port: 0 } address => new IPEndPoint(address.Address, SnmpPort),
+            DnsEndPoint { Port: 0 } named => new DnsEndPoint(named.Host, SnmpPort, named.AddressFamily),
+            _ => value,
+        };
+    }
+
+    private const int SnmpPort = 161;
     /// <summary>The resolved address, once a resolving policy has run — <c>null</c> for a named endpoint not yet
     /// resolved. A literal <see cref="EndPoint"/> needs no policy; <see cref="ResolvedEndPoint"/> reads it directly.</summary>
     // Not a log tag: EndPoint implements neither IFormattable nor IConvertible, so the logging generator

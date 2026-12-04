@@ -604,7 +604,7 @@ public sealed class SetSnmpIdentifyCommand : FathomConfigurationCmdlet
 /// the same rule the <c>/configuration</c> endpoint follows; defect id C1 named this cmdlet as "the same leak by
 /// another door", and for a while it still was.
 /// </remarks>
-[Cmdlet(VerbsData.Export, "FathomConfiguration")]
+[Cmdlet(VerbsData.Export, "FathomConfiguration", SupportsShouldProcess = true)]
 public sealed class ExportFathomConfigurationCommand : PSCmdlet
 {
     /// <summary>The configuration to write — a hashtable is one; the session's own when none is given.</summary>
@@ -628,11 +628,23 @@ public sealed class ExportFathomConfigurationCommand : PSCmdlet
     [Parameter]
     public SwitchParameter IncludeSecret { get; set; }
 
+    /// <summary>Refuse to replace a file that is already there, as <c>Export-Csv -NoClobber</c> does.</summary>
+    [Parameter]
+    public SwitchParameter NoClobber { get; set; }
+
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
         string path = GetUnresolvedProviderPathFromPSPath(Path);
         FathomConfiguration configuration = Configuration ?? FathomContexts.Current(System.Management.Automation.Runspaces.Runspace.DefaultRunspace).Options;
+        if (NoClobber && File.Exists(path))
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                new IOException($"'{path}' already exists, and -NoClobber says not to replace it"), "ConfigurationExists", ErrorCategory.ResourceExists, path));
+            return;
+        }
+
+        if (!ShouldProcess(path, IncludeSecret ? "Write the configuration, credentials included" : "Write the configuration, credentials redacted")) return;
         try
         {
             FathomConfigurationFiles.Write(configuration, path, Format ?? FathomConfigurationFiles.FormatOf(path), IncludeSecret.IsPresent);
@@ -836,19 +848,19 @@ internal static class FathomConfigurationFiles
         switch (format)
         {
             case FathomConfigurationFormat.Yaml:
-                File.WriteAllText(path, new YamlDotNet.Serialization.SerializerBuilder().WithQuotingNecessaryStrings().Build().Serialize(whole));
+                WriteText(path, new YamlDotNet.Serialization.SerializerBuilder().WithQuotingNecessaryStrings().Build().Serialize(whole), includeSecret);
                 break;
             case FathomConfigurationFormat.Json:
-                File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(whole, Indented));
+                WriteText(path, System.Text.Json.JsonSerializer.Serialize(whole, Indented), includeSecret);
                 break;
             case FathomConfigurationFormat.Ini:
-                File.WriteAllText(path, Ini(Keys(whole)));
+                WriteText(path, Ini(Keys(whole)), includeSecret);
                 break;
             case FathomConfigurationFormat.Environment:
-                File.WriteAllLines(path, Keys(whole).Select(key => $"{string.Join("__", key.Path)}={OneLine(key)}"));
+                WriteText(path, string.Concat(Keys(whole).Select(key => $"{string.Join("__", key.Path)}={OneLine(key)}{Environment.NewLine}")), includeSecret);
                 break;
             case FathomConfigurationFormat.KeyPerFile:
-                KeyPerFile(path, Keys(whole));
+                KeyPerFile(path, Keys(whole), includeSecret);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(format), format, "not a format the configuration is written in");
@@ -930,18 +942,38 @@ internal static class FathomConfigurationFiles
     }
 
     // A directory of one file per key, as Docker and Kubernetes mount secrets: new, or empty, so no key from before stays.
-    private static void KeyPerFile(string directory, IEnumerable<(string[] Path, string Value)> keys)
+    private static void KeyPerFile(string directory, IEnumerable<(string[] Path, string Value)> keys, bool secret)
     {
         if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
             throw new IOException($"'{directory}' is not empty; a key-per-file directory is written whole, so name a new or empty one");
         Directory.CreateDirectory(directory);
+        if (secret && !OperatingSystem.IsWindows()) File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         foreach ((string[] Path, string Value) key in keys)
         {
             string name = string.Join("__", key.Path);
             if (name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
                 throw new ArgumentException($"{string.Join(':', key.Path)}: the key cannot be a file name; write this configuration as YAML, JSON or INI", nameof(keys));
-            File.WriteAllText(System.IO.Path.Combine(directory, name), key.Value);
+            WriteText(System.IO.Path.Combine(directory, name), key.Value, secret);
         }
+    }
+
+    // A file holding credentials is its owner's alone on a system with modes (0600), however the umask is set and
+    // whether or not the file was there before; one without credentials is written as any other file. On Windows a
+    // file takes its folder's permissions, which in a user's profile are the user's.
+    // Created with that mode, and an existing file narrowed before the credentials go in, so they never sit in a file
+    // anyone else may read, even for the moment between writing and narrowing.
+    private static void WriteText(string path, string text, bool secret)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None };
+        if (secret && !OperatingSystem.IsWindows())
+        {
+            const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            options.UnixCreateMode = OwnerOnly;
+            if (File.Exists(path)) File.SetUnixFileMode(path, OwnerOnly);
+        }
+
+        using var writer = new StreamWriter(path, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), options);
+        writer.Write(text);
     }
 
     // A line-based format holds a value of one line; a value of more is refused naming its key.

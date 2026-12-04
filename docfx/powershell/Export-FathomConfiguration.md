@@ -16,7 +16,7 @@ Write a configuration, the session's own unless one is given, in any format .NET
 
 ```
 Export-FathomConfiguration [-Path] <String> [-Configuration <FathomConfiguration>]
- [-Format <FathomConfigurationFormat>] [-IncludeSecret] [<CommonParameters>]
+ [-Format <FathomConfigurationFormat>] [-IncludeSecret] [-NoClobber] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -247,12 +247,57 @@ Accept wildcard characters: False
 ```
 
 ### -IncludeSecret
-Write the credentials as they are, so Import-FathomConfiguration or Set-FathomContext -Path can read the file back into the same tree. Without it every secret is written as `***`. Keep a file written with it where a credential belongs.
+Write the credentials as they are, so Import-FathomConfiguration or Set-FathomContext -Path can read the file back into the same tree. Without it every secret is written as `***`. On macOS and Linux a file written with it is its owner's alone (mode 0600, a key-per-file directory 0700), whatever the umask; on Windows it takes its folder's permissions. Keep it where a credential belongs.
 
 ```yaml
 Type: SwitchParameter
 Parameter Sets: (All)
 Aliases:
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -NoClobber
+Refuse to replace a file that is already there (as Export-Csv -NoClobber does): the export stops with a ResourceExists error and the file is left as it was. Without it the file is replaced.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -WhatIf
+Say what would be written, and whether credentials are included, instead of writing it.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases: wi
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Confirm
+Ask before writing.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases: cf
 
 Required: False
 Position: Named

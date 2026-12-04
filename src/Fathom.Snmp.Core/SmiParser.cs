@@ -211,8 +211,14 @@ public static partial class SmiParser
         // clauses (UNITS, DISPLAY-HINT) are read from `raw` at the offsets found in `clean`. Replacing it with a
         // short " ; " in `clean` alone shifted every offset after the imports -- and nearly every module has
         // imports -- so a parsed MIB's UNITS were read from the wrong window and lost.
+        // The clauses are found in `body`, whose strings are already blanked, and blanked at those same offsets in
+        // `raw`: run on `raw` itself the pattern read a DESCRIPTION containing the word EXPORTS as the clause, and
+        // blanked the text up to the next semicolon -- the next object's UNITS with it.
+        MatchCollection clauses = ImportsExports().Matches(body);
         string clean = ImportsExports().Replace(body, match => new string(' ', match.Length));
-        raw = ImportsExports().Replace(raw, match => new string(' ', match.Length));
+        char[] blanked = raw.ToCharArray();
+        foreach (Match clause in clauses) Array.Fill(blanked, ' ', clause.Index, Math.Min(clause.Length, blanked.Length - clause.Index));
+        raw = new string(blanked);
         var defs = new List<SmiRawDefinition>();
 
         // The conventions this module defines (RFC 2579 §3). Structure is read from the blanked copy, so a
@@ -240,6 +246,9 @@ public static partial class SmiParser
             conventions.Add(new SmiTextualConvention(name, TypeExpression(clean, assigned.Index + assigned.Length), null));
         }
 
+        // The row types this module declares (`AcmeEntry ::= SEQUENCE { ... }`): an OBJECT-TYPE whose SYNTAX names
+        // one is a row, whatever the type is called -- not only one named *Entry.
+        HashSet<string> sequences = [.. SequenceType().Matches(clean).Select(match => match.Groups["name"].Value)];
         foreach (Match m in MacroObject().Matches(clean))
         {
             string name = m.Groups["name"].Value;
@@ -251,7 +260,7 @@ public static partial class SmiParser
             }
             string macro = m.Groups["macro"].Value;
             string macroBody = m.Groups["body"].Value;
-            (MibNodeKind kind, string? syntax, string? typeName) = Classify(macro, macroBody);
+            (MibNodeKind kind, string? syntax, string? typeName) = Classify(macro, macroBody, sequences);
             SmiAccess access = ParseAccess(macroBody);
             Match units = UnitsClause().Match(raw, m.Index, m.Length);
             Match description = DescriptionClause().Match(raw, m.Index, m.Length);
@@ -303,7 +312,7 @@ public static partial class SmiParser
         return new SmiParsedModule(moduleName, imports, defs, conventions);
     }
 
-    private static (MibNodeKind Kind, string? Syntax, string? TypeName) Classify(string macro, string body)
+    private static (MibNodeKind Kind, string? Syntax, string? TypeName) Classify(string macro, string body, HashSet<string> sequences)
     {
         // The registering macro IS the kind (RFC 2578 §5, §6, §8; RFC 2580 §3–§6) — only OBJECT-TYPE needs
         // its body read, to tell a scalar from a table, a row and (after resolution) a column.
@@ -321,10 +330,11 @@ public static partial class SmiParser
         }
 
         Match s = SyntaxClause().Match(body);
-        string syntax = s.Success ? s.Groups["syntax"].Value.Trim() : string.Empty;
+        // Spacing is layout, not meaning: `SEQUENCE  OF` and `OCTET  STRING` are the types their one-space forms are.
+        string syntax = s.Success ? WhiteSpace().Replace(s.Groups["syntax"].Value.Trim(), " ") : string.Empty;
         if (syntax.StartsWith("SEQUENCE OF", StringComparison.Ordinal)) return (MibNodeKind.Table, null, null);
-        // A row entry's SYNTAX is the (capitalized) row type name, e.g. CpmCPUTotalEntry.
-        if (EntryName().IsMatch(syntax)) return (MibNodeKind.Row, null, syntax);
+        // A row entry's SYNTAX is the (capitalized) row type: a SEQUENCE this module declares, or one named *Entry.
+        if (sequences.Contains(syntax) || EntryName().IsMatch(syntax)) return (MibNodeKind.Row, null, syntax);
         // The clause's head token is the declared type name — a TC reference (RowStatus, DisplayString)
         // or a base type's first word — and semantic behavior (the RFC 2579 §2.6 row lifecycle) keys on it.
         int head = syntax.AsSpan().IndexOfAny(" ({");
@@ -417,6 +427,10 @@ public static partial class SmiParser
     // their pattern on every definition/token.
     [GeneratedRegex(@"^[A-Z][\w-]*Entry$")]
     private static partial Regex EntryName();
+
+    // A row type's declaration: `AcmeEntry ::= SEQUENCE {` (RFC 2578 §7.1.12), the SEQUENCE OF's element.
+    [GeneratedRegex(@"(?<![\w-])(?<name>[A-Z][\w-]*)\s*::=\s*SEQUENCE\s*\{")]
+    private static partial Regex SequenceType();
 
     [GeneratedRegex(@"^([A-Za-z][\w-]*)(\(\d+\))?$")]
     private static partial Regex BraceHead();

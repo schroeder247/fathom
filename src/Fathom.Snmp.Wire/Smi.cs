@@ -373,7 +373,7 @@ public readonly record struct Gauge32(uint Value) : ISmiValue<Gauge32>, ICompara
 }
 
 /// <summary>SMI Counter32 (RFC 2578): a non-negative integer that only increases and wraps at 2^32.</summary>
-public readonly record struct Counter32(uint Value) : ISmiValue<Counter32>, IComparable<Counter32>, ISpanFormattable, IParsable<Counter32>, ISpanParsable<Counter32>, IComparisonOperators<Counter32, Counter32, bool>
+public readonly record struct Counter32(uint Value) : ISmiValue<Counter32>, IComparable<Counter32>, ISpanFormattable, IParsable<Counter32>, ISpanParsable<Counter32>, IComparisonOperators<Counter32, Counter32, bool>, ISubtractionOperators<Counter32, Counter32, uint>
 {
 
     /// <summary>
@@ -381,6 +381,20 @@ public readonly record struct Counter32(uint Value) : ISmiValue<Counter32>, ICom
     /// single 2^32 wrap of the counter (the whole point of a monotonic counter).
     /// </summary>
     public uint DeltaFrom(Counter32 previous) => unchecked(Value - previous.Value);
+
+    /// <summary>
+    /// The increase from <paramref name="previous"/> to <paramref name="current"/>, wrap-safe: <c>now - before</c>, the
+    /// way a counter is read (RFC 2578 §7.1.6 gives a counter meaning only as a difference). Without this, the
+    /// implicit conversion to <see cref="uint"/> made <c>now - before</c> a plain subtraction, which in a checked
+    /// context throws on the wrap a counter is defined to make.
+    /// </summary>
+    public static uint operator -(Counter32 current, Counter32 previous) => current.DeltaFrom(previous);
+
+    /// <summary>The same difference under <c>checked</c>: a wrap is a counter's nature, not an overflow.</summary>
+    public static uint operator checked -(Counter32 current, Counter32 previous) => current.DeltaFrom(previous);
+
+    /// <summary>The named form of <c>-</c> (CA2225).</summary>
+    public static uint Subtract(Counter32 current, Counter32 previous) => current.DeltaFrom(previous);
 
     /// <summary>To uint.</summary>
     public static implicit operator uint(Counter32 v) => v.Value;
@@ -463,11 +477,20 @@ public readonly record struct Counter32(uint Value) : ISmiValue<Counter32>, ICom
 }
 
 /// <summary>SMI Counter64 (RFC 2578): a non-negative integer that only increases and wraps at 2^64.</summary>
-public readonly record struct Counter64(ulong Value) : ISmiValue<Counter64>, IComparable<Counter64>, ISpanFormattable, IParsable<Counter64>, ISpanParsable<Counter64>, IComparisonOperators<Counter64, Counter64, bool>
+public readonly record struct Counter64(ulong Value) : ISmiValue<Counter64>, IComparable<Counter64>, ISpanFormattable, IParsable<Counter64>, ISpanParsable<Counter64>, IComparisonOperators<Counter64, Counter64, bool>, ISubtractionOperators<Counter64, Counter64, ulong>
 {
 
     /// <summary>The increase since a previous sample (wrap-safe across a single 2^64 wrap).</summary>
     public ulong DeltaFrom(Counter64 previous) => unchecked(Value - previous.Value);
+
+    /// <summary>The increase from <paramref name="previous"/> to <paramref name="current"/>, wrap-safe (see <see cref="Counter32"/>'s).</summary>
+    public static ulong operator -(Counter64 current, Counter64 previous) => current.DeltaFrom(previous);
+
+    /// <summary>The same difference under <c>checked</c>: a wrap is a counter's nature, not an overflow.</summary>
+    public static ulong operator checked -(Counter64 current, Counter64 previous) => current.DeltaFrom(previous);
+
+    /// <summary>The named form of <c>-</c> (CA2225).</summary>
+    public static ulong Subtract(Counter64 current, Counter64 previous) => current.DeltaFrom(previous);
 
     /// <summary>To ulong.</summary>
     public static implicit operator ulong(Counter64 v) => v.Value;

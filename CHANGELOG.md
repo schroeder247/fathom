@@ -6,6 +6,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`now - before` on a counter is its increase.** `Counter32` and `Counter64` implement `ISubtractionOperators`.
+  The difference is wrap-safe, under `checked` too (RFC 2578 gives a counter meaning only as a difference). Through
+  the implicit conversion to an integer it was a plain subtraction, which throws in a checked context at the wrap
+  a counter is defined to make.
+- **`Export-FathomConfiguration -NoClobber`, `-WhatIf` and `-Confirm`.** An export says what it would write and
+  whether credentials are in it, and keeps a file it is told to keep. A file written with `-IncludeSecret` is
+  created owner-only (0600) on macOS and Linux, and an existing file is narrowed before the credentials go in.
 - **Every RFC 3416 error-status has a name.** `SnmpErrorStatus` named 8 of the 19. `WrongType`, `WrongLength`,
   `WrongEncoding`, `WrongValue`, `NoCreation`, `InconsistentValue`, `ResourceUnavailable`, `CommitFailed`,
   `UndoFailed`, `NotWritable` and `InconsistentName` join them, so a caller compares `refused.ErrorStatus` against a
@@ -202,6 +209,18 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A MIB's layout no longer changes what it means.**
+  - `SEQUENCE  OF` and `OCTET  STRING` with two spaces now read as the types they are; before, a table read as a
+    scalar.
+  - A row type not named `*Entry` is recognised by the `SEQUENCE` its module declares.
+  - A DESCRIPTION containing the word EXPORTS no longer blanks the text after it.
+- **A target written without a port is the SNMP port.** `IPEndPoint.Parse("10.0.0.5")` and a `DnsEndPoint` without
+  a port carried port 0, where a datagram goes nowhere.
+- **Metrics:**
+  - The poll-duration histogram has buckets for polls, from a millisecond to thirty seconds; the default
+    boundaries put every poll in the first bucket or two.
+  - The meter and the activity source carry the release's version.
+  - `SnmpTable.TryGetRow` tells the compiler its row is not null when it returns true.
 - **A module conflict stops the import at once, saying which.** A session holds one version of each assembly. When
   another module (one of the Az modules, say) had already loaded an older copy of a `Microsoft.Extensions` assembly
   Fathom ships, the first cmdlet that touched it threw a `FileLoadException` that named neither the module nor the

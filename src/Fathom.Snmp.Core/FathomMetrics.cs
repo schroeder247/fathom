@@ -41,11 +41,16 @@ public sealed class FathomMetrics
     {
         ArgumentNullException.ThrowIfNull(meters);
         _buffer = buffer;
-        Meter meter = _meter = meters.Create(MeterName);
+        // Versioned, so a collector that sees two releases' instruments in one fleet can tell them apart.
+        Meter meter = _meter = meters.Create(new MeterOptions(MeterName) { Version = typeof(FathomMetrics).Assembly.GetName().Version?.ToString() });
         _reads = meter.CreateCounter<long>("fathom.reads", unit: "{pdu}", description: "PDUs sent to a target, by target and operation.");
         _ticks = meter.CreateCounter<long>("fathom.poll.ticks", unit: "{tick}", description: "Poll ticks taken, by node.");
         _failed = meter.CreateCounter<long>("fathom.poll.failed", unit: "{tick}", description: "Poll ticks that failed, by node and error type.");
-        _duration = meter.CreateHistogram<double>("fathom.poll.duration", unit: "s", description: "How long a poll tick's read took, by node.");
+        // Buckets for what a poll takes: a LAN answer in milliseconds, a WAN one in tens to hundreds, a timeout and
+        // its retries in seconds. The SDK's default boundaries are for request latencies in milliseconds and would put
+        // every poll, measured in seconds, into the first bucket or two.
+        _duration = meter.CreateHistogram<double>("fathom.poll.duration", unit: "s", description: "How long a poll tick's read took, by node.",
+            advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30] });
         _retransmits = meter.CreateCounter<long>("fathom.exchange.retransmits", unit: "{datagram}", description: "Datagrams re-sent because a target did not answer, by target.");
         // The host's own count of UDP datagrams it could not deliver -- a receive buffer that overflowed, a
         // port nobody listened on -- read at collection from the platform's statistics: the number that says

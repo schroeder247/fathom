@@ -18,5 +18,5 @@ public static class FathomTracing
     public const string SourceName = "Fathom.Snmp.Core";
 
     /// <summary>The source.</summary>
-    public static ActivitySource Source { get; } = new(SourceName);
+    public static ActivitySource Source { get; } = new(SourceName, typeof(FathomTracing).Assembly.GetName().Version?.ToString());
 }

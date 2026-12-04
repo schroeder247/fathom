@@ -115,7 +115,7 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
     /// <summary>The row with a given INDEX, if the agent reported one.</summary>
     /// <param name="index">The row's index.</param>
     /// <param name="row">What was found.</param>
-    public bool TryGetRow(Oid index, out SnmpRow? row) => _byIndex.TryGetValue(index, out row);
+    public bool TryGetRow(Oid index, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SnmpRow? row) => _byIndex.TryGetValue(index, out row);
 
     /// <summary>These rows as <typeparamref name="TRow"/>.</summary>
     /// <typeparam name="TRow">A type that knows how to bind itself from a row.</typeparam>
