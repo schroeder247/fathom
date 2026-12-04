@@ -40,10 +40,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "BreakDuration": { "type": "string", "pattern": "^\\d+[.:]" },
+        "BreakDuration": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "FailureRatio": { "type": "number", "minimum": 0, "maximum": 1 },
         "MinimumThroughput": { "type": "integer", "minimum": 2, "maximum": 2147483647 },
-        "SamplingDuration": { "type": "string", "pattern": "^\\d+[.:]" }
+        "SamplingDuration": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
       }
     },
     "FathomDiscoverOptions": {
@@ -65,12 +65,12 @@
       "properties": {
         "Breaker": { "$ref": "#/$defs/FathomBreakerOptions" },
         "Community": { "type": "string" },
-        "Deadline": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Deadline": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Discover": { "$ref": "#/$defs/FathomDiscoverOptions" },
         "Exchange": { "$ref": "#/$defs/SnmpExchangeOptions" },
         "Exempt": { "type": "array", "items": { "type": "string" } },
         "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
-        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Logging": { "$ref": "#/$defs/FathomLoggingOptions" },
         "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "Name": { "type": "string" },
@@ -78,9 +78,9 @@
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
         "Scopes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomScopeOptions" } },
-        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Targets": { "type": "array", "items": { "$ref": "#/$defs/SnmpTargetOptions" } },
-        "Timeout": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "User": { "type": "string" },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
         "Version": { "enum": ["V1", "V2c", "V3"] },
@@ -129,7 +129,7 @@
       "properties": {
         "Add": { "$ref": "#/$defs/FathomPolicyAddOptions" },
         "Effect": { "enum": ["Modify", "Append", "Deny", "Audit"] },
-        "Holds": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Holds": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Log": { "$ref": "#/$defs/FathomPolicyLogOptions" },
         "Observed": { "type": "string" },
         "Set": { "$ref": "#/$defs/FathomPolicySetOptions" },
@@ -142,14 +142,14 @@
       "properties": {
         "Breaker": { "$ref": "#/$defs/FathomBreakerOptions" },
         "Community": { "type": "string" },
-        "Deadline": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Deadline": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
-        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
-        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" },
-        "Timeout": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "User": { "type": "string" },
         "Version": { "enum": ["V1", "V2c", "V3"] }
       }
@@ -160,11 +160,11 @@
       "properties": {
         "Breaker": { "$ref": "#/$defs/FathomBreakerOptions" },
         "Community": { "type": "string" },
-        "Deadline": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Deadline": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Discover": { "$ref": "#/$defs/FathomDiscoverOptions" },
         "Exempt": { "type": "array", "items": { "type": "string" } },
         "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
-        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Logging": { "$ref": "#/$defs/FathomLoggingOptions" },
         "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "Name": { "type": "string" },
@@ -172,9 +172,9 @@
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
         "Scopes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomScopeOptions" } },
-        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Targets": { "type": "array", "items": { "$ref": "#/$defs/SnmpTargetOptions" } },
-        "Timeout": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "User": { "type": "string" },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
         "Version": { "enum": ["V1", "V2c", "V3"] },
@@ -194,10 +194,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Objects": { "type": "array", "items": { "type": "string" } },
         "Rules": { "type": "array", "items": { "$ref": "#/$defs/FathomLogRuleOptions" } },
-        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Where": { "type": "string" }
       }
     },
@@ -223,13 +223,13 @@
       "additionalProperties": false,
       "properties": {
         "Breaker": { "$ref": "#/$defs/FathomBreakerOptions" },
-        "Deadline": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Deadline": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "Port": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
-        "Timeout": { "type": "string", "pattern": "^\\d+[.:]" }
+        "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
       }
     },
     "SnmpChannelProfileOptions": {
@@ -260,7 +260,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "Every": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Every": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Hops": { "type": "integer", "minimum": 1, "maximum": 16 }
       }
     },
@@ -274,7 +274,7 @@
         "Follow": { "type": "boolean" },
         "Modules": { "type": "array", "items": { "type": "string" } },
         "NetSnmpDirectories": { "type": "boolean" },
-        "Settle": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Settle": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "TrustedKeys": { "type": "array", "items": { "type": "string" } }
       }
     },
@@ -305,19 +305,19 @@
         "Breaker": { "$ref": "#/$defs/FathomBreakerOptions" },
         "Channel": { "$ref": "#/$defs/SnmpChannelOptions" },
         "Community": { "type": "string" },
-        "Deadline": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Deadline": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Exempt": { "type": "array", "items": { "type": "string" } },
         "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
-        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Logging": { "$ref": "#/$defs/FathomLoggingOptions" },
         "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "Name": { "type": "string" },
         "Policies": { "type": "array", "items": { "type": "string" } },
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
-        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
-        "Timeout": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "User": { "type": "string" },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
         "Version": { "enum": ["V1", "V2c", "V3"] },
@@ -342,11 +342,11 @@
       "additionalProperties": false,
       "properties": {
         "Exempt": { "type": "array", "items": { "type": "string" } },
-        "Interval": { "type": "string", "pattern": "^\\d+[.:]" },
+        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Logging": { "$ref": "#/$defs/FathomLoggingOptions" },
         "OidPrefix": { "type": "string", "x-required": true },
         "Policies": { "type": "array", "items": { "type": "string" } },
-        "Stagger": { "type": "string", "pattern": "^\\d+[.:]" }
+        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
       }
     }
   }

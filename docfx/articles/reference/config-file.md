@@ -23,7 +23,7 @@ using FathomContext context = FathomContext.From(configuration.GetSection("Fatho
 
 `configuration` there is any `IConfiguration`, built as in [Configure from a file](../tutorial/08-configure-from-a-file.md).
 
-Keys are case-insensitive. Durations are `TimeSpan` text (`00:00:05`). A list is a sequence; a named thing
+Keys are case-insensitive. A duration is written with its unit (`500ms`, `5s`, `2m`, `1h`, `1d`) or as `TimeSpan` text (`00:00:05`), from a file, an environment variable or any other source alike; a number with no unit is refused where it is read, naming the key, because the framework would take `5` as five days. A list is a sequence; a named thing
 (environments, scopes, watches, policies, channels, receivers, agents) is a map whose key is the name, so a
 name declared twice is one entry by construction. The validator walks the whole graph at start: a bad address, a breaker ratio outside 0..1,
 a deadline shorter than one attempt's timeout, a sweep wider than /16, a `Discover` without a `Service` are

@@ -309,6 +309,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **A duration in a configuration is written with its unit, and a bare number is refused.** The framework's binder
+  read `Timeout: 5` as five days and `Interval: 30` as thirty, without a word, and refused `30s`, while the shell and
+  the command line read `5` as seconds and take `500ms`, `30s`, `5m`. Every duration key now takes `500ms`, `5s`,
+  `2m`, `1h`, `1d` or a time span (`00:00:05`), from a file, an environment variable or any other source alike; a
+  number with no unit is refused where it is bound, naming the key and the fix (`write 5s`). Zero needs no unit. The
+  JSON schema says the same. A configuration that wrote durations as time spans is unchanged.
+
 - **In the shell, a sample's `Value` is the value an operator compares; the wire value is `Raw`.** `Get-SnmpValue`,
   `Invoke-SnmpWalk`, `Watch-SnmpValue`, `Set-SnmpValue` and every sample read from the context (`.Plane.Current`) show
   `Value` as a `Get-SnmpTable` cell already was: a counter or gauge a number, TimeTicks a `[timespan]`, an enumerated
