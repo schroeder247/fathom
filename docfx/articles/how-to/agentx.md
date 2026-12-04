@@ -165,6 +165,13 @@ await master.StartAsync(CancellationToken.None);
 await using ISnmpListener agent = master.Extend(new SnmpAgent(values)).Serve(new IPEndPoint(IPAddress.Loopback, 161));
 ```
 
+## From the command line
+
+`fathom serve <recording> --agentx-master` serves a recording as a master, and `fathom serve <recording> --subagent-of
+unix:/var/agentx/master --subtree <oid>` serves one into snmpd: [The command line](cli.md#serve-it-with-agentx). The
+service host (`samples/Service`) reads `Fathom:AgentX` from its `appsettings.json`, so a master or a subagent there is
+configuration alone.
+
 ## When it does not work
 
 The master logs under `Fathom.AgentX.Master` and each subagent under `Fathom.AgentX.Subagent.<name>`, in the 18xx block

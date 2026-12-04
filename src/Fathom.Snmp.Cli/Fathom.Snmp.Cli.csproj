@@ -31,6 +31,7 @@
     <!-- The parser: the .NET SDK's own (dotnet's commands are built on it), stable since 2.0, on the .NET 10 band. -->
     <PackageReference Include="System.CommandLine" />
     <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+    <ProjectReference Include="../Fathom.Snmp.AgentX/Fathom.Snmp.AgentX.csproj" />
     <ProjectReference Include="../Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj" />
     <!-- fathom mib: MIB text compiled into signed assemblies of its types, as Import-SnmpMib does. -->
     <ProjectReference Include="../Fathom.Snmp.Mib.Runtime/Fathom.Snmp.Mib.Runtime.csproj" />

@@ -23,6 +23,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   - `AddSnmpAgentXSubagent(name, agent)`, or `Fathom:AgentX:Subagents` with a `Serves` file, serves an agent into
     another master. It reconnects with backoff and re-registers, pings its master, and is an `ISnmpNotificationSender`
     whose traps go through the master.
+  - `fathom serve <recording> --agentx-master [address]` serves a recording as a master. `--subagent-of <address>
+    --subtree <oid>` serves it into a running snmpd. The service host reads `Fathom:AgentX` from its configuration.
   - Held to net-snmp 5.9 in the lab, both ways. `snmpd -X` registers 393 regions with Fathom's master, and Fathom's
     subagent is read through snmpd.
 - **`ISnmpAgentExtension`: what a bound agent serves, extended in the container**, beneath its decorators.
