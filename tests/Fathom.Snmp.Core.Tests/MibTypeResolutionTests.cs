@@ -164,6 +164,50 @@ public sealed class MibTypeResolutionTests
         Assert.DoesNotContain(imported.Diagnostics, d => d.Symbol is "acmeEnable" or "acmeBaseMac");
     }
 
+    /// <summary>
+    /// A convention's SYNTAX is one type expression however the module lays it out: alone on its line, with a
+    /// blank line among its labels, its closing brace in the first column, its SIZE on the next line. It was read
+    /// as the rest of the line and the lines indented under it, so each of these lost labels or took the next
+    /// definition's words.
+    /// </summary>
+    [Fact]
+    public void A_conventions_syntax_is_read_by_structure_not_by_line()
+    {
+        const string Laid = """
+            ACME-LAYOUT-MIB DEFINITIONS ::= BEGIN
+            AcmeState ::= TEXTUAL-CONVENTION
+                STATUS      current
+                DESCRIPTION "A state."
+                SYNTAX
+                    INTEGER {
+                        on(1),
+
+                        off(2)
+            }
+            AcmeLabel ::= TEXTUAL-CONVENTION
+                STATUS      current
+                DESCRIPTION "A label."
+                SYNTAX      OCTET STRING
+                    (SIZE (0..32))
+            acmeState OBJECT-TYPE
+                SYNTAX      AcmeState
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "x"
+                ::= { enterprises 32475 1 }
+            END
+            """;
+        SmiParsedModule module = Assert.Single(SmiParser.ParseModules(Laid, "ACME-LAYOUT-MIB"));
+        SmiTextualConvention state = Assert.Single(module.TextualConventions, c => c.Name == "AcmeState");
+        SmiTextualConvention label = Assert.Single(module.TextualConventions, c => c.Name == "AcmeLabel");
+
+        Assert.Equal([new SmiNamedNumber("on", 1), new SmiNamedNumber("off", 2)], SmiParser.NamedNumbers(state.Syntax));
+        Assert.Equal("OCTET STRING (SIZE (0..32))", label.Syntax);
+        MibNode node = Assert.Single(SmiImporter.Import([("ACME-LAYOUT-MIB", Laid)], SnmpMib.Default).Nodes, n => n.Name == "acmeState");
+        Assert.Equal(SmiType.Integer, node.Syntax);
+        Assert.Equal(2, node.Enumeration.Count);
+    }
+
     // ── and when it cannot, it says why ────────────────────────────────────────────────────────────
 
     /// <summary>

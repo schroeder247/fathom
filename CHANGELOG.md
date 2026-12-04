@@ -198,6 +198,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A textual convention laid out across lines got the wrong type.** A convention's SYNTAX was read as the rest of
+  its line plus the lines indented under it. `SYNTAX` alone on its line, a blank line among the labels, or a
+  closing brace in the first column lost the labels or took in the next definition's words. The SYNTAX is now
+  read as one type expression with balanced braces and parentheses, wherever the module breaks it.
 - **A vendor MIB's objects typed by a standard convention had no type.** A module that imports `TruthValue`,
   `MacAddress`, `RowStatus` or `DisplayString` from SNMPv2-TC names conventions that the shipped corpus holds
   only through the objects it types. Its objects reduced to no syntax at all, with no labels and no hint, so

@@ -224,7 +224,7 @@ public static partial class SmiParser
             Match hint = DisplayHintClause().Match(raw, convention.Index, convention.Length);
             conventions.Add(new SmiTextualConvention(
                 convention.Groups["name"].Value,
-                convention.Groups["syntax"].Value.Trim(),
+                TypeExpression(clean, convention.Index + convention.Length),
                 hint.Success ? hint.Groups["hint"].Value : null));
         }
 
@@ -396,11 +396,55 @@ public static partial class SmiParser
     [GeneratedRegex(@"(?<name>[a-z][\w-]*)\s*\(\s*(?<value>-?\d+)\s*\)")]
     private static partial Regex EnumeratedNumber();
 
-    // A TEXTUAL-CONVENTION assignment (RFC 2579 §3). Its SYNTAX is the LAST clause, so it has no following
-    // keyword to stop at: the argument is the rest of that line plus any lines indented under it, which is
-    // how every MIB in the wild lays one out.
-    [GeneratedRegex(@"(?<name>[A-Z][\w-]*)\s*::=\s*TEXTUAL-CONVENTION\b(?<body>.*?)\bSYNTAX[ \t]+(?<syntax>[^\n]+(?:\n[ \t]+[^\n]+)*)", RegexOptions.Singleline)]
+    // A TEXTUAL-CONVENTION assignment (RFC 2579 §3), up to its SYNTAX keyword. SYNTAX is the LAST clause, so no
+    // keyword follows to stop at: what it names is read by structure (TypeExpression), never by line.
+    [GeneratedRegex(@"(?<name>[A-Z][\w-]*)\s*::=\s*TEXTUAL-CONVENTION\b(?<body>.*?)\bSYNTAX\b", RegexOptions.Singleline)]
     private static partial Regex TextualConvention();
+
+    /// <summary>
+    /// <b>One type expression</b> (RFC 2578 §7.1, RFC 2579 §3), read from <paramref name="start"/>: a type's name
+    /// (one word, or <c>OCTET STRING</c>, <c>OBJECT IDENTIFIER</c>), then each constraint that follows it, every one
+    /// a balanced <c>{ }</c> or <c>( )</c> -- <c>INTEGER { up(1), down(2) }</c>, <c>OCTET STRING (SIZE (0..255))</c>.
+    /// </summary>
+    /// <remarks>
+    /// A module may break the expression anywhere: <c>SYNTAX</c> alone on its line, a blank line among the labels,
+    /// the closing brace in the first column. Reading the rest of the line and the lines indented under it lost
+    /// labels or took the next definition's words, and the type came out wrong. Whitespace is folded to one space.
+    /// </remarks>
+    internal static string TypeExpression(string text, int start)
+    {
+        int at = Skip(text, start);
+        int from = at;
+        at = Word(text, at);
+        if (text.AsSpan(from, at - from) is "OCTET" or "OBJECT") at = Word(text, Skip(text, at));
+        for (int next = Skip(text, at); next < text.Length && text[next] is '{' or '('; next = Skip(text, at))
+            at = Balanced(text, next);
+        return WhiteSpace().Replace(text[from..at], " ");
+
+        static int Skip(string text, int at)
+        {
+            while (at < text.Length && char.IsWhiteSpace(text[at])) at++;
+            return at;
+        }
+
+        static int Word(string text, int at)
+        {
+            while (at < text.Length && (char.IsAsciiLetterOrDigit(text[at]) || text[at] == '-')) at++;
+            return at;
+        }
+
+        // Past the group that opens at `at`, counting both kinds of bracket; an unclosed group runs to the end.
+        static int Balanced(string text, int at)
+        {
+            int depth = 0;
+            for (; at < text.Length; at++)
+            {
+                if (text[at] is '{' or '(') depth++;
+                else if (text[at] is '}' or ')' && --depth == 0) return at + 1;
+            }
+            return at;
+        }
+    }
 
     // DISPLAY-HINT on a convention (RFC 2579 §3.1) and UNITS on an object (RFC 2578 §7.5): both quoted, and
     // the strings are blanked before parsing, so these run on the ORIGINAL text rather than the clean copy.
