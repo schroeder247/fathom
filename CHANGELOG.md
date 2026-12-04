@@ -320,6 +320,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Two tests waited on a sleep.** The clock probe and the poll-offset test assumed a continuation had run after
   twenty milliseconds, which a loaded runner disproved one night in five; each now waits on what it needs.
 
+- **Every target's node held the community and every user's passphrase in clear for its life.** The key that decides
+  whether a node is kept across a reload was the configuration's text — the row, its reach words, and the whole
+  Security, Policies and Watches sections — so twenty thousand targets also held twenty thousand copies of the
+  sections. A node keeps the SHA-256 of those words instead, and the sections' part is computed once a composition.
 - **A table index an agent got wrong could exhaust the manager's memory.** A length arc of 2147483647 overflowed the
   bound it was checked against and asked for a two-gigabyte array; an arc above 255 was truncated into a different
   octet; an IpAddress index of fewer than four arcs was read as an INTEGER. Such an entry, and the ones after it, is

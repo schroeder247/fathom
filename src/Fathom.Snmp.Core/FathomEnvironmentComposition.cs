@@ -481,12 +481,14 @@ public static class FathomEnvironmentComposition
         string path = Path(settled.Parent, target.Name);
 
         // The same words at the same place, under the same users and policies, the same watches in force, are
-        // the same node -- kept as it is, its polls untouched. Anything else composes afresh.
-        string key = $"{path}|{JsonSerializer.Serialize(settled.Row, FathomConfigurationJson.Default.SnmpTargetOptions)}"
+        // the same node -- kept as it is, its polls untouched. Anything else composes afresh. The node keeps the
+        // words' SHA-256, never the words: they hold its community, and through the version every user's
+        // passphrase, and a node lives as long as the tree does. A digest is all an equality needs.
+        string key = Digest($"{path}|{JsonSerializer.Serialize(settled.Row, FathomConfigurationJson.Default.SnmpTargetOptions)}"
             + $"|{JsonSerializer.Serialize((IList<SnmpVariableOptions>)[.. settled.Inherited.Select(one => one.Variable), .. settled.Shaped.Variables], FathomConfigurationJson.Default.IListSnmpVariableOptions)}"
             + $"|{Describe(settled.Reach)}|{context.Version}|mib{Identity(context.Mib)}|at{target.Resolved}"
             + $"|policies:{string.Join(',', settled.Shaped.Applied)}|armed:{string.Join(',', settled.Shaped.Armed.Select(policy => policy.Name))}"
-            + $"|watches:{string.Join(',', settled.Watches.Order(StringComparer.OrdinalIgnoreCase))}|{settled.Shaped.Cadence}|id:{target.Identity}";
+            + $"|watches:{string.Join(',', settled.Watches.Order(StringComparer.OrdinalIgnoreCase))}|{settled.Shaped.Cadence}|id:{target.Identity}");
         if (context.Reusable is { } reusable && reusable.TryGetValue(key, out Stack<FathomTargetNode>? same) && same.TryPop(out FathomTargetNode? kept))
         {
             context.Reused.Add(kept);
@@ -595,14 +597,18 @@ public static class FathomEnvironmentComposition
     }
 
     // What every target's composition depends on beyond its own words: the users it may name, the policies and
-    // the watches that shape every target whatever its row says. Change any and no target is the node it was.
+    // the watches that shape every target whatever its row says. Change any and no target is the node it was. As a
+    // digest, computed once a composition, so every target's key carries sixty-four characters of it rather than
+    // the sections themselves -- the Security section's passphrases included.
     private static string Version(FathomConfiguration options)
-        => JsonSerializer.Serialize(options.Security, FathomConfigurationJson.Default.SnmpSecurityOptions)
+        => Digest(JsonSerializer.Serialize(options.Security, FathomConfigurationJson.Default.SnmpSecurityOptions)
            + JsonSerializer.Serialize(options.Policies, FathomConfigurationJson.Default.IDictionaryStringFathomPolicyOptions)
            + options.Policies.Values.Count(policy => policy.Condition is not null)
            + options.Policies.Values.Count(policy => policy.ObservedCondition is not null)
            + JsonSerializer.Serialize(options.Watches, FathomConfigurationJson.Default.IDictionaryStringFathomWatchOptions)
-           + options.Watches.Values.Count(watch => watch.Rule is not null);
+           + options.Watches.Values.Count(watch => watch.Rule is not null));
+
+    private static string Digest(string words) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(words)));
 
     /// <summary>The reach words as text, for the key that decides whether a node is the one composed before.</summary>
     private static string Describe(SnmpReach reach)
