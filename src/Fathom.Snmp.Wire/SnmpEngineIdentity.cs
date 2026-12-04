@@ -22,8 +22,13 @@ namespace Fathom.Snmp;
 /// <para>
 /// <b>Why the engine ID must not be invented per process.</b> It keys the localized credentials, so two
 /// agents sharing one engine ID share key material, and an agent that changes its ID on restart invalidates
-/// every manager's localized keys and forces rediscovery. <see cref="FromFile"/> generates one once and
-/// keeps it.
+/// every manager's localized keys and forces rediscovery. <see cref="FromFile(string, uint, TimeProvider)"/>
+/// generates one once and keeps it.
+/// </para>
+/// <para>
+/// <b>And the engine's clock goes with them.</b> snmpEngineTime is counted from the start that moved boots,
+/// so it is a fact of the identity as well: whatever speaks under it — the engine answering requests, every
+/// sender of its traps — tells <see cref="Time"/>, never a count of its own.
 /// </para>
 /// </summary>
 /// <param name="EngineId">The snmpEngineID: 5–32 octets, per RFC 3411 §5.</param>
@@ -49,6 +54,37 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
 
     /// <summary>snmpEngineBoots — how many times this engine has started since its ID was assigned.</summary>
     public int Boots { get; init; } = Boots;
+
+    // One clock per engine (RFC 3414 §2.2): snmpEngineTime is the engine's, counted since its boots last
+    // moved, and an identity is established once per start — which is when they moved. So the count begins
+    // with the identity and is read from it by everything that speaks under it: the engine that answers
+    // requests, and every sender of its traps, however many are made and whenever. Counted by each of them
+    // from its own construction, a sender made ten minutes after the first told a time ten minutes behind
+    // under the same engine ID and boots, which to a receiver is a replay (§3.2 7b).
+    private readonly TimeProvider _timeProvider = TimeProvider.System;
+    private readonly long _began = TimeProvider.System.GetTimestamp();
+
+    /// <summary>An identity whose engine time is counted on <paramref name="timeProvider"/>, from now.</summary>
+    /// <param name="engineId">The snmpEngineID: 5–32 octets, per RFC 3411 §5.</param>
+    /// <param name="boots">snmpEngineBoots for this run.</param>
+    /// <param name="timeProvider">The clock snmpEngineTime advances on.</param>
+    public SnmpEngineIdentity(ReadOnlyMemory<byte> engineId, int boots, TimeProvider timeProvider)
+        : this(engineId, boots)
+    {
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _began = timeProvider.GetTimestamp();
+    }
+
+    /// <summary>
+    /// snmpEngineTime (RFC 3414 §2.2): the whole seconds since this run of the engine began, which is when
+    /// this identity was established. One count for the engine: a <c>UsmEngine</c> built on this identity and
+    /// every trap sent under it tell this time, so a manager or a receiver that has learned the engine's
+    /// clock from one of them finds the next within the window.
+    /// </summary>
+    public int Time => (int)Math.Min(_timeProvider.GetElapsedTime(_began).TotalSeconds, int.MaxValue);
+
+    /// <summary>The clock <see cref="Time"/> is counted on.</summary>
+    internal TimeProvider TimeProvider => _timeProvider;
 
     private static byte[] Copy(ReadOnlyMemory<byte> engineId) => engineId.ToArray();
 
@@ -77,12 +113,13 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
     /// </summary>
     /// <param name="engineId">The snmpEngineID; 5–32 octets.</param>
     /// <param name="boots">snmpEngineBoots for this run — one higher than the previous run's.</param>
-    public static SnmpEngineIdentity FromEngineId(byte[] engineId, int boots = 1)
+    /// <param name="timeProvider">The clock <see cref="Time"/> advances on; the system clock if null.</param>
+    public static SnmpEngineIdentity FromEngineId(byte[] engineId, int boots = 1, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(engineId);
         if (engineId.Length is < 5 or > 32) throw new ArgumentException("snmpEngineID must be 5–32 octets (RFC 3411 §5)", nameof(engineId));
         ArgumentOutOfRangeException.ThrowIfNegative(boots);
-        return new SnmpEngineIdentity(engineId, boots);
+        return new SnmpEngineIdentity(engineId, boots, timeProvider ?? TimeProvider.System);
     }
 
     /// <summary>
@@ -90,8 +127,8 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
     /// octets), and 16 cryptographically random octets. Unique without enumerating hardware.
     /// <para>
     /// This is a <b>new</b> identity every call, so it belongs at provisioning time, not at startup: an
-    /// agent that mints one per process has a different identity on every restart. <see cref="FromFile"/>
-    /// is the startup form.
+    /// agent that mints one per process has a different identity on every restart.
+    /// <see cref="FromFile(string, uint, TimeProvider)"/> is the startup form.
     /// </para>
     /// </summary>
     /// <param name="enterpriseNumber">
@@ -99,7 +136,8 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
     /// assigned to nobody — fine in a lab, wrong in production, where a collision means two engines share
     /// key-localization material.
     /// </param>
-    public static SnmpEngineIdentity Create(uint enterpriseNumber)
+    /// <param name="timeProvider">The clock <see cref="Time"/> advances on; the system clock if null.</param>
+    public static SnmpEngineIdentity Create(uint enterpriseNumber, TimeProvider? timeProvider = null)
     {
         if (enterpriseNumber is 0 or > 0x7FFFFFFF)
             throw new ArgumentOutOfRangeException(nameof(enterpriseNumber), enterpriseNumber, "an IANA Private Enterprise Number is 1..2147483647");
@@ -113,7 +151,7 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
         id[3] = (byte)(enterpriseNumber & 0xFF);
         id[4] = AdministrativelyAssignedOctets;
         RandomNumberGenerator.Fill(id.AsSpan(5));
-        return new SnmpEngineIdentity(id, 1);
+        return new SnmpEngineIdentity(id, 1, timeProvider ?? TimeProvider.System);
     }
 
     /// <summary>
@@ -128,7 +166,62 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
     /// </summary>
     /// <param name="path">The state file. Its directory is created if missing.</param>
     /// <param name="enterpriseNumber">Your IANA Private Enterprise Number, used only when minting a new ID.</param>
-    public static SnmpEngineIdentity FromFile(string path, uint enterpriseNumber)
+    /// <param name="timeProvider">The clock <see cref="Time"/> advances on; the system clock if null.</param>
+    public static SnmpEngineIdentity FromFile(string path, uint enterpriseNumber, TimeProvider? timeProvider = null)
+        => Started(path, stored => stored is null
+            ? Create(enterpriseNumber, timeProvider)
+            : new SnmpEngineIdentity(stored.EngineId, NextBoots(stored), timeProvider ?? TimeProvider.System));
+
+    /// <summary>
+    /// The startup form for an engine ID that is <b>given</b> — a vendor-assigned one, a value the
+    /// configuration carries — rather than minted: the identity is <paramref name="engineId"/>, and
+    /// <paramref name="path"/> is where its boots counter is kept, read, incremented and written back as
+    /// <see cref="FromFile(string, uint, TimeProvider)"/> does it.
+    /// <para>
+    /// Being handed the ID does not excuse the count. RFC 3414 §2.2 wants snmpEngineBoots in non-volatile
+    /// storage whoever chose the ID, and §3.2 (7a) rests on it: an engine that starts every run at the same
+    /// boots value accepts yesterday's captured request again as soon as its restarted clock comes back
+    /// within 150 seconds of the capture.
+    /// </para>
+    /// <para>
+    /// The count only ever advances. A file that last held another engine ID keeps its count under the new
+    /// one: starting again at 1 is what the RFC permits for an ID never used before, and a file cannot know
+    /// that — an ID set back to one it held earlier would meet its own old traffic at the old count.
+    /// </para>
+    /// </summary>
+    /// <param name="path">The state file. Its directory is created if missing.</param>
+    /// <param name="engineId">The snmpEngineID; 5–32 octets.</param>
+    /// <param name="timeProvider">The clock <see cref="Time"/> advances on; the system clock if null.</param>
+    public static SnmpEngineIdentity FromFile(string path, byte[] engineId, TimeProvider? timeProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(engineId);
+        if (engineId.Length is < 5 or > 32) throw new ArgumentException("snmpEngineID must be 5–32 octets (RFC 3411 §5)", nameof(engineId));
+        return Started(path, stored => new SnmpEngineIdentity(engineId, stored is null ? 1 : NextBoots(stored), timeProvider ?? TimeProvider.System));
+    }
+
+    /// <summary>
+    /// Where an engine whose ID is given keeps its boots counter when nothing names a file: one file per
+    /// engine ID, <c>fathom-snmp/engines/{engine ID as hex}.state</c>, under the directory a service manager
+    /// gives the process for its state (systemd's <c>STATE_DIRECTORY</c>, from <c>StateDirectory=</c>) or,
+    /// with none, under the account's local application data — where Fathom's other per-account state lives.
+    /// </summary>
+    /// <param name="engineId">The snmpEngineID.</param>
+    /// <exception cref="IOException">The process has neither directory, so there is nowhere the count would survive it.</exception>
+    public static string StateFile(ReadOnlySpan<byte> engineId)
+    {
+        // systemd hands over a list when a unit declares several directories, separated as a search path is
+        // (a colon, where systemd runs); the first is the unit's own.
+        string root = Environment.GetEnvironmentVariable("STATE_DIRECTORY")?.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()
+            ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
+        if (root.Length == 0)
+            throw new IOException(
+                "this account has no local application data directory and STATE_DIRECTORY is not set, so there is nowhere to keep snmpEngineBoots across a restart");
+        return Path.Combine(root, "fathom-snmp", "engines", Convert.ToHexString(engineId) + ".state");
+    }
+
+    // One start of one engine, counted: read what the file holds, let the caller say what this run's identity
+    // is, and put it back so that the next start reads it.
+    private static SnmpEngineIdentity Started(string path, Func<SnmpEngineIdentity?, SnmpEngineIdentity> run)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         string full = Path.GetFullPath(path);
@@ -139,9 +232,7 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
         // cannot portably rename over a handle it holds open.
         using FileStream gate = Lock(full + ".lock");
 
-        SnmpEngineIdentity next = Advance(
-            File.Exists(full) ? FromText(File.ReadAllText(full, Encoding.UTF8), full) : null,
-            enterpriseNumber);
+        SnmpEngineIdentity next = run(File.Exists(full) ? FromText(File.ReadAllText(full, Encoding.UTF8), full) : null);
 
         // Write-then-rename, because the obvious form is not safe here. Truncating the file and writing
         // into it leaves a window in which the file exists and is EMPTY — and an empty state file reads as
@@ -230,10 +321,9 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
         }
     }
 
-    private static SnmpEngineIdentity Advance(SnmpEngineIdentity? stored, uint enterpriseNumber)
+    /// <summary>This run's snmpEngineBoots, given what the last run's state file holds.</summary>
+    private static int NextBoots(SnmpEngineIdentity stored)
     {
-        if (stored is null) return Create(enterpriseNumber);
-
         // RFC 3414 §2.2: the counter does not wrap — wrapping would silently make yesterday's captured
         // traffic timely again — and an engine that has exhausted it "must be re-configured" with a new
         // snmpEngineID.
@@ -246,10 +336,11 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
             throw new InvalidOperationException(
                 $"snmpEngineBoots has reached its RFC 3414 §2.2 ceiling ({MaxBoots}) for engine " +
                 $"{Convert.ToHexString(stored.EngineId.Span)}. The counter must not wrap, so this engine has to be " +
-                "re-provisioned with a new snmpEngineID — delete the state file to mint one, and re-localize " +
-                "every manager's credentials against it. Starting would bind a port and authenticate nothing.");
+                "re-provisioned with a new snmpEngineID — delete the state file (to mint one, or to begin the count " +
+                "of the one now configured), and re-localize every manager's credentials against it. Starting " +
+                "would bind a port and authenticate nothing.");
 
-        return stored with { Boots = stored.Boots + 1 };
+        return stored.Boots + 1;
     }
 
     /// <summary>Render the state file: two <c>key = value</c> lines, so an operator can read and audit it.</summary>
@@ -283,7 +374,7 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
                     ? b
                     : throw new FormatException($"{path}: 'boots' is not a non-negative integer");
             }
-            // unknown keys are ignored, as everywhere else
+            // an unknown key is passed over: nothing here is a credential, and both lines a state needs are required below
         }
 
         // A half-written state file is worse than none: minting a fresh engine ID because the boots line was

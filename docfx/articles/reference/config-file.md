@@ -720,8 +720,8 @@ neither is refused when it binds, naming both ways.
 | `Serves` | path | what it answers from: a file `SnmpVariableSet.ToJson()` wrote (below); relative to the working directory; a path that is not there is refused at startup |
 | `Concurrency` | 1..4096 | how many requests it handles at once |
 | `Communities` | map CIDR → community | a community per source network, longest prefix first; a request from a listed network must carry that network's community |
-| `EngineId` | hex | this engine's identity, which a v3 client discovers and localises every credential against. It must be stable across restarts; an agent with USM users and no identity is refused at startup |
-| `EngineIdFile` | path | where an identity is minted once and kept, for an agent with no fixed one to give |
+| `EngineId` | hex | this engine's identity, which a v3 client discovers and localises every credential against. It must be stable across restarts. Its starts are counted (`snmpEngineBoots`, RFC 3414 §2.2, which replay protection rests on): in `EngineIdFile` when that is given too, otherwise in `fathom-snmp/engines/<EngineId>.state` under the process's state directory — systemd's `STATE_DIRECTORY`, or the account's local application data. An agent that cannot keep the count is refused when it binds, naming `EngineIdFile`; one with USM users and neither key serves v1 and v2c only, and says so (event 1602) |
+| `EngineIdFile` | path | where an engine identity is kept across restarts: alone, one minted there once with its count of starts, for an agent with no fixed one to give; beside `EngineId`, that identity's count |
 | `Enterprise` | number | the IANA Private Enterprise Number an identity is minted under; the documentation's 99999 when unset |
 
 **Serving v3.** The agent's USM engine verifies against whatever `IUsmUserStore` the host registered — the

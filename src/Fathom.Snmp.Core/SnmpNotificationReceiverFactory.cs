@@ -72,13 +72,13 @@ internal sealed class SnmpNotificationReceiverFactory(
                 _open.TryRemove(name, out _);
             }
 
-            UdpSnmpNotificationReceiver opened = Open(receiver);
+            UdpSnmpNotificationReceiver opened = Open(name, receiver);
             _open[name] = (words, opened);
             return opened;
         }
     }
 
-    private UdpSnmpNotificationReceiver Open(SnmpReceiverOptions receiver)
+    private UdpSnmpNotificationReceiver Open(string name, SnmpReceiverOptions receiver)
     {
         // Parsed here rather than through SnmpAddress.Parse, because port 0 means different things at the
         // two ends: for a TARGET it means "unspecified, use 162", since nobody addresses an agent on port
@@ -104,7 +104,7 @@ internal sealed class SnmpNotificationReceiverFactory(
             },
             time,
             loggers?.CreateLogger("Fathom.Notifications"),
-            Usm(receiver));
+            Usm(name, receiver));
     }
 
     /// <summary>
@@ -113,16 +113,22 @@ internal sealed class SnmpNotificationReceiverFactory(
     /// v2c only. Unlike an agent, a receiver with users but no configured identity still speaks v3: a trap
     /// needs no identity of the receiver's, and an inform is answered under one minted for the process.
     /// </summary>
-    private UsmEngine? Usm(SnmpReceiverOptions receiver)
+    /// <remarks>
+    /// An identity that outlives the process has a boots count that does too, as an agent's has: a configured
+    /// <c>EngineId</c> keeps its count in the <c>EngineIdFile</c> beside it or in the engine's own state file,
+    /// and an <c>EngineIdFile</c> alone keeps the ID it minted with the count. Only the identity minted for the
+    /// process begins at one each time, and it is a new engine each time: nothing captured under the last
+    /// one's keys authenticates under this one's.
+    /// </remarks>
+    private UsmEngine? Usm(string name, SnmpReceiverOptions receiver)
     {
         if (users is null || users.GetUsers().Count == 0) return null;
 
-        SnmpEngineIdentity identity = receiver.EngineId is { Length: > 0 } hex
-            ? SnmpEngineIdentity.FromEngineId(
-                Convert.FromHexString(hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? hex[2..] : hex), boots: 0)
+        SnmpEngineIdentity identity = receiver.EngineId is { Length: > 0 } engineId
+            ? SnmpConfiguredEngine.Start($"Fathom:Receivers:{name}", engineId, receiver.EngineIdFile, time)
             : receiver.EngineIdFile is { Length: > 0 } file
-                ? SnmpEngineIdentity.FromFile(file, receiver.Enterprise ?? DocumentationEnterprise)
-                : SnmpEngineIdentity.Create(receiver.Enterprise ?? DocumentationEnterprise);
+                ? SnmpEngineIdentity.FromFile(file, receiver.Enterprise ?? DocumentationEnterprise, time)
+                : SnmpEngineIdentity.Create(receiver.Enterprise ?? DocumentationEnterprise, time);
         return new UsmEngine(identity, users, timeProvider: time);
     }
 

@@ -18,7 +18,24 @@ public sealed record UsmCredentials
     /// <summary>Privacy protocol (None = noPriv; requires Auth).</summary>
     public PrivProtocol Priv { get; init; } = PrivProtocol.None;
     /// <summary>The localized privacy key.</summary>
-    public ReadOnlyMemory<byte> PrivKey { get; init; }
+    public ReadOnlyMemory<byte> PrivKey
+    {
+        get => PrivKeyDerivation is { } derivation ? derivation.Value : field;
+        init
+        {
+            field = value;
+            PrivKeyDerivation = null;   // a key given outright is the key
+        }
+    }
+
+    /// <summary>
+    /// The privacy key as a derivation still to run, for credentials that have to exist before the message
+    /// naming them has authenticated — a trap's, localized to an engine only the datagram names.
+    /// <see cref="PrivKey"/> reads through it, and a decoder reads <see cref="PrivKey"/> at RFC 3414 §3.2
+    /// step 8, after step 6 has verified the MAC: a message that does not authenticate never buys the
+    /// derivation, which under the Reeder key extension is the megabyte password expansion over again.
+    /// </summary>
+    internal Lazy<byte[]>? PrivKeyDerivation { get; init; }
 }
 
 /// <summary>The USM security parameters carried (opaquely) in a v3 message.</summary>

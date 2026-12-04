@@ -139,7 +139,7 @@ manager exactly like a wrong community.
 | §3.1 | Authoritative engine boots/time in the response | `UsmEngine` stamps its own `_boots`/`EngineTime` | **C** |
 | §3.2 (7) | **Timeliness window** (replay protection) | `UsmEngine.IsTimely`: boots must equal, `\|Δtime\| ≤ 150s`, boots ≠ 2³¹−1; else an **authNoPriv** authenticated `usmStatsNotInTimeWindows` Report (never encrypted — and never the data) | **C** |
 | §3.2 steps 3→8, in order | The other USM Reports | step 5 `usmStatsUnsupportedSecLevels` (msgFlags claim auth or priv the user lacks; noAuthNoPriv), step 6 `usmStatsWrongDigests` (unauthenticated; for an authPriv message the class is unknown, so the reportable flag decides per RFC 3412 §7), step 8 `usmStatsDecryptionErrors` (authenticated payload that does not decrypt; request-id 0 per RFC 3412 §7.1). The codec never decrypts a message whose MAC did not verify (`V3Message.ScopedPdu` is absent). Counters are live per engine (`UsmEngine.Stats`); msgMaxSize is clamped to RFC 3412 §6.2's 484 floor; msgSecurityModel ≠ 3 is discarded | **C** |
-| §2.2 | snmpEngineID and snmpEngineBoots in non-volatile storage | `SnmpEngineIdentity.FromFile` — reads, increments and writes both at startup; the counter latches at 2³¹−1 rather than wrapping. `SnmpEngineIdentity.Create` mints an RFC 3411 §5 ID (enterprise number, format 5, 16 random octets) | **C** |
+| §2.2 | snmpEngineID and snmpEngineBoots in non-volatile storage | `SnmpEngineIdentity.FromFile` — reads, increments and writes both at startup; the counter latches at 2³¹−1 rather than wrapping. An agent or receiver given a fixed `EngineId` counts its starts too, in `EngineIdFile` when that is given and in the engine's own file under the process's state directory otherwise, and one that cannot keep the count does not start (`An_agent_with_a_configured_engine_id_counts_its_starts`). `SnmpEngineIdentity.Create` mints an RFC 3411 §5 ID (enterprise number, format 5, 16 random octets). snmpEngineTime is the identity's, one clock however many senders speak for it (`Senders_under_one_engine_identity_tell_one_engine_time`) | **C** |
 | §4 | Engine-ID discovery | empty or WRONG engineID → `usmStatsUnknownEngineIDs` Report; known engine + unknown user → `usmStatsUnknownUserNames` Report → localize. The unauthenticated discovery Report teaches the **engine ID only**: an auth user starts at boots = time = 0 and adopts the clock from the authenticated `usmStatsNotInTimeWindows` Report; an `usmStatsUnknownEngineIDs` Report against a cached engine evicts the entry and rediscovers once (a re-provisioned agent) | **C\*** |
 | §3.2 (7b) | Non-authoritative timeliness | the CLIENT also rejects authenticated replies/reports whose engine clock runs backwards (boots below known, or stale time beyond the 150 s window) — replay protection both directions — and adopts forward-moving clocks from authenticated replies (latestReceivedEngineTime). Credential-failure Reports (unknownUserNames, wrongDigests, unsupportedSecLevels, decryptionErrors) surface as `SnmpAuthenticationException` naming the counter | **C** |
 | HMAC | Auth (truncated HMAC) | `UsmCrypto` MD5/SHA1/SHA-256/384/512 (RFC 7860; SHA-224 omitted — no BCL HMACSHA224) | **C\*** |
@@ -229,6 +229,11 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
 ---
 
 ## Deliberate scope (what Fathom does not claim)
+
+- **Each security model is its own engine's.** A listener with no USM engine answers v1 and v2c only: a datagram
+  whose version field says 3 is discarded unread (RFC 3412 §6: an SNMPv3 message is the USM envelope, never a community
+  message), and the community codec refuses one (`A_v3_labelled_community_message_is_dropped_by_a_listener_with_no_engine`).
+  It once reached the agent as an already-authenticated USM principal named by its community string.
 
 - **The built-in agent serves v1/v2c/v3 with version-correct signalling** (see the table above), and its
   write policy is exactly what the MIB states: a SET of an object whose MAX-ACCESS is not `read-write` or

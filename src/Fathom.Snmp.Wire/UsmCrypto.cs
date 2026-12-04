@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 
 namespace Fathom.Snmp;
@@ -74,6 +75,24 @@ public static class UsmCrypto
 
     /// <summary>The truncated HMAC length (msgAuthenticationParameters size) for a protocol.</summary>
     public static int AuthParametersLength(AuthProtocol protocol) => Spec(protocol).MacLength;
+
+    /// <summary>The hash a protocol is built on: what its keys are derived with and its MAC computed over.</summary>
+    internal static HashAlgorithmName HashOf(AuthProtocol protocol) => Spec(protocol).Hash;
+
+    /// <summary>
+    /// Whether this host's cryptography provider offers the hash <paramref name="protocol"/> is built on. A
+    /// FIPS-validated provider withholds MD5, so <see cref="AuthProtocol.HmacMd5"/> cannot be spoken there;
+    /// <see cref="UsmUser.Validate(string)"/> refuses a user that needs it, by name.
+    /// </summary>
+    /// <param name="protocol">The authentication protocol.</param>
+    public static bool IsSupported(AuthProtocol protocol) => UsmPrimitives.Host.Supports(protocol);
+
+    /// <summary>
+    /// Whether this host's cryptography provider offers the cipher <paramref name="protocol"/> is built on. A
+    /// FIPS-validated provider withholds DES, so <see cref="PrivProtocol.Des"/> cannot be spoken there.
+    /// </summary>
+    /// <param name="protocol">The privacy protocol.</param>
+    public static bool IsSupported(PrivProtocol protocol) => UsmPrimitives.Host.Supports(protocol);
 
     /// <summary>
     /// Derive a localized key from a passphrase and the authoritative engine ID (RFC 3414 §2.6): expand
@@ -152,7 +171,8 @@ public static class UsmCrypto
     // above all — computes Ku ONCE and localizes per engine, so no engine ID (real or forged) can force the
     // 1 MB expansion for auth or for any standard privacy protocol. (The Reeder AES-192/256 extension is the
     // exception: it re-expands the engine-DEPENDENT running key, which no engine-independent cache can cover
-    // — see the note on the receiver's _userKu.) These expose the split; PasswordToKey/DerivePrivKey stay the
+    // — so UsmUserKeys.Localize leaves the privacy key underived until a message has authenticated, and a
+    // forged engine ID never reaches it.) These expose the split; PasswordToKey/DerivePrivKey stay the
     // all-in-one form.
 
     /// <summary>
@@ -420,5 +440,64 @@ public static class UsmCrypto
     {
         if (salt8.Length != 8) throw new ArgumentException("DES salt must be 8 bytes", nameof(salt8));
         for (int i = 0; i < 8; i++) iv[i] = (byte)(privLocalizedKey[8 + i] ^ salt8[i]);
+    }
+}
+
+/// <summary>
+/// <b>What a host's cryptography provider offers of the primitives USM's protocols are built on</b> — the one
+/// place availability is asked. RFC 3414's own protocols are HMAC-MD5-96, HMAC-SHA-96 and CBC-DES, and a
+/// FIPS-validated provider withholds MD5 and DES: there the first key derived for such a user raises the
+/// provider's own <see cref="CryptographicException"/>, from inside whatever was deriving — on an agent, the
+/// engine building every user's keys. Asked here instead, a user the host cannot serve is refused where it
+/// is validated, by user and by protocol (<see cref="UsmUser.Validate(string)"/>).
+/// </summary>
+/// <remarks>
+/// The BCL answers this question for the algorithms it added lately (<c>SHA3_256.IsSupported</c>,
+/// <c>AesGcm.IsSupported</c>) and has no such member for MD5 or DES, so the probe is the operation itself:
+/// a provider that withholds an algorithm says so by refusing it. AES is not asked about; every provider
+/// .NET runs on offers it.
+/// </remarks>
+/// <param name="hash">Whether the provider offers a hash algorithm.</param>
+/// <param name="des">Whether the provider offers DES.</param>
+internal sealed class UsmPrimitives(Func<HashAlgorithmName, bool> hash, Func<bool> des)
+{
+    private static readonly ConcurrentDictionary<HashAlgorithmName, bool> Hashes = new();
+    private static readonly Lazy<bool> Des = new(static () => Offers(OneDesBlock));
+
+    /// <summary>This host. Each primitive is tried once: the answer is a fact about the provider, not about the moment.</summary>
+    public static UsmPrimitives Host { get; } = new(
+        static algorithm => Hashes.GetOrAdd(algorithm, static name => Offers(() => CryptographicOperations.HashData(name, []))),
+        static () => Des.Value);
+
+    /// <summary>Whether the hash <paramref name="protocol"/> is built on is offered; no authentication needs none.</summary>
+    /// <param name="protocol">The authentication protocol.</param>
+    public bool Supports(AuthProtocol protocol) => protocol is AuthProtocol.None || hash(UsmCrypto.HashOf(protocol));
+
+    /// <summary>Whether the cipher <paramref name="protocol"/> is built on is offered; only DES is ever withheld.</summary>
+    /// <param name="protocol">The privacy protocol.</param>
+    public bool Supports(PrivProtocol protocol) => protocol is not PrivProtocol.Des || des();
+
+    // The refusal IS the answer, so it is returned rather than logged: a provider without the algorithm raises
+    // CryptographicException (OpenSSL's FIPS provider, CNG under policy) or PlatformNotSupportedException.
+    private static bool Offers(Action primitive)
+    {
+        try
+        {
+            primitive();
+            return true;
+        }
+        catch (Exception refused) when (refused is CryptographicException or PlatformNotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5351:Do Not Use Broken Cryptographic Algorithms",
+        Justification = "RFC 3414 §8 defines usmDESPrivProtocol as CBC-DES; this asks only whether the host can speak it, over a constant block")]
+    private static void OneDesBlock()
+    {
+        using var des = DES.Create();
+        des.SetKey([0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF]);
+        des.EncryptCbc(stackalloc byte[8], stackalloc byte[8], PaddingMode.None);
     }
 }

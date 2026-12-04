@@ -70,6 +70,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1032 | Warning | `FathomLog.ReaderFellBehind` | `a reader of the plane fell behind: its buffer of {Buffer} sample(s) is full, so its oldest samples give way to the newest; the polls do not wait` |
 | Fathom.Snmp.Core | 1033 | Information | `FathomLog.ReaderCaughtUp` | `a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind` |
 | Fathom.Snmp.Core | 1034 | Information | `FathomLog.NeighborsOutside` | `{Service} leaves {Count} neighbour(s) in none of its Networks: {Addresses}` |
+| Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
 
 ### 11xx: the wire, v3 and USM
 
@@ -198,6 +199,7 @@ SDK logs is on this list or one of the two after it, and
 - **1501** an inform was never acknowledged: `SendAsync` returns `false`.
 - **1502**, **1600** a datagram that could not be decoded: dropped; the loop lives on.
 - **1601** the agent failed handling a request: that request goes unanswered, and the listener goes on serving the rest.
+- **1045** the notification receiver failed handling one datagram: that datagram is dropped, and the receiver goes on with the next.
 - **1612** an address could not be bound: left out; the other addresses still serve.
 - **1702** the directory could not be read again: the estate stands as it was. A first read that fails throws instead.
 - **2017** the MIB types could not be composed again: the set that worked stays in place.

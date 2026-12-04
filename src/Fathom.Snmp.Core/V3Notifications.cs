@@ -23,8 +23,6 @@ public sealed class V3SnmpNotificationSender : ISnmpNotificationSender, IAsyncDi
     private readonly IRequestIdSource _ids;
     private readonly ISaltSource _salt;
     private readonly SnmpEngineIdentity _identity;
-    private readonly TimeProvider _time;
-    private readonly long _started;
     private readonly UsmUser _user;
     private readonly V3SnmpChannel _informs;
     // The trap keys depend only on the fixed user and this engine's ID — never the message — so derive them
@@ -35,10 +33,14 @@ public sealed class V3SnmpNotificationSender : ISnmpNotificationSender, IAsyncDi
     /// <param name="transport">The shared UDP substrate.</param>
     /// <param name="ids">Request-id source.</param>
     /// <param name="salt">Privacy salt source (RFC 3826 §3.1).</param>
-    /// <param name="identity">THIS engine's identity — the authoritative side of every trap sent here.</param>
+    /// <param name="identity">
+    /// THIS engine's identity — the authoritative side of every trap sent here: its id, its boots, and its
+    /// clock. A trap tells <see cref="SnmpEngineIdentity.Time"/>, the engine's one count (RFC 3414 §2.2), so
+    /// senders made at different moments under one identity tell the same time.
+    /// </param>
     /// <param name="target">Where notifications go.</param>
     /// <param name="loggerFactory">Optional logging.</param>
-    /// <param name="timeProvider">The clock engineTime advances on (tests inject a fake).</param>
+    /// <param name="timeProvider">The clock an inform's exchange is timed on (tests inject a fake); the system clock if null.</param>
     public V3SnmpNotificationSender(ISnmpExchange transport, IRequestIdSource ids, ISaltSource salt,
         SnmpEngineIdentity identity, SnmpTarget target,
         ILoggerFactory? loggerFactory = null, TimeProvider? timeProvider = null)
@@ -59,10 +61,8 @@ public sealed class V3SnmpNotificationSender : ISnmpNotificationSender, IAsyncDi
         Target = target ?? throw new ArgumentNullException(nameof(target));
         _user = target.User ?? throw new ArgumentException("a v3 notification target needs a User", nameof(target));
         _user.Validate(nameof(target));
-        _time = timeProvider ?? TimeProvider.System;
-        _started = _time.GetTimestamp();
         _informs = new V3SnmpChannel(transport, ids, salt, engines, target,
-            loggerFactory?.CreateLogger<V3SnmpChannel>(), _time);
+            loggerFactory?.CreateLogger<V3SnmpChannel>(), timeProvider ?? TimeProvider.System);
         _trapCredentials = new Lazy<UsmCredentials>(() => new UsmCredentials
         {
             UserName = _user.UserName,
@@ -113,7 +113,7 @@ public sealed class V3SnmpNotificationSender : ISnmpNotificationSender, IAsyncDi
             {
                 EngineId = _identity.EngineId,
                 EngineBoots = _identity.Boots,
-                EngineTime = (int)_time.GetElapsedTime(_started).TotalSeconds,
+                EngineTime = _identity.Time,
                 UserName = _user.UserName,
             },
             ScopedPdu = new ScopedPdu

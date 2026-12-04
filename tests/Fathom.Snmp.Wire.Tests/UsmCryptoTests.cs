@@ -241,4 +241,104 @@ public sealed class UsmCryptoTests
             Assert.Equal(priv, localized.Priv);
         }
     }
+
+    // ── what the host's cryptography offers ────────────────────────────────────────────────────────
+
+    /// <summary>A host whose provider withholds MD5 and DES, as a FIPS-validated one does.</summary>
+    private static UsmPrimitives WithoutMd5OrDes() => new(hash => hash != HashAlgorithmName.MD5, des: () => false);
+
+    /// <summary>
+    /// <b>A protocol the host cannot speak is refused where the user is validated, by user and by protocol.</b>
+    /// RFC 3414's own protocols are built on MD5 and DES, which a FIPS-validated provider withholds; there the
+    /// first key derived for such a user raised the provider's own exception from inside the derivation — on
+    /// an agent, the engine building every user's keys, so every v3 user went unanswered. No test host is
+    /// such a host, so the question is asked through the one place it is asked.
+    /// </summary>
+    [Theory]
+    [InlineData(AuthProtocol.HmacMd5, PrivProtocol.None, "Auth is HmacMd5")]
+    [InlineData(AuthProtocol.HmacMd5, PrivProtocol.Aes128, "Auth is HmacMd5")]
+    [InlineData(AuthProtocol.HmacSha256, PrivProtocol.Des, "Priv is Des")]
+    public void A_user_on_a_protocol_the_host_does_not_offer_is_refused_by_user_and_protocol(AuthProtocol auth, PrivProtocol priv, string named)
+    {
+        var user = new UsmUser
+        {
+            UserName = "legacy",
+            Auth = auth,
+            AuthPassword = "auth-pass-2026",
+            Priv = priv,
+            PrivPassword = priv is PrivProtocol.None ? null : "priv-pass-2026",
+        };
+
+        ArgumentException refused = Assert.Throws<ArgumentException>(() => user.Validate("user", WithoutMd5OrDes()));
+
+        Assert.Contains("'legacy'", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(named, refused.Message, StringComparison.Ordinal);
+        Assert.Equal("user", refused.ParamName);
+    }
+
+    /// <summary>The same host serves every user on SHA-1, SHA-2 and AES: the refusal is of the protocol, not of v3.</summary>
+    [Theory]
+    [InlineData(AuthProtocol.None, PrivProtocol.None)]
+    [InlineData(AuthProtocol.HmacSha1, PrivProtocol.Aes128)]
+    [InlineData(AuthProtocol.HmacSha256, PrivProtocol.Aes256)]
+    [InlineData(AuthProtocol.HmacSha512, PrivProtocol.Aes256Reeder)]
+    public void A_user_on_protocols_the_host_offers_is_valid_there(AuthProtocol auth, PrivProtocol priv)
+    {
+        var user = new UsmUser
+        {
+            UserName = "ops",
+            Auth = auth,
+            AuthPassword = auth is AuthProtocol.None ? null : "auth-pass-2026",
+            Priv = priv,
+            PrivPassword = priv is PrivProtocol.None ? null : "priv-pass-2026",
+        };
+
+        user.Validate("user", WithoutMd5OrDes());
+    }
+
+    /// <summary>
+    /// <b>What this host is said to offer is what it derives a key with.</b> The probe is the operation itself,
+    /// so on whichever host runs this — one with every primitive, or one without MD5 — the answer and the
+    /// derivation agree, and a user <see cref="UsmUser.Validate(string)"/> accepts is one the engine can localize.
+    /// </summary>
+    [Theory]
+    [InlineData(AuthProtocol.HmacMd5)]
+    [InlineData(AuthProtocol.HmacSha1)]
+    [InlineData(AuthProtocol.HmacSha256)]
+    [InlineData(AuthProtocol.HmacSha384)]
+    [InlineData(AuthProtocol.HmacSha512)]
+    public void An_authentication_protocol_is_supported_exactly_when_this_host_derives_its_key(AuthProtocol protocol)
+    {
+        bool derives;
+        try
+        {
+            derives = UsmCrypto.PasswordToKey(protocol, Password, EngineId).Length == UsmCrypto.KeyLength(protocol);
+        }
+        catch (CryptographicException)
+        {
+            derives = false;
+        }
+
+        Assert.Equal(derives, UsmCrypto.IsSupported(protocol));
+        Assert.True(UsmCrypto.IsSupported(AuthProtocol.None));
+    }
+
+    /// <summary>The privacy half of the same agreement: DES is supported exactly when this host encrypts a block with it.</summary>
+    [Fact]
+    public void Des_is_supported_exactly_when_this_host_encrypts_with_it()
+    {
+        bool encrypts;
+        try
+        {
+            encrypts = UsmCrypto.EncryptDes(Convert.FromHexString("0123456789ABCDEF0011223344556677"), new byte[8], new byte[8]).Length == 8;
+        }
+        catch (CryptographicException)
+        {
+            encrypts = false;
+        }
+
+        Assert.Equal(encrypts, UsmCrypto.IsSupported(PrivProtocol.Des));
+        Assert.True(UsmCrypto.IsSupported(PrivProtocol.None));
+        Assert.True(UsmCrypto.IsSupported(PrivProtocol.Aes256));
+    }
 }

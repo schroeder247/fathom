@@ -474,17 +474,23 @@ internal static class PduCodec
     }
 
     /// <summary>
-    /// The message version, validated against the versions Fathom implements. SnmpVersion is byte-backed, so
-    /// an unchecked cast from the wire's INTEGER both TRUNCATES and admits nonsense: version 256 arrived as
-    /// V1 and 257 as V2c, and any other value (7, say) reached the listener, which reads securityModel from
-    /// the version — so an unauthenticated field nobody checked chose the access-control model. RFC 3584 §3
-    /// says an unsupported version is discarded; throwing here is how this codec discards.
+    /// The version of a community message, validated against the two versions that have one. SnmpVersion is
+    /// byte-backed, so an unchecked cast from the wire's INTEGER both TRUNCATES and admits nonsense: version
+    /// 256 arrived as V1 and 257 as V2c, and any other value (7, say) reached the listener, which reads
+    /// securityModel from the version — so an unauthenticated field nobody checked chose the access-control
+    /// model. RFC 3584 §3 says an unsupported version is discarded; throwing here is how this codec discards.
+    /// <para>
+    /// Version 3 is discarded with the rest. An SNMPv3 message is RFC 3412 §6's envelope, which
+    /// <see cref="V3Codec"/> opens and this codec cannot; a community message that merely says 3 is neither,
+    /// and parsing it handed a listener a message at the version whose principals arrive authenticated,
+    /// carrying a community nothing had checked.
+    /// </para>
     /// </summary>
     public static SnmpVersion ReadVersion(ref BerReader r) => ReadInteger(ref r) switch
     {
         0 => SnmpVersion.V1,
         1 => SnmpVersion.V2c,
-        3 => SnmpVersion.V3,
+        3 => throw new BerException("version 3 is not a community message: an SNMPv3 message is the USM codec's to open (RFC 3412 §6)"),
         long other => throw new BerException($"unsupported SNMP version {other}"),
     };
 

@@ -307,6 +307,29 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Two tests waited on a sleep.** The clock probe and the poll-offset test assumed a continuation had run after
   twenty milliseconds, which a loaded runner disproved one night in five; each now waits on what it needs.
 
+- **SNMPv3 and the trap receiver:**
+  - **A listener with no USM engine served a community message labelled version 3 as an authenticated v3
+    principal.** A wrong community got silence at v2c and an answer at "v3", and a community equal to a write user's
+    name could write. A version-3 datagram is now the engine's or is dropped, and the community codec refuses one.
+  - **A configured `EngineId` started at snmpEngineBoots 0 on every start,** so after a restart a captured
+    authenticated SET could be replayed once engineTime came back within the 150-second window (RFC 3414 §2.2,
+    §3.2). Its starts are counted in `EngineIdFile` when given and in the engine's own state file otherwise; an
+    agent that cannot keep the count does not start.
+  - **The configuration's users were handed out anew for every datagram,** so the engine re-derived every key (the
+    1 MB password expansion, RFC 3414 §2.6) per inbound v3 message under one lock: about 47 ms a probe with three
+    users. The users are the same snapshot until the configuration changes.
+  - **Senders under one engine identity each counted their own engine time,** so the second's traps arrived
+    behind the first's and a receiver dropped them as not in its time window. The time is the identity's.
+  - **One trap whose `sysUpTime.0` was not TimeTicks ended the receiver for the life of the process.** The uptime is
+    read as the TimeTicks it must be, anything else refuses that notification alone, and every datagram is handled
+    on its own, so one that faults is logged (1045) and the next arrives, at every version.
+  - **A user from a directory or a keyring was never checked,** so one with an authentication protocol and no
+    passphrase took every v3 user down; such a user is skipped and logged (1109) and the rest authenticate.
+    `UsmUserText` honours `authKey`, `privKey` and `engineId`, and refuses a key it does not know by name.
+  - A message that fails authentication no longer derives its user's privacy key (the Reeder AES-192/256 extension
+    over MD5 or SHA-1 cost a 1 MB expansion per forged trap).
+  - A user on a protocol the host cannot offer (MD5 or DES where the platform's cryptography refuses them) is
+    refused by user and protocol where the engine is built, not as a `CryptographicException` from every datagram.
 ## Breaking changes
 
 - **A duration in a configuration is written with its unit, and a bare number is refused.** The framework's binder

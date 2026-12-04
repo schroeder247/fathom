@@ -53,6 +53,12 @@ public interface ISnmpNotificationReceiver : IAsyncEnumerable<SnmpNotification>,
 /// that is full too does the loop wait and the kernel's receive buffer take the back-pressure.
 /// </para>
 /// <para>
+/// <b>One datagram is one sender's problem.</b> A datagram that will not decode, or whose notification is
+/// malformed, is dropped and said (event 1502); whatever else handling it raised is caught for that datagram
+/// alone (event 1045). A receive loop one datagram could end would be a port anyone able to reach it could
+/// silence, for every sender and for the life of the process.
+/// </para>
+/// <para>
 /// <b>SNMPv3, with a <see cref="UsmEngine"/> beside it</b> — as one beside a listener makes an agent speak v3.
 /// RFC 3412 §6.4 splits the two notifications by who is authoritative. A <b>trap's sender</b> is: its keys
 /// are localized from each user's expanded keys to the engine ID the datagram itself names — net-snmp's
@@ -250,63 +256,19 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         {
             await foreach (SnmpSocketSet.Received received in _sockets.Datagrams.ReadAllAsync(token).ConfigureAwait(false))
             {
-                // A v3 datagram is the engine's to open: its scoped PDU is authenticated and may be encrypted.
-                if (_codec.TryPeekVersion(received.Datagram, out SnmpVersion version) && version is SnmpVersion.V3)
-                {
-                    await ReceiveV3Async(received, token).ConfigureAwait(false);
-                    continue;
-                }
-
-                // Stamped HERE, at the socket, not at the reader.
-                SnmpMessage message;
-                SnmpNotification? notification;
                 try
                 {
-                    message = _codec.Parse(received.Datagram);
-                    // The clock is handed to the decoder, so ReceivedAt is read at THIS point -- the one
-                    // place reception time is read -- rather than anywhere downstream.
-                    notification = SnmpNotification.From(message, received.From, _time);
+                    // A v3 datagram is the engine's to open: its scoped PDU is authenticated and may be encrypted.
+                    if (_codec.TryPeekVersion(received.Datagram, out SnmpVersion version) && version is SnmpVersion.V3)
+                        await ReceiveV3Async(received, token).ConfigureAwait(false);
+                    else
+                        await ReceiveCommunityAsync(received, token).ConfigureAwait(false);
                 }
-                catch (Exception failure) when (failure is SnmpException or Fathom.Asn.BerException)
+#pragma warning disable CA1031 // isolation per datagram: whatever handling one raised -- a codec, a user store, a fault nothing foresaw -- is that datagram's, and letting it escape would end the loop and silence every trap after it. Logged as 1045 with the exception attached.
+                catch (Exception failure) when (failure is not OperationCanceledException || !token.IsCancellationRequested)
+#pragma warning restore CA1031
                 {
-                    // A malformed datagram is one sender's problem. Ending the listener over it would let
-                    // anyone who can reach the port silence every trap in the environment.
-                    _logger?.NotificationUndecodable(received.From.ToString(), failure.Message);
-                    continue;
-                }
-
-                // An inform is acknowledged (RFC 3416 §4.2.7): the same varbinds back as a Response, by the
-                // socket it arrived on, before it is queued -- the sender is waiting, and its retransmits are
-                // the cost of silence. Acknowledged whether or not a reader will ever take it: the sender's
-                // question is "did it arrive", and it did.
-                if (message.Pdu.Type == PduType.InformRequest)
-                {
-                    try
-                    {
-                        var buffer = new ArrayBufferWriter<byte>();
-                        _codec.Encode(message with { Pdu = message.Pdu with { Type = PduType.Response, ErrorStatus = 0, ErrorIndex = 0 } }, buffer);
-                        await SnmpSocketSet.SendAsync(received.Via, buffer.WrittenMemory, received.From, token).ConfigureAwait(false);
-                        if (_logger?.IsEnabled(LogLevel.Debug) == true) _logger.InformAcknowledged(received.From.ToString(), message.Pdu.RequestId);
-                    }
-                    catch (SocketException failure)
-                    {
-                        _logger?.InformNotAcknowledged(failure, received.From.ToString());
-                    }
-                }
-
-                if (notification is not null)
-                {
-                    // WriteAsync, under every policy, because each mode then does exactly what it names: a drop
-                    // mode completes at once and reports what it discarded through Dropped; Unbounded never
-                    // waits; and Wait waits only once the backlog behind the buffer is full too. (TryWrite in
-                    // Wait mode returns false the instant the buffer is full, which once made the lossless
-                    // policy the one that dropped -- A16.)
-                    //
-                    // Waiting here does not reintroduce C3's unbounded growth: both stages are bounded and the
-                    // backpressure lands on the socket's own receive buffer, where the kernel accounts for it
-                    // (and `fathom.host.udp.undelivered` already reports it). A drop the OS makes is visible;
-                    // one this loop made silently was not.
-                    await _arrivals.WriteAsync(notification, token).ConfigureAwait(false);
+                    _logger?.NotificationFailed(failure, received.From.ToString());
                 }
             }
         }
@@ -317,6 +279,65 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         finally
         {
             _arrivals.TryComplete();
+        }
+    }
+
+    /// <summary>
+    /// One v1 or v2c datagram: decoded and stamped where it arrived, an inform acknowledged by the socket it
+    /// came in on before the notification is queued.
+    /// </summary>
+    private async Task ReceiveCommunityAsync(SnmpSocketSet.Received received, CancellationToken token)
+    {
+        // Stamped HERE, at the socket, not at the reader.
+        SnmpMessage message;
+        SnmpNotification? notification;
+        try
+        {
+            message = _codec.Parse(received.Datagram);
+            // The clock is handed to the decoder, so ReceivedAt is read at THIS point -- the one
+            // place reception time is read -- rather than anywhere downstream.
+            notification = SnmpNotification.From(message, received.From, _time);
+        }
+        catch (Exception failure) when (failure is SnmpException or Fathom.Asn.BerException)
+        {
+            // A malformed datagram is one sender's problem. Ending the listener over it would let
+            // anyone who can reach the port silence every trap in the environment.
+            _logger?.NotificationUndecodable(received.From.ToString(), failure.Message);
+            return;
+        }
+
+        // An inform is acknowledged (RFC 3416 §4.2.7): the same varbinds back as a Response, by the
+        // socket it arrived on, before it is queued -- the sender is waiting, and its retransmits are
+        // the cost of silence. Acknowledged whether or not a reader will ever take it: the sender's
+        // question is "did it arrive", and it did.
+        if (message.Pdu.Type == PduType.InformRequest)
+        {
+            try
+            {
+                var buffer = new ArrayBufferWriter<byte>();
+                _codec.Encode(message with { Pdu = message.Pdu with { Type = PduType.Response, ErrorStatus = 0, ErrorIndex = 0 } }, buffer);
+                await SnmpSocketSet.SendAsync(received.Via, buffer.WrittenMemory, received.From, token).ConfigureAwait(false);
+                if (_logger?.IsEnabled(LogLevel.Debug) == true) _logger.InformAcknowledged(received.From.ToString(), message.Pdu.RequestId);
+            }
+            catch (SocketException failure)
+            {
+                _logger?.InformNotAcknowledged(failure, received.From.ToString());
+            }
+        }
+
+        if (notification is not null)
+        {
+            // WriteAsync, under every policy, because each mode then does exactly what it names: a drop
+            // mode completes at once and reports what it discarded through Dropped; Unbounded never
+            // waits; and Wait waits only once the backlog behind the buffer is full too. (TryWrite in
+            // Wait mode returns false the instant the buffer is full, which once made the lossless
+            // policy the one that dropped -- A16.)
+            //
+            // Waiting here does not reintroduce C3's unbounded growth: both stages are bounded and the
+            // backpressure lands on the socket's own receive buffer, where the kernel accounts for it
+            // (and `fathom.host.udp.undelivered` already reports it). A drop the OS makes is visible;
+            // one this loop made silently was not.
+            await _arrivals.WriteAsync(notification, token).ConfigureAwait(false);
         }
     }
 
@@ -334,7 +355,18 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         }
 
         var notified = new Notified(received.From, _time);
-        UsmEngine.UsmOutcome outcome = await _usm.ReceiveAsync(received.Datagram, notified, sendersEngines: true, token).ConfigureAwait(false);
+        UsmEngine.UsmOutcome outcome;
+        try
+        {
+            outcome = await _usm.ReceiveAsync(received.Datagram, notified, sendersEngines: true, token).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is SnmpException or Fathom.Asn.BerException)
+        {
+            // USM let it through and the notification itself is malformed: one sender's problem here as at v2c,
+            // and an inform that is not a notification is not acknowledged.
+            _logger?.NotificationUndecodable(received.From.ToString(), failure.Message);
+            return;
+        }
 
         if (outcome.Answer is { } answer)
         {
@@ -439,4 +471,7 @@ internal static partial class NotificationLog
 
     [LoggerMessage(EventId = 1506, Level = LogLevel.Warning, Message = "An SNMPv3 message from {Source} was refused by USM and not delivered: {Reason}")]
     public static partial void NotificationRefused(this ILogger logger, string source, string reason);
+
+    [LoggerMessage(EventId = 1045, Level = LogLevel.Error, Message = "The receiver failed handling a datagram from {Source} and it was dropped")]
+    public static partial void NotificationFailed(this ILogger logger, Exception failure, string source);
 }

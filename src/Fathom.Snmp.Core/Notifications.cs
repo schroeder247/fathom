@@ -323,6 +323,7 @@ public sealed class SnmpNotificationSenderFactory : ISnmpNotificationSenderFacto
         // Traps sent at v3 are authoritative on OUR side, so they need an engine identity. A registered
         // SnmpEngineIdentity is the durable one (persist it — RFC 3414 §2.2); absent that, one ephemeral
         // identity per factory keeps a process's traps coherent (32473 is the RFC 5612 example enterprise).
+        // One identity, so one clock: a sender is minted per call, and each tells the identity's engine time.
         _identity = new Lazy<SnmpEngineIdentity>(() => identity ?? SnmpEngineIdentity.Create(32473));
     }
 
@@ -509,6 +510,7 @@ public sealed record SnmpNotification(
     /// <param name="message">The decoded trap or inform.</param>
     /// <param name="source">The sender's endpoint (the ephemeral port it sent from, not its agent port).</param>
     /// <param name="timeProvider">The clock to stamp <see cref="ReceivedAt"/> from (default <see cref="TimeProvider.System"/>) — the receiver passes the one it was composed with, so a test clock reaches the trap path.</param>
+    /// <exception cref="SnmpProtocolException">The message binds <c>sysUpTime.0</c> to something other than TimeTicks.</exception>
     public static SnmpNotification From(SnmpMessage message, IPEndPoint source, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -520,7 +522,7 @@ public sealed record SnmpNotification(
         // position. The same names later in the list are the sender's payload -- a notification reporting
         // another device's uptime -- and stay there.
         int at = 0;
-        if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SysUpTime0)) uptime = TimeSpan.FromMilliseconds(all[at++].Value.AsUInt64() * 10);
+        if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SysUpTime0)) uptime = UptimeOf(all[at++].Value);
         if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SnmpTrapOid0)) trapOid = all[at++].Value.AsOid();
         for (; at < all.Count; at++) payload.Add(all[at]);
         return new SnmpNotification(source, message.Version, message.Pdu.Type, trapOid, uptime, payload)
@@ -532,6 +534,18 @@ public sealed record SnmpNotification(
             ReceiveContext = System.Diagnostics.Activity.Current?.Context ?? default,
         };
     }
+
+    /// <summary>
+    /// What a sender bound to <c>sysUpTime.0</c>, as the duration it is. SNMPv2-MIB gives the object one
+    /// syntax, TimeTicks, and RFC 3416 §4.2.6 puts it first in every notification, so a binding of any other
+    /// type is a malformed notification and is refused as one. Read as a number whatever its type, INTEGER −1
+    /// or a Counter64 is a duration no <see cref="TimeSpan"/> holds, and that arithmetic fault is not among
+    /// the things a receive loop expects of a datagram.
+    /// </summary>
+    private static TimeSpan UptimeOf(SnmpValue bound)
+        => bound.Type is SmiType.TimeTicks
+            ? ((TimeTicks)bound).ToTimeSpan()
+            : throw new SnmpProtocolException($"the notification binds sysUpTime.0 to {bound.Type}; its syntax is TimeTicks (RFC 3416 §4.2.6)");
 
     /// <summary>
     /// The wire form: the RFC 3416 preamble (<c>sysUpTime.0</c>, then <c>snmpTrapOID.0</c>) followed by the

@@ -105,10 +105,17 @@ public sealed class UdpSnmpListener : ISnmpListener
 
                 // A v3 datagram is not decoded here: its scoped PDU is authenticated and possibly encrypted, so
                 // only the engine can open it. Peeking the version is all this loop may do.
-                if (_usm is not null
-                    && _codec.TryPeekVersion(received.Datagram, out SnmpVersion version)
-                    && version is SnmpVersion.V3)
+                if (_codec.TryPeekVersion(received.Datagram, out SnmpVersion version) && version is SnmpVersion.V3)
                 {
+                    // The engine's, or nobody's. The version is a field the sender wrote: handed to the community
+                    // codec, a datagram that says 3 would reach the agent under whatever its community field
+                    // spelled, at the security model whose principals an agent takes as already authenticated.
+                    if (_usm is null)
+                    {
+                        _logger?.RequestUndecodable(from.ToString(), "an SNMPv3 message, and this listener has no USM engine to open it");
+                        continue;
+                    }
+
                     // v3: the engine owns the envelope end to end -- it verifies, decrypts, hands the inner
                     // PDU to the same agent, and re-encodes under the same credentials.
                     UsmEngine.UsmOutcome outcome = await _usm.ReceiveAsync(received.Datagram, _agent, sendersEngines: false, token).ConfigureAwait(false);
@@ -162,17 +169,14 @@ public sealed class UdpSnmpListener : ISnmpListener
 
     /// <summary>
     /// What the agent is told about the asker. v1 and v2c carry a community and nothing else, so the
-    /// security name IS the community and the model is the version.
+    /// security name IS the community and the model is the version's community model (RFC 3411 §5: 1 for
+    /// SNMPv1, 2 for SNMPv2c). Never 3: that is USM's, and only the engine, having authenticated a message,
+    /// says it — whatever version a codec reports for what it parsed.
     /// </summary>
     private static SnmpRequestContext Context(SnmpMessage request, IPEndPoint from) => new()
     {
         Source = from,
-        SecurityModel = request.Version switch
-        {
-            SnmpVersion.V1 => 1,
-            SnmpVersion.V3 => 3,
-            _ => 2,
-        },
+        SecurityModel = request.Version is SnmpVersion.V1 ? 1 : 2,
         SecurityName = request.Community ?? string.Empty,
         SecurityLevel = SnmpSecurityLevel.NoAuthNoPriv,
         // v1/v2c carry no msgMaxSize, so the budget is RFC 3417 §3's recommended UDP payload. Stated rather

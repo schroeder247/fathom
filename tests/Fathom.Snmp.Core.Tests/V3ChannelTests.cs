@@ -448,6 +448,44 @@ public class V3ServerTests
         Assert.Equal("core-1", read.Get<string>("sysName.0"));
     }
 
+    /// <summary>
+    /// <b>One credential the store cannot use does not cost the others theirs.</b> The engine derives a key from
+    /// every user its store hands it, before it judges a datagram, so one file declaring a protocol and no
+    /// passphrase once faulted that derivation — at start, and again on every datagram after a rotation — and
+    /// no v3 user of the agent was answered. The store skips it, and the user beside it reads.
+    /// </summary>
+    [Fact]
+    public async Task One_unusable_credential_in_a_directory_does_not_stop_the_agent_serving_the_rest()
+    {
+        string directory = Directory.CreateTempSubdirectory("fathom-usm-agent").FullName;
+        try
+        {
+            UsmUser user = Operator();
+            File.WriteAllText(Path.Combine(directory, "usm.operator"), UsmUserText.Format(user));
+            File.WriteAllText(Path.Combine(directory, "usm.mallory"), "auth=HmacSha256\n");
+            await using var agent = new UdpSnmpListener(
+                new SnmpAgent(Served()),
+                new IPEndPoint(IPAddress.Loopback, 0),
+                usm: new UsmEngine(SnmpEngineIdentity.FromEngineId(EngineId), UsmUsers.FromDirectory(directory, "usm.")));
+            await using var exchange = new UdpSnmpExchange();
+            await using var channel = new V3SnmpChannel(
+                exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
+                new SnmpTarget
+                {
+                    Name = "core-1",
+                    EndPoint = agent.EndPoint,
+                    Version = SnmpVersion.V3,
+                    User = user,
+                    Timeout = TimeSpan.FromSeconds(5),
+                });
+
+            SnmpVariableSet read = await channel.ReadAsync([Mib.Reference("sysName.0")], Mib);
+
+            Assert.Equal("core-1", read.Get<string>("sysName.0"));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     /// <summary>A walk over v3 terminates against a real engine, not only against a double.</summary>
     [Fact]
     public async Task A_v3_walk_against_a_real_engine_terminates()
