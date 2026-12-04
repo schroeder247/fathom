@@ -176,25 +176,30 @@ function Copy-Tree([string] $source, [string] $destination) {
     }
 }
 
-New-Folder $root
-Copy-Tree (Join-Path $here 'bin') $bin                       # the program's folder: fathom.exe and what it runs on
-Copy-Tree (Join-Path $here 'share/doc/fathom-snmp') (Join-Path $root 'doc')
-Set-PathEntry $bin $scope $true
-"fathom          $(Join-Path $bin 'fathom.exe')"
-
-if (-not $WithoutPowerShell) {
-    Copy-Tree (Join-Path $here "share/powershell/Modules/Fathom.Snmp/$version") (Join-Path $modules $version)
-    "module          $(Join-Path $modules $version)"
-    if ($Prefix) { "                (not on PSModulePath: add $(Split-Path -Parent $modules) to it to import the module by name)" }
-}
-
+# Whatever this run places is recorded however it ends: an install that stops part-way -- a copy refused, the packages
+# not registered -- is one -Uninstall can still undo, never files and a PATH entry with no manifest to find them by.
+$path = $null
 $nuget = $null
-if ($WithSdk) {
-    Copy-Tree (Join-Path $here 'share/fathom-snmp/packages') $packages
-    if ($AllUsers) {
-        $config = Join-Path ${env:ProgramFiles(x86)} 'NuGet\Config\Fathom.Snmp.Offline.config'
-        New-Folder (Split-Path -Parent $config)
-        @"
+try {
+    New-Folder $root
+    Copy-Tree (Join-Path $here 'bin') $bin                       # the program's folder: fathom.exe and what it runs on
+    Copy-Tree (Join-Path $here 'share/doc/fathom-snmp') (Join-Path $root 'doc')
+    Set-PathEntry $bin $scope $true
+    $path = @{ Entry = $bin; Scope = $scope }
+    "fathom          $(Join-Path $bin 'fathom.exe')"
+
+    if (-not $WithoutPowerShell) {
+        Copy-Tree (Join-Path $here "share/powershell/Modules/Fathom.Snmp/$version") (Join-Path $modules $version)
+        "module          $(Join-Path $modules $version)"
+        if ($Prefix) { "                (not on PSModulePath: add $(Split-Path -Parent $modules) to it to import the module by name)" }
+    }
+
+    if ($WithSdk) {
+        Copy-Tree (Join-Path $here 'share/fathom-snmp/packages') $packages
+        if ($AllUsers) {
+            $config = Join-Path ${env:ProgramFiles(x86)} 'NuGet\Config\Fathom.Snmp.Offline.config'
+            New-Folder (Split-Path -Parent $config)
+            @"
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
   <packageSources>
@@ -202,24 +207,28 @@ if ($WithSdk) {
   </packageSources>
 </configuration>
 "@ | Set-Content -LiteralPath $config
-        $nuget = @{ Kind = 'Machine'; Config = $config }
-    }
-    elseif (Get-Command -Name dotnet -ErrorAction SilentlyContinue) {
-        # From the drive's root, so the user's own NuGet configuration is the one written: run in a folder with a
-        # nuget.config above it (a project, a repository), dotnet nuget adds the source to that file instead.
-        Push-Location -LiteralPath ([IO.Path]::GetPathRoot($env:USERPROFILE))
-        try {
-            & dotnet nuget remove source $sourceName *> $null           # none yet is the usual case, and fine
-            & dotnet nuget add source $packages --name $sourceName | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "dotnet nuget add source could not register $packages as '$sourceName' (exit $LASTEXITCODE)" }
+            $nuget = @{ Kind = 'Machine'; Config = $config }
         }
-        finally { Pop-Location }
-        $nuget = @{ Kind = 'User' }
+        elseif (Get-Command -Name dotnet -ErrorAction SilentlyContinue) {
+            # From the drive's root, so the user's own NuGet configuration is the one written: run in a folder with a
+            # nuget.config above it (a project, a repository), dotnet nuget adds the source to that file instead.
+            Push-Location -LiteralPath ([IO.Path]::GetPathRoot($env:USERPROFILE))
+            try {
+                & dotnet nuget remove source $sourceName *> $null           # none yet is the usual case, and fine
+                & dotnet nuget add source $packages --name $sourceName | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw "dotnet nuget add source could not register $packages as '$sourceName' (exit $LASTEXITCODE)" }
+            }
+            finally { Pop-Location }
+            $nuget = @{ Kind = 'User' }
+        }
+        else { "No dotnet on PATH: register the packages with  dotnet nuget add source `"$packages`" --name `"$sourceName`"" }
+        "SDK packages    $packages (source `"$sourceName`")"
     }
-    else { "No dotnet on PATH: register the packages with  dotnet nuget add source `"$packages`" --name `"$sourceName`"" }
-    "SDK packages    $packages (source `"$sourceName`")"
 }
-
-@{ Version = $version; Files = $files; Directories = $folders; Path = @{ Entry = $bin; Scope = $scope }; NuGet = $nuget } |
-    ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifest
+finally {
+    if (Test-Path -LiteralPath $root) {
+        @{ Version = $version; Files = $files; Directories = $folders; Path = $path; NuGet = $nuget } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifest
+    }
+}
 'Open a new terminal for PATH to take effect.'
