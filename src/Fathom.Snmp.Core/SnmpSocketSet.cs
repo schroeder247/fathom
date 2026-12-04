@@ -184,7 +184,7 @@ internal sealed class SnmpSocketSet : IAsyncDisposable
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);                // the last datagram read, community and all
         }
     }
 

@@ -53,8 +53,7 @@ public static class SnmpNotifications
     /// <summary>
     /// Begin a fluent trap <b>bound to</b> <paramref name="sender"/>, so the builder can send itself.
     /// <para>
-    /// This is the seam a third-party <see cref="ISnmpNotificationSender"/> implements <see cref="ISnmpNotificationSender.Trap"/>
-    /// with. The interface configurations outside implementations — "test doubles and third-party senders
+    /// This is the seam <c>sender.Trap(oid)</c> forwards to, for every <see cref="ISnmpNotificationSender"/>. The interface configurations outside implementations — "test doubles and third-party senders
     /// handed to <see cref="SnmpNotificationSenderCollection"/>" — but the only way to bind a builder to a sender was an
     /// internal constructor, so an implementation outside this assembly could return only an UNBOUND
     /// builder, whose <c>SendAsync()</c> throws. A collection fanned out over such senders therefore failed on
@@ -93,7 +92,7 @@ public static class SnmpNotifications
 /// <c>SnmpNotifications.Trap(oid).WithUptime(t).Add(..).Build()</c>. Send the built notification through one
 /// sender (<see cref="SendAsync(ISnmpNotificationSender, CancellationToken)"/>), through every sender of a
 /// collection (<see cref="SendAsync(SnmpNotificationSenderCollection, CancellationToken)"/>), or — when minted from a
-/// sender's own <see cref="ISnmpNotificationSender.Trap"/>/<see cref="ISnmpNotificationSender.Inform"/> — directly with
+/// sender's own <c>sender.Trap(oid)</c> or <c>sender.Inform(oid)</c> — directly with
 /// <see cref="SendAsync(CancellationToken)"/>.
 /// </summary>
 public sealed class SnmpNotificationBuilder
@@ -178,21 +177,6 @@ public interface ISnmpNotificationSender
     /// <summary>Where notifications are sent.</summary>
     SnmpTarget Target { get; }
 
-    // DEFAULT interface methods, not members every implementer writes. Both built-in senders wrote the same
-    // two lines and touched nothing but `this`, and an outside implementer could not write them CORRECTLY at
-    // all: the binding constructor is internal, so a third-party sender could return only an UNBOUND builder
-    // whose SendAsync() throws at send time rather than at composition (the hole recorded on
-    // SnmpNotifications.Trap(Oid, ISnmpNotificationSender)). As defaults, the binding is the interface's own
-    // and no implementer can get it wrong. Override only to return a different builder shape.
-
-    /// <summary>Begin a fluent trap to this destination — a builder already bound to this sender, so
-    /// <c>sender.Trap(oid)…SendAsync()</c> sends itself.</summary>
-    /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
-    SnmpNotificationBuilder Trap(Oid trapOid) => SnmpNotifications.Trap(trapOid, this);
-
-    /// <summary>Begin a fluent inform to this destination — a builder already bound to this sender.</summary>
-    /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
-    SnmpNotificationBuilder Inform(Oid trapOid) => SnmpNotifications.Inform(trapOid, this);
     /// <summary>
     /// Send a notification. On the interface so any implementation — including test doubles and
     /// third-party senders handed to <see cref="SnmpNotificationSenderCollection"/> — can be the send seam, not just the
@@ -201,6 +185,32 @@ public interface ISnmpNotificationSender
     /// trap, or whether the inform was acknowledged.
     /// </summary>
     Task<bool> SendAsync(SnmpNotification notification, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// <b>A sender begins its own notifications</b>: <c>sender.Trap(oid)…SendAsync()</c>, a builder already bound to it.
+/// </summary>
+/// <remarks>
+/// They were default interface members, which C# reaches only through the interface: on a variable typed as the
+/// <see cref="SnmpNotificationSender"/> a factory returns, <c>sender.Trap(oid)</c> did not compile (CS1061). As
+/// extension members of the interface they are one definition that every sender has, whatever its variable says,
+/// and still no implementer writes the binding, which only <see cref="SnmpNotifications.Trap(Oid, ISnmpNotificationSender)"/>
+/// can make.
+/// </remarks>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "C# 14 extension blocks compile to nested marker types; there is no nested type in the source")]
+public static class SnmpNotificationSenderExtensions
+{
+    /// <param name="sender">The sender the notification goes through.</param>
+    extension(ISnmpNotificationSender sender)
+    {
+        /// <summary>Begin a fluent trap to this destination — a builder already bound to this sender.</summary>
+        /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
+        public SnmpNotificationBuilder Trap(Oid trapOid) => SnmpNotifications.Trap(trapOid, sender);
+
+        /// <summary>Begin a fluent inform to this destination — a builder already bound to this sender.</summary>
+        /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
+        public SnmpNotificationBuilder Inform(Oid trapOid) => SnmpNotifications.Inform(trapOid, sender);
+    }
 }
 
 /// <summary>
@@ -228,8 +238,7 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
     /// <inheritdoc/>
     public SnmpTarget Target { get; }
 
-    // Trap/Inform are the interface's default implementations — the two copies that used to live here (and
-    // an identical pair on V3SnmpNotificationSender) were byte-identical to them.
+    // Trap/Inform are the interface's extension members (SnmpNotificationSenderExtensions), for this sender and every other.
 
     /// <inheritdoc/>
     public async Task<bool> SendAsync(SnmpNotification notification, CancellationToken cancellationToken = default)

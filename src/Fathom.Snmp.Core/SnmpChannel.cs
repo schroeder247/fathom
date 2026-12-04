@@ -381,49 +381,55 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         PduType type, IReadOnlyList<Varbind> bindings, [EnumeratorCancellation] CancellationToken cancellationToken, int maxRepetitions = 0, int nonRepeaters = 0)
     {
         SnmpRequestBudget.RequireSendable(bindings, Envelope, Target.ResolvedEndPoint);
-        var buffer = new ArrayBufferWriter<byte>();
         int requestId;
         ReadOnlyMemory<byte> reply;
-        while (true)
+        SnmpMessage response;
+        // Pooled, and given back (cleared: it holds the community) once the reply is parsed, not when the caller
+        // stops reading the samples: a GET is the path every poll takes, and an ArrayBufferWriter was an array per request.
+        using (var buffer = new PooledBufferWriter())
         {
-            requestId = _ids.NextId();
-            _codec.Encode(
-                new SnmpMessage
-                {
-                    Version = Target.Version,
-                    Community = Target.Community.Reveal(),
-                    // A GETBULK carries its repetitions where a response carries its error index (RFC 3416 §4.2.3).
-                    Pdu = type == PduType.GetBulkRequest
-                        ? new Pdu { Type = type, RequestId = requestId, Varbinds = bindings, NonRepeaters = nonRepeaters, MaxRepetitions = maxRepetitions }
-                        : new Pdu { Type = type, RequestId = requestId, Varbinds = bindings },
-                },
-                buffer);
+            while (true)
+            {
+                requestId = _ids.NextId();
+                _codec.Encode(
+                    new SnmpMessage
+                    {
+                        Version = Target.Version,
+                        Community = Target.Community.Reveal(),
+                        // A GETBULK carries its repetitions where a response carries its error index (RFC 3416 §4.2.3).
+                        Pdu = type == PduType.GetBulkRequest
+                            ? new Pdu { Type = type, RequestId = requestId, Varbinds = bindings, NonRepeaters = nonRepeaters, MaxRepetitions = maxRepetitions }
+                            : new Pdu { Type = type, RequestId = requestId, Varbinds = bindings },
+                    },
+                    buffer);
 
-            _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, requestId);
-            _metrics?.Read(Target.Name, type.ToString());
+                _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, requestId);
+                _metrics?.Read(Target.Name, type.ToString());
+                try
+                {
+                    reply = await _exchange
+                        .ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
+                        .ConfigureAwait(false);
+                    break;
+                }
+                catch (SnmpRequestIdInUseException)
+                {
+                    // Ids are random draws, and this one is in flight to the same target under another request:
+                    // nothing was sent, so the request is written again under a fresh one.
+                    buffer.ResetWrittenCount();
+                }
+            }
+
+            // Parsed while the request is still held: an exchange may answer with memory of its own request
+            // (a peer that reflects it, a double), and the parse materialises what it keeps.
             try
             {
-                reply = await _exchange
-                    .ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
-                    .ConfigureAwait(false);
-                break;
+                response = _codec.Parse(reply);
             }
-            catch (SnmpRequestIdInUseException)
+            catch (Exception malformed) when (malformed is BerException or FormatException)
             {
-                // Ids are random draws, and this one is in flight to the same target under another request:
-                // nothing was sent, so the request is written again under a fresh one.
-                buffer.ResetWrittenCount();
+                throw Undecodable(Target.ResolvedEndPoint, malformed);
             }
-        }
-
-        SnmpMessage response;
-        try
-        {
-            response = _codec.Parse(reply);
-        }
-        catch (Exception malformed) when (malformed is BerException or FormatException)
-        {
-            throw Undecodable(Target.ResolvedEndPoint, malformed);
         }
 
         RequireResponse(response.Pdu, type, Target.ResolvedEndPoint);

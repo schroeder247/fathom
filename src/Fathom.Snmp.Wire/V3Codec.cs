@@ -168,9 +168,9 @@ public static class V3Codec
         byte[] rent = ArrayPool<byte>.Shared.Rent(65535);
         byte[] full;
         int afterMac;                                                    // set where the MAC's placeholder is written
+        var w = new BerWriter(rent);
         try
         {
-            var w = new BerWriter(rent);
             int message0 = w.Length;
 
             // --- msgData: the scoped PDU, enciphered (an OCTET STRING) or in the clear (a SEQUENCE) ---
@@ -216,7 +216,7 @@ public static class V3Codec
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(rent);
+            PooledScratch.Return(rent, w.Length);                       // an authNoPriv message's PDU is in the clear
         }
 
         if (auth)
@@ -392,9 +392,9 @@ public static class V3Codec
         // Pooled, exactly like the v1/v2c encoder (BerSnmpCodec.Encode): a 64 KB scratch on every v3 encode
         // would be a fresh LOH allocation per request. The scoped PDU escapes as its own right-sized array.
         byte[] rent = ArrayPool<byte>.Shared.Rent(65535);
+        var w = new BerWriter(rent);
         try
         {
-            var w = new BerWriter(rent);
             int mark = w.Length;
             PduCodec.WritePdu(ref w, scoped.Pdu);                   // last field → written first
             w.WriteOctetString(AdminString.GetBytes(scoped.ContextName));
@@ -404,7 +404,7 @@ public static class V3Codec
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(rent);
+            PooledScratch.Return(rent, w.Length);                       // the scoped PDU before it is enciphered
         }
     }
 

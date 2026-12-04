@@ -157,4 +157,32 @@ public class RoundTripTests
         Assert.DoesNotContain(back.Pdu.Varbinds, v => v.ToString()!.Contains("s3cret", StringComparison.Ordinal));
         Assert.Equal("s3cret-community", back.Community);                         // still carried, where it is guarded
     }
+
+    /// <summary>
+    /// <b>The encoder's scratch goes back to the pool without the community.</b> The pool is the process's, and the
+    /// next renter of the same size on this thread is handed the array the encode just returned: it holds nothing of
+    /// the message.
+    /// </summary>
+    [Fact]
+    public void The_encoders_scratch_goes_back_to_the_pool_without_the_community()
+    {
+        var sink = new ArrayBufferWriter<byte>();
+        Codec.Encode(new SnmpMessage
+        {
+            Version = SnmpVersion.V2c,
+            Community = "pooled-s3cret",
+            Pdu = new Pdu { Type = PduType.GetRequest, RequestId = 7, Varbinds = [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.Null)] },
+        }, sink);
+        Assert.True(sink.WrittenSpan.IndexOf("pooled-s3cret"u8) >= 0);              // the message itself carries it
+
+        byte[] next = ArrayPool<byte>.Shared.Rent(65507);
+        try
+        {
+            Assert.Equal(-1, next.AsSpan().IndexOf("pooled-s3cret"u8));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(next);
+        }
+    }
 }

@@ -122,4 +122,22 @@ public sealed class VarbindCodecTests
     [InlineData(AsnIdentifiers.EndOfMibView)]
     public void A_null_with_content_is_a_decode_error(byte tag)
         => Assert.Throws<BerException>(() => VarbindCodec.Decode(Binding(tag, 0x00)));
+
+    /// <summary>
+    /// <b>A binding is equal by OID and value, and has no order of its own.</b> Ordered by OID alone, two bindings of
+    /// one OID with different values were neither less nor greater yet unequal, and a sorted set kept one. Tree order
+    /// is the OID's.
+    /// </summary>
+    [Fact]
+    public void A_binding_is_its_pair_and_sorts_by_its_oid()
+    {
+        Varbind up = new(Oid.Parse("1.3.6.1.2.1.2.2.1.8.2"), SnmpValue.Integer(1));
+        Varbind down = up with { Value = SnmpValue.Integer(2) };
+        Varbind first = new(Oid.Parse("1.3.6.1.2.1.2.2.1.8.1"), SnmpValue.Integer(1));
+
+        Assert.NotEqual(up, down);
+        Assert.Equal(2, new HashSet<Varbind> { up, down }.Count);
+        Assert.False(typeof(IComparable<Varbind>).IsAssignableFrom(typeof(Varbind)));
+        Assert.Equal([first, up, down], new[] { up, first, down }.OrderBy(v => v.Oid));
+    }
 }

@@ -23,6 +23,7 @@ public sealed class SnmpServedTwins : IReadOnlyCollection<SnmpTwin>, IAsyncDispo
     private readonly SnmpMib _mib;
     private readonly ISnmpCodec? _codec;
     private readonly ILogger? _logger;
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<SnmpTwin>> _waiting = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _feeding;
     private int _disposed;
@@ -62,6 +63,23 @@ public sealed class SnmpServedTwins : IReadOnlyCollection<SnmpTwin>, IAsyncDispo
         return false;
     }
 
+    /// <summary>
+    /// The twin serving that target, once there is one: a twin is bound when its target first reports, so this is
+    /// what a caller awaits instead of polling <see cref="Count"/>. Faulted with <see cref="ObjectDisposedException"/>
+    /// if the twins are disposed first.
+    /// </summary>
+    /// <param name="target">The target's name.</param>
+    /// <param name="cancellationToken">Stops the wait, not the twins.</param>
+    public Task<SnmpTwin> WhenServedAsync(string target, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        TaskCompletionSource<SnmpTwin> served = _waiting.GetOrAdd(target, static _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
+        // After registering, so a twin bound between the two is seen by one side or the other.
+        if (TryGet(target, out SnmpTwin? twin)) served.TrySetResult(twin);
+        else if (Volatile.Read(ref _disposed) != 0) served.TrySetException(new ObjectDisposedException(nameof(SnmpServedTwins)));
+        return served.Task.WaitAsync(cancellationToken);
+    }
+
     /// <summary>Where each target's twin answers, by target name.</summary>
     public IReadOnlyDictionary<string, IPEndPoint> EndPoints
         => _served.Where(entry => entry.Value.IsValueCreated).ToDictionary(entry => entry.Key, entry => entry.Value.Value.Listener.EndPoint, StringComparer.OrdinalIgnoreCase);
@@ -83,6 +101,7 @@ public sealed class SnmpServedTwins : IReadOnlyCollection<SnmpTwin>, IAsyncDispo
                 // Lazy, because binding a socket must happen once per name however the feed races.
                 (SnmpTwin twin, _) = _served.GetOrAdd(name, key => new Lazy<(SnmpTwin, ISnmpListener)>(() => Bind(key))).Value;
                 await twin.WriteAsync(sample, stop).ConfigureAwait(false);
+                if (_waiting.TryGetValue(name, out TaskCompletionSource<SnmpTwin>? waiting)) waiting.TrySetResult(twin);
             }
         }
         catch (OperationCanceledException)
@@ -103,6 +122,7 @@ public sealed class SnmpServedTwins : IReadOnlyCollection<SnmpTwin>, IAsyncDispo
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         await _stop.CancelAsync().ConfigureAwait(false);
+        foreach (TaskCompletionSource<SnmpTwin> waiting in _waiting.Values) waiting.TrySetException(new ObjectDisposedException(nameof(SnmpServedTwins)));
         try { await _feeding.ConfigureAwait(false); } catch (OperationCanceledException) { /* stopping */ }
         foreach (Lazy<(SnmpTwin Twin, ISnmpListener Listener)> lazy in _served.Values)
             if (lazy.IsValueCreated) await lazy.Value.Listener.DisposeAsync().ConfigureAwait(false);

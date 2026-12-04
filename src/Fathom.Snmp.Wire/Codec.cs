@@ -282,15 +282,17 @@ public sealed class BerSnmpCodec : ISnmpCodec
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(writer);
         byte[] rent = ArrayPool<byte>.Shared.Rent(MaxDatagram);
+        var w = new BerWriter(rent);
         try
         {
-            var w = new BerWriter(rent);
             WriteMessage(ref w, message);
             writer.Write(w.Encoded);
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(rent);
+            // The message carries the community in the clear; the pool is the process's, so what was written is
+            // zeroed before another renter can read it. Only the tail was written (BerWriter is tail-first).
+            PooledScratch.Return(rent, w.Length);
         }
     }
 
@@ -326,7 +328,7 @@ public sealed class BerSnmpCodec : ISnmpCodec
         finally
         {
             // Returned on every path: an encoder fault must not leak the pooled array (ArrayPool's contract).
-            if (rented is not null) ArrayPool<byte>.Shared.Return(rented);
+            if (rented is not null) ArrayPool<byte>.Shared.Return(rented, clearArray: true);
         }
         w.WriteSignedInteger((long)m.Version);
         w.WriteHeader(AsnIdentifiers.Sequence, w.Length - mark);

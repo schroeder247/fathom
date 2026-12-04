@@ -69,7 +69,11 @@ public static class FathomServiceCollectionExtensions
     /// </para>
     /// </remarks>
     /// <param name="services">The collection.</param>
-    /// <param name="section">The configuration's root — a <c>Fathom</c> section, a context, a manager.</param>
+    /// <param name="section">
+    /// The configuration: a <c>Fathom</c> section, or a root that holds one (<c>builder.Configuration</c>, a file read
+    /// with its environment variables), which is read as that section — as <see cref="FathomContext.From(IConfiguration, Action{IServiceCollection}?)"/>
+    /// reads it, so no caller writes <c>.GetSection("Fathom")</c>.
+    /// </param>
     /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
     public static IServiceCollection AddFathom(
         this IServiceCollection services,
@@ -78,6 +82,9 @@ public static class FathomServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(section);
+        // Never ambiguous: Fathom is not a key of the graph, so a root that holds it was refused as a typo before.
+        if (section is IConfigurationRoot root && root.GetSection(FathomConfiguration.Section) is { } fathom && fathom.Exists())
+            section = fathom;
 
         // The file writes the same graph a verb writes -- one shape, so there is no projection between two
         // of them to forget. Strict: a key the graph does not have is refused naming it.

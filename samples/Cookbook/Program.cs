@@ -52,7 +52,7 @@ IConfiguration yaml = new ConfigurationBuilder()
     .Build();
 
 await using ServiceProvider fromFile = new ServiceCollection()
-    .AddFathom(yaml.GetSection("Fathom"))
+    .AddFathom(yaml)
     .BuildServiceProvider();
 
 FathomEnvironment documented = fromFile.GetRequiredService<FathomEnvironments>()["lab"];
@@ -290,7 +290,7 @@ static ServiceProvider IntegrationPoint()
 Recipe("22. The proxy: the plane served — one twin per target on its own socket; managers read twins, devices see one poll");
 #region proxy
 await using SnmpServedTwins proxies = shared.Serve();                              // fed by the plane for as long as it runs
-for (int i = 0; i < 300 && proxies.Count < 2; i++) await Task.Delay(10);
+await Task.WhenAll(proxies.WhenServedAsync("core-1"), proxies.WhenServedAsync("core-2"));   // each bound when its target first reports
 
 ISnmpChannel viaTwin = channels.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = proxies.EndPoints["core-1"] });
 SnmpVariableSet throughTwin = await viaTwin.ReadAsync(["ifInOctets.1", "sysUpTime"]);

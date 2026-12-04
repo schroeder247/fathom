@@ -1297,7 +1297,7 @@ recorded a branch (`rebuild/composite-architecture` at `52507b8`, 311 facts) tha
 | Catalogue item | Fathom today | Verdict |
 | --- | --- | --- |
 | `record` / `readonly record struct` for every value | SMI types are `readonly record struct`s; `Oid` a `readonly struct` with written-out equality | conforms |
-| `ISpanFormattable` + `ISpanParsable<TSelf>` | every SMI value, `Oid`, `Oid<T>`, `Varbind`; `IComparisonOperators` on all of them | conforms |
+| `ISpanFormattable` + `ISpanParsable<TSelf>` | every SMI value, `Oid`, `Oid<T>`, `Varbind`, `SnmpInetAddress`; `IComparisonOperators` on each that has an order (`Varbind` has none: its order was its OID's, which disagreed with its equality, so it sorts by `v.Oid`) | conforms |
 | `IUtf8SpanFormattable` / `IUtf8SpanParsable<TSelf>` | on `ISmiValue<TSelf>` itself and every SMI value, `Oid`, `Oid<T>`, `Varbind` (and formatting on `SnmpValue`); the UTF-8 parse is the UTF-16 parser behind a transcode (`Utf8Text`), so the two accept the same text; the CLI's JSON writer formats straight into UTF-8 | **closed in wave 5** -- the maintainer chose to implement over the earlier "until something needs it" |
 | `TimeProvider` everywhere | every clock read in library code goes through one (`TimeProvider.System` where none is injected); `SnmpNotifications.ProcessUptime` is anchored once and counted on the monotonic clock | **closed in wave 5**, held by a conformance row |
 | `System.Threading.Lock` for every lock field | no `object` locks remain | conforms |

@@ -18,7 +18,7 @@ IConfiguration configuration = new ConfigurationBuilder()
     .Build();
 
 await using ServiceProvider services = new ServiceCollection()
-    .AddFathom(configuration.GetSection("Fathom"))
+    .AddFathom(configuration)
     .BuildServiceProvider();
 
 FathomEnvironment environment = services.GetRequiredService<FathomEnvironments>()["lab"];

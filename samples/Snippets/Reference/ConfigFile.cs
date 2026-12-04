@@ -18,8 +18,8 @@ internal static class ConfigFile
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
         builder.Services.AddFathom();
 
-        // Or a section given explicitly; or a configuration in code; or a hashtable from a shell.
-        await using FathomContext context = FathomContext.From(configuration.GetSection("Fathom"));
+        // Or a configuration given explicitly (its Fathom section is read); or one in code; or a hashtable from a shell.
+        await using FathomContext context = FathomContext.From(configuration);
         #endregion
     }
 

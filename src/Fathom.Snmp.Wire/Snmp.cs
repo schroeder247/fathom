@@ -855,23 +855,17 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
 }
 
 /// <summary>A variable binding — an OID paired with its value.</summary>
+/// <remarks>
+/// Equal by both, and not ordered: a pair has no order of its own, and an order by OID alone called two bindings of
+/// one OID with different values neither less nor greater while <see cref="Equals(Varbind)"/> called them different,
+/// so a <see cref="SortedSet{T}"/> kept one of them. MIB tree order is the OID's: <c>varbinds.OrderBy(v =&gt; v.Oid)</c>.
+/// </remarks>
 /// <param name="Oid">The bound object identifier.</param>
 /// <param name="Value">The bound value.</param>
 [DebuggerDisplay("{ToString(),nq}")]
 public readonly record struct Varbind(Oid Oid, SnmpValue Value)
-    : ISpanFormattable, IParsable<Varbind>, ISpanParsable<Varbind>, IUtf8SpanFormattable, IUtf8SpanParsable<Varbind>, IComparable<Varbind>, IComparisonOperators<Varbind, Varbind, bool>
+    : ISpanFormattable, IParsable<Varbind>, ISpanParsable<Varbind>, IUtf8SpanFormattable, IUtf8SpanParsable<Varbind>
 {
-    /// <summary>Order by OID — a shuffled varbind list sorts into MIB tree order natively.</summary>
-    public int CompareTo(Varbind other) => Oid.CompareTo(other.Oid);
-
-    /// <summary>MIB tree order, by OID.</summary>
-    public static bool operator <(Varbind left, Varbind right) => left.CompareTo(right) < 0;
-    /// <summary>MIB tree order, by OID.</summary>
-    public static bool operator >(Varbind left, Varbind right) => left.CompareTo(right) > 0;
-    /// <summary>MIB tree order, by OID.</summary>
-    public static bool operator <=(Varbind left, Varbind right) => left.CompareTo(right) <= 0;
-    /// <summary>MIB tree order, by OID.</summary>
-    public static bool operator >=(Varbind left, Varbind right) => left.CompareTo(right) >= 0;
 
     /// <summary>
     /// The bytes this varbind occupies on the wire — its BER SEQUENCE, tag and length included. This is what
