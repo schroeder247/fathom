@@ -192,6 +192,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **The second reader of a trap receiver got a stream that had already ended.** The guide reads traps with
+  `await using var traps = Receivers.Create("traps")`. Disposing it closed the receiver the factory had cached,
+  and the next `Create` handed back that closed receiver. A receiver its reader closed is now opened again by the
+  next `Create`.
 - **A configuration that failed validation, then a changed MIB file, ended the process.** The corpus rebuilds on a
   timer when a followed MIB file changes, and it read the configuration outside the guard that keeps a failed
   import from escaping. Validation that refuses the configuration throws from that read, and an exception on a

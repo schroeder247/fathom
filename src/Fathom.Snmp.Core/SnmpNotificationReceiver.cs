@@ -88,6 +88,9 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
     private int _readers;
     private int _disposed;
 
+    // Whether its reader closed it: the factory then opens the socket again rather than lend a closed one.
+    internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
     /// <summary>
     /// How many received datagrams, or acknowledged notifications, may wait in the process for the stage
     /// above. One number for both, so the receiver's memory is bounded by the same figure at each stage.

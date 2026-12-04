@@ -41,6 +41,48 @@ public sealed class MibCommandTests
 
     private static string Module(string name) => Acme.Replace("ACME-MIB", name, StringComparison.Ordinal);
 
+    // A module of its own: its own name, object and arc, so no other test's import answers for it.
+    private static string Own(string module, string probe, int arc)
+        => Acme.Replace("ACME-MIB", module, StringComparison.Ordinal)
+            .Replace("acmeMIB", probe + "MIB", StringComparison.Ordinal)
+            .Replace("acmeTemperature", probe, StringComparison.Ordinal)
+            .Replace("enterprises 9999", $"enterprises {arc}", StringComparison.Ordinal);
+
+    /// <summary>
+    /// What <c>fathom mib import</c> compiled is the command line's MIB from then on: a name it defines resolves in
+    /// every later run, with no flag. Importing is how an admin teaches the tool a vendor's names once.
+    /// </summary>
+    [Fact]
+    public async Task A_name_an_import_defines_resolves_in_every_later_run()
+    {
+        string file = Path.Combine(Folder(("ACME-RESOLVE-MIB.mib", Own("ACME-RESOLVE-MIB", "acmeResolvedProbe", 9997))), "ACME-RESOLVE-MIB.mib");
+
+        Assert.Equal(2, (await Cli.RunAsync("resolve", "acmeResolvedProbe")).Code);
+        Assert.Equal(0, (await Cli.RunAsync("mib", "import", file)).Code);
+        (int code, string output, string error) = await Cli.RunAsync("resolve", "acmeResolvedProbe");
+
+        Assert.True(code == 0, error);
+        Assert.Equal("1.3.6.1.4.1.9997.1", output.Trim());
+    }
+
+    /// <summary>A name the configuration's <c>Mibs:</c> defines resolves when the command reads that configuration.</summary>
+    [Fact]
+    public async Task A_name_the_configurations_mibs_define_resolves()
+    {
+        string folder = Folder(("ACME-CONFIGURED-MIB.mib", Own("ACME-CONFIGURED-MIB", "acmeConfiguredProbe", 9996)));
+        string configuration = Path.Combine(folder, "fathom.yaml");
+        await File.WriteAllTextAsync(configuration, $"""
+            Fathom:
+              Mibs:
+                Modules: [ '{Path.Combine(folder, "ACME-CONFIGURED-MIB.mib")}' ]
+            """, TestContext.Current.CancellationToken);
+
+        (int code, string output, string error) = await Cli.RunAsync("resolve", "acmeConfiguredProbe", "--config", configuration);
+
+        Assert.True(code == 0, error);
+        Assert.Equal("1.3.6.1.4.1.9996.1", output.Trim());
+    }
+
     [Fact]
     public async Task Import_compiles_a_file_and_list_and_verify_say_it_holds()
     {
