@@ -202,15 +202,40 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         // watching the build fail. That tracking is Wave 2.7's work, alongside the analyzers/dotnet/cs
         // layout this project also lacks. Until then the same problems surface, with the same messages, from
         // the run-time importer: MibDirectoryLoader.LoadWithDiagnostics reads the very same module.
-        return [.. SmiParser.ParseModules(text, Source(file.Path))
-            .SelectMany(static module => module.Definitions)
-            .Select(static raw => new Definition(raw))];
+        //
+        // A column typed by a convention the file defines (`SYNTAX AcmeHealth`, an enumerated INTEGER) is that
+        // convention's type: the SYNTAX is reduced through the file's own conventions before the type is chosen,
+        // as the runtime compiler and the module emitter do, so the column is the enum and not a string.
+        return [.. Reduced(SmiParser.ParseModules(text, Source(file.Path))).Select(static raw => new Definition(raw))];
+    }
+
+    // Every definition of a file, each SYNTAX reduced through the conventions the file defines.
+    private static IEnumerable<SmiRawDefinition> Reduced(IReadOnlyList<SmiParsedModule> modules)
+    {
+        var conventions = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (SmiTextualConvention convention in modules.SelectMany(static module => module.TextualConventions))
+            if (!conventions.ContainsKey(convention.Name)) conventions[convention.Name] = convention.Syntax;
+        return modules.SelectMany(static module => module.Definitions).Select(raw => raw with { Syntax = Reduced(raw.Syntax, conventions) });
+    }
+
+    // A SYNTAX followed through the conventions that name it, to the type they are -- a guarded loop, since two
+    // conventions in a malformed file may name each other. One the file does not define stays as written.
+    private static string? Reduced(string? syntax, Dictionary<string, string> conventions)
+    {
+        for (int step = 0; step < 16 && syntax is not null; step++)
+        {
+            string head = syntax.TrimStart().Split([' ', '\t', '\r', '\n', '(', '{'], 2)[0];
+            if (!conventions.TryGetValue(head, out string? reduced)) return syntax;
+            syntax = reduced;
+        }
+
+        return syntax;
     }
 
     private static ImmutableArray<SmiRawDefinition> ReadRaw(AdditionalText file, CancellationToken cancellationToken)
     {
         string text = file.GetText(cancellationToken)?.ToString() ?? string.Empty;
-        return [.. SmiParser.ParseModules(text, Source(file.Path)).SelectMany(static module => module.Definitions)];
+        return [.. Reduced(SmiParser.ParseModules(text, Source(file.Path)))];
     }
 
     private static MibModuleEmitter.ModuleHook DeclaredModule(GeneratorAttributeSyntaxContext context)

@@ -62,6 +62,19 @@ public sealed class MibCompilationTests
     }
 
     /// <summary>
+    /// A column typed by a convention its module defines is that convention's type from either generator: the
+    /// <c>[MibTable]</c> row read <c>SYNTAX AcmeFanMode</c> as text and made the column a string, where the module's
+    /// class made it the enum.
+    /// </summary>
+    [Fact]
+    public void A_column_typed_by_its_modules_convention_is_that_type_from_either_generator()
+    {
+        Assert.True(typeof(AcmeFanHealthRow).GetProperty("AcmeFanMode")!.PropertyType.IsEnum);
+        Assert.Equal(["Quiet", "Loud"], Enum.GetNames(typeof(AcmeFanHealthRow).GetProperty("AcmeFanMode")!.PropertyType));
+        Assert.True(typeof(AcmeFanMib.AcmeFanHealthEntry).GetProperty("AcmeFanMode")!.PropertyType.IsEnum);
+    }
+
+    /// <summary>
     /// The same module imported at runtime — <c>Import-SnmpMib</c>, <c>AddMibDirectory</c> — keeps what makes its
     /// tables typed: the INDEX, the AUGMENTS, and UNITS read from the right place despite the IMPORTS clause.
     /// </summary>
