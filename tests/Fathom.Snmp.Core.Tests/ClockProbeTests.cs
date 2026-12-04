@@ -12,8 +12,6 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public class ClockProbeTests
 {
-    private static async Task Settle() { for (int i = 0; i < 20; i++) await Task.Yield(); await Task.Delay(20); }
-
     [Fact]
     public async Task A_delay_on_the_fake_clock_completes_when_it_is_advanced()
     {
@@ -21,9 +19,8 @@ public class ClockProbeTests
         Task delay = Task.Delay(TimeSpan.FromSeconds(30), clock);
 
         clock.Advance(TimeSpan.FromSeconds(30));
-        await Settle();
 
-        Assert.True(delay.IsCompleted, "Task.Delay on a FakeTimeProvider should complete when advanced past it");
+        await delay.WaitAsync(Eventually.Patience, TestContext.Current.CancellationToken);   // completes, or the wait says it did not
     }
 
     /// <summary>
@@ -31,27 +28,34 @@ public class ClockProbeTests
     /// first tick needs the clock to move again after creation, then any test that advances once and expects
     /// a tick is testing its own ordering rather than the code.
     /// </summary>
+    /// <remarks>
+    /// Each step waits on what it needs rather than on a sleep: the delay is registered on this thread before
+    /// the clock moves, and the timer says when it exists. The earlier form slept 20 ms and assumed the
+    /// continuation had run, which a loaded runner disproved one night in five (the Repeat workflow, Ubuntu).
+    /// </remarks>
     [Fact]
     public async Task A_timer_created_after_a_delay_ticks_on_a_later_advance()
     {
         var clock = new FakeTimeProvider();
-        var ticked = new TaskCompletionSource();
+        var created = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ticked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task delay = Task.Delay(TimeSpan.FromSeconds(30), clock);       // registered here, so the advance below cannot outrun it
 
-        _ = Task.Run(async () =>
+        Task probe = Task.Run(async () =>
         {
-            await Task.Delay(TimeSpan.FromSeconds(30), clock);
+            await delay;
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10), clock);
+            created.SetResult();
             if (await timer.WaitForNextTickAsync()) ticked.TrySetResult();
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Settle();
         clock.Advance(TimeSpan.FromSeconds(30));      // resolves the delay; the timer does not exist yet
-        await Settle();
-        Assert.False(ticked.Task.IsCompleted, "the timer cannot have ticked before it was created");
+        await created.Task.WaitAsync(Eventually.Patience, TestContext.Current.CancellationToken);
+        Assert.False(ticked.Task.IsCompleted, "the timer cannot have ticked before its first interval");
 
         clock.Advance(TimeSpan.FromSeconds(10));      // now it exists, and this is its first interval
-        await Settle();
 
-        Assert.True(ticked.Task.IsCompleted, "a timer created after a delay ticks on the NEXT advance");
+        await ticked.Task.WaitAsync(Eventually.Patience, TestContext.Current.CancellationToken);   // a timer created after a delay ticks on the NEXT advance
+        await probe;
     }
 }

@@ -98,11 +98,9 @@ public class CoverageCompletionTests
         // Advanced in interval-sized steps rather than one jump. The offset is a Task.Delay and the timer
         // is created by its continuation, so the timer is anchored wherever that continuation ran — a single
         // large jump moves the clock past a timer that does not exist yet.
-        for (int i = 0; i < 12 && heldWire.Reads == 0; i++) { clock.Advance(TimeSpan.FromSeconds(10)); await Settle(); }
-
-        Assert.True(heldWire.Reads >= 1, "the offset should hold a target back, not silence it");
-
-        static async Task Settle() { for (int i = 0; i < 40; i++) await Task.Yield(); await Task.Delay(30); }
+        // As far as the code keeps up, not a fixed count of steps a loaded machine falls behind.
+        Assert.True(await Eventually.AdvanceUntilAsync(clock, TimeSpan.FromSeconds(10), () => heldWire.Reads >= 1),
+            "the offset should hold a target back, not silence it");
 
         static Task<bool> Until(Func<bool> condition) => Eventually.TrueAsync(condition);
     }
