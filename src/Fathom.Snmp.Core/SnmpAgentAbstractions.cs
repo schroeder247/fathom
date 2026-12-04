@@ -96,6 +96,26 @@ public interface ISnmpAgent
     ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// <b>What a bound agent serves, extended by a part of Fathom beyond the core.</b> The agent host applies every one the
+/// container holds, in registration order, to what an agent serves — what <c>AddSnmpAgent</c> supplied, or the set its
+/// <c>Serves</c> file holds — <i>before</i> any decorator, so the access control the decorators and the configuration
+/// add (VACM, communities, write grants) covers what an extension adds as much as what the agent served to begin with.
+/// </summary>
+/// <remarks>
+/// HttpClientFactory's <c>IHttpMessageHandlerBuilderFilter</c> is the precedent: a component registered once in the
+/// container shapes every named client it applies to, whichever order the application's own registrations ran in.
+/// A decorator shapes how an agent answers; an extension changes what it serves — AgentX's master, whose subagents'
+/// subtrees become part of the agent's tree, is one.
+/// </remarks>
+public interface ISnmpAgentExtension
+{
+    /// <summary>The agent named <paramref name="name"/>, extended; <paramref name="served"/> itself when this extension does not apply to it.</summary>
+    /// <param name="name">The agent's name, as its configuration declares it.</param>
+    /// <param name="served">What it serves, before any decorator.</param>
+    ISnmpAgent Extend(string name, ISnmpAgent served);
+}
+
 /// <summary>Hosts an <see cref="ISnmpAgent"/> on a transport — the server-side substrate, the mirror of <c>ISnmpExchange</c>.</summary>
 public interface ISnmpListener : IDisposable, IAsyncDisposable
 {

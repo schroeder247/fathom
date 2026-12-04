@@ -8,6 +8,8 @@ namespace Fathom;
 /// <b>The answer is the budget.</b> A responder's varbind list that knows what it will encode to and refuses
 /// the binding that would not fit, so a verb cannot produce a response larger than the requester said it can
 /// receive (RFC 3416 §4.2.1, §4.2.3; the size itself is <see cref="SnmpRequestContext.MaxResponseSize"/>).
+/// Public because every <see cref="ISnmpAgent"/> owes its requester the same bound: the built-in agent, AgentX's
+/// master putting subagents' answers together, and one of your own.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,7 +30,7 @@ namespace Fathom;
 /// <c>BerLength</c> through <see cref="Varbind.EncodedLength"/>, so the estimate is the encoder's own
 /// arithmetic rather than a second opinion about it.
 /// </param>
-internal ref struct SnmpAnswerBuilder(int budget)
+public ref struct SnmpAnswerBuilder(int budget)
 {
     private readonly List<Varbind> _answers = [];
     private int _encoded;
