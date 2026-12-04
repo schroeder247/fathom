@@ -3,6 +3,7 @@
 using System.Net;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -220,6 +221,68 @@ public sealed class CompositionTests
         finally
         {
             await subagent.StopAsync(CancellationToken.None);
+            await host.StopAsync();
+        }
+    }
+
+    private static int FreePort()
+    {
+        using var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        return ((IPEndPoint)probe.LocalEndpoint).Port;
+    }
+
+    [Fact]
+    public async Task Readiness_says_a_subagent_has_no_master_until_it_has_one()
+    {
+        int port = FreePort();
+        HostApplicationBuilder builder = Builder();
+        builder.Services.AddSnmpAgentXSubagent("enterprise", _ => new SnmpAgent(Enterprise()), subagent =>
+        {
+            subagent.Master = $"tcp:127.0.0.1:{port}";
+            subagent.Subtrees.Add("1.3.6.1.4.1.99999");
+            subagent.MaxReconnectDelay = TimeSpan.FromSeconds(1);
+        });
+        using IHost host = builder.Build();
+        await host.StartAsync();
+        HealthCheckService health = host.Services.GetRequiredService<HealthCheckService>();
+        try
+        {
+            HealthReportEntry waiting = (await health.CheckHealthAsync()).Entries["fathom-agentx"];
+            Assert.Equal(HealthStatus.Degraded, waiting.Status);
+            Assert.Contains("has no session with its master", waiting.Description, StringComparison.Ordinal);
+
+            using var master = new SnmpAgentXMaster(new SnmpAgentXMasterOptions { Listen = { $"tcp:127.0.0.1:{port}" } });
+            await master.StartAsync(CancellationToken.None);
+            Assert.True(await Eventually.TrueAsync(() => health.CheckHealthAsync().GetAwaiter().GetResult().Entries["fathom-agentx"].Status == HealthStatus.Healthy));
+            await master.StopAsync(CancellationToken.None);
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task A_subagents_reconnection_is_on_Pollys_telemetry_under_its_name()
+    {
+        using var events = new Microsoft.Extensions.Diagnostics.Metrics.Testing.MetricCollector<int>(null, "Polly", "resilience.polly.strategy.events");
+        HostApplicationBuilder builder = Builder();
+        builder.Services.AddSnmpAgentXSubagent("measured", _ => new SnmpAgent(Enterprise()), subagent =>
+        {
+            subagent.Master = $"tcp:127.0.0.1:{FreePort()}";
+            subagent.Subtrees.Add("1.3.6.1.4.1.99999");
+            subagent.MaxReconnectDelay = TimeSpan.FromSeconds(1);
+        });
+        using IHost host = builder.Build();
+        await host.StartAsync();
+        try
+        {
+            Assert.True(await Eventually.TrueAsync(() => events.GetMeasurementSnapshot().Any(measurement =>
+                (string?)measurement.Tags["pipeline.name"] == "fathom.agentx.measured" && (string?)measurement.Tags["event.name"] == "OnRetry")));
+        }
+        finally
+        {
             await host.StopAsync();
         }
     }

@@ -103,13 +103,28 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
 
     internal TimeProvider Time { get; }
 
+    /// <summary>
+    /// The builder its reconnection backoff is built from: the container's, so Polly's telemetry reaches the host's logging
+    /// and meter (<c>pipeline.name</c> is <c>fathom.agentx.&lt;name&gt;</c>), as the channels' pipelines do; a bare one on
+    /// <see cref="Time"/> without a container.
+    /// </summary>
+    internal ResiliencePipelineBuilder? Resilience { get; init; }
+
+    /// <summary>The subtrees it registers, as its options named them.</summary>
+    internal IReadOnlyList<Oid> Subtrees => _subtrees;
+
+    /// <summary>The master's address, as the endpoint grammar spells it.</summary>
+    internal string MasterAddress => _described;
+
     // How long the master has to answer what this side asks of it: an Open, a Register, a Ping, a Notify.
     private static readonly TimeSpan Answering = TimeSpan.FromSeconds(5);
 
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        ResiliencePipeline reconnecting = new ResiliencePipelineBuilder { TimeProvider = Time }
+        ResiliencePipelineBuilder builder = Resilience ?? new ResiliencePipelineBuilder { TimeProvider = Time };
+        builder.Name = $"fathom.agentx.{Name}";
+        ResiliencePipeline reconnecting = builder
             .AddRetry(new RetryStrategyOptions
             {
                 Name = "agentx-reconnect",

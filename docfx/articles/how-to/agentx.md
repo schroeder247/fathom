@@ -179,7 +179,11 @@ of [Diagnostics](../reference/diagnostics.md): a subagent that does not answer w
 in a row closes its session (1810); a registration another session already holds at that priority is 1805 on the master
 and 1851 on the subagent; a subagent that cannot reach its master is 1852, and it keeps trying. The meter
 `Fathom.Snmp.AgentX` counts the same: sessions and registrations, the PDUs sent to subagents, the ones that timed out
-(`SnmpAgentXTelemetryNames`).
+(`SnmpAgentXTelemetryNames`). A readiness probe reads it too: `AddSnmpAgentX` registers the health check `fathom-agentx`,
+`Unhealthy` when the master is not listening and `Degraded` while a subagent has no session with its master or the master
+refused a subtree — the host's start does not wait for a master, so this is where the wait shows. A subagent's
+reconnection backoff is a Polly pipeline named `fathom.agentx.<name>`, on the host's logging and meter as the channels'
+pipelines are.
 
 ## Next steps
 

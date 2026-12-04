@@ -29,21 +29,28 @@ public static class SnmpAgentXServiceCollectionExtensions
     public static IServiceCollection AddSnmpAgentX(this IServiceCollection services, Action<SnmpAgentXOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddFathom();
+        // Registered once; every call's words apply, after the configuration's, as every options delegate runs over what
+        // the configuration said.
+        if (!services.Any(descriptor => descriptor.ServiceType == typeof(AgentXRuntime)))
+        {
+            services.AddFathom();
 
-        // The section, strict as the core's is: a wrong key is refused naming it.
-        services.AddFathomSection<SnmpAgentXOptions>((section, options) => section.Bind(options, binder => binder.ErrorOnUnknownConfiguration = true))
-            .ValidateOnStart();
+            // The section, strict as the core's is: a wrong key is refused naming it.
+            services.AddFathomSection<SnmpAgentXOptions>((section, options) => section.Bind(options, binder => binder.ErrorOnUnknownConfiguration = true))
+                .ValidateOnStart();
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<SnmpAgentXOptions>, AgentXOptionsDefaults>());
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SnmpAgentXOptions>, AgentXOptionsValidation>());
+            services.TryAddSingleton<AgentXRuntime>();
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, AgentXRuntime>(provider => provider.GetRequiredService<AgentXRuntime>()));
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<ISnmpAgentExtension, AgentXRuntime>(provider => provider.GetRequiredService<AgentXRuntime>()));
+            services.TryAddSingleton(provider => provider.GetRequiredService<AgentXRuntime>().Master
+                ?? throw new InvalidOperationException("no AgentX master is configured: declare one at Fathom:AgentX:Master, or call AddSnmpAgentXMaster"));
+            services.TryAddKeyedSingleton<SnmpAgentXSubagent>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<AgentXRuntime>().Subagent(key as string ?? string.Empty));
+
+            // Readiness: a subagent that has no session with its master, or a master that is not listening, is said here.
+            services.AddHealthChecks().AddCheck<AgentXHealthCheck>(AgentXHealthCheck.Name);
+        }
         if (configure is not null) services.Configure(configure);
-
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<SnmpAgentXOptions>, AgentXOptionsDefaults>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SnmpAgentXOptions>, AgentXOptionsValidation>());
-        services.TryAddSingleton<AgentXRuntime>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, AgentXRuntime>(provider => provider.GetRequiredService<AgentXRuntime>()));
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISnmpAgentExtension, AgentXRuntime>(provider => provider.GetRequiredService<AgentXRuntime>()));
-        services.TryAddSingleton(provider => provider.GetRequiredService<AgentXRuntime>().Master
-            ?? throw new InvalidOperationException("no AgentX master is configured: declare one at Fathom:AgentX:Master, or call AddSnmpAgentXMaster"));
-        services.TryAddKeyedSingleton<SnmpAgentXSubagent>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<AgentXRuntime>().Subagent(key as string ?? string.Empty));
         return services;
     }
 
@@ -192,11 +199,17 @@ internal sealed class AgentXRuntime : IHostedService, ISnmpAgentExtension, IDisp
         {
             ISnmpAgent agent = subagent.Agent?.Invoke(provider)
                 ?? new SnmpAgent(SnmpVariableSet.FromJson(File.ReadAllText(subagent.Serves!), mib));
-            _subagents[name] = new SnmpAgentXSubagent(name, agent, subagent, mib, time, loggers, meters);
+            _subagents[name] = new SnmpAgentXSubagent(name, agent, subagent, mib, time, loggers, meters)
+            {
+                Resilience = provider.GetService<Polly.ResiliencePipelineBuilder>(),
+            };
         }
     }
 
     public SnmpAgentXMaster? Master { get; }
+
+    /// <summary>The subagents, by name.</summary>
+    public IReadOnlyDictionary<string, SnmpAgentXSubagent> Subagents => _subagents;
 
     public SnmpAgentXSubagent Subagent(string name)
         => _subagents.TryGetValue(name, out SnmpAgentXSubagent? subagent)

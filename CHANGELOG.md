@@ -25,6 +25,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     whose traps go through the master.
   - `fathom serve <recording> --agentx-master [address]` serves a recording as a master. `--subagent-of <address>
     --subtree <oid>` serves it into a running snmpd. The service host reads `Fathom:AgentX` from its configuration.
+  - Readiness: the health check `fathom-agentx` reports a master that is not listening, and a subagent with no session
+    or a refused subtree. A subagent's reconnection is a Polly pipeline on the host's telemetry.
   - Held to net-snmp 5.9 in the lab, both ways. `snmpd -X` registers 393 regions with Fathom's master, and Fathom's
     subagent is read through snmpd.
 - **`ISnmpAgentExtension`: what a bound agent serves, extended in the container**, beneath its decorators.
