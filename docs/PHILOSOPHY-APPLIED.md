@@ -1434,6 +1434,12 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
 - *The direct `Microsoft.Extensions.*` runtime packages move together*: one version across every shipped closure.
 - *An InetAddress is its octets* (breaking, alpha): `SnmpInetAddress`, equal and ordered as the INDEX is, with the
   address, zone and name as views, because an `IPAddress` collapsed every zoned or named row onto one key.
+- *The module keeps the session's shared assembly context*: its dependencies load beside every other module's, a
+  conflict is refused at import naming the module that loaded the older copy (`ModuleDependencies`), and type
+  literals (`[Fathom.Snmp.SnmpTarget]`) keep working. Isolation in a load context of its own is revisited if users
+  meet conflicts.
+- *Optional value defaults become overloads before the 1.0 freeze*, in one pass with the API baseline, not piecemeal
+  while the surface still moves (null sentinels stay).
 - *A receiver is a cmdlet*: `Receive-SnmpTrap` reads the context's receiver onto the pipeline (`-First`, `-Timeout`),
   where §4 said notifications had none and the traps step read a cursor by hand.
 
