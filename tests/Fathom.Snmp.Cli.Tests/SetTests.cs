@@ -82,7 +82,7 @@ public sealed class SetTests : IAsyncLifetime
     {
         (int code, _, string error) = await Cli.RunAsync("set", Writable, "sysLocation.0", "rack 9", "--yes");    // public reads only
 
-        Assert.Equal(1, code);
+        Assert.Equal(4, code);                                                    // refused: the principal may not write
         Assert.Contains("fathom:", error, StringComparison.Ordinal);
     }
 

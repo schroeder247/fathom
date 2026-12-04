@@ -15,6 +15,14 @@ internal sealed partial class CliApp
     private MibAssemblyScope Scope(ParseResult parse)
         => parse.GetValue(_syntax.MibScope) is "all-users" ? MibAssemblyScope.AllUsers : MibAssemblyScope.CurrentUser;
 
+    // list, verify and remove look in both caches unless told which: the machine's first, as the loader reads them.
+    private MibAssemblyScope[] Scopes(ParseResult parse) => parse.GetValue(_syntax.MibScopeOnly) switch
+    {
+        "all-users" => [MibAssemblyScope.AllUsers],
+        "current-user" => [MibAssemblyScope.CurrentUser],
+        _ => [MibAssemblyScope.AllUsers, MibAssemblyScope.CurrentUser],
+    };
+
     private static string Said(MibAssemblyScope scope) => scope is MibAssemblyScope.AllUsers ? "all-users" : "current-user";
 
     /// <summary><c>mib import</c>: a file, or every MIB in a directory, compiled into a scope's cache.</summary>
@@ -37,7 +45,7 @@ internal sealed partial class CliApp
                 MibAssemblyManifest manifest = compiler.Compile(file, scope, search: directory ? files : null, cancellationToken: cancellationToken);
                 if (manifest.Modules.Count == 0)
                 {
-                    await _error.WriteLineAsync($"fathom: {Path.GetFileName(file)}: textual conventions only, nothing to compile; the modules that import it use them").ConfigureAwait(false);
+                    await NoteAsync(parse, $"{Path.GetFileName(file)}: textual conventions only, nothing to compile; the modules that import it use them").ConfigureAwait(false);
                     continue;
                 }
 
@@ -51,7 +59,7 @@ internal sealed partial class CliApp
             }
         }
 
-        return failed == 0 ? 0 : 1;
+        return failed == 0 ? CliExit.Done : CliExit.Failed;
     }
 
     /// <summary>One cache entry, checked: what <c>list</c>, <c>verify</c> and <c>remove</c> work from.</summary>
@@ -59,9 +67,7 @@ internal sealed partial class CliApp
 
     private IEnumerable<CacheEntry> Entries(ParseResult parse)
     {
-        // Without --scope, both: the machine's first, as the loader reads them.
-        MibAssemblyScope[] scopes = parse.GetResult(_syntax.MibScope) is null ? [MibAssemblyScope.AllUsers, MibAssemblyScope.CurrentUser] : [Scope(parse)];
-        foreach (MibAssemblyScope scope in scopes)
+        foreach (MibAssemblyScope scope in Scopes(parse))
         {
             IReadOnlyList<ECDsa> keys = MibAssemblyStore.PublicKeys(scope);
             foreach (string entry in MibAssemblyStore.Entries(scope))
@@ -86,7 +92,7 @@ internal sealed partial class CliApp
                 modules, Said(entry.Scope), entry.State.ToString().ToLowerInvariant(), source, assembly)).ConfigureAwait(false);
         }
 
-        return 0;
+        return CliExit.Done;
     }
 
     /// <summary><c>mib verify</c>: 0 when every assembly holds; 1, with each that does not and why.</summary>
@@ -103,7 +109,7 @@ internal sealed partial class CliApp
         }
 
         await _out.WriteLineAsync($"{checkedCount - bad} of {checkedCount} compiled MIB assembl{(checkedCount == 1 ? "y holds" : "ies hold")}").ConfigureAwait(false);
-        return bad == 0 ? 0 : 1;
+        return bad == 0 ? CliExit.Done : CliExit.Failed;
     }
 
     /// <summary><c>mib remove</c>: a module's entries deleted from a cache, after asking.</summary>
@@ -111,7 +117,7 @@ internal sealed partial class CliApp
     {
         string module = parse.GetValue(_syntax.MibModule)!;
         CacheEntry[] matches = [.. Entries(parse).Where(entry => entry.Manifest?.Modules.Contains(module, StringComparer.Ordinal) == true)];
-        if (matches.Length == 0) throw new ArgumentException($"no compiled module '{module}' in {(parse.GetResult(_syntax.MibScope) is null ? "either cache" : $"the {Said(Scope(parse))} cache")}; fathom mib list says what there is");
+        if (matches.Length == 0) throw new ArgumentException($"no compiled module '{module}' in {(Scopes(parse) is [MibAssemblyScope only] ? $"the {Said(only)} cache" : "either cache")}; fathom mib list says what there is");
 
         foreach (CacheEntry entry in matches)
         {
@@ -126,39 +132,50 @@ internal sealed partial class CliApp
             {
                 if (!_terminal.IsInteractive)
                     throw new InvalidOperationException("remove deletes a compiled module, and there is no terminal to ask on: add --yes to remove without asking, or --what-if to see what would be removed");
-                await _error.WriteAsync($"remove {said}? [y/N] ").ConfigureAwait(false);
-                await _error.FlushAsync(cancellationToken).ConfigureAwait(false);
-                if (_terminal.ReadLine!()?.Trim().ToUpperInvariant() is not ("Y" or "YES"))
+                if (!await ConfirmedAsync($"remove {said}?", cancellationToken).ConfigureAwait(false))
                 {
-                    await _error.WriteLineAsync("fathom: nothing removed").ConfigureAwait(false);
+                    await NoteAsync(parse, "nothing removed").ConfigureAwait(false);
                     continue;
                 }
             }
 
-            Directory.Delete(entry.Directory, recursive: true);
+            try
+            {
+                Directory.Delete(entry.Directory, recursive: true);
+            }
+            catch (UnauthorizedAccessException denied)
+            {
+                // The machine's cache is the administrator's to write, as the machine's modules are.
+                return await FailedAsync(CliExit.Failed,
+                    $"{entry.Manifest.Modules[0]} is in the {Said(entry.Scope)} cache, which this account may not write ({denied.Message}): "
+                    + (entry.Scope is MibAssemblyScope.AllUsers ? "run elevated (sudo, or an elevated prompt), or remove your own with --scope current-user" : "check who owns it")).ConfigureAwait(false);
+            }
+
             await _out.WriteLineAsync($"removed {said}").ConfigureAwait(false);
         }
 
-        return 0;
+        return CliExit.Done;
     }
 
     /// <summary><c>mib key</c>: a P-256 key pair for building MIB assemblies to ship.</summary>
     internal async Task<int> MibKeyAsync(ParseResult parse, CancellationToken cancellationToken)
     {
         string path = Path.GetFullPath(parse.GetValue(_syntax.KeyOut)!);
-        if (File.Exists(path)) throw new IOException($"{path} exists, and a signing key is never overwritten: choose another --out");
+        if (File.Exists(path)) throw new ArgumentException($"{path} exists, and a signing key is never overwritten: choose another --out");
 
+        // Made owner-only, not made and then narrowed: between the two another account on the machine could open it.
+        var owned = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) owned.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+        await using (var file = new FileStream(path, owned))
         await using (var writer = new StreamWriter(file))
             await writer.WriteAsync(key.ExportPkcs8PrivateKeyPem()).ConfigureAwait(false);
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
 
         // The public half is what a machine trusts: printed, ready for Mibs:TrustedKeys. The private half stays in the file.
         await _out.WriteAsync(key.ExportSubjectPublicKeyInfoPem()).ConfigureAwait(false);
         await _out.WriteLineAsync().ConfigureAwait(false);
-        await _error.WriteLineAsync($"fathom: the private key is in {path}: keep it secret (a CI secret); the public key above goes in Mibs:TrustedKeys").ConfigureAwait(false);
-        return 0;
+        await NoteAsync(parse, $"the private key is in {path}: keep it secret (a CI secret); the public key above goes in Mibs:TrustedKeys").ConfigureAwait(false);
+        return CliExit.Done;
     }
 
     /// <summary><c>mib build</c>: a MIB built into a folder to ship, signed with the given key.</summary>
@@ -175,7 +192,7 @@ internal sealed partial class CliApp
 
         MibAssemblyManifest manifest = MibAssemblyCompiler.Build(source, output, key, cancellationToken: cancellationToken);
         await _out.WriteLineAsync($"{string.Join(", ", manifest.Modules)}\t{Path.Combine(Path.GetFullPath(output), manifest.Assembly)}").ConfigureAwait(false);
-        await _error.WriteLineAsync($"fathom: name {Path.GetFullPath(output)} in Mibs:Assemblies, and trust the key's public half in Mibs:TrustedKeys").ConfigureAwait(false);
-        return 0;
+        await NoteAsync(parse, $"name {Path.GetFullPath(output)} in Mibs:Assemblies, and trust the key's public half in Mibs:TrustedKeys").ConfigureAwait(false);
+        return CliExit.Done;
     }
 }

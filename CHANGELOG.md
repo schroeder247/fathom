@@ -177,6 +177,19 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **`-Target` takes several.** `Get-SnmpValue -Target core-1, core-2 -Object sysName` reads both, as the same list
   piped does.
 
+- **The command line gains what an administrator reaches for in the first hour:**
+  - `--output jsonl`, one JSON object a line written as it arrives, for `watch` and anything a script reads as it goes.
+  - `FATHOM_COMMUNITY`, so a community need not be an argument the process list and shell history keep.
+  - `FATHOM_CONFIG`, then `fathom.yaml` in the per-user configuration folder, as the configuration when `--config`
+    is not given.
+  - `fathom set --type` for an object no loaded MIB defines (`integer`, `string`, `hex`, `oid`, `ipaddress`,
+    `counter32`, `gauge`, `timeticks`, …, and net-snmp's one-letter types), where such a value was sent as an
+    OCTET STRING by guess.
+  - `fathom completion bash|zsh|fish|pwsh` prints a completion script for commands, options and values.
+  - `-` as the target reads targets from standard input, one a line.
+  - `--verbose` puts the wire log (each request, each retransmit) on stderr; `--quiet` keeps stderr to failures.
+  - `fathom --help` lists the exit codes, the environment variables and their precedence.
+
 ## Fixed
 
 - **A host whose DNS resolver could not start could not read even an address.** The framework's DNS resolver, which
@@ -307,6 +320,22 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Two tests waited on a sleep.** The clock probe and the poll-offset test assumed a continuation had run after
   twenty milliseconds, which a loaded runner disproved one night in five; each now waits on what it needs.
 
+- **The command line:**
+  - **Ctrl-C escaped as an unhandled exception** (a stack trace, exit 134) from every command but `watch` and
+    `serve`, and a prompt ignored it until Enter. The process owns its signals: the first Ctrl-C or SIGTERM stops the
+    command where it is and exits 130 or 143 with nothing said, a second ends it at once, and a prompt ends at once.
+  - **Failures an operator causes crashed with a stack:** `serve` on a port that is taken or privileged, `config show
+    --target` naming a target the file does not, `mib remove --scope all-users` without elevation, `snapshot --out`
+    to a folder that is not there or not writable (which now fails before the walk, keeping any recording it would
+    have replaced). Each is one `fathom:` line saying what to do, and anything nobody designed for is reported as an
+    internal error with its own code.
+  - **A closed pipe never ended a walk:** `fathom walk host 1.3.6.1 | head -1` walked the whole device, because the
+    console stream swallowed the broken pipe. Standard output reports it, the walk stops asking the target, and the
+    command exits 0 with nothing said, as `head` expects.
+  - Standard output is UTF-8 without a byte order mark everywhere; stderr's colour follows stderr, not stdout.
+  - `table` over a scope names each target that did not answer, as `get` does.
+  - A key `mib build` signs with is created owner-only, rather than created with the umask's mode and narrowed after.
+
 - **The manager, against an agent that is broken or hostile:**
   - **A reply that did not decode left as the decoder's own exception,** outside `SnmpException`, so `fathom get`
     ended with a stack trace, one such device ended a whole PowerShell read and `SnmpProbe` missed it. It is
@@ -377,6 +406,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   - A user on a protocol the host cannot offer (MD5 or DES where the platform's cryptography refuses them) is
     refused by user and protocol where the engine is built, not as a `CryptographicException` from every datagram.
 ## Breaking changes
+
+- **The command line's exit codes say what happened.** `1` was every device outcome, so a script retried a wrong
+  passphrase as it would a timeout. Now: `0` done; `1` this machine could not (a file, a port, a permission); `2` the
+  command was wrong; `3` no answer; `4` refused (credentials, or not permitted); `5` the agent answered with an
+  error-status; `6` some targets answered and some did not; `7` an internal error; `130`/`143` interrupted. A script
+  that checked for `1` after a timeout checks for `3`.
 
 - **A duration in a configuration is written with its unit, and a bare number is refused.** The framework's binder
   read `Timeout: 5` as five days and `Interval: 30` as thirty, without a word, and refused `30s`, while the shell and

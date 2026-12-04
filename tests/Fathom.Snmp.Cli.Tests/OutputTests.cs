@@ -156,8 +156,9 @@ public sealed class OutputTests : IAsyncLifetime
 
         Assert.True(code == 0, error);
         string[] lines = Cli.Lines(output);
-        Assert.Equal(["target,object,oid,type,value,raw", $"{Address},sysName.0,1.3.6.1.2.1.1.5.0,OctetString,core-1,"], lines[..2]);
-        Assert.Equal($"{Address},sysDescr.0,1.3.6.1.2.1.1.1.0,OctetString,\"Linux core-1, \"\"edge\"\"\",", lines[2]);
+        Assert.Equal("target,object,oid,type,value,raw,at", lines[0]);
+        Assert.StartsWith($"{Address},sysName.0,1.3.6.1.2.1.1.5.0,OctetString,core-1,,", lines[1], StringComparison.Ordinal);
+        Assert.StartsWith($"{Address},sysDescr.0,1.3.6.1.2.1.1.1.0,OctetString,\"Linux core-1, \"\"edge\"\"\",,", lines[2], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -179,7 +180,7 @@ public sealed class OutputTests : IAsyncLifetime
         (int code, string output, _) = await Cli.RunAsync("walk", Address, "1.3.6.1.4.1.99999", "--output", "csv");
 
         Assert.Equal(0, code);
-        Assert.Equal("target,object,oid,type,value,raw", output.Trim());
+        Assert.Equal("target,object,oid,type,value,raw,at", output.Trim());
     }
 
     // ── table and text ─────────────────────────────────────────────────────────────────────────────

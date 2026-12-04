@@ -291,12 +291,12 @@ public sealed class CliTests : IAsyncLifetime
     /// code is what makes CLI error handling guesswork.
     /// </summary>
     [Fact]
-    public async Task A_device_that_does_not_answer_exits_one()
+    public async Task A_target_that_does_not_answer_exits_with_the_no_answer_code()
     {
         // A port nothing is listening on, and a short wait so the test does not.
         (int code, _, string error) = await Cli.RunAsync("get", "127.0.0.1:9", "sysName.0", "--timeout", "500ms", "--retries", "0");
 
-        Assert.Equal(1, code);
+        Assert.Equal(3, code);
         Assert.Contains("did not answer", error, StringComparison.Ordinal);
     }
 

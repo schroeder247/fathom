@@ -1,14 +1,25 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Runtime.InteropServices;
 using Fathom.Cli;
 
-// Ctrl-C ends the read rather than the process: a walk in flight gets to stop cleanly, and the exit code
-// still says what happened.
+// The process owns its signals. The first Ctrl-C or SIGTERM cancels the command's token and keeps the process
+// alive, so a walk in flight stops where it is and the command exits with the shell's 128 + signal; a second one is
+// left to the runtime's default, which ends the process at once for whoever pressed twice. Which signal came is
+// kept, because the exit code says it.
 using var stopping = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) =>
+PosixSignal? raised = null;
+void Stop(PosixSignalContext signal)
 {
-    e.Cancel = true;
+    if (raised is not null) return;                                        // the second: the runtime's default ends it
+    raised = signal.Signal;
+    signal.Cancel = true;
     stopping.Cancel();
-};
+}
 
-return await new CliApp(Console.Out, Console.Error, terminal: CliTerminal.Console()).RunAsync(args, stopping.Token).ConfigureAwait(false);
+using PosixSignalRegistration interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
+using PosixSignalRegistration terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
+
+using CliConsole console = CliConsole.Open();
+return await new CliApp(console.Out, console.Error, terminal: CliTerminal.Console(), signal: () => raised, input: Console.In)
+    .RunAsync(args, stopping.Token).ConfigureAwait(false);

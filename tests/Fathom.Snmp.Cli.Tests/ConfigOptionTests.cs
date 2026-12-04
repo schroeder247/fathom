@@ -335,7 +335,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
 
         (int code, string output, string error) = await Cli.RunAsync("get", "acme", "sysName.0", "--config", path);
 
-        Assert.Equal(1, code);
+        Assert.Equal(6, code);
         Assert.Contains("core-1\t", output, StringComparison.Ordinal);
         Assert.DoesNotContain("dark-1", output, StringComparison.Ordinal);
         Assert.Contains("dark-1", error, StringComparison.Ordinal);
@@ -360,18 +360,18 @@ public sealed class ConfigOptionTests : IAsyncLifetime
 
         (int code, string output, string error) = await Cli.RunAsync("walk", "acme", "system", "--page-size", "2", "--config", path);
 
-        Assert.Equal(1, code);
+        Assert.Equal(6, code);
         Assert.Contains("core-1\tsysName.0", output, StringComparison.Ordinal);
         Assert.DoesNotContain("dark-1", output, StringComparison.Ordinal);
         Assert.Contains("dark-1", error, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// <c>identify</c> over a device that did not answer reports it and exits 1 (M11b), as <c>get</c> does: a
-    /// script that identifies before it acts must be able to tell that one of the devices is dark.
+    /// <c>identify</c> over a device that did not answer reports it and exits with the partial code (M11b), as
+    /// <c>get</c> does: a script that identifies before it acts must be able to tell that one of the devices is dark.
     /// </summary>
     [Fact]
-    public async Task Identify_exits_one_when_a_device_did_not_answer()
+    public async Task Identify_exits_partial_when_a_device_did_not_answer()
     {
         string path = Path.Combine(_folder, "dark.yaml");
         File.WriteAllText(path, $$"""
@@ -385,7 +385,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
 
         (int code, string output, string error) = await Cli.RunAsync("identify", "--config", path);
 
-        Assert.Equal(1, code);
+        Assert.Equal(6, code);
         Assert.Contains("dark-1\tdid not answer", output, StringComparison.Ordinal);
         Assert.Contains("core-1\t", output, StringComparison.Ordinal);
         Assert.Contains("dark-1", error, StringComparison.Ordinal);
