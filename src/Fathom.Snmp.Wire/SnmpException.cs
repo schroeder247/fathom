@@ -259,6 +259,24 @@ public static class SnmpErrorStatus
     public const int GenErr = 5;
     /// <summary>noAccess — RFC 3416; access control refused this binding. Not in v1's set.</summary>
     public const int NoAccess = 6;
+    /// <summary>wrongType — RFC 3416; the value's syntax is not the object's.</summary>
+    public const int WrongType = 7;
+    /// <summary>wrongLength — RFC 3416; the value's length is not one the object takes.</summary>
+    public const int WrongLength = 8;
+    /// <summary>wrongEncoding — RFC 3416; the value's ASN.1 encoding is inconsistent with its tag.</summary>
+    public const int WrongEncoding = 9;
+    /// <summary>wrongValue — RFC 3416; the object can never take this value.</summary>
+    public const int WrongValue = 10;
+    /// <summary>noCreation — RFC 3416; the instance does not exist and cannot be created.</summary>
+    public const int NoCreation = 11;
+    /// <summary>inconsistentValue — RFC 3416; the object cannot take this value now.</summary>
+    public const int InconsistentValue = 12;
+    /// <summary>resourceUnavailable — RFC 3416; the agent lacks what the write needs.</summary>
+    public const int ResourceUnavailable = 13;
+    /// <summary>commitFailed — RFC 3416; the write failed and every binding was undone.</summary>
+    public const int CommitFailed = 14;
+    /// <summary>undoFailed — RFC 3416; the write failed and could not be undone everywhere.</summary>
+    public const int UndoFailed = 15;
 
     /// <summary>
     /// <c>authorizationError(16)</c> — RFC 3416 §4.2.5.1. The request was refused at the *configuration*
@@ -266,6 +284,10 @@ public static class SnmpErrorStatus
     /// object. RFC 3413 §3.2(5) pairs it with error-index <b>0</b>, because no single binding is at fault.
     /// </summary>
     public const int AuthorizationError = 16;
+    /// <summary>notWritable — RFC 3416; the object exists and is not writable.</summary>
+    public const int NotWritable = 17;
+    /// <summary>inconsistentName — RFC 3416; the instance cannot be created by this name now.</summary>
+    public const int InconsistentName = 18;
 
     /// <summary>
     /// The error-status this PDU may legally carry at <paramref name="version"/> — the identity for v2c and
@@ -303,10 +325,8 @@ public static class SnmpErrorStatus
     public static int ToVersion1(int errorStatus) => errorStatus switch
     {
         <= GenErr => errorStatus,                                    // 0–5 are RFC 1157's own set
-        6 or 11 or 16 or 17 or 18 => NoSuchName,                     // noAccess, noCreation, authorizationError,
-                                                                     // notWritable, inconsistentName
-        7 or 8 or 9 or 10 or 12 => BadValue,                         // wrongType, wrongLength, wrongEncoding,
-                                                                     // wrongValue, inconsistentValue
+        NoAccess or NoCreation or AuthorizationError or NotWritable or InconsistentName => NoSuchName,
+        WrongType or WrongLength or WrongEncoding or WrongValue or InconsistentValue => BadValue,
         _ => GenErr,                                                 // resourceUnavailable, commitFailed, undoFailed
     };
 }

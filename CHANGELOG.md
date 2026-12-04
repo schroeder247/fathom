@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Every RFC 3416 error-status has a name.** `SnmpErrorStatus` named 8 of the 19. `WrongType`, `WrongLength`,
+  `WrongEncoding`, `WrongValue`, `NoCreation`, `InconsistentValue`, `ResourceUnavailable`, `CommitFailed`,
+  `UndoFailed`, `NotWritable` and `InconsistentName` join them, so a caller compares `refused.ErrorStatus` against a
+  name instead of a number.
 - **`SetValueAsync`: a write is one awaited call, typed by the MIB.**
   `string now = await channel.SetValueAsync(SnmpV2Mib.SysName, "edge-9")` writes a scalar and answers what the agent
   now holds. `SetValueAsync(IfMib.IfAdminStatus, index, IfAdminStatusValue.Down)` writes a cell, and also takes a
