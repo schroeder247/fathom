@@ -320,6 +320,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Two tests waited on a sleep.** The clock probe and the poll-offset test assumed a continuation had run after
   twenty milliseconds, which a loaded runner disproved one night in five; each now waits on what it needs.
 
+- **A channel profile that named a user went out as v2c with the community `public`.** `Channels: uplink: { User: ops }`
+  never read its user. It speaks SNMPv3 as that user now, and a user the Security section does not declare is
+  refused naming the ones it does. A hand-built `SnmpTarget` with a `User` and no `Version` is SNMPv3 likewise, as a
+  configuration row with a user always was.
 - **The command line:**
   - **Ctrl-C escaped as an unhandled exception** (a stack trace, exit 134) from every command but `watch` and
     `serve`, and a prompt ignored it until Enter. The process owns its signals: the first Ctrl-C or SIGTERM stops the

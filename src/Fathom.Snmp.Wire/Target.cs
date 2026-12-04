@@ -53,8 +53,14 @@ public sealed record SnmpTarget
     /// Defaults to the endpoint string (<c>"10.0.0.5:161"</c>) so every target is addressable unnamed.
     /// </summary>
     public string Name { get => _name ?? SnmpAddress.Describe(EndPoint); init => _name = value; }
-    /// <summary>Protocol version.</summary>
-    public SnmpVersion Version { get; init; } = SnmpVersion.V2c;
+    /// <summary>
+    /// Protocol version: SNMPv3 when a <see cref="User"/> is given and no version is, as a configuration row with a
+    /// user is (a community message carries no user, so a user beside v2c could only be a version nobody wrote);
+    /// SNMPv2c otherwise.
+    /// </summary>
+    public SnmpVersion Version { get => _version ?? (User is null ? SnmpVersion.V2c : SnmpVersion.V3); init => _version = value; }
+
+    private readonly SnmpVersion? _version;
     /// <summary>The v1/v2c community string — a shared secret held encrypted in memory (see
     /// <see cref="ProtectedSecret"/>); a string assigns implicitly.</summary>
     [Secret]

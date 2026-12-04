@@ -66,7 +66,7 @@ internal sealed class SnmpChannelFactory(
                     : $"no channel profile named '{name}' is registered; the registered names are "
                       + string.Join(", ", profiles.Keys.Order()));
 
-        return Wrap(Open(ToTarget(name, profile), null), profile);
+        return Wrap(Open(ToTarget(name, profile, options.CurrentValue.Security), null), profile);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
@@ -173,15 +173,26 @@ internal sealed class SnmpChannelFactory(
         return builder;
     }
 
-    private static SnmpTarget ToTarget(string name, SnmpChannelProfileOptions profile)
+    // A profile's user is a name in the Security section, resolved here as a configuration row's is: unknown, it is
+    // refused naming the users there are, rather than the profile going out as v2c with the community `public`.
+    private static SnmpTarget ToTarget(string name, SnmpChannelProfileOptions profile, SnmpSecurityOptions? security)
     {
         SnmpChannelOptions channel = profile.Channel ?? new SnmpChannelOptions();
+        UsmUser? user = null;
+        if (profile.User is { Length: > 0 } named)
+        {
+            IReadOnlyDictionary<string, UsmUser> users = FathomEnvironmentComposition.Users(security);
+            if (!users.TryGetValue(named, out user))
+                throw new InvalidOperationException(
+                    $"channel profile '{name}' names the user '{named}', which the Security section does not declare; it declares {(users.Count == 0 ? "none" : string.Join(", ", users.Keys.Order(StringComparer.Ordinal)))}");
+        }
 
         return new SnmpTarget
         {
             Name = profile.Name ?? name,
             EndPoint = SnmpAddress.Parse(profile.Address, channel.Port ?? 161),
-            Version = profile.Version ?? SnmpVersion.V2c,
+            Version = profile.Version ?? (user is null ? SnmpVersion.V2c : SnmpVersion.V3),
+            User = user,
             Community = profile.Community ?? "public",
             Timeout = channel.Timeout ?? TimeSpan.FromSeconds(5),
             Retries = channel.Retries ?? 2,
