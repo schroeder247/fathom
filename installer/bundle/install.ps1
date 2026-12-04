@@ -95,11 +95,17 @@ function Set-PathEntry([string] $entry, [string] $target, [bool] $present) {
 }
 
 # Undo what the manifest records: files, the PATH entry, the package source, then the folders this install created,
-# deepest first, each only if empty. False when nothing was installed here.
+# deepest first, each only if empty. False when nothing was installed here. A file Windows will not let go -- the
+# module's assemblies, loaded by a PowerShell that imported it -- stops it with the files named, and the manifest
+# stays, so -Uninstall run again from a session that has not loaded them finishes what this one could not.
 function Undo-Install {
     if (-not (Test-Path -LiteralPath $manifest)) { return $false }
     $record = Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json
-    foreach ($file in @($record.Files)) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+    $held = @(foreach ($file in @($record.Files)) {
+            try { Remove-Item -LiteralPath $file -Force -ErrorAction Stop }
+            catch [System.Management.Automation.ItemNotFoundException] { }     # already gone: nothing to undo
+            catch { $file }
+        })
     if ($record.Path) { Set-PathEntry $record.Path.Entry $record.Path.Scope $false }
     switch ($record.NuGet.Kind) {
         'Machine' { Remove-Item -LiteralPath $record.NuGet.Config -Force -ErrorAction SilentlyContinue }
@@ -107,6 +113,9 @@ function Undo-Install {
             if (Get-Command -Name dotnet -ErrorAction SilentlyContinue) { Push-Location -LiteralPath ([IO.Path]::GetPathRoot($env:USERPROFILE)); try { & dotnet nuget remove source $sourceName *> $null } finally { Pop-Location } }
             else { "No dotnet on PATH: unregister the packages with  dotnet nuget remove source `"$sourceName`"" }
         }
+    }
+    if ($held.Count -gt 0) {
+        throw "Fathom could not remove $($held.Count) file(s) a running PowerShell has loaded: $($held -join ', '). Close every PowerShell session that imported Fathom.Snmp (this one too, if it did), then run install.ps1 -Uninstall again from a new one."
     }
     Remove-Item -LiteralPath $manifest -Force
     $folders = @($record.Directories)
