@@ -1441,6 +1441,8 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
 - *Optional value defaults become overloads before the 1.0 freeze*, in one pass with the API baseline
   (PublicApiAnalyzers' PublicAPI.Shipped.txt per package), not piecemeal while the surface still moves (null sentinels
   stay); until then the CHANGELOG's breaking-changes section is the record.
+- *No AgentX (RFC 2741)*: Fathom's agent is its own comparable implementation, composing what it serves in process,
+  so there is no subagent protocol to speak.
 - *A receiver is a cmdlet*: `Receive-SnmpTrap` reads the context's receiver onto the pipeline (`-First`, `-Timeout`),
   where §4 said notifications had none and the traps step read a cursor by hand.
 
