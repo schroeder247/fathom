@@ -205,4 +205,33 @@ public class RowIndexTests
         Assert.Equal(mac, learned.Dot1dTpFdbAddress);
         Assert.Equal(12, learned.Dot1dTpFdbPort);
     }
+
+    /// <summary>
+    /// <b>An index an agent got wrong is a row with nothing to say, never a failure of the read.</b> A length arc
+    /// beyond the arcs that follow it (2147483647 overflowed the bound and asked for a two-gigabyte array), an octet
+    /// above 255 (truncated into a different string), and an IpAddress of fewer than four arcs (read as an INTEGER)
+    /// each leave that entry and the ones after it null (RFC 2578 §7.7).
+    /// </summary>
+    [Theory]
+    [InlineData(new uint[] { 2147483647, 65 }, SmiType.OctetString)]
+    [InlineData(new uint[] { 4294967295, 65 }, SmiType.OctetString)]
+    [InlineData(new uint[] { 3, 65, 300, 66 }, SmiType.OctetString)]
+    [InlineData(new uint[] { 2147483647, 1, 3 }, SmiType.ObjectIdentifier)]
+    [InlineData(new uint[] { 10, 0, 0, 256 }, SmiType.IpAddress)]
+    [InlineData(new uint[] { 10, 0, 0 }, SmiType.IpAddress)]
+    public void A_malformed_index_yields_nulls_and_never_throws(uint[] arcs, SmiType kind)
+    {
+        SnmpValue?[] values = MibValues.SplitIndex(Oid.Create(arcs), [kind, SmiType.Integer]);
+
+        Assert.Equal([null, null], values);
+    }
+
+    /// <summary>The well-formed shapes beside them still read, so the refusal is of the malformed and nothing else.</summary>
+    [Fact]
+    public void A_well_formed_index_of_each_shape_still_reads()
+    {
+        Assert.Equal("AB", MibValues.SplitIndex(Oid.Create([2, 65, 66, 7]), [SmiType.OctetString, SmiType.Integer])[0]!.Value.As<string>());
+        Assert.Equal(new System.Net.IPAddress([10, 0, 0, 255]), MibValues.SplitIndex(Oid.Create([10, 0, 0, 255, 7]), [SmiType.IpAddress, SmiType.Integer])[0]!.Value.As<System.Net.IPAddress>());
+        Assert.Equal(Oid.Create([1, 3]), MibValues.SplitIndex(Oid.Create([2, 1, 3, 7]), [SmiType.ObjectIdentifier, SmiType.Integer])[0]!.Value.AsOid());
+    }
 }

@@ -320,6 +320,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Two tests waited on a sleep.** The clock probe and the poll-offset test assumed a continuation had run after
   twenty milliseconds, which a loaded runner disproved one night in five; each now waits on what it needs.
 
+- **A table index an agent got wrong could exhaust the manager's memory.** A length arc of 2147483647 overflowed the
+  bound it was checked against and asked for a two-gigabyte array; an arc above 255 was truncated into a different
+  octet; an IpAddress index of fewer than four arcs was read as an INTEGER. Such an entry, and the ones after it, is
+  null (RFC 2578 §7.7), and the read goes on.
 - **A channel profile that named a user went out as v2c with the community `public`.** `Channels: uplink: { User: ops }`
   never read its user. It speaks SNMPv3 as that user now, and a user the Security section does not declare is
   refused naming the ones it does. A hand-built `SnmpTarget` with a `User` and no `Version` is SNMPv3 likewise, as a
