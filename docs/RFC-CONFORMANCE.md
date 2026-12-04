@@ -184,7 +184,7 @@ type. This is "the MIB is the type system" at the value level.
 | Counter32 | `Counter32` (wrap-safe `DeltaFrom`) | DateAndTime | `DateTimeOffset` |
 | Gauge32 / Unsigned32 | `Gauge32` / `Unsigned32` | MacAddress / PhysAddress | `PhysicalAddress` |
 | Counter64 | `Counter64` | TruthValue | `bool` |
-| TimeTicks | `TimeTicks` → `TimeSpan` | BITS | `BitArray` |
+| TimeTicks | `TimeTicks` → `TimeSpan` | BITS | a generated `[Flags]` enum (bit 0 = the first octet's high-order bit, RFC 3417 §8(3)); `BitArray` |
 | IpAddress | `IpAddress` → `IPAddress` | RowStatus, InetAddress… | enums |
 | OBJECT IDENTIFIER | `Oid` | — | — |
 | OCTET STRING | `byte[]` | — | — |

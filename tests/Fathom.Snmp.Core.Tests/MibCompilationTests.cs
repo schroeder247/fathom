@@ -35,6 +35,7 @@ public sealed class MibCompilationTests
             new Varbind(AcmeFanMib.AcmeFanChassis.Instance.ToOid(), SnmpValue.OctetString("chassis-7"u8.ToArray())),
             new Varbind(AcmeFanMib.AcmeFanSpeed.Oid.Concat(fan), SnmpValue.Gauge32(4200)),
             new Varbind(AcmeFanMib.AcmeFanHealthy.Oid.Concat(fan), SnmpValue.Integer(2)),
+            new Varbind(AcmeFanMib.AcmeFanAlarms.Oid.Concat(fan), SnmpValue.OctetString([0xC0, 0x40])),      // bits 0, 1 and 9
         ], SnmpMib.Default).Serve();
         using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("fan-1", agent.EndPoint.ToString())));
 
@@ -44,6 +45,20 @@ public sealed class MibCompilationTests
         Assert.Equal(4200u, fans.AcmeFanTable[(2, 5)].AcmeFanSpeed);
         Assert.Equal(2, fans.AcmeFanTable[(2, 5)].AcmeFanTray);                                     // decoded from the INDEX
         Assert.Equal(AcmeFanMib.AcmeFanHealthyValue.Failing, fans.AcmeFanHealthTable[(2, 5)].AcmeFanHealthy);
+        Assert.Equal(AcmeFanMib.AcmeFanAlarmsValue.Overheat | AcmeFanMib.AcmeFanAlarmsValue.Stalled | AcmeFanMib.AcmeFanAlarmsValue.Noisy, fans.AcmeFanHealthTable[(2, 5)].AcmeFanAlarms);
+    }
+
+    /// <summary>
+    /// A BITS column is a [Flags] enum from either generator -- the module's class and a declared
+    /// <c>[MibTable]</c> row alike -- with member n at bit n, past the first octet too.
+    /// </summary>
+    [Fact]
+    public void A_bits_column_is_a_flags_enum_from_either_generator()
+    {
+        Assert.True(typeof(AcmeFanMib.AcmeFanAlarmsValue).IsDefined(typeof(FlagsAttribute), inherit: false));
+        Assert.True(typeof(AcmeFanHealthRow.AcmeFanAlarmsValue).IsDefined(typeof(FlagsAttribute), inherit: false));
+        Assert.Equal(1UL << 9, (ulong)AcmeFanHealthRow.AcmeFanAlarmsValue.Noisy);
+        Assert.Equal(typeof(AcmeFanHealthRow.AcmeFanAlarmsValue), typeof(AcmeFanHealthRow).GetProperty(nameof(AcmeFanHealthRow.AcmeFanAlarms))!.PropertyType);
     }
 
     /// <summary>

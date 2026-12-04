@@ -505,7 +505,7 @@ internal static class MibPlan
         _ when type == typeof(Counter64) => v => v.As<Counter64>(),
         _ when type == typeof(TimeTicks) => v => v.As<TimeTicks>(),
         _ when type == typeof(IpAddress) => v => v.As<IpAddress>(),
-        _ when type.IsEnum => v => Enum.ToObject(type, v.AsInt64()),
+        _ when type.IsEnum => v => v.AsEnum(type),                          // an INTEGER's number, or BITS as [Flags]
         _ => throw new NotSupportedException($"A MIB shape's property cannot be a {type}: SnmpValue.As<T> reads no such type."),
     };
 }

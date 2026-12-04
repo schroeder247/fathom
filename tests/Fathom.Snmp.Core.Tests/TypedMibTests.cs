@@ -190,6 +190,34 @@ public sealed class TypedMibTests
         Assert.Equal(TimeSpan.FromHours(1), await device.GetValueAsync(SnmpV2Mib.SysUpTime));
     }
 
+    /// <summary>
+    /// <b>A BITS object is a <see cref="FlagsAttribute">[Flags]</see> enum.</b> LLDP's capabilities are a set of named
+    /// bits (RFC 2578 §7.1.4), so the generated type is one: <c>HasFlag(Router)</c> asks the question an operator has.
+    /// On the wire bit 0 is the high-order bit of the first octet (RFC 3417 §8(3)): bridge(2) and router(4) are 0x28.
+    /// </summary>
+    [Fact]
+    public async Task A_bits_object_is_a_flags_enum_on_the_wire_and_off_it()
+    {
+        const LldpMib.LldpSystemCapabilitiesMap Both = LldpMib.LldpSystemCapabilitiesMap.Bridge | LldpMib.LldpSystemCapabilitiesMap.Router;
+        var local = new LldpMib.LldpLocalSystemDataGroup
+        {
+            LldpLocSysName = "core-1",
+            LldpLocSysCapSupported = Both,
+            LldpLocSysCapEnabled = LldpMib.LldpSystemCapabilitiesMap.Router,
+        };
+        SnmpVariableSet served = SnmpVariableSet.From(local);
+        await using ISnmpListener agent = served.Serve();
+        await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
+
+        LldpMib.LldpLocalSystemDataGroup read = await context.Environments["lab"].Targets["core-1"].GetValueAsync(LldpMib.LldpLocalSystemData);
+
+        Assert.True(typeof(LldpMib.LldpSystemCapabilitiesMap).IsDefined(typeof(FlagsAttribute), inherit: false));
+        Assert.Equal([0x28], served["lldpLocSysCapSupported.0"].AsBytes().ToArray());
+        Assert.Equal(Both, read.LldpLocSysCapSupported);
+        Assert.True(read.LldpLocSysCapEnabled.HasFlag(LldpMib.LldpSystemCapabilitiesMap.Router));
+        Assert.False(read.LldpLocSysCapEnabled.HasFlag(LldpMib.LldpSystemCapabilitiesMap.Bridge));
+    }
+
     // A wire that answers a table walk column by column, the way an agent does.
     private sealed class TableWire(SnmpTarget target) : ISnmpQueryable
     {

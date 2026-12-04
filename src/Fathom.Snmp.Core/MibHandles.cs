@@ -530,7 +530,7 @@ public static class MibValues
     {
         null => null,
         bool truth => SnmpValue.Integer(truth ? 1 : 2),                                   // TruthValue (RFC 2579 §2)
-        Enum named => SnmpValue.Integer(Convert.ToInt64(named, System.Globalization.CultureInfo.InvariantCulture)),
+        Enum named when syntax is not SmiType.OctetString => SnmpValue.Integer(Convert.ToInt64(named, System.Globalization.CultureInfo.InvariantCulture)),
         PhysicalAddress mac => SnmpValue.OctetString(mac.GetAddressBytes()),
         // An InetAddress is an OCTET STRING of the address's own octets -- never its dotted text.
         System.Net.IPAddress address when syntax is SmiType.OctetString => SnmpValue.OctetString(address.GetAddressBytes()),

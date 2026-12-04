@@ -30,4 +30,31 @@ public sealed class MibParseTests
     [Fact]
     public void Text_not_in_the_objects_form_is_refused_rather_than_sent_as_its_characters()
         => Assert.Throws<FormatException>(() => SnmpMib.Default.Parse("not-a-mac", SnmpMib.Default.Find("ifPhysAddress")));
+
+    /// <summary>
+    /// A BITS object (RFC 2578 §7.1.4) shows the bits it has set by name, and takes them back by name or number, in
+    /// any order: LLDP's bridge(2) and router(4) are the octet 0x28 (RFC 3417 §8(3)).
+    /// </summary>
+    [Theory]
+    [InlineData("bridge, router")]
+    [InlineData("router bridge")]
+    [InlineData("2,4")]
+    public void A_bits_object_reads_and_takes_its_bits_by_name(string written)
+    {
+        SnmpMib mib = SnmpMib.Default;
+        MibNode capabilities = mib.Find("lldpRemSysCapSupported")!;
+
+        Assert.Equal("bridge, router", mib.Format(SnmpValue.OctetString([0x28]), capabilities));
+        Assert.Equal([0x28], mib.Parse(written, capabilities).AsBytes().ToArray());
+        Assert.Empty(mib.Format(SnmpValue.OctetString([0x00]), capabilities));
+    }
+
+    [Fact]
+    public void A_bit_the_object_does_not_name_is_refused_naming_the_ones_it_does()
+    {
+        FormatException refused = Assert.Throws<FormatException>(() => SnmpMib.Default.Parse("bridge, flying", SnmpMib.Default.Find("lldpRemSysCapSupported")));
+
+        Assert.Contains("flying", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("router(4)", refused.Message, StringComparison.Ordinal);
+    }
 }

@@ -601,14 +601,65 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
                 nameof(syntax), syntax, "not a member of SmiType; there is no encoding for a syntax the RFCs do not define"),
         };
 
-        static SnmpValue Octets(object? given)
-            => given is byte[] bytes ? OctetString(bytes) : OctetString(SnmpText.Value.GetBytes(given?.ToString() ?? string.Empty));
+        // A textual convention's BCL home goes back as the octets As<T> read it from, never as its ToString().
+        static SnmpValue Octets(object? given) => OctetString(given switch
+        {
+            byte[] bytes => bytes,
+            BitArray bits => Bits(bits),
+            PhysicalAddress mac => mac.GetAddressBytes(),
+            DateTimeOffset date => DateAndTime.Format(date),
+            Enum flags when flags.GetType().IsDefined(typeof(FlagsAttribute), inherit: false) => Bits(flags),
+            _ => SnmpText.Value.GetBytes(given?.ToString() ?? string.Empty),
+        });
 
         static string Hexadecimal(object? value)
         {
             string text = value?.ToString() ?? string.Empty;
             return text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? text[2..] : text;
         }
+    }
+
+    // BITS, both ways (RFC 3417 §8(3)): bit n is bit (7 - n % 8) of octet n / 8, and a final octet's unused bits are zero.
+    private static BitArray Bits(ReadOnlySpan<byte> octets)
+    {
+        var bits = new BitArray(octets.Length * 8);
+        for (int bit = 0; bit < bits.Length; bit++) bits[bit] = (octets[bit >> 3] & (0x80 >> (bit & 7))) != 0;
+        return bits;
+    }
+
+    /// <summary>
+    /// An enum, read by the wire's type: an enumerated INTEGER is its number, and a BITS value (an OCTET STRING) is
+    /// the <see cref="FlagsAttribute">[Flags]</see> enum whose member <c>1 &lt;&lt; n</c> is bit n -- what the MIB
+    /// generator emits for a BITS object, so <c>caps.HasFlag(Router)</c> reads LLDP's router(4).
+    /// </summary>
+    /// <param name="type">The enum type.</param>
+    internal object AsEnum(Type type)
+    {
+        if (Type != SmiType.OctetString) return Enum.ToObject(type, AsInt64());
+        ReadOnlySpan<byte> octets = AsBytes();
+        ulong set = 0;
+        for (int bit = 0; bit < Math.Min(octets.Length * 8, 64); bit++)
+            if ((octets[bit >> 3] & (0x80 >> (bit & 7))) != 0) set |= 1UL << bit;
+        return Enum.ToObject(type, set);
+    }
+
+    // A [Flags] enum as BITS: as many octets as the enum's own members need (RFC 3417 §8(3) sizes a value by the
+    // definition's named bits), so a value with no bit set is still the object's width, not empty.
+    private static byte[] Bits(Enum flags)
+    {
+        ulong set = Convert.ToUInt64(flags, CultureInfo.InvariantCulture), named = set;
+        foreach (object member in Enum.GetValuesAsUnderlyingType(flags.GetType())) named |= Convert.ToUInt64(member, CultureInfo.InvariantCulture);
+        int width = 64 - BitOperations.LeadingZeroCount(named);
+        byte[] octets = new byte[Math.Max(1, (width + 7) / 8)];
+        for (int bit = 0; bit < width; bit++) if ((set & (1UL << bit)) != 0) octets[bit >> 3] |= (byte)(0x80 >> (bit & 7));
+        return octets;
+    }
+
+    private static byte[] Bits(BitArray bits)
+    {
+        byte[] octets = new byte[(bits.Length + 7) / 8];
+        for (int bit = 0; bit < bits.Length; bit++) if (bits[bit]) octets[bit >> 3] |= (byte)(0x80 >> (bit & 7));
+        return octets;
     }
 
     /// <summary>
@@ -686,7 +737,8 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         if (typeof(T) == typeof(bool)) return (T)(object)(AsInt64() == 1);   // TruthValue: 1 = true, 2 = false
         if (typeof(T) == typeof(PhysicalAddress)) return (T)(object)new PhysicalAddress(AsBytes().ToArray());
         if (typeof(T) == typeof(DateTimeOffset)) return (T)(object)DateAndTime.Parse(AsBytes());
-        if (typeof(T) == typeof(BitArray)) return (T)(object)new BitArray(AsBytes().ToArray());
+        // BITS (RFC 3417 §8(3)): bit 0 is the high-order bit of the first octet, where BitArray(byte[]) starts at the low.
+        if (typeof(T) == typeof(BitArray)) return (T)(object)Bits(AsBytes());
         // The first-class SMI types (RFC 2578) go through Read<T>, which CHECKS the tag. For these, T names
         // a syntax, so asking for one the value is not is a category error and reinterpreting the payload
         // would invent a reading -- As<Counter32>() on an OCTET STRING used to answer Counter32(0). The BCL
@@ -701,7 +753,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         if (typeof(T) == typeof(IpAddress)) return (T)(object)(IpAddress)this;
         // Last, because Type.IsEnum is a real call the JIT cannot fold away: every branch above returns
         // before paying for it, and an enumerated INTEGER boxes through Enum.ToObject regardless.
-        if (typeof(T).IsEnum) return (T)Enum.ToObject(typeof(T), AsInt64());
+        if (typeof(T).IsEnum) return (T)AsEnum(typeof(T));
         throw CannotConvert(typeof(T));
     }
 

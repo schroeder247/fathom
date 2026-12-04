@@ -76,7 +76,8 @@ acmeFanHealthEntry OBJECT-TYPE
     ::= { acmeFanHealthTable 1 }
 
 AcmeFanHealthEntry ::= SEQUENCE {
-    acmeFanHealthy  INTEGER
+    acmeFanHealthy  INTEGER,
+    acmeFanAlarms   BITS
 }
 
 acmeFanHealthy OBJECT-TYPE
@@ -85,6 +86,13 @@ acmeFanHealthy OBJECT-TYPE
     STATUS      current
     DESCRIPTION "Whether it is healthy."
     ::= { acmeFanHealthEntry 1 }
+
+acmeFanAlarms OBJECT-TYPE
+    SYNTAX      BITS { overheat(0), stalled(1), noisy(9) }
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "What is wrong with it, all at once."
+    ::= { acmeFanHealthEntry 2 }
 
 acmeFanNotifications OBJECT IDENTIFIER ::= { acmeFan 0 }
 

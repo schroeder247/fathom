@@ -410,6 +410,7 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     {
         _ when value.IsException => value.ToString(),
         SmiType.Integer when definition?.Enumeration.FirstOrDefault(named => named.Value == value.AsInt64()) is { } label => label.Name,
+        SmiType.OctetString when definition is { Enumeration.Count: > 0 } bits => NamedBits(value.As<System.Collections.BitArray>(), bits.Enumeration),
         SmiType.ObjectIdentifier when value.AsOid() is { Length: > 0 } oid && Find(oid) is not null => Describe(oid),
         _ => value.ToString(definition?.DisplayHint),
     };
@@ -432,12 +433,25 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
         {
             if (long.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out long number))
                 return SnmpValue.Integer(number);
-            SmiNamedNumber? label = enumerated.Enumeration.FirstOrDefault(named => string.Equals(named.Name, text, StringComparison.Ordinal))
-                ?? enumerated.Enumeration.FirstOrDefault(named => string.Equals(named.Name, text, StringComparison.OrdinalIgnoreCase));
-            return label is not null
+            return Named(enumerated.Enumeration, text) is { } label
                 ? SnmpValue.Integer(label.Value)
-                : throw new FormatException(
-                    $"'{text}' is not a value of {enumerated.Name}: give one of {string.Join(", ", enumerated.Enumeration.Select(named => $"{named.Name}({named.Value})"))}");
+                : throw new FormatException($"'{text}' is not a value of {enumerated.Name}: give one of {Labels(enumerated.Enumeration)}");
+        }
+
+        // A BITS object (RFC 2578 §7.1.4) takes the bits to set by name or number, in any order, and only the bits it
+        // names; it goes out as many octets as its named bits need, high-order bit first (RFC 3417 §8(3)).
+        if (definition is { Syntax: SmiType.OctetString, Enumeration.Count: > 0 } bitsOf)
+        {
+            var bits = new System.Collections.BitArray((int)(bitsOf.Enumeration.Max(bit => bit.Value) / 8 + 1) * 8);
+            foreach (string word in text.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                SmiNamedNumber bit = Named(bitsOf.Enumeration, word)
+                    ?? (long.TryParse(word, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long position)
+                        ? bitsOf.Enumeration.FirstOrDefault(candidate => candidate.Value == position) : null)
+                    ?? throw new FormatException($"'{word}' is not a bit of {bitsOf.Name}: give any of {Labels(bitsOf.Enumeration)}");
+                bits[(int)bit.Value] = true;
+            }
+            return SnmpValue.From(bits, SmiType.OctetString);
         }
 
         if (definition?.Syntax is SmiType.ObjectIdentifier && !Oid.TryParse(text, out _) && TryResolve(text, out Oid named))
@@ -450,6 +464,18 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
 
         return SnmpValue.From(text, definition?.Syntax);
     }
+
+    // A label as written, then in any case: `Down` is down.
+    private static SmiNamedNumber? Named(IReadOnlyList<SmiNamedNumber> labels, string text)
+        => labels.FirstOrDefault(named => string.Equals(named.Name, text, StringComparison.Ordinal))
+        ?? labels.FirstOrDefault(named => string.Equals(named.Name, text, StringComparison.OrdinalIgnoreCase));
+
+    private static string Labels(IReadOnlyList<SmiNamedNumber> labels) => string.Join(", ", labels.Select(named => $"{named.Name}({named.Value})"));
+
+    // The bits a BITS value has set, by name; a bit its definition does not name (a newer agent's), by number.
+    private static string NamedBits(System.Collections.BitArray bits, IReadOnlyList<SmiNamedNumber> labels)
+        => string.Join(", ", Enumerable.Range(0, bits.Length).Where(bit => bits[bit])
+            .Select(bit => labels.FirstOrDefault(named => named.Value == bit)?.Name ?? bit.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
     /// <summary>A sample's value as its definition says it reads (<see cref="Format(SnmpValue, MibNode?)"/>).</summary>
     /// <param name="sample">The sample; its own definition is used, or this MIB's when it carries none.</param>

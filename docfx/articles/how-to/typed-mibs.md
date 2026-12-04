@@ -128,8 +128,9 @@ is filled with the properties `MyQueueName` (`string`), `MyQueueDepth` (`uint`) 
 `enum MyQueueStateValue { Idle = 1, Busy = 2 }`) and implements `IMibRowBound<MyQueueRow>`. Columns are named
 properties, never positional parameters, so a column a device did not report keeps its type's default. Syntax maps to `Counter32`, `Counter64`,
 `TimeSpan` (TimeTicks), `uint` (Gauge32, Unsigned32), `IPAddress`, `Oid`, `byte[]` (Opaque), `string`
-(OCTET STRING, BITS, DisplayString) and `int` (INTEGER); an enumerated INTEGER becomes an `enum` named
-after the column plus `Value`.
+(OCTET STRING, DisplayString) and `int` (INTEGER); an enumerated INTEGER becomes an `enum` named
+after the column plus `Value`, and BITS a `[Flags]` enum of the same name whose member *n* is bit *n*, so
+`row.Capabilities.HasFlag(CapabilitiesValue.Router)` reads one bit.
 
 Three things worth knowing:
 

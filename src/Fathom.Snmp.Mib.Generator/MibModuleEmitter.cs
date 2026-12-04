@@ -245,7 +245,7 @@ internal static class MibModuleEmitter
         // object's own, named after the object.
         var enumOf = new Dictionary<string, string>(StringComparer.Ordinal);   // object name -> enum type name
         var conventionEnum = new Dictionary<string, string>(StringComparer.Ordinal);   // convention -> enum type name
-        foreach (Entry e in mine.Where(e => (e.IsScalar || e.IsColumn) && e.Enums.Length > 0 && ClrOf(e) is null && (Starts(e.Syntax, "INTEGER") || Starts(e.Syntax, "Integer"))))
+        foreach (Entry e in mine.Where(e => (e.IsScalar || e.IsColumn) && e.Enums.Length > 0 && ClrOf(e) is null && (Starts(e.Syntax, "INTEGER") || Starts(e.Syntax, "Integer") || IsFlags(e))))
         {
             if (e.Tc.Length > 0 && conventionEnum.TryGetValue(e.Tc, out string? shared)) { enumOf[e.Name] = shared; continue; }
             string name = Unique(e.Tc.Length > 0 ? Pascal(e.Tc) : Pascal(e.Name) + "Value", taken);
@@ -253,6 +253,28 @@ internal static class MibModuleEmitter
             if (e.Tc.Length > 0) conventionEnum[e.Tc] = name;
             text.AppendLine($"{inner}/// <summary>What {(e.Tc.Length > 0 ? $"a <c>{e.Tc}</c>" : $"<c>{Doc(e.Name)}</c>")} can be ({Doc(hook.Module)}).</summary>");
             text.AppendLine($"{inner}{GeneratedCode}");
+            if (IsFlags(e))
+            {
+                // BITS (RFC 2578 §7.1.4) names bit positions in an OCTET STRING, any number of them set at once: the
+                // C# for a set of named bits is a [Flags] enum, member n being 1 << n (SnmpValue.As reads it so).
+                text.AppendLine($"{inner}[global::System.Flags]");
+                text.AppendLine($"{inner}public enum {name} : ulong");
+                text.AppendLine($"{inner}{{");
+                List<(string Label, long Value, string Member)> bits = [.. Members(e.Enums)];
+                if (!bits.Any(bit => bit.Member == "None"))
+                {
+                    text.AppendLine($"{inner}    /// <summary>No bit set.</summary>");
+                    text.AppendLine($"{inner}    None = 0,");
+                }
+                foreach ((string label, long value, string member) in bits)
+                {
+                    text.AppendLine($"{inner}    /// <summary><c>{Doc(label)}({value})</c>: bit {value}.</summary>");
+                    text.AppendLine($"{inner}    {member} = 1UL << {value},");
+                }
+                text.AppendLine($"{inner}}}");
+                text.AppendLine();
+                continue;
+            }
             // INTEGER is 32 bits (RFC 2578 §7.1.1), but vendor modules enumerate past it; such an enum is a long.
             bool wide = Members(e.Enums).Any(m => m.Value is > int.MaxValue or < int.MinValue);
             text.AppendLine($"{inner}public enum {name}{(wide ? " : long" : "")}");
@@ -577,6 +599,10 @@ internal static class MibModuleEmitter
         _ => null,
     };
 
+    // A BITS object whose named bits fit a ulong is a [Flags] enum; one naming a bit past 63 stays its octets.
+    private static bool IsFlags(Entry e)
+        => Starts(e.Syntax, "BITS") && e.Enums.Length > 0 && Members(e.Enums).All(bit => bit.Value is >= 0 and < 64);
+
     private static string TypeOf(Entry e, Dictionary<string, string> enumOf)
     {
         if (ClrOf(e) is { } clr) return clr;
@@ -593,7 +619,8 @@ internal static class MibModuleEmitter
         _ when Starts(syntax, "IpAddress") => "global::System.Net.IPAddress",
         _ when Starts(syntax, "OBJECT IDENTIFIER") => "global::Fathom.Snmp.Oid",
         _ when Starts(syntax, "Opaque") => "byte[]",
-        _ when Starts(syntax, "OCTET STRING") || Starts(syntax, "BITS") || Starts(syntax, "DisplayString") => "string",
+        _ when Starts(syntax, "BITS") => "byte[]",
+        _ when Starts(syntax, "OCTET STRING") || Starts(syntax, "DisplayString") => "string",
         _ when Starts(syntax, "INTEGER") || Starts(syntax, "Integer") => "int",
         _ => "string",
     };

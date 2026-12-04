@@ -551,12 +551,21 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         {
             text.AppendLine($"{pad}    /// <summary>What <c>{column.Name}</c> can be ({column.Module}).</summary>");
             text.AppendLine(GeneratedCode.Replace("    [", pad + "    ["));
-            text.AppendLine($"{pad}    public enum {EnumName(column)}");
+            // BITS names bit positions, any number set at once: a [Flags] enum whose member n is 1 << n.
+            bool flags = IsFlags(column);
+            if (flags) text.AppendLine($"{pad}    [global::System.Flags]");
+            text.AppendLine($"{pad}    public enum {EnumName(column)}{(flags ? " : ulong" : "")}");
             text.AppendLine($"{pad}    {{");
-            foreach ((string label, long value, string member) in Members(column))
+            List<(string Label, long Value, string Member)> members = [.. Members(column)];
+            if (flags && !members.Any(m => m.Member == "None"))
             {
-                text.AppendLine($"{pad}        /// <summary>The module's <c>{label}({value})</c>.</summary>");
-                text.AppendLine($"{pad}        {member} = {value},");
+                text.AppendLine($"{pad}        /// <summary>No bit set.</summary>");
+                text.AppendLine($"{pad}        None = 0,");
+            }
+            foreach ((string label, long value, string member) in members)
+            {
+                text.AppendLine($"{pad}        /// <summary>The module's <c>{label}({value})</c>{(flags ? $": bit {value}" : "")}.</summary>");
+                text.AppendLine($"{pad}        {member} = {(flags ? $"1UL << {value}" : value.ToString(System.Globalization.CultureInfo.InvariantCulture))},");
             }
             text.AppendLine($"{pad}    }}");
             text.AppendLine();
@@ -574,7 +583,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         text.AppendLine($"{pad}    {{");
         foreach (Definition column in columns)
         {
-            string read = IsEnumerated(column)
+            string read = IsEnumerated(column) && !IsFlags(column)
                 ? $"({EnumName(column)})Read<int>(row, \"{column.Name}\")"
                 : $"Read<{PropertyType(column)}>(row, \"{column.Name}\")";
             text.AppendLine($"{pad}        {Pascal(column.Name)} = {read},");
@@ -621,17 +630,21 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         _ when Starts(syntax, "IpAddress") => "global::System.Net.IPAddress",
         _ when Starts(syntax, "OBJECT IDENTIFIER") => "global::Fathom.Snmp.Oid",
         _ when Starts(syntax, "Opaque") => "byte[]",
-        _ when Starts(syntax, "OCTET STRING") || Starts(syntax, "BITS") || Starts(syntax, "DisplayString") => "string",
+        _ when Starts(syntax, "BITS") => "byte[]",
+        _ when Starts(syntax, "OCTET STRING") || Starts(syntax, "DisplayString") => "string",
         _ when Starts(syntax, "INTEGER") || Starts(syntax, "Integer") => "int",
         _ => "string",
     };
 
     // An enumerated INTEGER object becomes a generated enum; its property/column uses that enum type. BITS
-    // names numbers too, but they are bit positions in an OCTET STRING rather than one value, so a C# enum
-    // would be the wrong shape and the column stays a string.
+    // names bit positions in an OCTET STRING, any number set at once, so it becomes a [Flags] enum (SnmpValue.As
+    // reads member n as bit n, RFC 3417 §8(3)) -- unless it names a bit past 63, when it stays its octets.
     private static bool IsEnumerated(Definition definition)
-        => (Starts(definition.Syntax, "INTEGER") || Starts(definition.Syntax, "Integer"))
-        && SmiParser.NamedNumbers(definition.Syntax).Count > 0;
+        => ((Starts(definition.Syntax, "INTEGER") || Starts(definition.Syntax, "Integer")) && SmiParser.NamedNumbers(definition.Syntax).Count > 0)
+        || IsFlags(definition);
+
+    private static bool IsFlags(Definition definition)
+        => Starts(definition.Syntax, "BITS") && SmiParser.NamedNumbers(definition.Syntax) is { Count: > 0 } bits && bits.All(bit => bit.Value is >= 0 and < 64);
 
     private static string PropertyType(Definition definition)
         => IsEnumerated(definition) ? EnumName(definition) : TypeOf(definition.Syntax);

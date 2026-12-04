@@ -192,6 +192,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **BITS read backwards, showed as raw bytes and could not be written.** RFC 3417 §8(3) puts bit 0 in the high-order
+  bit of the first octet; `As<BitArray>()` numbered from the low-order bit, so LLDP's bridge(2) and router(4) read as
+  bits 3 and 5. A BITS object now:
+  - reads in the RFC's order;
+  - shows by the names of its set bits (`bridge, router`), and `Parse` takes them back by name or number;
+  - is a `[Flags]` enum in generated types (`LldpMib.LldpSystemCapabilitiesMap`, so
+    `caps.HasFlag(LldpSystemCapabilitiesMap.Router)`). A generated BITS column used to be a `string` holding the raw
+    octets as characters. **BREAKING** for code that read those columns as strings.
+  `SnmpValue.From` and a typed write send a `BitArray`, a `[Flags]` enum, a `PhysicalAddress` and a `DateTimeOffset`
+  as the octets they are read from. Before, each went out as the text of its `ToString()`.
 - **A MIB with a MAC address column compiled to an assembly the cache refused.** A `MacAddress` column binds to
   `System.Net.NetworkInformation.PhysicalAddress`, and the audit that reads every compiled MIB before it is signed
   admitted no type from that assembly, so `Import-SnmpMib` and `fathom mib import` refused any module with one (most
