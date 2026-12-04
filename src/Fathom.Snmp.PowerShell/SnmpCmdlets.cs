@@ -24,8 +24,44 @@ namespace Fathom.PowerShell;
 /// PowerShell verb is a <b>compile error</b> — not an analyzer, not a warning at import time.
 /// </para>
 /// </remarks>
-public abstract class SnmpCmdletBase : PSCmdlet
+public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
 {
+    private IDisposable? _listening;
+
+    /// <summary>
+    /// With <c>-Verbose</c> (or <c>$VerbosePreference</c> set to show it), this invocation's reads say how they went:
+    /// each request, retransmit and error-status, as verbose records — written after each pipeline item and at the end.
+    /// </summary>
+    protected override void BeginProcessing()
+    {
+        bool verbose = MyInvocation.BoundParameters.TryGetValue("Verbose", out object? bound)
+            ? bound is SwitchParameter { IsPresent: true }
+            : GetVariableValue("VerbosePreference") is ActionPreference preference && preference is not (ActionPreference.SilentlyContinue or ActionPreference.Ignore);
+        if (verbose && PowerShellLog.Of(Context) is { } log) _listening = log.Listen();
+    }
+
+    /// <summary>What the reads said, for a <c>-Verbose</c> invocation; a derived end calls this last.</summary>
+    protected override void EndProcessing()
+    {
+        if (_listening is not null) this.WriteLog(Context);
+    }
+
+    /// <summary>Closes the <c>-Verbose</c> scope, however the invocation ended.</summary>
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Closes the <c>-Verbose</c> scope.</summary>
+    /// <param name="disposing">Whether this is <see cref="Dispose()"/>.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing) return;
+        _listening?.Dispose();
+        _listening = null;
+    }
+
     /// <summary>
     /// The device: a target's name in the context (<c>core-1</c>), an address (<c>host</c>, <c>host:port</c>,
     /// <c>[::1]:161</c>), a <see cref="SnmpTarget"/>, a node of the tree, or a row with a <c>Target</c>,
@@ -87,6 +123,7 @@ public abstract class SnmpCmdletBase : PSCmdlet
         if (Several(Target) is not { } devices)
         {
             ProcessOne();
+            if (_listening is not null) this.WriteLog(Context);
             return;
         }
 
@@ -95,6 +132,8 @@ public abstract class SnmpCmdletBase : PSCmdlet
             Target = device;
             ProcessOne();
         }
+
+        if (_listening is not null) this.WriteLog(Context);
     }
 
     // One unusable item -- a name nothing answers to, a row with no device column -- is that item's error, and the
@@ -515,6 +554,12 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
 
     /// <inheritdoc/>
     protected override void EndProcessing()
+    {
+        Read();
+        base.EndProcessing();
+    }
+
+    private void Read()
     {
         if (_targets.Count == 0) return;
         Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> read = Reader();
@@ -969,6 +1014,7 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
     protected override void EndProcessing()
     {
         if (_set > 0) WriteProgress(new ProgressRecord(1, "Setting SNMP values", $"{_set:N0} set") { RecordType = ProgressRecordType.Completed });
+        base.EndProcessing();
     }
 }
 

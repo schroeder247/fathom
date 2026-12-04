@@ -1726,6 +1726,29 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Contains(streams.Warning, w => w.Message.StartsWith("RULE-FIRED sysName seen: lab/dc-a/core-1 sysName.0 = core-1", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// <b>-Verbose says how a read went.</b> The wire's records — the request, its reply — are the shell's quiet ones,
+    /// since a failed read is already the cmdlet's error record; asked for, they are the cmdlet's verbose records,
+    /// and the next read without the switch says nothing of them.
+    /// </summary>
+    [Fact]
+    public void A_read_with_Verbose_writes_its_wire_as_verbose_records()
+    {
+        using var verbose = System.Management.Automation.PowerShell.Create();
+        verbose.Runspace = _runspace;
+        verbose.AddScript($"Get-SnmpValue -Target {Address} -Object sysName.0 -Verbose");
+        Assert.Single(verbose.Invoke());
+
+        using var quiet = System.Management.Automation.PowerShell.Create();
+        quiet.Runspace = _runspace;
+        quiet.AddScript($"Get-SnmpValue -Target {Address} -Object sysName.0; Get-FathomContext | Out-Null");
+        quiet.Invoke();
+
+        Assert.Contains(verbose.Streams.Verbose, record => record.Message.StartsWith("GetRequest to ", StringComparison.Ordinal) && record.Message.Contains("request-id", StringComparison.Ordinal));
+        Assert.DoesNotContain(quiet.Streams.Verbose, record => record.Message.StartsWith("GetRequest to ", StringComparison.Ordinal));
+        Assert.DoesNotContain(quiet.Streams.Debug, record => record.Message.StartsWith("GetRequest to ", StringComparison.Ordinal));
+    }
+
     /// <summary>A receiver on a free loopback port, and a trap and an inform sent to it by the context's own sender, as core-1 would send them.</summary>
     private const string TrapAndInform = """
         Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 16 } }
