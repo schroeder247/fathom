@@ -84,7 +84,7 @@ public sealed partial class RecordingCommandTests
             (int read, string value, _) = await Cli.RunAsync("get", at, "sysName.0", "1.3.6.1.4.1.99999.1.0");
 
             Assert.Equal(0, read);
-            Assert.Equal(["sysName.0 = edge-1", "enterprises.99999.1.0 = from a subagent"], value.Trim().Split('\n'));
+            Assert.Equal(["sysName.0 = edge-1", "enterprises.99999.1.0 = from a subagent"], Cli.Lines(value));
         }
         finally
         {
