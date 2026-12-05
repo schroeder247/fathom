@@ -243,5 +243,57 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
       </TableControl>
     </View>
 
+    <!-- A context: where its configuration came from and whether it holds, the tree it made, how its polls are going.
+         Its factories, service provider and sources are there to use (Get-FathomContext | Format-List *), not to read. -->
+    <View>
+      <Name>Fathom.FathomContext</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.FathomContext</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem>
+                <Label>Configuration</Label>
+                <ScriptBlock>if ($_.Files.Count) { $_.Files -join ', ' } else { '(given in the session)' }</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Error</Label>
+                <ScriptBlock>$_.ConfigurationError.Message</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Environments</Label>
+                <ScriptBlock>$_.Options.Environments.Keys -join ', '</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Targets</Label>
+                <ScriptBlock>@($_.Environments.Targets).Count</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Polls</Label>
+                <ScriptBlock>
+                  if ($_.Plane) { '{0} polls, {1} answering, {2} broken, {3} failures' -f $_.Status.Polls, $_.Status.Answering, $_.Status.Broken, $_.Status.Failures }
+                  else { 'no watches' }
+                </ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Receivers</Label>
+                <ScriptBlock>$_.Options.Receivers.Keys -join ', '</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Agents</Label>
+                <ScriptBlock>$_.Options.Agents.Keys -join ', '</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Mib</Label>
+                <ScriptBlock>'{0} modules' -f $_.Mib.Modules.Count</ScriptBlock>
+              </ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+
   </ViewDefinitions>
 </Configuration>

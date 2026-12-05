@@ -6,6 +6,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`Get-FathomContext` shows a summary; `FathomContext.Files` names the files it reads.** With no view, a context
+  printed every property: the MIB's first nodes as record text, the service provider, the configuration's sources.
+  It now shows its files, any configuration error, its environments and targets, how its polls are going, its
+  receivers and agents, and how many modules its MIB has (`Format-List *` still shows everything). `Files` is the
+  configuration's files as full paths, for code as for the view.
+- **`Get-Help Set-FathomContext -Parameter Security` answers.** The thirteen section parameters (`-Environments`,
+  `-Security`, `-Watches`, ...) were documented under one combined heading, which the help compiler read as one
+  parameter, so each had no help of its own. Each now has its own, saying what its section holds.
 - **A USM protocol reads by the name an administrator gives it, on every face.** The names are net-snmp's (`MD5`,
   `SHA`, `SHA-256`, `AES`, `AES-256`, `AES-256C`) or the enumeration's (`HmacSha256`, `Aes256Reeder`), in any case. The
   command line took net-snmp's names, but the module's `-Auth`/`-Priv`, a configuration file's `Auth:`/`Priv:` and a

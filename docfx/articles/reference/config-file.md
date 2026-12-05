@@ -213,9 +213,9 @@ FathomConfiguration configuration = new FathomConfiguration()
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Users[].Name` | string | the USM user name a target's `User` refers to |
-| `Users[].Auth` | `None` · `HmacMd5` · `HmacSha1` · `HmacSha256` · `HmacSha384` · `HmacSha512` | the authentication protocol |
+| `Users[].Auth` | net-snmp's `MD5` · `SHA` · `SHA-256` · `SHA-384` · `SHA-512`, or `HmacMd5` · `HmacSha1` · `HmacSha256` · `HmacSha384` · `HmacSha512`; `None` | the authentication protocol, in any case |
 | `Users[].AuthPassword` | string, `[Secret]` | the authentication passphrase, at least 8 octets (RFC 3414 §11.2; a shorter one is refused, naming the row); a key-per-file secret or an environment variable is where it belongs |
-| `Users[].Priv` | `None` · `Des` · `Aes128` · `Aes192` · `Aes256` · `Aes192Reeder` · `Aes256Reeder` | the privacy protocol |
+| `Users[].Priv` | net-snmp's `DES` · `AES` · `AES-192` · `AES-256` · `AES-192C` · `AES-256C`, or `Des` · `Aes128` · `Aes192` · `Aes256` · `Aes192Reeder` · `Aes256Reeder`; `None` | the privacy protocol, in any case |
 | `Users[].PrivPassword` | string, `[Secret]` | the privacy passphrase, at least 8 octets |
 | `Users[].AuthKey` | hex, `[Secret]` | the authentication key instead of the passphrase (RFC 3414 §2.6's Ku, from `ConvertTo-SnmpUsmKey` or `UsmCrypto.Ku`); a store that holds this holds no passphrase. It is exactly the authentication hash's digest long — 16 octets (32 hex digits) for MD5, 20 for SHA, 32/48/64 for SHA-256/384/512 — and any other length is refused |
 | `Users[].PrivKey` | hex, `[Secret]` | the privacy key instead of the passphrase |

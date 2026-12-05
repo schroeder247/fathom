@@ -564,6 +564,33 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Contains(script.Contains("Get-SnmpValue", StringComparison.Ordinal) ? "sysName.0" : "1.3.6.1.2.1.1.5", shown, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// <b>Get-FathomContext shows what an administrator asks of it.</b> With no view it printed every property: the
+    /// MIB's first nodes as record text, the service provider, the configuration's sources and file providers. It shows
+    /// where the configuration came from, whether it holds, its environments and targets, how its polls are going, and
+    /// how many modules the MIB has.
+    /// </summary>
+    [Fact]
+    public void Get_FathomContext_shows_the_configuration_its_tree_and_its_polls_not_its_plumbing()
+    {
+        InitialSessionState state = InitialSessionState.CreateDefault();
+        state.ImportPSModule(Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1"));
+        using Runspace imported = RunspaceFactory.CreateRunspace(state);
+        imported.Open();
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = imported;
+        shell.AddScript($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Targets = @(@{{ Name = 'core-1'; Address = '{Address}' }}) }} }} }}; Get-FathomContext | Out-String -Width 200");
+        string shown = string.Concat(shell.Invoke().Select(line => line.BaseObject));
+        Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error));
+
+        Assert.Matches(@"Environments\s*:\s*lab", shown);
+        Assert.Matches(@"Targets\s*:\s*1", shown);
+        Assert.Matches(@"Polls\s*:\s*no watches", shown);
+        Assert.Matches(@"Mib\s*:\s*\d+ modules", shown);
+        Assert.DoesNotContain("ServiceProvider", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("MibNode {", shown, StringComparison.Ordinal);
+    }
+
     // ── the MIB ────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
