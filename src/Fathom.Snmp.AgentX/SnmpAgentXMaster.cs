@@ -65,6 +65,8 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     private readonly ConcurrentDictionary<uint, AgentXMasterConnection> _connections = new();
     private readonly List<(Socket Socket, EndPoint Endpoint)> _listeners = [];
     private readonly List<ChannelWriter<SnmpNotification>> _readers = [];
+    private readonly Lock _listening = new();
+    private readonly Lock _reading = new();
     private readonly SemaphoreSlim _sets = new(1, 1);
     private readonly AgentXOwnObjects _own;
     private readonly Counter<long>? _dispatched;
@@ -138,7 +140,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     {
         get
         {
-            lock (_listeners) return [.. _listeners.Select(listener => listener.Socket.LocalEndPoint ?? listener.Endpoint)];
+            lock (_listening) return [.. _listeners.Select(listener => listener.Socket.LocalEndPoint ?? listener.Endpoint)];
         }
     }
 
@@ -161,7 +163,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     public async IAsyncEnumerable<SnmpNotification> ReadNotificationsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var channel = Channel.CreateBounded<SnmpNotification>(new BoundedChannelOptions(1024) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
-        lock (_readers) _readers.Add(channel.Writer);
+        lock (_reading) _readers.Add(channel.Writer);
         try
         {
             await foreach (SnmpNotification notification in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
@@ -169,7 +171,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         }
         finally
         {
-            lock (_readers) _readers.Remove(channel.Writer);
+            lock (_reading) _readers.Remove(channel.Writer);
         }
     }
 
@@ -194,7 +196,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     {
         UnixFileMode mode = Permissions(_options.SocketPermissions);
         IEnumerable<string> listen = _options.Listen.Count > 0 ? _options.Listen : [AgentXEndpoint.Default];
-        lock (_listeners)
+        lock (_listening)
         {
             try
             {
@@ -221,7 +223,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         (Socket Socket, EndPoint Endpoint)[] listeners;
-        lock (_listeners) listeners = [.. _listeners];
+        lock (_listening) listeners = [.. _listeners];
         return Task.WhenAll(listeners.Select(listener => AcceptAsync(listener.Socket, listener.Endpoint, stoppingToken)));
     }
 
@@ -233,7 +235,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         _stopping = true;
         foreach (AgentXMasterSession session in _sessions.Values)
             await CloseAsync(session, AgentXCloseReason.Shutdown, "the master is shutting down", tell: true).ConfigureAwait(false);
-        lock (_listeners) CloseListeners();
+        lock (_listening) CloseListeners();
         foreach (AgentXMasterConnection connection in _connections.Values) await connection.Connection.DisposeAsync().ConfigureAwait(false);
         await base.StopAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -241,7 +243,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     /// <inheritdoc/>
     public override void Dispose()
     {
-        lock (_listeners) CloseListeners();
+        lock (_listening) CloseListeners();
         _sets.Dispose();
         base.Dispose();
     }
@@ -527,7 +529,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
             Varbinds: [.. varbinds.Skip(trapAt + 1)]);
         if (_logger.IsEnabled(LogLevel.Debug)) _logger.Notified(session.Id, notification.TrapOid.ToString());
         _notifications?.Add(1, new KeyValuePair<string, object?>(SnmpAgentXTelemetryNames.TagSubagent, session.Description));
-        lock (_readers)
+        lock (_reading)
             foreach (ChannelWriter<SnmpNotification> reader in _readers) reader.TryWrite(notification);
         return AgentXResponse.Done(notify.Header, up);
     }
