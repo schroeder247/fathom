@@ -117,13 +117,6 @@ public sealed class FathomOptionsGraphGenerator : IIncrementalGenerator
         return new Section(key, qualified, Pascal(key), cardinality, order, type.Locations.FirstOrDefault());
     }
 
-    private static string Shape(Section section)
-    {
-        if (section.Cardinality == 1) return "global::System.Collections.Generic.List<" + section.Type + ">";
-        if (section.Cardinality == 2) return "global::System.Collections.Generic.Dictionary<string, " + section.Type + ">";
-        return section.Type;
-    }
-
     private static string Sections(List<Section> sections)
     {
         var text = new StringBuilder();

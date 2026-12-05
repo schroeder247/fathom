@@ -225,7 +225,7 @@ public static class SnmpTypedObjects
 
             if (open.TryGetValue(key, out Gathering? row) && row.Cells.ContainsKey(name))
             {
-                yield return row.Bind<TRow>(table, key.Index, sample);
+                yield return row.Bind<TRow>(table, key.Index);
                 open.Remove(key);
                 row = null;
             }
@@ -241,7 +241,7 @@ public static class SnmpTypedObjects
         }
 
         foreach (((_, _, _, Oid index), Gathering row) in open)
-            yield return row.Bind<TRow>(table, index, null);
+            yield return row.Bind<TRow>(table, index);
     }
 
     /// <summary>A walk shaped into typed rows, by the columns the row type declares, in index order — no corpus needed.</summary>
@@ -288,7 +288,7 @@ public static class SnmpTypedObjects
         public Dictionary<string, SnmpValue> Cells { get; } = new(StringComparer.Ordinal);
         public DateTimeOffset At { get; set; } = at;
 
-        public SnmpRowSample<TRow> Bind<TRow>(MibTable<TRow> table, Oid index, SnmpVariableSample? next) where TRow : IMibRow<TRow>
+        public SnmpRowSample<TRow> Bind<TRow>(MibTable<TRow> table, Oid index) where TRow : IMibRow<TRow>
             => new(TRow.Bind(new SnmpRow(table.Name, index, Cells)), At) { Environment = environment, Scope = scope, Target = target };
     }
 }

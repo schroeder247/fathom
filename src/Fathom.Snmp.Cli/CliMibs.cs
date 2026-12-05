@@ -85,6 +85,7 @@ internal sealed partial class CliApp
         await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["modules", "scope", "state", "source", "assembly"]);
         foreach (CacheEntry entry in Entries(parse))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             string modules = entry.Manifest is null ? "(unverified)" : string.Join(", ", entry.Manifest.Modules);
             string source = entry.Manifest is { Sources.Count: > 0 } held ? held.Sources[0].Path : "";
             string assembly = entry.Manifest is null ? entry.Directory : Path.Combine(entry.Directory, entry.Manifest.Assembly);
@@ -102,6 +103,7 @@ internal sealed partial class CliApp
         int checkedCount = 0, bad = 0;
         foreach (CacheEntry entry in Entries(parse))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             checkedCount++;
             if (entry.State is MibAssemblyState.Current) continue;
             bad++;

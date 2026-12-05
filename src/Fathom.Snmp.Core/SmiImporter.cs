@@ -35,7 +35,6 @@ public static class SmiImporter
         logger ??= NullLogger.Instance;
         var collected = new List<SmiDiagnostic>();
         var raws = new List<SmiRawDefinition>();
-        var imports = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var conventions = new Dictionary<string, SmiTextualConvention>(StringComparer.Ordinal);
         int moduleCount = 0;
         foreach ((string source, string text) in sources)
@@ -50,7 +49,6 @@ public static class SmiImporter
                     // one of them, deterministically, rather than whichever module was read last.
                     foreach (SmiTextualConvention convention in module.TextualConventions)
                         conventions.TryAdd(convention.Name, convention);
-                    if (module.Imports.Count > 0) imports[module.Name] = module.Imports;
                 }
             }
             catch (Exception ex)
@@ -62,7 +60,7 @@ public static class SmiImporter
         IReadOnlyList<MibNode> nodes = Resolve(raws, baseProvider, logger, collected, conventions);
         logger.ModulesImported(moduleCount, nodes.Count);
         if (diagnostics is not null) foreach (SmiDiagnostic d in collected) diagnostics.Add(d);
-        return new MibImportResult(nodes, collected, imports);
+        return new MibImportResult(nodes, collected);
     }
 
     /// <summary>Resolve already-parsed definitions to OIDs.</summary>

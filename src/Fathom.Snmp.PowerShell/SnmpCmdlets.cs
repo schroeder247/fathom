@@ -753,7 +753,7 @@ public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
         if (groups.Length > 0)
         {
             SnmpObjectReference[] plain = [.. asked.Where(reference => !types.TryGetGroup(reference.Oid, out _))];
-            return (target, cancellationToken) => WithGroupsAsync(channels.Create(target), plain, groups, target, mib, cancellationToken);
+            return (target, cancellationToken) => WithGroupsAsync(channels.Create(target), plain, groups, target, cancellationToken);
         }
 
         if (Next) return (target, cancellationToken) => channels.Create(target).GetNextAsync(asked, cancellationToken).Select(sample => Stamped(sample, target));
@@ -763,7 +763,7 @@ public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
 
 
     private static async IAsyncEnumerable<object> WithGroupsAsync(
-        ISnmpChannel channel, SnmpObjectReference[] plain, MibObject[] groups, SnmpTarget target, SnmpMib mib,
+        ISnmpChannel channel, SnmpObjectReference[] plain, MibObject[] groups, SnmpTarget target,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (plain.Length > 0)

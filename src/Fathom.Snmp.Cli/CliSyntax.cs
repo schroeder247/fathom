@@ -397,7 +397,7 @@ internal sealed class CliSyntax
         complete.Hidden = true;
 
         foreach (Command needsConfiguration in new[] { identify, neighbors, links, watch, show, validate })
-            needsConfiguration.Validators.Add(result => RequireConfiguration(result, needsConfiguration.Name));
+            needsConfiguration.Validators.Add(result => RequireConfiguration(result));
         export.Validators.Add(result =>
         {
             if (result.GetValue(ExportTarget) is null && Configured(result) is null)
@@ -497,7 +497,7 @@ internal sealed class CliSyntax
     // An option's default is not yet its value while the parse is being checked, so the default is asked for here.
     private string? Configured(CommandResult result) => Read(result, Config) ?? _verbs.DefaultConfiguration;
 
-    private void RequireConfiguration(CommandResult result, string command)
+    private void RequireConfiguration(CommandResult result)
     {
         if (Configured(result) is null)
             result.AddError($"{Usage(result.Command)[7..]} reads the configuration's tree; give it with --config fathom.yaml, name it in {CliReach.ConfigurationVariable}, or keep one as fathom.yaml in the per-user configuration folder");
