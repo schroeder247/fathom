@@ -137,6 +137,8 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1601 | Error | `ListenerLog.RequestFailed` | `The agent failed handling a request from {Source} and it went unanswered` |
 | Fathom.Snmp.Core | 1602 | Warning | `ListenerLog.NoEngineIdentity` | `Agent '{Agent}' serves v1 and v2c only: there are USM users, but no engine identity to serve them under. Set Fathom:Agents:{Agent}:EngineId to a stable hex identity, or Fathom:Agents:{Agent}:EngineIdFile to a path where one is minted and kept, to serve v3` |
 | Fathom.Snmp.Core | 1603 | Warning | `ListenerLog.RequestRefused` | `An SNMPv3 request from {Source} was refused by USM: {Reason}` |
+| Fathom.Snmp.Core | 1604 | Debug | `ListenerLog.RequestAnswered` | `{Operation} from {Source}: {Count} varbind(s), request-id {RequestId}; answered {Status}` |
+| Fathom.Snmp.Core | 1605 | Debug | `ListenerLog.RequestDeclined` | `{Operation} from {Source} (request-id {RequestId}) was declined and not answered, as a request in a community the agent does not accept is` |
 | Fathom.Snmp.Core | 1610 | Information | `SocketSetLog.Bound` | `listening on {EndPoint}: {Sockets} socket(s), one per address` |
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Snmp.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |

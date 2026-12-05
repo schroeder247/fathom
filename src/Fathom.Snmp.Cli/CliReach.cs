@@ -138,6 +138,14 @@ internal sealed class CliReach : IAsyncDisposable
         // code is folded after files, what fathom mib import compiled and then what --mibs names: the nearest last.
         services.AddSnmpMib(corpus => Named(Imported(corpus), mibs));
 
+        Logging(services, log);
+    }
+
+    /// <summary>The log on stderr, as every command has it: the console provider, one line a record, and how much it says.</summary>
+    /// <param name="services">Where the logging goes.</param>
+    /// <param name="log">How much is logged, and how.</param>
+    internal static void Logging(IServiceCollection services, CliLog log)
+    {
         // The framework's console provider writing to stderr, one line a record -- so a rule, an audit or the log sink
         // is seen beside the samples, and a pipe of stdout stays samples only. The configuration's Logging words filter
         // it; the context redacts, so a secret arrives erased. Colour is stderr's to decide, since stderr is where it
@@ -165,6 +173,11 @@ internal sealed class CliReach : IAsyncDisposable
             foreach (string category in (string[])[FathomLogKind.Category(FathomLogKind.Wire, null), FathomLogKind.Category(FathomLogKind.Reads, null)])
                 filters.Rules.Add(new LoggerFilterRule(provider, category, log.Verbose ? LogLevel.Debug : LogLevel.None, null));
             filters.Rules.Add(new LoggerFilterRule(provider, "Polly", LogLevel.None, null));
+
+            // A served agent's own end of the wire (fathom serve, a configuration's Agents:): each request it answered
+            // or declined (1604, 1605) under --verbose; its warnings -- a datagram it could not read, a USM refusal --
+            // always, since nothing else the command says reports them.
+            filters.Rules.Add(new LoggerFilterRule(provider, "Fathom.Agent", log.Verbose ? LogLevel.Debug : LogLevel.Warning, null));
         });
     }
 

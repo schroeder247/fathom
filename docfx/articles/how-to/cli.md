@@ -88,7 +88,7 @@ prints the tool's version.
 | `--mibs <path>` | none | a MIB file or directory to load before the command resolves names; repeat for more |
 | `--config <file>` | `FATHOM_CONFIG`, else `fathom.yaml` in the per-user configuration folder | the configuration (`fathom.yaml`, `.json`, `.ini`, or a key-per-file directory), read as every face reads one: the file, its environment overlay, `Fathom__…` environment variables and the credentials directory over it. A target is then a name in it, a scope a path (`lab`, `lab/dc-a`, `*`), a v3 user a name in its `Security` section |
 | `--output text\|table\|json\|jsonl\|csv` | `text` | how the records are written; see [Output formats](#output-formats) |
-| `--verbose`, `--quiet` | neither | the wire log (each request, each retransmit) on stderr; or stderr kept to failures |
+| `--verbose`, `--quiet` | neither | the wire log (each request, each retransmit; for `serve`, each request answered or declined) on stderr; or stderr kept to failures |
 | `--user <name>` | none | the SNMPv3 user; see [SNMPv3](#snmpv3) |
 | `--auth-protocol`, `--priv-protocol` | none | the v3 user's protocols, when the configuration does not declare the user |
 | `--engine-id <hex>` | discovered | the agent's engine ID, when known: the keys are localized to it and discovery is skipped |

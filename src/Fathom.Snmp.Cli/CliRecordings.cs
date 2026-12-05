@@ -4,6 +4,8 @@ using System.CommandLine;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Fathom.Cli;
 
@@ -73,10 +75,15 @@ internal sealed partial class CliApp
 
         SnmpVariableSet recorded = SnmpRecording.LoadSnmprec(path);
         string community = parse.GetValue(_syntax.ServeCommunity) ?? (_environment(CliReach.CommunityVariable) is { Length: > 0 } exported ? exported : "public");
+        // The log every command has, so --verbose shows each request the agent answered or declined.
+        ServiceCollection logging = [];
+        CliReach.Logging(logging, Log(parse));
+        await using ServiceProvider loggers = logging.BuildServiceProvider();
+        ILogger? agentLog = loggers.GetService<ILoggerFactory>()?.CreateLogger($"Fathom.Agent.{Path.GetFileNameWithoutExtension(path)}");
         ISnmpListener served;
         try
         {
-            served = recorded.Serve(listen, community);
+            served = recorded.Serve(listen, community, logger: agentLog);
         }
         catch (SocketException refused)
         {

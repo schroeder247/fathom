@@ -146,12 +146,17 @@ public sealed class UdpSnmpListener : ISnmpListener
                         .ConfigureAwait(false);
 
                     // No reply is an answer: a bad community earns silence, because an error would confirm
-                    // the port is an agent.
-                    if (reply is null) continue;
+                    // the port is an agent. Silence on the wire, not in the log: at Debug the agent says it declined.
+                    if (reply is null)
+                    {
+                        _logger?.RequestDeclined(request.Pdu.Type, from, request.Pdu.RequestId);
+                        continue;
+                    }
 
                     var buffer = new ArrayBufferWriter<byte>();
                     _codec.Encode(reply, buffer);
                     answer = buffer.WrittenMemory;
+                    _logger?.RequestAnswered(request.Pdu.Type, from, request.Pdu.Varbinds.Count, request.Pdu.RequestId, reply.Pdu.Status);
                 }
 
                 // By the socket it arrived on: from the address it was asked on.
@@ -213,6 +218,14 @@ internal static partial class ListenerLog
 
     [LoggerMessage(EventId = 1601, Level = LogLevel.Error, Message = "The agent failed handling a request from {Source} and it went unanswered")]
     public static partial void RequestFailed(this ILogger logger, Exception failure, string source);
+
+    // The agent's end of the client's 1100/1101, at Debug as theirs are: what was asked, by whom, and how it was
+    // answered -- or that it was declined, which is how an agent refuses a community. Never the community itself.
+    [LoggerMessage(EventId = 1604, Level = LogLevel.Debug, Message = "{Operation} from {Source}: {Count} varbind(s), request-id {RequestId}; answered {Status}")]
+    public static partial void RequestAnswered(this ILogger logger, PduType operation, IPEndPoint source, int count, int requestId, SnmpErrorStatus status);
+
+    [LoggerMessage(EventId = 1605, Level = LogLevel.Debug, Message = "{Operation} from {Source} (request-id {RequestId}) was declined and not answered, as a request in a community the agent does not accept is")]
+    public static partial void RequestDeclined(this ILogger logger, PduType operation, IPEndPoint source, int requestId);
 
     [LoggerMessage(EventId = 1603, Level = LogLevel.Warning, Message = "An SNMPv3 request from {Source} was refused by USM: {Reason}")]
     public static partial void RequestRefused(this ILogger logger, string source, string reason);

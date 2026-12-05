@@ -97,6 +97,41 @@ public sealed class UdpSnmpListenerTests
         Assert.Equal(2, log.GetSnapshot().Count(r => r.Id.Id == 1600));          // each dropped, and said
     }
 
+    /// <summary>
+    /// <b>An agent traces what it answered, and what it declined.</b> The client traced every request it sent (1100)
+    /// and every answer (1101); the agent said nothing of a request it answered, and nothing of one it declined, which
+    /// is how it refuses a community it does not accept -- so "my manager gets no answer" had no trace at the agent's
+    /// end. At Debug, as the client's are: what was asked, by whom, its request id and how it was answered (1604), or
+    /// that it was declined (1605), never with the community it carried.
+    /// </summary>
+    [Fact]
+    public async Task An_agent_traces_a_request_it_answers_and_one_it_declines_without_the_community()
+    {
+        (FakeLogCollector log, ILogger logger) = Logging();
+        var agent = new SnmpAgent(Served(), "the-real-community");
+        await using var listener = new UdpSnmpListener(
+            agent, new IPEndPoint(IPAddress.Loopback, 0), options: new SnmpListenerOptions { Concurrency = 1 }, logger: logger);
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+
+        await socket.SendToAsync(Community("a-guess", PduType.GetRequest, 41, new Varbind(SysName, SnmpValue.Null)), SocketFlags.None, listener.EndPoint);
+        await socket.SendToAsync(Community("the-real-community", PduType.GetRequest, 42, new Varbind(SysName, SnmpValue.Null)), SocketFlags.None, listener.EndPoint);
+        byte[] buffer = new byte[2048];
+        using var patience = new CancellationTokenSource(Eventually.Patience);
+        await socket.ReceiveFromAsync(buffer, SocketFlags.None, new IPEndPoint(IPAddress.Loopback, 0), patience.Token);
+        Assert.True(await Eventually.TrueAsync(() => log.GetSnapshot().Any(r => r.Id.Id == 1604)));
+
+        FakeLogRecord declined = Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1605);
+        FakeLogRecord answered = Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1604);
+        Assert.Equal(LogLevel.Debug, declined.Level);
+        Assert.Contains("41", declined.Message, StringComparison.Ordinal);
+        Assert.Contains("GetRequest", answered.Message, StringComparison.Ordinal);
+        Assert.Contains("42", answered.Message, StringComparison.Ordinal);
+        Assert.Contains("NoError", answered.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(log.GetSnapshot(), r => r.Message.Contains("community", StringComparison.Ordinal) && r.Message.Contains("a-guess", StringComparison.Ordinal));
+        Assert.DoesNotContain(log.GetSnapshot(), r => r.Message.Contains("the-real-community", StringComparison.Ordinal));
+    }
+
     private static (FakeLogCollector Log, ILogger Logger) Logging()
     {
         var provider = new FakeLoggerProvider();
