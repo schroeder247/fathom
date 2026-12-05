@@ -14,7 +14,7 @@ cannot see -- that the .NET runtime each command line carries has its notice in 
 and test gate first (dotnet build Fathom.slnx -warnaserror; dotnet test --solution Fathom.slnx), as the release
 workflow does.
 
-  Fathom.Snmp-<version>.zip                       the PowerShell module: a Fathom folder to put on $env:PSModulePath
+  Fathom.Snmp-<version>.zip                       the PowerShell module: a Fathom.Snmp folder to put on $env:PSModulePath
   fathom-snmp-<version>-<rid>.tar.gz|zip           the CLI, self-contained (no .NET needed), one per platform: a folder to
                                               unpack and run, the same folder every installer installs
   fathom-snmp-<version>-<rid>-bundle.tar.gz|zip    the CLI, the module and the SDK packages, with an install script, for

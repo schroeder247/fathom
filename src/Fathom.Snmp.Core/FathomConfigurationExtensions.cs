@@ -7,6 +7,19 @@ using Microsoft.Extensions.Logging;
 namespace Fathom;
 
 /// <summary>
+/// <b>Options a section keeps by name</b>: an environment, a scope, a watch, a policy, a sink, a channel profile, a
+/// receiver, an agent -- the rows <see cref="FathomConfigurationExtensions.Add{T}(IDictionary{string, T}, string)"/>
+/// adds and continues.
+/// </summary>
+/// <remarks>
+/// A constraint, not a contract. <c>Add(name)</c> is an extension on <see cref="IDictionary{TKey, TValue}"/>, so
+/// without it every <c>IDictionary&lt;string, T&gt;</c> in a program that says <c>using Fathom;</c> gained a verb
+/// that adds a new <c>T</c>; with it, only Fathom's own sections do.
+/// </remarks>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1040:Avoid empty interfaces", Justification = "a generic constraint that keeps the section verbs off every other dictionary; it has nothing to declare")]
+public interface IFathomNamedOptions;
+
+/// <summary>
 /// <b>The configuration, written in C#.</b> The same options graph a YAML or JSON file binds to and a PowerShell
 /// hashtable casts to, built as a chain that descends the tree it describes — because they are one and the
 /// same thing, and the proof is <see cref="FathomConfiguration.ToDictionary"/> giving the same dictionary for all
@@ -36,7 +49,7 @@ namespace Fathom;
 /// <code>
 /// services.AddFathom(snmp =>
 /// {
-///     snmp.WithUser("ops", AuthProtocol.HmacSha256, "auth-pass", PrivProtocol.Aes128, "priv-pass");
+///     snmp.AddUser("ops", AuthProtocol.HmacSha256, "auth-pass", PrivProtocol.Aes128, "priv-pass");
 ///     snmp.Environments.Add("acme", acme => acme
 ///         .WithTimeout(TimeSpan.FromSeconds(2))
 ///         .Scope("hq", hq => hq
@@ -60,7 +73,7 @@ public static class FathomConfigurationExtensions
     /// <param name="name">The row's name.</param>
     /// <param name="configure">The row's words.</param>
     /// <returns>The section, so a sibling follows.</returns>
-    public static IDictionary<string, T> Add<T>(this IDictionary<string, T> section, string name, Action<T> configure) where T : class, new()
+    public static IDictionary<string, T> Add<T>(this IDictionary<string, T> section, string name, Action<T> configure) where T : class, IFathomNamedOptions, new()
     {
         ArgumentNullException.ThrowIfNull(configure);
         configure(section.Add(name));
@@ -70,7 +83,7 @@ public static class FathomConfigurationExtensions
     /// <summary>The row of that name, added if it was not there — the handle, to descend from later.</summary>
     /// <param name="section">The section.</param>
     /// <param name="name">The row's name.</param>
-    public static T Add<T>(this IDictionary<string, T> section, string name) where T : class, new()
+    public static T Add<T>(this IDictionary<string, T> section, string name) where T : class, IFathomNamedOptions, new()
     {
         ArgumentNullException.ThrowIfNull(section);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

@@ -1,7 +1,7 @@
 ---
 external help file: Fathom.Snmp.PowerShell.dll-Help.xml
 Module Name: Fathom.Snmp
-online version:
+online version: https://schroeder247.github.io/fathom/powershell/Set-FathomContext.html
 schema: 2.0.0
 ---
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
@@ -195,7 +195,7 @@ A context piped in is a configuration to build on: the new context starts from t
 ### EXAMPLE 8
 ```powershell
 Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysUpTime -Interval 1s | Set-FathomContext
-Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, @{ Name = 'Value'; Expression = { [timespan]$_.Value } }
+Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
@@ -282,8 +282,188 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Exchange, -Logging, -Security, -Mibs, -Identify, -Policies, -Environments, -Channels, -Receivers, -Agents, -Watches, -Sinks, -Api
-The configuration's top-level sections, one dynamic parameter each, each a hashtable: -Environments, -Policies, -Channels, -Receivers, -Agents, -Watches and -Sinks keyed by name; -Exchange, -Logging, -Security, -Mibs, -Identify and -Api the section's own keys. Given alone they write the current context in place, each replacing its section (over a followed file, layering by name, a list always whole); given beside -Properties or -Path they apply to the new context. What each section holds is the configuration reference of the documentation site.
+### -Exchange
+The configuration's Exchange section, as a hashtable of its own keys: the socket set every channel shares, sized once when the sockets open. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Logging
+The configuration's Logging section, as a hashtable of its own keys: the levels and the wire's trace buffer for the whole context, which an environment, scope or target may override. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Security
+The configuration's Security section, as a hashtable of its own keys: the SNMPv3 USM users (Users) a target's User names, each with its protocols and its passphrases or keys. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Mibs
+The configuration's Mibs section, as a hashtable of its own keys: the MIB directories, module files and compiled assemblies names resolve against, and whether MIB text is compiled. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Identify
+The configuration's Identify section, as a hashtable of its own keys: when the tree asks its devices what they are, and how many LLDP hops it follows. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Policies
+The configuration's Policies section, as a hashtable of keyed by policy name: what must hold wherever a node matches a policy or names it. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Environments
+The configuration's Environments section, as a hashtable of keyed by environment name: the tree, an address space with its scopes and targets and how they are reached. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Channels
+The configuration's Channels section, as a hashtable of keyed by channel name: named ways to reach a device, made on demand and never polled. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Receivers
+The configuration's Receivers section, as a hashtable of keyed by receiver name: where traps and informs arrive. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Agents
+The configuration's Agents section, as a hashtable of keyed by agent name: the agents this process serves. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Watches
+The configuration's Watches section, as a hashtable of keyed by watch name: what to collect and how often, in force wherever a node assigns it. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Sinks
+The configuration's Sinks section, as a hashtable of keyed by sink name: where the data goes. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+
+```yaml
+Type: IDictionary
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Api
+The configuration's Api section, as a hashtable of its own keys: where the context is served over HTTP. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
 
 ```yaml
 Type: IDictionary

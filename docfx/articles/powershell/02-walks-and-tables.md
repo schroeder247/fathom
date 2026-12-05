@@ -24,21 +24,21 @@ Target             Object                       Value
 ------             ------                       -----
 core-2             sysDescr.0                   Fathom lab switch
 core-2             sysObjectID.0                linux
-core-2             sysUpTimeInstance            3.04:05:06
+core-2             sysUpTimeInstance            3.04:05:06.00
 core-2             sysContact.0                 noc@example.net
 core-2             sysName.0                    core-2
 core-2             sysLocation.0                dc-a, rack 5
 core-2             sysServices.0                0
-core-2             sysORLastChange.0            00:00:00
+core-2             sysORLastChange.0            00:00:00.00
 core-2             sysORID.1                    ifMIB
 core-2             sysORID.2                    lldpMIB
 core-2             sysORID.3                    ipMIB
 core-2             sysORDescr.1                 IF-MIB
 core-2             sysORDescr.2                 LLDP-MIB
 core-2             sysORDescr.3                 IP-MIB
-core-2             sysORUpTime.1                00:00:00
-core-2             sysORUpTime.2                00:00:00
-core-2             sysORUpTime.3                00:00:00
+core-2             sysORUpTime.1                00:00:00.00
+core-2             sysORUpTime.2                00:00:00.00
+core-2             sysORUpTime.3                00:00:00.00
 ```
 
 One sample per object, in OID order, the same shape `Get-SnmpValue` emits. The `sysOR` rows at the end are

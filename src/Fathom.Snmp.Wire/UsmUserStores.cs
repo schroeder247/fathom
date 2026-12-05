@@ -114,7 +114,7 @@ internal static class KeyValueText
         {
             string line = raw.Trim();
             if (line.Length == 0 || line[0] == '#') continue;
-            int eq = line.IndexOf('=');
+            int eq = line.IndexOf('=', StringComparison.Ordinal);
             if (eq <= 0) continue;
             yield return (line[..eq].Trim(), line[(eq + 1)..].Trim());
         }
@@ -124,10 +124,14 @@ internal static class KeyValueText
 /// <summary>
 /// The on-disk / in-blob text form of a USM user's secret material — a few <c>key = value</c> lines, so a kernel
 /// keyring payload and a systemd credential file share one format. The user <b>name</b> comes from outside (the
-/// file name / key description); this carries the protocols and passphrases.
+/// file name / key description); this carries the rest of what a <see cref="UsmUser"/> is: the protocols, a
+/// passphrase or the key it means for each, the context, and the engine the user belongs to when one is given.
 /// </summary>
 public static class UsmUserText
 {
+    /// <summary>The keys the text form has, as <see cref="Format"/> writes them; a reader matches them without regard to case.</summary>
+    private static readonly string[] Keys = ["auth", "authPassword", "authKey", "priv", "privPassword", "privKey", "context", "engineId"];
+
     /// <summary>Render a user's secret material (name is carried by the file/key, not here).</summary>
     public static string Format(UsmUser user)
     {
@@ -135,51 +139,73 @@ public static class UsmUserText
         var sb = new StringBuilder();
         sb.Append("auth=").Append(user.Auth).Append('\n');
         if (!user.AuthPassword.IsEmpty) sb.Append("authPassword=").Append(user.AuthPassword.Reveal()).Append('\n');
+        if (!user.AuthKey.IsEmpty) sb.Append("authKey=").Append(user.AuthKey.Reveal()).Append('\n');
         sb.Append("priv=").Append(user.Priv).Append('\n');
         if (!user.PrivPassword.IsEmpty) sb.Append("privPassword=").Append(user.PrivPassword.Reveal()).Append('\n');
+        if (!user.PrivKey.IsEmpty) sb.Append("privKey=").Append(user.PrivKey.Reveal()).Append('\n');
         if (user.ContextName.Length > 0) sb.Append("context=").Append(user.ContextName).Append('\n');
+        if (user.EngineId.Length > 0) sb.Append("engineId=").Append(user.EngineId).Append('\n');
         return sb.ToString();
     }
 
-    /// <summary>Parse a user named <paramref name="userName"/> from its text material.</summary>
+    /// <summary>
+    /// Parse a user named <paramref name="userName"/> from its text material: a user RFC 3414 has, or no user.
+    /// </summary>
+    /// <remarks>
+    /// The text is written by hand and read into an engine that derives a key from every user it is handed
+    /// before it judges a single datagram, so nothing here is passed over. A key the form does not have is
+    /// refused by name — <c>authpass</c> for <c>authPassword</c> would otherwise read as a protocol with no
+    /// passphrase — and the user the lines add up to is held to <see cref="UsmUser.Validate(string)"/>: a level the
+    /// RFC defines, something to derive each key from, a passphrase of at least eight octets.
+    /// </remarks>
+    /// <param name="userName">The user's name, from the file name or the key's description.</param>
+    /// <param name="text">The credential's <c>key = value</c> lines.</param>
+    /// <exception cref="FormatException">
+    /// A line's key is not one the form has, a protocol is not one USM defines, or the lines do not describe a
+    /// user RFC 3414 has.
+    /// </exception>
     public static UsmUser Parse(string userName, string text)
     {
         ArgumentException.ThrowIfNullOrEmpty(userName);
         ArgumentNullException.ThrowIfNull(text);
         AuthProtocol auth = AuthProtocol.None;
         PrivProtocol priv = PrivProtocol.None;
-        string? authPassword = null, privPassword = null, context = string.Empty;
+        string? authPassword = null, privPassword = null, authKey = null, privKey = null;
+        string context = string.Empty, engineId = string.Empty;
 
         foreach ((string key, string value) in KeyValueText.Lines(text))
         {
             // OrdinalIgnoreCase comparisons — no per-line lowercase allocation.
-            if (key.Equals("auth", StringComparison.OrdinalIgnoreCase)) auth = Protocol<AuthProtocol>(userName, key, value);
+            if (key.Equals("auth", StringComparison.OrdinalIgnoreCase)) auth = AuthProtocol.TryParseName(value, out AuthProtocol named) ? named : throw new FormatException($"USM user '{userName}': {AuthProtocol.ParseNameMessage(value)}");
             else if (key.Equals("authPassword", StringComparison.OrdinalIgnoreCase)) authPassword = value;
-            else if (key.Equals("priv", StringComparison.OrdinalIgnoreCase)) priv = Protocol<PrivProtocol>(userName, key, value);
+            else if (key.Equals("authKey", StringComparison.OrdinalIgnoreCase)) authKey = value;
+            else if (key.Equals("priv", StringComparison.OrdinalIgnoreCase)) priv = PrivProtocol.TryParseName(value, out PrivProtocol named) ? named : throw new FormatException($"USM user '{userName}': {PrivProtocol.ParseNameMessage(value)}");
             else if (key.Equals("privPassword", StringComparison.OrdinalIgnoreCase)) privPassword = value;
+            else if (key.Equals("privKey", StringComparison.OrdinalIgnoreCase)) privKey = value;
             else if (key.Equals("context", StringComparison.OrdinalIgnoreCase)) context = value;
+            else if (key.Equals("engineId", StringComparison.OrdinalIgnoreCase)) engineId = value;
+            // The key, never the value: the line may be a passphrase under a misspelt name.
+            else throw new FormatException(
+                $"USM user '{userName}': '{key}' is not a key a credential has (expected one of: {string.Join(", ", Keys)})");
         }
 
-        return new UsmUser
+        var user = new UsmUser
         {
             UserName = userName,
             Auth = auth,
             AuthPassword = authPassword,
+            AuthKey = authKey,
             Priv = priv,
             PrivPassword = privPassword,
-            ContextName = context ?? string.Empty,
+            PrivKey = privKey,
+            ContextName = context,
+            EngineId = engineId,
         };
+        // One refusal for a reader to catch: text that is not a credential, whichever rule it broke.
+        try { user.Validate(); }
+        catch (ArgumentException unusable) { throw new FormatException(unusable.Message, unusable); }
+        return user;
     }
-
-    // Enum.Parse said only "Requested value 'SHA-256' was not found" — no user, no field, no list of what
-    // WOULD have worked — and it also accepts bare numbers, so `auth = 4` silently meant HmacSha256 and
-    // `auth = 999` threw OverflowException. A credential file is written by hand; the message it gets back
-    // when it is wrong is the whole difference between a two-minute fix and an afternoon.
-    private static T Protocol<T>(string userName, string key, string value) where T : struct, Enum
-        => Enum.TryParse(value, ignoreCase: true, out T parsed) && Enum.IsDefined(parsed)
-            ? parsed
-            : throw new FormatException(
-                $"USM user '{userName}': '{value}' is not a valid {key} protocol (expected one of: {string.Join(", ", Enum.GetNames<T>())})");
 
     /// <summary>Parse from a raw UTF-8 payload (a keyring key's value).</summary>
     public static UsmUser Parse(string userName, ReadOnlySpan<byte> payload)
@@ -277,6 +303,9 @@ public sealed class DirectoryUsmUserStore : IUsmUserStore
                     // file dropped EVERY v3 request from every user and left nothing behind but a
                     // per-datagram "v3 processing failed". A skipped user simply does not exist, so their
                     // requests draw usmStatsUnknownUserNames — diagnosable, and never a weaker credential.
+                    // A file that parses and is no user RFC 3414 has is the same case one step later, and
+                    // UsmUserText refuses it the same way: the engine derives a key from every user it is
+                    // handed, and one it cannot derive from costs the others theirs exactly as the throw did.
                     _logger.UsmCredentialUnreadable(user, ex.Message);
                 }
             }

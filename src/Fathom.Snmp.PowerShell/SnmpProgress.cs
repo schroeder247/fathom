@@ -19,24 +19,35 @@ internal static class SnmpProgress
     /// <param name="cmdlet">The cmdlet whose pipeline thread this is.</param>
     /// <param name="activity">The bar's activity, for the record that completes it.</param>
     /// <param name="id">The bar's id; a child bar names its parent in the records it reports.</param>
-    /// <param name="work">The work, given where to report.</param>
-    public static T Run<T>(Cmdlet cmdlet, string activity, int id, Func<IProgress<ProgressRecord>, T> work)
+    /// <param name="work">The work, given where to report and the token the engine cancels when the pipeline stops (Ctrl+C).</param>
+    public static T Run<T>(Cmdlet cmdlet, string activity, int id, Func<IProgress<ProgressRecord>, CancellationToken, T> work)
     {
+        CancellationToken stopping = cmdlet.PipelineStopToken;
         using var reports = new BlockingCollection<ProgressRecord>();
         Task<T> running = Task.Run(() =>
         {
-            try { return work(new Reporter(reports)); }
+            try { return work(new Reporter(reports), stopping); }
             finally { reports.CompleteAdding(); }
         });
 
         try
         {
-            foreach (ProgressRecord record in reports.GetConsumingEnumerable()) cmdlet.WriteProgress(record);
+            foreach (ProgressRecord record in reports.GetConsumingEnumerable(stopping)) cmdlet.WriteProgress(record);
             return running.GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+            // The shell stopped the cmdlet. The work holds the same token, so it ends at its next await; it is
+            // waited for, so that nothing still reports into the collection this method is about to dispose.
+            try { running.GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) { /* stopped, as asked */ }
+            throw new PipelineStoppedException();
         }
         finally
         {
-            cmdlet.WriteProgress(new ProgressRecord(id, activity, "done") { RecordType = ProgressRecordType.Completed });
+            // A stopped pipeline takes no more records; the shell clears the bar itself.
+            if (!stopping.IsCancellationRequested)
+                cmdlet.WriteProgress(new ProgressRecord(id, activity, "done") { RecordType = ProgressRecordType.Completed });
         }
     }
 

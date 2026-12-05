@@ -27,10 +27,7 @@ public static class SnmpSnapshot
         ArgumentNullException.ThrowIfNull(source);
         mib ??= source.NamesWith();
 
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in
-            source.WalkAsync(mib.Resolve(branch), cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.WalkAsync(mib.Resolve(branch), cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
 
         SnmpSingleTarget.Ensure(samples, nameof(SnapshotAsync));
         return SnmpVariableSet.From(samples, mib, (source as IFathomTargetNode)?.Target);
@@ -82,10 +79,7 @@ public static class SnmpSnapshot
         ArgumentNullException.ThrowIfNull(source);
         mib ??= source.NamesWith();
 
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in
-            source.GetAsync(mib.Resolve(objects), cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.GetAsync(mib.Resolve(objects), cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
 
         SnmpSingleTarget.Ensure(samples, nameof(ReadAsync));
         return SnmpVariableSet.From(samples, mib, (source as IFathomTargetNode)?.Target);
@@ -113,7 +107,7 @@ public static class SnmpSnapshot
     {
         ArgumentNullException.ThrowIfNull(scope);
         mib ??= scope.NamesWith();
-        return PerTarget(scope, await GatherAsync(scope.WalkAsync(mib.Resolve(branch), cancellationToken)).ConfigureAwait(false), mib);
+        return PerTarget(scope, await scope.WalkAsync(mib.Resolve(branch), cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false), mib);
     }
 
     /// <summary>Read the named objects from every target in a scope at once: one set per target, addressed by name.</summary>
@@ -129,7 +123,7 @@ public static class SnmpSnapshot
     {
         ArgumentNullException.ThrowIfNull(scope);
         mib ??= scope.NamesWith();
-        return PerTarget(scope, await GatherAsync(scope.GetAsync(mib.Resolve(objects), cancellationToken)).ConfigureAwait(false), mib);
+        return PerTarget(scope, await scope.GetAsync(mib.Resolve(objects), cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false), mib);
     }
 
     /// <summary>Snapshot one target: its set. A target is a scope of one, so it gets the single set, not a collection.</summary>
@@ -224,25 +218,18 @@ public static class SnmpSnapshot
         string activity = $"Reading {TSnapshot.Definition.Name}";
         int steps = 1 + TSnapshot.Tables.Count;
         progress?.Report(new SnmpReadProgress(activity, "scalars", 0, 0, steps));
-        List<SnmpVariableSample> scalars = TSnapshot.Scalars.Count == 0 ? [] : await GatherAsync(source.GetAsync(TSnapshot.Scalars, cancellationToken)).ConfigureAwait(false);
+        List<SnmpVariableSample> scalars = TSnapshot.Scalars.Count == 0 ? [] : await source.GetAsync(TSnapshot.Scalars, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         var walked = new List<SnmpVariableSample>();
         int done = 1;
         foreach (SnmpObjectReference table in TSnapshot.Tables)
         {
             progress?.Report(new SnmpReadProgress(activity, table.Name, scalars.Count + walked.Count, done, steps));
-            walked.AddRange(await GatherAsync(source.WalkAsync(table, cancellationToken)).ConfigureAwait(false));
+            walked.AddRange(await source.WalkAsync(table, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false));
             done++;
         }
 
         progress?.Report(new SnmpReadProgress(activity, null, scalars.Count + walked.Count, steps, steps));
         return (scalars, walked);
-    }
-
-    private static async Task<List<SnmpVariableSample>> GatherAsync(IAsyncEnumerable<SnmpVariableSample> samples)
-    {
-        var gathered = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in samples.ConfigureAwait(false)) gathered.Add(sample);
-        return gathered;
     }
 
     /// <summary>

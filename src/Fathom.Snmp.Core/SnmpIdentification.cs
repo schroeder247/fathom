@@ -33,9 +33,7 @@ public static class SnmpIdentification
         ArgumentNullException.ThrowIfNull(device);
         mib ??= SnmpMib.Default;
 
-        var asked = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in device.GetAsync(Asked, cancellationToken).ConfigureAwait(false))
-            asked.Add(sample);
+        List<SnmpVariableSample> asked = await device.GetAsync(Asked, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpV2Mib.SystemGroup system = System(SnmpVariableSet.From(asked)) ?? throw Unidentified();
 
         // sysORTable is optional (a v1 agent has none): an empty table is a device that implements what it

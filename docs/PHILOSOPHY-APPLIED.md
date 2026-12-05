@@ -115,9 +115,11 @@ because every step addresses the same space.
 ## 4. The shell surface
 
 PowerShell cmdlets use `VerbsCommon`/`VerbsData`/… constants so an unapproved verb **cannot compile**.
-Notifications have no cmdlet: a receiver is the configuration's `Receivers:` section
-(`Set-FathomContext -Receivers`) read as a stream from `(Get-FathomContext).Receivers.Create(name)`, and a trap is
-sent with `[Fathom.SnmpNotifications]::Trap(…).SendAsync()`. Parameter
+A receiver is the configuration's `Receivers:` section (`Set-FathomContext -Receivers`), and `Receive-SnmpTrap` is
+its stream on the pipeline — each `SnmpNotification` written whole, since one is also the list of its varbinds — the
+same loop `Watch-SnmpValue` runs over the plane; a script that wants the stream itself has
+`(Get-FathomContext).Receivers.Create(name)`. Sending stays the SDK's verb, `[Fathom.SnmpNotifications]::Trap(…).SendAsync()`:
+a manager receives, and a shell that sends a trap is a test. Parameter
 conversions that PowerShell gets wrong by default (`-Interval 30` = 30 ticks, `'30'` = 30 days) get an
 argument transformation attribute, not a doc note (`[IntervalTransformation]`, `[ConfigurationTransformation]`).
 `Test-*` writes nothing to the error stream. The session's root is its context (§5.9i): the module holds no
@@ -1295,10 +1297,10 @@ recorded a branch (`rebuild/composite-architecture` at `52507b8`, 311 facts) tha
 | Catalogue item | Fathom today | Verdict |
 | --- | --- | --- |
 | `record` / `readonly record struct` for every value | SMI types are `readonly record struct`s; `Oid` a `readonly struct` with written-out equality | conforms |
-| `ISpanFormattable` + `ISpanParsable<TSelf>` | every SMI value, `Oid`, `Oid<T>`, `Varbind`; `IComparisonOperators` on all of them | conforms |
+| `ISpanFormattable` + `ISpanParsable<TSelf>` | every SMI value, `Oid`, `Oid<T>`, `Varbind`, `SnmpInetAddress`; `IComparisonOperators` on each that has an order (`Varbind` has none: its order was its OID's, which disagreed with its equality, so it sorts by `v.Oid`) | conforms |
 | `IUtf8SpanFormattable` / `IUtf8SpanParsable<TSelf>` | on `ISmiValue<TSelf>` itself and every SMI value, `Oid`, `Oid<T>`, `Varbind` (and formatting on `SnmpValue`); the UTF-8 parse is the UTF-16 parser behind a transcode (`Utf8Text`), so the two accept the same text; the CLI's JSON writer formats straight into UTF-8 | **closed in wave 5** -- the maintainer chose to implement over the earlier "until something needs it" |
 | `TimeProvider` everywhere | every clock read in library code goes through one (`TimeProvider.System` where none is injected); `SnmpNotifications.ProcessUptime` is anchored once and counted on the monotonic clock | **closed in wave 5**, held by a conformance row |
-| `System.Threading.Lock` for every lock field | no `object` locks remain | conforms |
+| `System.Threading.Lock` for every lock field | every `lock` takes a `Lock` beside what it guards; two locked the list they guarded (the environments' observations, the data plane's readers), which compiles to `Monitor` and reads like any other lock | **closed in the 2026-12 review**, held by a conformance row that reads every shipped assembly's IL |
 | `PeriodicTimer` for cadence; `RateLimiter` for admission | the identify cadence was the last `Task.Delay` loop; the LDAP refresh is a one-shot timer re-armed after each read, so reads never overlap | **closed in wave 5** |
 | `FrozenDictionary` for build-once tables; `ArrayPool` on the wire | as before -- and *not* where order is the concept: a variable set enumerates in tree order, a row in the agent's column order (`OrderedDictionary`) | conforms (two misuses fixed in wave 5) |
 | `SearchValues<T>` for every scan | the MIB parsers' head scans; `RenderOctets` (`Utf8.IsValid` + `SearchValues`, replacing a `try`/`catch` and a per-character loop) | **closed in wave 5** |
@@ -1332,6 +1334,8 @@ plus the `.editorconfig`'s IX.7 set at error under `AnalysisLevel latest-all`. F
   a lookup that does not throw (a nullable return, `TryGet*`, or a `Find`); every open class is one its own assembly
   derives from; no public member takes or returns a mutable collection; no static state but frozen snapshots swapped
   under a `Lock` and the counter of a `ConditionalWeakTable`; every layer is trimmable.
+- **2026-12 review:** every lock is a `System.Threading.Lock`, read from each method's IL, where a lock on anything
+  else names `Monitor`.
 
 The docs carry their own: every C# fence is a compiled region (`SnippetTests`), every PowerShell example runs against
 the lab (`DocumentationExampleTests`), the mirrored pages and the cookbook are checked against their sources.
@@ -1420,6 +1424,29 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
 | Collection | parallel spans in `SplitIndex`/`JoinIndex`; a batch's `Latest` loses its verbs; two per-target result shapes; watches and VACM views as lists; `Current` re-evaluated; LDAP's hand-rolled lookup; `SendAsync`'s tuple list | `MibIndexPart`; the batch; one shape; dictionaries and sets; the collection; `ILookup`; a dictionary |
 | Census | traps written and read as raw OIDs (9 of 9 sends, 6 of 6 receives) | resolve names on send, deserialize on receipt (§5.9d) |
 | Census | MIB import resolves against nothing by default; exporters are handed the MIB and configuration their argument already holds | default to `SnmpMib.Default`; read them from the argument |
+
+**Decided by the maintainer, 2026-12-04** (production-readiness review):
+
+- *A MIB cache trusts what its owner and the machine's administrators wrote.* Each scope's `signing.pub` lives in the
+  cache it verifies; a key another user could have written signs nothing (`MibAssemblyStore.Distrusted`: owner and ACL
+  on Windows, the mode bits elsewhere), and the compiler writes the machine's key administrators-only. No trust anchor
+  outside the cache before 1.0.
+- *`SnmpErrorStatus` is an enum* (breaking, alpha): `SnmpErrorException.ErrorStatus` and `Pdu.Status` carry names, and
+  the RFC 3584 translation is the enum's own extension members.
+- *The direct `Microsoft.Extensions.*` runtime packages move together*: one version across every shipped closure.
+- *An InetAddress is its octets* (breaking, alpha): `SnmpInetAddress`, equal and ordered as the INDEX is, with the
+  address, zone and name as views, because an `IPAddress` collapsed every zoned or named row onto one key.
+- *The module keeps the session's shared assembly context*: its dependencies load beside every other module's, a
+  conflict is refused at import naming the module that loaded the older copy (`ModuleDependencies`), and type
+  literals (`[Fathom.Snmp.SnmpTarget]`) keep working. Isolation in a load context of its own is revisited if users
+  meet conflicts.
+- *Optional value defaults become overloads before the 1.0 freeze*, in one pass with the API baseline
+  (PublicApiAnalyzers' PublicAPI.Shipped.txt per package), not piecemeal while the surface still moves (null sentinels
+  stay); until then the CHANGELOG's breaking-changes section is the record.
+- *No AgentX (RFC 2741)*: Fathom's agent is its own comparable implementation, composing what it serves in process,
+  so there is no subagent protocol to speak.
+- *A receiver is a cmdlet*: `Receive-SnmpTrap` reads the context's receiver onto the pipeline (`-First`, `-Timeout`),
+  where §4 said notifications had none and the traps step read a cursor by hand.
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

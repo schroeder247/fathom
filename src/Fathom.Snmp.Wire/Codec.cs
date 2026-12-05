@@ -77,6 +77,12 @@ public sealed record Pdu : IReadOnlyList<Varbind>
 
     /// <summary>GetBulk non-repeaters (aliases <see cref="ErrorStatus"/>).</summary>
     public int NonRepeaters { get => ErrorStatus; init => ErrorStatus = value; }
+
+    /// <summary>
+    /// The error-status by name — the same field as <see cref="ErrorStatus"/>, read and written as
+    /// <see cref="SnmpErrorStatus"/>, which is how an agent says <c>NotWritable</c> rather than <c>17</c>.
+    /// </summary>
+    public SnmpErrorStatus Status { get => (SnmpErrorStatus)ErrorStatus; init => ErrorStatus = (int)value; }
     /// <summary>GetBulk max-repetitions (aliases <see cref="ErrorIndex"/>).</summary>
     public int MaxRepetitions { get => ErrorIndex; init => ErrorIndex = value; }
 
@@ -159,6 +165,10 @@ public static class VarbindCodec
     {
         switch (value.Type)
         {
+            // The decoder's bound (RFC 3416 §3: an INTEGER value is -2147483648..2147483647), so the encoder
+            // writes nothing the decoder refuses -- five octets a conformant peer drops, sent under Fathom's name.
+            case SmiType.Integer when value.AsInt64() is < int.MinValue or > int.MaxValue:
+                throw new BerException($"INTEGER {value.AsInt64()} is outside Integer32 (RFC 3416 §3) and has no encoding");
             case SmiType.Integer: w.WriteSignedInteger(value.AsInt64()); break;
             case SmiType.OctetString: w.WriteOctetString(value.AsBytes()); break;
             case SmiType.Null: w.WriteNull(); break;
@@ -198,23 +208,45 @@ public static class VarbindCodec
         return new Varbind(oid, DecodeValue(valTag, valContent));
     }
 
+    // The decode is where a peer's bytes meet the SMI's bounds (RFC 2578 §7.1): BER carries an INTEGER of any
+    // width and an OCTET STRING of any length, a syntax does not. Each value is read THROUGH its bound, so
+    // nothing above the codec -- a rendering, a typed read, a recording -- ever holds one outside it.
     private static SnmpValue DecodeValue(AsnTag tag, ReadOnlySpan<byte> content) => tag.Value switch
     {
-        AsnIdentifiers.Integer => SnmpValue.Integer(BerReader.DecodeSignedInteger(content)),
+        AsnIdentifiers.Integer => SnmpValue.Integer(DecodeInt32(content)),
         AsnIdentifiers.OctetString => SnmpValue.OctetString(content.ToArray()),
-        AsnIdentifiers.Null => SnmpValue.Null,
+        AsnIdentifiers.Null => Empty(content, tag, SnmpValue.Null),
         AsnIdentifiers.ObjectIdentifier => SnmpValue.ObjectIdentifier(DecodeOid(content)),
-        AsnIdentifiers.IpAddress => SnmpValue.IpAddress(content.ToArray()),
+        AsnIdentifiers.IpAddress => SnmpValue.IpAddress(DecodeIpAddress(content)),
         AsnIdentifiers.Counter32 => SnmpValue.Counter32(DecodeUInt32(content)),
         AsnIdentifiers.Gauge32 => SnmpValue.Gauge32(DecodeUInt32(content)),
         AsnIdentifiers.TimeTicks => SnmpValue.TimeTicks(DecodeUInt32(content)),
         AsnIdentifiers.Opaque => SnmpValue.Opaque(content.ToArray()),
         AsnIdentifiers.Counter64 => SnmpValue.Counter64(BerReader.DecodeUnsignedInteger(content)),
-        AsnIdentifiers.NoSuchObject => SnmpValue.Exception(SmiType.NoSuchObject),
-        AsnIdentifiers.NoSuchInstance => SnmpValue.Exception(SmiType.NoSuchInstance),
-        AsnIdentifiers.EndOfMibView => SnmpValue.Exception(SmiType.EndOfMibView),
+        AsnIdentifiers.NoSuchObject => Empty(content, tag, SnmpValue.Exception(SmiType.NoSuchObject)),
+        AsnIdentifiers.NoSuchInstance => Empty(content, tag, SnmpValue.Exception(SmiType.NoSuchInstance)),
+        AsnIdentifiers.EndOfMibView => Empty(content, tag, SnmpValue.Exception(SmiType.EndOfMibView)),
         _ => throw new BerException($"undecodable value tag {tag}"),
     };
+
+    // X.690 §8.8.2: a NULL has no contents octets, and RFC 3416 §3 makes the three exception values IMPLICIT NULLs.
+    private static SnmpValue Empty(ReadOnlySpan<byte> content, AsnTag tag, SnmpValue value)
+        => content.IsEmpty ? value : throw new BerException($"{tag} carries {content.Length} octet(s); a NULL has none (X.690 §8.8.2)");
+
+    // RFC 3416 §3 bounds an INTEGER value to Integer32 (RFC 2578 §7.1.1). A wider one is refused rather than
+    // read into 64 bits and narrowed by whoever asks for an int, which reports a number the agent never held.
+    private static int DecodeInt32(ReadOnlySpan<byte> content)
+    {
+        long value = BerReader.DecodeSignedInteger(content);
+        if (value is < int.MinValue or > int.MaxValue) throw new BerException("INTEGER exceeds Integer32 (RFC 3416 §3)");
+        return (int)value;
+    }
+
+    // RFC 2578 §7.1.5: an IpAddress is exactly four octets.
+    private static byte[] DecodeIpAddress(ReadOnlySpan<byte> content)
+        => content.Length == 4
+            ? content.ToArray()
+            : throw new BerException($"IpAddress is {content.Length} octet(s); RFC 2578 §7.1.5 fixes it at four");
 
     private static Oid DecodeOid(ReadOnlySpan<byte> content)
     {
@@ -233,9 +265,8 @@ public static class VarbindCodec
 }
 
 /// <summary>
-/// The zero-copy <see cref="ISnmpCodec"/> — a BER v1/v2c message codec over Fathom.Snmp.Asn, opted into with
-/// <c>AddFathom(o =&gt; o.Codec = SnmpCodecKind.ZeroCopy)</c> (the registered default is
-/// <c>Asn1SnmpCodec</c>, <c>SnmpOptions.Codec</c>). Stateless and thread-safe, so it is
+/// The <see cref="ISnmpCodec"/> — a zero-copy BER v1/v2c message codec over Fathom.Snmp.Asn, and the one
+/// <c>AddFathom</c> registers (a container may register its own before it). Stateless and thread-safe, so it is
 /// registered as a singleton. Encoding rents one scratch buffer and writes the whole message tail-first;
 /// parsing slices the datagram (only OID arcs, octet payloads, and the community string materialize).
 /// v3/USM message wrapping is not layered here: it lives in <c>V3Codec</c>, which shares
@@ -251,15 +282,17 @@ public sealed class BerSnmpCodec : ISnmpCodec
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(writer);
         byte[] rent = ArrayPool<byte>.Shared.Rent(MaxDatagram);
+        var w = new BerWriter(rent);
         try
         {
-            var w = new BerWriter(rent);
             WriteMessage(ref w, message);
             writer.Write(w.Encoded);
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(rent);
+            // The message carries the community in the clear; the pool is the process's, so what was written is
+            // zeroed before another renter can read it. Only the tail was written (BerWriter is tail-first).
+            PooledScratch.Return(rent, w.Length);
         }
     }
 
@@ -295,7 +328,7 @@ public sealed class BerSnmpCodec : ISnmpCodec
         finally
         {
             // Returned on every path: an encoder fault must not leak the pooled array (ArrayPool's contract).
-            if (rented is not null) ArrayPool<byte>.Shared.Return(rented);
+            if (rented is not null) ArrayPool<byte>.Shared.Return(rented, clearArray: true);
         }
         w.WriteSignedInteger((long)m.Version);
         w.WriteHeader(AsnIdentifiers.Sequence, w.Length - mark);
@@ -474,17 +507,23 @@ internal static class PduCodec
     }
 
     /// <summary>
-    /// The message version, validated against the versions Fathom implements. SnmpVersion is byte-backed, so
-    /// an unchecked cast from the wire's INTEGER both TRUNCATES and admits nonsense: version 256 arrived as
-    /// V1 and 257 as V2c, and any other value (7, say) reached the listener, which reads securityModel from
-    /// the version — so an unauthenticated field nobody checked chose the access-control model. RFC 3584 §3
-    /// says an unsupported version is discarded; throwing here is how this codec discards.
+    /// The version of a community message, validated against the two versions that have one. SnmpVersion is
+    /// byte-backed, so an unchecked cast from the wire's INTEGER both TRUNCATES and admits nonsense: version
+    /// 256 arrived as V1 and 257 as V2c, and any other value (7, say) reached the listener, which reads
+    /// securityModel from the version — so an unauthenticated field nobody checked chose the access-control
+    /// model. RFC 3584 §3 says an unsupported version is discarded; throwing here is how this codec discards.
+    /// <para>
+    /// Version 3 is discarded with the rest. An SNMPv3 message is RFC 3412 §6's envelope, which
+    /// <see cref="V3Codec"/> opens and this codec cannot; a community message that merely says 3 is neither,
+    /// and parsing it handed a listener a message at the version whose principals arrive authenticated,
+    /// carrying a community nothing had checked.
+    /// </para>
     /// </summary>
     public static SnmpVersion ReadVersion(ref BerReader r) => ReadInteger(ref r) switch
     {
         0 => SnmpVersion.V1,
         1 => SnmpVersion.V2c,
-        3 => SnmpVersion.V3,
+        3 => throw new BerException("version 3 is not a community message: an SNMPv3 message is the USM codec's to open (RFC 3412 §6)"),
         long other => throw new BerException($"unsupported SNMP version {other}"),
     };
 

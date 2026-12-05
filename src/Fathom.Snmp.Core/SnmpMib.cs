@@ -40,6 +40,7 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     // dictionary can answer the span itself, so it costs none.
     private readonly FrozenDictionary<string, MibNode>.AlternateLookup<ReadOnlySpan<char>> _byNameSpan;
     private readonly Lazy<FrozenDictionary<string, MibModule>> _modules;
+    private readonly Lazy<FrozenDictionary<string, MibNode>> _conventions;
 
     /// <summary>A MIB of these nodes: what a collection expression <c>[node, node]</c> builds, as the constructor does.</summary>
     /// <param name="items">The elements, in order.</param>
@@ -75,13 +76,35 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
                 group => group.Key,
                 group => new MibModule(group.Key, group.Select(entry => entry.Node)),
                 StringComparer.Ordinal));
+
+        // Each textual convention an object here is typed by, as an object carries it: its base syntax, hint and
+        // labels. The one that says most stands for it: an object may refine a convention to fewer labels, and two
+        // modules may define a convention of one name (TOKEN-RING-RMON-MIB's MacAddress has no hint; SNMPv2-TC's does).
+        _conventions = new Lazy<FrozenDictionary<string, MibNode>>(() => _nodes
+            .Where(node => node.Syntax is not null && node.SyntaxName is { Length: > 0 })
+            .GroupBy(node => node.SyntaxName!, StringComparer.Ordinal)
+            .ToFrozenDictionary(
+                group => group.Key,
+                group => group.OrderByDescending(node => node.Enumeration.Count).ThenByDescending(node => node.DisplayHint is not null).First(),
+                StringComparer.Ordinal));
     }
+
+    /// <summary>
+    /// An object this MIB types by the textual convention <paramref name="convention"/>, which carries what the
+    /// convention reduces to; <see langword="null"/> when no object here uses it. This is how a vendor module that
+    /// imports <c>TruthValue</c> from SNMPv2-TC, a module the shipped corpus holds only as its objects, has a type.
+    /// </summary>
+    /// <param name="convention">The convention's name.</param>
+    internal MibNode? TypedBy(string convention) => _conventions.Value.GetValueOrDefault(convention);
 
     private static IEnumerable<string> Names(MibNode node)
     {
-        yield return node.Name;
-        foreach (string module in node.Module.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            yield return $"{module}::{node.Name}";
+        string[] modules = node.Module.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (string name in node.Aliases.Prepend(node.Name))
+        {
+            yield return name;
+            foreach (string module in modules) yield return $"{module}::{name}";
+        }
     }
 
     /// <summary>The standard RFC corpus, parsed once on first use.</summary>
@@ -172,6 +195,16 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     // when IP-MIB restates them read-create, and an enumeration a re-read without its convention would lose.
     private static MibNode Fold(MibNode known, MibNode incoming)
     {
+        // One OID, two descriptors (M15): the name the MIB knew stays the node's, and the newcomer's becomes an alias,
+        // so neither stops resolving -- a vendor module naming mib-2's first arc used to take `system` away.
+        MibNode folded = FoldFields(known, incoming);
+        string[] aliases = [.. known.Aliases.Concat(incoming.Aliases).Append(incoming.Name).Append(known.Name)
+            .Where(name => !string.Equals(name, known.Name, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal)];
+        return folded with { Name = known.Name, Aliases = aliases };
+    }
+
+    private static MibNode FoldFields(MibNode known, MibNode incoming)
+    {
         string[] knownModules = ModulesOf(known), incomingModules = ModulesOf(incoming);
         string modules = string.Join(',', incomingModules.Union(knownModules, StringComparer.Ordinal));
         if (incomingModules.Length > 0 && incomingModules.All(m => knownModules.Contains(m, StringComparer.Ordinal)))
@@ -203,6 +236,51 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     private static string? Pick(string? said, string? known) => string.IsNullOrEmpty(said) ? known : said;
 
     // ── down: a name becomes a position ────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The names a typo most likely meant: the descriptors sharing the longest beginning with the one written -- at
+    /// least three letters of it, and at least half -- nearest in length first, with what followed it (<c>.0</c>) kept.
+    /// Nothing for a descriptor the MIB defines, an OID, or a name too short to say.
+    /// </summary>
+    /// <remarks>
+    /// A prefix, not an edit distance: the corpus is ordered by name nowhere this could use, the BCL has no edit
+    /// distance, and the typos an operator makes at a prompt (<c>sysNmae</c>, <c>ifDecsr</c>) keep the name's start.
+    /// </remarks>
+    /// <param name="name">What the caller wrote.</param>
+    public IReadOnlyList<string> Suggest(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        int qualifier = name.IndexOf("::", StringComparison.Ordinal);
+        string written = qualifier >= 0 ? name[(qualifier + 2)..] : name;
+        int dot = written.IndexOf('.', StringComparison.Ordinal);
+        string descriptor = dot >= 0 ? written[..dot] : written;
+        string rest = dot >= 0 ? written[dot..] : string.Empty;
+        if (descriptor.Length < 3 || char.IsDigit(descriptor[0]) || Find(descriptor) is not null) return [];
+
+        int best = Math.Max(3, (descriptor.Length + 1) / 2);
+        var candidates = new List<string>();
+        foreach (MibNode node in _nodes)
+        {
+            int shared = descriptor.AsSpan().CommonPrefixLength(node.Name, CaseInsensitive);
+            if (shared < best) continue;
+            if (shared > best) { best = shared; candidates.Clear(); }
+            candidates.Add(node.Name);
+        }
+
+        return [.. candidates
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(candidate => Math.Abs(candidate.Length - descriptor.Length))
+            .ThenBy(candidate => candidate, StringComparer.Ordinal)
+            .Take(3)
+            .Select(candidate => candidate + rest)];
+    }
+
+    private static readonly IEqualityComparer<char> CaseInsensitive = EqualityComparer<char>.Create(
+        static (a, b) => char.ToUpperInvariant(a) == char.ToUpperInvariant(b), static c => char.ToUpperInvariant(c).GetHashCode());
+
+    /// <summary>The exception a name nothing defines is: it, with what it most likely meant (<see cref="Suggest"/>).</summary>
+    /// <param name="name">What the caller wrote.</param>
+    public SnmpUnknownObjectException Unknown(string name) => new(name, Suggest(name));
 
     /// <summary>
     /// Resolve a name to its OID. Accepts a bare descriptor (<c>sysDescr</c>), a module-qualified one
@@ -285,7 +363,7 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
             }
 
             // Once a path has begun, a number is an index arc and a name is a child.
-            if (uint.TryParse(segment, out uint arc)) { oid = oid.Append(arc); continue; }
+            if (uint.TryParse(segment, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint arc)) { oid = oid.Append(arc); continue; }
             if (!TryChild(oid, segment, out oid)) return false;
         }
 
@@ -369,14 +447,24 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     /// <param name="oid">The position.</param>
     public MibNode? Find(Oid oid)
     {
-        int index = Array.BinarySearch(_oids, oid);
-        if (index >= 0) return _nodes[index];
-
-        for (index = ~index - 1; index >= 0; index--)
-            if (oid.StartsWith(_oids[index]))
-                return _nodes[index];
+        // Each prefix of the OID, longest first, by binary search over the sorted OIDs: O(arcs × log nodes). Walking
+        // back from the insertion point instead crossed every sibling subtree between the object and its definition,
+        // which in a large corpus was milliseconds per sample.
+        ReadOnlySpan<Oid> sorted = _oids;
+        ReadOnlySpan<uint> arcs = oid.Arcs;
+        for (int length = arcs.Length; length > 0; length--)
+            if (sorted.BinarySearch(new Prefix(arcs[..length])) is >= 0 and int at)
+                return _nodes[at];
 
         return null;
+    }
+
+    // An OID's leading arcs, compared as an Oid is (arc by arc), without making one: what Find searches for.
+    private readonly ref struct Prefix(ReadOnlySpan<uint> arcs) : IComparable<Oid>
+    {
+        private readonly ReadOnlySpan<uint> _arcs = arcs;
+
+        public int CompareTo(Oid other) => _arcs.SequenceCompareTo(other.Arcs);
     }
 
     /// <summary>
@@ -410,6 +498,7 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     {
         _ when value.IsException => value.ToString(),
         SmiType.Integer when definition?.Enumeration.FirstOrDefault(named => named.Value == value.AsInt64()) is { } label => label.Name,
+        SmiType.OctetString when definition is { Enumeration.Count: > 0 } bits => NamedBits(value.As<System.Collections.BitArray>(), bits.Enumeration),
         SmiType.ObjectIdentifier when value.AsOid() is { Length: > 0 } oid && Find(oid) is not null => Describe(oid),
         _ => value.ToString(definition?.DisplayHint),
     };
@@ -417,7 +506,8 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     /// <summary>
     /// <b>The inverse of <see cref="Format(SnmpValue, MibNode?)"/>: text a caller wrote, as the value the object
     /// takes.</b> An enumerated INTEGER takes its label (<c>down</c>) or its number; an OBJECT IDENTIFIER takes a
-    /// name this MIB resolves (<c>hrStorageRam</c>) or a dotted OID; everything else encodes by the object's
+    /// name this MIB resolves (<c>hrStorageRam</c>) or a dotted OID; an OCTET STRING with a DISPLAY-HINT takes the
+    /// text in the hint's form (<see cref="DisplayHint.ParseOctets"/>); everything else encodes by the object's
     /// syntax (<see cref="SnmpValue.From(object?, SmiType?)"/>) — the empty string included, which is how a
     /// DisplayString is cleared.
     /// </summary>
@@ -431,19 +521,49 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
         {
             if (long.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out long number))
                 return SnmpValue.Integer(number);
-            SmiNamedNumber? label = enumerated.Enumeration.FirstOrDefault(named => string.Equals(named.Name, text, StringComparison.Ordinal))
-                ?? enumerated.Enumeration.FirstOrDefault(named => string.Equals(named.Name, text, StringComparison.OrdinalIgnoreCase));
-            return label is not null
+            return Named(enumerated.Enumeration, text) is { } label
                 ? SnmpValue.Integer(label.Value)
-                : throw new FormatException(
-                    $"'{text}' is not a value of {enumerated.Name}: give one of {string.Join(", ", enumerated.Enumeration.Select(named => $"{named.Name}({named.Value})"))}");
+                : throw new FormatException($"'{text}' is not a value of {enumerated.Name}: give one of {Labels(enumerated.Enumeration)}");
+        }
+
+        // A BITS object (RFC 2578 §7.1.4) takes the bits to set by name or number, in any order, and only the bits it
+        // names; it goes out as many octets as its named bits need, high-order bit first (RFC 3417 §8(3)).
+        if (definition is { Syntax: SmiType.OctetString, Enumeration.Count: > 0 } bitsOf)
+        {
+            var bits = new System.Collections.BitArray((int)(bitsOf.Enumeration.Max(bit => bit.Value) / 8 + 1) * 8);
+            foreach (string word in text.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                SmiNamedNumber bit = Named(bitsOf.Enumeration, word)
+                    ?? (long.TryParse(word, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long position)
+                        ? bitsOf.Enumeration.FirstOrDefault(candidate => candidate.Value == position) : null)
+                    ?? throw new FormatException($"'{word}' is not a bit of {bitsOf.Name}: give any of {Labels(bitsOf.Enumeration)}");
+                bits[(int)bit.Value] = true;
+            }
+            return SnmpValue.From(bits, SmiType.OctetString);
         }
 
         if (definition?.Syntax is SmiType.ObjectIdentifier && !Oid.TryParse(text, out _) && TryResolve(text, out Oid named))
             return SnmpValue.ObjectIdentifier(named);
 
+        // An OCTET STRING whose convention renders it (a MAC as 1x:, a DateAndTime, an address as 1d.1d.1d.1d) takes
+        // the text in that form, as Format wrote it; a text-only hint (255a) is the text's UTF-8, as before.
+        if (definition is { Syntax: SmiType.OctetString, DisplayHint: { Length: > 0 } hint } && DisplayHint.IsOctetHint(hint))
+            return SnmpValue.OctetString(DisplayHint.ParseOctets(hint, text));
+
         return SnmpValue.From(text, definition?.Syntax);
     }
+
+    // A label as written, then in any case: `Down` is down.
+    private static SmiNamedNumber? Named(IReadOnlyList<SmiNamedNumber> labels, string text)
+        => labels.FirstOrDefault(named => string.Equals(named.Name, text, StringComparison.Ordinal))
+        ?? labels.FirstOrDefault(named => string.Equals(named.Name, text, StringComparison.OrdinalIgnoreCase));
+
+    private static string Labels(IReadOnlyList<SmiNamedNumber> labels) => string.Join(", ", labels.Select(named => $"{named.Name}({named.Value})"));
+
+    // The bits a BITS value has set, by name; a bit its definition does not name (a newer agent's), by number.
+    private static string NamedBits(System.Collections.BitArray bits, IReadOnlyList<SmiNamedNumber> labels)
+        => string.Join(", ", Enumerable.Range(0, bits.Length).Where(bit => bits[bit])
+            .Select(bit => labels.FirstOrDefault(named => named.Value == bit)?.Name ?? bit.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
     /// <summary>A sample's value as its definition says it reads (<see cref="Format(SnmpValue, MibNode?)"/>).</summary>
     /// <param name="sample">The sample; its own definition is used, or this MIB's when it carries none.</param>

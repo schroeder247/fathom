@@ -174,6 +174,9 @@ public sealed class ObservedPolicyTests
 
         Assert.Empty(rig.Node("core-1").Active);
         Assert.Null(rig.Node("core-1").Enforced);
+        // Released, the poll is re-armed at the watch's ten seconds -- said once it is (1007), and only then is the
+        // one-second cadence gone: a baseline read before it raced a last one-second tick under a loaded run.
+        await rig.Repaced("core-1", 10);
         seen = rig.Count("core-1");
         rig.Clock.Advance(TimeSpan.FromSeconds(5));
         await Task.Delay(50);

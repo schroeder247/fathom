@@ -29,7 +29,7 @@ internal static class TheEnvironment
     public static async Task ContextAsync(FathomConfiguration configuration, Func<FathomEnvironment, Task> steps)
     {
         #region tutorial-the-environment-context
-        using FathomContext context = FathomContext.From(configuration);
+        await using FathomContext context = FathomContext.From(configuration);
         FathomEnvironment environment = context.Environments["lab"];
         #endregion
         await steps(environment);

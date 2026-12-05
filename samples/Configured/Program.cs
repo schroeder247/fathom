@@ -1,7 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
-using System.Text;
 using Fathom;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
@@ -237,15 +236,15 @@ static SnmpVariableSet Device(string name, int port, int interfaces)
 {
     var varbinds = new List<Varbind>
     {
-        new(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString(Encoding.UTF8.GetBytes($"switch {name}"))),
+        new(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString($"switch {name}")),
         new(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(123456)),
-        new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(Encoding.UTF8.GetBytes(name))),
+        new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(name)),
         new(Oid.Parse("1.3.6.1.2.1.2.1.0"), SnmpValue.Integer(interfaces)),
     };
     for (int i = 1; i <= interfaces; i++)
     {
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.1.{i}"), SnmpValue.Integer(i)));
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.2.{i}"), SnmpValue.OctetString(Encoding.UTF8.GetBytes($"eth{i - 1}"))));
+        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.2.{i}"), SnmpValue.OctetString($"eth{i - 1}")));
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.8.{i}"), SnmpValue.Integer(1)));
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.10.{i}"), SnmpValue.Counter32((uint)(1000 * i + port))));
     }

@@ -204,7 +204,7 @@ public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOpera
                 destination[charsWritten++] = '.';
             }
 
-            if (!arcs[i].TryFormat(destination[charsWritten..], out int arcChars)) { charsWritten = 0; return false; }
+            if (!arcs[i].TryFormat(destination[charsWritten..], out int arcChars, default, System.Globalization.CultureInfo.InvariantCulture)) { charsWritten = 0; return false; }
             charsWritten += arcChars;
         }
 
@@ -224,7 +224,7 @@ public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOpera
                 utf8Destination[bytesWritten++] = (byte)'.';
             }
 
-            if (!arcs[i].TryFormat(utf8Destination[bytesWritten..], out int arcBytes)) { bytesWritten = 0; return false; }
+            if (!arcs[i].TryFormat(utf8Destination[bytesWritten..], out int arcBytes, default, System.Globalization.CultureInfo.InvariantCulture)) { bytesWritten = 0; return false; }
             bytesWritten += arcBytes;
         }
 
@@ -399,6 +399,14 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     public static SnmpValue Null { get; } = new(SmiType.Null, 0, null);
     /// <summary>An OCTET STRING (bytes not copied — treat as immutable).</summary>
     public static SnmpValue OctetString(byte[] bytes) => new(SmiType.OctetString, 0, bytes);
+    /// <summary>
+    /// An OCTET STRING holding <paramref name="text"/>'s UTF-8 octets: an <c>SnmpAdminString</c> as RFC 3411 §5 defines it,
+    /// and a <c>DisplayString</c> (RFC 2579) when the text is ASCII — what <c>sysName</c>, <c>sysDescr</c> and
+    /// <c>ifDescr</c> hold, without spelling the encoding at every call.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    public static SnmpValue OctetString(string text)
+        => new(SmiType.OctetString, 0, System.Text.Encoding.UTF8.GetBytes(text ?? throw new ArgumentNullException(nameof(text))));
     /// <summary>An Opaque.</summary>
     public static SnmpValue Opaque(byte[] bytes) => new(SmiType.Opaque, 0, bytes);
     /// <summary>An IpAddress (4 bytes).</summary>
@@ -408,11 +416,12 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     /// An IpAddress from an <see cref="IPAddress"/>, refusing anything SMI cannot carry.
     /// <para>
     /// RFC 2578 fixes IpAddress at four octets, and there is no IPv6 SMI type — an IPv6 address belongs in
-    /// an <c>InetAddress</c> OCTET STRING, not here. The <c>byte[]</c> overload stays unchecked because it
-    /// is also how the decoder lifts whatever an agent actually sent (which this library renders as hex when
-    /// it is not four octets, rather than rejecting a datagram over it). This overload is the AUTHORING
-    /// path, where the caller has the address type in hand and a mistake would put a malformed value on the
-    /// wire under Fathom's name.
+    /// an <c>InetAddress</c> OCTET STRING, not here. The <c>byte[]</c> overload takes the octets as given, so
+    /// a value of another length can still be built in code (it renders as hex) — which is how an agent is
+    /// shown the malformed one RFC 3416 §4.2.5 has it refuse. A peer cannot produce one: the decoder refuses
+    /// an IpAddress that is not four octets (RFC 2578 §7.1.5), as it refuses every value outside its syntax's
+    /// bounds. This overload is the AUTHORING path, where the caller has the address type in hand and a
+    /// mistake would put a malformed value on the wire under Fathom's name.
     /// </para>
     /// </summary>
     /// <param name="address">The address; must be IPv4.</param>
@@ -469,7 +478,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     {
         SmiType.Integer => AsInt64().ToString(System.Globalization.CultureInfo.InvariantCulture),
         SmiType.Counter32 or SmiType.Gauge32 or SmiType.Counter64 => AsUInt64().ToString(System.Globalization.CultureInfo.InvariantCulture),
-        SmiType.TimeTicks => TimeSpan.FromMilliseconds(AsUInt64() * 10).ToString(),
+        SmiType.TimeTicks => new TimeTicks((uint)AsUInt64()).ToString(),
         SmiType.OctetString or SmiType.Opaque => RenderOctets(AsBytes()),
         SmiType.IpAddress => AsBytes().Length == 4 ? new IPAddress(AsBytes().ToArray()).ToString() : Convert.ToHexString(AsBytes()),
         SmiType.ObjectIdentifier => AsOid().ToString(),
@@ -499,6 +508,9 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     {
         _ when displayHint is null or "" or "G" or "g" => ToString(),
         SmiType.Integer => DisplayHint.FormatInteger(displayHint, AsInt64()),
+        // A convention over an unsigned type takes an integer hint too (a temperature in hundredths as Gauge32 `d-2`),
+        // as net-snmp applies it; every 32-bit value fits a long.
+        SmiType.Gauge32 or SmiType.Counter32 when DisplayHint.IsIntegerHint(displayHint) => DisplayHint.FormatInteger(displayHint, AsInt64()),
         SmiType.OctetString or SmiType.Opaque when DisplayHint.IsOctetHint(displayHint) => DisplayHint.FormatOctets(displayHint, AsBytes()),
         _ => ToString(),
     };
@@ -568,10 +580,11 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         // Enum.GetValues<SmiType>() so a member added without an arm fails a test rather than shipping.
         return syntax switch
         {
-            SmiType.Integer => Integer(System.Convert.ToInt64(value, ic)),
+            // Integer32 (RFC 2578 §7.1.1): held to its range here, as the 32-bit unsigned syntaxes below are.
+            SmiType.Integer => Integer(System.Convert.ToInt32(value, ic)),
             SmiType.Counter32 => Counter32(System.Convert.ToUInt32(value, ic)),
             SmiType.Gauge32 => Gauge32(System.Convert.ToUInt32(value, ic)),
-            SmiType.TimeTicks => TimeTicks(value is TimeSpan ts ? (uint)(ts.TotalMilliseconds / 10) : System.Convert.ToUInt32(value, ic)),
+            SmiType.TimeTicks => TimeTicks(value is TimeSpan ts ? Fathom.Snmp.TimeTicks.FromTimeSpan(ts).Ticks : System.Convert.ToUInt32(value, ic)),
             SmiType.Counter64 => Counter64(System.Convert.ToUInt64(value, ic)),
             SmiType.ObjectIdentifier => ObjectIdentifier(value is Oid oid ? oid : Oid.Parse(value?.ToString() ?? string.Empty)),
             SmiType.IpAddress => IpAddress(value switch
@@ -599,14 +612,65 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
                 nameof(syntax), syntax, "not a member of SmiType; there is no encoding for a syntax the RFCs do not define"),
         };
 
-        static SnmpValue Octets(object? given)
-            => given is byte[] bytes ? OctetString(bytes) : OctetString(SnmpText.Value.GetBytes(given?.ToString() ?? string.Empty));
+        // A textual convention's BCL home goes back as the octets As<T> read it from, never as its ToString().
+        static SnmpValue Octets(object? given) => OctetString(given switch
+        {
+            byte[] bytes => bytes,
+            BitArray bits => Bits(bits),
+            PhysicalAddress mac => mac.GetAddressBytes(),
+            DateTimeOffset date => DateAndTime.Format(date),
+            Enum flags when flags.GetType().IsDefined(typeof(FlagsAttribute), inherit: false) => Bits(flags),
+            _ => SnmpText.Value.GetBytes(given?.ToString() ?? string.Empty),
+        });
 
         static string Hexadecimal(object? value)
         {
             string text = value?.ToString() ?? string.Empty;
             return text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? text[2..] : text;
         }
+    }
+
+    // BITS, both ways (RFC 3417 §8(3)): bit n is bit (7 - n % 8) of octet n / 8, and a final octet's unused bits are zero.
+    private static BitArray Bits(ReadOnlySpan<byte> octets)
+    {
+        var bits = new BitArray(octets.Length * 8);
+        for (int bit = 0; bit < bits.Length; bit++) bits[bit] = (octets[bit >> 3] & (0x80 >> (bit & 7))) != 0;
+        return bits;
+    }
+
+    /// <summary>
+    /// An enum, read by the wire's type: an enumerated INTEGER is its number, and a BITS value (an OCTET STRING) is
+    /// the <see cref="FlagsAttribute">[Flags]</see> enum whose member <c>1 &lt;&lt; n</c> is bit n -- what the MIB
+    /// generator emits for a BITS object, so <c>caps.HasFlag(Router)</c> reads LLDP's router(4).
+    /// </summary>
+    /// <param name="type">The enum type.</param>
+    internal object AsEnum(Type type)
+    {
+        if (Type != SmiType.OctetString) return Enum.ToObject(type, AsInt64());
+        ReadOnlySpan<byte> octets = AsBytes();
+        ulong set = 0;
+        for (int bit = 0; bit < Math.Min(octets.Length * 8, 64); bit++)
+            if ((octets[bit >> 3] & (0x80 >> (bit & 7))) != 0) set |= 1UL << bit;
+        return Enum.ToObject(type, set);
+    }
+
+    // A [Flags] enum as BITS: as many octets as the enum's own members need (RFC 3417 §8(3) sizes a value by the
+    // definition's named bits), so a value with no bit set is still the object's width, not empty.
+    private static byte[] Bits(Enum flags)
+    {
+        ulong set = Convert.ToUInt64(flags, CultureInfo.InvariantCulture), named = set;
+        foreach (object member in Enum.GetValuesAsUnderlyingType(flags.GetType())) named |= Convert.ToUInt64(member, CultureInfo.InvariantCulture);
+        int width = 64 - BitOperations.LeadingZeroCount(named);
+        byte[] octets = new byte[Math.Max(1, (width + 7) / 8)];
+        for (int bit = 0; bit < width; bit++) if ((set & (1UL << bit)) != 0) octets[bit >> 3] |= (byte)(0x80 >> (bit & 7));
+        return octets;
+    }
+
+    private static byte[] Bits(BitArray bits)
+    {
+        byte[] octets = new byte[(bits.Length + 7) / 8];
+        for (int bit = 0; bit < bits.Length; bit++) if (bits[bit]) octets[bit >> 3] |= (byte)(0x80 >> (bit & 7));
+        return octets;
     }
 
     /// <summary>
@@ -680,11 +744,14 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         // An IpAddress is four octets; an InetAddress (INET-ADDRESS-MIB) is the octets of whatever its type says, so
         // four or sixteen are an address and anything else (a DNS name, say) is no IPAddress at all: null.
         if (typeof(T) == typeof(IPAddress)) return AsBytes().Length is 4 or 16 ? (T)(object)(IPAddress)this : default!;
+        // ... and SnmpInetAddress is all of them: the octets, whatever their type, with the address, zone or name as views.
+        if (typeof(T) == typeof(SnmpInetAddress)) return (T)(object)SnmpInetAddress.FromSnmpValue(this);
         // textual conventions mapped to their natural BCL types (RFC 2579 + friends)
         if (typeof(T) == typeof(bool)) return (T)(object)(AsInt64() == 1);   // TruthValue: 1 = true, 2 = false
         if (typeof(T) == typeof(PhysicalAddress)) return (T)(object)new PhysicalAddress(AsBytes().ToArray());
         if (typeof(T) == typeof(DateTimeOffset)) return (T)(object)DateAndTime.Parse(AsBytes());
-        if (typeof(T) == typeof(BitArray)) return (T)(object)new BitArray(AsBytes().ToArray());
+        // BITS (RFC 3417 §8(3)): bit 0 is the high-order bit of the first octet, where BitArray(byte[]) starts at the low.
+        if (typeof(T) == typeof(BitArray)) return (T)(object)Bits(AsBytes());
         // The first-class SMI types (RFC 2578) go through Read<T>, which CHECKS the tag. For these, T names
         // a syntax, so asking for one the value is not is a category error and reinterpreting the payload
         // would invent a reading -- As<Counter32>() on an OCTET STRING used to answer Counter32(0). The BCL
@@ -699,7 +766,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         if (typeof(T) == typeof(IpAddress)) return (T)(object)(IpAddress)this;
         // Last, because Type.IsEnum is a real call the JIT cannot fold away: every branch above returns
         // before paying for it, and an enumerated INTEGER boxes through Enum.ToObject regardless.
-        if (typeof(T).IsEnum) return (T)Enum.ToObject(typeof(T), AsInt64());
+        if (typeof(T).IsEnum) return (T)AsEnum(typeof(T));
         throw CannotConvert(typeof(T));
     }
 
@@ -796,23 +863,17 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
 }
 
 /// <summary>A variable binding — an OID paired with its value.</summary>
+/// <remarks>
+/// Equal by both, and not ordered: a pair has no order of its own, and an order by OID alone called two bindings of
+/// one OID with different values neither less nor greater while <see cref="Equals(Varbind)"/> called them different,
+/// so a <see cref="SortedSet{T}"/> kept one of them. MIB tree order is the OID's: <c>varbinds.OrderBy(v =&gt; v.Oid)</c>.
+/// </remarks>
 /// <param name="Oid">The bound object identifier.</param>
 /// <param name="Value">The bound value.</param>
 [DebuggerDisplay("{ToString(),nq}")]
 public readonly record struct Varbind(Oid Oid, SnmpValue Value)
-    : ISpanFormattable, IParsable<Varbind>, ISpanParsable<Varbind>, IUtf8SpanFormattable, IUtf8SpanParsable<Varbind>, IComparable<Varbind>, IComparisonOperators<Varbind, Varbind, bool>
+    : ISpanFormattable, IParsable<Varbind>, ISpanParsable<Varbind>, IUtf8SpanFormattable, IUtf8SpanParsable<Varbind>
 {
-    /// <summary>Order by OID — a shuffled varbind list sorts into MIB tree order natively.</summary>
-    public int CompareTo(Varbind other) => Oid.CompareTo(other.Oid);
-
-    /// <summary>MIB tree order, by OID.</summary>
-    public static bool operator <(Varbind left, Varbind right) => left.CompareTo(right) < 0;
-    /// <summary>MIB tree order, by OID.</summary>
-    public static bool operator >(Varbind left, Varbind right) => left.CompareTo(right) > 0;
-    /// <summary>MIB tree order, by OID.</summary>
-    public static bool operator <=(Varbind left, Varbind right) => left.CompareTo(right) <= 0;
-    /// <summary>MIB tree order, by OID.</summary>
-    public static bool operator >=(Varbind left, Varbind right) => left.CompareTo(right) >= 0;
 
     /// <summary>
     /// The bytes this varbind occupies on the wire — its BER SEQUENCE, tag and length included. This is what
@@ -895,7 +956,7 @@ public readonly record struct Varbind(Oid Oid, SnmpValue Value)
         SmiType.Gauge32 => $"Gauge32: {v.AsUInt64()}",
         SmiType.Counter64 => $"Counter64: {v.AsUInt64()}",
         SmiType.TimeTicks => $"TimeTicks: {v.AsUInt64()}",
-        SmiType.IpAddress => $"IpAddress: {new IPAddress(v.AsBytes().ToArray())}",
+        SmiType.IpAddress => $"IpAddress: {v}",                  // dotted, or its octets when it is not four: text never throws
         SmiType.ObjectIdentifier => $"OID: {v.AsOid()}",
         SmiType.OctetString => $"OctetString: 0x{Convert.ToHexString(v.AsBytes())}",
         SmiType.Opaque => $"Opaque: 0x{Convert.ToHexString(v.AsBytes())}",

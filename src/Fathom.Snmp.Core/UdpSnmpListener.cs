@@ -105,10 +105,17 @@ public sealed class UdpSnmpListener : ISnmpListener
 
                 // A v3 datagram is not decoded here: its scoped PDU is authenticated and possibly encrypted, so
                 // only the engine can open it. Peeking the version is all this loop may do.
-                if (_usm is not null
-                    && _codec.TryPeekVersion(received.Datagram, out SnmpVersion version)
-                    && version is SnmpVersion.V3)
+                if (_codec.TryPeekVersion(received.Datagram, out SnmpVersion version) && version is SnmpVersion.V3)
                 {
+                    // The engine's, or nobody's. The version is a field the sender wrote: handed to the community
+                    // codec, a datagram that says 3 would reach the agent under whatever its community field
+                    // spelled, at the security model whose principals an agent takes as already authenticated.
+                    if (_usm is null)
+                    {
+                        _logger?.RequestUndecodable(from.ToString(), "an SNMPv3 message, and this listener has no USM engine to open it");
+                        continue;
+                    }
+
                     // v3: the engine owns the envelope end to end -- it verifies, decrypts, hands the inner
                     // PDU to the same agent, and re-encodes under the same credentials.
                     UsmEngine.UsmOutcome outcome = await _usm.ReceiveAsync(received.Datagram, _agent, sendersEngines: false, token).ConfigureAwait(false);
@@ -139,12 +146,17 @@ public sealed class UdpSnmpListener : ISnmpListener
                         .ConfigureAwait(false);
 
                     // No reply is an answer: a bad community earns silence, because an error would confirm
-                    // the port is an agent.
-                    if (reply is null) continue;
+                    // the port is an agent. Silence on the wire, not in the log: at Debug the agent says it declined.
+                    if (reply is null)
+                    {
+                        _logger?.RequestDeclined(request.Pdu.Type, from, request.Pdu.RequestId);
+                        continue;
+                    }
 
                     var buffer = new ArrayBufferWriter<byte>();
                     _codec.Encode(reply, buffer);
                     answer = buffer.WrittenMemory;
+                    _logger?.RequestAnswered(request.Pdu.Type, from, request.Pdu.Varbinds.Count, request.Pdu.RequestId, reply.Pdu.Status);
                 }
 
                 // By the socket it arrived on: from the address it was asked on.
@@ -162,23 +174,20 @@ public sealed class UdpSnmpListener : ISnmpListener
 
     /// <summary>
     /// What the agent is told about the asker. v1 and v2c carry a community and nothing else, so the
-    /// security name IS the community and the model is the version.
+    /// security name IS the community and the model is the version's community model (RFC 3411 §5: 1 for
+    /// SNMPv1, 2 for SNMPv2c). Never 3: that is USM's, and only the engine, having authenticated a message,
+    /// says it — whatever version a codec reports for what it parsed.
     /// </summary>
     private static SnmpRequestContext Context(SnmpMessage request, IPEndPoint from) => new()
     {
         Source = from,
-        SecurityModel = request.Version switch
-        {
-            SnmpVersion.V1 => 1,
-            SnmpVersion.V3 => 3,
-            _ => 2,
-        },
+        SecurityModel = request.Version is SnmpVersion.V1 ? 1 : 2,
         SecurityName = request.Community ?? string.Empty,
         SecurityLevel = SnmpSecurityLevel.NoAuthNoPriv,
         // v1/v2c carry no msgMaxSize, so the budget is RFC 3417 §3's recommended UDP payload. Stated rather
         // than left to the property's default: a responder that silently inherits a bound it never mentions
         // is how A3 came to be -- the value existed and nothing read or wrote it.
-        MaxResponseSize = SnmpRequestContext.RecommendedMaxResponseSize,
+        MaxResponseSize = SnmpResponseBudget.Bindings(request, SnmpRequestContext.RecommendedMaxResponseSize),
     };
 
     /// <inheritdoc/>
@@ -209,6 +218,14 @@ internal static partial class ListenerLog
 
     [LoggerMessage(EventId = 1601, Level = LogLevel.Error, Message = "The agent failed handling a request from {Source} and it went unanswered")]
     public static partial void RequestFailed(this ILogger logger, Exception failure, string source);
+
+    // The agent's end of the client's 1100/1101, at Debug as theirs are: what was asked, by whom, and how it was
+    // answered -- or that it was declined, which is how an agent refuses a community. Never the community itself.
+    [LoggerMessage(EventId = 1604, Level = LogLevel.Debug, Message = "{Operation} from {Source}: {Count} varbind(s), request-id {RequestId}; answered {Status}")]
+    public static partial void RequestAnswered(this ILogger logger, PduType operation, IPEndPoint source, int count, int requestId, SnmpErrorStatus status);
+
+    [LoggerMessage(EventId = 1605, Level = LogLevel.Debug, Message = "{Operation} from {Source} (request-id {RequestId}) was declined and not answered, as a request in a community the agent does not accept is")]
+    public static partial void RequestDeclined(this ILogger logger, PduType operation, IPEndPoint source, int requestId);
 
     [LoggerMessage(EventId = 1603, Level = LogLevel.Warning, Message = "An SNMPv3 request from {Source} was refused by USM: {Reason}")]
     public static partial void RequestRefused(this ILogger logger, string source, string reason);

@@ -41,22 +41,27 @@ public sealed class FathomMetrics
     {
         ArgumentNullException.ThrowIfNull(meters);
         _buffer = buffer;
-        Meter meter = _meter = meters.Create(MeterName);
-        _reads = meter.CreateCounter<long>("fathom.reads", unit: "{pdu}", description: "PDUs sent to a target, by target and operation.");
-        _ticks = meter.CreateCounter<long>("fathom.poll.ticks", unit: "{tick}", description: "Poll ticks taken, by node.");
-        _failed = meter.CreateCounter<long>("fathom.poll.failed", unit: "{tick}", description: "Poll ticks that failed, by node and error type.");
-        _duration = meter.CreateHistogram<double>("fathom.poll.duration", unit: "s", description: "How long a poll tick's read took, by node.");
-        _retransmits = meter.CreateCounter<long>("fathom.exchange.retransmits", unit: "{datagram}", description: "Datagrams re-sent because a target did not answer, by target.");
+        // Versioned, so a collector that sees two releases' instruments in one fleet can tell them apart.
+        Meter meter = _meter = meters.Create(new MeterOptions(MeterName) { Version = typeof(FathomMetrics).Assembly.GetName().Version?.ToString() });
+        _reads = meter.CreateCounter<long>(FathomTelemetryNames.Reads, unit: "{pdu}", description: "PDUs sent to a target, by target and operation.");
+        _ticks = meter.CreateCounter<long>(FathomTelemetryNames.PollTicks, unit: "{tick}", description: "Poll ticks taken, by node.");
+        _failed = meter.CreateCounter<long>(FathomTelemetryNames.PollFailed, unit: "{tick}", description: "Poll ticks that failed, by node and error type.");
+        // Buckets for what a poll takes: a LAN answer in milliseconds, a WAN one in tens to hundreds, a timeout and
+        // its retries in seconds. The SDK's default boundaries are for request latencies in milliseconds and would put
+        // every poll, measured in seconds, into the first bucket or two.
+        _duration = meter.CreateHistogram<double>(FathomTelemetryNames.PollDuration, unit: "s", description: "How long a poll tick's read took, by node.",
+            advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30] });
+        _retransmits = meter.CreateCounter<long>(FathomTelemetryNames.ExchangeRetransmits, unit: "{datagram}", description: "Datagrams re-sent because a target did not answer, by target.");
         // The host's own count of UDP datagrams it could not deliver -- a receive buffer that overflowed, a
         // port nobody listened on -- read at collection from the platform's statistics: the number that says
         // whether the kernel is dropping what the sockets were sized for.
-        meter.CreateObservableGauge("fathom.host.udp.undelivered", HostUdpUndelivered, unit: "{datagram}", description: "UDP datagrams the host received and could not deliver, both families, since boot.");
+        meter.CreateObservableGauge(FathomTelemetryNames.HostUdpUndelivered, HostUdpUndelivered, unit: "{datagram}", description: "UDP datagrams the host received and could not deliver, both families, since boot.");
 
         // usmStats (RFC 3414 §5) and snmpEngineBoots. Observable rather than pushed: the engine already holds
         // the authoritative counts and an observer samples them, so nothing has to be mirrored. Both are
         // monotonic, hence counters -- a collector derives the rate from successive absolute readings.
-        meter.CreateObservableCounter("fathom.usm.stats", UsmStatistics, unit: "{message}", description: "usmStats counters (RFC 3414 §5), by agent and counter.");
-        meter.CreateObservableCounter("fathom.usm.engine_boots", EngineBoots, unit: "{boot}", description: "snmpEngineBoots as this engine last persisted it, by agent.");
+        meter.CreateObservableCounter(FathomTelemetryNames.UsmStats, UsmStatistics, unit: "{message}", description: "usmStats counters (RFC 3414 §5), by agent and counter.");
+        meter.CreateObservableCounter(FathomTelemetryNames.UsmEngineBoots, EngineBoots, unit: "{boot}", description: "snmpEngineBoots as this engine last persisted it, by agent.");
     }
 
     /// <summary>
@@ -76,12 +81,12 @@ public sealed class FathomMetrics
         from entry in _engines
         from counter in entry.Value.Stats
         select new Measurement<long>(counter.Value,
-            new KeyValuePair<string, object?>("agent", entry.Key),
-            new KeyValuePair<string, object?>("usm.counter", UsmStats.NameOf(counter.Key) ?? counter.Key.ToString()));
+            new KeyValuePair<string, object?>(FathomTelemetryNames.TagAgent, entry.Key),
+            new KeyValuePair<string, object?>(FathomTelemetryNames.TagUsmCounter, UsmStats.NameOf(counter.Key) ?? counter.Key.ToString()));
 
     private IEnumerable<Measurement<long>> EngineBoots() =>
         from entry in _engines
-        select new Measurement<long>(entry.Value.EngineBoots, new KeyValuePair<string, object?>("agent", entry.Key));
+        select new Measurement<long>(entry.Value.EngineBoots, new KeyValuePair<string, object?>(FathomTelemetryNames.TagAgent, entry.Key));
 
     private static long HostUdpUndelivered()
     {
@@ -110,8 +115,8 @@ public sealed class FathomMetrics
     /// <param name="seconds">How long its read took.</param>
     public void Ticked(string node, double seconds)
     {
-        _ticks.Add(1, new KeyValuePair<string, object?>("node", node));
-        _duration.Record(seconds, new KeyValuePair<string, object?>("node", node));
+        _ticks.Add(1, new KeyValuePair<string, object?>(FathomTelemetryNames.TagNode, node));
+        _duration.Record(seconds, new KeyValuePair<string, object?>(FathomTelemetryNames.TagNode, node));
     }
 
     /// <summary>A tick failed.</summary>
@@ -120,7 +125,7 @@ public sealed class FathomMetrics
     public void Failed(string node, Exception failure)
     {
         ArgumentNullException.ThrowIfNull(failure);
-        _failed.Add(1, new KeyValuePair<string, object?>("node", node), new KeyValuePair<string, object?>("error.type", failure.GetType().Name));
+        _failed.Add(1, new KeyValuePair<string, object?>(FathomTelemetryNames.TagNode, node), new KeyValuePair<string, object?>(FathomTelemetryNames.TagErrorType, failure.GetType().Name));
         // What the buffer held -- the wire at Trace, say -- is exactly what a failure makes worth reading.
         _buffer?.Flush();
     }
@@ -129,7 +134,7 @@ public sealed class FathomMetrics
     /// <param name="target">To which target.</param>
     /// <param name="operation">Which operation.</param>
     public void Read(string target, string operation)
-        => _reads.Add(1, new KeyValuePair<string, object?>("target", target), new KeyValuePair<string, object?>("operation", operation));
+        => _reads.Add(1, new KeyValuePair<string, object?>(FathomTelemetryNames.TagTarget, target), new KeyValuePair<string, object?>(FathomTelemetryNames.TagOperation, operation));
 
     /// <summary>The plane's readers, read when an exporter collects. Once per meter.</summary>
     /// <param name="count">How many readers are attached to the plane.</param>
@@ -137,7 +142,7 @@ public sealed class FathomMetrics
     {
         ArgumentNullException.ThrowIfNull(count);
         if (Interlocked.Exchange(ref _readers, 1) == 0)
-            _meter.CreateObservableGauge("fathom.plane.readers", count, unit: "{reader}", description: "Readers attached to the data plane right now.");
+            _meter.CreateObservableGauge(FathomTelemetryNames.PlaneReaders, count, unit: "{reader}", description: "Readers attached to the data plane right now.");
     }
 
     /// <summary>
@@ -149,7 +154,7 @@ public sealed class FathomMetrics
     {
         ArgumentNullException.ThrowIfNull(count);
         if (Interlocked.Exchange(ref _dropped, 1) == 0)
-            _meter.CreateObservableCounter("fathom.plane.dropped", count, unit: "{sample}", description: "Samples the data plane's readers dropped because they fell behind, the oldest first.");
+            _meter.CreateObservableCounter(FathomTelemetryNames.PlaneDropped, count, unit: "{sample}", description: "Samples the data plane's readers dropped because they fell behind, the oldest first.");
     }
 
     /// <summary>
@@ -162,7 +167,7 @@ public sealed class FathomMetrics
     {
         ArgumentNullException.ThrowIfNull(count);
         if (Interlocked.Exchange(ref _targets, 1) == 0)
-            _meter.CreateObservableGauge("fathom.targets", count, unit: "{target}", description: "Targets the environment holds right now.");
+            _meter.CreateObservableGauge(FathomTelemetryNames.Targets, count, unit: "{target}", description: "Targets the environment holds right now.");
     }
 
     /// <summary>The exchanges outstanding on the substrate, read when an exporter collects. Once per meter.</summary>
@@ -171,10 +176,10 @@ public sealed class FathomMetrics
     {
         ArgumentNullException.ThrowIfNull(count);
         if (Interlocked.Exchange(ref _pending, 1) == 0)
-            _meter.CreateObservableGauge("fathom.exchange.pending", count, unit: "{exchange}", description: "Exchanges outstanding on the substrate right now.");
+            _meter.CreateObservableGauge(FathomTelemetryNames.ExchangePending, count, unit: "{exchange}", description: "Exchanges outstanding on the substrate right now.");
     }
 
     /// <summary>A datagram was re-sent.</summary>
     /// <param name="target">Which target did not answer.</param>
-    public void Retransmitted(string target) => _retransmits.Add(1, new KeyValuePair<string, object?>("target", target));
+    public void Retransmitted(string target) => _retransmits.Add(1, new KeyValuePair<string, object?>(FathomTelemetryNames.TagTarget, target));
 }

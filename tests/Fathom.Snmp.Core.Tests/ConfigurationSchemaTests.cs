@@ -141,7 +141,7 @@ public sealed class ConfigurationSchemaTests
         else if (type == typeof(bool)) parts.Add("\"type\": \"boolean\"");
         else if (type == typeof(int) || type == typeof(long) || type == typeof(uint)) parts.Add("\"type\": \"integer\"");
         else if (type == typeof(double)) parts.Add("\"type\": \"number\"");
-        else if (type == typeof(TimeSpan)) parts.Add("\"type\": \"string\", \"pattern\": \"^\\\\d+[.:]\"");
+        else if (type == typeof(TimeSpan)) parts.Add("\"type\": \"string\", \"pattern\": \"^(0|\\\\d+(\\\\.\\\\d+)?(ms|s|m|h|d)|(\\\\d+\\\\.)?\\\\d{1,2}:\\\\d{2}(:\\\\d{2}(\\\\.\\\\d+)?)?)$\"");   // a unit (500ms, 5s, 2m, 1h, 1d), a time span, or zero: never a bare number
         else if (type.IsEnum) parts.Add($"\"enum\": [{string.Join(", ", Enum.GetNames(type).Select(name => $"\"{name}\""))}]");
         else if (Dictionary(type) is { } valued) parts.Add($"\"type\": \"object\", \"additionalProperties\": {{ \"$ref\": \"#/$defs/{valued.Name}\" }}");
         else if (Element(type) is { } element) parts.Add(element == typeof(string)

@@ -32,6 +32,11 @@ public sealed class NewFathomConfigurationCommand : PSCmdlet
 /// <summary>A verb that writes the configuration and hands it on.</summary>
 public abstract class FathomConfigurationCmdlet : PSCmdlet
 {
+    /// <summary>Only this module's cmdlets derive from it: a base open to other assemblies is an extension point nobody designed.</summary>
+    private protected FathomConfigurationCmdlet()
+    {
+    }
+
     /// <summary>The configuration to write — a hashtable is one; a new one when none is given.</summary>
     [Parameter(ValueFromPipeline = true)]
     [FathomConfigurationTransformation]
@@ -88,12 +93,14 @@ public sealed class AddFathomEnvironmentCommand : FathomConfigurationCmdlet
 
     /// <summary>The community string, for v1 and v2c.</summary>
     [Parameter]
+    [SecretTextTransformation]
     public string? Community { get; set; }
     /// <summary>Which protocol version.</summary>
     [Parameter]
     public SnmpVersion? Version { get; set; }
     /// <summary>The USM user, for v3.</summary>
     [Parameter]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? User { get; set; }
     /// <summary>How long to wait for an answer.</summary>
     [Parameter]
@@ -128,6 +135,7 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
 {
     /// <summary>The environment.</summary>
     [Parameter(Mandatory = true, Position = 0)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string Environment { get; set; } = string.Empty;
 
     /// <summary>The scope's path under the environment: <c>hq</c>, <c>hq/rack-4</c>.</summary>
@@ -136,12 +144,14 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
 
     /// <summary>The community string, for v1 and v2c.</summary>
     [Parameter]
+    [SecretTextTransformation]
     public string? Community { get; set; }
     /// <summary>Which protocol version.</summary>
     [Parameter]
     public SnmpVersion? Version { get; set; }
     /// <summary>The USM user, for v3.</summary>
     [Parameter]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? User { get; set; }
     /// <summary>How long to wait for an answer.</summary>
     [Parameter]
@@ -208,10 +218,12 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
 
     /// <summary>The environment.</summary>
     [Parameter(Mandatory = true)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string Environment { get; set; } = string.Empty;
 
     /// <summary>The scope's path under the environment, when the device is not directly beneath it.</summary>
     [Parameter]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? Scope { get; set; }
 
     /// <summary>The name.</summary>
@@ -226,12 +238,14 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
 
     /// <summary>The community string, for v1 and v2c.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
+    [SecretTextTransformation]
     public string? Community { get; set; }
     /// <summary>Which protocol version.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
     public SnmpVersion? Version { get; set; }
     /// <summary>The USM user, for v3.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? User { get; set; }
     /// <summary>Labels: <c>@{ role = 'core'; site = 'dc-a' }</c>, or <c>role=core</c>, <c>poe</c>.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
@@ -285,6 +299,78 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
             int eq = text.IndexOf('=', StringComparison.Ordinal);
             return eq < 0 ? (text.Trim(), string.Empty) : (text[..eq].Trim(), text[(eq + 1)..].Trim());
         }
+    }
+}
+
+/// <summary>
+/// Write an SNMPv3 user into the configuration: the entry <c>Security:Users</c> a target's <c>User</c> and a read's
+/// <c>-User</c> name. Every secret is a <c>SecureString</c> -- or the user's name and authentication passphrase
+/// together as a <c>PSCredential</c> -- so none is typed where the shell's history, a transcript or script-block
+/// logging would keep it.
+/// </summary>
+/// <example>
+///   <code>New-FathomConfiguration | Add-SnmpUser -Credential (Get-Credential -UserName ops) -Auth HmacSha256 -Priv Aes128 -PrivPassword (Read-Host -Prompt 'privacy' -AsSecureString) | Set-FathomContext</code>
+/// </example>
+[Cmdlet(VerbsCommon.Add, "SnmpUser", DefaultParameterSetName = "Name")]
+[OutputType(typeof(FathomConfiguration))]
+public sealed class AddSnmpUserCommand : FathomConfigurationCmdlet
+{
+    /// <summary>The USM user name. Writing a name the configuration already has replaces that user whole.</summary>
+    [Parameter(Mandatory = true, Position = 0, ParameterSetName = "Name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The user's name and authentication passphrase as one credential (<c>Get-Credential</c>).</summary>
+    [Parameter(Mandatory = true, ParameterSetName = "Credential")]
+    public PSCredential Credential { get; set; } = null!;
+
+    /// <summary>The authentication protocol; <c>None</c> (noAuthNoPriv) when not given.</summary>
+    [Parameter]
+    [AuthProtocolTransformation]
+    public AuthProtocol Auth { get; set; } = AuthProtocol.None;
+
+    /// <summary>The authentication passphrase.</summary>
+    [Parameter(ParameterSetName = "Name")]
+    public System.Security.SecureString? AuthPassword { get; set; }
+
+    /// <summary>The authentication key as hex (<c>ConvertTo-SnmpUsmKey</c>), instead of the passphrase.</summary>
+    [Parameter(ParameterSetName = "Name")]
+    public System.Security.SecureString? AuthKey { get; set; }
+
+    /// <summary>The privacy protocol; <c>None</c> (authNoPriv) when not given.</summary>
+    [Parameter]
+    [PrivProtocolTransformation]
+    public PrivProtocol Priv { get; set; } = PrivProtocol.None;
+
+    /// <summary>The privacy passphrase.</summary>
+    [Parameter]
+    public System.Security.SecureString? PrivPassword { get; set; }
+
+    /// <summary>The privacy key as hex, instead of the passphrase.</summary>
+    [Parameter]
+    public System.Security.SecureString? PrivKey { get; set; }
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord()
+    {
+        FathomConfiguration configuration = Written;
+        string name = ParameterSetName == "Credential" ? Credential.UserName : Name;
+        var user = new SnmpUserOptions
+        {
+            Name = name,
+            Auth = Auth,
+            AuthPassword = ParameterSetName == "Credential" ? SecretTextTransformationAttribute.Reveal(Credential) : SecretTextTransformationAttribute.Reveal(AuthPassword),
+            AuthKey = SecretTextTransformationAttribute.Reveal(AuthKey),
+            Priv = Priv,
+            PrivPassword = SecretTextTransformationAttribute.Reveal(PrivPassword),
+            PrivKey = SecretTextTransformationAttribute.Reveal(PrivKey),
+        };
+
+        // A user name is a key (RFC 3414 §2.4, compared octet for octet): the same name again is that user, replaced whole.
+        IList<SnmpUserOptions> users = (configuration.Security ??= new SnmpSecurityOptions()).Users;
+        for (int i = users.Count - 1; i >= 0; i--)
+            if (string.Equals(users[i].Name, name, StringComparison.Ordinal)) users.RemoveAt(i);
+        users.Add(user);
+        WriteObject(configuration);
     }
 }
 
@@ -475,6 +561,7 @@ public sealed class AddFathomSinkCommand : FathomConfigurationCmdlet
 
     /// <summary>A registered kind: <c>log</c>, <c>store</c>, <c>spikes</c>.</summary>
     [Parameter(Mandatory = true, Position = 1)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string Kind { get; set; } = string.Empty;
 
     /// <summary>Which samples, in the plane's grammar.</summary>
@@ -531,7 +618,7 @@ public sealed class SetSnmpIdentifyCommand : FathomConfigurationCmdlet
 /// the same rule the <c>/configuration</c> endpoint follows; defect id C1 named this cmdlet as "the same leak by
 /// another door", and for a while it still was.
 /// </remarks>
-[Cmdlet(VerbsData.Export, "FathomConfiguration")]
+[Cmdlet(VerbsData.Export, "FathomConfiguration", SupportsShouldProcess = true)]
 public sealed class ExportFathomConfigurationCommand : PSCmdlet
 {
     /// <summary>The configuration to write — a hashtable is one; the session's own when none is given.</summary>
@@ -555,11 +642,23 @@ public sealed class ExportFathomConfigurationCommand : PSCmdlet
     [Parameter]
     public SwitchParameter IncludeSecret { get; set; }
 
+    /// <summary>Refuse to replace a file that is already there, as <c>Export-Csv -NoClobber</c> does.</summary>
+    [Parameter]
+    public SwitchParameter NoClobber { get; set; }
+
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
         string path = GetUnresolvedProviderPathFromPSPath(Path);
         FathomConfiguration configuration = Configuration ?? FathomContexts.Current(System.Management.Automation.Runspaces.Runspace.DefaultRunspace).Options;
+        if (NoClobber && File.Exists(path))
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                new IOException($"'{path}' already exists, and -NoClobber says not to replace it"), "ConfigurationExists", ErrorCategory.ResourceExists, path));
+            return;
+        }
+
+        if (!ShouldProcess(path, IncludeSecret ? "Write the configuration, credentials included" : "Write the configuration, credentials redacted")) return;
         try
         {
             FathomConfigurationFiles.Write(configuration, path, Format ?? FathomConfigurationFiles.FormatOf(path), IncludeSecret.IsPresent);
@@ -763,19 +862,19 @@ internal static class FathomConfigurationFiles
         switch (format)
         {
             case FathomConfigurationFormat.Yaml:
-                File.WriteAllText(path, new YamlDotNet.Serialization.SerializerBuilder().WithQuotingNecessaryStrings().Build().Serialize(whole));
+                WriteText(path, new YamlDotNet.Serialization.SerializerBuilder().WithQuotingNecessaryStrings().Build().Serialize(whole), includeSecret);
                 break;
             case FathomConfigurationFormat.Json:
-                File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(whole, Indented));
+                WriteText(path, System.Text.Json.JsonSerializer.Serialize(whole, Indented), includeSecret);
                 break;
             case FathomConfigurationFormat.Ini:
-                File.WriteAllText(path, Ini(Keys(whole)));
+                WriteText(path, Ini(Keys(whole)), includeSecret);
                 break;
             case FathomConfigurationFormat.Environment:
-                File.WriteAllLines(path, Keys(whole).Select(key => $"{string.Join("__", key.Path)}={OneLine(key)}"));
+                WriteText(path, string.Concat(Keys(whole).Select(key => $"{string.Join("__", key.Path)}={OneLine(key)}{Environment.NewLine}")), includeSecret);
                 break;
             case FathomConfigurationFormat.KeyPerFile:
-                KeyPerFile(path, Keys(whole));
+                KeyPerFile(path, Keys(whole), includeSecret);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(format), format, "not a format the configuration is written in");
@@ -857,18 +956,38 @@ internal static class FathomConfigurationFiles
     }
 
     // A directory of one file per key, as Docker and Kubernetes mount secrets: new, or empty, so no key from before stays.
-    private static void KeyPerFile(string directory, IEnumerable<(string[] Path, string Value)> keys)
+    private static void KeyPerFile(string directory, IEnumerable<(string[] Path, string Value)> keys, bool secret)
     {
         if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
             throw new IOException($"'{directory}' is not empty; a key-per-file directory is written whole, so name a new or empty one");
         Directory.CreateDirectory(directory);
+        if (secret && !OperatingSystem.IsWindows()) File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         foreach ((string[] Path, string Value) key in keys)
         {
             string name = string.Join("__", key.Path);
             if (name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
                 throw new ArgumentException($"{string.Join(':', key.Path)}: the key cannot be a file name; write this configuration as YAML, JSON or INI", nameof(keys));
-            File.WriteAllText(System.IO.Path.Combine(directory, name), key.Value);
+            WriteText(System.IO.Path.Combine(directory, name), key.Value, secret);
         }
+    }
+
+    // A file holding credentials is its owner's alone on a system with modes (0600), however the umask is set and
+    // whether or not the file was there before; one without credentials is written as any other file. On Windows a
+    // file takes its folder's permissions, which in a user's profile are the user's.
+    // Created with that mode, and an existing file narrowed before the credentials go in, so they never sit in a file
+    // anyone else may read, even for the moment between writing and narrowing.
+    private static void WriteText(string path, string text, bool secret)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None };
+        if (secret && !OperatingSystem.IsWindows())
+        {
+            const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            options.UnixCreateMode = OwnerOnly;
+            if (File.Exists(path)) File.SetUnixFileMode(path, OwnerOnly);
+        }
+
+        using var writer = new StreamWriter(path, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), options);
+        writer.Write(text);
     }
 
     // A line-based format holds a value of one line; a value of more is refused naming its key.

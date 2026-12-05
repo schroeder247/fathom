@@ -110,13 +110,15 @@ public static class SnmpRecording
         _ => throw new ArgumentOutOfRangeException(nameof(value), value.Type, "not a type a recording holds"),
     };
 
+    // A line is read through the bounds a datagram is (RFC 2578 §7.1): an INTEGER is Integer32, an IpAddress four
+    // octets. What a recording holds is served, and a value outside them is one no manager's decoder accepts.
     private static SnmpValue Decode(int type, bool hex, string text) => type switch
     {
-        2 => SnmpValue.Integer(long.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)),
+        2 => SnmpValue.Integer(int.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)),
         4 => SnmpValue.OctetString(hex ? Convert.FromHexString(text) : Encoding.UTF8.GetBytes(text)),
         5 => SnmpValue.Null,
         6 => SnmpValue.ObjectIdentifier(Oid.Parse(text.TrimStart('.'))),
-        64 => SnmpValue.IpAddress(hex ? Convert.FromHexString(text) : IPAddress.Parse(text).GetAddressBytes()),
+        64 => SnmpValue.IpAddress(hex ? new IPAddress(Convert.FromHexString(text)) : IPAddress.Parse(text)),
         65 => SnmpValue.Counter32(uint.Parse(text, CultureInfo.InvariantCulture)),
         66 => SnmpValue.Gauge32(uint.Parse(text, CultureInfo.InvariantCulture)),
         67 => SnmpValue.TimeTicks(uint.Parse(text, CultureInfo.InvariantCulture)),

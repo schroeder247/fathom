@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>The SNMP wire for Fathom: SMI value types (Counter32, TimeTicks, Oid and the rest), v1/v2c/v3 message codecs, USM authentication and privacy, and display hints.</Description>
     <!-- [LibraryImport] emits source-generated marshalling, which is unsafe by construction. It is the
          AOT-safe form of P/Invoke (no runtime IL stub), and it is what the kernel keyring needs. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -22,12 +23,12 @@
          DataClassificationAttribute, so a classified value is redacted by the logging stack rather than by
          anything of ours remembering to. This is the fix for a real disclosure: SnmpTarget.Community used to
          print in the clear through a synthesized record ToString. -->
-    <PackageReference Include="Microsoft.Extensions.Compliance.Abstractions" Version="10.9.0" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Compliance.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <!-- [LogProperties]/[LogPropertyIgnore]: this assembly already declares the [Secret] classifications and
          already logs, so this is the sibling that lets the two meet: a target logged as structured state has
          its credentials erased by the registered redactor instead of relying on nobody ever logging one. -->
-    <PackageReference Include="Microsoft.Extensions.Telemetry.Abstractions" Version="10.9.0" />
+    <PackageReference Include="Microsoft.Extensions.Telemetry.Abstractions" />
   </ItemGroup>
   <ItemGroup>
     <!-- The pooled writer is an encoding helper, not API: the core encodes through it, and a consumer has

@@ -1,11 +1,12 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
+using Polly;
+using Polly.Retry;
 
 namespace Fathom;
 
@@ -146,9 +147,44 @@ public static class MibAssemblyStore
     {
         string cache = Directory(scope);
         return System.IO.Directory.Exists(cache)
-            ? System.IO.Directory.EnumerateDirectories(cache).Where(entry => File.Exists(Path.Combine(entry, ManifestFile))).Order(StringComparer.Ordinal)
+            // An entry is named by a hash; a name with a dot is one the compiler is still writing or replacing.
+            ? System.IO.Directory.EnumerateDirectories(cache)
+                .Where(entry => !Path.GetFileName(entry).Contains('.', StringComparison.Ordinal) && File.Exists(Path.Combine(entry, ManifestFile)))
+                .Order(StringComparer.Ordinal)
             : [];
     }
+
+    /// <summary>
+    /// <b>Remove an entry</b>: its directory and everything in it. On Windows a file another process has open -- an
+    /// antivirus scan of an assembly just written, the indexer, a Fathom reading the entry -- refuses deletion for a
+    /// moment; that is waited out, for 3.1 s at most, as NuGet and MSBuild wait it out, rather than reported as a
+    /// failure. Elsewhere a delete does not care who has a file open, and nothing is waited for.
+    /// </summary>
+    /// <param name="entry">The entry's directory.</param>
+    /// <exception cref="IOException">A file in it was still held when the wait ran out.</exception>
+    /// <exception cref="UnauthorizedAccessException">This account may not write the cache.</exception>
+    public static void Remove(string entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        Held.Execute(static entry => System.IO.Directory.Delete(entry, recursive: true), entry);
+    }
+
+    // Windows reports a held file as a sharing violation (an IOException) or, for one already pending deletion, as
+    // access denied; both are waited out there. Five tries after 100, 200, 400, 800 and 1600 ms: 3.1 s in all, every
+    // time. Not jittered: jitter spreads a crowd of retriers apart, and one process removing an entry is no crowd; on
+    // Polly's decorrelated jitter the same five tries gave up after 1.37 to 2.42 s on a Windows desktop.
+    private static readonly ResiliencePipeline Held = new ResiliencePipelineBuilder()
+        .AddRetry(new RetryStrategyOptions
+        {
+            ShouldHandle = new PredicateBuilder()
+                .Handle<IOException>(held => OperatingSystem.IsWindows() && held is not DirectoryNotFoundException)
+                .Handle<UnauthorizedAccessException>(_ => OperatingSystem.IsWindows()),
+            MaxRetryAttempts = 5,
+            Delay = TimeSpan.FromMilliseconds(100),
+            BackoffType = DelayBackoffType.Exponential,
+            UseJitter = false,
+        })
+        .Build();
 
     /// <summary>A file's SHA-256, hex.</summary>
     /// <param name="path">The file.</param>
@@ -277,47 +313,94 @@ public static class MibAssemblyStore
         return trusted;
     }
 
-    /// <summary>A scope's public key, when the scope has one: none, or the one its first compile made.</summary>
+    /// <summary>
+    /// A scope's public key, when the scope has one it can trust: none, or the one its first compile made. A key
+    /// another user could have written is no key at all (<see cref="Distrusted"/> says why).
+    /// </summary>
     /// <param name="scope">The scope.</param>
     public static IReadOnlyList<ECDsa> PublicKeys(MibAssemblyScope scope)
     {
         string path = Path.Combine(Directory(scope), PublicKeyFile);
-        if (!File.Exists(path)) return [];
+        if (!File.Exists(path) || Distrusted(scope) is not null) return [];
 #pragma warning disable CA2000 // the key is the caller's: it is returned, and a verifier holds it for as long as it checks
         var key = ECDsa.Create();
 #pragma warning restore CA2000
         key.ImportSubjectPublicKeyInfo(File.ReadAllBytes(path), out _);
         return [key];
     }
+
+    /// <summary>
+    /// <b>Why a scope's key cannot be trusted</b>, or <see langword="null"/> when it can (or there is none). Every
+    /// entry a scope holds is verified under the <see cref="PublicKeyFile"/> beside it, so whoever can write that
+    /// file decides what loads: a key is trusted only when nobody but this user or the machine's administrators could
+    /// have put it there. On Windows its owner must be this user, the Administrators group, SYSTEM or TrustedInstaller,
+    /// and no ACE may let Everyone, Users or Authenticated Users write it -- the ProgramData folder the machine's cache
+    /// sits in lets any user create files. Elsewhere neither the key nor its folder may be writable by every user.
+    /// </summary>
+    /// <param name="scope">The scope.</param>
+    public static string? Distrusted(MibAssemblyScope scope)
+    {
+        string path = Path.Combine(Directory(scope), PublicKeyFile);
+        if (!File.Exists(path)) return null;
+        if (OperatingSystem.IsWindows()) return DistrustedOnWindows(path);
+        foreach (string where in (string[])[path, Path.GetDirectoryName(path)!])
+            if ((File.GetUnixFileMode(where) & UnixFileMode.OtherWrite) != 0)
+                return $"{where} is writable by every user of this machine, so the key there says nothing about who signed the cache";
+        return null;
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static string? DistrustedOnWindows(string path)
+    {
+        System.Security.AccessControl.FileSecurity security = new FileInfo(path).GetAccessControl();
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        if (security.GetOwner(typeof(System.Security.Principal.SecurityIdentifier)) is not System.Security.Principal.SecurityIdentifier owner
+            || !(owner == me.User || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid)
+                 || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid) || owner.Value == TrustedInstaller))
+            return $"{path} is owned by neither this user nor the machine's administrators, so the key there says nothing about who signed the cache";
+
+        const System.Security.AccessControl.FileSystemRights Writes = System.Security.AccessControl.FileSystemRights.WriteData
+            | System.Security.AccessControl.FileSystemRights.AppendData | System.Security.AccessControl.FileSystemRights.ChangePermissions
+            | System.Security.AccessControl.FileSystemRights.TakeOwnership | System.Security.AccessControl.FileSystemRights.Delete;
+        foreach (System.Security.AccessControl.FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)))
+        {
+            if (rule.AccessControlType == System.Security.AccessControl.AccessControlType.Allow && (rule.FileSystemRights & Writes) != 0
+                && rule.IdentityReference is System.Security.Principal.SecurityIdentifier anyone
+                && (anyone.IsWellKnown(System.Security.Principal.WellKnownSidType.WorldSid) || anyone.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinUsersSid)
+                    || anyone.IsWellKnown(System.Security.Principal.WellKnownSidType.AuthenticatedUserSid)))
+                return $"{path} may be written by {anyone.Value}, so the key there says nothing about who signed the cache";
+        }
+
+        return null;
+    }
+
+    // NT SERVICE\TrustedInstaller, which owns what Windows Installer places.
+    private const string TrustedInstaller = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
 }
 
 /// <summary>
 /// <b>A compiled MIB assembly's load context</b> — the .NET plugin pattern: collectible, so a re-import replaces
 /// the types and the old ones can unload, with Fathom.Snmp.Core, Fathom.Snmp.Wire and the runtime shared from the host's
-/// context (never loaded twice: the plugin's <c>MibTable&lt;T&gt;</c> must be the host's), and an
-/// <see cref="AssemblyDependencyResolver"/> for anything its <c>.deps.json</c> names — which the emitter's
-/// assemblies have none of.
+/// context (never loaded twice: the plugin's <c>MibTable&lt;T&gt;</c> must be the host's).
 /// </summary>
-internal sealed class MibAssemblyLoadContext : AssemblyLoadContext
+/// <remarks>
+/// Nothing is resolved from beside the assembly. The emitter's assemblies reference the host's Fathom and the
+/// framework, nothing else, and the cache hashes and signs the assembly alone: an <see cref="AssemblyDependencyResolver"/>
+/// with no <c>.deps.json</c> to read loaded any file of a requested name from the entry's folder, unhashed. A name
+/// neither the host nor the framework has is not one this assembly may load.
+/// </remarks>
+internal sealed class MibAssemblyLoadContext(string path) : AssemblyLoadContext($"Fathom MIB {Path.GetFileNameWithoutExtension(path)}", isCollectible: true)
 {
     private static readonly AssemblyLoadContext Host = GetLoadContext(typeof(MibAssemblyLoadContext).Assembly) ?? Default;
-    private readonly AssemblyDependencyResolver? _resolver;
-
-    /// <summary>A context for the assembly at <paramref name="path"/>.</summary>
-    /// <param name="path">Where the assembly is; its dependencies resolve from beside it, by its deps.json.</param>
-    public MibAssemblyLoadContext(string path)
-        : base($"Fathom MIB {Path.GetFileNameWithoutExtension(path)}", isCollectible: true)
-        => _resolver = File.Exists(path) ? new AssemblyDependencyResolver(path) : null;
 
     /// <inheritdoc/>
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "A plugin is code the host did not reference; a trimmed host cannot load one, and the SDK documents that MIB assemblies need an untrimmed host.")]
     protected override Assembly? Load(AssemblyName assemblyName)
     {
         // The host's Fathom and runtime, always: a plugin's own copy of Fathom.Snmp.Core would make its MibTable<T> a
-        // different type from the one the host's MibTypes looks for.
+        // different type from the one the host's MibTypes looks for. Anything else falls to the default context.
         foreach (Assembly loaded in Host.Assemblies)
             if (AssemblyName.ReferenceMatchesDefinition(assemblyName, loaded.GetName())) return loaded;
-        return _resolver?.ResolveAssemblyToPath(assemblyName) is { } path ? LoadFromAssemblyPath(path) : null;
+        return null;
     }
 }
 

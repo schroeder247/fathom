@@ -36,10 +36,10 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The feature tree, so an installation chooses its features; and the license it shows. -->
-    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
+    <PackageReference Include="WixToolset.UI.wixext" />
     <!-- RemoveFolderEx: Windows Installer's RemoveFile removes one folder's files, not a tree, and the all-users MIB cache
          is a tree Fathom writes at run time (Package.wxs, the Cli feature). -->
-    <PackageReference Include="WixToolset.Util.wixext" Version="7.0.1" />
+    <PackageReference Include="WixToolset.Util.wixext" />
   </ItemGroup>
   <Target Name="FathomInputs" BeforeTargets="Build">
     <Error Condition="'$(FathomVersion)' == '' or '$(ProductVersion)' == '' or '$(ModuleVersion)' == '' or '$(CliDir)' == '' or '$(ModuleDir)' == '' or '$(PackagesDir)' == '' or '$(LicenseRtf)' == ''"

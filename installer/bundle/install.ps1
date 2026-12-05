@@ -95,18 +95,33 @@ function Set-PathEntry([string] $entry, [string] $target, [bool] $present) {
 }
 
 # Undo what the manifest records: files, the PATH entry, the package source, then the folders this install created,
-# deepest first, each only if empty. False when nothing was installed here.
+# deepest first, each only if empty. False when nothing was installed here. A file Windows will not let go -- the
+# module's assemblies, loaded by a PowerShell that imported it -- stops it with the files named, and the manifest
+# stays, so -Uninstall run again from a session that has not loaded them finishes what this one could not.
 function Undo-Install {
     if (-not (Test-Path -LiteralPath $manifest)) { return $false }
     $record = Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json
-    foreach ($file in @($record.Files)) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+    $held = @(foreach ($file in @($record.Files)) {
+            try { Remove-Item -LiteralPath $file -Force -ErrorAction Stop }
+            catch [System.Management.Automation.ItemNotFoundException] { }     # already gone: nothing to undo
+            catch { $file }
+        })
     if ($record.Path) { Set-PathEntry $record.Path.Entry $record.Path.Scope $false }
     switch ($record.NuGet.Kind) {
         'Machine' { Remove-Item -LiteralPath $record.NuGet.Config -Force -ErrorAction SilentlyContinue }
         'User' {
-            if (Get-Command -Name dotnet -ErrorAction SilentlyContinue) { & dotnet nuget remove source $sourceName *> $null }
+            if (Get-Command -Name dotnet -ErrorAction SilentlyContinue) {
+                Push-Location -LiteralPath ([IO.Path]::GetPathRoot($env:USERPROFILE))
+                try { & dotnet nuget remove source $sourceName *> $null } finally { Pop-Location }
+                # Repeat-safe: a source already gone (a retry after a refused uninstall) is the state asked for, and dotnet's
+                # exit code 1 for it must not reach a caller who checks $LASTEXITCODE after a successful run.
+                $global:LASTEXITCODE = 0
+            }
             else { "No dotnet on PATH: unregister the packages with  dotnet nuget remove source `"$sourceName`"" }
         }
+    }
+    if ($held.Count -gt 0) {
+        throw "Fathom could not remove $($held.Count) file(s) a running PowerShell has loaded: $($held -join ', '). Close every PowerShell session that imported Fathom.Snmp (this one too, if it did), then run install.ps1 -Uninstall again from a new one."
     }
     Remove-Item -LiteralPath $manifest -Force
     $folders = @($record.Directories)
@@ -132,7 +147,7 @@ if ($Uninstall) {
         $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
         if ($elevated -and (Test-Path -LiteralPath $machineCache)) { Remove-Item -LiteralPath $machineCache -Recurse -Force; "removed $machineCache" }
     }
-    return
+    exit 0                                                     # said, not left to whichever native command ran last
 }
 
 $null = Undo-Install                                           # an earlier install here, undone first
@@ -161,25 +176,30 @@ function Copy-Tree([string] $source, [string] $destination) {
     }
 }
 
-New-Folder $root
-Copy-Tree (Join-Path $here 'bin') $bin                       # the program's folder: fathom.exe and what it runs on
-Copy-Tree (Join-Path $here 'share/doc/fathom-snmp') (Join-Path $root 'doc')
-Set-PathEntry $bin $scope $true
-"fathom          $(Join-Path $bin 'fathom.exe')"
-
-if (-not $WithoutPowerShell) {
-    Copy-Tree (Join-Path $here "share/powershell/Modules/Fathom.Snmp/$version") (Join-Path $modules $version)
-    "module          $(Join-Path $modules $version)"
-    if ($Prefix) { "                (not on PSModulePath: add $(Split-Path -Parent $modules) to it to import the module by name)" }
-}
-
+# Whatever this run places is recorded however it ends: an install that stops part-way -- a copy refused, the packages
+# not registered -- is one -Uninstall can still undo, never files and a PATH entry with no manifest to find them by.
+$path = $null
 $nuget = $null
-if ($WithSdk) {
-    Copy-Tree (Join-Path $here 'share/fathom-snmp/packages') $packages
-    if ($AllUsers) {
-        $config = Join-Path ${env:ProgramFiles(x86)} 'NuGet\Config\Fathom.Snmp.Offline.config'
-        New-Folder (Split-Path -Parent $config)
-        @"
+try {
+    New-Folder $root
+    Copy-Tree (Join-Path $here 'bin') $bin                       # the program's folder: fathom.exe and what it runs on
+    Copy-Tree (Join-Path $here 'share/doc/fathom-snmp') (Join-Path $root 'doc')
+    Set-PathEntry $bin $scope $true
+    $path = @{ Entry = $bin; Scope = $scope }
+    "fathom          $(Join-Path $bin 'fathom.exe')"
+
+    if (-not $WithoutPowerShell) {
+        Copy-Tree (Join-Path $here "share/powershell/Modules/Fathom.Snmp/$version") (Join-Path $modules $version)
+        "module          $(Join-Path $modules $version)"
+        if ($Prefix) { "                (not on PSModulePath: add $(Split-Path -Parent $modules) to it to import the module by name)" }
+    }
+
+    if ($WithSdk) {
+        Copy-Tree (Join-Path $here 'share/fathom-snmp/packages') $packages
+        if ($AllUsers) {
+            $config = Join-Path ${env:ProgramFiles(x86)} 'NuGet\Config\Fathom.Snmp.Offline.config'
+            New-Folder (Split-Path -Parent $config)
+            @"
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
   <packageSources>
@@ -187,17 +207,29 @@ if ($WithSdk) {
   </packageSources>
 </configuration>
 "@ | Set-Content -LiteralPath $config
-        $nuget = @{ Kind = 'Machine'; Config = $config }
+            $nuget = @{ Kind = 'Machine'; Config = $config }
+        }
+        elseif (Get-Command -Name dotnet -ErrorAction SilentlyContinue) {
+            # From the drive's root, so the user's own NuGet configuration is the one written: run in a folder with a
+            # nuget.config above it (a project, a repository), dotnet nuget adds the source to that file instead.
+            Push-Location -LiteralPath ([IO.Path]::GetPathRoot($env:USERPROFILE))
+            try {
+                & dotnet nuget remove source $sourceName *> $null           # none yet is the usual case, and fine
+                & dotnet nuget add source $packages --name $sourceName | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw "dotnet nuget add source could not register $packages as '$sourceName' (exit $LASTEXITCODE)" }
+            }
+            finally { Pop-Location }
+            $nuget = @{ Kind = 'User' }
+        }
+        else { "No dotnet on PATH: register the packages with  dotnet nuget add source `"$packages`" --name `"$sourceName`"" }
+        "SDK packages    $packages (source `"$sourceName`")"
     }
-    elseif (Get-Command -Name dotnet -ErrorAction SilentlyContinue) {
-        & dotnet nuget remove source $sourceName *> $null
-        & dotnet nuget add source $packages --name $sourceName | Out-Null
-        $nuget = @{ Kind = 'User' }
-    }
-    else { "No dotnet on PATH: register the packages with  dotnet nuget add source `"$packages`" --name `"$sourceName`"" }
-    "SDK packages    $packages (source `"$sourceName`")"
 }
-
-@{ Version = $version; Files = $files; Directories = $folders; Path = @{ Entry = $bin; Scope = $scope }; NuGet = $nuget } |
-    ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifest
+finally {
+    if (Test-Path -LiteralPath $root) {
+        @{ Version = $version; Files = $files; Directories = $folders; Path = $path; NuGet = $nuget } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifest
+    }
+}
 'Open a new terminal for PATH to take effect.'
+exit 0

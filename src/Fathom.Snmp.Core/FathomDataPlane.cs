@@ -23,6 +23,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
 {
     private readonly FathomMonitor _monitor;
     private readonly List<(CancellationTokenSource Stop, Task Reading)> _readers = [];
+    private readonly Lock _reading = new();
 
     /// <summary>A plane over one observation: what <paramref name="source"/> yields for <paramref name="plan"/>, polled from now on.</summary>
     /// <param name="source">The environment — or any node; the plane does not care how deep.</param>
@@ -176,13 +177,13 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
         Task reading = Task.Run(async () =>
         {
             try { await read(stop.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException) { /* stopped */ }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { /* stopped */ }
 #pragma warning disable CA1031 // the reader's failure is its own, said here; it must not surface as the plane's, in DisposeAsync
             catch (Exception failure) { if (logger is not null) FathomLog.ReaderFailed(logger, failure, name); }
 #pragma warning restore CA1031
         }, CancellationToken.None);
         var entry = (stop, reading);
-        lock (_readers) _readers.Add(entry);
+        lock (_reading) _readers.Add(entry);
         return new Reading(this, entry);
     }
 
@@ -209,20 +210,36 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
             // Measured from the match, not from now: the sample was judged when it arrived, and this runs
             // after the re-route, however long that took -- the hold is the policy's word, not the plane's lag.
             if (target.DeniedUntil() is not { } until) return;
+            // Armed only once its stop registration exists, so the lift can let go of both: a timer and a registration
+            // per denial used to be held for the plane's whole life.
+            CancellationTokenRegistration registration = default;
             ITimer? timer = null;
             timer = clock.CreateTimer(_ =>
             {
                 if (stopped.IsCancellationRequested) return;
                 if (target.Expired(clock, audit))
                 {
-                    root.RerouteAsync().AsTask().ContinueWith(static _ => { }, TaskScheduler.Default);
+                    registration.Dispose();
+                    timer?.Dispose();
+                    _ = RerouteAsync(target.Target.Name);
                     return;
                 }
 
                 // Matched again since: the hold moved. Wait out the rest of it.
                 if (target.DeniedUntil() is { } later) timer?.Change(Remaining(later), Timeout.InfiniteTimeSpan);
-            }, null, Remaining(until), Timeout.InfiniteTimeSpan);
-            stopped.Register(timer.Dispose);
+            }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            registration = stopped.Register(timer.Dispose);
+            timer.Change(Remaining(until), Timeout.InfiniteTimeSpan);
+        }
+
+        // The re-route a lifted hold asks for, on the timer's thread: a failure is said (1035), where it was dropped.
+        private async Task RerouteAsync(string target)
+        {
+            try { await root.RerouteAsync(stopped).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (stopped.IsCancellationRequested) { /* the plane stopped */ }
+#pragma warning disable CA1031 // a hold that could not be lifted is said, and the plane goes on: the next change routes again
+            catch (Exception failure) { if (audit is not null) FathomLog.HoldLiftFailed(audit, failure, target); }
+#pragma warning restore CA1031
         }
 
         private TimeSpan Remaining(DateTimeOffset until)
@@ -239,7 +256,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-            lock (plane._readers) if (!plane._readers.Remove(entry)) return;    // the plane is stopping it itself
+            lock (plane._reading) if (!plane._readers.Remove(entry)) return;    // the plane is stopping it itself
             entry.Stop.Cancel();
             _ = entry.Reading.ContinueWith(_ => entry.Stop.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
@@ -265,7 +282,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _following?.Dispose();
         (CancellationTokenSource Stop, Task Reading)[] rules;
-        lock (_readers)
+        lock (_reading)
         {
             rules = [.. _readers];
             _readers.Clear();

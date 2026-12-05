@@ -88,7 +88,8 @@ keyed singleton: `GetRequiredKeyedService<ISnmpNotificationReceiver>("traps")`.
 A receiver owns its socket, so one name is one listener; when the configuration changes a receiver's words in
 place (a new `Bind`, buffer or engine ID, through `Set-FathomContext -Receivers` or a saved file), the next
 `Receivers.Create("traps")` closes the old socket — its reader's stream ends — and opens the one the words now
-describe. Closing a reader is always safe, even with a `MoveNextAsync` still waiting (a reader that timed out).
+describe. Closing a reader is always safe, even with a `MoveNextAsync` still waiting (a reader that timed out), and
+closing it closes its socket: the next `Receivers.Create("traps")` opens the socket again for the next reader.
 
 ## 3. Consume the stream
 

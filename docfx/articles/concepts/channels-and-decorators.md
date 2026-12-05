@@ -24,7 +24,7 @@ flowchart LR
 | `Target` | the `SnmpTarget` this channel speaks to: endpoint, version, credential, wire words |
 | `GetAsync(objects)` | one GET for all objects; a stream of `SnmpVariableSample`, one per object |
 | `WalkAsync(root)` | GETBULK after GETBULK from `root` (GETNEXT on v1) until the subtree ends; a stream of samples |
-| `SetAsync(varbinds)` | one SET; the agent's answers as samples |
+| `SetAsync(varbinds)` | one SET; the agent's answers as samples (`SetValueAsync(handle, value)` is the typed, awaited write over it) |
 
 Two implementations exist: `SnmpChannel` for v1 and v2c, `V3SnmpChannel` for USM. Both sit on an
 `ISnmpExchange`, the request-reply substrate, and an `ISnmpCodec`. Which one a target gets is decided by

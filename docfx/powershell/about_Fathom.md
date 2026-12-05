@@ -6,7 +6,7 @@
 Typed, MIB-aware SNMP from the PowerShell prompt, over the Fathom SDK — and the rules every Fathom cmdlet shares.
 
 # LONG DESCRIPTION
-Every Fathom cmdlet emits objects, not text. A read emits the SDK's own SnmpVariableSample — one object's value on one target at one instant: Object (the name and OID), Value (the typed SnmpValue), At (when it was read), Definition (what the MIB says about the object), and Target, Scope and Environment (where in the context's tree it came from: a read fills Target only; samples from the plane, through Watch-SnmpValue, carry Scope and Environment too). Cast Value to the CLR type you want — [string]$s.Value, [long]$s.Value, [int]$s.Value, [timespan]$s.Value for TimeTicks — or compare it as text with -like; -eq against a string needs the cast. A v2 exception in a reply (noSuchObject, noSuchInstance, endOfMibView) is a value, not a failure: it renders by name and $s.Value.IsException is true.
+Every Fathom cmdlet emits objects, not text. A read emits the SDK's own SnmpVariableSample — one object's value on one target at one instant: Object (the name and OID), Value, At (when it was read), Definition (what the MIB says about the object), and Target, Scope and Environment (where in the context's tree it came from: a read fills Target only; samples from the plane, through Watch-SnmpValue, carry Scope and Environment too). In the shell, Value is the value you compare and compute with: a counter or gauge a number, TimeTicks a timespan, an enumeration its label, anything else what its MIB renders it as — so Where-Object Value -gt 1000, Sort-Object Value and Measure-Object Value -Sum work with no cast. Text is the value as the screen shows it, and Raw is the value as the agent sent it, typed ($s.Raw.Type, $s.Raw.As[long]()). A v2 exception in a reply (noSuchObject, noSuchInstance, endOfMibView) is an answer, not a failure: its Value is $null, its Text names it and $s.Raw.IsException is true.
 
 A MIB name resolves against the context's MIB when the cmdlet runs and tab-completes as you type; a target name resolves against the context's tree; a write asks first; a context follows its configuration.
 
@@ -17,13 +17,14 @@ This topic holds the rules that are the same for every cmdlet, so that each cmdl
 ```
 The context               Set-FathomContext, Get-FathomContext, Get-FathomConfiguration
 The configuration         New-FathomConfiguration, Add-FathomEnvironment, Add-FathomScope,
-                          Add-SnmpTarget, Add-FathomWatch, Add-FathomPolicy, Add-FathomSink,
-                          Set-SnmpIdentify, Export-FathomConfiguration, Import-FathomConfiguration
+                          Add-SnmpTarget, Add-SnmpUser, Add-FathomWatch, Add-FathomPolicy,
+                          Add-FathomSink, Set-SnmpIdentify, Export-FathomConfiguration,
+                          Import-FathomConfiguration
 Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue,
                           Test-SnmpTarget
 Explore the network       Get-SnmpIdentity, Get-SnmpNeighbor, Get-SnmpLink,
                           Get-SnmpArpEntry, Find-SnmpDevice, and the Fathom: drive
-Watch                     Watch-SnmpValue
+Watch and listen          Watch-SnmpValue, Receive-SnmpTrap
 The MIB                   Get-SnmpMibNode, Resolve-SnmpName, Import-SnmpMib
 Credentials and templates ConvertTo-SnmpUsmKey, Export-SnmpTemplate
 Recordings                Export-SnmpSnapshot, Import-SnmpSnapshot
@@ -89,17 +90,19 @@ Several targets piped into Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-Sn
 
 ## PROGRESS
 
-Everything that takes time shows a progress bar on the progress stream, completed when the work ends: a walk (the objects so far and the object it has reached), a table read (the cells walked and the column it is in), a module read (the scalars' GET and each table's walk, as steps of the whole), a fan-out over several targets (n of m done, each target's own read a child bar beneath it), Import-SnmpMib (parse, generate, compile and sign, naming the module), Get-SnmpIdentity, Find-SnmpDevice, Get-SnmpLink, Export-SnmpTemplate's and Export-SnmpSnapshot's walks, Set-SnmpValue over piped targets, and Watch-SnmpValue (how many samples, and the last one). The SDK reports with the BCL's IProgress<T> from wherever the work runs, and the cmdlet writes each record on the pipeline thread, as PowerShell requires. $ProgressPreference = 'SilentlyContinue' hides it; output, warnings and errors are unchanged by it.
+Everything that takes time shows a progress bar on the progress stream, completed when the work ends: a walk (the objects so far and the object it has reached), a table read (the cells walked and the column it is in), a module read (the scalars' GET and each table's walk, as steps of the whole), a fan-out over several targets (n of m done, each target's own read a child bar beneath it), Import-SnmpMib (parse, generate, compile and sign, naming the module), Get-SnmpIdentity, Find-SnmpDevice, Get-SnmpLink, Export-SnmpTemplate's and Export-SnmpSnapshot's walks, Set-SnmpValue over piped targets, Watch-SnmpValue (how many samples, and the last one) and Receive-SnmpTrap (how many notifications, and the last). The SDK reports with the BCL's IProgress<T> from wherever the work runs, and the cmdlet writes each record on the pipeline thread, as PowerShell requires. $ProgressPreference = 'SilentlyContinue' hides it; output, warnings and errors are unchanged by it.
 
 ## WHAT THE CONTEXT LOGS
 A context logs what it does on its own: a rule of a watch that matched (Watches: Rules: When, Level, Message), a policy's audit, the log sink, a poll that failed, a sink that stopped. The module gives every context a logging provider named PowerShell, and Fathom cmdlets write what it logged to the shell's own streams: Warning, Error and Critical records as warnings, Information as information records (tagged Fathom and the record's category; their MessageData is a FathomLogRecord with the level, event id, category, message and structured state), Debug to the debug stream and Trace to the verbose stream. The ordinary preferences and common parameters apply: -WarningAction, -InformationVariable, $InformationPreference = 'Continue' to show information at the prompt.
 
-A stream can only be written by the cmdlet that is running, from its own thread, so the records wait in a queue for one: Watch-SnmpValue writes them live, as they arrive while it waits for samples — which is where a rule fires — and Get-FathomContext, Set-FathomContext, Get-SnmpIdentity and Find-SnmpDevice write what waited when they run. The queue keeps the latest 1000 records; older ones are dropped, and the next cmdlet says how many. Get-FathomContext alone is the way to read what the context said while nothing was running.
+A stream can only be written by the cmdlet that is running, from its own thread, so the records wait in a queue for one: Watch-SnmpValue and Receive-SnmpTrap write them live, as they arrive while each waits for the next sample or notification — which is where a rule fires — and Get-FathomContext, Set-FathomContext, Get-SnmpIdentity and Find-SnmpDevice write what waited when they run. The queue keeps the latest 1000 records; older ones are dropped, and the next cmdlet says how many. Get-FathomContext alone is the way to read what the context said while nothing was running.
 
 The configuration's Logging section decides what is logged, as in any host: Information and up by default, Logging: { Level: Warning } for warnings only, Logging: { Kinds: { Rules: Debug } } per kind, Logging: { Providers: { PowerShell: Debug } } for this provider alone, and the same words on an environment, a scope or a target for its subtree. The context enables redaction, so a community or a passphrase a record carries as structured state arrives erased.
 
+A read's own wire is the exception: each request, retransmit and reply, and its error-status, is already the cmdlet's outcome, so the shell is quiet about it unless asked. -Verbose on a read (Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Set-SnmpValue and every cmdlet that reads a device), or $VerbosePreference = 'Continue', writes this invocation's wire as verbose records: GetRequest to 127.0.0.1:1161: 1 varbind(s), request-id 1234, then the reply. Only the reads that invocation made are said; a poll running meanwhile on its own timer is not.
+
 ## ERRORS
-A device that does not answer — a timeout, a wrong community (answered with silence, as the standard requires) — writes a NON-TERMINATING error record and carries on to the next device — FullyQualifiedErrorId SnmpFailed, TargetObject the target, and a category that says which kind of failure it was: ConnectionError when it did not answer, SecurityError when it refused the credential (a wrong v3 passphrase, which the agent reports rather than ignores), InvalidOperation when it answered with an error-status, ProtocolError when the bytes did not parse. The message names the target, the whole wait and the attempts it took: '127.0.0.1:1' did not answer within 15s (3 attempts of 5s). Non-terminating is the point: one dead device must not end a run over a hundred others. Say -ErrorAction Stop to make it stop, which is the shell's own way to ask, and every device verb behaves the same way.
+A device that does not answer — a timeout, a wrong community (answered with silence, as the standard requires) — writes a NON-TERMINATING error record and carries on to the next device — an id that says which kind of failure it was (FullyQualifiedErrorId SnmpNoAnswer, SnmpAuthenticationFailed, SnmpErrorStatus, SnmpNoSuchObject, SnmpProtocolError, SnmpRefused, SnmpUnknownObject), TargetObject the target, and a category in the shell's own words: ConnectionError when it did not answer, SecurityError when it refused the credential (a wrong v3 passphrase, which the agent reports rather than ignores), InvalidOperation when it answered with an error-status, ProtocolError when the bytes did not parse. The message names the target, the whole wait and the attempts it took: '127.0.0.1:1' did not answer within 15s (3 attempts of 5s). Non-terminating is the point: one dead device must not end a run over a hundred others. Say -ErrorAction Stop to make it stop, which is the shell's own way to ask, and every device verb behaves the same way.
 
 A read, a walk and a table are STREAMS. Objects reach the pipeline as they arrive from the wire, not after the last one, so Invoke-SnmpWalk core-1 ifTable | Select-Object -First 1 stops the walk at the device instead of walking the whole table and discarding it. Ctrl+C stops a walk in flight. A walk also reports progress, so a slow device looks slow rather than hung.
 
@@ -138,10 +141,10 @@ core-1             sysName.0                    core-1
 core-2             sysName.0                    core-2
 ```
 
-The value is typed; cast it to the type you want.
+The value is already the type it reads as.
 
 ```powershell
-([timespan](Get-SnmpValue -Target core-1 -Object sysUpTime).Value).TotalHours
+(Get-SnmpValue -Target core-1 -Object sysUpTime).Value.TotalHours
 ```
 
 ```Output
@@ -199,7 +202,7 @@ catch { $_.Exception.Message }
 # SEE ALSO
 Get-Help Get-SnmpValue -Full — every cmdlet's own help: synopsis, description, parameters, inputs, outputs and examples, the same text as the cmdlet reference on the documentation site (docfx/powershell).
 
-Get-Command -Module Fathom.Snmp — the twenty-nine cmdlets.
+Get-Command -Module Fathom.Snmp — the thirty-four cmdlets.
 
 The PowerShell cookbook on the documentation site — short recipes, one task each, run against the lab.
 

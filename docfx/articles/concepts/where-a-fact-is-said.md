@@ -243,7 +243,7 @@ branch a device does not implement answers `noSuchObject` and costs one exchange
 
 ## Selection is not assignment
 
-`env["core-1"]`, `env.Scopes["dc-a"]` and `env.Where(t => t.Tag("role") == "core")` all produce a set of
+`env.Targets["core-1"]`, `env.Scopes["dc-a"]` and `env.Where(t => t.Tag("role") == "core")` all produce a set of
 targets to operate on. The depth you call at is the blast radius, and a narrowed view shares the very same
 target nodes — it owns none of them, so disposing it disposes nothing, and narrowing never doubles a poll
 rate. But none of these *state* anything. They choose what a read, a walk or an observation touches, and

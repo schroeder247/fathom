@@ -21,7 +21,20 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
          work says so in its project (Fathom.Snmp.Core and Fathom.Snmp.Mib.Runtime the MIB text, the .NET tool its
          libraries), and ThirdPartyNoticesTests holds each one to what it holds (THIRD-PARTY-NOTICES.md). -->
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
-    <LangVersion>latest</LangVersion>
+    <!-- What a package page shows and a debugger follows: who, where the source is (SourceLink, which the SDK carries,
+         maps each PDB to the commit), the symbols as a .snupkg beside each package, and a CI build that is
+         deterministic in its paths, so the same commit builds the same bytes anywhere. -->
+    <Authors>Fathom contributors</Authors>
+    <RepositoryUrl>https://github.com/schroeder247/fathom</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://schroeder247.github.io/fathom/</PackageProjectUrl>
+    <PackageTags>snmp;mib;network;monitoring</PackageTags>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- Pinned, as AnalysisLevel is: global.json rolls the SDK forward, and "latest" would move the language with it. -->
+    <LangVersion>14</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
@@ -29,16 +42,17 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <!-- General IX.7 / XII.4: the whole CA + IDE catalogue, style included, every rule an error. A category
          severity reaches only default-enabled rules, so the ids the philosophy names stay listed in
-         .editorconfig. Pin this to a version (e.g. 10.0-all) at the next SDK bump so the rule set cannot
-         move under a build. -->
-    <AnalysisLevel>latest-all</AnalysisLevel>
+         .editorconfig. Pinned to the SDK's own version, so an SDK that rolls forward cannot bring a rule that
+         fails a build nothing changed in; moved deliberately, with the SDK. -->
+    <AnalysisLevel>10.0-all</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
     <!-- Compiler ids that default to warnings and must not: nullable flow, undocumented public members,
          async-iterator cancellation (CS8424-8426), switch exhaustiveness (CS8509/8524/8846/8655/8847),
          trim and AOT analysis. -->
     <WarningsAsErrors>$(WarningsAsErrors);nullable;CS1591;CS8424;CS8425;CS8426;CS8509;CS8524;CS8846;CS8655;CS8847;IL2026;IL3050;IL2125</WarningsAsErrors>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- No InvariantGlobalization here: it is a runtime switch for an app (the CLI sets it), and on a library it only
+         turns the culture analyzers off (CA1304/1305/1310/1311) while the library runs in a shell under the user's culture. -->
     <!-- IntelliSense XML + compiler cref validation — without it, rename fallout in <see cref> rots silently.
          It also enables IDE0005 (unnecessary usings) in the build. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -47,4 +61,12 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
     <!-- The wire codec is Span/stackalloc-heavy; allow it where it earns real zero-copy wins. -->
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
   </PropertyGroup>
+  <!-- The clock rule (CONVENTIONS §0a) as the compiler's own error, RS0030, in library code: a clock read, a delay or a
+       timeout goes through a TimeProvider, so a test drives it with FakeTimeProvider. It was a regex over the
+       source in a test, which saw a clock read but not a Task.Delay or a WaitAsync(timeout) that ran on the real
+       clock. Tests and samples may wait on the real clock. -->
+  <ItemGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/'))">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
 </Project>

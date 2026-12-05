@@ -61,6 +61,9 @@ internal sealed class PooledBufferWriter : IBufferWriter<byte>, IDisposable
         return grown;
     }
 
+    /// <summary>Write again from the start, keeping the rental: a request re-encoded under a fresh request id.</summary>
+    public void ResetWrittenCount() => _written = 0;
+
     /// <summary>Return the rental. Cleared: an encoded message carries the community string.</summary>
     public void Dispose()
     {

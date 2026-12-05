@@ -70,6 +70,11 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1032 | Warning | `FathomLog.ReaderFellBehind` | `a reader of the plane fell behind: its buffer of {Buffer} sample(s) is full, so its oldest samples give way to the newest; the polls do not wait` |
 | Fathom.Snmp.Core | 1033 | Information | `FathomLog.ReaderCaughtUp` | `a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind` |
 | Fathom.Snmp.Core | 1034 | Information | `FathomLog.NeighborsOutside` | `{Service} leaves {Count} neighbour(s) in none of its Networks: {Addresses}` |
+| Fathom.Snmp.Core | 1035 | Error | `FathomLog.HoldLiftFailed` | `a policy's hold on {Target} ended but the tree could not be routed again; its polls stay as they were until the next change` |
+| Fathom.Snmp.Core | 1036 | Error | `FathomLog.IdentifyPassFailed` | `an identify pass failed; the devices are as the last pass left them, and the next pass runs on the cadence` |
+| Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
+| Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
+| Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
 
 ### 11xx: the wire, v3 and USM
 
@@ -132,9 +137,12 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1601 | Error | `ListenerLog.RequestFailed` | `The agent failed handling a request from {Source} and it went unanswered` |
 | Fathom.Snmp.Core | 1602 | Warning | `ListenerLog.NoEngineIdentity` | `Agent '{Agent}' serves v1 and v2c only: there are USM users, but no engine identity to serve them under. Set Fathom:Agents:{Agent}:EngineId to a stable hex identity, or Fathom:Agents:{Agent}:EngineIdFile to a path where one is minted and kept, to serve v3` |
 | Fathom.Snmp.Core | 1603 | Warning | `ListenerLog.RequestRefused` | `An SNMPv3 request from {Source} was refused by USM: {Reason}` |
+| Fathom.Snmp.Core | 1604 | Debug | `ListenerLog.RequestAnswered` | `{Operation} from {Source}: {Count} varbind(s), request-id {RequestId}; answered {Status}` |
+| Fathom.Snmp.Core | 1605 | Debug | `ListenerLog.RequestDeclined` | `{Operation} from {Source} (request-id {RequestId}) was declined and not answered, as a request in a community the agent does not accept is` |
 | Fathom.Snmp.Core | 1610 | Information | `SocketSetLog.Bound` | `listening on {EndPoint}: {Sockets} socket(s), one per address` |
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Snmp.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |
+| Fathom.Snmp.Core | 1613 | Warning | `SocketSetLog.ReceiveFailed` | `Receiving on {Socket} failed; that datagram is lost, and the socket stays open` |
 
 ### 17xx: the directory
 
@@ -178,6 +186,7 @@ SDK logs is on this list or one of the two after it, and
 - **1102** the agent answered with an error-status: `SnmpErrorException` carries the status and its index.
 - **1106** a v3 exchange failed USM: the reply did not authenticate, fell outside the time window, or came back unencrypted to an authPriv request, or the engine refused the user; `SnmpAuthenticationException` says which.
 - **1300** a target did not answer within its timeout: said for each attempt, and once the retransmits are spent the caller gets `SnmpUnreachableException`. In a poll, that is a failed tick (1006).
+- **1050** a datagram could not be sent from this host (no route to the target's network or host, an interface down): the caller gets `SnmpUnreachableException` with `Reason` `SendFailed` and the socket's own error inside, retransmitted and counted by the breaker as silence is.
 
 ## Failures that are logged, not thrown
 
@@ -192,12 +201,15 @@ SDK logs is on this list or one of the two after it, and
 - **1027** the followed configuration changed to one that does not validate: the last good configuration stays live, and **1028** says when it validates again and the change is taken.
 - **1030** a rule could not be judged against a sample (its `When` threw): the other rules continue, and it is still asked of every sample, its later failures unsaid.
 - **1031** the plane's rules or its policies stopped on a failure: the plane and its other readers continue.
+- **1035** a policy's hold on a target ended, but the tree could not be routed again: its polls stay as they were until the next change routes it.
+- **1036** a pass of the identify cadence failed: the devices are as the last pass left them, and the next pass runs on the cadence.
 - **1109** a USM user's credential could not be read, from a file or the keyring: that user is skipped, so their requests are refused as an unknown user, and every other user still works.
 - **1301**, **1302**, **1303** a reply that matched no request, came from the wrong source, or could not be read: dropped, and the request that was waiting times out on its own.
-- **1304** receiving on a socket failed: the socket stays open and goes on receiving.
+- **1304**, **1613** receiving on a socket failed, a client's (1304) or an agent's (1613): that datagram is lost, and the socket stays open and goes on receiving.
 - **1501** an inform was never acknowledged: `SendAsync` returns `false`.
 - **1502**, **1600** a datagram that could not be decoded: dropped; the loop lives on.
 - **1601** the agent failed handling a request: that request goes unanswered, and the listener goes on serving the rest.
+- **1045** the notification receiver failed handling one datagram: that datagram is dropped, and the receiver goes on with the next.
 - **1612** an address could not be bound: left out; the other addresses still serve.
 - **1702** the directory could not be read again: the estate stands as it was. A first read that fails throws instead.
 - **2017** the MIB types could not be composed again: the set that worked stays in place.
@@ -212,6 +224,9 @@ SDK logs is on this list or one of the two after it, and
 - **1110** a v3 engine's clock went backwards: it restarted without keeping `snmpEngineBoots`, or the Report is a replay.
   The engine is discovered again, once per exchange.
 - **1302** replies from the wrong source: two agents on one host, or a spoofed reply.
+- **1051** a v3 reply that failed USM authentication was discarded and the request went on waiting for one that
+  authenticates: someone who can see the request's message-id is answering for the agent, or the agent holds another
+  key for the user (RFC 3414 §3.2 step 6).
 - **1305** retransmits: a target that answers, late.
 - **1504** an inform could not be acknowledged: the sender will send it again.
 - **1505** a notification was dropped: the receiver's buffer was full under its policy, and `DroppedCount` counts each
@@ -236,8 +251,11 @@ SDK logs is on this list or one of the two after it, and
 The same layers export the meter `Fathom.Snmp.Core` (`fathom.poll.ticks`, `fathom.poll.failed`, `fathom.poll.duration`,
 `fathom.exchange.retransmits`, `fathom.reads`, `fathom.plane.dropped`, and the gauges `fathom.targets`, `fathom.exchange.pending`,
 `fathom.plane.readers`, `fathom.host.udp.undelivered`) and the activity source `Fathom.Snmp.Core` (a `snmp.poll` span per
-tick with a `snmp.exchange` client span per datagram). In process, `FathomContext.Status` is the same state folded up
-the tree. See [Scale an environment](../how-to/scale-an-environment.md).
+tick with a `snmp.exchange` client span per datagram). Every one of those names, and the tags on them, is a constant of
+`FathomTelemetryNames` (`PollDuration`, `TagNode`…), so a view or an alert written in code names them. Fathom's tags carry
+its namespace on metrics and spans alike (`fathom.node`, `fathom.target`, `fathom.operation`, `fathom.agent`,
+`fathom.usm.counter`); `error.type`, `server.address` and `server.port` are the semantic conventions' own. In process,
+`FathomContext.Status` is the same state folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md).
 
 ## Next
 

@@ -57,7 +57,7 @@ Console.WriteLine(monitor.Status);
 Output:
 
 ```text
-dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000
+dc-a/core-1 sysUpTimeInstance = 00:20:34.56
 dc-a/core-1 sysName.0 = core-1
 dc-a/core-1 ifOperStatus.1 = 1
 dc-a/core-1 ifInOctets.1 = 18161

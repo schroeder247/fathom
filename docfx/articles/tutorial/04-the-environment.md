@@ -67,7 +67,7 @@ A context realises the configuration; the environment is its tree:
 
 <!-- snippet: tutorial-the-environment-context -->
 ```csharp
-using FathomContext context = FathomContext.From(configuration);
+await using FathomContext context = FathomContext.From(configuration);
 FathomEnvironment environment = context.Environments["lab"];
 ```
 
@@ -95,7 +95,7 @@ dc-b: edge-1
 core-1 at 127.0.0.1:17161, branches: system, ifTable
 ```
 
-`environment["core-1"]` finds a target by name at any depth; `environment.Scopes["dc-a"]["core-1"]` walks
+`environment.Targets["core-1"]` finds a target by name at any depth; `environment.Scopes["dc-a"]["core-1"]` walks
 the path; `environment.Targets` is every target's record.
 
 ## One verb at any depth

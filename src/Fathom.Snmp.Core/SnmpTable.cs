@@ -51,7 +51,12 @@ public sealed class SnmpRow : IReadOnlyDictionary<string, SnmpValue>
     /// <summary>The value of a column as <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">What to read it as.</typeparam>
     /// <param name="column">The column's descriptor.</param>
-    public T Get<T>(string column) => _columns[column].As<T>();
+    /// <exception cref="SnmpNoSuchObjectException">The agent answered that the row holds no value in that column.</exception>
+    public T Get<T>(string column)
+    {
+        SnmpValue value = _columns[column];
+        return value.IsException ? throw new SnmpNoSuchObjectException($"{column} of row {Index}", instance: null, value.Type) : value.As<T>();
+    }
 
     /// <inheritdoc/>
     public IEnumerable<string> Keys => _columns.Keys;
@@ -110,7 +115,7 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
     /// <summary>The row with a given INDEX, if the agent reported one.</summary>
     /// <param name="index">The row's index.</param>
     /// <param name="row">What was found.</param>
-    public bool TryGetRow(Oid index, out SnmpRow? row) => _byIndex.TryGetValue(index, out row);
+    public bool TryGetRow(Oid index, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SnmpRow? row) => _byIndex.TryGetValue(index, out row);
 
     /// <summary>These rows as <typeparamref name="TRow"/>.</summary>
     /// <typeparam name="TRow">A type that knows how to bind itself from a row.</typeparam>
@@ -147,10 +152,22 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
             throw new SnmpUnknownObjectException(table, $"no loaded MIB defines a table named '{table}'");
         if (definition.Kind is not MibNodeKind.Table)
             throw new SnmpUnknownObjectException(table,
-                $"'{table}' is not a table: the MIB defines {definition.Name} as a {definition.Kind.ToString().ToLowerInvariant()}"
+                $"'{table}' is not a table: the MIB defines {definition.Name} as a {Kind(definition.Kind)}"
                 + (definition.Kind is MibNodeKind.Scalar ? $"; read it as {definition.Name}.0" : string.Empty));
         return definition;
     }
+
+    // The kind as the sentence says it ("a column"): RFC 2578's words, not the enum's casing.
+    private static string Kind(MibNodeKind kind) => kind switch
+    {
+        MibNodeKind.Node => "node",
+        MibNodeKind.Scalar => "scalar",
+        MibNodeKind.Table => "table",
+        MibNodeKind.Row => "row",
+        MibNodeKind.Column => "column",
+        MibNodeKind.Notification => "notification",
+        _ => kind.ToString(),
+    };
 
     /// <summary>
     /// Shape a walk into rows. The MIB says where the entry is, which arc names the column and which arcs
@@ -246,9 +263,7 @@ public static class SnmpTables
         // rather than as an empty result that reads like a device with nothing to say.
         SnmpObjectReference root = SnmpTable.Definition(mib, table);
 
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in source.WalkAsync(root, cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.WalkAsync(root, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
 
         SnmpSingleTarget.Ensure(samples, nameof(TableAsync));
         return SnmpTable.Shape(mib, table, samples);

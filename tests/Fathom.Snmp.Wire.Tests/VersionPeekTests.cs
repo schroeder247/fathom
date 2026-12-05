@@ -68,6 +68,33 @@ public class VersionPeekTests
         }
     }
 
+    /// <summary>
+    /// The other half of the door: what the peek hands to the engine, the community codec does not open as
+    /// well. A community-format message whose version says 3 is not a v3 message — that envelope is the USM
+    /// codec's (RFC 3412 §6) — and not a community message of any version RFC 3584 defines. Parsed, it became
+    /// a message at <see cref="SnmpVersion.V3"/> carrying a community, and a listener read the version as the
+    /// security model: the one whose principals arrive already authenticated.
+    /// </summary>
+    [Fact]
+    public void A_community_message_labelled_version_3_is_refused_by_the_community_codec()
+    {
+        var codec = new BerSnmpCodec();
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        codec.Encode(
+            new SnmpMessage
+            {
+                Version = SnmpVersion.V2c,
+                Community = "anything",
+                Pdu = new Pdu { Type = PduType.GetRequest, RequestId = 1, Varbinds = [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.Null)] },
+            },
+            buffer);
+        byte[] datagram = buffer.WrittenSpan.ToArray();
+        Assert.Equal([0x02, 0x01, 0x01], datagram[2..5]);       // a short-form SEQUENCE header, then the version INTEGER
+        datagram[4] = 3;
+
+        Assert.Throws<Fathom.Asn.BerException>(() => codec.Parse(datagram));
+    }
+
     /// <summary>Bytes that are not a BER SEQUENCE are refused rather than throwing at the listener.</summary>
     [Theory]
     [InlineData(new byte[] { })]

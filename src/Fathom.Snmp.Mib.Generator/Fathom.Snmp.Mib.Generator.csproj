@@ -7,7 +7,6 @@
     <Description>Roslyn source generator: MIB modules -> compile-time typed row records and enums.</Description>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
-    <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IncludeBuildOutput>false</IncludeBuildOutput>
@@ -17,7 +16,7 @@
     <NoWarn>$(NoWarn);CS1574;CS1580</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
   <!-- Why this project is not on netstandard2.0, and what that costs. The shared parser is written with
        [GeneratedRegex], which the regex source generator cannot emit for netstandard2.0, so sharing it at
@@ -38,6 +37,8 @@
     <!-- The same corpus index Fathom.Snmp.Core embeds, so [MibModule("IF-MIB")] types a standard module with no .mib
          file to ship: the build reads the index the runtime reads, and the two cannot disagree. -->
     <EmbeddedResource Include="../Fathom.Snmp.Core/Resources/mib-index.tsv" Link="Resources/mib-index.tsv" />
+    <!-- The rules the generator reports (FA2001, FA2002), tracked as RS2008 requires of a descriptor. -->
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
   <ItemGroup>
     <!-- The corpus carries BSD-licensed MIB descriptions, whose notices travel with every package. -->

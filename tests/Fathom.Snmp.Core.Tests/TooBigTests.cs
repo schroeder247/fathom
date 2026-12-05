@@ -70,7 +70,7 @@ public sealed class TooBigTests
                 : question.Pdu.Varbinds.Count > atMost || (refuses?.Invoke(question.Pdu) ?? false);
 
             Pdu answer = tooBig
-                ? new Pdu { Type = PduType.Response, RequestId = requestId, ErrorStatus = SnmpErrorStatus.TooBig, ErrorIndex = 0, Varbinds = [] }
+                ? new Pdu { Type = PduType.Response, RequestId = requestId, Status = SnmpErrorStatus.TooBig, ErrorIndex = 0, Varbinds = [] }
                 : new Pdu
                 {
                     Type = PduType.Response,

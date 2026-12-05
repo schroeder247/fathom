@@ -24,8 +24,8 @@ using Fathom.Snmp;
 
 await using ISnmpListener device = SnmpVariableSet.From(
 [
-    new Varbind(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString("Fathom lab core router"u8.ToArray())),
-    new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"u8.ToArray())),
+    new Varbind(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString("Fathom lab core router")),
+    new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1")),
 ], SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 16161), community: "public");
 ```
 
@@ -58,7 +58,7 @@ The context realises it, and the read is by name:
 
 <!-- snippet: index-read-one-device -->
 ```csharp
-using FathomContext context = FathomContext.From(configuration);
+await using FathomContext context = FathomContext.From(configuration);
 
 SnmpVariableSet system = await context.Environments.Targets["core-1"].SnapshotAsync("system");
 Console.WriteLine(system.Get<string>("sysName"));

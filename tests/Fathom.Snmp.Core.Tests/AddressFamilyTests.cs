@@ -40,6 +40,29 @@ public sealed class AddressFamilyTests
     }
 
     /// <summary>
+    /// <b>No socket of this host can take the port an exchange reads on.</b> The exchange's IPv4 socket holds its port
+    /// in the IPv4 table, exclusively on Windows: a dual-mode socket held it only among IPv6 sockets there, and an IPv4
+    /// socket given the same number later took its replies, a read that timed out now and then on a loaded machine.
+    /// </summary>
+    [Fact]
+    public async Task No_ipv4_socket_can_take_the_port_an_exchange_reads_on()
+    {
+        using var agent = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        agent.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        await using var exchange = new UdpSnmpExchange(new SnmpExchangeOptions { Sockets = 1 });
+        await using var channel = new SnmpChannel(
+            new SnmpTarget { Name = "silent", EndPoint = agent.LocalEndPoint!, Retries = 0, Timeout = TimeSpan.FromSeconds(2) }, exchange, new BerSnmpCodec());
+        Task reading = channel.ReadAsync(["1.3.6.1.2.1.1.5.0"]).AsTask();
+
+        SocketReceiveFromResult asked = await agent.ReceiveFromAsync(new byte[1500], new IPEndPoint(IPAddress.Any, 0), TestContext.Current.CancellationToken);
+        int port = ((IPEndPoint)asked.RemoteEndPoint).Port;
+
+        using var thief = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        Assert.Throws<SocketException>(() => thief.Bind(new IPEndPoint(IPAddress.Loopback, port)));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(() => reading);
+    }
+
+    /// <summary>
     /// <b>A dual-mode socket takes no port an IPv4 socket holds, so every reply comes back to it.</b> macOS and Windows
     /// hand an IPv6 socket an ephemeral port without asking whether an IPv4 socket holds it, and a reply to
     /// <c>127.0.0.1:port</c> then goes to the IPv4 socket: the exchange's answer was delivered to another agent that

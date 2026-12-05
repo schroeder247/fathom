@@ -61,7 +61,7 @@ internal static class Components
     public static SnmpVariableSet VariableSet(SnmpMib mib)
     {
         #region components-variable-set
-        SnmpVariableSet data = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim-1"u8.ToArray()))], mib);
+        SnmpVariableSet data = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim-1"))], mib);
         Console.WriteLine(data.Get<string>("sysName"));                 // prints: sim-1
         #endregion
         return data;
@@ -85,10 +85,10 @@ internal static class Components
         return configuration;
     }
 
-    public static void TreeContext(FathomConfiguration configuration)
+    public static async Task TreeContextAsync(FathomConfiguration configuration)
     {
         #region components-tree-context
-        using FathomContext context = FathomContext.From(configuration);
+        await using FathomContext context = FathomContext.From(configuration);
         Console.WriteLine(context.Environments.Targets.Count);           // prints: 2
         Console.WriteLine(context.Environments["lab"]["dc-a"]["core-1"].Target.Name);   // prints: core-1
         #endregion

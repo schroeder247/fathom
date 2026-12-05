@@ -548,8 +548,9 @@ public class ConfigurationTests
     [Fact]
     public async Task Add_fathom_registers_the_environment_and_what_it_stands_on()
     {
+        // The configuration's root, as a host or a file hands it over: its Fathom section is what binds.
         ServiceProvider services = new ServiceCollection()
-            .AddFathom(Config(Deployment).GetSection("Fathom"))
+            .AddFathom(Config(Deployment))
             .BuildValidated();
 
         await using (services)

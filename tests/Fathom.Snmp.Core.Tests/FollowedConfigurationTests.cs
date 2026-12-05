@@ -98,6 +98,65 @@ public sealed class FollowedConfigurationTests
         Assert.Contains(followed.Log.GetSnapshot(), record => record.Id.Id == 1027);
     }
 
+    /// <summary>
+    /// A file deleted under a layer that still says a key -- a <c>Fathom__…</c> environment variable, which a followed file's
+    /// configuration reads over it -- is still a lost file. The guard asked whether the whole configuration went empty, so one
+    /// variable made the deletion an order to drop every target: a parallel test's variable did it to another test's context.
+    /// </summary>
+    /// <summary>
+    /// <b>A context says which files it reads.</b> Get-FathomContext shows them, and code can ask: the file a context was
+    /// made from, as a full path; none for one given in code.
+    /// </summary>
+    [Fact]
+    public async Task A_context_names_the_files_its_configuration_is_read_from()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-followed-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "fathom.yaml");
+            File.WriteAllText(path, "Fathom:\n  Environments:\n    lab:\n      Targets:\n      - { Name: core-1, Address: 10.0.0.1 }\n");
+            IConfigurationRoot root = new ConfigurationBuilder()
+                .AddYamlFile(path, optional: false, reloadOnChange: false)
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Fathom:Environments:lab:Timeout"] = "00:00:07" })
+                .Build();
+            await using FathomContext fromFile = FathomContext.From(root);
+            await using FathomContext inCode = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1"))));
+
+            Assert.Equal([Path.GetFullPath(path)], fromFile.Files);
+            Assert.Empty(inCode.Files);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_deleted_file_keeps_its_targets_whatever_the_layers_over_it_still_say()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-followed-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "fathom.yaml");
+            File.WriteAllText(path, "Fathom:\n  Environments:\n    lab:\n      Interval: 00:00:05\n      Targets:\n      - { Name: core-1, Address: 10.0.0.1 }\n");
+            IConfigurationRoot root = new ConfigurationBuilder()
+                .AddYamlFile(path, optional: true, reloadOnChange: false)
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Fathom:Environments:lab:Timeout"] = "00:00:07" })   // as an environment variable says it
+                .Build();
+            await using FathomContext context = FathomContext.From(root);
+
+            File.Delete(path);
+            root.Reload();
+
+            Assert.Equal("core-1", context.Environments.Targets["core-1"].Target.Name);
+            Assert.Contains("now empty", context.ConfigurationError?.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task A_valid_edit_is_taken_as_before()
     {

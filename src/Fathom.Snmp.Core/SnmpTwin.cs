@@ -115,9 +115,10 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
     /// </summary>
     /// <remarks>
     /// Absence is <see langword="null"/>, never a varbind carrying <c>endOfMibView</c>. The exception value is
-    /// a <em>protocol</em> answer and only the verb knows whether one belongs there — GETNEXT mints one,
-    /// GETBULK stops (RFC 3416 §4.2.3). Returning it from here made the two indistinguishable, so a repeater
-    /// walked past the end of the MIB re-appending the same marker.
+    /// a <em>protocol</em> answer and only the verb knows where one belongs — GETNEXT mints one for the
+    /// binding asked; GETBULK mints one in a finished repeater's place and ends its repetitions once every
+    /// repeater has one (RFC 3416 §4.2.3, <see cref="Successors"/>). Returning it from here made "ended" and
+    /// "found" indistinguishable to both.
     /// </remarks>
     internal Varbind? Successor(Oid after, Func<Oid, bool>? visible)
     {
@@ -208,34 +209,66 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
     private async IAsyncEnumerable<SnmpVariableSample> SuccessorsAsync(
         Oid[] asked, int nonRepeaters, int maxRepetitions, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        DateTimeOffset at = _clock.GetUtcNow();
-        SnmpVariableSample Next(ref Oid cursor)
-        {
-            if (Successor(cursor, null) is { } found)
-            {
-                cursor = found.Oid;
-                return _latest[found.Oid];
-            }
-
-            return new SnmpVariableSample(cursor, SnmpValue.Exception(SmiType.EndOfMibView), at) { Target = Target.Name };
-        }
-
-        for (int i = 0; i < nonRepeaters; i++)
+        foreach (SnmpVariableSample next in Successors(asked, nonRepeaters, maxRepetitions, visible: null))
         {
             cancellationToken.ThrowIfCancellationRequested();
             await Task.CompletedTask.ConfigureAwait(false);
-            yield return Next(ref asked[i]);
+            yield return next;
+        }
+    }
+
+    /// <summary>
+    /// <b>A GETBULK over what the twin holds, laid out as RFC 3416 §4.2.3 lays a response out</b>: one
+    /// successor for each of the first <paramref name="nonRepeaters"/> objects, then repetition after
+    /// repetition of the rest, every repeater in its place in every repetition.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The layout is positional — with N non-repeaters and R repeaters, repetition i of repeater r is binding
+    /// N + ((i−1)·R) + r — because a manager has nothing but the position to tell it which object an answer
+    /// belongs to. So a repeater that has run off the end is not dropped: it answers <c>endOfMibView</c> in
+    /// its place, named by the last object it reached (or the one asked, if it reached none), in every
+    /// repetition that follows. And the repetitions end with the first in which every repeater answered so,
+    /// which the RFC allows and which is what bounds the walk: <paramref name="maxRepetitions"/> is the
+    /// asker's number and may be 2³¹−1, while what is left to walk is the twin's.
+    /// </para>
+    /// <para>
+    /// Lazy, and the one statement of the layout: the twin's own <see cref="GetBulkAsync"/> yields it as it
+    /// stands, and an agent takes from it for as long as the bindings fit the requester's budget — stopping
+    /// early leaves bindings off the end, which is the only place the RFC lets them be left off.
+    /// </para>
+    /// </remarks>
+    /// <param name="asked">The request's objects, in its order.</param>
+    /// <param name="nonRepeaters">How many of them, from the first, are answered once.</param>
+    /// <param name="maxRepetitions">The most repetitions of the rest.</param>
+    /// <param name="visible">The requester's view, or <see langword="null"/> for everything.</param>
+    internal IEnumerable<SnmpVariableSample> Successors(
+        IReadOnlyList<Oid> asked, int nonRepeaters, int maxRepetitions, Func<Oid, bool>? visible)
+    {
+        DateTimeOffset at = _clock.GetUtcNow();
+        Oid[] cursors = [.. asked];
+        SnmpVariableSample Next(int position)
+        {
+            if (Successor(cursors[position], visible) is { } found)
+            {
+                cursors[position] = found.Oid;
+                return _latest[found.Oid];
+            }
+
+            return new SnmpVariableSample(cursors[position], SnmpValue.Exception(SmiType.EndOfMibView), at) { Target = Target.Name };
         }
 
-        // A row in which every object has run off the end is the last (RFC 3416 §4.2.3 lets an agent stop there).
+        for (int i = 0; i < nonRepeaters; i++) yield return Next(i);
+
+        // A repetition in which every repeater has run off the end is the last (RFC 3416 §4.2.3) -- and one
+        // with no repeater in it at all is that already, so non-repeaters alone are never repeated.
         bool ended = false;
-        for (int row = 0; row < maxRepetitions && !ended; row++)
+        for (int repetition = 0; repetition < maxRepetitions && !ended; repetition++)
         {
             ended = true;
-            for (int i = nonRepeaters; i < asked.Length; i++)
+            for (int i = nonRepeaters; i < cursors.Length; i++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                SnmpVariableSample next = Next(ref asked[i]);
+                SnmpVariableSample next = Next(i);
                 ended &= next.Value.IsException;
                 yield return next;
             }

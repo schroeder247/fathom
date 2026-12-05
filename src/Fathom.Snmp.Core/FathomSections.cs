@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -91,28 +92,103 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
             .Select(descriptor => (FathomClaimedSection)descriptor.ImplementationInstance!);
 
     /// <summary>
-    /// The <c>Fathom</c> section as the core binds it: every child but the claimed ones. The framework's strict binder
-    /// refuses a child the graph has no property for, so a claimed section left in would be refused as a typo; a minimal
-    /// view over <see cref="IConfiguration"/>, because the framework has no filtered configuration of its own.
+    /// The <c>Fathom</c> section as the core binds it: every child but the claimed ones, and every duration read as an
+    /// operator writes one. The framework's strict binder refuses a child the graph has no property for, so a claimed
+    /// section left in would be refused as a typo; and it reads a duration with <see cref="TimeSpan.Parse(string)"/>,
+    /// to which <c>Timeout: 5</c> is five days and <c>30s</c> is nothing at all. A minimal view over
+    /// <see cref="IConfiguration"/>, because the framework has neither a filtered configuration nor a converter a
+    /// library may register for a type it does not own.
     /// </summary>
+    /// <remarks>
+    /// Which keys are durations is read from the graph's own generated contract (<see cref="FathomConfigurationJson"/>),
+    /// walked beside the configuration as it is bound, so no list of them exists to fall behind the graph.
+    /// </remarks>
     public static IConfiguration Unclaimed(IConfiguration section, IEnumerable<string> claimed)
-    {
-        HashSet<string> names = new(claimed, StringComparer.OrdinalIgnoreCase);
-        return names.Count == 0 ? section : new UnclaimedView(section, names);
-    }
+        => new BoundView(section, new HashSet<string>(claimed, StringComparer.OrdinalIgnoreCase));
 
-    private sealed class UnclaimedView(IConfiguration section, HashSet<string> claimed) : IConfiguration
+    private sealed class BoundView(IConfiguration section, HashSet<string> claimed) : IConfiguration
     {
         public string? this[string key]
         {
-            get => section[key];
+            get => GetSection(key).Value;
             set => section[key] = value;
         }
 
-        public IEnumerable<IConfigurationSection> GetChildren() => section.GetChildren().Where(child => !claimed.Contains(child.Key));
+        public IEnumerable<IConfigurationSection> GetChildren()
+            => section.GetChildren().Where(child => !claimed.Contains(child.Key)).Select(child => new Bound(child, Bound.Child(typeof(FathomConfiguration), child.Key)));
 
         public IChangeToken GetReloadToken() => section.GetReloadToken();
 
-        public IConfigurationSection GetSection(string key) => section.GetSection(key);
+        public IConfigurationSection GetSection(string key) => Bound.Beneath(section, typeof(FathomConfiguration), key);
+    }
+
+    // One section of the graph, with the type the graph gives it: a duration where that type is a TimeSpan.
+    private sealed class Bound(IConfigurationSection section, Type? type) : IConfigurationSection
+    {
+        public string Key => section.Key;
+
+        public string Path => section.Path;
+
+        public string? Value
+        {
+            get => type == typeof(TimeSpan) || type == typeof(TimeSpan?) ? Duration(section)
+                : type == typeof(AuthProtocol) || type == typeof(AuthProtocol?) ? Named<AuthProtocol>(section, AuthProtocol.TryParseName)
+                : type == typeof(PrivProtocol) || type == typeof(PrivProtocol?) ? Named<PrivProtocol>(section, PrivProtocol.TryParseName)
+                : section.Value;
+            set => section.Value = value;
+        }
+
+        public string? this[string key]
+        {
+            get => GetSection(key).Value;
+            set => section[key] = value;
+        }
+
+        public IEnumerable<IConfigurationSection> GetChildren() => section.GetChildren().Select(child => new Bound(child, Child(type, child.Key)));
+
+        public IChangeToken GetReloadToken() => section.GetReloadToken();
+
+        public IConfigurationSection GetSection(string key) => Beneath(section, type, key);
+
+        /// <summary>The section a key names beneath <paramref name="from"/>, a segment at a time, so each carries its type.</summary>
+        public static Bound Beneath(IConfiguration from, Type? type, string key)
+        {
+            foreach (string segment in key.Split(ConfigurationPath.KeyDelimiter)) type = Child(type, segment);
+            return new Bound(from.GetSection(key), type);
+        }
+
+        /// <summary>The type of what a key holds beneath a value of <paramref name="type"/>: a property's, or an element's.</summary>
+        public static Type? Child(Type? type, string key)
+            => type is not null && FathomConfigurationJson.Default.Options.TryGetTypeInfo(type, out System.Text.Json.Serialization.Metadata.JsonTypeInfo? contract)
+                ? contract.Kind switch
+                {
+                    System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object
+                        => contract.Properties.FirstOrDefault(property => string.Equals(property.Name, key, StringComparison.OrdinalIgnoreCase))?.PropertyType,
+                    System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Dictionary or System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Enumerable
+                        => contract.ElementType,
+                    _ => null,
+                }
+                : null;
+
+        // A USM protocol as an operator writes one -- snmpd.conf's SHA-256 and AES, or the enumeration's own names -- in the
+        // text the binder reads. A name that is neither is left for the binder to refuse, naming the key.
+        private delegate bool NameReader<T>(string? name, out T value);
+
+        private static string? Named<T>(IConfigurationSection written, NameReader<T> read) where T : struct, Enum
+            => read(written.Value, out T named) ? named.ToString() : written.Value;
+
+        // A duration as an operator writes one, in the text the binder reads. A number with no unit is refused here,
+        // with its key: the binder would take `5` as five days, which is never what was written, and guessing seconds
+        // instead would make a file and the framework's own documentation disagree without a word. Zero is zero in
+        // every unit. Anything else is left for the binder to refuse, which names the key too.
+        private static string? Duration(IConfigurationSection written)
+        {
+            if (written.Value is not { Length: > 0 } text) return written.Value;
+            if (FathomDuration.TryParse(text) is { } duration) return duration.ToString("c", System.Globalization.CultureInfo.InvariantCulture);
+            return double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double number) && number != 0
+                ? throw new InvalidOperationException(
+                    $"{written.Path}: '{text}' is a number with no unit. Write {text}s for seconds (or a unit of its own: 500ms, 5m, 1h, 2d), or a time span such as 00:00:05; a bare number would be read as {text} days.")
+                : text;
+        }
     }
 }

@@ -23,14 +23,18 @@ public sealed class UsmEngine
     private const int MinMessageSize = 484;
     private const int MaxMessageSize = 65507;
 
+    // The identity is held whole, because its clock comes with it: snmpEngineTime is the engine's (RFC 3414
+    // §2.2), and this engine is one of the things that speak under the identity, beside every sender of its
+    // traps. Each reads the identity's count; none keeps one of its own.
+    private readonly SnmpEngineIdentity _identity;
     private readonly byte[] _engineId;
     private readonly int _boots;
-    private readonly long _bootTimestamp;
     private readonly ISaltSource _salt;
     private readonly IUsmUserStore _store;
     // §3: the injectable clock is TimeProvider, never Stopwatch inline. It is load-bearing here rather than
-    // stylistic — snmpEngineTime IS the RFC 3414 §3.2(7) replay window, and a window whose clock cannot be
-    // moved can only be tested far from its edges, which is where a timeliness bug would live.
+    // stylistic — a remote engine's snmpEngineTime IS the RFC 3414 §3.2(7) replay window, and a window whose
+    // clock cannot be moved can only be tested far from its edges, which is where a timeliness bug would live.
+    // This one times what the engine learns of OTHER engines' clocks; its own time is the identity's.
     private readonly TimeProvider _time;
     private readonly System.Threading.Lock _refreshGate = new();
     // One volatile, immutable snapshot — users and their localized credentials swap as a PAIR. Two separate
@@ -74,12 +78,25 @@ public sealed class UsmEngine
     /// caller that had a persisted counter passed a literal <c>1</c> beside it, discarding the count it had
     /// just incremented on disk. Requiring the record makes that mistake unspellable.
     /// </remarks>
-    /// <param name="identity">The engine's id and boot count, as persisted.</param>
+    /// <param name="identity">
+    /// The engine's id and boot count, as persisted, and the clock its snmpEngineTime is counted on: the
+    /// identity's own <see cref="SnmpEngineIdentity.Time"/>, which every sender of this engine's traps tells too.
+    /// </param>
     /// <param name="store">The credential store.</param>
     /// <param name="salt">The salt source, or the default.</param>
-    /// <param name="timeProvider">The clock, or the system one.</param>
+    /// <param name="timeProvider">The clock this engine times other engines' clocks on (a trap sender's, as it learns it); the identity's if null.</param>
     public UsmEngine(SnmpEngineIdentity identity, IUsmUserStore store, ISaltSource? salt = null, TimeProvider? timeProvider = null)
-        : this((identity ?? throw new ArgumentNullException(nameof(identity))).EngineId.ToArray(), store, identity.Boots, salt, timeProvider) { }
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        ArgumentNullException.ThrowIfNull(store);
+        _identity = identity;
+        _engineId = identity.EngineId.ToArray();
+        _boots = identity.Boots;
+        _time = timeProvider ?? identity.TimeProvider;
+        _salt = salt ?? new CounterSaltSource();
+        _store = store;
+        EnsureCurrent();
+    }
 
     /// <summary>
     /// Create a USM engine authoritative for <paramref name="engineId"/>, serving the users from
@@ -93,18 +110,7 @@ public sealed class UsmEngine
     /// <param name="salt">The privacy-salt source; a counter source is created if null.</param>
     /// <param name="timeProvider">The clock this engine's snmpEngineTime advances on; the system clock if null.</param>
     internal UsmEngine(byte[] engineId, IUsmUserStore store, int engineBoots = 0, ISaltSource? salt = null, TimeProvider? timeProvider = null)
-    {
-        ArgumentNullException.ThrowIfNull(engineId);
-        ArgumentNullException.ThrowIfNull(store);
-        if (engineId.Length is < 5 or > 32) throw new ArgumentException("engine ID must be 5–32 bytes", nameof(engineId));
-        _engineId = engineId;
-        _boots = engineBoots;
-        _time = timeProvider ?? TimeProvider.System;
-        _bootTimestamp = _time.GetTimestamp();
-        _salt = salt ?? new CounterSaltSource();
-        _store = store;
-        EnsureCurrent();
-    }
+        : this(SnmpEngineIdentity.FromEngineId(engineId, engineBoots, timeProvider), store, salt, timeProvider) { }
 
     /// <summary>Create a USM engine over a fixed user list.</summary>
     public UsmEngine(byte[] engineId, IEnumerable<UsmUser> users, int engineBoots = 0, ISaltSource? salt = null, TimeProvider? timeProvider = null)
@@ -137,9 +143,10 @@ public sealed class UsmEngine
     /// <summary>
     /// snmpEngineTime (RFC 3414 §2.2) — seconds since this engine started, and half of the replay window a
     /// manager is judged against. Public because the other half of diagnosing "outside the time window" is
-    /// knowing what the agent thinks the time is.
+    /// knowing what the agent thinks the time is. It is the identity's count, so it is also the time every
+    /// trap sent under this identity carries.
     /// </summary>
-    public int EngineTime => (int)_time.GetElapsedTime(_bootTimestamp).TotalSeconds;
+    public int EngineTime => _identity.Time;
 
     /// <summary>
     /// snmpEngineBoots (RFC 3414 §2.2) — how many times this engine has started since its ID was assigned.
@@ -265,7 +272,7 @@ public sealed class UsmEngine
                     : Answer(request, user, snapshot, scoped, scoped.Pdu with
                     {
                         Type = PduType.Response,
-                        ErrorStatus = SnmpErrorStatus.AuthorizationError,
+                        Status = SnmpErrorStatus.AuthorizationError,
                         ErrorIndex = 0,
                     }),
                 BelowLevel);
@@ -302,7 +309,7 @@ public sealed class UsmEngine
         // the flags are the level.
         SecurityLevel = request.SecurityLevel,
         ContextName = scoped.ContextName,
-        MaxResponseSize = Math.Clamp(request.MaxSize, MinMessageSize, MaxMessageSize),
+        MaxResponseSize = SnmpResponseBudget.Bindings(request, user, scoped, Math.Clamp(request.MaxSize, MinMessageSize, MaxMessageSize)),
     };
 
     /// <summary>
@@ -525,8 +532,12 @@ public sealed class UsmEngine
     // priv password using the AUTH protocol's hash — both localized to this engine ID.
     // Through the sealed-secret overloads: the passphrase is revealed as octets and zeroed once the key
     // exists, never as an immortal string (see UsmCrypto's "from a sealed secret" note).
+    // Validated first: a store is a deployment's own code and need not have, and a user with nothing to derive
+    // from -- or on a protocol this host's cryptography withholds -- would otherwise surface from inside the
+    // derivation, as the hash's or the provider's exception, naming no user. The user's own rule names both.
     private static UsmCredentials Localize(UsmUser user, byte[] engineId)
     {
+        user.Validate();
         byte[] authKey = user.Auth != AuthProtocol.None
             ? user.LocalizedAuthKey(engineId)
             : Array.Empty<byte>();

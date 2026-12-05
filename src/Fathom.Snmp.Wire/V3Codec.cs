@@ -18,7 +18,24 @@ public sealed record UsmCredentials
     /// <summary>Privacy protocol (None = noPriv; requires Auth).</summary>
     public PrivProtocol Priv { get; init; } = PrivProtocol.None;
     /// <summary>The localized privacy key.</summary>
-    public ReadOnlyMemory<byte> PrivKey { get; init; }
+    public ReadOnlyMemory<byte> PrivKey
+    {
+        get => PrivKeyDerivation is { } derivation ? derivation.Value : field;
+        init
+        {
+            field = value;
+            PrivKeyDerivation = null;   // a key given outright is the key
+        }
+    }
+
+    /// <summary>
+    /// The privacy key as a derivation still to run, for credentials that have to exist before the message
+    /// naming them has authenticated — a trap's, localized to an engine only the datagram names.
+    /// <see cref="PrivKey"/> reads through it, and a decoder reads <see cref="PrivKey"/> at RFC 3414 §3.2
+    /// step 8, after step 6 has verified the MAC: a message that does not authenticate never buys the
+    /// derivation, which under the Reeder key extension is the megabyte password expansion over again.
+    /// </summary>
+    internal Lazy<byte[]>? PrivKeyDerivation { get; init; }
 }
 
 /// <summary>The USM security parameters carried (opaquely) in a v3 message.</summary>
@@ -151,9 +168,9 @@ public static class V3Codec
         byte[] rent = ArrayPool<byte>.Shared.Rent(65535);
         byte[] full;
         int afterMac;                                                    // set where the MAC's placeholder is written
+        var w = new BerWriter(rent);
         try
         {
-            var w = new BerWriter(rent);
             int message0 = w.Length;
 
             // --- msgData: the scoped PDU, enciphered (an OCTET STRING) or in the clear (a SEQUENCE) ---
@@ -199,7 +216,7 @@ public static class V3Codec
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(rent);
+            PooledScratch.Return(rent, w.Length);                       // an authNoPriv message's PDU is in the clear
         }
 
         if (auth)
@@ -290,12 +307,9 @@ public static class V3Codec
             // sender zeroed it: Overlaps answers that, with no second walk of an envelope the read has just validated.
             bytes.Overlaps(authField, out int offset);
             int length = authField.Length;
-            // THIS copy is load-bearing and stays: RFC 3414 §6.3.2 computes the MAC over the message exactly
-            // as received with msgAuthenticationParameters zeroed, so the digest needs a mutable copy of the
-            // received bytes — it cannot be computed over a slice of the immutable original.
-            byte[] copy = datagram.ToArray();
-            Array.Clear(copy, offset, length);   // zero the auth field, as the sender did before signing
-            byte[] mac = UsmCrypto.Authenticate(credentials.Auth, credentials.AuthKey.Span, copy);
+            // RFC 3414 §6.3.2: the MAC over the message as received with msgAuthenticationParameters zeroed, as the
+            // sender signed it -- appended around the field with zeros in its place, never over a copy of the datagram.
+            byte[] mac = UsmCrypto.Authenticate(credentials.Auth, credentials.AuthKey.Span, bytes, offset, length);
             authenticated = UsmCrypto.VerifyMac(authParams, mac);
         }
 
@@ -375,9 +389,9 @@ public static class V3Codec
         // Pooled, exactly like the v1/v2c encoder (BerSnmpCodec.Encode): a 64 KB scratch on every v3 encode
         // would be a fresh LOH allocation per request. The scoped PDU escapes as its own right-sized array.
         byte[] rent = ArrayPool<byte>.Shared.Rent(65535);
+        var w = new BerWriter(rent);
         try
         {
-            var w = new BerWriter(rent);
             int mark = w.Length;
             PduCodec.WritePdu(ref w, scoped.Pdu);                   // last field → written first
             w.WriteOctetString(AdminString.GetBytes(scoped.ContextName));
@@ -387,7 +401,7 @@ public static class V3Codec
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(rent);
+            PooledScratch.Return(rent, w.Length);                       // the scoped PDU before it is enciphered
         }
     }
 

@@ -6,6 +6,69 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`Get-FathomContext` shows a summary; `FathomContext.Files` names the files it reads.** With no view, a context
+  printed every property: the MIB's first nodes as record text, the service provider, the configuration's sources.
+  It now shows its files, any configuration error, its environments and targets, how its polls are going, its
+  receivers and agents, and how many modules its MIB has (`Format-List *` still shows everything). `Files` is the
+  configuration's files as full paths, for code as for the view.
+- **`Get-Help Set-FathomContext -Parameter Security` answers.** The thirteen section parameters (`-Environments`,
+  `-Security`, `-Watches`, ...) were documented under one combined heading, which the help compiler read as one
+  parameter, so each had no help of its own. Each now has its own, saying what its section holds.
+- **A USM protocol reads by the name an administrator gives it, on every face.** The names are net-snmp's (`MD5`,
+  `SHA`, `SHA-256`, `AES`, `AES-256`, `AES-256C`) or the enumeration's (`HmacSha256`, `Aes256Reeder`), in any case. The
+  command line took net-snmp's names, but the module's `-Auth`/`-Priv`, a configuration file's `Auth:`/`Priv:` and a
+  credential file took only the enumeration's, so `Auth: SHA`, written as snmpd.conf writes it, was refused. One parser
+  in Wire serves all four: `AuthProtocol.ParseName("SHA-256")` and `PrivProtocol.TryParseName(...)`, C# 14 static
+  extension members on the enumerations. A number is no longer taken as a protocol. `SHA-224`, which net-snmp also
+  offers, is refused as what it is -- RFC 7860's protocol that .NET has no SHA-224 to compute -- with the three to use
+  instead, not as "not an authentication protocol".
+- **`SnmpValue.OctetString(string)`: text as its UTF-8 octets.** An `SnmpAdminString` per RFC 3411 §5, and a
+  `DisplayString` when the text is ASCII. `SnmpValue.OctetString("core-1")` replaces
+  `SnmpValue.OctetString("core-1"u8.ToArray())`, which 35 places in the docs and samples spelled out, the landing
+  page's example among them.
+- **`FathomTelemetryNames`: every instrument, span and tag name as a constant.** A view, an alert or a dashboard written in code names them (`FathomTelemetryNames.PollDuration`, `TagNode`), and a conformance test holds the meter's instruments to the constants.
+- **`AddHealthChecks().AddFathom(name, failureStatus, tags, timeout)`.** A host registers Fathom's health check in its own words, as every `IHealthChecksBuilder` extension takes them. A readiness endpoint that selects checks by tag can now include it. It replaces the check `AddFathom` registers by itself, whichever of the two calls comes first, so there is never a duplicate name.
+- **A mistyped object name is answered with what it most likely meant.** `fathom get 10.0.0.1 sysNmae.0` and `Get-SnmpValue -Object ifDecsr.2` now say *did you mean sysName.0?* (or `ifDescr.2`). `SnmpMib.Suggest` returns the descriptors sharing the longest start with the one written (at least three letters, and at least half of it), keeping the instance. `SnmpUnknownObjectException.Suggestions` carries them for code. A name with nothing near it gets no suggestion.
+- **The MIB source generator reports what it could not read, against the `.mib` file.** It used to drop the parser's diagnostics, so a skipped definition just went missing from the types and a file that was no MIB generated nothing, with no message. Now **FA2001** (warning) reports a skipped definition, and **FA2002** (error) a file with no module the parser could read. Both rules are tracked in `AnalyzerReleases.Unshipped.md`, with help links.
+- **`-Verbose` shows how a read went on the wire.** A read cmdlet run with `-Verbose` (or with `$VerbosePreference` set to show it) writes its own requests, retransmits, replies and error-statuses as verbose records. They are scoped to that invocation, so a poll running meanwhile is not shown, and without the switch the shell stays quiet about them as before.
+- **`SnmpServedTwins.WhenServedAsync(target)`: await a twin instead of polling for it.** A twin is bound when its target first reports. The tutorial and cookbook polled `Count` with `Task.Delay` until then; they now await `Task.WhenAll` of the targets they read. The task faults with `ObjectDisposedException` if the twins close first.
+- **`Receive-SnmpTrap`: a receiver's traps and informs on the pipeline.**
+  - It reads the context's receiver (the `Receivers` section) and writes each `SnmpNotification` as it arrives.
+  - It stops on Ctrl+C, after `-First` notifications, or when `-Timeout` passes. A timeout with nothing received is not an error.
+  - `-Receiver` can be left out when the context declares one receiver, and it tab-completes.
+  - The receiver stays open after the command, so the next run starts with what arrived in between. The cmdlet warns when the buffer dropped any.
+  - In the shell a notification gains `Notification` (`linkDown`) and `Payload` (`ifIndex.2 = 2`), named by the session's MIB.
+  - The prompt shows a notification as one row, never unrolled into its varbinds.
+  - The traps step (`06-traps.md`) reads with the cmdlet instead of a hand-held cursor.
+  - It shares one streaming loop with `Watch-SnmpValue`, with live log records and a count progress bar.
+- **Every package says what it is and where its source is.**
+  - `Fathom.Snmp.Core`, `.Wire` and `.Asn` gained descriptions.
+  - Every library package carries the README, the repository and project links, and tags.
+  - Each package has a `.snupkg` symbol package (nuget.org's symbol server takes them).
+  - SourceLink maps each PDB to the commit it was built from.
+  - CI builds are deterministic in their paths.
+- **Native AOT is checked, not only claimed.** `tools/aot-smoke` composes a context over a served device and reads it
+  typed. CI's `aot` job publishes it as one native binary with warnings as errors, and runs it. Fathom's own code
+  publishes with no trim or AOT warning (the last three, in the compiled-MIB reader, are documented: no module
+  assembly can be loaded at run time under native AOT). System.Linq.Dynamic.Core, which only
+  `FathomDataPlane.Where(string)` reaches, reports its own.
+- **`now - before` on a counter is its increase.** `Counter32` and `Counter64` implement `ISubtractionOperators`.
+  The difference is wrap-safe, under `checked` too (RFC 2578 gives a counter meaning only as a difference). Through
+  the implicit conversion to an integer it was a plain subtraction, which throws in a checked context at the wrap
+  a counter is defined to make.
+- **`Export-FathomConfiguration -NoClobber`, `-WhatIf` and `-Confirm`.** An export says what it would write and
+  whether credentials are in it, and keeps a file it is told to keep. A file written with `-IncludeSecret` is
+  created owner-only (0600) on macOS and Linux, and an existing file is narrowed before the credentials go in.
+- **Every RFC 3416 error-status has a name.** `SnmpErrorStatus` named 8 of the 19. `WrongType`, `WrongLength`,
+  `WrongEncoding`, `WrongValue`, `NoCreation`, `InconsistentValue`, `ResourceUnavailable`, `CommitFailed`,
+  `UndoFailed`, `NotWritable` and `InconsistentName` join them, so a caller compares `refused.ErrorStatus` against a
+  name instead of a number.
+- **`SetValueAsync`: a write is one awaited call, typed by the MIB.**
+  `string now = await channel.SetValueAsync(SnmpV2Mib.SysName, "edge-9")` writes a scalar and answers what the agent
+  now holds. `SetValueAsync(IfMib.IfAdminStatus, index, IfAdminStatusValue.Down)` writes a cell, and also takes a
+  row key. The value goes out as the object's syntax: an enum as its number, a `[Flags]` BITS value as its octets,
+  a `PhysicalAddress` as six octets. A refusal throws the agent's error-status. `SetAsync` stays the protocol's
+  verb, but it streams, so as a bare statement it sent nothing.
 - **Fathom installs every way a platform installs software.** Each release now also carries:
   - **Windows:** an MSI per architecture (`fathom-snmp-<version>-win-x64.msi`, `-win-arm64.msi`; WiX v7), per machine, with
     three features: the command line on the system PATH (always), the PowerShell module in PowerShell 7's all-users
@@ -167,8 +230,266 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   page, checked by the same two tests. The pairs found and fixed: a directory's tags written as a list, a watch
   assigned but never declared, a user named but not defined, and a truncated signing key.
 
+- **A user is a verb in the shell, and its secrets are never text.** `Add-SnmpUser` writes `Security:Users` as the
+  other builder verbs write their sections, with every secret a `SecureString` (`-AuthPassword`, `-AuthKey`,
+  `-PrivPassword`, `-PrivKey`) or the user's name and authentication passphrase together as `-Credential`. A
+  `SecureString` or a `PSCredential` anywhere in a configuration hashtable (`Set-FathomContext -Security @{ … }`) is the
+  passphrase it holds, and `-Community` takes one too.
+- **A read says its retries.** `-Retries` on every cmdlet that reads or writes a target, as the command line's
+  `--retries`: `-Retries 0` asks once, so a silent target costs one timeout rather than three.
+- **`-Target` takes several.** `Get-SnmpValue -Target core-1, core-2 -Object sysName` reads both, as the same list
+  piped does.
+
+- **The command line gains what an administrator reaches for in the first hour:**
+  - `--output jsonl`, one JSON object a line written as it arrives, for `watch` and anything a script reads as it goes.
+  - `FATHOM_COMMUNITY`, so a community need not be an argument the process list and shell history keep.
+  - `FATHOM_CONFIG`, then `fathom.yaml` in the per-user configuration folder, as the configuration when `--config`
+    is not given.
+  - `fathom set --type` for an object no loaded MIB defines (`integer`, `string`, `hex`, `oid`, `ipaddress`,
+    `counter32`, `gauge`, `timeticks`, …, and net-snmp's one-letter types), where such a value was sent as an
+    OCTET STRING by guess.
+  - `fathom completion bash|zsh|fish|pwsh` prints a completion script for commands, options and values.
+  - `-` as the target reads targets from standard input, one a line.
+  - `--verbose` puts the wire log (each request, each retransmit) on stderr; `--quiet` keeps stderr to failures.
+  - `fathom --help` lists the exit codes, the environment variables and their precedence.
+
+## Changed
+
+- **A received v3 message is authenticated without copying the datagram.** The HMAC is computed over the message before the auth field, zeros, and the message after it (RFC 3414 §6.3.2), instead of over a copy with the field cleared.
+- **The command line ships English resources only, as the module does.** It drops the dozen localized folders of System.CommandLine and Roslyn.
+- **CI fails when the build or the tests change the tree.** Generated files (help, notices, the Debian copyright file) are committed, so a step that rewrites or adds one is drift. A test also holds the module manifest's `ModuleVersion` and `Prerelease` to the version the module is built as.
+- **Every package version is written once, in `Directory.Packages.props`** (central package management). Restore uses nuget.org only: `nuget.config` clears every other source. `LangVersion` (14) and `AnalysisLevel` (`10.0-all`) are pinned, so an SDK that rolls forward cannot bring a new rule that fails an unchanged build.
+
+- **`AddFathom(configuration)` reads a root's `Fathom` section, as `FathomContext.From` does.** `builder.Services.AddFathom(builder.Configuration)` and `AddFathom(yaml)` bind without `.GetSection("Fathom")`, which every caller wrote. A section given directly binds as before.
+
+- **The direct `Microsoft.Extensions.*` runtime packages are aligned on 10.0.14.** Every shipped closure now holds
+  one version of each package Fathom references. `Features`, `Http` and `ObjectPool` stay at the 10.0.11 floor the
+  10.9 extension packages require.
+
 ## Fixed
 
+- **`fathom serve --verbose` logs each request it answers, and each it declines.** Its help promised each request and
+  each answer, but the agent was served with no logger, so `--verbose` said nothing. An agent now traces at Debug what
+  it answered (event 1604: the operation, the asker, the request id, the error-status) and what it declined (1605),
+  which is how a wrong community looks from the agent's end, so a manager's timeout has a trace at both ends. The
+  community is never in either. Without `--verbose` a served agent's warnings still show. And a receive that fails on
+  an agent's socket is said (1613), as a client's is (1304): it was swallowed, so an agent gone deaf left no trace.
+- **`fathom mib remove` on Windows waits out a moment's hold instead of failing.** An antivirus scan of an assembly
+  just compiled, the indexer, or another Fathom reading the entry holds the file, and Windows refuses its deletion
+  until they let go. Removing then failed, and could say the account "may not write" the cache. Removal
+  (`MibAssemblyStore.Remove`, which the compiler's replace step uses too) now waits such a hold out for about three
+  seconds (3.1 s: five tries from 100 ms, doubling) through a Polly retry, and a hold that outlasts it is reported as
+  held, not as a permission problem. Found
+  by the Windows pass, where `mib remove --yes` failed once under a full run's load.
+- **A served variable set names the key it got wrong.** An agent's `Serves` file is one an administrator edits. A
+  misspelled key (`"Vaule"`) was dropped, so the agent served the object empty -- an INTEGER as 0, a reading nobody
+  made -- and a key written twice kept whichever came last. `SnmpVariableSet.FromJson` now reads strictly (System.Text.Json's `UnmappedMemberHandling` and
+  `AllowDuplicateProperties`) and refuses either with a `FormatException` naming the key and where it is; an agent
+  that cannot serve its file names itself and the file as well.
+- **`$scope | Get-SnmpValue -Timeout 1s` uses the 1 s.** A word given beside the context's devices (`-Community`,
+  `-Timeout`, `-Retries`, `-Version`, `-User`) is the call's override of the configuration. It applied to
+  `-Target core-1` and was dropped for the same device piped as a scope's node, which took the configuration's words
+  alone. Found timing a dark device in the lab, where the 1 s override took the configuration's 2 s. The same was true
+  of a neighbour the context knows.
+- **A followed file that is deleted keeps its targets even when an environment variable says a key over it.** The guard
+  asked whether the whole configuration had gone empty. A `Fathom__…` environment variable, which a followed file's
+  configuration reads over the file, kept it from being empty. A deleted or emptied file was then taken as a
+  configuration with no targets, and every target was dropped. Now the guard asks whether the file layers went empty.
+  Found because a test that sets such a variable could, running in parallel, empty another test's context.
+- **On Windows, a read no longer times out because another socket took its replies.** The exchange read on one dual-mode IPv6 socket, whose port Windows reserves only among IPv6 sockets. An IPv4 socket bound later, by another agent or another process, could be given the same port number, and every reply to `127.0.0.1:port` then went to it. Reads timed out now and then on a busy machine, in whichever test or poll was reading. The exchange now has one socket per address family: IPv4 targets go from IPv4 sockets, whose ports the IPv4 allocator reserves, exclusively on Windows. IPv6 sockets open at the first IPv6 target. This was the cause of the loopback stalls on Windows CI.
+- **The Windows bundle's `-Uninstall` no longer reports success while leaving the module behind.** A PowerShell that had imported Fathom.Snmp held its assemblies loaded, and the uninstall swallowed each failed delete. It printed "removed", deleted its manifest, and left a half-module on the module path that no second run could find. It now names the files it could not remove and keeps its manifest. Run again from a session that hasn't loaded them, it finishes the job.
+- **The command line's Ctrl-C handler returns at once.** It cancelled the command's token on the runtime's signal thread, which ran every cancellation callback there. It now cancels asynchronously, so no callback can hold that thread.
+- **The bundle's install registers the SDK packages in the user's NuGet configuration, wherever it is run from.** `install.sh` and `install.ps1` ran `dotnet nuget add source` in the current folder. Run inside a project or repository that has a `nuget.config`, the source went into that project's file, and the uninstall later removed it from there. They now run it from the filesystem root, so NuGet writes the user's own configuration.
+- **A compiled MIB assembly loads nothing from beside it.** Its load context resolved any DLL of a requested name from the cache entry's folder, through a dependency resolver with no `.deps.json` to read. The cache hashes and signs the module assembly alone, so such a file was unchecked. A module references only the host's Fathom assemblies and the framework, which still resolve; any other name is refused.
+- **A burst of changes is one discovery refresh, not one each.** A Wi-Fi reconnect raises several address changes, and an editor saves several times. Each change started its own re-resolution of every name, overlapping the last. Now one refresh runs, and at most one more follows to answer everything asked meanwhile.
+- **Host names resolve on a Windows machine whose DNS server is on one adapter among several.** The framework's DNS resolver found no servers there and refused to start ("At least one DNS server is required"). On Windows, when it ends up with none, it is now given the servers that every adapter that is up reports.
+- **A MIB with a negative enumeration compiles under any culture.**
+  - `Import-SnmpMib` and the source generator wrote numbers in the current culture. Under a culture whose minus sign is U+2212 (sv-SE and nb-NO with ICU), an enumeration's `-1` came out as `−1` in the generated C#, and the module did not compile.
+  - The generator now writes every interpolation in the invariant culture.
+  - The libraries no longer set `InvariantGlobalization`. It only turned off the culture analyzers (CA1305/1307/1310/1311) for code that runs in a shell under the user's culture. The CLI, an app, and the test projects keep it.
+  - The analyzers then found the rest: OID arc formatting, number parses in the SMI parser and name resolution, and ordinal string searches.
+- **An encode leaves no community or plaintext PDU in the shared buffer pool.**
+  - The v1/v2c and v3 encoders return their pooled 64 KB scratch with the bytes they wrote zeroed. That is the tail of the buffer, since they write tail-first, so the cost is not 64 KB per message.
+  - Those bytes held the community in the clear, and a v3 message's scoped PDU before encryption. `ArrayPool<byte>.Shared` belongs to the whole process, so the next renter could read them.
+  - The receive loops clear their buffer when they end, and a community longer than 256 bytes is cleared too.
+  - The GET path encodes into the pooled writer, which clears on return, instead of a new array per request.
+- **The suite and the format gate pass on Windows.**
+  - The tests of a send the host refuses address `0.0.0.0:0`, the one destination Linux, macOS and Windows all refuse. Windows sends a broadcast from a dual-mode socket.
+  - `.editorconfig` says `end_of_line = lf`, as `.gitattributes` checks out. `dotnet format` had wanted CRLF on Windows.
+  - Each project's test-count floor is the lowest any CI platform runs: Windows skips five CLI tests.
+  - The all-users signing-key test skips on Windows unless the account is elevated, since that key is administrators-only by design.
+- **A lifted policy hold lets go of its timer, and says when it cannot re-route.** Each denial kept a timer and a
+  stop registration for the data plane's whole life, and a re-route that failed when the hold lifted was dropped
+  without a word. The timer and its registration now go when the hold lifts, and a failed re-route is logged
+  (event 1035).
+- **One failed identify pass no longer ends the cadence.** A pass that failed as a whole stopped identification for
+  good, and the failure surfaced only when the host stopped. It is now logged (event 1036), and the next pass runs
+  on the cadence.
+- **Display hints:**
+  - The `*` repeat indicator (RFC 2579 §3.1) takes its count from the value's next octet, with the terminator after
+    the last repetition. It used to render the count octet as data.
+  - A negative INTEGER under an `x`, `o` or `b` hint shows its sign: `-1`, not `FFFFFFFFFFFFFFFF`.
+  - A Gauge32 or Counter32 convention takes its integer hint (a temperature in hundredths as `d-2` reads `21.50`).
+- **Naming an instance no longer scans the corpus.** `SnmpMib.Find(oid)`, behind every rendered sample, walked back
+  from the OID's place in the sorted corpus across every sibling subtree to its definition: milliseconds per sample
+  in a large corpus. It now binary-searches each prefix, longest first, through the span `BinarySearch` with a
+  ref-struct comparable, without allocating.
+- **The tutorial reads a table in one verb.** Step 3 walked, collected and shaped `ifTable` by hand. `TableAsync`
+  does all three, on a channel as on a node.
+- **Two names for one OID both resolve.** A module that named an arc another module had already named (a vendor's
+  `acmeSystem ::= { mib-2 1 }`) folded in under the newcomer's name, and `system` stopped resolving. The first name
+  stays the node's, and the second is in `MibNode.Aliases` and resolves too.
+- **Tab completes what the session holds.** `-Environment`, `-Scope` (a path such as `acme/hq`, or beneath the
+  `-Environment` already typed), `-User` and a sink's `-Kind` complete from the context. MIB name completion filters
+  before it sorts, so a Tab no longer sorts the whole corpus.
+- **An ARP entry names the device it came from, and prints as a table.** `'core-1', 'core-2' | Get-SnmpArpEntry`
+  was one list of entries that did not say which device heard each. Each entry carries `Target`, and a table view
+  shows Target, Address, PhysicalAddress, Interface and State. The drive's `arp` folder lists the same.
+- **The module says what it runs on and where it comes from.** The manifest declares `CompatiblePSEditions = Core`,
+  the `PSEdition_Core` and platform tags, `ProjectUri` and `ReleaseNotes`. Every cmdlet's help carries its online
+  page, so `Get-Help Get-SnmpValue -Online` opens it.
+- **Docs:**
+  - RFC-CONFORMANCE's v1 mapping table put `inconsistentValue(12)` under `noSuchName`. RFC 3584 §4.4, and the code,
+    map it to `badValue`.
+  - The codec's summary named a codec and an option that do not exist.
+  - An example used `WithUser` for `AddUser`.
+  - The scope reads' remarks said a silent target fails the read, where it is left out of the answer.
+- **A request's timeout runs on the clock it is given.** The exchange waited for a reply on the real clock, whatever
+  `TimeProvider` the container held, so a test of a silent device waited the timeout out in real time.
+  `UdpSnmpExchange` takes a clock, and the container passes it its own. The clock rule (CONVENTIONS §0a) is now
+  the compiler's: library code that reads the time, delays or times out other than through a `TimeProvider` fails
+  the build (RS0030, `BannedSymbols.txt`). Before, a regex over the source saw clock reads but missed delays and
+  timeouts.
+- **A blank cell in a target CSV is a value not given.** A row from `Import-Csv` binds its columns by name, and an
+  empty cell arrives as the empty string:
+  - a blank `Community` was sent as an empty community, and the agent stayed silent;
+  - a blank `Timeout` refused to bind;
+  - a blank `Retries` became 0.
+  Each now reads as the parameter's default (`public`, 5 seconds, 2), and a blank `Version` or `User` as not given.
+- **`Get-ChildItem ./mibs | Import-SnmpMib` realises the session once, not once per file.** Each piped file rebuilt
+  and restarted the whole context. The imports are now collected and realised after the last. `-Path` expands
+  wildcards (`./mibs/*.mib`), and `-LiteralPath` takes a path as written (what a piped file binds to).
+- **A MIB cache entry is written whole and moved into place.** A reader (another process loading the cache, or
+  `fathom mib verify`) could land between the manifest and its signature, and report the entry refused. An entry
+  is now written beside itself and moved in at once, and an entry still being written is not listed.
+- **A script can tell a timeout from a refusal.** Every failure a cmdlet wrote was `SnmpFailed`. The error ID now
+  says which kind it was: `SnmpNoAnswer`, `SnmpAuthenticationFailed`, `SnmpErrorStatus`, `SnmpNoSuchObject`,
+  `SnmpProtocolError`, `SnmpRefused`, `SnmpUnknownObject`, `SnmpOverloaded`, `SnmpMessageTooLarge` or `SnmpBusy`. A
+  refusal by this process's own policy, and a name no MIB defines, have categories (PermissionDenied,
+  InvalidArgument) instead of NotSpecified. **BREAKING** for a script that matched `SnmpFailed`.
+- **A MIB's layout no longer changes what it means.**
+  - `SEQUENCE  OF` and `OCTET  STRING` with two spaces now read as the types they are; before, a table read as a
+    scalar.
+  - A row type not named `*Entry` is recognised by the `SEQUENCE` its module declares.
+  - A DESCRIPTION containing the word EXPORTS no longer blanks the text after it.
+- **A target written without a port is the SNMP port.** `IPEndPoint.Parse("10.0.0.5")` and a `DnsEndPoint` without
+  a port carried port 0, where a datagram goes nowhere.
+- **Metrics:**
+  - The poll-duration histogram has buckets for polls, from a millisecond to thirty seconds; the default
+    boundaries put every poll in the first bucket or two.
+  - The meter and the activity source carry the release's version.
+  - `SnmpTable.TryGetRow` tells the compiler its row is not null when it returns true.
+- **A module conflict stops the import at once, saying which.** A session holds one version of each assembly. When
+  another module (one of the Az modules, say) had already loaded an older copy of a `Microsoft.Extensions` assembly
+  Fathom ships, the first cmdlet that touched it threw a `FileLoadException` that named neither the module nor the
+  fix. The import now compares what the session holds with the highest version the module's own assemblies
+  reference, read from their metadata. On a conflict it refuses, naming each assembly, both versions, where the
+  older one was loaded from, and the fix. Loading the dependencies in a context of their own, which would remove
+  the conflict, changes how the module is laid out and installed, and is still to do.
+- **A column typed by its module's own convention is that convention's type at build time too.** The source
+  generator read `SYNTAX AcmeHealth` as text, so a `[MibTable]` row made the column a `string`, and a
+  `[MibModule]` class lost its type and labels. The runtime compiler made it the enum. Both generators now
+  reduce a SYNTAX through the conventions its file defines, so the three agree.
+- **A reload and a policy change no longer race on the same polls.** A changed configuration (`Reconcile`) and a
+  sample that put a policy in force (`RerouteAsync`) both replace each observation's polls, and nothing kept them
+  apart. They now take one route change at a time. The reroute waits asynchronously, and the reconcile no longer
+  holds a thread-affine lock while it waits. A configured host's sinks are started and stopped under a gate, so a
+  reload that lands while the host stops can't corrupt which sinks are running. The poll hands each sample to its
+  readers without copying the reader list under every lock.
+- **A descriptor is its own module's.** Importing two vendors' MIBs that each define `products` anchored the second
+  vendor's objects under the first vendor's arc. Every descriptor resolved in one first-wins namespace, while RFC
+  2578 makes a descriptor unique only within its module. A definition now anchors on its own module's descriptor
+  first, then on another module's, then on the shipped corpus. Each module's node stays its own.
+- **An SMIv1 module reads as RFC 3584 translates it.** Older vendor MIBs lost three things:
+  - A plain type assignment such as `OldState ::= INTEGER { on(1), off(2) }` (or RFC1213-MIB's own
+    `DisplayString ::= OCTET STRING`) was not a type, so the objects that named it had none. It is now a convention
+    without a hint.
+  - `ACCESS write-only` read as not-accessible. It is now read-write.
+  - A `TRAP-TYPE` was dropped without a word, so the trap a v1 agent sends was never named. It is now the
+    notification `enterprise.0.n`, and a generic trap (`ENTERPRISE snmp`) is `snmpTraps.(n+1)`.
+- **The PowerShell drive's rows are the rows `Get-SnmpTable` writes, and the drive reads a device once per
+  command.**
+  - A row from `Fathom:\...\ifTable` was the raw `SnmpRow`, a dictionary. `Where-Object ifOperStatus -eq down`
+    matched nothing, and `Format-Table` listed its cells.
+  - It is now the module's compiled record when there is one, else a property per column, as `Get-SnmpTable`'s
+    rows are.
+  - PowerShell resolves a path several times for one command (`Get-Item` asks whether it exists, whether it is a
+    folder, then for it), and each resolution walked the table again. A drive read is now kept for two seconds, and
+    `Set-SnmpValue` forgets it.
+- **Security: a MIB cache's key is trusted only when another user could not have written it.** Every compiled MIB
+  in a scope verifies under the `signing.pub` beside it, so whoever could write that file decided what loaded. On
+  Windows any user may create files in ProgramData, where the machine's cache lives, so a user could plant a key
+  and a signed DLL for every other user of the machine, administrators included, to load.
+  - The key must now be owned by the user, Administrators, SYSTEM or TrustedInstaller, and writable by no broad
+    group. Elsewhere it must not be writable by every user.
+  - A key that fails this signs nothing. Every entry under it is refused (event 2012), and `fathom mib verify` says
+    why.
+  - The compiler writes the machine's key readable by users and writable by administrators alone.
+  - `MibAssemblyStore.Distrusted(scope)` answers why a scope's key is refused.
+- **`using Fathom;` no longer gives every dictionary an `Add(name)`.** The section verbs `Add(name)` and
+  `Add(name, configure)` extended any `IDictionary<string, T>` whose `T` had a parameterless constructor, so a
+  program's own dictionaries gained a verb that adds a new `T`. They now take only Fathom's named rows: the eight
+  option types implement `IFathomNamedOptions`.
+- **A textual convention laid out across lines got the wrong type.** A convention's SYNTAX was read as the rest of
+  its line plus the lines indented under it. `SYNTAX` alone on its line, a blank line among the labels, or a
+  closing brace in the first column lost the labels or took in the next definition's words. The SYNTAX is now
+  read as one type expression with balanced braces and parentheses, wherever the module breaks it.
+- **A vendor MIB's objects typed by a standard convention had no type.** A module that imports `TruthValue`,
+  `MacAddress`, `RowStatus` or `DisplayString` from SNMPv2-TC names conventions that the shipped corpus holds
+  only through the objects it types. Its objects reduced to no syntax at all, with no labels and no hint, so
+  `fathom set` and `Set-SnmpValue` sent `true` as four ASCII octets and the agent answered wrongType. A convention
+  an import names but does not define is now read from the corpus objects that use it.
+- **An SNMPv3 credential failure says what to change.** `usmStatsWrongDigests Report … the engine refused user`
+  now reads "the authentication passphrase or protocol for 'ops' is not the agent's". An unknown user, a wrong
+  privacy passphrase and an unsupported security level are each named the same way.
+- **The second reader of a trap receiver got a stream that had already ended.** The guide reads traps with
+  `await using var traps = Receivers.Create("traps")`. Disposing it closed the receiver the factory had cached,
+  and the next `Create` handed back that closed receiver. A receiver its reader closed is now opened again by the
+  next `Create`.
+- **A configuration that failed validation, then a changed MIB file, ended the process.** The corpus rebuilds on a
+  timer when a followed MIB file changes, and it read the configuration outside the guard that keeps a failed
+  import from escaping. Validation that refuses the configuration throws from that read, and an exception on a
+  timer's thread ends the process. The read is now inside the guard: the refusal is logged (event 1014) and the
+  corpus that imported stays in place.
+- **A TimeTicks value shows the hundredths it carries.** `sysUpTime` read `00:05:11.0300000`: a `TimeSpan`'s seven
+  decimals, five of them digits no agent sent. It now reads `00:05:11.03` (a day and more as `3.04:05:06.07`) in
+  the command line, the module, `ToString()` and string interpolation alike, and `TimeTicks.Parse` reads it back.
+- **A sink whose own deadline passed ended without a word.** Every cancellation inside a configured sink, or a
+  reader of the data plane, was taken for a stop. An HTTP sink whose `HttpClient` timed out throws
+  `TaskCanceledException`, so it ended silently. Only a stop that Fathom asked for is a stop now; anything else is
+  the sink failing, logged with its name (event 1024).
+- **The documentation reached a target in a way that throws.** Six pages wrote `environment["core-1"]`, but an
+  environment's indexer is by site and throws `KeyNotFoundException` naming the fix. They now write
+  `environment.Targets["core-1"]`. Every example also disposes a `FathomContext` with `await using`, never
+  `using`, which blocked a thread on its asynchronous shutdown.
+- **BITS read backwards, showed as raw bytes and could not be written.** RFC 3417 §8(3) puts bit 0 in the high-order
+  bit of the first octet; `As<BitArray>()` numbered from the low-order bit, so LLDP's bridge(2) and router(4) read as
+  bits 3 and 5. A BITS object now:
+  - reads in the RFC's order;
+  - shows by the names of its set bits (`bridge, router`), and `Parse` takes them back by name or number;
+  - is a `[Flags]` enum in generated types (`LldpMib.LldpSystemCapabilitiesMap`, so
+    `caps.HasFlag(LldpSystemCapabilitiesMap.Router)`). A generated BITS column used to be a `string` holding the raw
+    octets as characters. **BREAKING** for code that read those columns as strings.
+  `SnmpValue.From` and a typed write send a `BitArray`, a `[Flags]` enum, a `PhysicalAddress` and a `DateTimeOffset`
+  as the octets they are read from. Before, each went out as the text of its `ToString()`.
+- **A MIB with a MAC address column compiled to an assembly the cache refused.** A `MacAddress` column binds to
+  `System.Net.NetworkInformation.PhysicalAddress`, and the audit that reads every compiled MIB before it is signed
+  admitted no type from that assembly, so `Import-SnmpMib` and `fathom mib import` refused any module with one (most
+  vendor interface and bridge MIBs) as reaching "beyond what a MIB's types need". The audit now admits that one type;
+  the rest of the assembly (`Ping`, `NetworkInterface`) reaches the host and is still refused.
+- **A MIB saved with a byte order mark was compiled again on every load.** The compiler hashed a source's decoded
+  text, which drops the mark, while the cache checks the file's bytes, so such a module never matched its own
+  manifest. Both now hash the bytes on disk.
 - **A host whose DNS resolver could not start could not read even an address.** The framework's DNS resolver, which
   discovery uses for the names a configuration lists, throws "At least one DNS server is required" from its
   constructor on a host where it finds no server -- a Windows 11 host that lists one did -- and discovery built it
@@ -273,7 +594,198 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   cmdlets before its providers, and a session built between the two got the cmdlets alone. The tests build the
   process's first session alone, as `pwsh` does.
 
+- **The module:**
+  - A read's `Value` compares, sorts and sums. `Where-Object Value -eq 'core-1'` matched nothing, `-gt 1000` failed as
+    "not IComparable", `Measure-Object Value -Sum` as "not numeric" and `$s.Value * 8` for want of an operator, because
+    the shell was handed the wire value; see the breaking change below.
+  - One unusable item in a piped list is that item's error, and the rest are read. A host name that no longer
+    resolves, or a row with no device column, ended the run before anything was read. `Test-SnmpTarget` answers for
+    such an item (`Answers` false, the reason in `Error`) and writes no error, so
+    `Import-Csv hosts.csv | Test-SnmpTarget | Where-Object -Not Answers` finds the decommissioned.
+  - Any object names its device by a property, as a row does: a directory's computer object (`DNSHostName`), or a
+    record of a class a script declares, was refused as "not a target".
+  - `-Every 1d` is a day. The shell reads an unquoted `1d` as the decimal literal 1 before a cmdlet sees it, and a
+    bare number is seconds, so it bound as one second; the interval is now read from the text that was typed. A
+    literal whose suffix is no unit of time (`2l`) is refused.
+  - A `SecureString` under `AuthPassword` reached the configuration as the text `System.Security.SecureString`, so
+    the user it declared could never authenticate.
+  - Ctrl+C reaches `Get-SnmpIdentity`, `Get-SnmpLink`, `Find-SnmpDevice` and `Import-SnmpMib`: they run on the
+    engine's own stop token, as the reads do, where they waited out every timeout of a fleet first.
+  - `Export-SnmpSnapshot` given a second device refuses it, where it replaced the first device's recording at the
+    same `-Path` without a word.
+- **The release's PowerShell Gallery step publishes the folder the release zips** (`Fathom.Snmp`); it named a folder
+  the archive does not hold, so the first publish would have failed.
+- **Two tests waited on a sleep.** The clock probe and the poll-offset test assumed a continuation had run after
+  twenty milliseconds, which a loaded runner disproved one night in five; each now waits on what it needs.
+
+- **A value written the way the screen shows it is that value.** `SnmpMib.Parse`, which `fathom set` and
+  `Set-SnmpValue` use, ignored DISPLAY-HINT, so a MAC written as `00:1A:2B:3C:4D:5E` was sent as seventeen ASCII
+  octets and a DateAndTime as its characters. An OCTET STRING whose convention renders it takes the text in that
+  form (`DisplayHint.ParseOctets`, the inverse of `FormatOctets`), and text not in it is refused naming the hint.
+- **`Set-SnmpValue -Type`** writes an object no loaded MIB defines (`-Type Integer`, as snmpset's `i`); such a write
+  without it is refused before anything is sent, where it went out as an OCTET STRING by guess and came back
+  `wrongType`.
+- **One cell an agent got wrong failed the whole typed table.** A Gauge32 answered where `ifInOctets` is a Counter32,
+  or a date written as HOST-RESOURCES-MIB writes "unknown" (year zero, RFC 2790), threw out of the bind and every row
+  the walk had read was lost. The cell keeps its type's default, as a column the agent did not report does.
+  `DateAndTime.TryParse` says whether octets are a date (RFC 2579's ranges, a leap second read as the second before),
+  and `DateAndTime.Parse` refuses what is not one by name.
+- **Every target's node held the community and every user's passphrase in clear for its life.** The key that decides
+  whether a node is kept across a reload was the configuration's text — the row, its reach words, and the whole
+  Security, Policies and Watches sections — so twenty thousand targets also held twenty thousand copies of the
+  sections. A node keeps the SHA-256 of those words instead, and the sections' part is computed once a composition.
+- **A table index an agent got wrong could exhaust the manager's memory.** A length arc of 2147483647 overflowed the
+  bound it was checked against and asked for a two-gigabyte array; an arc above 255 was truncated into a different
+  octet; an IpAddress index of fewer than four arcs was read as an INTEGER. Such an entry, and the ones after it, is
+  null (RFC 2578 §7.7), and the read goes on.
+- **A channel profile that named a user went out as v2c with the community `public`.** `Channels: uplink: { User: ops }`
+  never read its user. It speaks SNMPv3 as that user now, and a user the Security section does not declare is
+  refused naming the ones it does. A hand-built `SnmpTarget` with a `User` and no `Version` is SNMPv3 likewise, as a
+  configuration row with a user always was.
+- **The command line:**
+  - **Ctrl-C escaped as an unhandled exception** (a stack trace, exit 134) from every command but `watch` and
+    `serve`, and a prompt ignored it until Enter. The process owns its signals: the first Ctrl-C or SIGTERM stops the
+    command where it is and exits 130 or 143 with nothing said, a second ends it at once, and a prompt ends at once.
+  - **Failures an operator causes crashed with a stack:** `serve` on a port that is taken or privileged, `config show
+    --target` naming a target the file does not, `mib remove --scope all-users` without elevation, `snapshot --out`
+    to a folder that is not there or not writable (which now fails before the walk, keeping any recording it would
+    have replaced). Each is one `fathom:` line saying what to do, and anything nobody designed for is reported as an
+    internal error with its own code.
+  - **A closed pipe never ended a walk:** `fathom walk host 1.3.6.1 | head -1` walked the whole device, because the
+    console stream swallowed the broken pipe. Standard output reports it, the walk stops asking the target, and the
+    command exits 0 with nothing said, as `head` expects.
+  - Standard output is UTF-8 without a byte order mark everywhere; stderr's colour follows stderr, not stdout.
+  - `table` over a scope names each target that did not answer, as `get` does.
+  - A word given beside a configuration's target (`--community`, `--timeout`, `--retries`, `--snmp-version`, `--user`)
+    reaches it over the file's, as the help's precedence says.
+  - `probe` and `Test-SnmpTarget` leave reachability blank where no ICMP echo could be sent from here (a container
+    without the capability, a host with no ping), rather than reporting the host unreachable.
+  - A key `mib build` signs with is created owner-only, rather than created with the umask's mode and narrowed after.
+
+- **The manager, against an agent that is broken or hostile:**
+  - **A reply that did not decode left as the decoder's own exception,** outside `SnmpException`, so `fathom get`
+    ended with a stack trace, one such device ended a whole PowerShell read and `SnmpProbe` missed it. It is
+    `SnmpProtocolException` naming the target, as is a v3 discovery not answered with a Report naming an engine.
+  - **A send the host refused (no route to the network or host) left as a raw `SocketException`,** neither retried
+    nor counted by the breaker. It is `SnmpUnreachableException` (logged as 1050), asked again like silence.
+  - `SnmpUnreachableException` names its target and says why: `Reason` is `NoAnswer`, `CircuitOpen`,
+    `DeadlineExceeded` or `SendFailed`, where the endpoint was null for a timeout and code told the cases apart by
+    which properties were null.
+  - Two requests in flight under one request-id threw `InvalidOperationException` (roughly once in 36 minutes at
+    1,000 requests a second with 1,000 in flight). Replies are matched by request-id and source address together,
+    as documented, and an id already in flight to the same target is drawn again.
+  - A request reflected back to its sender was read as a Response of NULL values; a reply must be a Response.
+  - An agent that answers a walk with OIDs that do not increase ends it as `SnmpProtocolException` after the rows
+    already read, where it ended as if the table were complete.
+  - SNMPv3: a reply that fails authentication is discarded and the request waits for the genuine one, where anyone
+    who saw the message-id could fail every poll (logged as 1051); a failed engine discovery is asked again by the
+    next caller instead of being handed to it, and one caller's cancellation no longer fails the others waiting on
+    it; a Report outside the usmStats counters is raised naming its counter, not as a `genErr` the agent never sent;
+    the engine clock is adopted only after the reply's engine ID is checked, and an error-status reply is held to
+    the same checks; an inform names its sender's engine as its context (RFC 3413 §3.3).
+  - Values at the edge of their syntax: an INTEGER wider than Integer32 is a decode error, and is not encoded; an
+    IpAddress that is not four octets is a decode error rather than an `ArgumentException` wherever it was
+    rendered; a NULL with content and an OID sub-identifier padded with `0x80` are refused (X.690 §8.19.2); a
+    TimeTicks made from a duration past 497 days wraps as TimeTicks do. An OID of one arc is refused where it is
+    asked, before anything is sent.
+- **The agent:**
+  - **One 37-byte GETBULK pinned a worker for seconds.** With non-repeaters 0, max-repetitions 2147483647 and one
+    binding past the end of the tree, the repetitions ran max-repetitions times though nothing was left to repeat.
+    They stop after the first repetition in which every repeater has ended (RFC 3416 §4.2.3).
+  - A GETBULK answer is positional, as RFC 3416 §4.2.3 lays it out: a repeater that has ended keeps
+    `endOfMibView` in its slot of every later repetition, where it was dropped and the next repeater's binding
+    took its place; and a non-repeater that does not fit ends the response there, rather than leaving a hole the
+    repeaters filled.
+  - The response budget is the size of the whole message: it was spent on the bindings alone, so an answer left
+    larger than the requester's maximum by its envelope (a v3 answer under msgMaxSize 484 was 738 bytes), and under
+    the largest msgMaxSize the agent could build a datagram the socket refused, which the manager saw only as
+    silence.
+  - A SET is size-checked before it is applied, so a `tooBig` answer never leaves the store half-written; and a v1
+    error answer carries the request's bindings back (RFC 1157 §4.1.2), `tooBig` included.
+  - A held object no MIB describes stays writable, as documented; it was refused as `notWritable` by the access of
+    the nearest node above it.
+  - A VACM group granted no read view (or nothing at all) is answered `authorizationError` (RFC 3413 §3.2 (5)),
+    not `noSuchObject`, which told a manager the agent had no such objects.
+  - A v1 trap carrying a Counter64 is refused before it is sent (RFC 3584 §3.2 (6)) rather than sent with a tag v1
+    has not got, and a v1 trap's agent-addr is the address it leaves from, not always `0.0.0.0`.
+- **SNMPv3 and the trap receiver:**
+  - **A listener with no USM engine served a community message labelled version 3 as an authenticated v3
+    principal.** A wrong community got silence at v2c and an answer at "v3", and a community equal to a write user's
+    name could write. A version-3 datagram is now the engine's or is dropped, and the community codec refuses one.
+  - **A configured `EngineId` started at snmpEngineBoots 0 on every start,** so after a restart a captured
+    authenticated SET could be replayed once engineTime came back within the 150-second window (RFC 3414 §2.2,
+    §3.2). Its starts are counted in `EngineIdFile` when given and in the engine's own state file otherwise; an
+    agent that cannot keep the count does not start.
+  - **The configuration's users were handed out anew for every datagram,** so the engine re-derived every key (the
+    1 MB password expansion, RFC 3414 §2.6) per inbound v3 message under one lock: about 47 ms a probe with three
+    users. The users are the same snapshot until the configuration changes.
+  - **Senders under one engine identity each counted their own engine time,** so the second's traps arrived
+    behind the first's and a receiver dropped them as not in its time window. The time is the identity's.
+  - **One trap whose `sysUpTime.0` was not TimeTicks ended the receiver for the life of the process.** The uptime is
+    read as the TimeTicks it must be, anything else refuses that notification alone, and every datagram is handled
+    on its own, so one that faults is logged (1045) and the next arrives, at every version.
+  - **A user from a directory or a keyring was never checked,** so one with an authentication protocol and no
+    passphrase took every v3 user down; such a user is skipped and logged (1109) and the rest authenticate.
+    `UsmUserText` honours `authKey`, `privKey` and `engineId`, and refuses a key it does not know by name.
+  - A message that fails authentication no longer derives its user's privacy key (the Reeder AES-192/256 extension
+    over MD5 or SHA-1 cost a 1 MB expansion per forged trap).
+  - A user on a protocol the host cannot offer (MD5 or DES where the platform's cryptography refuses them) is
+    refused by user and protocol where the engine is built, not as a `CryptographicException` from every datagram.
+- The CI, Repeat and Lab workflows run with a read-only token, as the others already did: no job in them writes to
+  the repository, so none is given a token that could.
+
 ## Breaking changes
+
+- **Metric tags carry Fathom's namespace, as the spans' already did.** `node`, `target`, `operation`, `agent` and `usm.counter` are now `fathom.node`, `fathom.target`, `fathom.operation`, `fathom.agent` and `fathom.usm.counter`. The same concept was `node` on a metric and `fathom.node` on its span, and an unprefixed `target` collides with other libraries' tags in a shared backend. `error.type` is unchanged. Dashboards that filter on the old tags need the new names.
+- **`Varbind` is no longer ordered.** It sorted by OID but compared equal by OID and value, so two bindings of one OID with different values were neither ordered nor equal, and a `SortedSet<Varbind>` kept only one. Sort by the key instead: `varbinds.OrderBy(v => v.Oid)`.
+- **A sender's `Trap(oid)` and `Inform(oid)` are extension members** (`SnmpNotificationSenderExtensions`), no longer default interface members. A default member is reachable only through the interface, so `sender.Trap(oid)` failed to compile on a variable typed as `SnmpNotificationSender`; now it works on any sender. An implementer that overrode them returns its builder from its own method.
+- **An `InetAddress` is a `SnmpInetAddress`, not an `IPAddress`.**
+  - `IPAddress` holds 4 or 16 octets, so a zoned address (`ipv4z`, `ipv6z`) or a DNS name read as `null`. Every such row of a table keyed on one collapsed onto one key: five rows came back as two.
+  - The new struct holds the octets RFC 4001 §3 defines, is equal by them, and sorts as the INDEX does. It reads as `Address` (an IPv6 zone becomes its `ScopeId`), `Zone` or `Host`.
+  - It prints as each type's display hint (`10.0.0.1%3`, `fe80::1%4`), parses the same text, and writes UTF-8.
+  - The generator types `InetAddress`, `InetAddressIPv4z` and `InetAddressIPv6z` columns and index parts as `SnmpInetAddress`. `InetAddressIPv4` and `InetAddressIPv6`, always 4 or 16 octets, stay `IPAddress`.
+  - An `IPAddress` converts implicitly, so `rows[(InetAddressType.Ipv4, IPAddress.Parse("10.0.0.1"))]` still compiles. A declared `IReadOnlyDictionary<(…, IPAddress), …>` must name `SnmpInetAddress`.
+  - `Get-SnmpArpEntry` reads its address from the typed key, so a zoned neighbour shows as `fe80::1%4`, not hex.
+- **`SnmpErrorStatus` is an enum.** It was a static class of `int` constants.
+  - `SnmpErrorException.ErrorStatus` is a `SnmpErrorStatus`, so a caller switches on names, and a message or log
+    shows `AuthorizationError`, not `16`.
+  - `Pdu.Status` reads and writes the error-status field by name. `Pdu.ErrorStatus` stays the raw `int`, which a
+    GETBULK uses for non-repeaters.
+  - The RFC 3584 translation is now C# 14 extension members on the enum: `status.ToVersion1()`, `status.RfcName`,
+    and `SnmpErrorStatus.ForVersion(version, pdu)`.
+- **Absent is not zero: `Get<T>` of an object the agent does not hold throws `SnmpNoSuchObjectException`.**
+  `SnmpVariableSet.Get<T>` and `SnmpRow.Get<T>` read `noSuchObject`, `noSuchInstance` and `endOfMibView` as a value —
+  `0` for a counter, `TimeSpan.Zero` for an uptime, the text "noSuchInstance" for a string — and `TryGet<T>` said it
+  had found one. `Get<T>` now throws `SnmpNoSuchObjectException` (an `SnmpException`, carrying the object and which
+  exception value the agent answered), and `TryGet<T>` returns `false`. The typed read (`GetValueAsync`) throws the
+  same type where it threw `SnmpProtocolException`. The value itself is still `set["ifInOctets.99"]`, whose
+  `IsException` is true. In PowerShell the error's category is `ObjectNotFound`.
+
+- **The command line's exit codes say what happened.** `1` was every device outcome, so a script retried a wrong
+  passphrase as it would a timeout. Now: `0` done; `1` this machine could not (a file, a port, a permission); `2` the
+  command was wrong; `3` no answer; `4` refused (credentials, or not permitted); `5` the agent answered with an
+  error-status; `6` some targets answered and some did not; `7` an internal error; `130`/`143` interrupted. A script
+  that checked for `1` after a timeout checks for `3`.
+
+- **A duration in a configuration is written with its unit, and a bare number is refused.** The framework's binder
+  read `Timeout: 5` as five days and `Interval: 30` as thirty, without a word, and refused `30s`, while the shell and
+  the command line read `5` as seconds and take `500ms`, `30s`, `5m`. Every duration key now takes `500ms`, `5s`,
+  `2m`, `1h`, `1d` or a time span (`00:00:05`), from a file, an environment variable or any other source alike; a
+  number with no unit is refused where it is bound, naming the key and the fix (`write 5s`). Zero needs no unit. The
+  JSON schema says the same. A configuration that wrote durations as time spans is unchanged.
+
+- **In the shell, a sample's `Value` is the value an operator compares; the wire value is `Raw`.** `Get-SnmpValue`,
+  `Invoke-SnmpWalk`, `Watch-SnmpValue`, `Set-SnmpValue` and every sample read from the context (`.Plane.Current`) show
+  `Value` as a `Get-SnmpTable` cell already was: a counter or gauge a number, TimeTicks a `[timespan]`, an enumerated
+  INTEGER its label (`up`), anything else as its MIB renders it, and `$null` for a v2 exception or a failed read. So
+  the casts go (`[long]$s.Value` is `$s.Value`), `$s.Value.Type` is `$s.Raw.Type`, `$s.Value.IsException` is
+  `$s.Raw.IsException` (or `$null -eq $s.Value`), and `[int]` of an enumeration is `[int]$s.Raw`. The members come
+  from the module's types file, so import the module by its manifest (`Import-Module Fathom.Snmp`), not its DLL. The
+  SDK's `SnmpVariableSample.Value` in C# is unchanged.
+- **`ConvertTo-SnmpUsmKey -Passphrase` and `-PrivPassphrase` are `SecureString`.** A passphrase typed as an argument
+  stays in the shell's history; take it with `Read-Host -AsSecureString` or from a vault.
+- **The module compiles against PowerShell 7.6's own assembly** (`System.Management.Automation` 7.6.5, compile-time
+  only) rather than the PowerShell Standard 5.1 contract. The manifest already required 7.6; nothing more is shipped.
 
 - **A neighbour source must say which networks it may discover into.** A scope whose `Discover:Service` is
   `lldp://<seed>` (or `lldp://*`) now needs `Discover:Networks` — a list of networks in CIDR notation — and a
@@ -399,6 +911,10 @@ operation shows its progress.
 Install as for 0.1.0-alpha.1 below, with `0.1.0-alpha.6` in the file names.
 
 # Fathom 0.1.0-alpha.5
+
+**Withdrawn, superseded by 0.1.0-alpha.6.** The repository was rebuilt after this release, and its tag no longer
+passes today's format gate, so its assets were not re-published. Use 0.1.0-alpha.6 or later; the notes below say
+what it carried.
 
 Fixes the low-severity findings of the functional review ([docs/REVIEW-0.1.0-alpha.2.md](docs/REVIEW-0.1.0-alpha.2.md))
 and the last logging gap, each with tests written first; new protocol verbs checked against Net-SNMP 5.9.5.

@@ -17,6 +17,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Read the repository and nothing more: no job here writes to it, and a token that cannot write is one a
+# compromised step cannot misuse.
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     strategy:
@@ -60,9 +65,27 @@ jobs:
         # Coverage once, on Linux: it shows what no test reaches, which is where the next test belongs.
         run: dotnet test --solution Fathom.slnx --configuration Release --no-build --results-directory trx -- --report-trx ${{ matrix.os == 'ubuntu-latest' && '--coverage --coverage-output-format cobertura' || '' }}
 
+      # A hung project is dumped after 20 minutes (tests/Directory.Build.props), and the dump's log names the tests that
+      # were still running; said here, so a hang reads from the job's log without downloading a dump of hundreds of MB.
+      - name: Say which tests hung
+        if: failure()
+        shell: bash
+        run: |
+          for log in trx/*_hang.log; do [ -f "$log" ] && { echo "== $log"; cat "$log"; }; done
+          true
+
       - name: Pack the libraries (package validation runs here)
         if: matrix.os == 'ubuntu-latest'
         run: dotnet pack Fathom.slnx --configuration Release --no-build -warnaserror --output packages
+
+      # What the build and the suite generate -- the module's help, the notices, the Debian copyright file, the
+      # mirrored RFC page -- is committed, and a test fails when it drifts; a file a step writes into the tree that
+      # nothing tracks, or a tracked one it changes, is the same drift by another route. Outputs are ignored files.
+      - name: The build and the tests leave the tree as committed
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          changed=$(git status --porcelain --untracked-files=all -- . ':!trx' ':!packages')
+          if [ -n "$changed" ]; then echo "the build or the tests changed the tree:"; echo "$changed"; exit 1; fi
 
       - name: Upload test results
         if: always()
@@ -70,6 +93,30 @@ jobs:
         with:
           name: test-results-${{ matrix.os }}
           path: trx/
+
+  # Native AOT, end to end: the library is stamped IsAotCompatible, and the stamp is only a claim until a composed
+  # context, a served device and a typed read are published as one native binary and run (tools/aot-smoke).
+  # Fathom's own code may raise no trim or AOT warning; the data plane's string predicate library reports its own.
+  aot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out Fathom
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: The native toolchain (Native AOT links with clang)
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Publish the smoke app as one native binary
+        run: dotnet publish tools/aot-smoke -c Release -r linux-x64 -o aot -warnaserror
+
+      - name: Run it
+        run: ./aot/AotSmoke
 
   # The files a user downloads, not the source: built the way the release builds them, for this OS only.
   smoke:

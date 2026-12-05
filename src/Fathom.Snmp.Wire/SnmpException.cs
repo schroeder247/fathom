@@ -4,10 +4,11 @@ namespace Fathom.Snmp;
 
 /// <summary>
 /// The base of Fathom's protocol exceptions — one type to catch for "the SNMP exchange itself failed"
-/// (<c>SnmpErrorException</c> for an agent-reported error-status, <c>SnmpAuthenticationException</c>
-/// for a v3 security failure, <see cref="SnmpUnreachableException"/> for a target whose circuit is open).
-/// Timeouts deliberately stay <see cref="TimeoutException"/> for BCL affinity, so the full "expected target
-/// failure" filter is <c>ex is TimeoutException or SnmpException</c>.
+/// (<see cref="SnmpUnreachableException"/> for a target that could not be reached or did not answer,
+/// <see cref="SnmpErrorException"/> for an agent-reported error-status, <see cref="SnmpProtocolException"/> for
+/// an answer that is not the protocol's, <c>SnmpAuthenticationException</c> for a v3 security failure).
+/// Everything a peer or the network can cause leaves as one of these — a timeout, an unroutable network and
+/// an undecodable reply included — so the whole "expected target failure" filter is <c>catch (SnmpException)</c>.
 /// </summary>
 public abstract class SnmpException : Exception
 {
@@ -28,12 +29,42 @@ public abstract class SnmpException : Exception
 }
 
 /// <summary>
-/// Thrown when a target's circuit breaker is open: the SDK declined to send, because this endpoint has been
-/// failing. It is not a <see cref="TimeoutException"/> — nothing waited, and nothing was sent — but it means
-/// the same thing to a caller, so it belongs in the <see cref="SnmpException"/> hierarchy every "this target
-/// is not answering" filter already catches. Polly's own <c>BrokenCircuitException</c> is the inner exception
-/// for anyone who wants to look.
+/// Why a target could not be reached — what <see cref="SnmpUnreachableException.Reason"/> says, so code
+/// branches on a value rather than on which of the exception's other members happen to be set.
 /// </summary>
+public enum SnmpUnreachableReason
+{
+    /// <summary>
+    /// The request was sent and nothing came back within the timeout, every retransmit included — the one
+    /// failure signal RFC 3413 §3 gives a manager, and what an exception built with no other word means.
+    /// </summary>
+    NoAnswer,
+
+    /// <summary>The target's circuit breaker is open: it has been failing, and nothing was sent.</summary>
+    CircuitOpen,
+
+    /// <summary>The target's deadline passed before an answer came, retransmits included.</summary>
+    DeadlineExceeded,
+
+    /// <summary>
+    /// This host could not send the request: no route to the target's network or host, or the interface is
+    /// down. The socket's own refusal is the inner exception.
+    /// </summary>
+    SendFailed,
+}
+
+/// <summary>
+/// Thrown when a target cannot be reached: it did not answer within its timeout and retransmits, its circuit
+/// breaker is open, its deadline passed, or this host could not send to it at all. Four causes and one type,
+/// because they mean the same thing to a caller — this target is not answering — and
+/// <see cref="Reason"/> tells them apart for the caller that needs to.
+/// </summary>
+/// <remarks>
+/// Translated at the seam where each happens, because the raw forms are outside every filter the SDK and the
+/// shell apply: a <see cref="TimeoutException"/> from the wait, Polly's <c>BrokenCircuitException</c> and
+/// <c>TimeoutRejectedException</c>, a <c>SocketException</c> from the send. The raw exception is the inner
+/// one for anyone who wants to look, and <see cref="EndPoint"/> names the target on every one of them.
+/// </remarks>
 public sealed class SnmpUnreachableException : SnmpException
 {
     /// <summary>Initializes the exception.</summary>
@@ -55,10 +86,78 @@ public sealed class SnmpUnreachableException : SnmpException
     /// <param name="endPoint">The endpoint the SDK declined to send to.</param>
     /// <param name="innerException">The circuit-breaker exception that caused it.</param>
     public SnmpUnreachableException(System.Net.IPEndPoint endPoint, Exception? innerException)
-        : base($"the circuit for {endPoint} is open — not sending", innerException)
-        => EndPoint = endPoint;
+        : this(SnmpUnreachableReason.CircuitOpen, endPoint, null, innerException)
+    {
+    }
 
-    /// <summary>The endpoint whose circuit is open, when known.</summary>
+    /// <summary>Create an unreachable-target failure that names the target and says why.</summary>
+    /// <param name="reason">Why the target could not be reached.</param>
+    /// <param name="endPoint">The target.</param>
+    /// <param name="message">The message; one that states the reason and names the target when <see langword="null"/>.</param>
+    /// <param name="innerException">The raw failure this translates, when there is one.</param>
+    public SnmpUnreachableException(SnmpUnreachableReason reason, System.Net.IPEndPoint endPoint, string? message = null, Exception? innerException = null)
+        : base(message ?? Describe(reason, endPoint ?? throw new ArgumentNullException(nameof(endPoint))), innerException)
+    {
+        Reason = reason;
+        EndPoint = endPoint;
+    }
+
+    /// <summary>Why the target could not be reached; <see cref="SnmpUnreachableReason.NoAnswer"/> when the exception was built with no other word.</summary>
+    public SnmpUnreachableReason Reason { get; }
+
+    /// <summary>The target that could not be reached; <see langword="null"/> only for an exception built without one.</summary>
+    public System.Net.IPEndPoint? EndPoint { get; }
+
+    private static string Describe(SnmpUnreachableReason reason, System.Net.IPEndPoint endPoint) => reason switch
+    {
+        SnmpUnreachableReason.CircuitOpen => $"the circuit for {endPoint} is open — not sending",
+        SnmpUnreachableReason.DeadlineExceeded => $"'{endPoint}' did not answer within its deadline, retransmits included",
+        SnmpUnreachableReason.SendFailed => $"'{endPoint}' could not be sent to from this host",
+        _ => $"'{endPoint}' did not answer",
+    };
+}
+
+/// <summary>
+/// Thrown when a request would leave under an id another request to the same target is already waiting on.
+/// A reply is matched to its question by its id and where it came from and by nothing else, so the second
+/// could not be told from the first; nothing was sent.
+/// </summary>
+/// <remarks>
+/// Ids are random draws (<see cref="RandomRequestIds"/>), and two alike in flight to one target is a
+/// coincidence, not a fault of either caller. The SDK's channels never let this out — they draw another id
+/// and ask again — so it reaches only a caller that hands an exchange ids of its own, which does the same.
+/// </remarks>
+public sealed class SnmpRequestIdInUseException : SnmpException
+{
+    /// <summary>Initializes the exception.</summary>
+    public SnmpRequestIdInUseException()
+    {
+    }
+
+    /// <summary>Initializes the exception with a message.</summary>
+    public SnmpRequestIdInUseException(string? message) : base(message)
+    {
+    }
+
+    /// <summary>Initializes the exception with a message and an inner exception.</summary>
+    public SnmpRequestIdInUseException(string? message, Exception? innerException) : base(message, innerException)
+    {
+    }
+
+    /// <summary>Create the refusal, naming the id and the target it is in flight to.</summary>
+    /// <param name="requestId">The id that is taken.</param>
+    /// <param name="endPoint">The target a request under it is already waiting on.</param>
+    public SnmpRequestIdInUseException(int requestId, System.Net.IPEndPoint endPoint)
+        : base($"a request with id {requestId} is already in flight to {endPoint}; draw another id")
+    {
+        RequestId = requestId;
+        EndPoint = endPoint;
+    }
+
+    /// <summary>The id that is taken.</summary>
+    public int RequestId { get; }
+
+    /// <summary>The target a request under that id is already waiting on, when known.</summary>
     public System.Net.IPEndPoint? EndPoint { get; }
 }
 
@@ -135,8 +234,59 @@ public sealed class SnmpOverloadedException : SnmpException
 }
 
 /// <summary>
+/// <b>An SNMP error-status</b> — what an agent's Response says went wrong, by the names RFC 3416 §3 gives them
+/// (0–5 are RFC 1157's own). An enum, so a caller compares and switches on a name, and a log or a message shows
+/// <c>AuthorizationError</c> rather than <c>16</c>. A peer may send a number outside the set; it is kept as that
+/// number, which an enum holds.
+/// </summary>
+public enum SnmpErrorStatus
+{
+    /// <summary>noError(0).</summary>
+    NoError = 0,
+    /// <summary>tooBig(1) — the response does not fit the requester's budget.</summary>
+    TooBig = 1,
+    /// <summary>noSuchName(2) — v1's single answer for "not there, or not yours".</summary>
+    NoSuchName = 2,
+    /// <summary>badValue(3) — v1's single answer for a value the object cannot take.</summary>
+    BadValue = 3,
+    /// <summary>readOnly(4) — reserved by RFC 1157; agents use noSuchName in practice.</summary>
+    ReadOnly = 4,
+    /// <summary>genErr(5) — the catch-all.</summary>
+    GenErr = 5,
+    /// <summary>noAccess(6) — access control refused this binding. Not in v1's set.</summary>
+    NoAccess = 6,
+    /// <summary>wrongType(7) — the value's syntax is not the object's.</summary>
+    WrongType = 7,
+    /// <summary>wrongLength(8) — the value's length is not one the object takes.</summary>
+    WrongLength = 8,
+    /// <summary>wrongEncoding(9) — the value's ASN.1 encoding is inconsistent with its tag.</summary>
+    WrongEncoding = 9,
+    /// <summary>wrongValue(10) — the object can never take this value.</summary>
+    WrongValue = 10,
+    /// <summary>noCreation(11) — the instance does not exist and cannot be created.</summary>
+    NoCreation = 11,
+    /// <summary>inconsistentValue(12) — the object cannot take this value now.</summary>
+    InconsistentValue = 12,
+    /// <summary>resourceUnavailable(13) — the agent lacks what the write needs.</summary>
+    ResourceUnavailable = 13,
+    /// <summary>commitFailed(14) — the write failed and every binding was undone.</summary>
+    CommitFailed = 14,
+    /// <summary>undoFailed(15) — the write failed and could not be undone everywhere.</summary>
+    UndoFailed = 15,
+    /// <summary>
+    /// authorizationError(16) — RFC 3416 §4.2.5.1: refused at the configuration level, the principal holding no
+    /// view of this kind at all. RFC 3413 §3.2(5) pairs it with error-index 0, because no single binding is at fault.
+    /// </summary>
+    AuthorizationError = 16,
+    /// <summary>notWritable(17) — the object exists and is not writable.</summary>
+    NotWritable = 17,
+    /// <summary>inconsistentName(18) — the instance cannot be created by this name now.</summary>
+    InconsistentName = 18,
+}
+
+/// <summary>
 /// RFC 3584 §4.3 — translating an SNMPv2 error-status into the SNMPv1 set, for a bilingual agent answering a
-/// v1 manager.
+/// v1 manager, as members of <see cref="SnmpErrorStatus"/> itself (C# 14 extension members).
 /// <para>
 /// RFC 1157 defines exactly six statuses (0–5). Everything above <c>genErr(5)</c> arrived with RFC 3416, so
 /// answering a v1 request with <c>wrongType(7)</c>, <c>noAccess(6)</c> or <c>commitFailed(14)</c> sends a
@@ -144,77 +294,70 @@ public sealed class SnmpOverloadedException : SnmpException
 /// exists because an agent that speaks both must say the v1 thing to a v1 caller, and this is that table.
 /// </para>
 /// </summary>
-public static class SnmpErrorStatus
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "C# 14 extension blocks compile to nested marker types; there is no nested type in the source")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1708:Identifiers should differ by more than case", Justification = "the compiler's names for two extension blocks over one type; not identifiers anyone writes")]
+public static class SnmpErrorStatusTranslation
 {
-    /// <summary>noError.</summary>
-    public const int NoError = 0;
-    /// <summary>tooBig — the response does not fit the requester's budget.</summary>
-    public const int TooBig = 1;
-    /// <summary>noSuchName — v1's single answer for "not there, or not yours".</summary>
-    public const int NoSuchName = 2;
-    /// <summary>badValue — v1's single answer for a value the object cannot take.</summary>
-    public const int BadValue = 3;
-    /// <summary>readOnly — reserved by RFC 1157; agents use noSuchName in practice.</summary>
-    public const int ReadOnly = 4;
-    /// <summary>genErr — the catch-all.</summary>
-    public const int GenErr = 5;
-    /// <summary>noAccess — RFC 3416; access control refused this binding. Not in v1's set.</summary>
-    public const int NoAccess = 6;
-
-    /// <summary>
-    /// <c>authorizationError(16)</c> — RFC 3416 §4.2.5.1. The request was refused at the *configuration*
-    /// level: the principal holds no view of this kind at all, as opposed to holding one that excludes the
-    /// object. RFC 3413 §3.2(5) pairs it with error-index <b>0</b>, because no single binding is at fault.
-    /// </summary>
-    public const int AuthorizationError = 16;
-
-    /// <summary>
-    /// The error-status this PDU may legally carry at <paramref name="version"/> — the identity for v2c and
-    /// v3, and the RFC 3584 §4.3 translation for v1.
-    /// <para>
-    /// Applied by the codec, on the way to the wire, so that <b>no agent implementation can emit a status
-    /// its peer cannot name</b> — not this SDK's agents, not a decorator above them, not one a consumer
-    /// writes. An agent decides in RFC 3416's vocabulary because that is the vocabulary it validates in;
-    /// making each of them also remember the v1 dialect is how one of them eventually does not.
-    /// </para>
-    /// </summary>
-    /// <param name="version">The version the message will be sent at.</param>
-    /// <param name="pdu">The PDU as the agent produced it.</param>
-    /// <returns>The same PDU, or one whose error-status has been translated.</returns>
-    public static Pdu ForVersion(SnmpVersion version, Pdu pdu)
+    extension(SnmpErrorStatus)
     {
-        ArgumentNullException.ThrowIfNull(pdu);
-        if (version != SnmpVersion.V1) return pdu;
-        // The slot is only an error-status where the PDU type says it is: in a GETBULK it carries
-        // non-repeaters (RFC 3416 §4.2.3), and translating that would corrupt the count. GETBULK inside a
-        // v1 message is already illegal (RFC 3584 §4.1.1) — the channel refuses to build one — but a codec
-        // handed one anyway must encode it faithfully or not at all, never quietly rewrite a field.
-        if (pdu.Type is PduType.GetBulkRequest) return pdu;
-        int legal = ToVersion1(pdu.ErrorStatus);
-        return legal == pdu.ErrorStatus ? pdu : pdu with { ErrorStatus = legal };
+        /// <summary>
+        /// The error-status this PDU may legally carry at <paramref name="version"/> — the identity for v2c and
+        /// v3, and the RFC 3584 §4.3 translation for v1.
+        /// <para>
+        /// Applied by the codec, on the way to the wire, so that <b>no agent implementation can emit a status
+        /// its peer cannot name</b> — not this SDK's agents, not a decorator above them, not one a consumer
+        /// writes. An agent decides in RFC 3416's vocabulary because that is the vocabulary it validates in;
+        /// making each of them also remember the v1 dialect is how one of them eventually does not.
+        /// </para>
+        /// </summary>
+        /// <param name="version">The version the message will be sent at.</param>
+        /// <param name="pdu">The PDU as the agent produced it.</param>
+        /// <returns>The same PDU, or one whose error-status has been translated.</returns>
+        public static Pdu ForVersion(SnmpVersion version, Pdu pdu)
+        {
+            ArgumentNullException.ThrowIfNull(pdu);
+            if (version != SnmpVersion.V1) return pdu;
+            // The slot is only an error-status where the PDU type says it is: in a GETBULK it carries
+            // non-repeaters (RFC 3416 §4.2.3), and translating that would corrupt the count. GETBULK inside a
+            // v1 message is already illegal (RFC 3584 §4.1.1) — the channel refuses to build one — but a codec
+            // handed one anyway must encode it faithfully or not at all, never quietly rewrite a field.
+            if (pdu.Type is PduType.GetBulkRequest) return pdu;
+            int legal = (int)((SnmpErrorStatus)pdu.ErrorStatus).ToVersion1();
+            return legal == pdu.ErrorStatus ? pdu : pdu with { ErrorStatus = legal };
+        }
     }
 
-    /// <summary>
-    /// The SNMPv1 equivalent of an SNMPv2 error-status, per RFC 3584 §4.3. Statuses 0–5 already exist in v1
-    /// and pass through; the rest fold into <see cref="NoSuchName"/> (access and existence failures),
-    /// <see cref="BadValue"/> (value failures), or <see cref="GenErr"/> (resource and commit failures).
-    /// </summary>
-    /// <param name="errorStatus">An RFC 3416 error-status.</param>
-    /// <returns>The status to put on a v1 response.</returns>
-    public static int ToVersion1(int errorStatus) => errorStatus switch
+    extension(SnmpErrorStatus status)
     {
-        <= GenErr => errorStatus,                                    // 0–5 are RFC 1157's own set
-        6 or 11 or 16 or 17 or 18 => NoSuchName,                     // noAccess, noCreation, authorizationError,
-                                                                     // notWritable, inconsistentName
-        7 or 8 or 9 or 10 or 12 => BadValue,                         // wrongType, wrongLength, wrongEncoding,
-                                                                     // wrongValue, inconsistentValue
-        _ => GenErr,                                                 // resourceUnavailable, commitFailed, undoFailed
-    };
+        /// <summary>
+        /// The SNMPv1 equivalent of an SNMPv2 error-status, per RFC 3584 §4.3. Statuses 0–5 already exist in v1
+        /// and pass through; the rest fold into <see cref="SnmpErrorStatus.NoSuchName"/> (access and existence
+        /// failures), <see cref="SnmpErrorStatus.BadValue"/> (value failures), or <see cref="SnmpErrorStatus.GenErr"/>
+        /// (resource and commit failures).
+        /// </summary>
+        /// <returns>The status to put on a v1 response.</returns>
+        public SnmpErrorStatus ToVersion1() => status switch
+        {
+            <= SnmpErrorStatus.GenErr => status,                                                  // 0–5 are RFC 1157's own set
+            SnmpErrorStatus.NoAccess or SnmpErrorStatus.NoCreation or SnmpErrorStatus.AuthorizationError
+                or SnmpErrorStatus.NotWritable or SnmpErrorStatus.InconsistentName => SnmpErrorStatus.NoSuchName,
+            SnmpErrorStatus.WrongType or SnmpErrorStatus.WrongLength or SnmpErrorStatus.WrongEncoding
+                or SnmpErrorStatus.WrongValue or SnmpErrorStatus.InconsistentValue => SnmpErrorStatus.BadValue,
+            _ => SnmpErrorStatus.GenErr,                                                          // resourceUnavailable, commitFailed, undoFailed
+        };
+
+        /// <summary>The status as RFC 3416 spells it (<c>authorizationError</c>), or its number when it is not one of the nineteen.</summary>
+        public string RfcName => Enum.IsDefined(status) && status.ToString() is { } name
+            ? string.Concat(char.ToLowerInvariant(name[0]).ToString(), name.AsSpan(1))
+            : ((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>
-/// Thrown when a peer's answer does not conform to the protocol — most usefully, a GET or SET response whose
-/// variable bindings do not correspond to the request's (RFC 3416 §4.2.1 / §4.2.5).
+/// Thrown when a peer's answer does not conform to the protocol: a datagram that cannot be decoded as an SNMP
+/// message where a reply was expected (the decoder's own error is the inner exception), a reply that is not a
+/// Response, a walk whose OIDs do not increase — and, most usefully, a GET or SET response whose variable
+/// bindings do not correspond to the request's (RFC 3416 §4.2.1 / §4.2.5).
 /// <para>
 /// This is the failure that must not be silent. A non-corresponding response is not an error anywhere else:
 /// the caller indexes <c>result[0]</c> believing it is the first object it asked for and gets whatever the
@@ -239,6 +382,56 @@ public sealed class SnmpProtocolException : SnmpException
     public SnmpProtocolException(string? message, Exception? innerException) : base(message, innerException)
     {
     }
+}
+
+/// <summary>
+/// Thrown when a value was asked for and the agent answered that it holds none: an exception value
+/// (<c>noSuchObject</c>, <c>noSuchInstance</c> or <c>endOfMibView</c>, RFC 3416 §4.2.1) where a value was read as a
+/// type. Not a failure of the exchange -- the agent answered, and absence is its answer -- so a reader that expects
+/// it asks <c>TryGet</c>, which says it found nothing; and never a value, because 0 for a counter the device does not
+/// have is the silent wrong answer.
+/// </summary>
+public sealed class SnmpNoSuchObjectException : SnmpException
+{
+    /// <summary>Initializes the exception.</summary>
+    public SnmpNoSuchObjectException()
+    {
+    }
+
+    /// <summary>Initializes the exception with a message.</summary>
+    public SnmpNoSuchObjectException(string? message) : base(message)
+    {
+    }
+
+    /// <summary>Initializes the exception with a message and an inner exception.</summary>
+    public SnmpNoSuchObjectException(string? message, Exception? innerException) : base(message, innerException)
+    {
+    }
+
+    /// <summary>Initializes the exception for the object that was asked for and what the agent answered.</summary>
+    /// <param name="name">The object as the caller named it, for the message.</param>
+    /// <param name="instance">The object's OID, when the reader knows it.</param>
+    /// <param name="kind">Which exception value the agent answered.</param>
+    public SnmpNoSuchObjectException(string name, Oid? instance, SmiType kind)
+        : base($"{name} is {Name(kind)}: the agent holds no value there to read")
+    {
+        Object = instance;
+        Kind = kind;
+    }
+
+    /// <summary>The object that has no value, when the reader knew its OID.</summary>
+    public Oid? Object { get; }
+
+    /// <summary>What the agent answered: <see cref="SmiType.NoSuchObject"/>, <see cref="SmiType.NoSuchInstance"/> or <see cref="SmiType.EndOfMibView"/>.</summary>
+    public SmiType Kind { get; }
+
+    private static string Name(SmiType kind) => kind switch
+    {
+        SmiType.NoSuchObject => "noSuchObject",
+        SmiType.NoSuchInstance => "noSuchInstance",
+        SmiType.EndOfMibView => "endOfMibView",
+        _ => kind.ToString(),
+    };
 }
 
 /// <summary>
@@ -291,8 +484,8 @@ public sealed class SnmpMessageSizeException : SnmpException
 public sealed class SnmpErrorException : SnmpException
 {
     /// <summary>Create an SNMP error from an agent's error-status and index.</summary>
-    public SnmpErrorException(int errorStatus, int errorIndex)
-        : base($"agent returned error-status {errorStatus} ({DescribeStatus(errorStatus)}) at index {errorIndex}")
+    public SnmpErrorException(SnmpErrorStatus errorStatus, int errorIndex)
+        : base($"agent returned error-status {(int)errorStatus} ({errorStatus.RfcName}) at index {errorIndex}")
     {
         ErrorStatus = errorStatus;
         ErrorIndex = errorIndex;
@@ -313,31 +506,9 @@ public sealed class SnmpErrorException : SnmpException
     {
     }
 
-    /// <summary>The SNMP error-status code (RFC 3416).</summary>
-    public int ErrorStatus { get; }
+    /// <summary>The SNMP error-status (RFC 3416), by name.</summary>
+    public SnmpErrorStatus ErrorStatus { get; }
     /// <summary>The 1-based index of the offending varbind, or 0.</summary>
     public int ErrorIndex { get; }
 
-    private static string DescribeStatus(int status) => status switch
-    {
-        1 => "tooBig",
-        2 => "noSuchName",
-        3 => "badValue",
-        4 => "readOnly",
-        5 => "genErr",
-        6 => "noAccess",
-        7 => "wrongType",
-        8 => "wrongLength",
-        9 => "wrongEncoding",
-        10 => "wrongValue",
-        11 => "noCreation",
-        12 => "inconsistentValue",
-        13 => "resourceUnavailable",
-        14 => "commitFailed",
-        15 => "undoFailed",
-        16 => "authorizationError",
-        17 => "notWritable",
-        18 => "inconsistentName",
-        _ => "unknown",
-    };
 }

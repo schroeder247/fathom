@@ -74,14 +74,14 @@ the file's `Fathom` section — and its plane is the watch, observed:
 
 <!-- snippet: composition-context -->
 ```csharp
-using FathomContext context = FathomContext.From(configuration);
+await using FathomContext context = FathomContext.From(configuration);
 await context.StartAsync();
 await foreach (SnmpVariableSample sample in context.Plane!) Console.WriteLine(sample);
 ```
 
 `FathomContext.From` is the container in one line: it builds a host, calls `AddFathom`, and hands out what the
 configuration declared through `Environments`, `Plane`, `Channels`, `Receivers`, `Agents`, `Senders`, `Mib` and
-`Status`. In an application that already has a host, the same happens with `services.AddFathom(configuration.GetSection("Fathom"))`
+`Status`. In an application that already has a host, the same happens with `services.AddFathom(configuration)`, which reads the configuration's `Fathom` section,
 and the root is injected as `FathomEnvironments`, `IFathomScope`, `IFathomNode` or `ISnmpQueryable`; one environment by name as `[FromKeyedServices("lab")] FathomEnvironment` (or `IFathomEnvironment`).
 
 The tree the container builds is `FathomEnvironmentComposition.Compose(options, mib, channels, ...)`: a

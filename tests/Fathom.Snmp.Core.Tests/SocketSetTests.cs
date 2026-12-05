@@ -53,7 +53,8 @@ public sealed class SocketSetTests
         var manager = new SnmpTarget { Name = "silent", EndPoint = new IPEndPoint(IPAddress.Loopback, 1), Retries = 2 };
         var sender = new SnmpNotificationSender(wire, new BerSnmpCodec(), RandomRequestIds.Shared, manager);
 
-        bool acknowledged = await SnmpNotifications.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender).SendAsync();
+        // On the concrete sender, where a default interface member did not reach (CS1061): the extension member does.
+        bool acknowledged = await sender.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3")).SendAsync();
 
         Assert.False(acknowledged);
         Assert.Equal(3, wire.RequestIds.Count);                                            // the ask and two retransmits

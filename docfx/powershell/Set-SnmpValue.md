@@ -1,7 +1,7 @@
 ---
 external help file: Fathom.Snmp.PowerShell.dll-Help.xml
 Module Name: Fathom.Snmp
-online version:
+online version: https://schroeder247.github.io/fathom/powershell/Set-SnmpValue.html
 schema: 2.0.0
 ---
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
@@ -15,13 +15,13 @@ Write one object, typed by its MIB syntax, with -WhatIf and -Confirm.
 ## SYNTAX
 
 ```
-Set-SnmpValue [-Target] <Object> [-Object] <String> [-Value] <String> [-Community <String>]
- [-Timeout <TimeSpan>] [-Version <SnmpVersion>] [-User <String>] [-WhatIf] [-Confirm] [<CommonParameters>]
+Set-SnmpValue [-Target] <Object> [-Object] <String> [-Value] <String> [-Type <SmiType>] [-Community <String>]
+ [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Set-SnmpValue sends one SetRequest for the object -Object names, carrying -Value converted to the base type of the object's MIB syntax — an INTEGER for `ifAdminStatus.1`, an OCTET STRING for `sysLocation`, a Counter32, Gauge32, TimeTicks, IpAddress or OBJECT IDENTIFIER from its text — and emits the sample the agent answered with, which is the value as it now stands. An enumerated INTEGER takes its label (`down`) or its number (`2`), an OBJECT IDENTIFIER a name the MIB resolves (`hrStorageRam`) or its dotted form, and an empty string clears a DisplayString: text the object cannot take is refused before anything is sent — for an enumeration, naming the labels it can — and that ends the command. An object the MIB does not give a syntax for is written as an OCTET STRING of the text.
+Set-SnmpValue sends one SetRequest for the object -Object names, carrying -Value converted to the base type of the object's MIB syntax — an INTEGER for `ifAdminStatus.1`, an OCTET STRING for `sysLocation`, a Counter32, Gauge32, TimeTicks, IpAddress or OBJECT IDENTIFIER from its text — and emits the sample the agent answered with, which is the value as it now stands. An enumerated INTEGER takes its label (`down`) or its number (`2`), an OBJECT IDENTIFIER a name the MIB resolves (`hrStorageRam`) or its dotted form, and an empty string clears a DisplayString: text the object cannot take is refused before anything is sent — for an enumeration, naming the labels it can — and that ends the command. An OCTET STRING whose convention renders it takes the text in that form: a MAC as `00:1A:2B:3C:4D:5E`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`. An object no loaded MIB defines has no syntax to type the value by, so -Type says what it is (`-Type Integer`), as snmpset's type letter does; without it, such a write is refused before anything is sent.
 
 A write changes a production device, so it asks first, even when `$ConfirmPreference` has not been lowered: the cmdlet's impact is High. -WhatIf describes the write instead of doing it; -Confirm:$false does it without asking. Targets piped in are written one after another, each asked about in turn.
 
@@ -64,13 +64,15 @@ The write itself: the sample is the agent's answer, the value as it now stands o
 
 ```powershell
 $written = Set-SnmpValue -Target core-1 -Object ifAdminStatus.2 -Value 2 -Confirm:$false
-$written.Value.Type
-[long]$written.Value
+$written.Raw.Type
+$written.Value
+[long]$written.Raw
 Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property IfIndex, ifDescr, ifAdminStatus, ifOperStatus
 ```
 
 ```Output
 Integer
+down
 2
 
 IfIndex IfDescr IfAdminStatus IfOperStatus
@@ -141,6 +143,21 @@ Nothing listens on port 1: one non-terminating error whose TargetObject is the a
 
 ## PARAMETERS
 
+### -Retries
+How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.
+
+```yaml
+Type: Int32
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: 2
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
 ### -Target
 The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
 
@@ -181,6 +198,22 @@ Aliases:
 
 Required: True
 Position: 2
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Type
+What the value is, for an object no loaded MIB defines: `Integer`, `Gauge32` (Unsigned32 shares its tag), `Counter32`, `Counter64`, `TimeTicks`, `OctetString`, `IpAddress` or `ObjectIdentifier`, as snmpset's type letter says it. Not needed where the MIB defines the object, whose syntax types the value, and refused there if it differs. Without it, an object no MIB defines is refused before anything is sent.
+
+```yaml
+Type: SmiType
+Parameter Sets: (All)
+Aliases:
+Accepted values: Integer, Gauge32, Counter32, Counter64, TimeTicks, OctetString, IpAddress, ObjectIdentifier
+
+Required: False
+Position: Named
 Default value: None
 Accept pipeline input: False
 Accept wildcard characters: False

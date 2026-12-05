@@ -17,6 +17,8 @@
     Description       = 'SNMP for PowerShell — read, walk, tabulate, write, and export what a device implements.'
     # The module is built for .NET 10, which PowerShell runs from 7.6 on; 7.4 and 7.5 cannot load it.
     PowerShellVersion = '7.6'
+    # PowerShell 7 only: Windows PowerShell 5.1 runs on .NET Framework, which cannot load a .NET 10 assembly.
+    CompatiblePSEditions = @('Core')
 
     # Named one by one rather than with a wildcard: an exported surface a module cannot enumerate is one
     # nobody can review, and Get-Command against a wildcard has to load the assembly to answer.
@@ -28,6 +30,7 @@
         'Add-FathomEnvironment',
         'Add-FathomScope',
         'Add-SnmpTarget',
+        'Add-SnmpUser',
         'Add-FathomWatch',
         'Add-FathomPolicy',
         'Add-FathomSink',
@@ -40,6 +43,7 @@
         'Get-SnmpArpEntry',
         'Find-SnmpDevice',
         'Watch-SnmpValue',
+        'Receive-SnmpTrap',
         'ConvertTo-SnmpUsmKey',
         'Get-SnmpValue',
         'Set-SnmpValue',
@@ -60,8 +64,10 @@
 
     PrivateData = @{
         PSData = @{
-            Tags       = @('SNMP', 'Networking', 'Monitoring', 'MIB')
-            LicenseUri = 'https://www.mozilla.org/en-US/MPL/2.0/'
+            Tags         = @('SNMP', 'Networking', 'Monitoring', 'MIB', 'PSEdition_Core', 'Windows', 'Linux', 'MacOS')
+            LicenseUri   = 'https://www.mozilla.org/en-US/MPL/2.0/'
+            ProjectUri   = 'https://github.com/schroeder247/fathom'
+            ReleaseNotes = 'https://github.com/schroeder247/fathom/blob/main/CHANGELOG.md'
             # 0.1.0-alpha.6 as PowerShell spells a pre-release: letters and digits, no dot.
             Prerelease = 'alpha6'
         }

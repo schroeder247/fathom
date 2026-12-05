@@ -606,8 +606,9 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
 /// <b>Every target beneath a scope, however deep, by name</b> — <c>Targets["core-1"]</c> — and in tree order.
 /// </summary>
 /// <remarks>
-/// The way to reach a target wherever it is. Beneath an environment or a scope the scope's own indexer does
-/// the same (<c>lab["core-1"]</c>); at the root, whose indexer is by environment, this is the one path.
+/// The way to reach a target wherever it is, at every rung. A site's own indexer does the same beneath it
+/// (<c>dallas["core-1"]</c>); an environment's indexer is by site and the root's by environment, so there this is
+/// the one path.
 /// </remarks>
 public sealed class FathomTargetCollection : IReadOnlyList<IFathomTargetNode>
 {

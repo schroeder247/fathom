@@ -34,7 +34,7 @@ public sealed class FirstSession
     public FirstSession()
     {
         InitialSessionState state = InitialSessionState.CreateDefault();
-        state.ImportPSModule(typeof(GetSnmpValueCommand).Assembly.Location);
+        state.ImportPSModule(Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1"));   // as Import-Module loads it: the manifest, with its types and format files
         using Runspace runspace = RunspaceFactory.CreateRunspace(state);
         runspace.Open();
     }

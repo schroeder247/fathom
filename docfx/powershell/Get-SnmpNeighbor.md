@@ -1,7 +1,7 @@
 ---
 external help file: Fathom.Snmp.PowerShell.dll-Help.xml
 Module Name: Fathom.Snmp
-online version:
+online version: https://schroeder247.github.io/fathom/powershell/Get-SnmpNeighbor.html
 schema: 2.0.0
 ---
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
@@ -15,7 +15,7 @@ Who is on each port of a device (LLDP), and how they are reached.
 ## SYNTAX
 
 ```
-Get-SnmpNeighbor [-Target] <Object> [-Community <string>] [-Timeout <timespan>] [-Version <SnmpVersion>]
+Get-SnmpNeighbor [-Target] <Object> [-Community <string>] [-Timeout <timespan>] [-Retries <int>] [-Version <SnmpVersion>]
  [-User <string>] [<CommonParameters>]
 ```
 
@@ -78,8 +78,8 @@ A neighbour as one line of text: the local port, then the neighbour and its port
 
 ### EXAMPLE 4
 ```powershell
-Get-SnmpNeighbor -Target core-1 | Get-SnmpValue -Object sysName.0
-Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor | Get-SnmpValue -Object sysName.0
+Get-SnmpNeighbor -Target core-1 | Get-SnmpValue -Object sysName
+Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor | Get-SnmpValue -Object sysName
 ```
 
 ```Output
@@ -143,6 +143,21 @@ Get-SnmpNeighbor: '127.0.0.1:161' did not answer within 3s (3 attempts of 1s)
 In an empty context a neighbour is only its management address: core-2 is told none for core-1, and core-1's word for core-2 is 127.0.0.1 on port 161, where the lab does not listen.
 
 ## PARAMETERS
+
+### -Retries
+How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.
+
+```yaml
+Type: Int32
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: 2
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
 
 ### -Target
 The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.

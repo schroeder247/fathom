@@ -17,13 +17,13 @@ key the binder refuses (`ErrorOnUnknownConfiguration` is on, so a typo is a star
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddFathom();
 
-// Or a section given explicitly; or a configuration in code; or a hashtable from a shell.
-using FathomContext context = FathomContext.From(configuration.GetSection("Fathom"));
+// Or a configuration given explicitly (its Fathom section is read); or one in code; or a hashtable from a shell.
+await using FathomContext context = FathomContext.From(configuration);
 ```
 
 `configuration` there is any `IConfiguration`, built as in [Configure from a file](../tutorial/08-configure-from-a-file.md).
 
-Keys are case-insensitive. Durations are `TimeSpan` text (`00:00:05`). A list is a sequence; a named thing
+Keys are case-insensitive. A duration is written with its unit (`500ms`, `5s`, `2m`, `1h`, `1d`) or as `TimeSpan` text (`00:00:05`), from a file, an environment variable or any other source alike; a number with no unit is refused where it is read, naming the key, because the framework would take `5` as five days. A list is a sequence; a named thing
 (environments, scopes, watches, policies, channels, receivers, agents) is a map whose key is the name, so a
 name declared twice is one entry by construction. The validator walks the whole graph at start: a bad address, a breaker ratio outside 0..1,
 a deadline shorter than one attempt's timeout, a sweep wider than /16, a `Discover` without a `Service` are
@@ -213,9 +213,9 @@ FathomConfiguration configuration = new FathomConfiguration()
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Users[].Name` | string | the USM user name a target's `User` refers to |
-| `Users[].Auth` | `None` · `HmacMd5` · `HmacSha1` · `HmacSha256` · `HmacSha384` · `HmacSha512` | the authentication protocol |
+| `Users[].Auth` | net-snmp's `MD5` · `SHA` · `SHA-256` · `SHA-384` · `SHA-512`, or `HmacMd5` · `HmacSha1` · `HmacSha256` · `HmacSha384` · `HmacSha512`; `None` | the authentication protocol, in any case |
 | `Users[].AuthPassword` | string, `[Secret]` | the authentication passphrase, at least 8 octets (RFC 3414 §11.2; a shorter one is refused, naming the row); a key-per-file secret or an environment variable is where it belongs |
-| `Users[].Priv` | `None` · `Des` · `Aes128` · `Aes192` · `Aes256` · `Aes192Reeder` · `Aes256Reeder` | the privacy protocol |
+| `Users[].Priv` | net-snmp's `DES` · `AES` · `AES-192` · `AES-256` · `AES-192C` · `AES-256C`, or `Des` · `Aes128` · `Aes192` · `Aes256` · `Aes192Reeder` · `Aes256Reeder`; `None` | the privacy protocol, in any case |
 | `Users[].PrivPassword` | string, `[Secret]` | the privacy passphrase, at least 8 octets |
 | `Users[].AuthKey` | hex, `[Secret]` | the authentication key instead of the passphrase (RFC 3414 §2.6's Ku, from `ConvertTo-SnmpUsmKey` or `UsmCrypto.Ku`); a store that holds this holds no passphrase. It is exactly the authentication hash's digest long — 16 octets (32 hex digits) for MD5, 20 for SHA, 32/48/64 for SHA-256/384/512 — and any other length is refused |
 | `Users[].PrivKey` | hex, `[Secret]` | the privacy key instead of the passphrase |
@@ -625,7 +625,7 @@ and says so (warning 1029, naming the seed and the targets the environment holds
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Address` | string, required | `host`, `host:port`, `[::1]:161`; a name resolves through discovery before the tree composes and re-resolves on the record's period and when the host's addresses change |
-| `Name` | string | what to call it; the address when unset; how `environment["name"]` finds it |
+| `Name` | string | what to call it; the address when unset; how `environment.Targets["name"]` finds it |
 | `Version` | `V1` · `V2c` · `V3` | `V2c` when unset |
 | `Community` | string, `[Secret]` | for v1/v2c; `public` when unset |
 | `User` | string | a USM user's `Name` from `Security`, for v3 |
@@ -720,8 +720,8 @@ neither is refused when it binds, naming both ways.
 | `Serves` | path | what it answers from: a file `SnmpVariableSet.ToJson()` wrote (below); relative to the working directory; a path that is not there is refused at startup |
 | `Concurrency` | 1..4096 | how many requests it handles at once |
 | `Communities` | map CIDR → community | a community per source network, longest prefix first; a request from a listed network must carry that network's community |
-| `EngineId` | hex | this engine's identity, which a v3 client discovers and localises every credential against. It must be stable across restarts; an agent with USM users and no identity is refused at startup |
-| `EngineIdFile` | path | where an identity is minted once and kept, for an agent with no fixed one to give |
+| `EngineId` | hex | this engine's identity, which a v3 client discovers and localises every credential against. It must be stable across restarts. Its starts are counted (`snmpEngineBoots`, RFC 3414 §2.2, which replay protection rests on): in `EngineIdFile` when that is given too, otherwise in `fathom-snmp/engines/<EngineId>.state` under the process's state directory — systemd's `STATE_DIRECTORY`, or the account's local application data. An agent that cannot keep the count is refused when it binds, naming `EngineIdFile`; one with USM users and neither key serves v1 and v2c only, and says so (event 1602) |
+| `EngineIdFile` | path | where an engine identity is kept across restarts: alone, one minted there once with its count of starts, for an agent with no fixed one to give; beside `EngineId`, that identity's count |
 | `Enterprise` | number | the IANA Private Enterprise Number an identity is minted under; the documentation's 99999 when unset |
 
 **Serving v3.** The agent's USM engine verifies against whatever `IUsmUserStore` the host registered — the

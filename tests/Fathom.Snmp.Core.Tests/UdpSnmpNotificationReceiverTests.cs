@@ -1,6 +1,8 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Buffers;
 using System.Net;
+using System.Net.Sockets;
 using Fathom.Snmp;
 using Fathom.Tests;
 using Microsoft.Extensions.Configuration;
@@ -131,5 +133,116 @@ public sealed class UdpSnmpNotificationReceiverTests
 
         Assert.Equal(Enumerable.Range(0, Traps + 1), read);
         Assert.Equal(0, receiver.DroppedCount);
+    }
+
+    // ── one datagram is one sender's problem ───────────────────────────────────────────────────────
+
+    private static (FakeLogCollector Log, ILogger Logger) Logging()
+    {
+        var provider = new FakeLoggerProvider();
+        return (provider.Collector, new LoggerFactory([provider]).CreateLogger("Fathom"));
+    }
+
+    /// <summary>A v2c trap as its bytes, with whatever a sender bound to <c>sysUpTime.0</c>.</summary>
+    private static byte[] Trap(SnmpValue uptime, int sequence, string community = "public")
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        new BerSnmpCodec().Encode(
+            new SnmpMessage
+            {
+                Version = SnmpVersion.V2c,
+                Community = community,
+                Pdu = new Pdu
+                {
+                    Type = PduType.TrapV2,
+                    RequestId = sequence,
+                    Varbinds =
+                    [
+                        new Varbind(SnmpNotifications.SysUpTime0, uptime),
+                        new Varbind(SnmpNotifications.SnmpTrapOid0, SnmpValue.ObjectIdentifier(LinkDown)),
+                        new Varbind(Sequence, SnmpValue.Integer(sequence)),
+                    ],
+                },
+            },
+            buffer);
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    /// <summary>The first notification the receiver hands on; a stream that ends first has lost its receive loop.</summary>
+    private static async Task<SnmpNotification> FirstAsync(ISnmpNotificationReceiver receiver)
+    {
+        using var patience = new CancellationTokenSource(Eventually.Patience);
+        await foreach (SnmpNotification notification in receiver.WithCancellation(patience.Token))
+            return notification;
+        throw new InvalidOperationException("the receiver's stream ended: its receive loop is gone");
+    }
+
+    /// <summary>
+    /// <b>The uptime is TimeTicks, or the notification is malformed</b> (RFC 3416 §4.2.6: the first binding is
+    /// <c>sysUpTime.0</c>, whose syntax SNMPv2-MIB gives). One trap binding it to INTEGER −1, or to a
+    /// Counter64 past any duration, raised an arithmetic overflow no decode filter named: the receive loop
+    /// ended, and every trap in the environment after it went unheard for the life of the process. It is
+    /// refused as the malformed notification it is, said (event 1502), and the trap behind it arrives.
+    /// </summary>
+    [Theory]
+    [InlineData("INTEGER -1")]
+    [InlineData("Counter64 2^64-1")]
+    [InlineData("OCTET STRING")]
+    public async Task A_trap_whose_uptime_is_not_TimeTicks_is_refused_and_the_next_trap_arrives(string bound)
+    {
+        SnmpValue uptime = bound switch
+        {
+            "INTEGER -1" => SnmpValue.Integer(-1),
+            "Counter64 2^64-1" => SnmpValue.Counter64(ulong.MaxValue),
+            _ => SnmpValue.OctetString("an hour"u8.ToArray()),
+        };
+        (FakeLogCollector log, ILogger logger) = Logging();
+        await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0), logger: logger);
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+
+        await socket.SendToAsync(Trap(uptime, sequence: 666), SocketFlags.None, receiver.EndPoint);
+        await socket.SendToAsync(Trap(SnmpValue.TimeTicks(4242), sequence: 7), SocketFlags.None, receiver.EndPoint);
+        SnmpNotification first = await FirstAsync(receiver);
+
+        Assert.Equal(7, Assert.Single(first.Varbinds).Value.As<int>());
+        Assert.Equal(TimeSpan.FromSeconds(42.42), first.Uptime);
+        Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1502 && r.Message.Contains("sysUpTime.0", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// <b>No datagram ends the receiver</b>, whatever handling it raised. The decode filter names what a
+    /// malformed datagram is known to raise; this is the fault it does not name — here a codec that throws
+    /// something else — and it costs that one datagram (event 1045, the exception attached), never the loop.
+    /// </summary>
+    [Fact]
+    public async Task A_datagram_whose_handling_faults_is_dropped_and_the_next_trap_arrives()
+    {
+        (FakeLogCollector log, ILogger logger) = Logging();
+        await using var receiver = new UdpSnmpNotificationReceiver(
+            new IPEndPoint(IPAddress.Loopback, 0), codec: new Faulting(new BerSnmpCodec(), community: "faults"), logger: logger);
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+
+        await socket.SendToAsync(Trap(SnmpValue.TimeTicks(1), sequence: 666, community: "faults"), SocketFlags.None, receiver.EndPoint);
+        await socket.SendToAsync(Trap(SnmpValue.TimeTicks(1), sequence: 7), SocketFlags.None, receiver.EndPoint);
+        SnmpNotification first = await FirstAsync(receiver);
+
+        Assert.Equal(7, Assert.Single(first.Varbinds).Value.As<int>());
+        Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1045 && r.Exception is InvalidOperationException);
+    }
+
+    /// <summary>A codec that faults, outside every exception a decoder is known to raise, on a message carrying one community.</summary>
+    private sealed class Faulting(ISnmpCodec inner, string community) : ISnmpCodec
+    {
+        public void Encode(SnmpMessage message, IBufferWriter<byte> writer) => inner.Encode(message, writer);
+
+        public SnmpMessage Parse(ReadOnlyMemory<byte> datagram)
+        {
+            SnmpMessage message = inner.Parse(datagram);
+            return message.Community == community ? throw new InvalidOperationException("a fault no decode filter names") : message;
+        }
+
+        public bool TryPeekRequestId(ReadOnlyMemory<byte> datagram, out int requestId) => inner.TryPeekRequestId(datagram, out requestId);
+
+        public bool TryPeekVersion(ReadOnlyMemory<byte> datagram, out SnmpVersion version) => inner.TryPeekVersion(datagram, out version);
     }
 }

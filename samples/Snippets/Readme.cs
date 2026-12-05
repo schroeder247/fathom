@@ -12,7 +12,7 @@ internal static class Readme
     {
         #region readme-from-the-file
         IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("samples/Lab/lab.yaml")).Build();
-        using FathomContext context = FathomContext.From(file);
+        await using FathomContext context = FathomContext.From(file);
 
         SnmpVariableSet system = await context.Environments.Targets["core-1"].ReadAsync(["sysName", "sysUpTime"]);
         Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");

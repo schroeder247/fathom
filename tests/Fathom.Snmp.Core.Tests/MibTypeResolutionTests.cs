@@ -123,6 +123,245 @@ public sealed class MibTypeResolutionTests
         Assert.Equal("bits per second", speed.Units);
     }
 
+    /// <summary>
+    /// <b>A standard convention a vendor module imports is the one the corpus knows.</b> A module that writes
+    /// <c>SYNTAX TruthValue</c> imports it from SNMPv2-TC, which the shipped corpus holds as the objects it types,
+    /// not as text to parse. The object used to have no type at all, so writing <c>true</c> to it went out as four
+    /// ASCII octets and the agent answered wrongType; now it is the INTEGER the convention is, with its labels and
+    /// its hint.
+    /// </summary>
+    [Fact]
+    public void A_standard_convention_a_vendor_module_imports_types_its_objects()
+    {
+        const string Vendor = """
+            ACME-SWITCH-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, enterprises FROM SNMPv2-SMI
+                    TruthValue, MacAddress FROM SNMPv2-TC;
+            acmeEnable OBJECT-TYPE
+                SYNTAX      TruthValue
+                MAX-ACCESS  read-write
+                STATUS      current
+                DESCRIPTION "Whether the port forwards."
+                ::= { enterprises 32474 1 }
+            acmeBaseMac OBJECT-TYPE
+                SYNTAX      MacAddress
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "The chassis address."
+                ::= { enterprises 32474 2 }
+            END
+            """;
+        MibImportResult imported = SmiImporter.Import([("ACME-SWITCH-MIB", Vendor)], SnmpMib.Default);
+        SnmpMib mib = SnmpMib.Default.With(imported.Nodes);
+        MibNode enable = Assert.Single(imported.Nodes, n => n.Name == "acmeEnable");
+        MibNode mac = Assert.Single(imported.Nodes, n => n.Name == "acmeBaseMac");
+
+        Assert.Equal(SmiType.Integer, enable.Syntax);
+        Assert.Equal(SnmpValue.Integer(1), mib.Parse("true", enable));
+        Assert.Equal("false", mib.Format(SnmpValue.Integer(2), enable));
+        Assert.Equal(SmiType.OctetString, mac.Syntax);
+        Assert.Equal([0x00, 0x1A, 0x2B, 0x3C, 0x4D, 0x5E], mib.Parse(mib.Format(SnmpValue.OctetString([0x00, 0x1A, 0x2B, 0x3C, 0x4D, 0x5E]), mac), mac).AsBytes().ToArray());
+        Assert.DoesNotContain(imported.Diagnostics, d => d.Symbol is "acmeEnable" or "acmeBaseMac");
+    }
+
+    /// <summary>
+    /// A convention's SYNTAX is one type expression however the module lays it out: alone on its line, with a
+    /// blank line among its labels, its closing brace in the first column, its SIZE on the next line. It was read
+    /// as the rest of the line and the lines indented under it, so each of these lost labels or took the next
+    /// definition's words.
+    /// </summary>
+    [Fact]
+    public void A_conventions_syntax_is_read_by_structure_not_by_line()
+    {
+        const string Laid = """
+            ACME-LAYOUT-MIB DEFINITIONS ::= BEGIN
+            AcmeState ::= TEXTUAL-CONVENTION
+                STATUS      current
+                DESCRIPTION "A state."
+                SYNTAX
+                    INTEGER {
+                        on(1),
+
+                        off(2)
+            }
+            AcmeLabel ::= TEXTUAL-CONVENTION
+                STATUS      current
+                DESCRIPTION "A label."
+                SYNTAX      OCTET STRING
+                    (SIZE (0..32))
+            acmeState OBJECT-TYPE
+                SYNTAX      AcmeState
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "x"
+                ::= { enterprises 32475 1 }
+            END
+            """;
+        SmiParsedModule module = Assert.Single(SmiParser.ParseModules(Laid, "ACME-LAYOUT-MIB"));
+        SmiTextualConvention state = Assert.Single(module.TextualConventions, c => c.Name == "AcmeState");
+        SmiTextualConvention label = Assert.Single(module.TextualConventions, c => c.Name == "AcmeLabel");
+
+        Assert.Equal([new SmiNamedNumber("on", 1), new SmiNamedNumber("off", 2)], SmiParser.NamedNumbers(state.Syntax));
+        Assert.Equal("OCTET STRING (SIZE (0..32))", label.Syntax);
+        MibNode node = Assert.Single(SmiImporter.Import([("ACME-LAYOUT-MIB", Laid)], SnmpMib.Default).Nodes, n => n.Name == "acmeState");
+        Assert.Equal(SmiType.Integer, node.Syntax);
+        Assert.Equal(2, node.Enumeration.Count);
+    }
+
+    /// <summary>
+    /// <b>An SMIv1 module reads as RFC 3584 translates it.</b> A plain type assignment (<c>OldState ::= INTEGER
+    /// {…}</c>) is a convention, so its objects have a type and labels. <c>ACCESS write-only</c> is read-write. A
+    /// TRAP-TYPE is the notification <c>enterprise.0.n</c>, and a generic one (ENTERPRISE snmp) is snmpTraps.(n+1).
+    /// Each of these was lost: the object had no type, the write-only object read as not-accessible, and the trap a
+    /// v1 agent sends was never named.
+    /// </summary>
+    [Fact]
+    public void An_smiv1_module_reads_as_rfc_3584_translates_it()
+    {
+        const string Old = """
+            OLD-MIB DEFINITIONS ::= BEGIN
+            IMPORTS enterprises FROM RFC1155-SMI
+                    OBJECT-TYPE FROM RFC-1212
+                    TRAP-TYPE FROM RFC-1215;
+            old OBJECT IDENTIFIER ::= { enterprises 32476 }
+            OldState ::= INTEGER { on(1), off(2) }
+            oldState OBJECT-TYPE
+                SYNTAX  OldState
+                ACCESS  read-only
+                STATUS  mandatory
+                ::= { old 1 }
+            oldSecret OBJECT-TYPE
+                SYNTAX  INTEGER
+                ACCESS  write-only
+                STATUS  mandatory
+                ::= { old 2 }
+            oldFailed TRAP-TYPE
+                ENTERPRISE  old
+                VARIABLES   { oldState }
+                DESCRIPTION "It failed."
+                ::= 7
+            oldCold TRAP-TYPE
+                ENTERPRISE  snmp
+                DESCRIPTION "It started."
+                ::= 0
+            END
+            """;
+        IReadOnlyList<MibNode> nodes = SmiImporter.Import([("OLD-MIB", Old)], SnmpMib.Default).Nodes;
+        MibNode state = Assert.Single(nodes, n => n.Name == "oldState");
+        MibNode failed = Assert.Single(nodes, n => n.Name == "oldFailed");
+
+        Assert.Equal(SmiType.Integer, state.Syntax);
+        Assert.Equal([new SmiNamedNumber("on", 1), new SmiNamedNumber("off", 2)], state.Enumeration);
+        Assert.Equal(SmiAccess.ReadWrite, Assert.Single(nodes, n => n.Name == "oldSecret").Access);
+        Assert.Equal((Oid.Parse("1.3.6.1.4.1.32476.0.7"), MibNodeKind.Notification, "It failed."), (failed.Oid, failed.Kind, failed.Description));
+        Assert.Equal(Oid.Parse("1.3.6.1.6.3.1.1.5.1"), Assert.Single(nodes, n => n.Name == "oldCold").Oid);
+    }
+
+    /// <summary>
+    /// <b>A descriptor is its own module's.</b> RFC 2578 §3.1 makes a descriptor unique within a module, not across
+    /// them: two vendors may each define <c>products</c>, and <c>{ products 1 }</c> in each means that vendor's own.
+    /// One global first-wins namespace anchored the second vendor's objects under the first vendor's arc. A module
+    /// that does not define the descriptor still finds it in another.
+    /// </summary>
+    [Fact]
+    public void A_descriptor_is_its_own_modules()
+    {
+        const string Two = """
+            A-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI;
+            products OBJECT IDENTIFIER ::= { enterprises 32477 1 }
+            aWidget OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current DESCRIPTION "a" ::= { products 1 }
+            END
+            B-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI;
+            products OBJECT IDENTIFIER ::= { enterprises 32478 1 }
+            bWidget OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current DESCRIPTION "b" ::= { products 1 }
+            END
+            C-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, Integer32 FROM SNMPv2-SMI products FROM A-MIB;
+            cWidget OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current DESCRIPTION "c" ::= { products 2 }
+            END
+            """;
+        IReadOnlyList<MibNode> nodes = SmiImporter.Import([("VENDORS", Two)], SnmpMib.Default).Nodes;
+
+        Assert.Equal(Oid.Parse("1.3.6.1.4.1.32477.1.1"), Assert.Single(nodes, n => n.Name == "aWidget").Oid);
+        Assert.Equal(Oid.Parse("1.3.6.1.4.1.32478.1.1"), Assert.Single(nodes, n => n.Name == "bWidget").Oid);
+        Assert.Equal(Oid.Parse("1.3.6.1.4.1.32477.1.2"), Assert.Single(nodes, n => n.Name == "cWidget").Oid);
+        Assert.Equal(2, nodes.Count(n => n.Name == "products"));                             // both vendors' arcs are nodes
+    }
+
+    /// <summary>
+    /// <b>A module's layout is not its meaning.</b> <c>SEQUENCE  OF</c> with two spaces was read as a scalar, a row
+    /// type not named <c>*Entry</c> left its row a scalar and its columns scalars, and a DESCRIPTION that said
+    /// EXPORTS blanked the text after it, the next object's UNITS with it.
+    /// </summary>
+    [Fact]
+    public void A_modules_layout_is_not_its_meaning()
+    {
+        const string Odd = """
+            ODD-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI;
+            oddTable OBJECT-TYPE
+                SYNTAX      SEQUENCE  OF OddRow
+                MAX-ACCESS  not-accessible
+                STATUS      current
+                DESCRIPTION "Lists what each peer EXPORTS to its neighbours"
+                ::= { enterprises 32479 1 }
+            oddRow OBJECT-TYPE
+                SYNTAX      OddRow
+                MAX-ACCESS  not-accessible
+                STATUS      current
+                DESCRIPTION "A peer."
+                INDEX       { oddIndex }
+                ::= { oddTable 1 }
+            OddRow ::= SEQUENCE { oddIndex Integer32, oddName OCTET  STRING }
+            oddIndex OBJECT-TYPE
+                SYNTAX      Integer32
+                MAX-ACCESS  not-accessible
+                STATUS      current
+                DESCRIPTION "Which."
+                ::= { oddRow 1 }
+            oddName OBJECT-TYPE
+                SYNTAX      OCTET  STRING
+                UNITS       "names"
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "What."
+                ::= { oddRow 2 }
+            END
+            """;
+        IReadOnlyList<MibNode> nodes = SmiImporter.Import([("ODD-MIB", Odd)], SnmpMib.Default).Nodes;
+        MibNode name = Assert.Single(nodes, n => n.Name == "oddName");
+
+        Assert.Equal(MibNodeKind.Table, Assert.Single(nodes, n => n.Name == "oddTable").Kind);
+        Assert.Equal(MibNodeKind.Row, Assert.Single(nodes, n => n.Name == "oddRow").Kind);
+        Assert.Equal((MibNodeKind.Column, SmiType.OctetString, "names"), (name.Kind, name.Syntax, name.Units));
+    }
+
+    /// <summary>
+    /// <b>Two names for one OID both resolve.</b> A module that names an arc another already named (a vendor's
+    /// <c>acmeSystem ::= { mib-2 1 }</c>) folded into the MIB under the newcomer's name, and <c>system</c> stopped
+    /// resolving. The first name stays the node's, and the second is an alias.
+    /// </summary>
+    [Fact]
+    public void A_second_name_for_an_oid_is_an_alias_and_the_first_still_resolves()
+    {
+        const string Renamer = """
+            ACME-ALIAS-MIB DEFINITIONS ::= BEGIN
+            IMPORTS mib-2 FROM SNMPv2-SMI;
+            acmeSystem OBJECT IDENTIFIER ::= { mib-2 1 }
+            END
+            """;
+        SnmpMib mib = SnmpMib.Default.With(SmiImporter.Import([("ACME-ALIAS-MIB", Renamer)], SnmpMib.Default).Nodes);
+
+        Assert.True(mib.TryResolve("system", out Oid system));
+        Assert.Equal(Oid.Parse("1.3.6.1.2.1.1"), system);
+        Assert.True(mib.TryResolve("acmeSystem", out Oid alias));
+        Assert.Equal(system, alias);
+        Assert.Equal("system", mib.Find(system)!.Name);
+        Assert.Contains("acmeSystem", mib.Find(system)!.Aliases);
+    }
+
     // ── and when it cannot, it says why ────────────────────────────────────────────────────────────
 
     /// <summary>

@@ -51,6 +51,7 @@ public sealed class CompositionVerbAnalyzer : DiagnosticAnalyzer
         description: "The fluent face and the file face are one graph. A verb that configures something without writing that graph "
                      + "is a setting a file cannot express, which is exactly the drift the shared shape exists to make impossible. "
                      + "See docs/CONVENTIONS.md section 2a.",
+        helpLinkUri: "https://schroeder247.github.io/fathom/articles/reference/conventions.html",
         customTags: WellKnownDiagnosticTags.CompilationEnd);
 
     /// <inheritdoc/>

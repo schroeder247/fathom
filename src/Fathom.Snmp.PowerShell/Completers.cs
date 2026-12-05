@@ -5,6 +5,7 @@ using System.Management.Automation;
 using System.Management.Automation.Language;
 using System.Management.Automation.Runspaces;
 using Fathom.Snmp;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Fathom.PowerShell;
 
@@ -50,11 +51,9 @@ public sealed class MibNameCompleter : IArgumentCompleter
             yield break;
         }
 
-        foreach (MibNode node in mib.OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            if (!node.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+        // Filtered, then sorted: sorting the whole corpus on every Tab cost as much as the corpus was large.
+        foreach (MibNode node in mib.Where(n => n.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase))
             yield return new CompletionResult(node.Name, node.Name, CompletionResultType.ParameterValue, Describe(node));
-        }
     }
 
     private static string Describe(MibNode node)
@@ -111,6 +110,62 @@ public sealed class SnmpTargetCompleter : IArgumentCompleter
             if (!target.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
             string text = target.Name.Any(char.IsWhiteSpace) ? $"'{CodeGeneration.EscapeSingleQuotedStringContent(target.Name)}'" : target.Name;
             yield return new CompletionResult(text, target.Name, CompletionResultType.ParameterValue, $"{SnmpAddress.Describe(target.EndPoint)} — {target.Version}");
+        }
+    }
+}
+
+/// <summary>
+/// Tab-completion for the session's names that are not devices: an environment (<c>-Environment</c>), a scope's path
+/// (<c>-Scope acme/hq</c>, or beneath the <c>-Environment</c> already given), a USM user (<c>-User</c>) and a sink kind
+/// (<c>-Kind</c>), each from the context as it stands.
+/// </summary>
+public sealed class FathomNameCompleter : IArgumentCompleter
+{
+    /// <inheritdoc/>
+    public IEnumerable<CompletionResult> CompleteArgument(
+        string commandName, string parameterName, string wordToComplete, CommandAst commandAst, IDictionary fakeBoundParameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameterName);
+        ArgumentNullException.ThrowIfNull(wordToComplete);
+        FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
+        string prefix = wordToComplete.Trim('"', '\'');
+        IEnumerable<(string Name, string Tooltip)> names = parameterName switch
+        {
+            "Environment" => context.Environments.Scopes.Select(environment => (environment.Name, $"{environment.Targets.Count} target(s)")),
+            "Scope" => Scopes(context, fakeBoundParameters?["Environment"] as string),
+            "User" => (context.Options.Security?.Users ?? []).Select(user => (user.Name, $"{user.Auth}/{user.Priv}")),
+            "Kind" => context.Services.GetServices<FathomSinkKind>().Select(kind => (kind.Kind, "a registered sink kind")),
+            "Receiver" => context.Options.Receivers.Select(receiver => (receiver.Key, $"bound to {receiver.Value.Bind}")),
+            _ => [],
+        };
+        return names
+            .Where(name => name.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(name => name.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(name => new CompletionResult(
+                name.Name.Any(char.IsWhiteSpace) ? $"'{CodeGeneration.EscapeSingleQuotedStringContent(name.Name)}'" : name.Name,
+                name.Name, CompletionResultType.ParameterValue, name.Tooltip));
+    }
+
+    // Every scope as a path (`acme`, `acme/hq`, `acme/hq/rack-4`), or beneath an environment already given.
+    private static IEnumerable<(string Name, string Tooltip)> Scopes(FathomContext context, string? environment)
+    {
+        foreach (IFathomScope root in context.Environments.Scopes)
+        {
+            if (environment is null) yield return (root.Name, $"{root.Targets.Count} target(s)");
+            else if (!string.Equals(root.Name, environment, StringComparison.OrdinalIgnoreCase)) continue;
+            foreach ((string path, IFathomScope scope) in Beneath(root, environment is null ? root.Name : null))
+                yield return (path, $"{scope.Targets.Count} target(s)");
+        }
+
+        static IEnumerable<(string Path, IFathomScope Scope)> Beneath(IFathomScope parent, string? at)
+        {
+            foreach (IFathomScope scope in parent.Scopes)
+            {
+                string path = at is null ? scope.Name : $"{at}/{scope.Name}";
+                yield return (path, scope);
+                foreach ((string Path, IFathomScope Scope) deeper in Beneath(scope, path)) yield return deeper;
+            }
         }
     }
 }

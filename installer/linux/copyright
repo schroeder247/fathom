@@ -1974,9 +1974,9 @@ License: MIT
 Comment: Microsoft.AspNetCore.Cryptography.Internal 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.AspNetCore.DataProtection 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.AspNetCore.DataProtection.Abstractions 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
- Microsoft.Extensions.Configuration.KeyPerFile 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Diagnostics.HealthChecks 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
+ Microsoft.Extensions.Configuration.KeyPerFile 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Diagnostics.HealthChecks 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.Extensions.Features 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
  Microsoft.Extensions.ObjectPool 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
  .
@@ -3094,9 +3094,7 @@ Comment: Microsoft.AspNetCore.Cryptography.Internal 10.0.14, https://github.com/
  THE SOFTWARE.
 
 Files: */Microsoft.CodeAnalysis.CSharp.dll
- */Microsoft.CodeAnalysis.CSharp.resources.dll
  */Microsoft.CodeAnalysis.dll
- */Microsoft.CodeAnalysis.resources.dll
 Copyright: © Microsoft Corporation. All rights reserved.
 License: MIT
 Comment: Microsoft.CodeAnalysis.Common 5.0.0, https://github.com/dotnet/roslyn/tree/6c4a46a31302167b425d5e0a31ea83c9a9aa1d09
@@ -3142,7 +3140,6 @@ Files: */Microsoft.Extensions.AmbientMetadata.Application.dll
  */Microsoft.Extensions.Telemetry.Abstractions.dll
  */Microsoft.Extensions.Telemetry.dll
  */System.CommandLine.dll
- */System.CommandLine.resources.dll
 Copyright: © Microsoft Corporation. All rights reserved.
 License: MIT
 Comment: Microsoft.Extensions.AmbientMetadata.Application 10.9.0, https://github.com/dotnet/extensions/tree/b10f9c0a081b5dbb7755b8f5592e1d3c3f550a3a
@@ -3198,39 +3195,39 @@ Files: */Microsoft.Extensions.Caching.Abstractions.dll
  */System.Threading.RateLimiting.dll
 Copyright: © Microsoft Corporation. All rights reserved.
 License: MIT
-Comment: Microsoft.Extensions.Caching.Abstractions 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Caching.Memory 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Configuration 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
+Comment: Microsoft.Extensions.Caching.Abstractions 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Caching.Memory 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Configuration 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.Extensions.Configuration.Abstractions 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
- Microsoft.Extensions.Configuration.Binder 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Configuration.CommandLine 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Configuration.EnvironmentVariables 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Configuration.FileExtensions 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Configuration.Ini 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Configuration.Json 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Configuration.UserSecrets 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.DependencyInjection 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
+ Microsoft.Extensions.Configuration.Binder 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Configuration.CommandLine 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Configuration.EnvironmentVariables 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Configuration.FileExtensions 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Configuration.Ini 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Configuration.Json 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Configuration.UserSecrets 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.DependencyInjection 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.Extensions.DependencyInjection.Abstractions 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
- Microsoft.Extensions.Diagnostics 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
+ Microsoft.Extensions.Diagnostics 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.Extensions.Diagnostics.Abstractions 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.Extensions.FileProviders.Abstractions 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
- Microsoft.Extensions.FileProviders.Physical 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.FileSystemGlobbing 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Hosting 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
+ Microsoft.Extensions.FileProviders.Physical 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.FileSystemGlobbing 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Hosting 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.Extensions.Hosting.Abstractions 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.Extensions.Http 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Logging 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
+ Microsoft.Extensions.Logging 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.Extensions.Logging.Abstractions 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
- Microsoft.Extensions.Logging.Configuration 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Logging.Console 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Logging.Debug 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Logging.EventLog 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Logging.EventSource 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
+ Microsoft.Extensions.Logging.Configuration 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Logging.Console 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Logging.Debug 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Logging.EventLog 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Logging.EventSource 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.Extensions.Options 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
- Microsoft.Extensions.Options.ConfigurationExtensions 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
- Microsoft.Extensions.Options.DataAnnotations 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
+ Microsoft.Extensions.Options.ConfigurationExtensions 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
+ Microsoft.Extensions.Options.DataAnnotations 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  Microsoft.Extensions.Primitives 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
- System.Diagnostics.EventLog 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
+ System.Diagnostics.EventLog 10.0.14, https://github.com/dotnet/dotnet/tree/0427b9abbead3fa64c6655eb4290c537397131fa
  System.IO.Hashing 10.0.11, https://github.com/dotnet/dotnet/tree/e2f47b0110ed922f21a1522da67279133ce28f32
  System.Security.Cryptography.Pkcs 10.0.15, https://github.com/dotnet/dotnet/tree/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7
  System.Security.Cryptography.Xml 10.0.15, https://github.com/dotnet/dotnet/tree/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7

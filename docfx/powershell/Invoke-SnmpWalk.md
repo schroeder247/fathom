@@ -1,7 +1,7 @@
 ---
 external help file: Fathom.Snmp.PowerShell.dll-Help.xml
 Module Name: Fathom.Snmp
-online version:
+online version: https://schroeder247.github.io/fathom/powershell/Invoke-SnmpWalk.html
 schema: 2.0.0
 ---
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
@@ -16,14 +16,14 @@ Walk a subtree of a device, one sample per object.
 
 ```
 Invoke-SnmpWalk [-Target] <Object> [-Subtree] <String> [-ThrottleLimit <Int32>] [-Community <String>]
- [-Timeout <TimeSpan>] [-Version <SnmpVersion>] [-User <String>] [<CommonParameters>]
+ [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
 Invoke-SnmpWalk asks a device for every object beneath -Subtree, in OID order, and emits one SnmpVariableSample per object as it arrives. On a v2c or v3 target the walk is GETBULK — up to twenty-five successors per round trip, fewer if the agent answers tooBig — and on a v1 target it is one GETNEXT per object; it ends at the first object outside the subtree, or at endOfMibView. A subtree with nothing beneath its root — an instance such as `sysName.0` — is read with one GET and answers that instance, as `snmpwalk` does. -Subtree is a MIB name (`system`, `ifTable`, `interfaces`) or a dotted OID.
 
-Every sample has the same shape Get-SnmpValue emits, so the shell's own verbs compose on names and values: `Where-Object { $_.Object.Name -like 'ifInOctets.*' }`, `Group-Object { $_.Definition.Name }`, `[long]$_.Value`. The walk is a stream: `Select-Object -First` stops it at the device, and a long walk of one target reports progress.
+Every sample has the same shape Get-SnmpValue emits, so the shell's own verbs compose on names and values: `Where-Object { $_.Object.Name -like 'ifInOctets.*' }`, `Group-Object { $_.Definition.Name }`, `Where-Object Value -gt 1000`, `Sort-Object Value`. The walk is a stream: `Select-Object -First` stops it at the device, and a long walk of one target reports progress.
 
 Several targets piped in are walked side by side, at most -ThrottleLimit at once, and each sample says which target it came from. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
@@ -40,21 +40,21 @@ Target             Object                       Value
 ------             ------                       -----
 core-1             sysDescr.0                   Fathom lab switch
 core-1             sysObjectID.0                linux
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 core-1             sysContact.0                 noc@example.net
 core-1             sysName.0                    core-1
 core-1             sysLocation.0                dc-a, rack 4
 core-1             sysServices.0                0
-core-1             sysORLastChange.0            00:00:00
+core-1             sysORLastChange.0            00:00:00.00
 core-1             sysORID.1                    ifMIB
 core-1             sysORID.2                    lldpMIB
 core-1             sysORID.3                    ipMIB
 core-1             sysORDescr.1                 IF-MIB
 core-1             sysORDescr.2                 LLDP-MIB
 core-1             sysORDescr.3                 IP-MIB
-core-1             sysORUpTime.1                00:00:00
-core-1             sysORUpTime.2                00:00:00
-core-1             sysORUpTime.3                00:00:00
+core-1             sysORUpTime.1                00:00:00.00
+core-1             sysORUpTime.2                00:00:00.00
+core-1             sysORUpTime.3                00:00:00.00
 ```
 
 The system group of core-1 in OID order, sysORTable's columns included because the table sits beneath `system`.
@@ -62,7 +62,7 @@ The system group of core-1 in OID order, sysORTable's columns included because t
 ### EXAMPLE 2
 
 ```powershell
-Invoke-SnmpWalk -Target core-1 -Subtree ifTable | Where-Object { $_.Object.Name -like 'ifInOctets.*' } | ForEach-Object { '{0} = {1:N0} octets' -f $_.Object.Name, [long]$_.Value }
+Invoke-SnmpWalk -Target core-1 -Subtree ifTable | Where-Object { $_.Object.Name -like 'ifInOctets.*' } | ForEach-Object { '{0} = {1:N0} octets' -f $_.Object.Name, $_.Value }
 ```
 
 ```Output
@@ -70,7 +70,7 @@ ifInOctets.1 = 5,242,880 octets
 ifInOctets.2 = 0 octets
 ```
 
-One column of the table, filtered by name on the way past and each Value cast to `[long]` to format it as a number.
+One column of the table, filtered by name on the way past; each Value is a number, so it formats as one.
 
 ### EXAMPLE 3
 
@@ -137,6 +137,21 @@ core-2 hears core-1
 A dotted OID (lldpRemSysName) walks like a name, and the LLDP neighbour core-2 hears on its uplink is core-1.
 
 ## PARAMETERS
+
+### -Retries
+How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.
+
+```yaml
+Type: Int32
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: 2
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
 
 ### -Target
 The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.

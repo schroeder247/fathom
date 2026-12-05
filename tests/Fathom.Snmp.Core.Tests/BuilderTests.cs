@@ -109,6 +109,54 @@ public sealed class BuilderTests
         Assert.Throws<ArgumentException>(() => agent.RequireCommunity("ten-dot-something", "ops"));
     }
 
+    /// <summary>
+    /// <b>A profile that names a user speaks as that user.</b> <c>Channels: uplink: { User: ops }</c> minted a v2c
+    /// channel with the community <c>public</c>: the profile's user was never read, so a channel meant to authenticate
+    /// went out in the clear with the most common community there is.
+    /// </summary>
+    [Fact]
+    public async Task A_profile_that_names_a_user_mints_a_v3_channel_for_that_user()
+    {
+        var services = new ServiceCollection();
+        services.AddFathom(configuration => configuration.AddUser("ops", AuthProtocol.HmacSha256, "ops-passphrase-1"));
+        services.AddSnmpChannel("uplink", profile => { profile.Address = "127.0.0.1:16100"; profile.User = "ops"; });
+        await using ServiceProvider provider = services.BuildValidated();
+
+        SnmpTarget minted = provider.GetRequiredService<ISnmpChannelFactory>().Create("uplink").Target;
+
+        Assert.Equal(SnmpVersion.V3, minted.Version);
+        Assert.Equal("ops", minted.User?.UserName);
+    }
+
+    /// <summary>A profile naming a user the configuration does not declare is refused naming the users it does.</summary>
+    [Fact]
+    public async Task A_profile_that_names_an_unknown_user_is_refused_naming_the_users_there_are()
+    {
+        var services = new ServiceCollection();
+        services.AddFathom(configuration => configuration.AddUser("ops", AuthProtocol.HmacSha256, "ops-passphrase-1"));
+        services.AddSnmpChannel("uplink", profile => { profile.Address = "127.0.0.1:16100"; profile.User = "nobody"; });
+        await using ServiceProvider provider = services.BuildValidated();
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<ISnmpChannelFactory>().Create("uplink"));
+
+        Assert.Contains("nobody", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("ops", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A target with a USM user is SNMPv3 unless it says otherwise, as one composed from a configuration row is: a
+    /// community message carries no user, so a user beside v2c can only be a version nobody wrote.
+    /// </summary>
+    [Fact]
+    public void A_target_with_a_user_is_snmpv3_unless_it_says_otherwise()
+    {
+        var user = new UsmUser { UserName = "ops", Auth = AuthProtocol.HmacSha256, AuthPassword = "ops-passphrase-1" };
+
+        Assert.Equal(SnmpVersion.V3, new SnmpTarget { EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161), User = user }.Version);
+        Assert.Equal(SnmpVersion.V2c, new SnmpTarget { EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161) }.Version);
+        Assert.Equal(SnmpVersion.V1, new SnmpTarget { EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161), Version = SnmpVersion.V1 }.Version);
+    }
+
     [Fact]
     public async Task A_decorator_added_on_one_profile_wraps_that_profiles_channels_only()
     {

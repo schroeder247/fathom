@@ -332,8 +332,8 @@ Offsets come from each container's stagger width divided among its children, in 
 
 ```text
    5 leaves polling sysUpTime.0, ifInOctets.1 every 00:00:01; same instance again: True
-   lab/east/core-2 sysUpTimeInstance = 00:20:34.5600000
-   lab/west/edge-1 sysUpTimeInstance = 00:20:34.5600000
+   lab/east/core-2 sysUpTimeInstance = 00:20:34.56
+   lab/west/edge-1 sysUpTimeInstance = 00:20:34.56
    lab/east/core-2 ifInOctets.1 = 19162
 ```
 

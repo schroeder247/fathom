@@ -28,7 +28,15 @@ public sealed record SnmpTargetProbe(
     TimeSpan? RoundTrip,
     string? SysName,
     TimeSpan? UpTime,
-    string? Error);
+    string? Error)
+{
+    /// <summary>
+    /// Whether an ICMP echo could be sent from this host at all. <see langword="false"/> where it could not -- no
+    /// capability, no ping utility -- and then <see cref="Reachable"/> is not an answer, because nothing was asked:
+    /// a surface that shows it shows "unknown", and the SNMP answer decides.
+    /// </summary>
+    public bool Pinged { get; init; } = true;
+}
 
 /// <summary>
 /// <b>Is it there, and is it an agent?</b> The first two questions about a device, answered the framework's
@@ -62,7 +70,7 @@ public static class SnmpProbe
     {
         IPEndPoint endPoint = channel.Target.ResolvedEndPoint;
 
-        bool reachable = false;
+        bool reachable = false, pinged = true;
         TimeSpan? pingRoundTrip = null;
         try
         {
@@ -74,11 +82,13 @@ public static class SnmpProbe
         catch (PingException)
         {
             // No ICMP from here -- a container without the capability, a host that forbids it. The SNMP answer decides.
+            pinged = false;
         }
         catch (PlatformNotSupportedException)
         {
             // Unprivileged on Unix, .NET pings through the system's ping utility, and a slim container or a locked-down
             // host has none: the same "no ICMP from here", said differently. Found by the lab's runner, which has none.
+            pinged = false;
         }
 
         long started = clock.GetTimestamp();
@@ -90,11 +100,12 @@ public static class SnmpProbe
                 target.Name, endPoint, reachable, pingRoundTrip, Answers: true, roundTrip,
                 read.TryGet(SysName.ToString(), out string? name) ? name : null,
                 read.TryGet(SysUpTime.ToString(), out TimeSpan up) ? up : null,
-                Error: null);
+                Error: null)
+            { Pinged = pinged };
         }
         catch (SnmpException failure)
         {
-            return new SnmpTargetProbe(target.Name, endPoint, reachable, pingRoundTrip, Answers: false, RoundTrip: null, SysName: null, UpTime: null, failure.Message);
+            return new SnmpTargetProbe(target.Name, endPoint, reachable, pingRoundTrip, Answers: false, RoundTrip: null, SysName: null, UpTime: null, failure.Message) { Pinged = pinged };
         }
     }
 }

@@ -55,8 +55,8 @@ is High.
 `-Value` is text; the MIB's syntax for the object decides what travels:
 
 ```powershell
-(Set-SnmpValue -Target core-1 -Object ifAdminStatus.2 -Value 2 -Confirm:$false).Value.Type
-(Set-SnmpValue -Target core-1 -Object sysContact -Value 'netops@example.net' -Confirm:$false).Value.Type
+(Set-SnmpValue -Target core-1 -Object ifAdminStatus.2 -Value 2 -Confirm:$false).Raw.Type
+(Set-SnmpValue -Target core-1 -Object sysContact -Value 'netops@example.net' -Confirm:$false).Raw.Type
 Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property IfIndex, ifDescr, ifAdminStatus, ifOperStatus
 ```
 

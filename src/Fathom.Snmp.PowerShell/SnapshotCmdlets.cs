@@ -25,12 +25,26 @@ public sealed class ExportSnmpSnapshotCommand : SnmpCmdletBase
     [ArgumentCompleter(typeof(MibNameCompleter))]
     public string Subtree { get; set; } = "1.3.6.1";
 
+    private string? _recorded;
+
     /// <inheritdoc/>
-    protected override void ProcessRecord()
+    protected override void ProcessTarget()
     {
         string path = GetUnresolvedProviderPathFromPSPath(Path);
         SnmpTarget device = Device;
+
+        // One file holds one device's recording. A second device would replace the first's file without a word,
+        // so it is refused naming both: several devices are several calls, each with its own -Path.
+        if (_recorded is { } first)
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                new PSArgumentException($"-Path '{Path}' holds one device's recording, and '{first}' was written there; record '{device.Name}' with a call and a -Path of its own"),
+                "OneRecordingPerPath", ErrorCategory.InvalidArgument, device.Name));
+            return;
+        }
+
         if (!ShouldProcess(path, $"Record what {device.Name} answers beneath {Subtree}")) return;
+        _recorded = device.Name;
 
         ISnmpChannel channel = Context.Channels.Create(device);
         SnmpMib mib = Mib;                                    // read on the pipeline thread: the runspace is thread-static

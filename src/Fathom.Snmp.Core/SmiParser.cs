@@ -173,13 +173,13 @@ public static partial class SmiParser
     public static IReadOnlyList<SmiNamedNumber> NamedNumbers(string? syntax)
     {
         if (syntax is null) return [];
-        int open = syntax.IndexOf('{');
+        int open = syntax.IndexOf('{', StringComparison.Ordinal);
         int close = syntax.LastIndexOf('}');
         if (open < 0 || close <= open) return [];
 
         var numbers = new List<SmiNamedNumber>();
         foreach (Match number in EnumeratedNumber().Matches(syntax[(open + 1)..close]))
-            if (long.TryParse(number.Groups["value"].Value, out long value))
+            if (long.TryParse(number.Groups["value"].Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long value))
                 numbers.Add(new SmiNamedNumber(number.Groups["name"].Value, value));
         return numbers;
     }
@@ -211,8 +211,14 @@ public static partial class SmiParser
         // clauses (UNITS, DISPLAY-HINT) are read from `raw` at the offsets found in `clean`. Replacing it with a
         // short " ; " in `clean` alone shifted every offset after the imports -- and nearly every module has
         // imports -- so a parsed MIB's UNITS were read from the wrong window and lost.
+        // The clauses are found in `body`, whose strings are already blanked, and blanked at those same offsets in
+        // `raw`: run on `raw` itself the pattern read a DESCRIPTION containing the word EXPORTS as the clause, and
+        // blanked the text up to the next semicolon -- the next object's UNITS with it.
+        MatchCollection clauses = ImportsExports().Matches(body);
         string clean = ImportsExports().Replace(body, match => new string(' ', match.Length));
-        raw = ImportsExports().Replace(raw, match => new string(' ', match.Length));
+        char[] blanked = raw.ToCharArray();
+        foreach (Match clause in clauses) Array.Fill(blanked, ' ', clause.Index, Math.Min(clause.Length, blanked.Length - clause.Index));
+        raw = new string(blanked);
         var defs = new List<SmiRawDefinition>();
 
         // The conventions this module defines (RFC 2579 §3). Structure is read from the blanked copy, so a
@@ -224,10 +230,25 @@ public static partial class SmiParser
             Match hint = DisplayHintClause().Match(raw, convention.Index, convention.Length);
             conventions.Add(new SmiTextualConvention(
                 convention.Groups["name"].Value,
-                convention.Groups["syntax"].Value.Trim(),
+                TypeExpression(clean, convention.Index + convention.Length),
                 hint.Success ? hint.Groups["hint"].Value : null));
         }
 
+        // A type assignment with no TEXTUAL-CONVENTION macro -- SMIv1's `DisplayString ::= OCTET STRING` (RFC 1213),
+        // a vendor's `OldState ::= INTEGER { on(1), off(2) }` -- names a type as a convention does, with no hint
+        // (RFC 3584 §2.1.2). Productions inside a MACRO's own definition are grammar, not types, and are skipped.
+        Range[] macros = [.. MacroDefinition().Matches(clean).Select(match => new Range(match.Index, match.Index + match.Length))];
+        foreach (Match assigned in TypeAssignment().Matches(clean))
+        {
+            string name = assigned.Groups["name"].Value;
+            if (macros.Any(range => assigned.Index >= range.Start.Value && assigned.Index < range.End.Value)
+                || conventions.Exists(known => string.Equals(known.Name, name, StringComparison.Ordinal))) continue;
+            conventions.Add(new SmiTextualConvention(name, TypeExpression(clean, assigned.Index + assigned.Length), null));
+        }
+
+        // The row types this module declares (`AcmeEntry ::= SEQUENCE { ... }`): an OBJECT-TYPE whose SYNTAX names
+        // one is a row, whatever the type is called -- not only one named *Entry.
+        HashSet<string> sequences = [.. SequenceType().Matches(clean).Select(match => match.Groups["name"].Value)];
         foreach (Match m in MacroObject().Matches(clean))
         {
             string name = m.Groups["name"].Value;
@@ -239,7 +260,7 @@ public static partial class SmiParser
             }
             string macro = m.Groups["macro"].Value;
             string macroBody = m.Groups["body"].Value;
-            (MibNodeKind kind, string? syntax, string? typeName) = Classify(macro, macroBody);
+            (MibNodeKind kind, string? syntax, string? typeName) = Classify(macro, macroBody, sequences);
             SmiAccess access = ParseAccess(macroBody);
             Match units = UnitsClause().Match(raw, m.Index, m.Length);
             Match description = DescriptionClause().Match(raw, m.Index, m.Length);
@@ -267,10 +288,31 @@ public static partial class SmiParser
             }
             defs.Add(new SmiRawDefinition(name, moduleName, anchor, subs, MibNodeKind.Node, null, SmiAccess.NotAccessible, null));
         }
+
+        // SMIv1's TRAP-TYPE (RFC 1215): `x TRAP-TYPE ENTERPRISE e ... ::= n` is the notification RFC 3584 §3.1 names
+        // e.0.n, and a generic trap (ENTERPRISE snmp, 0..5) the SNMPv2 one it became, snmpTraps.(n+1). Dropped, the
+        // trap a v1 agent sends was never named.
+        foreach (Match trap in TrapType().Matches(clean))
+        {
+            string name = trap.Groups["name"].Value;
+            Match enterprise = TrapEnterprise().Match(trap.Groups["body"].Value);
+            if (!enterprise.Success || !uint.TryParse(trap.Groups["number"].Value, System.Globalization.CultureInfo.InvariantCulture, out uint specific))
+            {
+                diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, moduleName, "a TRAP-TYPE with no ENTERPRISE or no trap number names no notification (RFC 1215)", name));
+                continue;
+            }
+
+            bool generic = enterprise.Groups["enterprise"].Value == "snmp";
+            Match description = DescriptionClause().Match(raw, trap.Index, trap.Length);
+            defs.Add(new SmiRawDefinition(name, moduleName, generic ? "snmpTraps" : enterprise.Groups["enterprise"].Value,
+                generic ? [specific + 1] : [0, specific], MibNodeKind.Notification, null, SmiAccess.NotAccessible, null,
+                Description: description.Success ? WhiteSpace().Replace(description.Groups["text"].Value, " ").Trim() : null));
+        }
+
         return new SmiParsedModule(moduleName, imports, defs, conventions);
     }
 
-    private static (MibNodeKind Kind, string? Syntax, string? TypeName) Classify(string macro, string body)
+    private static (MibNodeKind Kind, string? Syntax, string? TypeName) Classify(string macro, string body, HashSet<string> sequences)
     {
         // The registering macro IS the kind (RFC 2578 §5, §6, §8; RFC 2580 §3–§6) — only OBJECT-TYPE needs
         // its body read, to tell a scalar from a table, a row and (after resolution) a column.
@@ -288,10 +330,11 @@ public static partial class SmiParser
         }
 
         Match s = SyntaxClause().Match(body);
-        string syntax = s.Success ? s.Groups["syntax"].Value.Trim() : string.Empty;
+        // Spacing is layout, not meaning: `SEQUENCE  OF` and `OCTET  STRING` are the types their one-space forms are.
+        string syntax = s.Success ? WhiteSpace().Replace(s.Groups["syntax"].Value.Trim(), " ") : string.Empty;
         if (syntax.StartsWith("SEQUENCE OF", StringComparison.Ordinal)) return (MibNodeKind.Table, null, null);
-        // A row entry's SYNTAX is the (capitalized) row type name, e.g. CpmCPUTotalEntry.
-        if (EntryName().IsMatch(syntax)) return (MibNodeKind.Row, null, syntax);
+        // A row entry's SYNTAX is the (capitalized) row type: a SEQUENCE this module declares, or one named *Entry.
+        if (sequences.Contains(syntax) || EntryName().IsMatch(syntax)) return (MibNodeKind.Row, null, syntax);
         // The clause's head token is the declared type name — a TC reference (RowStatus, DisplayString)
         // or a base type's first word — and semantic behavior (the RFC 2579 §2.6 row lifecycle) keys on it.
         int head = syntax.AsSpan().IndexOfAny(" ({");
@@ -306,6 +349,7 @@ public static partial class SmiParser
         {
             "read-only" => SmiAccess.ReadOnly,
             "read-write" => SmiAccess.ReadWrite,
+            "write-only" => SmiAccess.ReadWrite,                  // SMIv1; RFC 3584 §2.1.1 (5): it becomes read-write
             "read-create" => SmiAccess.ReadCreate,
             "accessible-for-notify" => SmiAccess.AccessibleForNotify,
             _ => SmiAccess.NotAccessible,
@@ -338,7 +382,7 @@ public static partial class SmiParser
         for (; i < tokens.Length; i++)
         {
             Match named = BraceNamedNumber().Match(tokens[i]);
-            if (named.Success && uint.TryParse(named.Groups[1].Value, out uint arc)) subs.Add(arc);
+            if (named.Success && uint.TryParse(named.Groups[1].Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint arc)) subs.Add(arc);
             else return false; // an unexpected token (or an arc beyond uint) — skip this definition
         }
         return anchor.Length > 0 || subs.Count > 0;
@@ -384,6 +428,10 @@ public static partial class SmiParser
     [GeneratedRegex(@"^[A-Z][\w-]*Entry$")]
     private static partial Regex EntryName();
 
+    // A row type's declaration: `AcmeEntry ::= SEQUENCE {` (RFC 2578 §7.1.12), the SEQUENCE OF's element.
+    [GeneratedRegex(@"(?<![\w-])(?<name>[A-Z][\w-]*)\s*::=\s*SEQUENCE\s*\{")]
+    private static partial Regex SequenceType();
+
     [GeneratedRegex(@"^([A-Za-z][\w-]*)(\(\d+\))?$")]
     private static partial Regex BraceHead();
 
@@ -396,11 +444,70 @@ public static partial class SmiParser
     [GeneratedRegex(@"(?<name>[a-z][\w-]*)\s*\(\s*(?<value>-?\d+)\s*\)")]
     private static partial Regex EnumeratedNumber();
 
-    // A TEXTUAL-CONVENTION assignment (RFC 2579 §3). Its SYNTAX is the LAST clause, so it has no following
-    // keyword to stop at: the argument is the rest of that line plus any lines indented under it, which is
-    // how every MIB in the wild lays one out.
-    [GeneratedRegex(@"(?<name>[A-Z][\w-]*)\s*::=\s*TEXTUAL-CONVENTION\b(?<body>.*?)\bSYNTAX[ \t]+(?<syntax>[^\n]+(?:\n[ \t]+[^\n]+)*)", RegexOptions.Singleline)]
+    // A type assignment: an upper-case name, `::=`, and a type -- not a SEQUENCE (a row's), a CHOICE, a macro, a
+    // module header or a convention (read above), and not an ASN.1 tag (`[APPLICATION 0]`, the SMI's own types).
+    [GeneratedRegex(@"(?<![\w-])(?<name>[A-Z][\w-]*)\s*::=\s*(?=[A-Za-z])(?!SEQUENCE\b|CHOICE\b|TEXTUAL-CONVENTION\b|BEGIN\b|OBJECT-TYPE\b|TRAP-TYPE\b)")]
+    private static partial Regex TypeAssignment();
+
+    // A macro's own definition (`OBJECT-TYPE MACRO ::= BEGIN ... END`): grammar productions, not types.
+    [GeneratedRegex(@"\bMACRO\s*::=\s*BEGIN\b.*?\bEND\b", RegexOptions.Singleline)]
+    private static partial Regex MacroDefinition();
+
+    // An SMIv1 trap (RFC 1215 §2), and its ENTERPRISE clause; the TRAP-TYPE macro's own definition is not one.
+    [GeneratedRegex(@"(?<name>[a-z][\w-]*)\s+TRAP-TYPE\b(?!\s+MACRO)(?<body>.*?)::=\s*(?<number>\d+)", RegexOptions.Singleline)]
+    private static partial Regex TrapType();
+    [GeneratedRegex(@"\bENTERPRISE\s+(?<enterprise>[A-Za-z][\w-]*)")]
+    private static partial Regex TrapEnterprise();
+
+    // A TEXTUAL-CONVENTION assignment (RFC 2579 §3), up to its SYNTAX keyword. SYNTAX is the LAST clause, so no
+    // keyword follows to stop at: what it names is read by structure (TypeExpression), never by line.
+    [GeneratedRegex(@"(?<name>[A-Z][\w-]*)\s*::=\s*TEXTUAL-CONVENTION\b(?<body>.*?)\bSYNTAX\b", RegexOptions.Singleline)]
     private static partial Regex TextualConvention();
+
+    /// <summary>
+    /// <b>One type expression</b> (RFC 2578 §7.1, RFC 2579 §3), read from <paramref name="start"/>: a type's name
+    /// (one word, or <c>OCTET STRING</c>, <c>OBJECT IDENTIFIER</c>), then each constraint that follows it, every one
+    /// a balanced <c>{ }</c> or <c>( )</c> -- <c>INTEGER { up(1), down(2) }</c>, <c>OCTET STRING (SIZE (0..255))</c>.
+    /// </summary>
+    /// <remarks>
+    /// A module may break the expression anywhere: <c>SYNTAX</c> alone on its line, a blank line among the labels,
+    /// the closing brace in the first column. Reading the rest of the line and the lines indented under it lost
+    /// labels or took the next definition's words, and the type came out wrong. Whitespace is folded to one space.
+    /// </remarks>
+    internal static string TypeExpression(string text, int start)
+    {
+        int at = Skip(text, start);
+        int from = at;
+        at = Word(text, at);
+        if (text.AsSpan(from, at - from) is "OCTET" or "OBJECT") at = Word(text, Skip(text, at));
+        for (int next = Skip(text, at); next < text.Length && text[next] is '{' or '('; next = Skip(text, at))
+            at = Balanced(text, next);
+        return WhiteSpace().Replace(text[from..at], " ");
+
+        static int Skip(string text, int at)
+        {
+            while (at < text.Length && char.IsWhiteSpace(text[at])) at++;
+            return at;
+        }
+
+        static int Word(string text, int at)
+        {
+            while (at < text.Length && (char.IsAsciiLetterOrDigit(text[at]) || text[at] == '-')) at++;
+            return at;
+        }
+
+        // Past the group that opens at `at`, counting both kinds of bracket; an unclosed group runs to the end.
+        static int Balanced(string text, int at)
+        {
+            int depth = 0;
+            for (; at < text.Length; at++)
+            {
+                if (text[at] is '{' or '(') depth++;
+                else if (text[at] is '}' or ')' && --depth == 0) return at + 1;
+            }
+            return at;
+        }
+    }
 
     // DISPLAY-HINT on a convention (RFC 2579 §3.1) and UNITS on an object (RFC 2578 §7.5): both quoted, and
     // the strings are blanked before parsing, so these run on the ORIGINAL text rather than the clean copy.

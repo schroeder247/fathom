@@ -1,7 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
-using System.Text;
 using Fathom;
 using Fathom.Samples.Cookbook;
 using Fathom.Snmp;
@@ -52,7 +51,7 @@ IConfiguration yaml = new ConfigurationBuilder()
     .Build();
 
 await using ServiceProvider fromFile = new ServiceCollection()
-    .AddFathom(yaml.GetSection("Fathom"))
+    .AddFathom(yaml)
     .BuildServiceProvider();
 
 FathomEnvironment documented = fromFile.GetRequiredService<FathomEnvironments>()["lab"];
@@ -175,7 +174,7 @@ ISnmpChannelFactory channels = services.GetRequiredService<ISnmpChannelFactory>(
 ISnmpChannel readOnly = channels.Create(core.Target).AsReadOnly();
 try
 {
-    await foreach (SnmpVariableSample _ in readOnly.SetAsync([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("renamed"u8.ToArray()))])) { }
+    await foreach (SnmpVariableSample _ in readOnly.SetAsync([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("renamed"))])) { }
 }
 catch (SnmpRefusedException refused)
 {
@@ -290,7 +289,7 @@ static ServiceProvider IntegrationPoint()
 Recipe("22. The proxy: the plane served — one twin per target on its own socket; managers read twins, devices see one poll");
 #region proxy
 await using SnmpServedTwins proxies = shared.Serve();                              // fed by the plane for as long as it runs
-for (int i = 0; i < 300 && proxies.Count < 2; i++) await Task.Delay(10);
+await Task.WhenAll(proxies.WhenServedAsync("core-1"), proxies.WhenServedAsync("core-2"));   // each bound when its target first reports
 
 ISnmpChannel viaTwin = channels.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = proxies.EndPoints["core-1"] });
 SnmpVariableSet throughTwin = await viaTwin.ReadAsync(["ifInOctets.1", "sysUpTime"]);
@@ -301,7 +300,7 @@ Recipe("23. The simulator: history pushed into a twin, and the twin standing as 
 #region simulator
 SnmpVariableSample[] yesterday =
 [
-    new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-9"u8.ToArray()), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
+    new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-9"), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
     new(Oid.Parse("1.3.6.1.2.1.2.2.1.10.1"), SnmpValue.Counter32(31337), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
 ];
 await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-9", EndPoint = SnmpAddress.Parse("10.0.0.9") });
@@ -376,7 +375,7 @@ configuration.Watches.Add("counters", w => w.WithInterval(TimeSpan.FromSeconds(1
 
 // A lambda condition lives in code, so this context is composed through the container rather than through a
 // dictionary -- a file would carry the same policy as text.
-using FathomContext fluent = FathomContext.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(configuration, snmp)));
+await using FathomContext fluent = FathomContext.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(configuration, snmp)));
 await fluent.StartAsync();                                                               // the tree, the plane, the receiver
 
 foreach (SnmpTarget target in fluent.Environments.Targets.Select(node => node.Target))                               // the words, where they landed
@@ -417,15 +416,15 @@ static ISnmpListener Serve(string name, int port, int interfaces)
 {
     var varbinds = new List<Varbind>
     {
-        new(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString(Encoding.UTF8.GetBytes($"cookbook switch {name}"))),
+        new(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString($"cookbook switch {name}")),
         new(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(123456)),
-        new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(Encoding.UTF8.GetBytes(name))),
+        new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(name)),
         new(Oid.Parse("1.3.6.1.2.1.2.1.0"), SnmpValue.Integer(interfaces)),
     };
     for (int i = 1; i <= interfaces; i++)
     {
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.1.{i}"), SnmpValue.Integer(i)));
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.2.{i}"), SnmpValue.OctetString(Encoding.UTF8.GetBytes($"eth{i - 1}"))));
+        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.2.{i}"), SnmpValue.OctetString($"eth{i - 1}")));
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.8.{i}"), SnmpValue.Integer(i == interfaces ? 2 : 1)));
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.10.{i}"), SnmpValue.Counter32((uint)(1000 * i + port))));
     }

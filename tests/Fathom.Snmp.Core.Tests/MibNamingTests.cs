@@ -249,4 +249,36 @@ public sealed class MibPathTests
         Assert.True(reference.IsResolved);
         Assert.Equal(Oid.Parse("1.3.6.1.2.1.2.2.1.10.3"), reference.Oid);
     }
+
+    /// <summary>
+    /// <b>A typo is answered with what it most likely meant.</b> The descriptor that shares the longest beginning with
+    /// the one written, the instance kept; nothing for a name nothing is near, nor for one whose descriptor exists
+    /// (the typo is elsewhere), nor for an OID.
+    /// </summary>
+    [Theory]
+    [InlineData("sysNmae.0", "sysName.0")]
+    [InlineData("ifDecsr.2", "ifDescr.2")]
+    [InlineData("SYSUPTIM", "sysUpTime")]
+    [InlineData("IF-MIB::ifInOctet", "ifInOctets")]
+    public void A_typo_is_suggested_the_name_it_most_likely_meant(string written, string meant)
+        => Assert.Equal(meant, SnmpMib.Default.Suggest(written)[0]);
+
+    [Theory]
+    [InlineData("thereIsNoSuchObject")]
+    [InlineData("noSuchObjectName")]
+    [InlineData("sysName.0.x")]
+    [InlineData("1.3.6.1.2.1.1.5.0")]
+    [InlineData("zz")]
+    public void A_name_nothing_is_near_is_suggested_nothing(string written)
+        => Assert.Empty(SnmpMib.Default.Suggest(written));
+
+    /// <summary>The suggestion is said where the name is refused, and carried for a caller to act on.</summary>
+    [Fact]
+    public void An_unknown_name_says_what_it_most_likely_meant()
+    {
+        SnmpUnknownObjectException refused = Assert.Throws<SnmpUnknownObjectException>(() => SnmpMib.Default.Resolve(new SnmpObjectReference("sysNmae.0")));
+
+        Assert.Equal(["sysName.0"], refused.Suggestions);
+        Assert.Contains("(did you mean sysName.0?)", refused.Message, StringComparison.Ordinal);
+    }
 }

@@ -20,6 +20,8 @@
       href: Add-FathomScope.md
     - name: Add-SnmpTarget
       href: Add-SnmpTarget.md
+    - name: Add-SnmpUser
+      href: Add-SnmpUser.md
     - name: Add-FathomWatch
       href: Add-FathomWatch.md
     - name: Add-FathomPolicy
@@ -58,10 +60,12 @@
       href: Get-SnmpArpEntry.md
     - name: Find-SnmpDevice
       href: Find-SnmpDevice.md
-- name: Watch
+- name: Watch and listen
   items:
     - name: Watch-SnmpValue
       href: Watch-SnmpValue.md
+    - name: Receive-SnmpTrap
+      href: Receive-SnmpTrap.md
 - name: The MIB
   items:
     - name: Get-SnmpMibNode

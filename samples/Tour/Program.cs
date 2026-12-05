@@ -18,7 +18,7 @@ IConfiguration configuration = new ConfigurationBuilder()
     .Build();
 
 await using ServiceProvider services = new ServiceCollection()
-    .AddFathom(configuration.GetSection("Fathom"))
+    .AddFathom(configuration)
     .BuildServiceProvider();
 
 FathomEnvironment environment = services.GetRequiredService<FathomEnvironments>()["lab"];
@@ -108,15 +108,15 @@ static ISnmpListener Serve(string name, int port, int interfaces)
 {
     var varbinds = new List<Varbind>
     {
-        new(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString(System.Text.Encoding.UTF8.GetBytes($"tour switch {name}"))),
+        new(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString($"tour switch {name}")),
         new(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(123456)),
-        new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(System.Text.Encoding.UTF8.GetBytes(name))),
+        new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(name)),
         new(Oid.Parse("1.3.6.1.2.1.2.1.0"), SnmpValue.Integer(interfaces)),
     };
     for (int i = 1; i <= interfaces; i++)
     {
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.1.{i}"), SnmpValue.Integer(i)));
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.2.{i}"), SnmpValue.OctetString(System.Text.Encoding.UTF8.GetBytes($"eth{i - 1}"))));
+        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.2.{i}"), SnmpValue.OctetString($"eth{i - 1}")));
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.8.{i}"), SnmpValue.Integer(1)));
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.10.{i}"), SnmpValue.Counter32((uint)(1000 * i + port))));
     }

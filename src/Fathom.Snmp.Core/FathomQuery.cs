@@ -263,7 +263,7 @@ public sealed class FathomQuery : IAsyncEnumerable<SnmpVariableSample>
         Expression<Func<SnmpVariableSample, bool>> first,
         Expression<Func<SnmpVariableSample, bool>> second)
         => Expression.Lambda<Func<SnmpVariableSample, bool>>(
-            Expression.AndAlso(first.Body, new Rebind(second.Parameters[0], first.Parameters[0]).Visit(second.Body)!),
+            Expression.AndAlso(first.Body, new Rebind(second.Parameters[0], first.Parameters[0]).Visit(second.Body)),
             first.Parameters[0]);
 
     /// <summary>Two lambdas ANDed together have two parameters; this makes them one.</summary>

@@ -128,8 +128,9 @@ is filled with the properties `MyQueueName` (`string`), `MyQueueDepth` (`uint`) 
 `enum MyQueueStateValue { Idle = 1, Busy = 2 }`) and implements `IMibRowBound<MyQueueRow>`. Columns are named
 properties, never positional parameters, so a column a device did not report keeps its type's default. Syntax maps to `Counter32`, `Counter64`,
 `TimeSpan` (TimeTicks), `uint` (Gauge32, Unsigned32), `IPAddress`, `Oid`, `byte[]` (Opaque), `string`
-(OCTET STRING, BITS, DisplayString) and `int` (INTEGER); an enumerated INTEGER becomes an `enum` named
-after the column plus `Value`.
+(OCTET STRING, DisplayString) and `int` (INTEGER); an enumerated INTEGER becomes an `enum` named
+after the column plus `Value`, and BITS a `[Flags]` enum of the same name whose member *n* is bit *n*, so
+`row.Capabilities.HasFlag(CapabilitiesValue.Router)` reads one bit.
 
 Three things worth knowing:
 
@@ -256,7 +257,7 @@ and the context over it, with the compiler registered:
 
 <!-- snippet: typed-mibs-compile-at-run-time -->
 ```csharp
-using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
+await using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
 MibTypes types = context.Services.GetRequiredService<MibTypes>();
 MibModuleTypes fans = types["ACME-FANS-MIB"];          // the class Fathom.Mibs.AcmeFansMib, its tables and its Snapshot
 ```
@@ -303,9 +304,16 @@ reflection emit, the loader, a process or native code. MIB text is data: every s
 a C# literal by Roslyn's formatter and every name checked by Roslyn as an identifier, so a hostile module at worst
 fails to compile.
 
-This protects against a planted, swapped or tampered DLL, and against anyone who can write the cache without the
-scope's private key. It cannot protect against code already running as the same user: that code can use the user's
-key exactly as Fathom does.
+The key is trusted only when nobody but you or the machine's administrators could have written it. On Windows its
+owner must be you, Administrators, SYSTEM or TrustedInstaller, and no rule may let Everyone, Users or Authenticated
+Users write it. This matters because any user may create files in ProgramData, where the machine's cache lives.
+Elsewhere neither the key nor its folder may be writable by every user. A key that fails this signs nothing: every
+entry under it is refused (event 2012, and `fathom mib verify` says why), and the compiler writes keys that pass it.
+
+This protects against a planted, swapped or tampered DLL, against a planted key, and against anyone who can write the
+cache without the scope's private key. The machine's cache trusts what its administrators wrote: that is the line,
+by decision, and there is no trust anchor beyond it. It cannot protect against code already running as the same user: that code
+can use the user's key exactly as Fathom does.
 
 ### Build once, ship, trust the key
 

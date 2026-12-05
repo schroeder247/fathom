@@ -38,7 +38,7 @@ internal static class ServeAndProxy
     {
         #region tutorial-serve-and-proxy-plane
         await using SnmpServedTwins twins = plane.Serve();                                 // one twin per target, on its own socket
-        for (int i = 0; i < 300 && twins.Count < 2; i++) await Task.Delay(10);             // a twin is bound when its target first reports
+        await Task.WhenAll(twins.WhenServedAsync("core-1"), twins.WhenServedAsync("core-2")); // a twin is bound when its target first reports
         ISnmpChannel viaTwin = factory.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = twins.EndPoints["core-1"] });
         SnmpVariableSet read = await viaTwin.ReadAsync(["ifInOctets.1", "sysUpTime"]);
         Console.WriteLine($"{twins.Count} twins; core-1's twin answers ifInOctets.1 = {read["ifInOctets.1"]}");
@@ -50,7 +50,7 @@ internal static class ServeAndProxy
         #region tutorial-serve-and-proxy-replay
         SnmpVariableSample[] yesterday =
         [
-            new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-9"u8.ToArray()), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
+            new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-9"), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
             new(Oid.Parse("1.3.6.1.2.1.2.2.1.10.1"), SnmpValue.Counter32(31337), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
         ];
         await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-9", EndPoint = SnmpAddress.Parse("10.0.0.9") });

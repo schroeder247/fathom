@@ -224,6 +224,48 @@ public sealed class SmiValueTests
         Assert.Equal(7L, SnmpValue.Counter32(7).As<long>());
     }
 
+    // ── a value keeps to the range its syntax has ──────────────────────────────────────────────────
+
+    /// <summary>
+    /// RFC 2578 §7.1.8: TimeTicks is the time between two epochs <b>modulo 2^32</b>, in hundredths of a second
+    /// — a clock that wraps after 497 days, as every agent's sysUpTime does. Pinned at its ceiling instead, an
+    /// uptime past that read as 497 days for ever.
+    /// </summary>
+    [Fact]
+    public void A_duration_past_497_days_wraps_as_time_ticks_do()
+    {
+        TimeSpan uptime = TimeSpan.FromDays(498);                                   // 4,302,720,000 hundredths
+        const uint Wrapped = unchecked((uint)4_302_720_000);
+
+        Assert.Equal(7_752_704u, Wrapped);
+        Assert.Equal(new TimeTicks(Wrapped), TimeTicks.FromTimeSpan(uptime));
+        Assert.Equal(SnmpValue.TimeTicks(Wrapped), SnmpValue.From(uptime, SmiType.TimeTicks));
+    }
+
+    /// <summary>And a duration inside the range is the count it always was, to the hundredth.</summary>
+    [Fact]
+    public void A_duration_inside_the_range_is_its_hundredths()
+    {
+        Assert.Equal(new TimeTicks(123_456), TimeTicks.FromTimeSpan(TimeSpan.FromMilliseconds(1_234_560)));
+        Assert.Equal(new TimeTicks(uint.MaxValue), TimeTicks.FromTimeSpan(TimeSpan.FromMilliseconds(uint.MaxValue * 10L)));
+        Assert.Equal(new TimeTicks(0), TimeTicks.FromTimeSpan(TimeSpan.FromMilliseconds(uint.MaxValue * 10L + 10)));
+    }
+
+    /// <summary>
+    /// A number offered for an INTEGER is held to Integer32 (RFC 2578 §7.1.1) where it is coerced, as one
+    /// offered for a Counter32 is held to 32 bits: the one coercion every writing face shares refuses both the
+    /// same way.
+    /// </summary>
+    [Fact]
+    public void A_number_outside_Integer32_is_refused_for_an_integer_as_one_outside_32_bits_is_for_a_counter()
+    {
+        Assert.Throws<OverflowException>(() => SnmpValue.From(5_000_000_000L, SmiType.Counter32));
+        Assert.Throws<OverflowException>(() => SnmpValue.From(5_000_000_000L, SmiType.Integer));
+        Assert.Throws<OverflowException>(() => SnmpValue.From("-2147483649", SmiType.Integer));
+
+        Assert.Equal(SnmpValue.Integer(int.MinValue), SnmpValue.From("-2147483648", SmiType.Integer));
+    }
+
     // ── the interface holds for every implementer ──────────────────────────────────────────────────
 
     /// <summary>
@@ -251,5 +293,55 @@ public sealed class SmiValueTests
             Assert.Equal(T.Syntax, read.ToSnmpValue().Type);
             Assert.Equal(read, wire.Read<T>());
         }
+    }
+
+    /// <summary>
+    /// TimeTicks are hundredths of a second (RFC 2578 §7.1.8), and show at that resolution: <c>00:05:11.03</c>, as
+    /// net-snmp shows it, not <see cref="TimeSpan"/>'s <c>00:05:11.0300000</c>. Every path to the text agrees, and
+    /// the text parses back.
+    /// </summary>
+    [Theory]
+    [InlineData(31_103u, "00:05:11.03")]
+    [InlineData(0u, "00:00:00.00")]
+    [InlineData(30_847_607u, "3.13:41:16.07")]
+    public void TimeTicks_show_the_hundredths_they_carry(uint ticks, string shown)
+    {
+        Assert.Equal(shown, new TimeTicks(ticks).ToString());
+        Assert.Equal(shown, $"{new TimeTicks(ticks)}");
+        Assert.Equal(shown, SnmpValue.TimeTicks(ticks).ToString());
+        Assert.Equal(new TimeTicks(ticks), TimeTicks.Parse(shown));
+    }
+
+    /// <summary>
+    /// A counter is read as a difference (RFC 2578 §7.1.6), and the difference is wrap-safe: <c>now - before</c>
+    /// across a wrap is the increase, even under <c>checked</c>. Through the implicit conversion to an integer it
+    /// was a plain subtraction, which throws there.
+    /// </summary>
+    [Fact]
+    public void A_counter_minus_an_earlier_one_is_the_increase_across_a_wrap()
+    {
+        Assert.Equal(15u, checked(new Counter32(5) - new Counter32(uint.MaxValue - 9)));
+        Assert.Equal(15ul, checked(new Counter64(4) - new Counter64(ulong.MaxValue - 10)));
+    }
+
+    /// <summary>An address written without a port is the SNMP port, not port 0, where a datagram goes nowhere.</summary>
+    [Fact]
+    public void A_target_with_no_port_is_the_snmp_port()
+    {
+        Assert.Equal(161, ((IPEndPoint)new SnmpTarget { EndPoint = IPEndPoint.Parse("10.0.0.5") }.EndPoint).Port);
+        Assert.Equal(161, ((System.Net.DnsEndPoint)new SnmpTarget { EndPoint = new System.Net.DnsEndPoint("core-1", 0) }.EndPoint).Port);
+        Assert.Equal(1161, ((IPEndPoint)new SnmpTarget { EndPoint = IPEndPoint.Parse("10.0.0.5:1161") }.EndPoint).Port);
+    }
+    /// <summary>
+    /// Text is an OCTET STRING of its UTF-8 octets (RFC 3411 §5's SnmpAdminString; a DisplayString when it is ASCII), so
+    /// a caller says <c>OctetString("core-1")</c> rather than the encoding at every call.
+    /// </summary>
+    [Fact]
+    public void Text_is_an_octet_string_of_its_utf8_octets()
+    {
+        Assert.Equal(SnmpValue.OctetString("core-1"u8.ToArray()), SnmpValue.OctetString("core-1"));
+        Assert.Equal(Encoding.UTF8.GetBytes("Zürich edge"), SnmpValue.OctetString("Zürich edge").AsBytes().ToArray());
+        Assert.Equal("Zürich edge", SnmpValue.OctetString("Zürich edge").ToString());
+        Assert.Throws<ArgumentNullException>(() => SnmpValue.OctetString((string)null!));
     }
 }

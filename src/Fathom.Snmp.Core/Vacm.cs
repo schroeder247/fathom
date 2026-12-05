@@ -392,7 +392,9 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
 /// <summary>
 /// An <see cref="ISnmpAgent"/> decorator that enforces <see cref="Vacm"/> access control (RFC 3415). A read of
 /// an out-of-view object returns <c>noSuchObject</c> (GET) / <c>endOfMibView</c> (GETNEXT/BULK) rather than the
-/// value; a write outside the write view is refused with <c>authorizationError</c>. An unknown community (no
+/// value, and a write of one is refused with <c>noAccess</c>; a group granted no view of the kind the
+/// operation needs — no read view for a read, no write view for a write — is refused whole with
+/// <c>authorizationError</c> (RFC 3413 §3.2(5)). An unknown community (no
 /// group) is dropped. Compose it over any agent: <c>new VacmAgent(new SnmpAgent(data), vacm)</c>. Access is keyed
 /// on the request context's (securityModel, securityName) — communities for v1/v2c, the USM user name for v3
 /// (map it with <see cref="Vacm.AddUser"/>).
@@ -451,6 +453,18 @@ public sealed class VacmAgent : ISnmpAgent
             return await _inner.HandleAsync(request, context with { WriteView = oid => _vacm.InView(write, oid) }, cancellationToken).ConfigureAwait(false);
         }
 
+        // The same two denials on a read. A group granted no read view at all -- RFC 3415 §3.2's noSuchView, or
+        // noAccessEntry for one granted nothing -- is authorizationError(16), index 0 (RFC 3413 §3.2(5)), as it
+        // is on a write. Left to the traversal below, a view that holds nothing answers noSuchObject and
+        // endOfMibView, which tell a manager the agent has no such objects when what it has is no right to them.
+        // Only a request earns the refusal: anything else goes on to the responder, which drops it. And only
+        // from a version that has the status: RFC 1157 has none, and its own answer to a name its view does
+        // not hold -- noSuchName, naming the binding (§4.1.2, §4.1.3) -- is what a v1 manager is given below
+        // for a view that holds nothing.
+        if (!isV1 && pdu.Type is PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest
+            && pdu.Varbinds.Count > 0 && _vacm.Admits(read, pdu.Varbinds[0].Oid) is VacmAccess.NoView)
+            return Denied(request, errorStatus: SnmpErrorStatus.AuthorizationError, errorIndex: 0);
+
         // RFC 3415 places the view INSIDE the operation: narrow the context so the responder's traversal skips
         // denied subtrees (a GETNEXT/GETBULK walk continues past them instead of terminating).
         SnmpRequestContext confined = context with { ReadView = oid => _vacm.InView(read, oid) };
@@ -485,13 +499,13 @@ public sealed class VacmAgent : ISnmpAgent
 
     // The status is RFC 3416's; the codec translates it for a v1 peer (SnmpErrorStatus.ForVersion), so this
     // decorator says what it means and nothing here has to know which version asked.
-    private static SnmpMessage Denied(SnmpMessage request, int errorStatus, int errorIndex) => request with
+    private static SnmpMessage Denied(SnmpMessage request, SnmpErrorStatus errorStatus, int errorIndex) => request with
     {
         Pdu = new Pdu
         {
             Type = PduType.Response,
             RequestId = request.Pdu.RequestId,
-            ErrorStatus = errorStatus,
+            Status = errorStatus,
             ErrorIndex = errorIndex,
             Varbinds = request.Pdu.Varbinds,
         },

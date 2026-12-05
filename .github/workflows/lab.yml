@@ -10,6 +10,11 @@ on:
   workflow_dispatch:
   workflow_call:
 
+# Read the repository and nothing more: no job here writes to it, and a token that cannot write is one a
+# compromised step cannot misuse.
+permissions:
+  contents: read
+
 jobs:
   lab:
     runs-on: ubuntu-latest

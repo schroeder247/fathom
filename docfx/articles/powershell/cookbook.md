@@ -116,18 +116,18 @@ Target             Object                       Value
 ------             ------                       -----
 core-1             sysName.0                    core-1
 core-1             sysLocation.0                dc-a, rack 4
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 ```
 
 ## 4. Use a value as a number, a string or a time
 
-`Value` is the typed SNMP value; cast it to the .NET type you want.
+`Value` is already the .NET value it reads as: a counter a number, TimeTicks a timespan, text a string.
 
 ```powershell
 $upTime = Get-SnmpValue -Target core-1 -Object sysUpTime
 $octets = Get-SnmpValue -Target core-1 -Object ifInOctets.1
-"core-1 has been up {0:N0} hours" -f ([timespan]$upTime.Value).TotalHours
-"port 1 has received {0:N0} MB" -f ([long]$octets.Value / 1MB)
+"core-1 has been up {0:N0} hours" -f $upTime.Value.TotalHours
+"port 1 has received {0:N0} MB" -f ($octets.Value / 1MB)
 ```
 
 ```Output
@@ -175,7 +175,7 @@ Target             Object                       Value
 ------             ------                       -----
 core-1             sysDescr.0                   Fathom lab switch
 core-1             sysObjectID.0                linux
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 core-1             sysContact.0                 noc@example.net
 core-1             sysName.0                    core-1
 core-1             sysLocation.0                dc-a, rack 4
@@ -260,8 +260,8 @@ Target          Answers SysName
 `-WhatIf` says what a write would do; `-Confirm:$false` makes it without asking.
 
 ```powershell
-Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 7' -WhatIf
-Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 7' -Confirm:$false
+Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 7' -WhatIf
+Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 7' -Confirm:$false
 Get-SnmpValue -Target core-1 -Object sysLocation
 ```
 
@@ -405,11 +405,9 @@ Get-SnmpArpEntry -Target core-1
 ```
 
 ```Output
-Interface       : 1
-Address         : 10.40.0.9
-PhysicalAddress : 001A2B000009
-Type            : Dynamic
-State           : Reachable
+Target             Address                                  PhysicalAddress   Interface State
+------             -------                                  ---------------   --------- -----
+core-1             10.40.0.9                                001A2B000009              1 Reachable
 ```
 
 ## 22. Walk the lab as a drive
@@ -482,7 +480,8 @@ RFC 3414 expands a passphrase to a key before any engine is involved; that key, 
 secret store should hold.
 
 ```powershell
-ConvertTo-SnmpUsmKey -Passphrase 'auth-pass' -Auth HmacSha256 | Format-List
+$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256 | Format-List
 ```
 
 ```Output

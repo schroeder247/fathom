@@ -21,7 +21,7 @@ builder.Configuration
 // Put the directory LAST instead and it overrides the file — which is what a site wants when the
 // directory is authoritative for everything. Both are legitimate; the order is the decision.
 
-builder.Services.AddFathom(builder.Configuration.GetSection("Fathom"));
+builder.Services.AddFathom(builder.Configuration);
 ```
 
 Both are layers of one configuration, merged by the framework. Neither has to know about the other.

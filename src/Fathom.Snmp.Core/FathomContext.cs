@@ -94,7 +94,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
         // through FathomLayeredSource rather than AddConfiguration so a list the layer writes is the layer's
         // whole: the base's items at that key are hidden, never merged with the written ones by position.
         var writable = new FathomConfigurationSource();
-        manager.Sources.Add(new FathomLayeredSource(configuration, writable));
+        manager.Sources.Add(new FathomLayeredSource(configuration, writable, origin));
         manager.Sources.Add(writable);
         FathomContext context = Realise(manager, services);
         context._origin = origin;
@@ -373,6 +373,16 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
     /// built from; the last is the writable layer <see cref="Set(string, object?)"/> writes.
     /// </summary>
     public IList<IConfigurationSource> Sources => _configuration.Sources;
+
+    /// <summary>
+    /// The files its configuration was read from, each as a full path, in the order they were read (a later one wins):
+    /// the file <c>From(path)</c> or <c>Set-FathomContext -Path</c> named, and any beside it the configuration layers.
+    /// Empty when the configuration was given in code or in the session. A followed file is still listed after it is
+    /// deleted, as the context keeps its targets.
+    /// </summary>
+    public IReadOnlyList<string> Files => _origin is null
+        ? []
+        : [.. _origin.Providers.OfType<FileConfigurationProvider>().Select(file => Located(file.Source))];
 
     IDictionary<string, object> IConfigurationBuilder.Properties => ((IConfigurationBuilder)_configuration).Properties;
 

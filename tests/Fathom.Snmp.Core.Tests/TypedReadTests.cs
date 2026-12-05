@@ -96,10 +96,11 @@ public sealed class TypedReadTests
     {
         var agent = new Answering(_ => SnmpValue.Exception(absence));
 
-        SnmpProtocolException refused = await Assert.ThrowsAsync<SnmpProtocolException>(
+        SnmpNoSuchObjectException refused = await Assert.ThrowsAsync<SnmpNoSuchObjectException>(
             async () => await agent.GetValueAsync(IfInOctets.Instance(3)));
 
-        Assert.Contains(absence.ToString(), refused.Message, StringComparison.Ordinal);
+        Assert.Equal(absence, refused.Kind);
+        Assert.Equal(IfInOctets.Instance(3).ToOid(), refused.Object);
     }
 
     /// <summary>A caller polling an object a device may not implement asks instead of catching.</summary>

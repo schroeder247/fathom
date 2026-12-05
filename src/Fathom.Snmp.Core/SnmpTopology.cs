@@ -243,9 +243,7 @@ public static class SnmpTopology
     public static async ValueTask<(string Id, LldpMib.LldpChassisIdSubtype Subtype)?> ChassisAsync(this ISnmpQueryable device, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(device);
-        var asked = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in device.GetAsync(ChassisAsked, cancellationToken).ConfigureAwait(false))
-            asked.Add(sample);
+        List<SnmpVariableSample> asked = await device.GetAsync(ChassisAsked, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         return Chassis(SnmpVariableSet.From(asked));
     }
 

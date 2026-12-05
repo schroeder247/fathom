@@ -35,7 +35,7 @@ A context over it, and the names it answers in (from a file, `FathomContext.From
 
 <!-- snippet: compose-a-request-setup -->
 ```csharp
-using FathomContext context = FathomContext.From(configuration);
+await using FathomContext context = FathomContext.From(configuration);
 
 ISnmpChannelFactory factory = context.Channels;        // mints channels over the context's one socket set
 SnmpMib mib = context.Mib;                             // the names the context resolves against
@@ -62,7 +62,7 @@ Console.WriteLine($"{read.Get<string>("sysName")} up {read.Get<TimeSpan>("sysUpT
 Output:
 
 ```text
-core-1 up 00:20:34.5600000
+core-1 up 00:20:34.56
 ```
 
 A name resolves through the MIB the channel was minted with, and means every instance it names: a scalar's
@@ -111,7 +111,7 @@ SnmpVariableSet system = await channel.SnapshotAsync("system");
 SnmpVariableSet later = await channel.SnapshotAsync("system");
 
 foreach (SnmpVariableDelta change in system.Diff(later).Changed)
-    Console.WriteLine(change);                          // sysUpTimeInstance: 00:20:34.5700000 → 00:20:34.5800000
+    Console.WriteLine(change);                          // sysUpTimeInstance: 00:20:34.57 → 00:20:34.58
 ```
 
 A walk that streams is `WalkAsync` — see [Walk a subtree and read tables](walk-and-tables.md).

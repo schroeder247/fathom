@@ -57,6 +57,7 @@ internal sealed class PowerShellLoggerProvider : ILoggerProvider
 
     private readonly Channel<FathomLogRecord> _records;
     private readonly TimeProvider _clock;
+    private readonly AsyncLocal<bool> _listening = new();
     private long _dropped;
 
     public PowerShellLoggerProvider(TimeProvider? clock = null)
@@ -73,6 +74,24 @@ internal sealed class PowerShellLoggerProvider : ILoggerProvider
     /// <summary>How many records were dropped since this was last asked, and reset.</summary>
     public long TakeDropped() => Interlocked.Exchange(ref _dropped, 0);
 
+    /// <summary>
+    /// <b>-Verbose opens the wire.</b> Until the scope is disposed, the records the shell is otherwise quiet about
+    /// (<see cref="PowerShellLog.Quiet"/>: each request, retransmit and error-status of a read) are queued for the code
+    /// that runs in it, and everything it starts: the scope is an <see cref="AsyncLocal{T}"/>, so a read the cmdlet
+    /// started carries it to whatever thread the reply arrives on, and a poll on its own timer does not.
+    /// </summary>
+    public IDisposable Listen()
+    {
+        bool was = _listening.Value;
+        _listening.Value = true;
+        return new Listening(this, was);
+    }
+
+    private sealed class Listening(PowerShellLoggerProvider provider, bool was) : IDisposable
+    {
+        public void Dispose() => provider._listening.Value = was;
+    }
+
     /// <inheritdoc/>
     public ILogger CreateLogger(string categoryName) => new ShellLogger(this, categoryName);
 
@@ -81,9 +100,11 @@ internal sealed class PowerShellLoggerProvider : ILoggerProvider
 
     private sealed class ShellLogger(PowerShellLoggerProvider provider, string category) : ILogger
     {
+        private readonly bool _quiet = PowerShellLog.Quiet(category);
+
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
+        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && (!_quiet || provider._listening.Value);
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
@@ -99,13 +120,16 @@ internal sealed class PowerShellLoggerProvider : ILoggerProvider
 /// <summary>The shell's half of logging: the provider a context gets, and a cmdlet writing what it queued.</summary>
 internal static class PowerShellLog
 {
+    // A read's wire (a request, a retransmit, an error-status), its span and the resilience pipeline's telemetry.
+    private static readonly string[] QuietCategories =
+        [FathomLogKind.Category(FathomLogKind.Wire, null), FathomLogKind.Category(FathomLogKind.Reads, null), "Polly"];
+
     /// <summary>
-    /// What every context the module makes holds: the shell's logging provider — quiet, by default, for the
-    /// records a cmdlet already reports as its own outcome. A read's wire (<c>Fathom.Snmp.Wire</c>: a retransmit,
-    /// an error-status), its span (<c>Fathom.Reads</c>) and the resilience pipeline's telemetry (<c>Polly</c>)
-    /// are the error record the cmdlet writes, said again; replayed by a later cmdlet they would be noise. The
-    /// configuration's provider words are longer categories and so win: <c>Logging: { Providers: { PowerShell: Debug } }</c>
-    /// turns them on.
+    /// What every context the module makes holds: the shell's logging provider — quiet, unless a cmdlet runs with
+    /// <c>-Verbose</c>, about the records a cmdlet already reports as its own outcome. A read's wire, its span and the
+    /// resilience pipeline's telemetry (<see cref="Quiet"/>) are the error record the cmdlet writes, said again, and
+    /// replayed by a later cmdlet they would be noise; asked for with <c>-Verbose</c> they are how a read went, and
+    /// the cmdlet writes them as its verbose records (<see cref="PowerShellLoggerProvider.Listen"/>).
     /// </summary>
     public static void Compose(IServiceCollection services)
     {
@@ -113,11 +137,22 @@ internal static class PowerShellLog
         services.AddSnmpMibCompiler();
         services.AddSingleton<PowerShellLoggerProvider>();
         services.AddSingleton<ILoggerProvider>(provider => provider.GetRequiredService<PowerShellLoggerProvider>());
+        // Every level reaches the provider for these, and the provider is what keeps them quiet outside -Verbose:
+        // the host's filter is per category, and -Verbose is per invocation.
         services.Configure<LoggerFilterOptions>(filters =>
         {
-            foreach (string category in (string[])[FathomLogKind.Category(FathomLogKind.Wire, null), FathomLogKind.Category(FathomLogKind.Reads, null), "Polly"])
-                filters.Rules.Add(new LoggerFilterRule(typeof(PowerShellLoggerProvider).FullName, category, LogLevel.None, null));
+            foreach (string category in QuietCategories)
+                filters.Rules.Add(new LoggerFilterRule(typeof(PowerShellLoggerProvider).FullName, category, LogLevel.Trace, null));
         });
+    }
+
+    /// <summary>Whether <paramref name="category"/> is one the shell is quiet about unless <c>-Verbose</c> asks.</summary>
+    /// <param name="category">The record's category.</param>
+    public static bool Quiet(string category)
+    {
+        foreach (string prefix in QuietCategories)
+            if (category.StartsWith(prefix, StringComparison.Ordinal) && (category.Length == prefix.Length || category[prefix.Length] == '.')) return true;
+        return false;
     }
 
     /// <summary>The queue of the context's records, or <see langword="null"/> for a context the module did not make.</summary>
@@ -135,6 +170,14 @@ internal static class PowerShellLog
             cmdlet.WriteWarning($"{dropped} log record(s) were dropped: the context keeps the latest {PowerShellLoggerProvider.Capacity} until a Fathom cmdlet reports them");
         while (log.Records.TryRead(out FathomLogRecord? record))
         {
+            // Asked for with -Verbose, a read's wire is how it went -- even its warnings, which the cmdlet's own
+            // error record already says.
+            if (Quiet(record.Category))
+            {
+                cmdlet.WriteVerbose(record.ToString());
+                continue;
+            }
+
             switch (record.Level)
             {
                 case LogLevel.Critical or LogLevel.Error or LogLevel.Warning: cmdlet.WriteWarning(record.ToString()); break;

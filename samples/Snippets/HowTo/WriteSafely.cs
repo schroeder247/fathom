@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Fathom;
+using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,12 +13,10 @@ internal static class WriteSafely
     public static async Task<Varbind> OneObjectAsync(ISnmpChannel channel)
     {
         #region write-safely-one-object
-        var newName = new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("edge-9"u8.ToArray()));
-
-        await foreach (SnmpVariableSample written in channel.SetAsync([newName]))
-            Console.WriteLine($"{written.Object.Name} is now {written.Value}");
+        string now = await channel.SetValueAsync(SnmpV2Mib.SysName, "edge-9");     // one SET, typed by the MIB, awaited
+        Console.WriteLine($"sysName.0 is now {now}");
         #endregion
-        return newName;
+        return new Varbind(SnmpV2Mib.SysName.Instance.ToOid(), SnmpValue.OctetString("edge-9"));
     }
 
     public static async Task RefusedAsync(ISnmpChannel channel, Varbind newName)
@@ -39,8 +38,8 @@ internal static class WriteSafely
         #region write-safely-one-pdu
         await foreach (SnmpVariableSample _ in channel.SetAsync(
         [
-            new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("edge-9"u8.ToArray())),
-            new Varbind(Oid.Parse("1.3.6.1.2.1.1.6.0"), SnmpValue.OctetString("DC1 rack A"u8.ToArray())),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("edge-9")),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.1.6.0"), SnmpValue.OctetString("DC1 rack A")),
         ])) { }
         #endregion
     }

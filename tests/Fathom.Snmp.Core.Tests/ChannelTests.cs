@@ -135,7 +135,7 @@ public class ChannelTests
         SnmpErrorException failed = await Assert.ThrowsAsync<SnmpErrorException>(
             async () => await DrainAsync(channel.GetAsync(["1.3.6.1.2.1.1.1.0"])));
 
-        Assert.Equal(5, failed.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.GenErr, failed.ErrorStatus);
     }
 
     /// <summary>A write is a read of the result, so it yields like everything else.</summary>

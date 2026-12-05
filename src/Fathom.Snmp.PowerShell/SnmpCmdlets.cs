@@ -26,6 +26,47 @@ namespace Fathom.PowerShell;
 /// </remarks>
 public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
 {
+    /// <summary>Only this module's cmdlets derive from it: a base open to other assemblies is an extension point nobody designed.</summary>
+    private protected SnmpCmdletBase()
+    {
+    }
+
+    private IDisposable? _listening;
+
+    /// <summary>
+    /// With <c>-Verbose</c> (or <c>$VerbosePreference</c> set to show it), this invocation's reads say how they went:
+    /// each request, retransmit and error-status, as verbose records — written after each pipeline item and at the end.
+    /// </summary>
+    protected override void BeginProcessing()
+    {
+        bool verbose = MyInvocation.BoundParameters.TryGetValue("Verbose", out object? bound)
+            ? bound is SwitchParameter { IsPresent: true }
+            : GetVariableValue("VerbosePreference") is ActionPreference preference && preference is not (ActionPreference.SilentlyContinue or ActionPreference.Ignore);
+        if (verbose && PowerShellLog.Of(Context) is { } log) _listening = log.Listen();
+    }
+
+    /// <summary>What the reads said, for a <c>-Verbose</c> invocation; a derived end calls this last.</summary>
+    protected override void EndProcessing()
+    {
+        if (_listening is not null) this.WriteLog(Context);
+    }
+
+    /// <summary>Closes the <c>-Verbose</c> scope, however the invocation ended.</summary>
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Closes the <c>-Verbose</c> scope.</summary>
+    /// <param name="disposing">Whether this is <see cref="Dispose()"/>.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing) return;
+        _listening?.Dispose();
+        _listening = null;
+    }
+
     /// <summary>
     /// The device: a target's name in the context (<c>core-1</c>), an address (<c>host</c>, <c>host:port</c>,
     /// <c>[::1]:161</c>), a <see cref="SnmpTarget"/>, a node of the tree, or a row with a <c>Target</c>,
@@ -41,6 +82,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
 
     /// <summary>The community string, for an address given here; <c>public</c> when not given.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
+    [SecretTextTransformation(Blank = "public")]
     public string Community { get; set; } = "public";
 
     /// <summary>
@@ -49,11 +91,21 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     /// </summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
     [Alias("TimeoutSeconds")]
-    [IntervalTransformation]
+    [IntervalTransformation(Blank = "5s")]
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// How many times a request is sent again after the first goes unanswered; 2 when not given, so a silent
+    /// device costs three timeouts. <c>-Retries 0</c> asks once.
+    /// </summary>
+    [Parameter(ValueFromPipelineByPropertyName = true)]
+    [ValidateRange(0, 100)]
+    [BlankIsUnset(2)]
+    public int Retries { get; set; } = 2;
 
     /// <summary>The protocol version, for an address given here; v2c when not given. <c>V3</c> needs <see cref="User"/>.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
+    [BlankIsUnset(null)]
     public SnmpVersion? Version { get; set; }
 
     /// <summary>
@@ -62,7 +114,82 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     /// </summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
     [Alias("UserName")]
+    [BlankIsUnset(null)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? User { get; set; }
+
+    /// <summary>
+    /// <b>Several devices are each device in turn.</b> <c>-Target core-1, core-2</c> is the shell's first idiom for
+    /// "these", and the cmdlet guidelines ask it of every parameter that names what is acted on: an array is processed
+    /// exactly as if its devices had been piped, one <see cref="ProcessTarget"/> each.
+    /// </summary>
+    protected sealed override void ProcessRecord()
+    {
+        if (Several(Target) is not { } devices)
+        {
+            ProcessOne();
+            if (_listening is not null) this.WriteLog(Context);
+            return;
+        }
+
+        foreach (object device in devices)
+        {
+            Target = device;
+            ProcessOne();
+        }
+
+        if (_listening is not null) this.WriteLog(Context);
+    }
+
+    // One unusable item -- a name nothing answers to, a row with no device column -- is that item's error, and the
+    // items beside it are still processed: a list with one decommissioned host in it is the list most worth reading.
+    private void ProcessOne()
+    {
+        try { ProcessTarget(); }
+        catch (UnusableTargetException unusable) { Unusable(unusable.ErrorRecord); }
+    }
+
+    /// <summary>What to do with an item that names no usable device: its own non-terminating error.</summary>
+    /// <param name="refusal">Why, with the item as its target object.</param>
+    private protected virtual void Unusable(ErrorRecord refusal) => WriteError(refusal);
+
+    // The refusal of one pipeline item, as the record the shell shows for it. A type of its own, so the loop above
+    // catches this and nothing else the shell throws through a cmdlet (a stopped pipeline is a RuntimeException too).
+    private sealed class UnusableTargetException : RuntimeException
+    {
+        public UnusableTargetException()
+        {
+        }
+
+        public UnusableTargetException(string message)
+            : base(message)
+        {
+        }
+
+        public UnusableTargetException(string message, Exception innerException)
+            : base(message, innerException)
+        {
+        }
+
+        public UnusableTargetException(string message, string id, ErrorCategory category, object? item, Exception? inner = null)
+            : base(message, inner, new ErrorRecord(new ItemNotFoundException(message, inner), id, category, item))
+        {
+        }
+    }
+
+    /// <summary>Act on the one device <see cref="Target"/> names now.</summary>
+    protected abstract void ProcessTarget();
+
+    // What `-Target a, b` binds: the shell's object[], or a list a script built. A name, a device, a node, a
+    // neighbour and a row are each one device, whatever interfaces they happen to carry.
+    private static IEnumerable<object>? Several(object target) => target switch
+    {
+        PSObject { BaseObject: PSCustomObject } => null,
+        PSObject wrapped => Several(wrapped.BaseObject),
+        string or SnmpTarget or IFathomTargetNode or SnmpNeighbor => null,
+        System.Collections.IList many => many.Cast<object>(),
+        _ => null,
+    };
 
     /// <summary>The session's context.</summary>
     protected internal static FathomContext Context => FathomContexts.Current(Runspace.DefaultRunspace);
@@ -79,15 +206,16 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     /// <summary>A channel to it, minted by the context.</summary>
     protected ISnmpChannel Open() => Context.Channels.Create(Device);
 
-    private SnmpTarget Resolve(object target) => target switch
+    // A device the context holds -- by name, as a node piped from a scope, as a neighbour it knows -- is what the
+    // configuration says it is, with this call's words over it (Override). A node piped from a scope took the
+    // configuration's words alone, so -Timeout, -Retries and -Community applied to `-Target core-1` and not to
+    // `$scope | Get-SnmpValue`, the same device.
+    private SnmpTarget Resolve(object target) => (target is PSObject wrapped ? wrapped.BaseObject : target) switch
     {
-        // A row from Import-Csv, ConvertFrom-Json or [pscustomobject]: the column that names the device.
-        PSObject { BaseObject: PSCustomObject } row => FromRow(row),
-        PSObject wrapped => Resolve(wrapped.BaseObject),
         SnmpTarget device => device,
-        IFathomTargetNode node => node.Target,
+        IFathomTargetNode node => Override(node.Target),
         // A neighbour heard on LLDP: the device it names when that is in the context, else the address it is managed at.
-        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Context.Environments.TryGet(named, out IFathomTargetNode? known) => known.Target,
+        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Context.Environments.TryGet(named, out IFathomTargetNode? known) => Override(known.Target),
         SnmpNeighbor neighbor when neighbor.ManagementAddresses.Count > 0 => new SnmpTarget
         {
             Name = neighbor.SystemName is { Length: > 0 } named ? named : neighbor.ChassisId,
@@ -95,7 +223,9 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
             Community = Community,
             Timeout = Timeout,
         },
-        SnmpNeighbor neighbor => throw new PSArgumentException($"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the context and reports no management address"),
+        SnmpNeighbor neighbor => throw new UnusableTargetException(
+            $"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the context and reports no management address",
+            "NeighborNotManaged", ErrorCategory.ObjectNotFound, neighbor),
         string name when Context.Environments.TryGet(name, out IFathomTargetNode? node) => Override(node.Target),
         string address => Override(new SnmpTarget
         {
@@ -104,11 +234,13 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
             Community = Community,
             Timeout = Timeout,
         }),
-        _ => throw new PSArgumentException($"'{target}' is not a target: give a name in the context, an address, or a target"),
+        // Anything else names its device by a property, as a row does: a row from Import-Csv, ConvertFrom-Json or
+        // [pscustomobject], and equally a directory's computer object or a record a script's own class declares.
+        _ => FromRow(PSObject.AsPSObject(target)),
     };
 
     /// <summary>The columns a row may name its device by, in the order they are trusted.</summary>
-    private static readonly string[] AddressColumns = ["Target", "Address", "ComputerName", "HostName", "IPAddress", "Host", "Name"];
+    private static readonly string[] AddressColumns = ["Target", "Address", "ComputerName", "DNSHostName", "HostName", "IPAddress", "Host", "Name"];
 
     // A row's device: its address column, named by its Name column when it has both -- so a spreadsheet of
     // names and addresses reads as names, and a row naming a device the context already knows is that device.
@@ -117,8 +249,9 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         string? Column(string name) => row.Properties[name]?.Value is { } value && value.ToString() is { Length: > 0 } text ? text.Trim() : null;
 
         string address = AddressColumns.Select(Column).FirstOrDefault(value => value is not null)
-            ?? throw new PSArgumentException(
-                $"this row names no device: give it one of the columns {string.Join(", ", AddressColumns)}");
+            ?? throw new UnusableTargetException(
+                $"'{row}' names no device: give a name in the context, an address, a target, or an object with one of the properties {string.Join(", ", AddressColumns)}",
+                "NoTargetProperty", ErrorCategory.InvalidData, row);
         SnmpTarget target = Resolve(address);
         return Column("Name") is { } name && !string.Equals(name, address, StringComparison.Ordinal) && !Context.Environments.TryGet(address, out _)
             ? target with { Name = name }
@@ -140,7 +273,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
             // The shell's own vocabulary for "there is nothing by that name": ObjectNotFound, an id a script can
             // match, and the name as the target object.
             string message = $"no target named '{address}' in the context, and it is not an address: {bad.Message}";
-            throw new RuntimeException(message, bad, new ErrorRecord(new ItemNotFoundException(message, bad), "TargetNotFound", ErrorCategory.ObjectNotFound, address));
+            throw new UnusableTargetException(message, "TargetNotFound", ErrorCategory.ObjectNotFound, address, bad);
         }
     }
 
@@ -149,6 +282,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     {
         if (MyInvocation.BoundParameters.ContainsKey(nameof(Community))) target = target with { Community = Community };
         if (MyInvocation.BoundParameters.ContainsKey(nameof(Timeout))) target = target with { Timeout = Timeout };
+        if (MyInvocation.BoundParameters.ContainsKey(nameof(Retries))) target = target with { Retries = Retries };
         if (Version is { } version) target = target with { Version = version };
         if (User is { Length: > 0 } user)
         {
@@ -322,18 +456,42 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     /// match, and the target it happened to.
     /// </summary>
     private protected void Failed(SnmpException failure, object? target = null)
-        => WriteError(new ErrorRecord(failure, "SnmpFailed", Category(failure), target ?? TargetName));
+        => WriteError(new ErrorRecord(failure, ErrorId(failure), Category(failure), target ?? TargetName));
 
     /// <summary>What kind of failure this is, in the shell's own words rather than ours.</summary>
     internal static ErrorCategory Category(SnmpException failure) => failure switch
     {
         SnmpUnreachableException => ErrorCategory.ConnectionError,        // it did not answer
+        SnmpNoSuchObjectException => ErrorCategory.ObjectNotFound,        // it answered that there is nothing there
         SnmpAuthenticationException => ErrorCategory.SecurityError,       // it refused us
         SnmpErrorException => ErrorCategory.InvalidOperation,             // it answered, with an error-status
         SnmpOverloadedException => ErrorCategory.LimitsExceeded,          // too much at once
         SnmpMessageSizeException => ErrorCategory.LimitsExceeded,         // too large for one datagram
         SnmpProtocolException => ErrorCategory.ProtocolError,             // the bytes did not parse
+        SnmpRefusedException => ErrorCategory.PermissionDenied,           // this process's own policy said no
+        SnmpUnknownObjectException => ErrorCategory.InvalidArgument,      // a name no MIB here defines
+        SnmpRequestIdInUseException => ErrorCategory.ResourceBusy,        // the exchange had no free request id
         _ => ErrorCategory.NotSpecified,
+    };
+
+    /// <summary>
+    /// The id a script matches a failure on (<c>$_.FullyQualifiedErrorId</c>, <c>-ErrorVariable</c>), one per kind:
+    /// a timeout is not a refusal, and a script that retries the one should not retry the other. Every failure was
+    /// <c>SnmpFailed</c>.
+    /// </summary>
+    internal static string ErrorId(SnmpException failure) => failure switch
+    {
+        SnmpUnreachableException => "SnmpNoAnswer",
+        SnmpNoSuchObjectException => "SnmpNoSuchObject",
+        SnmpAuthenticationException => "SnmpAuthenticationFailed",
+        SnmpErrorException => "SnmpErrorStatus",
+        SnmpOverloadedException => "SnmpOverloaded",
+        SnmpMessageSizeException => "SnmpMessageTooLarge",
+        SnmpProtocolException => "SnmpProtocolError",
+        SnmpRefusedException => "SnmpRefused",
+        SnmpUnknownObjectException => "SnmpUnknownObject",
+        SnmpRequestIdInUseException => "SnmpBusy",
+        _ => "SnmpFailed",
     };
 
     /// <summary>What to call the device in an error record, without asking the configuration to resolve it again.</summary>
@@ -348,30 +506,12 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         }
     }
 
-    /// <summary>Ctrl+C, and a pipeline being stopped: the shell's stop becomes the SDK's cancellation token.</summary>
-    protected override void StopProcessing() => _stopping.Cancel();
-
     /// <summary>
-    /// Cancelled when the shell stops this cmdlet. Named for the token rather than the state because
-    /// <see cref="Cmdlet.Stopping"/> already means "is it stopping", and one word may not mean two things.
+    /// Cancelled when the shell stops this cmdlet (Ctrl+C, <c>Select-Object -First</c>, a stopped pipeline): the
+    /// engine's own token, so every read handed it stops at the wire. Named for the token rather than the state
+    /// because <see cref="Cmdlet.Stopping"/> already means "is it stopping", and one word may not mean two things.
     /// </summary>
-    protected CancellationToken StoppingToken => _stopping.Token;
-
-    private readonly CancellationTokenSource _stopping = new();
-
-    /// <inheritdoc/>
-    public void Dispose()
-    {
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
-    }
-
-    /// <summary>Release what this cmdlet holds; a derived cmdlet that holds more overrides this and calls back.</summary>
-    /// <param name="disposing">Whether managed state is being released.</param>
-    protected virtual void Dispose(bool disposing)
-    {
-        if (disposing) _stopping.Dispose();
-    }
+    protected CancellationToken StoppingToken => PipelineStopToken;
 }
 
 /// <summary>
@@ -392,6 +532,11 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
 /// </remarks>
 public abstract class SnmpReadCmdletBase : SnmpCmdletBase
 {
+    /// <summary>Only this module's cmdlets derive from it: a base open to other assemblies is an extension point nobody designed.</summary>
+    private protected SnmpReadCmdletBase()
+    {
+    }
+
     /// <summary>How many devices to read at once when several are piped in; 32 when not given.</summary>
     [Parameter]
     [ValidateRange(1, 1024)]
@@ -400,7 +545,7 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
     private readonly List<SnmpTarget> _targets = [];
 
     /// <summary>Gathers the device each pipeline item names; reading starts once the pipeline has said them all.</summary>
-    protected override void ProcessRecord() => _targets.Add(Device);
+    protected override void ProcessTarget() => _targets.Add(Device);
 
     /// <summary>
     /// How to read one device. Called once, on the pipeline thread, so it may capture what the runspace owns
@@ -423,6 +568,12 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
 
     /// <inheritdoc/>
     protected override void EndProcessing()
+    {
+        Read();
+        base.EndProcessing();
+    }
+
+    private void Read()
     {
         if (_targets.Count == 0) return;
         Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> read = Reader();
@@ -531,12 +682,11 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
         }
     }
 
-    /// <summary>A sample as the shell should see it: stamped with the device it came from.</summary>
+    /// <summary>A sample stamped with the device it came from; the shell reads its value through the type's own members (<see cref="SnmpSampleView"/>).</summary>
     /// <param name="sample">What the device answered.</param>
     /// <param name="target">The device.</param>
-    /// <param name="mib">The MIB its value renders through.</param>
-    private protected static object Stamped(SnmpVariableSample sample, SnmpTarget target, SnmpMib mib)
-        => SnmpSampleView.From(sample with { Target = sample.Target ?? target.Name }, mib);
+    private protected static object Stamped(SnmpVariableSample sample, SnmpTarget target)
+        => sample with { Target = sample.Target ?? target.Name };
 }
 
 /// <summary>
@@ -613,23 +763,23 @@ public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
         if (groups.Length > 0)
         {
             SnmpObjectReference[] plain = [.. asked.Where(reference => !types.TryGetGroup(reference.Oid, out _))];
-            return (target, cancellationToken) => WithGroupsAsync(channels.Create(target), plain, groups, target, mib, cancellationToken);
+            return (target, cancellationToken) => WithGroupsAsync(channels.Create(target), plain, groups, target, cancellationToken);
         }
 
-        if (Next) return (target, cancellationToken) => channels.Create(target).GetNextAsync(asked, cancellationToken).Select(sample => Stamped(sample, target, mib));
-        if (bulk) return (target, cancellationToken) => channels.Create(target).GetBulkAsync(asked, nonRepeaters, maxRepetitions, cancellationToken).Select(sample => Stamped(sample, target, mib));
-        return (target, cancellationToken) => channels.Create(target).GetAsync(asked, cancellationToken).Select(sample => Stamped(sample, target, mib));
+        if (Next) return (target, cancellationToken) => channels.Create(target).GetNextAsync(asked, cancellationToken).Select(sample => Stamped(sample, target));
+        if (bulk) return (target, cancellationToken) => channels.Create(target).GetBulkAsync(asked, nonRepeaters, maxRepetitions, cancellationToken).Select(sample => Stamped(sample, target));
+        return (target, cancellationToken) => channels.Create(target).GetAsync(asked, cancellationToken).Select(sample => Stamped(sample, target));
     }
 
 
     private static async IAsyncEnumerable<object> WithGroupsAsync(
-        ISnmpChannel channel, SnmpObjectReference[] plain, MibObject[] groups, SnmpTarget target, SnmpMib mib,
+        ISnmpChannel channel, SnmpObjectReference[] plain, MibObject[] groups, SnmpTarget target,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (plain.Length > 0)
         {
             await foreach (SnmpVariableSample sample in channel.GetAsync(plain, cancellationToken).ConfigureAwait(false))
-                yield return Stamped(sample, target, mib);
+                yield return Stamped(sample, target);
         }
 
         foreach (MibObject group in groups)
@@ -657,7 +807,7 @@ public sealed class InvokeSnmpWalkCommand : SnmpReadCmdletBase
         SnmpMib mib = Mib;
         SnmpObjectReference root = mib.Resolve(Subtree);
         ISnmpChannelFactory channels = Context.Channels;
-        return (target, cancellationToken) => channels.Create(target).WalkAsync(root, cancellationToken).Select(sample => Stamped(sample, target, mib));
+        return (target, cancellationToken) => channels.Create(target).WalkAsync(root, cancellationToken).Select(sample => Stamped(sample, target));
     }
 
     /// <inheritdoc/>
@@ -726,28 +876,15 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
 
         progress.Reporter.Report(new ProgressRecord(progress.Ids.Id, activity, $"{walk.Count:N0} cells read; shaping rows") { ParentActivityId = progress.Ids.Parent });
 
-        if (types.TryGetTable(definition.Oid, out MibObject? compiled))
-        {
-            object shaped = SnmpCompiled.Shape(compiled, walk);
-            if (keyed)
-            {
-                yield return SnmpCompiled.Stamped(shaped, target.Name);
-                yield break;
-            }
-
-            foreach (object row in SnmpCompiled.Rows(shaped)) yield return SnmpCompiled.Stamped(row, target.Name, compiled);
-            yield break;
-        }
-
-        SnmpTable rows = SnmpTable.Shape(mib, definition.Name, walk);
         if (keyed)
         {
-            yield return SnmpCompiled.Stamped(rows, target.Name);
+            yield return types.TryGetTable(definition.Oid, out MibObject? compiled)
+                ? SnmpCompiled.Stamped(SnmpCompiled.Shape(compiled, walk), target.Name)
+                : SnmpCompiled.Stamped(SnmpTable.Shape(mib, definition.Name, walk), target.Name);
             yield break;
         }
 
-        IReadOnlySet<string> indexing = SnmpRowView.Indexing(rows.Name, mib);   // the table's own name: it may have been asked for by OID
-        foreach (SnmpRow row in rows) yield return SnmpRowView.From(row, target.Name, mib, indexing);
+        foreach (PSObject row in SnmpRowView.Rows(definition, walk, mib, types, target.Name)) yield return row;
     }
 }
 
@@ -821,17 +958,53 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
     [AllowEmptyString]
     public string Value { get; set; } = string.Empty;
 
+    /// <summary>
+    /// What the value is, for an object no loaded MIB defines: <c>Integer</c>, <c>Gauge32</c> (Unsigned32 shares its
+    /// tag), <c>Counter32</c>, <c>Counter64</c>, <c>TimeTicks</c>, <c>OctetString</c>, <c>IpAddress</c> or
+    /// <c>ObjectIdentifier</c>. Not needed where the MIB defines the object, whose syntax types the value; given there
+    /// and different, it is refused. Without it, an object no MIB defines is refused before anything is sent.
+    /// </summary>
+    [Parameter]
+    [ValidateSet(nameof(SmiType.Integer), nameof(SmiType.Gauge32), nameof(SmiType.Counter32), nameof(SmiType.Counter64),
+        nameof(SmiType.TimeTicks), nameof(SmiType.OctetString), nameof(SmiType.IpAddress), nameof(SmiType.ObjectIdentifier))]
+    public SmiType? Type { get; set; }
+
     /// <inheritdoc/>
-    protected override void ProcessRecord()
+    protected override void ProcessTarget()
     {
         // The instance it changes: a scalar's name writes its one instance, and the confirmation names that.
         SnmpObjectReference target = Mib.Instance(Mib.Resolve(Object));
         SnmpTarget device = Device;
 
         // Encoded before it asks: a label the enumeration does not name is the operator's typo, refused
-        // naming the labels it does, before a confirmation prompt or a datagram.
+        // naming the labels it does, before a confirmation prompt or a datagram. An object no MIB defines has no
+        // syntax to type the value by, so -Type says it, or nothing is sent: an OCTET STRING by guess is a wrongType
+        // from the agent at best, and at worst a value of the wrong kind written.
+        MibNode? found = Mib.Find(target.Oid);
+        MibNode? definition = found?.IsObjectType == true ? found : null;               // the nearest node above is not this object's definition
+        if (definition is null && Type is null)
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                new PSArgumentException($"no loaded MIB defines {target.Name}, so the type of '{Value}' is not known: say it with -Type (Integer, Gauge32, Counter32, Counter64, TimeTicks, OctetString, IpAddress, ObjectIdentifier), or load the MIB that defines it"),
+                "UntypedValue", ErrorCategory.InvalidArgument, Value));
+            return;
+        }
+
+        if (definition?.Syntax is { } syntax && Type is { } given && given != syntax)
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                new PSArgumentException($"{target.Name} is {syntax} by its MIB, not {given}: leave -Type out, and the MIB types the value"),
+                "ConflictingType", ErrorCategory.InvalidArgument, Value));
+            return;
+        }
+
         SnmpValue value;
-        try { value = Mib.Parse(Value, Mib.Find(target.Oid)); }
+        try
+        {
+            value = definition is not null ? Mib.Parse(Value, definition)
+                : Type is SmiType.ObjectIdentifier ? SnmpValue.ObjectIdentifier(Oid.TryParse(Value, out Oid dotted) ? dotted : Mib.Resolve(Value).Oid)
+                : SnmpValue.From(Value, Type);
+        }
         catch (FormatException wrong)
         {
             ThrowTerminatingError(new ErrorRecord(new PSArgumentException(wrong.Message, wrong), "InvalidSnmpValue", ErrorCategory.InvalidArgument, Value));
@@ -845,7 +1018,8 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
         SnmpMib mib = Mib;
         ISnmpChannel channel = Context.Channels.Create(device);
         WriteProgress(new ProgressRecord(1, "Setting SNMP values", $"{target.Name} on {device.Name}") { CurrentOperation = $"{++_set:N0} so far" });
-        WriteAll(channel.SetAsync([new Varbind(target.Oid, value)]).Select(sample => SnmpSampleView.From(sample, mib)));
+        WriteAll(channel.SetAsync([new Varbind(target.Oid, value)]).Select(object (sample) => sample));
+        FathomProvider.Forget();                                                     // the drive shows what is there now
     }
 
     private int _set;
@@ -854,6 +1028,7 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
     protected override void EndProcessing()
     {
         if (_set > 0) WriteProgress(new ProgressRecord(1, "Setting SNMP values", $"{_set:N0} set") { RecordType = ProgressRecordType.Completed });
+        base.EndProcessing();
     }
 }
 
@@ -866,6 +1041,19 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
 [OutputType(typeof(SnmpTargetProbe))]
 public sealed class TestSnmpTargetCommand : SnmpReadCmdletBase
 {
+    /// <summary>
+    /// A test answers, it does not fail: an item that names nothing usable -- a host name that no longer resolves
+    /// is the commonest -- is a probe that says so, on the output stream with the rest, so
+    /// <c>| Where-Object -Not Answers</c> finds it. Nothing was asked, so it has no address and no round trip.
+    /// </summary>
+    private protected override void Unusable(ErrorRecord refusal)
+        => WriteObject(new SnmpTargetProbe(
+            refusal.TargetObject?.ToString() ?? string.Empty,
+            new System.Net.IPEndPoint(System.Net.IPAddress.Any, SnmpAddress.DefaultPort),
+            Reachable: false, PingRoundTrip: null, Answers: false, RoundTrip: null, SysName: null, UpTime: null,
+            Error: refusal.Exception.Message)
+        { Pinged = false });
+
     /// <inheritdoc/>
     private protected override Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> Reader()
     {

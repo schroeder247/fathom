@@ -65,7 +65,7 @@ public sealed class GetSnmpMibNodeCommand : PSCmdlet
             // A name nothing defines is the caller's typo, and the shell's way of saying so is an error
             // record naming what was not found -- not an empty result that reads like an empty MIB.
             WriteError(new ErrorRecord(
-                new SnmpUnknownObjectException(Name), "UnknownObject", ErrorCategory.ObjectNotFound, Name));
+                mib.Unknown(Name), "UnknownObject", ErrorCategory.ObjectNotFound, Name));
             return;
         }
 
@@ -84,16 +84,23 @@ public sealed class GetSnmpMibNodeCommand : PSCmdlet
 /// <example>
 ///   <code>Get-ChildItem ./mibs -Filter *.mib | Import-SnmpMib</code>
 /// </example>
-[Cmdlet(VerbsData.Import, "SnmpMib", SupportsShouldProcess = true)]
+[Cmdlet(VerbsData.Import, "SnmpMib", SupportsShouldProcess = true, DefaultParameterSetName = "Path")]
 [OutputType(typeof(MibNode))]
 public sealed class ImportSnmpMibCommand : PSCmdlet
 {
     private const string Activity = "Importing MIB modules";
 
-    /// <summary>A <c>.mib</c> file, or a directory of them.</summary>
-    [Parameter(Mandatory = true, Position = 0, ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
-    [Alias("PSPath", "FullName")]
-    public string Path { get; set; } = string.Empty;
+    /// <summary>A <c>.mib</c> file, or a directory of them; wildcards are expanded (<c>./mibs/*.mib</c>).</summary>
+    [Parameter(Mandatory = true, Position = 0, ValueFromPipeline = true, ParameterSetName = "Path")]
+    [SupportsWildcards]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a PowerShell parameter: the shell binds a list of paths to an array, as Get-ChildItem -Path does")]
+    public string[] Path { get; set; } = [];
+
+    /// <summary>A file or directory taken exactly as written, wildcard characters included; what a piped file binds to.</summary>
+    [Parameter(Mandatory = true, ValueFromPipelineByPropertyName = true, ParameterSetName = "LiteralPath")]
+    [Alias("PSPath", "FullName", "LP")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a PowerShell parameter: the shell binds a list of paths to an array, as Get-ChildItem -LiteralPath does")]
+    public string[] LiteralPath { get; set; } = [];
 
     /// <summary>Write the nodes that were imported, rather than staying quiet.</summary>
     [Parameter]
@@ -106,31 +113,91 @@ public sealed class ImportSnmpMibCommand : PSCmdlet
     [Parameter]
     public MibAssemblyScope Scope { get; set; } = MibAssemblyScope.CurrentUser;
 
+    // What every path piped in adds, realised into the session once, at the end: a context is rebuilt and restarted
+    // whole, and `Get-ChildItem ./mibs | Import-SnmpMib` did that once per file.
+    private readonly List<string> _modules = [];
+    private readonly List<string> _directories = [];
+    private readonly List<string> _assemblies = [];
+
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        string path = GetUnresolvedProviderPathFromPSPath(Path);
-        if (!ShouldProcess(path, "Import MIB modules")) return;
-
-        // A path that is not there is the shell's own error, and the next path piped in still imports (M7).
-        if (!File.Exists(path) && !Directory.Exists(path))
+        foreach (string path in Paths())
         {
-            WriteError(new ErrorRecord(
-                new ItemNotFoundException($"Cannot find path '{path}' because it does not exist."), "PathNotFound", ErrorCategory.ObjectNotFound, Path));
-            return;
+            if (!ShouldProcess(path, "Import MIB modules")) continue;
+            if (Compile(path) is { } compiled)
+            {
+                (Directory.Exists(path) ? _directories : _modules).Add(path);
+                _assemblies.AddRange(compiled);
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void EndProcessing()
+    {
+        if (_modules.Count == 0 && _directories.Count == 0) return;
+        FathomContext current = FathomContexts.Current(Runspace.DefaultRunspace);
+        SnmpMib before = current.Mib;
+
+        // The configuration with more words, realised: a corpus is immutable and composed from the configuration,
+        // so an import that fails leaves the session with the context it had. The words are sets of paths: the
+        // same file imported twice is one word, collapsed by Distinct.
+        FathomConfiguration next = FathomConfiguration.Bind(current).WithMibs(mibs =>
+        {
+            Add(mibs.Modules, _modules);
+            Add(mibs.Directories, _directories);
+            Add(mibs.Assemblies, _assemblies);
+        });
+        FathomContexts.Set(Runspace.DefaultRunspace, FathomContexts.Started(FathomContext.From(next, PowerShellLog.Compose)));
+
+        if (PassThru) foreach (MibNode node in SnmpCmdletBase.Mib.Except(before)) WriteObject(node);
+    }
+
+    // The paths this record names: -LiteralPath as written, -Path with its wildcards expanded. A path that is not
+    // there is the shell's own error, and the next one still imports (M7).
+    private IEnumerable<string> Paths()
+    {
+        if (ParameterSetName == "LiteralPath")
+        {
+            foreach (string literal in LiteralPath)
+            {
+                string path = GetUnresolvedProviderPathFromPSPath(literal);
+                if (File.Exists(path) || Directory.Exists(path)) yield return path;
+                else NotFound(literal, path);
+            }
+
+            yield break;
         }
 
+        foreach (string pattern in Path)
+        {
+            IReadOnlyList<string> resolved;
+            try { resolved = [.. GetResolvedProviderPathFromPSPath(pattern, out _)]; }
+            catch (ItemNotFoundException) { resolved = []; }
+            if (resolved.Count == 0) NotFound(pattern, GetUnresolvedProviderPathFromPSPath(pattern));
+            foreach (string path in resolved) yield return path;
+        }
+    }
+
+    private void NotFound(string said, string path)
+        => WriteError(new ErrorRecord(
+            new ItemNotFoundException($"Cannot find path '{path}' because it does not exist."), "PathNotFound", ErrorCategory.ObjectNotFound, said));
+
+    // One path compiled: its assemblies, or null when a file did not compile (the error is written). In a directory one
+    // bad file is a warning and the rest still compile -- a directory is a corpus, and its other modules are still names.
+    private List<string>? Compile(string path)
+    {
         bool directory = Directory.Exists(path);
         string[] files = directory ? [.. MibDirectoryLoader.Files(path)] : [path];
         var compiler = new MibAssemblyCompiler();
         MibAssemblyScope scope = Scope;
 
-        // Compiled first, off the pipeline thread with its stages as progress: a module that does not compile is a
-        // designed error naming it, and the session keeps the context it had. In a directory, one bad file is a
-        // warning and the rest still compile — a directory is a corpus, and its other modules are still names.
+        // Compiled off the pipeline thread with its stages as progress: a module that does not compile is a designed
+        // error naming it, and the session keeps the context it had.
         var compiled = new List<string>();
         var refused = new List<MibCompileException>();
-        SnmpProgress.Run(this, Activity, 1, progress =>
+        SnmpProgress.Run(this, Activity, 1, (progress, stopping) =>
         {
             for (int i = 0; i < files.Length; i++)
             {
@@ -138,7 +205,7 @@ public sealed class ImportSnmpMibCommand : PSCmdlet
                 int done = i;
                 try
                 {
-                    MibAssemblyManifest manifest = compiler.Compile(file, scope, new Stages(progress, done, files.Length), search: directory ? files : null);
+                    MibAssemblyManifest manifest = compiler.Compile(file, scope, new Stages(progress, done, files.Length), search: directory ? files : null, cancellationToken: stopping);
                     if (manifest.Modules.Count > 0) compiled.Add(System.IO.Path.Combine(MibAssemblyStore.Entry(scope, file), manifest.Assembly));
                 }
                 catch (MibCompileException failed) { refused.Add(failed); }
@@ -154,24 +221,11 @@ public sealed class ImportSnmpMibCommand : PSCmdlet
             else
             {
                 WriteError(new ErrorRecord(failed, "MibCompileFailed", ErrorCategory.InvalidData, failed.Module));
-                return;
+                return null;
             }
         }
 
-        FathomContext current = FathomContexts.Current(Runspace.DefaultRunspace);
-        SnmpMib before = current.Mib;
-
-        // The configuration with more words, realised: a corpus is immutable and composed from the configuration,
-        // so an import that fails leaves the session with the context it had. The words are sets of paths: the
-        // same file imported twice is one word, collapsed by Distinct.
-        FathomConfiguration next = FathomConfiguration.Bind(current).WithMibs(mibs =>
-        {
-            Add(directory ? mibs.Directories : mibs.Modules, [path]);
-            Add(mibs.Assemblies, compiled);
-        });
-        FathomContexts.Set(Runspace.DefaultRunspace, FathomContexts.Started(FathomContext.From(next, PowerShellLog.Compose)));
-
-        if (PassThru) foreach (MibNode node in SnmpCmdletBase.Mib.Except(before)) WriteObject(node);
+        return compiled;
     }
 
     private static void Add(IList<string> words, IEnumerable<string> added)
@@ -220,6 +274,6 @@ public sealed class ResolveSnmpNameCommand : PSCmdlet
         }
 
         WriteError(new ErrorRecord(
-            new SnmpUnknownObjectException(Name), "UnknownObject", ErrorCategory.ObjectNotFound, Name));
+            mib.Unknown(Name), "UnknownObject", ErrorCategory.ObjectNotFound, Name));
     }
 }

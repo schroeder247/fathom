@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Runtime.CompilerServices;
 using Fathom.Snmp;
 using Microsoft.Extensions.Options;
 
@@ -16,14 +17,21 @@ namespace Fathom;
 /// when the users are declared in configuration.
 /// </para>
 /// <para>
-/// It reads the graph on <i>every</i> call rather than caching, so a rotation in the file is live. Where
-/// that costs too much, <c>WithCache</c> is the decorator for it — and the fact that it is a decorator, not
-/// a flag here, is the point.
+/// <b>One snapshot per configuration.</b> The store's contract is the same dictionary until the data behind
+/// it changes, because a USM engine asks on every inbound datagram and localizes every user again whenever
+/// the reference differs — RFC 3414 §2.6's password-to-key, a megabyte hashed per passphrase, on input nobody
+/// has authenticated yet. The options monitor already holds one graph until the configuration reloads and
+/// builds another when it does, so the snapshot is kept per graph: a rotation in the file is live at the
+/// reload, and costs the engine one localization.
 /// </para>
 /// </remarks>
 public sealed class SnmpGraphUsmUserStore : IUsmUserStore
 {
     private readonly IOptionsMonitor<FathomConfiguration> _options;
+
+    // The BCL's "a value that belongs to an instance": one entry per graph the monitor has handed out, made
+    // once however many readers ask at the same moment, and collected with its graph after a reload.
+    private readonly ConditionalWeakTable<FathomConfiguration, IReadOnlyDictionary<string, UsmUser>> _users = [];
 
     /// <summary>Read users from the graph.</summary>
     /// <param name="options">The graph to read.</param>
@@ -32,5 +40,5 @@ public sealed class SnmpGraphUsmUserStore : IUsmUserStore
 
     /// <inheritdoc/>
     public IReadOnlyDictionary<string, UsmUser> GetUsers()
-        => FathomEnvironmentComposition.Users(_options.CurrentValue.Security);
+        => _users.GetValue(_options.CurrentValue, static graph => FathomEnvironmentComposition.Users(graph.Security));
 }

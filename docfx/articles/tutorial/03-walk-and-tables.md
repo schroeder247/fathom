@@ -38,13 +38,12 @@ interfaces up: 2
 ## A table is rows
 
 The MIB says where the entry is, which arc names the column and which arcs are the index; shaping the
-walk is a group-by. On a node of the tree, `TableAsync` does the walk and the shaping in one verb.
+walk is a group-by. `TableAsync` does the walk and the shaping in one verb, on a channel as on any node of the
+tree (`SnmpTable.Shape` is the shaping alone, for a walk you already hold).
 
 <!-- snippet: tutorial-walk-and-tables-table -->
 ```csharp
-var walk = new List<SnmpVariableSample>();
-await foreach (SnmpVariableSample sample in channel.WalkAsync(mib.Reference("ifTable"))) walk.Add(sample);
-SnmpTable table = SnmpTable.Shape(mib, "ifTable", walk);
+SnmpTable table = await channel.TableAsync("ifTable", mib);           // the walk and the shaping, one verb
 Console.WriteLine($"{table.Name}: {table.Count} rows; first ifDescr = {table[0]["ifDescr"].As<string>()}");
 ```
 

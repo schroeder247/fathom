@@ -19,6 +19,9 @@ internal enum CliOutputFormat
     /// <summary>One JSON array, an object a record, keyed by the columns.</summary>
     Json,
 
+    /// <summary>JSON Lines: an object a line, each written and flushed as its record arrives -- the form a stream is read in.</summary>
+    Jsonl,
+
     /// <summary>Comma-separated values with a header line (RFC 4180 quoting).</summary>
     Csv,
 }
@@ -33,10 +36,12 @@ internal sealed record CliRecord(string? Text, params object?[] Values);
 
 /// <summary>
 /// <b>Writes a command's records in the format asked for.</b> A record is written as it arrives where the
-/// format allows it (text, JSON, CSV), so a walk prints row one while row two is in flight; a format that needs
-/// every record first (aligned columns) writes when it is disposed. JSON is the BCL's own
-/// <see cref="Utf8JsonWriter"/>, one object a record; CSV has no writer in the BCL, and RFC 4180's one rule —
-/// quote a field holding a comma, a quote or a line break, doubling its quotes — is the dozen lines below.
+/// format allows it (text, JSON, JSON Lines, CSV), so a walk prints row one while row two is in flight; a format
+/// that needs every record first (aligned columns) writes when it is disposed. JSON is the BCL's own
+/// <see cref="Utf8JsonWriter"/>, one object a record -- in one array that closes when the command ends, or a line
+/// each, which a reader of a stream that never ends can parse as it comes. CSV has no writer in the BCL, and RFC
+/// 4180's one rule — quote a field holding a comma, a quote or a line break, doubling its quotes — is the dozen
+/// lines below.
 /// </summary>
 internal abstract class CliRecordWriter : IAsyncDisposable
 {
@@ -49,7 +54,8 @@ internal abstract class CliRecordWriter : IAsyncDisposable
     {
         CliOutputFormat.Text => new TextWriterOfRecords(output, columns, textHeader),
         CliOutputFormat.Table => new AlignedWriter(output, columns),
-        CliOutputFormat.Json => new JsonWriterOfRecords(output, columns),
+        CliOutputFormat.Json => new JsonArrayWriter(output, columns),
+        CliOutputFormat.Jsonl => new JsonLinesWriter(output, columns),
         CliOutputFormat.Csv => new CsvWriter(output, columns),
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
     };
@@ -65,12 +71,16 @@ internal abstract class CliRecordWriter : IAsyncDisposable
     /// <inheritdoc/>
     public virtual ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    /// <summary>A value as text: invariant, so a number reads the same on every machine.</summary>
+    /// <summary>
+    /// A value as text: invariant, so a number reads the same on every machine, and a time as its instant in UTC in
+    /// ISO 8601's round-trip form (<c>2026-12-04T06:35:11.0493590Z</c>), which sorts as text and parses everywhere.
+    /// </summary>
     /// <param name="value">The value.</param>
     protected static string Text(object? value) => value switch
     {
         null => string.Empty,
         bool flag => flag ? "true" : "false",
+        DateTimeOffset at => at.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString() ?? string.Empty,
     };
@@ -116,12 +126,12 @@ internal abstract class CliRecordWriter : IAsyncDisposable
         }
     }
 
-    private sealed class JsonWriterOfRecords(TextWriter output, IReadOnlyList<string> columns) : CliRecordWriter
+    /// <summary>One record as one JSON object, keyed by the columns: a number as a number, a time as text, nothing as <c>null</c>.</summary>
+    private abstract class JsonWriter(IReadOnlyList<string> columns) : CliRecordWriter
     {
         private readonly ArrayBufferWriter<byte> _buffer = new();
-        private bool _started;
 
-        public override async Task WriteAsync(CliRecord record)
+        protected string Object(CliRecord record)
         {
             _buffer.ResetWrittenCount();
             using (var json = new Utf8JsonWriter(_buffer))
@@ -135,9 +145,12 @@ internal abstract class CliRecordWriter : IAsyncDisposable
                         case null: json.WriteNullValue(); break;
                         case bool flag: json.WriteBooleanValue(flag); break;
                         case long number: json.WriteNumberValue(number); break;
+                        // Every digit, as JSON's grammar allows: a Counter64 past 2^53 is exact in the text, and a
+                        // reader that keeps numbers as doubles asks its parser for the decimal or the big integer.
                         case ulong number: json.WriteNumberValue(number); break;
                         case int number: json.WriteNumberValue(number); break;
                         case double number: json.WriteNumberValue(number); break;
+                        case DateTimeOffset at: json.WriteStringValue(Text(at)); break;
                         case var other: WriteText(json, other); break;
                     }
                 }
@@ -145,9 +158,7 @@ internal abstract class CliRecordWriter : IAsyncDisposable
                 json.WriteEndObject();
             }
 
-            await output.WriteAsync(_started ? ",\n" : "[\n").ConfigureAwait(false);
-            _started = true;
-            await output.WriteAsync(Encoding.UTF8.GetString(_buffer.WrittenSpan)).ConfigureAwait(false);
+            return Encoding.UTF8.GetString(_buffer.WrittenSpan);
         }
 
         // A value that writes UTF-8 itself (every SMI value, Oid, Varbind, IPAddress, TimeSpan) goes straight into the
@@ -161,11 +172,33 @@ internal abstract class CliRecordWriter : IAsyncDisposable
             else
                 json.WriteStringValue(Text(value));
         }
+    }
+
+    private sealed class JsonArrayWriter(TextWriter output, IReadOnlyList<string> columns) : JsonWriter(columns)
+    {
+        private bool _started;
+
+        public override async Task WriteAsync(CliRecord record)
+        {
+            string json = Object(record);
+            await output.WriteAsync(_started ? ",\n" : "[\n").ConfigureAwait(false);
+            _started = true;
+            await output.WriteAsync(json).ConfigureAwait(false);
+        }
 
         public override async ValueTask DisposeAsync()
         {
             await output.WriteLineAsync(_started ? "\n]" : "[]").ConfigureAwait(false);
             await base.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private sealed class JsonLinesWriter(TextWriter output, IReadOnlyList<string> columns) : JsonWriter(columns)
+    {
+        public override async Task WriteAsync(CliRecord record)
+        {
+            await output.WriteLineAsync(Object(record)).ConfigureAwait(false);
+            await output.FlushAsync().ConfigureAwait(false);
         }
     }
 
