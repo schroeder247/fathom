@@ -73,7 +73,7 @@ public sealed class ProcessStreamTests
         string output = await fathom.OutputText.ReadToEndAsync(TestContext.Current.CancellationToken);
         (int code, string error) = await fathom.ExitAsync();
 
-        if (code != 0) Assert.Fail($"{error}\nat {device.EndPoint}, {await AgentLog.SaidAsync(heard)}");
+        if (code != 0) Assert.Fail($"{error}\nat {device.EndPoint}, {await AgentLog.SaidAsync(heard, device.EndPoint.Port)}");
         Assert.Equal("sysName.0 = core-1", output.Trim());
         Assert.Contains("Fathom.Wire", error, StringComparison.Ordinal);
         Assert.Contains("GetRequest", error, StringComparison.Ordinal);

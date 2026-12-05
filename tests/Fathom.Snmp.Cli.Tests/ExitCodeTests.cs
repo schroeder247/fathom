@@ -109,7 +109,7 @@ public sealed class ExitCodeTests : IAsyncLifetime
         (int some, _, string someError) = await Cli.RunAsync("probe", Community, "127.0.0.1:9", "--timeout", "300ms", "--retries", "0");
         (int none, _, _) = await Cli.RunAsync("probe", "127.0.0.1:9", "127.0.0.1:10", "--timeout", "300ms", "--retries", "0");
 
-        if (some != 6) Assert.Fail($"probe exited {some}, asked from {asked:HH:mm:ss.fff}: {someError}\nat {Community}, {await AgentLog.SaidAsync(_heard)}");
+        if (some != 6) Assert.Fail($"probe exited {some}, asked from {asked:HH:mm:ss.fff}: {someError}\nat {Community}, {await AgentLog.SaidAsync(_heard, _community.EndPoint.Port)}");
         Assert.Equal(3, none);
     }
 
