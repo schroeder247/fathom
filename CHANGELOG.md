@@ -272,7 +272,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   each answer, but the agent was served with no logger, so `--verbose` said nothing. An agent now traces at Debug what
   it answered (event 1604: the operation, the asker, the request id, the error-status) and what it declined (1605),
   which is how a wrong community looks from the agent's end, so a manager's timeout has a trace at both ends. The
-  community is never in either. Without `--verbose` a served agent's warnings still show.
+  community is never in either. Without `--verbose` a served agent's warnings still show. And a receive that fails on
+  an agent's socket is said (1613), as a client's is (1304): it was swallowed, so an agent gone deaf left no trace.
 - **`fathom mib remove` on Windows waits out a moment's hold instead of failing.** An antivirus scan of an assembly
   just compiled, the indexer, or another Fathom reading the entry holds the file, and Windows refuses its deletion
   until they let go. Removing then failed, and could say the account "may not write" the cache. Removal

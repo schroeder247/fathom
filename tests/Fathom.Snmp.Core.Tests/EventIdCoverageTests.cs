@@ -99,6 +99,9 @@ public sealed partial class EventIdCoverageTests
                 + "SIO_UDP_CONNRESET; what is left is the host losing the interface underneath the socket, "
                 + "which no in-process test can arrange. Drivable the day the substrate takes an injectable "
                 + "socket seam."),
+        new(1613, "the agent's side of 1304: a SocketException from ReceiveFromAsync on a listener's unconnected "
+                + "UDP socket, WSAECONNRESET switched off by SnmpSockets.Datagram as there; what is left is the host "
+                + "losing the interface underneath the socket, which no in-process test can arrange."),
         new(1504, "a SocketException acknowledging an inform. The reply goes to the address the inform came "
                 + "from, so producing one means sending an inform from an address the acknowledgement cannot "
                 + "reach — a forged source address, which needs a raw socket and privileges a test must not "

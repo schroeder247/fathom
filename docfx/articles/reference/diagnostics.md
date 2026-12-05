@@ -142,6 +142,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1610 | Information | `SocketSetLog.Bound` | `listening on {EndPoint}: {Sockets} socket(s), one per address` |
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Snmp.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |
+| Fathom.Snmp.Core | 1613 | Warning | `SocketSetLog.ReceiveFailed` | `Receiving on {Socket} failed; that datagram is lost, and the socket stays open` |
 
 ### 17xx: the directory
 
@@ -204,7 +205,7 @@ SDK logs is on this list or one of the two after it, and
 - **1036** a pass of the identify cadence failed: the devices are as the last pass left them, and the next pass runs on the cadence.
 - **1109** a USM user's credential could not be read, from a file or the keyring: that user is skipped, so their requests are refused as an unknown user, and every other user still works.
 - **1301**, **1302**, **1303** a reply that matched no request, came from the wrong source, or could not be read: dropped, and the request that was waiting times out on its own.
-- **1304** receiving on a socket failed: the socket stays open and goes on receiving.
+- **1304**, **1613** receiving on a socket failed, a client's (1304) or an agent's (1613): that datagram is lost, and the socket stays open and goes on receiving.
 - **1501** an inform was never acknowledged: `SendAsync` returns `false`.
 - **1502**, **1600** a datagram that could not be decoded: dropped; the loop lives on.
 - **1601** the agent failed handling a request: that request goes unanswered, and the listener goes on serving the rest.
