@@ -34,13 +34,13 @@ public sealed class LabTests(ITestOutputHelper output)
         Assert.Equal(1, anAgent.Target.Retries);
         Assert.Equal(["1.3.6.1.2.1.1"], anAgent.Variables.Select(branch => branch.Branch.Oid.ToString()));
 
-        // And they answer, which they would not with the default community the configuration never states.
+        // And they answer, which they would not with the default community the configuration never states. Waited for
+        // as asserted, agent by agent: the sweep also finds the legacy agent, so a count of six was reached once with
+        // one of these still to answer.
         Assert.True(
-            await Eventually.TrueAsync(() => context.Status.Answering >= Lab.Agents.Count),
-            context.Status.ToString());
+            await Eventually.TrueAsync(() => Lab.Agents.All(agent => context.Plane!.Current.Any(sample => sample.Target == agent))),
+            $"{context.Status}; answering: {string.Join(", ", context.Plane!.Current.Select(sample => sample.Target).Distinct())}");
         output.WriteLine(context.Status.ToString());
-        HashSet<string> answering = [.. context.Plane!.Current.Select(sample => sample.Target!)];
-        Assert.True(Lab.Agents.All(agent => answering.Contains(agent)), string.Join(", ", answering));
         await context.StopAsync();
     }
 
