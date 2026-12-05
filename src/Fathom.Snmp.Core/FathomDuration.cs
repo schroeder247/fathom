@@ -35,7 +35,11 @@ public static class FathomDuration
             };
         }
 
-        return TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan parsed) && parsed > TimeSpan.Zero ? parsed : null;
+        // The binder's own text is hh:mm:ss, with its colons. TimeSpan.Parse also takes a bare "5", as five days:
+        // the reading no operator means, and the one the remark above rules out.
+        return text.Contains(':', StringComparison.Ordinal) && TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan parsed) && parsed > TimeSpan.Zero
+            ? parsed
+            : null;
     }
 
     /// <summary>

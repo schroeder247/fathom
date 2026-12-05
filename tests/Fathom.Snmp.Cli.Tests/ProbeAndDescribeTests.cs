@@ -47,14 +47,14 @@ public sealed class ProbeAndDescribeTests : IAsyncLifetime
 
     /// <summary>
     /// Several targets are each probed; one that does not answer is listed with why, the others still are, and
-    /// the command exits 1 — the device's fault — so a script can tell part of the list is dark.
+    /// the command exits with the partial code, so a script can tell part of the list is dark.
     /// </summary>
     [Fact]
-    public async Task Probe_of_a_target_that_does_not_answer_lists_it_and_exits_one()
+    public async Task Probe_of_a_target_that_does_not_answer_lists_it_and_exits_partial()
     {
         (int code, string output, _) = await Cli.RunAsync("probe", Address, "127.0.0.1:9", "--timeout", "500ms", "--retries", "0");
 
-        Assert.Equal(1, code);
+        Assert.Equal(6, code);
         string[] lines = Cli.Lines(output);
         Assert.Equal(3, lines.Length);
         Assert.Contains("core-1", lines[1], StringComparison.Ordinal);

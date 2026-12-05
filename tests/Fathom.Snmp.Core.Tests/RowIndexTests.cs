@@ -54,7 +54,7 @@ public class RowIndexTests
         await using ISnmpListener agent = OneAddress().Serve();
         await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
 
-        IReadOnlyDictionary<(IpMib.InetAddressType, System.Net.IPAddress), IpMib.IpAddressEntry> rows =
+        IReadOnlyDictionary<(IpMib.InetAddressType, SnmpInetAddress), IpMib.IpAddressEntry> rows =
             await context.Environments["lab"].Targets["core-1"].TableAsync(IpMib.IpAddressTable);
 
         IpMib.IpAddressEntry row = Assert.Single(rows).Value;
@@ -83,11 +83,46 @@ public class RowIndexTests
         await using ISnmpListener agent = two.Serve();
         await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
 
-        IReadOnlyDictionary<(IpMib.InetAddressType, System.Net.IPAddress), IpMib.IpAddressEntry> rows =
+        IReadOnlyDictionary<(IpMib.InetAddressType, SnmpInetAddress), IpMib.IpAddressEntry> rows =
             await context.Environments["lab"].Targets["core-1"].TableAsync(IpMib.IpAddressTable);
 
         Assert.Equal(2, rows.Count);
         Assert.Equal(2, rows.Values.Select(r => r.IpAddressAddr).Distinct().Count());
+    }
+
+    /// <summary>
+    /// <b>An InetAddress is its octets, whatever its type (RFC 4001 §3).</b> Read as an IPAddress, the zoned ones and
+    /// the name were all <see langword="null"/>, and the five rows below were two keys. Each is its own key, and reads
+    /// as what its type says: an address, an address in a zone, or a name.
+    /// </summary>
+    [Fact]
+    public async Task Zoned_addresses_and_names_are_rows_of_their_own()
+    {
+        SnmpVariableSet five = SnmpVariableSet.From(
+        [
+            new Varbind(Oid.Parse("1.3.6.1.2.1.4.34.1.3.1.4.10.0.0.1"), SnmpValue.Integer(1)),                         // ipv4 10.0.0.1
+            new Varbind(Oid.Parse("1.3.6.1.2.1.4.34.1.3.3.8.10.0.0.1.0.0.0.3"), SnmpValue.Integer(2)),                 // ipv4z 10.0.0.1%3
+            new Varbind(Oid.Parse("1.3.6.1.2.1.4.34.1.3.3.8.10.0.0.1.0.0.0.5"), SnmpValue.Integer(3)),                 // ipv4z 10.0.0.1%5
+            new Varbind(Oid.Parse("1.3.6.1.2.1.4.34.1.3.4.20.254.128.0.0.0.0.0.0.0.0.0.0.0.0.0.1.0.0.0.4"), SnmpValue.Integer(4)), // ipv6z fe80::1%4
+            new Varbind(Oid.Parse("1.3.6.1.2.1.4.34.1.3.16.6.114.111.117.116.101.114"), SnmpValue.Integer(5)),         // dns router
+        ], SnmpMib.Default);
+
+        await using ISnmpListener agent = five.Serve();
+        await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
+
+        IReadOnlyDictionary<(IpMib.InetAddressType, SnmpInetAddress), IpMib.IpAddressEntry> rows =
+            await context.Environments["lab"].Targets["core-1"].TableAsync(IpMib.IpAddressTable);
+
+        Assert.Equal(5, rows.Count);
+        Assert.Equal(1, rows[(IpMib.InetAddressType.Ipv4, System.Net.IPAddress.Parse("10.0.0.1"))].IpAddressIfIndex);
+        IpMib.IpAddressEntry zoned = rows[(IpMib.InetAddressType.Ipv4z, SnmpInetAddress.Parse("10.0.0.1%5"))];
+        Assert.Equal(3, zoned.IpAddressIfIndex);
+        Assert.Equal((System.Net.IPAddress.Parse("10.0.0.1"), 5u), (zoned.IpAddressAddr.Address, zoned.IpAddressAddr.Zone));
+        IpMib.IpAddressEntry linkLocal = rows[(IpMib.InetAddressType.Ipv6z, System.Net.IPAddress.Parse("fe80::1%4"))];
+        Assert.Equal(4, linkLocal.IpAddressIfIndex);
+        Assert.Equal(4, linkLocal.IpAddressAddr.Address!.ScopeId);
+        Assert.Equal("router", rows[(IpMib.InetAddressType.Dns, SnmpInetAddress.Parse("router"))].IpAddressAddr.Host);
+        Assert.Equal(["10.0.0.1", "10.0.0.1%3", "10.0.0.1%5", "fe80::1%4", "router"], rows.Keys.Select(key => key.Item2.ToString()));
     }
 
     /// <summary>
@@ -204,5 +239,34 @@ public class RowIndexTests
         BridgeMib.Dot1dTpFdbEntry learned = rows[mac];
         Assert.Equal(mac, learned.Dot1dTpFdbAddress);
         Assert.Equal(12, learned.Dot1dTpFdbPort);
+    }
+
+    /// <summary>
+    /// <b>An index an agent got wrong is a row with nothing to say, never a failure of the read.</b> A length arc
+    /// beyond the arcs that follow it (2147483647 overflowed the bound and asked for a two-gigabyte array), an octet
+    /// above 255 (truncated into a different string), and an IpAddress of fewer than four arcs (read as an INTEGER)
+    /// each leave that entry and the ones after it null (RFC 2578 §7.7).
+    /// </summary>
+    [Theory]
+    [InlineData(new uint[] { 2147483647, 65 }, SmiType.OctetString)]
+    [InlineData(new uint[] { 4294967295, 65 }, SmiType.OctetString)]
+    [InlineData(new uint[] { 3, 65, 300, 66 }, SmiType.OctetString)]
+    [InlineData(new uint[] { 2147483647, 1, 3 }, SmiType.ObjectIdentifier)]
+    [InlineData(new uint[] { 10, 0, 0, 256 }, SmiType.IpAddress)]
+    [InlineData(new uint[] { 10, 0, 0 }, SmiType.IpAddress)]
+    public void A_malformed_index_yields_nulls_and_never_throws(uint[] arcs, SmiType kind)
+    {
+        SnmpValue?[] values = MibValues.SplitIndex(Oid.Create(arcs), [kind, SmiType.Integer]);
+
+        Assert.Equal([null, null], values);
+    }
+
+    /// <summary>The well-formed shapes beside them still read, so the refusal is of the malformed and nothing else.</summary>
+    [Fact]
+    public void A_well_formed_index_of_each_shape_still_reads()
+    {
+        Assert.Equal("AB", MibValues.SplitIndex(Oid.Create([2, 65, 66, 7]), [SmiType.OctetString, SmiType.Integer])[0]!.Value.As<string>());
+        Assert.Equal(new System.Net.IPAddress([10, 0, 0, 255]), MibValues.SplitIndex(Oid.Create([10, 0, 0, 255, 7]), [SmiType.IpAddress, SmiType.Integer])[0]!.Value.As<System.Net.IPAddress>());
+        Assert.Equal(Oid.Create([1, 3]), MibValues.SplitIndex(Oid.Create([2, 1, 3, 7]), [SmiType.ObjectIdentifier, SmiType.Integer])[0]!.Value.AsOid());
     }
 }

@@ -19,8 +19,8 @@
   <ItemGroup>
     <!-- Quoting and escaping are grammar. A StringBuilder emitting YAML is fine until a template is named
          with an apostrophe, and then it is silently invalid. -->
-    <PackageReference Include="YamlDotNet" Version="16.2.1" />
+    <PackageReference Include="YamlDotNet" />
     <!-- A stable, persistable, non-cryptographic hash for template ids (general XII.2). -->
-    <PackageReference Include="System.IO.Hashing" Version="10.0.11" />
+    <PackageReference Include="System.IO.Hashing" />
   </ItemGroup>
 </Project>

@@ -26,7 +26,20 @@ public sealed record SnmpTarget
     // so the logging generator refuses it (LOGGEN036). Nothing is lost -- Name renders exactly this, via
     // SnmpAddress.Describe(EndPoint), and Name is a tag.
     [Microsoft.Extensions.Logging.LogPropertyIgnore]
-    public required EndPoint EndPoint { get; init; }
+    // A port of 0 is no port: IPEndPoint.Parse("10.0.0.5") and a DnsEndPoint built without one both carry it, and a
+    // datagram to port 0 goes nowhere. It is the SNMP port (RFC 3417 §3), as an address written without one is.
+    public required EndPoint EndPoint
+    {
+        get;
+        init => field = value switch
+        {
+            IPEndPoint { Port: 0 } address => new IPEndPoint(address.Address, SnmpPort),
+            DnsEndPoint { Port: 0 } named => new DnsEndPoint(named.Host, SnmpPort, named.AddressFamily),
+            _ => value,
+        };
+    }
+
+    private const int SnmpPort = 161;
     /// <summary>The resolved address, once a resolving policy has run — <c>null</c> for a named endpoint not yet
     /// resolved. A literal <see cref="EndPoint"/> needs no policy; <see cref="ResolvedEndPoint"/> reads it directly.</summary>
     // Not a log tag: EndPoint implements neither IFormattable nor IConvertible, so the logging generator
@@ -49,12 +62,18 @@ public sealed record SnmpTarget
         return endPoint is not null;
     }
     /// <summary>
-    /// The target's name — the key it is looked up by in the environment (<c>env["core-sw1"]</c>).
+    /// The target's name — the key it is looked up by in the environment (<c>env.Targets["core-sw1"]</c>).
     /// Defaults to the endpoint string (<c>"10.0.0.5:161"</c>) so every target is addressable unnamed.
     /// </summary>
     public string Name { get => _name ?? SnmpAddress.Describe(EndPoint); init => _name = value; }
-    /// <summary>Protocol version.</summary>
-    public SnmpVersion Version { get; init; } = SnmpVersion.V2c;
+    /// <summary>
+    /// Protocol version: SNMPv3 when a <see cref="User"/> is given and no version is, as a configuration row with a
+    /// user is (a community message carries no user, so a user beside v2c could only be a version nobody wrote);
+    /// SNMPv2c otherwise.
+    /// </summary>
+    public SnmpVersion Version { get => _version ?? (User is null ? SnmpVersion.V2c : SnmpVersion.V3); init => _version = value; }
+
+    private readonly SnmpVersion? _version;
     /// <summary>The v1/v2c community string — a shared secret held encrypted in memory (see
     /// <see cref="ProtectedSecret"/>); a string assigns implicitly.</summary>
     [Secret]
@@ -410,11 +429,23 @@ public sealed record UsmUser
     /// passphrase derives a key from nothing and fails authentication. Both arrive as a timeout, which is
     /// indistinguishable from a firewall.
     /// </para>
+    /// <para>
+    /// And a level this host can speak. A protocol built on a primitive the host's cryptography provider
+    /// withholds — MD5 and DES, under a FIPS-validated provider — is refused here, naming the user and the
+    /// protocol, rather than met as the provider's own exception from inside the first key derivation.
+    /// </para>
     /// <para>Cross-property, so it cannot live in an <c>init</c> accessor: the order those run in is not defined.</para>
     /// </summary>
     /// <param name="parameterName">The parameter to name in the exception, for a caller-shaped message.</param>
-    /// <exception cref="ArgumentException">The combination is not a valid USM security level.</exception>
-    public void Validate(string? parameterName = null)
+    /// <exception cref="ArgumentException">
+    /// The combination is not a valid USM security level, or names a protocol this host's cryptography does not offer.
+    /// </exception>
+    public void Validate(string? parameterName = null) => Validate(parameterName, UsmPrimitives.Host);
+
+    /// <summary><see cref="Validate(string)"/>, against what a given host's cryptography offers.</summary>
+    /// <param name="parameterName">The parameter to name in the exception.</param>
+    /// <param name="host">What the host offers of the primitives the protocols are built on.</param>
+    internal void Validate(string? parameterName, UsmPrimitives host)
     {
         if (string.IsNullOrEmpty(UserName))
             throw new ArgumentException("a USM user needs a name; the empty name is reserved for engine-ID discovery (RFC 3414 §2.4)", parameterName);
@@ -423,6 +454,16 @@ public sealed record UsmUser
         if (Priv != PrivProtocol.None && Auth == AuthProtocol.None)
             throw new ArgumentException(
                 $"USM user '{UserName}': Priv is set to {Priv} but Auth is None, and RFC 3414 has no priv-without-auth security level", parameterName);
+
+        if (!host.Supports(Auth))
+            throw new ArgumentException(
+                $"USM user '{UserName}': Auth is {Auth}, built on {UsmCrypto.HashOf(Auth).Name}, which this host's cryptography provider does not offer "
+                + "(a FIPS-validated provider withholds MD5); use an HMAC-SHA-2 protocol (RFC 7860)", parameterName);
+
+        if (!host.Supports(Priv))
+            throw new ArgumentException(
+                $"USM user '{UserName}': Priv is {Priv}, and this host's cryptography provider does not offer DES "
+                + "(a FIPS-validated provider withholds it); use an AES protocol (RFC 3826)", parameterName);
 
         if (Auth != AuthProtocol.None && AuthPassword.IsEmpty && AuthKey.IsEmpty)
             throw new ArgumentException(
@@ -482,17 +523,29 @@ internal sealed class UsmUserKeys(UsmUser user, byte[] authKu, byte[] privKu)
     /// <summary>The user these keys belong to, as it stood when they were expanded.</summary>
     public UsmUser User { get; } = user;
 
-    /// <summary>The credentials localized to <paramref name="engineId"/>: a couple of hashes, never the expansion
-    /// (the Reeder extension re-expands the localized key, which no engine-independent step can spare).</summary>
+    /// <summary>
+    /// The credentials localized to <paramref name="engineId"/>: the authentication key now, a couple of
+    /// hashes, and the privacy key when it is first read. The engine ID is whatever a datagram named, before
+    /// anything has verified it, and the Reeder extension re-expands the localized privacy key — the megabyte
+    /// step, which no engine-independent cache can spare — so that key waits for the message to authenticate
+    /// (RFC 3414 §3.2: step 6, then step 8) rather than being bought by every forgery that names a known user.
+    /// </summary>
     /// <param name="engineId">The authoritative engine the message names.</param>
-    public UsmCredentials Localize(ReadOnlySpan<byte> engineId) => new()
+    public UsmCredentials Localize(ReadOnlySpan<byte> engineId)
     {
-        UserName = User.UserName,
-        Auth = User.Auth,
-        AuthKey = UsmCrypto.LocalizeAuthKey(User.Auth, authKu, engineId),
-        Priv = User.Priv,
-        PrivKey = UsmCrypto.DerivePrivKeyFromKu(User.Auth, User.Priv, privKu, engineId),
-    };
+        // The span is the datagram's; the derivation may run after this call returns, over its own copy.
+        byte[] engine = engineId.ToArray();
+        return new()
+        {
+            UserName = User.UserName,
+            Auth = User.Auth,
+            AuthKey = UsmCrypto.LocalizeAuthKey(User.Auth, authKu, engine),
+            Priv = User.Priv,
+            PrivKeyDerivation = User.Priv is PrivProtocol.None
+                ? null
+                : new Lazy<byte[]>(() => UsmCrypto.DerivePrivKeyFromKu(User.Auth, User.Priv, privKu, engine)),
+        };
+    }
 }
 
 /// <summary>

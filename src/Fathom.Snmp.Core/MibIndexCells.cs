@@ -52,7 +52,7 @@ internal static class MibIndexCells
         var numbers = new List<SmiNamedNumber>();
         foreach (string pair in cell.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
-            int eq = pair.IndexOf('=');
+            int eq = pair.IndexOf('=', StringComparison.Ordinal);
             if (eq > 0 && long.TryParse(pair.AsSpan(0, eq), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out long value))
                 numbers.Add(new SmiNamedNumber(pair[(eq + 1)..], value));
         }

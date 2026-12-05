@@ -74,8 +74,7 @@ public static class FathomEndpoints
             // A name no loaded MIB defines is the request's mistake, in its query: 400, naming it, before anything is sent.
             try { asked = [.. objects.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(name => root.Mib.Resolve(name))]; }
             catch (SnmpUnknownObjectException unknown) { return Results.Problem(unknown.Message, statusCode: StatusCodes.Status400BadRequest, title: "Unknown object"); }
-            List<SampleView> read = [];
-            await foreach (SnmpVariableSample sample in node.GetAsync(asked, cancellationToken).ConfigureAwait(false)) read.Add(View(Placed(sample, node), root.Mib));
+            List<SampleView> read = await node.GetAsync(asked, cancellationToken).Select(sample => View(Placed(sample, node), root.Mib)).ToListAsync(cancellationToken).ConfigureAwait(false);
             return Results.Json(read, Json);
         }));
         Operating(group.MapGet("/targets/{name}/table/{table}", async (string name, string table, FathomEnvironments root, CancellationToken cancellationToken) =>
@@ -110,7 +109,9 @@ public static class FathomEndpoints
             http.Response.Headers.CacheControl = "no-cache";
             await http.Response.StartAsync(cancellationToken).ConfigureAwait(false);
             // A comment first, so the headers and an open stream reach the client before the first tick does --
-            // a proxy, a browser and a test server all wait for bytes, not for a started response.
+            // a proxy, a browser and a test server all wait for bytes, not for a started response. Framed here rather
+            // than by TypedResults.ServerSentEvents for that reason: the framework's result sends nothing until its first
+            // item, and a plane that polls every minute would leave its client a minute without headers.
             await http.Response.WriteAsync(": connected\n\n", cancellationToken).ConfigureAwait(false);
             await http.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
             try

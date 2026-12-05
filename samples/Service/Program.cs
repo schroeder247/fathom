@@ -19,9 +19,10 @@ builder.Services
     .AddSystemd()                                                                     // sd_notify READY/STOPPING, the watchdog, journald levels -- only under systemd
     .AddWindowsService()                                                              // the service control manager -- only as a Windows service
     .AddFathom()                                                                        // the host's Fathom section, followed as the host reloads it
+    .AddSnmpAgentX()                                                                    // Fathom:AgentX: a master for snmpd's subagents, subagents of another master
     .AddSnmpAgent("sim", _ => new SnmpAgent(SnmpVariableSet.From(
     [
-        new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim-1"u8.ToArray())),
+        new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim-1")),
         new Varbind(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(4200)),
     ], SnmpMib.Default), community: "public"));
 // The configuration's Logging.Buffer word holds the wire at Debug in the host's buffer; a failed poll flushes it.

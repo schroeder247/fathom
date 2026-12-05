@@ -23,6 +23,7 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 | **15xx** | notifications: traps and informs, in and out | a trap never arrived, an inform was never acknowledged |
 | **16xx** | the listener and its sockets | you are serving, and a caller is unhappy; an address came or went |
 | **17xx** | the directory (`Fathom.Snmp.Ldap`) | the estate read from LDAP is smaller than expected, an entry was left out, a refresh failed |
+| **18xx** | AgentX (`Fathom.Snmp.AgentX`): the master and the subagents | a subagent's objects are missing or `genErr`, a session closed, a registration was refused, a subagent cannot reach its master |
 | **20xx** | MIB import | names do not resolve, a module was skipped |
 
 ## Every event
@@ -70,6 +71,11 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1032 | Warning | `FathomLog.ReaderFellBehind` | `a reader of the plane fell behind: its buffer of {Buffer} sample(s) is full, so its oldest samples give way to the newest; the polls do not wait` |
 | Fathom.Snmp.Core | 1033 | Information | `FathomLog.ReaderCaughtUp` | `a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind` |
 | Fathom.Snmp.Core | 1034 | Information | `FathomLog.NeighborsOutside` | `{Service} leaves {Count} neighbour(s) in none of its Networks: {Addresses}` |
+| Fathom.Snmp.Core | 1035 | Error | `FathomLog.HoldLiftFailed` | `a policy's hold on {Target} ended but the tree could not be routed again; its polls stay as they were until the next change` |
+| Fathom.Snmp.Core | 1036 | Error | `FathomLog.IdentifyPassFailed` | `an identify pass failed; the devices are as the last pass left them, and the next pass runs on the cadence` |
+| Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
+| Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
+| Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
 
 ### 11xx: the wire, v3 and USM
 
@@ -132,9 +138,12 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1601 | Error | `ListenerLog.RequestFailed` | `The agent failed handling a request from {Source} and it went unanswered` |
 | Fathom.Snmp.Core | 1602 | Warning | `ListenerLog.NoEngineIdentity` | `Agent '{Agent}' serves v1 and v2c only: there are USM users, but no engine identity to serve them under. Set Fathom:Agents:{Agent}:EngineId to a stable hex identity, or Fathom:Agents:{Agent}:EngineIdFile to a path where one is minted and kept, to serve v3` |
 | Fathom.Snmp.Core | 1603 | Warning | `ListenerLog.RequestRefused` | `An SNMPv3 request from {Source} was refused by USM: {Reason}` |
+| Fathom.Snmp.Core | 1604 | Debug | `ListenerLog.RequestAnswered` | `{Operation} from {Source}: {Count} varbind(s), request-id {RequestId}; answered {Status}` |
+| Fathom.Snmp.Core | 1605 | Debug | `ListenerLog.RequestDeclined` | `{Operation} from {Source} (request-id {RequestId}) was declined and not answered, as a request in a community the agent does not accept is` |
 | Fathom.Snmp.Core | 1610 | Information | `SocketSetLog.Bound` | `listening on {EndPoint}: {Sockets} socket(s), one per address` |
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Snmp.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |
+| Fathom.Snmp.Core | 1613 | Warning | `SocketSetLog.ReceiveFailed` | `Receiving on {Socket} failed; that datagram is lost, and the socket stays open` |
 
 ### 17xx: the directory
 
@@ -147,6 +156,43 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Ldap | 1701 | Warning | `LdapLog.NoAddress` | `{Dn} carries none of {Attributes}, so it is no device; it is left out` |
 | Fathom.Snmp.Ldap | 1702 | Error | `LdapLog.RefreshFailed` | `{BaseDn} could not be read again; the estate stands as it was` |
 | Fathom.Snmp.Ldap | 1703 | Warning | `LdapLog.Unnameable` | `{Dn}: '{Name}' cannot be a level's name because it contains ':', which separates configuration keys; the entry and everything under it is left out` |
+
+### 18xx: AgentX
+
+`Fathom.Snmp.AgentX` logs from its own block: the master under `Fathom.AgentX.Master` (1800–1849), each subagent
+under `Fathom.AgentX.Subagent.<name>` (1850 on). A subagent that does not answer in time is 1809, and the third in a
+row closes its session (1810); a region another session already holds at that priority is 1805 on the master and 1851
+on the subagent.
+
+<!-- event-ids: 18xx -->
+| Assembly | Id | Level | Method | Message |
+| --- | --- | --- | --- | --- |
+| Fathom.Snmp.AgentX | 1800 | Information | `AgentXLog.Listening` | `AgentX master for agent '{Agent}' listening on {Endpoint}` |
+| Fathom.Snmp.AgentX | 1801 | Warning | `AgentXLog.ListeningBeyondHost` | `AgentX master listening on {Endpoint}, which other hosts can reach: AgentX authenticates no one (RFC 2741 §9), so anything that connects may register subtrees and answer for them. Listen on a Unix socket or loopback, or put the port behind a firewall` |
+| Fathom.Snmp.AgentX | 1802 | Information | `AgentXLog.SessionOpened` | `AgentX session {Session} opened from {Remote}: '{Description}' ({ObjectId})` |
+| Fathom.Snmp.AgentX | 1803 | Information | `AgentXLog.SessionClosed` | `AgentX session {Session} ('{Description}') closed ({Reason}); its {Registrations} registration(s) are withdrawn` |
+| Fathom.Snmp.AgentX | 1804 | Information | `AgentXLog.Registered` | `AgentX session {Session} registered {Subtree} in context '{Context}' at priority {Priority}` |
+| Fathom.Snmp.AgentX | 1805 | Warning | `AgentXLog.RegisterRefused` | `AgentX session {Session} was refused {Subtree} in context '{Context}' at priority {Priority}: {Error}` |
+| Fathom.Snmp.AgentX | 1806 | Debug | `AgentXLog.Unregistered` | `AgentX session {Session} unregistered {Subtree} in context '{Context}'` |
+| Fathom.Snmp.AgentX | 1807 | Warning | `AgentXLog.Unparsable` | `A {PduType} from {Remote} could not be parsed and was answered parseError: {Reason}` |
+| Fathom.Snmp.AgentX | 1808 | Warning | `AgentXLog.Unframeable` | `The AgentX connection with {Remote} is closed: its stream cannot be framed past {Reason}` |
+| Fathom.Snmp.AgentX | 1809 | Warning | `AgentXLog.TimedOut` | `AgentX session {Session} ('{Description}') did not answer a {PduType} within {Timeout}; that part of the request is answered genErr` |
+| Fathom.Snmp.AgentX | 1810 | Warning | `AgentXLog.Unresponsive` | `AgentX session {Session} ('{Description}') missed {Count} requests in a row and is closed as unable to respond (RFC 2741 §7.2.5.1)` |
+| Fathom.Snmp.AgentX | 1811 | Warning | `AgentXLog.NotifyRefused` | `A notification from AgentX session {Session} was refused: {Reason}` |
+| Fathom.Snmp.AgentX | 1812 | Debug | `AgentXLog.Notified` | `AgentX session {Session} sent notification {TrapOid}` |
+| Fathom.Snmp.AgentX | 1813 | Warning | `AgentXLog.ForwardFailed` | `A subagent's notification {TrapOid} could not be sent on to '{Target}'` |
+| Fathom.Snmp.AgentX | 1814 | Error | `AgentXLog.AcceptFailed` | `The AgentX listener on {Endpoint} stopped accepting connections` |
+| Fathom.Snmp.AgentX | 1815 | Warning | `AgentXLog.UndoFailed` | `A SET committed in part could not be wholly undone ({Status}); the objects it reached may hold the values it wrote` |
+| Fathom.Snmp.AgentX | 1816 | Warning | `AgentXLog.WrongDirection` | `AgentX session {Session} sent a {PduType}, which only a master sends; answered processingError` |
+| Fathom.Snmp.AgentX | 1817 | Information | `AgentXLog.ClosedByManager` | `AgentX session {Session} ('{Description}') closed by a manager through agentxSessionAdminStatus` |
+| Fathom.Snmp.AgentX | 1818 | Error | `AgentXLog.ProcessingFailed` | `Handling a {PduType} from AgentX session {Session} failed; answered processingError` |
+| Fathom.Snmp.AgentX | 1850 | Information | `AgentXLog.SubagentOpened` | `Subagent '{Name}' opened session {Session} with the master at {Master} and registered {Registered} of {Subtrees} subtree(s)` |
+| Fathom.Snmp.AgentX | 1851 | Warning | `AgentXLog.SubagentRefused` | `Subagent '{Name}': the master refused {Subtree} in context '{Context}' at priority {Priority}: {Error}` |
+| Fathom.Snmp.AgentX | 1852 | Warning | `AgentXLog.SubagentDisconnected` | `Subagent '{Name}' is not connected to the master at {Master}; trying again in {Delay}` |
+| Fathom.Snmp.AgentX | 1853 | Error | `AgentXLog.SubagentAnswerFailed` | `Subagent '{Name}': the agent failed answering a {PduType}; answered genErr` |
+| Fathom.Snmp.AgentX | 1854 | Information | `AgentXLog.SubagentClosedByMaster` | `Subagent '{Name}': the master closed session {Session} ({Reason})` |
+| Fathom.Snmp.AgentX | 1855 | Warning | `AgentXLog.SubagentNotifyRefused` | `Subagent '{Name}': the master refused a notification ({Error})` |
+| Fathom.Snmp.AgentX | 1856 | Warning | `AgentXLog.SubagentOpenRefused` | `Subagent '{Name}' was refused by the master at {Master} ({Error}) and will try again` |
 
 ### 20xx: MIB import
 
@@ -178,6 +224,7 @@ SDK logs is on this list or one of the two after it, and
 - **1102** the agent answered with an error-status: `SnmpErrorException` carries the status and its index.
 - **1106** a v3 exchange failed USM: the reply did not authenticate, fell outside the time window, or came back unencrypted to an authPriv request, or the engine refused the user; `SnmpAuthenticationException` says which.
 - **1300** a target did not answer within its timeout: said for each attempt, and once the retransmits are spent the caller gets `SnmpUnreachableException`. In a poll, that is a failed tick (1006).
+- **1050** a datagram could not be sent from this host (no route to the target's network or host, an interface down): the caller gets `SnmpUnreachableException` with `Reason` `SendFailed` and the socket's own error inside, retransmitted and counted by the breaker as silence is.
 
 ## Failures that are logged, not thrown
 
@@ -192,14 +239,33 @@ SDK logs is on this list or one of the two after it, and
 - **1027** the followed configuration changed to one that does not validate: the last good configuration stays live, and **1028** says when it validates again and the change is taken.
 - **1030** a rule could not be judged against a sample (its `When` threw): the other rules continue, and it is still asked of every sample, its later failures unsaid.
 - **1031** the plane's rules or its policies stopped on a failure: the plane and its other readers continue.
+- **1035** a policy's hold on a target ended, but the tree could not be routed again: its polls stay as they were until the next change routes it.
+- **1036** a pass of the identify cadence failed: the devices are as the last pass left them, and the next pass runs on the cadence.
 - **1109** a USM user's credential could not be read, from a file or the keyring: that user is skipped, so their requests are refused as an unknown user, and every other user still works.
 - **1301**, **1302**, **1303** a reply that matched no request, came from the wrong source, or could not be read: dropped, and the request that was waiting times out on its own.
-- **1304** receiving on a socket failed: the socket stays open and goes on receiving.
+- **1304**, **1613** receiving on a socket failed, a client's (1304) or an agent's (1613): that datagram is lost, and the socket stays open and goes on receiving.
 - **1501** an inform was never acknowledged: `SendAsync` returns `false`.
 - **1502**, **1600** a datagram that could not be decoded: dropped; the loop lives on.
 - **1601** the agent failed handling a request: that request goes unanswered, and the listener goes on serving the rest.
+- **1045** the notification receiver failed handling one datagram: that datagram is dropped, and the receiver goes on with the next.
 - **1612** an address could not be bound: left out; the other addresses still serve.
 - **1702** the directory could not be read again: the estate stands as it was. A first read that fails throws instead.
+- **1805**, **1851** an AgentX registration was refused (another session holds that region at that priority, or the
+  range is malformed): the master answers the error and the subagent serves its other subtrees.
+- **1807**, **1816**, **1818** an AgentX PDU could not be parsed, came the wrong way round, or could not be handled: it
+  is answered `parseError` or `processingError`, and the session goes on.
+- **1808** an AgentX connection sent a header that cannot be framed: the connection is closed, and its sessions with it.
+- **1809** a subagent did not answer in time: that part of the request is `genErr`.
+- **1810** a subagent missed three requests in a row: its session is closed, and its regions go back to whoever is
+  authoritative beneath them.
+- **1811**, **1855** a notification without its `snmpTrapOID.0` preamble, refused by the master: the subagent's
+  `SendAsync` returns `false`.
+- **1813** a notification the master could not send on to a target: the next one is still sent.
+- **1814** an AgentX listener stopped accepting: its sessions are served to their end, and no new one opens there.
+- **1815** a SET committed in part could not be wholly undone: the request is answered `undoFailed`.
+- **1852**, **1856** a subagent cannot reach its master, or the master refused the session: it tries again, the wait
+  doubling up to `MaxReconnectDelay`.
+- **1853** a subagent's agent failed answering: that request is `genErr`, and the subagent goes on serving.
 - **2017** the MIB types could not be composed again: the set that worked stays in place.
 
 ## The ones that mean "something is quietly degraded"
@@ -212,6 +278,9 @@ SDK logs is on this list or one of the two after it, and
 - **1110** a v3 engine's clock went backwards: it restarted without keeping `snmpEngineBoots`, or the Report is a replay.
   The engine is discovered again, once per exchange.
 - **1302** replies from the wrong source: two agents on one host, or a spoofed reply.
+- **1051** a v3 reply that failed USM authentication was discarded and the request went on waiting for one that
+  authenticates: someone who can see the request's message-id is answering for the agent, or the agent holds another
+  key for the user (RFC 3414 §3.2 step 6).
 - **1305** retransmits: a target that answers, late.
 - **1504** an inform could not be acknowledged: the sender will send it again.
 - **1505** a notification was dropped: the receiver's buffer was full under its policy, and `DroppedCount` counts each
@@ -222,6 +291,8 @@ SDK logs is on this list or one of the two after it, and
 - **1602** an agent has USM users but no engine identity, so it serves v1 and v2c only; the event names the key to
   set to serve v3.
 - **1611** the host's addresses changed: a listener followed it.
+- **1801** an AgentX master listens where other hosts can reach it: AgentX authenticates no one, so anything that
+  connects may register subtrees and answer for them.
 - **1701**, **1703** a directory entry was left out: it has no address, or a `:` in its name or a level's above it. The
   estate is smaller than the directory, and **1700** counts what was left out.
 - **2001** a MIB object whose anchor no module defines is left out: every other name still resolves, but that one
@@ -236,8 +307,16 @@ SDK logs is on this list or one of the two after it, and
 The same layers export the meter `Fathom.Snmp.Core` (`fathom.poll.ticks`, `fathom.poll.failed`, `fathom.poll.duration`,
 `fathom.exchange.retransmits`, `fathom.reads`, `fathom.plane.dropped`, and the gauges `fathom.targets`, `fathom.exchange.pending`,
 `fathom.plane.readers`, `fathom.host.udp.undelivered`) and the activity source `Fathom.Snmp.Core` (a `snmp.poll` span per
-tick with a `snmp.exchange` client span per datagram). In process, `FathomContext.Status` is the same state folded up
-the tree. See [Scale an environment](../how-to/scale-an-environment.md).
+tick with a `snmp.exchange` client span per datagram). Every one of those names, and the tags on them, is a constant of
+`FathomTelemetryNames` (`PollDuration`, `TagNode`…), so a view or an alert written in code names them. Fathom's tags carry
+its namespace on metrics and spans alike (`fathom.node`, `fathom.target`, `fathom.operation`, `fathom.agent`,
+`fathom.usm.counter`); `error.type`, `server.address` and `server.port` are the semantic conventions' own. In process,
+`FathomContext.Status` is the same state folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md).
+
+AgentX measures on a meter of its own, `Fathom.Snmp.AgentX`: the gauges `fathom.agentx.sessions` and
+`fathom.agentx.registrations`, and the counters `fathom.agentx.dispatched` (by `fathom.agentx.pdu`), `fathom.agentx.timeouts`
+and `fathom.agentx.notifications` (by `fathom.agentx.subagent`) on the master, `fathom.agentx.opened` on a subagent — a
+subagent that keeps reconnecting is one whose count keeps rising. The names are constants of `SnmpAgentXTelemetryNames`.
 
 ## Next
 

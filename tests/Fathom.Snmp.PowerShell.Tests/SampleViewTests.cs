@@ -18,10 +18,10 @@ public sealed class SampleViewTests
     {
         SnmpVariableSample failed = SnmpVariableSample.FromFailure(Oid.Parse("1.3.6.1.2.1.1.5.0"), new SnmpUnreachableException("silent"), DateTimeOffset.UnixEpoch) with { Target = "dark-1" };
 
-        PSObject view = SnmpSampleView.From(failed, SnmpMib.Default);
+        var view = new PSObject(failed);
 
-        Assert.Equal("failed: silent", view.Properties["Text"].Value);
-        Assert.Equal("failed: silent", view.Properties["Value"].Value.ToString());
-        Assert.IsType<SnmpUnreachableException>(view.Properties["Failure"].Value);
+        Assert.Equal("failed: silent", SnmpSampleView.Text(view));
+        Assert.Null(SnmpSampleView.Value(view));                                        // nothing was read, so there is nothing to compare
+        Assert.IsType<SnmpUnreachableException>(failed.Failure);
     }
 }

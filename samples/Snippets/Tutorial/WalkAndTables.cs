@@ -21,9 +21,7 @@ internal static class WalkAndTables
     public static async Task TableAsync(ISnmpChannel channel, SnmpMib mib)
     {
         #region tutorial-walk-and-tables-table
-        var walk = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in channel.WalkAsync(mib.Reference("ifTable"))) walk.Add(sample);
-        SnmpTable table = SnmpTable.Shape(mib, "ifTable", walk);
+        SnmpTable table = await channel.TableAsync("ifTable", mib);           // the walk and the shaping, one verb
         Console.WriteLine($"{table.Name}: {table.Count} rows; first ifDescr = {table[0]["ifDescr"].As<string>()}");
         #endregion
     }

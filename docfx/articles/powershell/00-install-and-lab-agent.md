@@ -45,6 +45,7 @@ Add-FathomScope
 Add-FathomSink
 Add-FathomWatch
 Add-SnmpTarget
+Add-SnmpUser
 ConvertTo-SnmpUsmKey
 Export-FathomConfiguration
 Export-SnmpSnapshot
@@ -65,6 +66,7 @@ Import-SnmpMib
 Import-SnmpSnapshot
 Invoke-SnmpWalk
 New-FathomConfiguration
+Receive-SnmpTrap
 Resolve-SnmpName
 Set-FathomContext
 Set-SnmpIdentify
@@ -76,6 +78,11 @@ Watch-SnmpValue
 Thirty cmdlets. Most carry the `Snmp` noun; the ones that write or read the session's configuration carry
 `Fathom`. [about_Fathom](../../powershell/about_Fathom.md#the-cmdlets) groups them by task. The module also
 adds the `Fathom:` drive of [step 13](13-explore-the-drive.md).
+
+A session holds one version of each assembly, and the module ships its dependencies (`Microsoft.Extensions.*`
+among them). If another module, such as one of the Az modules, already loaded an older copy of one, the import
+stops at once. It names the assembly, both versions and where the older one came from. Import `Fathom.Snmp` before
+that module, or in a session of its own (`pwsh -NoProfile`).
 
 ## Start the lab
 

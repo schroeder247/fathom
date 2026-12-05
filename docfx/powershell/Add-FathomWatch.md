@@ -1,7 +1,7 @@
 ---
 external help file: Fathom.Snmp.PowerShell.dll-Help.xml
 Module Name: Fathom.Snmp
-online version:
+online version: https://schroeder247.github.io/fathom/powershell/Add-FathomWatch.html
 schema: 2.0.0
 ---
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->

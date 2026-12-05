@@ -95,4 +95,68 @@ public class DisplayHintTests
 
         Assert.Equal("0x0001", binary.ToString("1q"));
     }
+
+    /// <summary>
+    /// <b>Text an operator writes, in the form the screen showed it, is the value it shows.</b> A write of a MAC as
+    /// <c>00:1A:2B:3C:4D:5E</c> sent seventeen ASCII octets, a date as <c>2026-9-14,13:30:0.0,+2:0</c> its characters:
+    /// the octet DISPLAY-HINT was applied on the way out and never on the way back (RFC 2579 §3.1).
+    /// </summary>
+    [Theory]
+    [InlineData("1x:", "001A2B3C4D5E")]
+    [InlineData("1d.1d.1d.1d", "0A000001")]
+    [InlineData("2x:2x:2x:2x:2x:2x:2x:2x", "FE800000000000000000000000000001")]
+    [InlineData("2d-1d-1d,1d:1d:1d.1d,1a1d:1d", "07EA090E0D1E00002B0200")]
+    [InlineData("255a", "636F72652D31")]
+    [InlineData("1d-1d", "0102")]
+    public void An_octet_hint_reads_back_what_it_renders(string hint, string octets)
+    {
+        byte[] value = Convert.FromHexString(octets);
+
+        string shown = DisplayHint.FormatOctets(hint, value);
+
+        Assert.Equal(value, DisplayHint.ParseOctets(hint, shown));
+    }
+
+    /// <summary>What a hint renders is what it reads, whatever case a hexadecimal group was typed in and however short.</summary>
+    [Fact]
+    public void A_mac_is_read_in_either_case_and_with_short_groups()
+    {
+        Assert.Equal(Convert.FromHexString("001A2B3C4D5E"), DisplayHint.ParseOctets("1x:", "00:1a:2b:3c:4d:5e"));
+        Assert.Equal(Convert.FromHexString("001A2B030405"), DisplayHint.ParseOctets("1x:", "0:1a:2b:3:4:5"));
+    }
+
+    /// <summary>Text that is not in the hint's form is refused naming the hint, never sent as its characters.</summary>
+    [Theory]
+    [InlineData("1x:", "00:1a:zz")]
+    [InlineData("1d.1d.1d.1d", "10.0.0.256")]
+    [InlineData("1x:", "00-1a-2b")]
+    public void Text_not_in_the_hints_form_is_refused(string hint, string text)
+    {
+        FormatException refused = Assert.Throws<FormatException>(() => DisplayHint.ParseOctets(hint, text));
+
+        Assert.Contains(hint, refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// RFC 2579 §3.1's '*': the value's next octet is how many times the spec repeats, its groups separated by the
+    /// separator and the terminator after the last. It was read past, and the count octet rendered as data.
+    /// </summary>
+    [Fact]
+    public void A_star_spec_takes_its_repeat_count_from_the_value()
+        => Assert.Equal("1.2.3/10", DisplayHint.FormatOctets("*1d./1d", [3, 1, 2, 3, 10]));
+
+    /// <summary>A negative INTEGER under a hex, octal or binary hint is its sign and magnitude, not 64-bit two's complement.</summary>
+    [Theory]
+    [InlineData("x", -1L, "-1")]
+    [InlineData("x", -255L, "-FF")]
+    [InlineData("o", -8L, "-10")]
+    [InlineData("b", -2L, "-10")]
+    [InlineData("x", long.MinValue, "-8000000000000000")]
+    public void A_negative_integer_shows_its_sign(string hint, long value, string shown)
+        => Assert.Equal(shown, DisplayHint.FormatInteger(hint, value));
+
+    /// <summary>A convention over an unsigned type takes its integer hint, as net-snmp applies it (a Gauge32 in hundredths).</summary>
+    [Fact]
+    public void An_unsigned_value_takes_an_integer_hint()
+        => Assert.Equal("21.50", SnmpValue.Gauge32(2150).ToString("d-2"));
 }

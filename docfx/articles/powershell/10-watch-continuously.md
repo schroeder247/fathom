@@ -92,19 +92,19 @@ Two polls, both answering, nothing broken and nothing failed. `Ticks` grows by o
 `Current` is the latest sample of every object the plane has seen, read without draining anything:
 
 ```powershell
-$ctx.Plane.Current | Sort-Object -Property Target, { $_.Object.Name } | Format-Table -Property Target, Object, @{ Name = 'Status'; Expression = { [int]$_.Value } }
+$ctx.Plane.Current | Sort-Object -Property Target, { $_.Object.Name } | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
-Target Object         Status
------- ------         ------
-core-1 ifOperStatus.1      1
-core-1 ifOperStatus.2      2
-core-2 ifOperStatus.1      1
-core-2 ifOperStatus.2      1
+Target Object         Value
+------ ------         -----
+core-1 ifOperStatus.1 up
+core-1 ifOperStatus.2 down
+core-2 ifOperStatus.1 up
+core-2 ifOperStatus.2 up
 ```
 
-`2` is `down` in IF-MIB: core-1's second port. Read `Current` again a moment later and the `At` of each
+core-1's second port is down. Read `Current` again a moment later and the `At` of each
 sample has moved on.
 
 ## The samples as they arrive
@@ -113,13 +113,13 @@ sample has moved on.
 until `-First` (or Ctrl+C) stops it. Here, the first sample of a port that is down:
 
 ```powershell
-Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, @{ Name = 'Status'; Expression = { [int]$_.Value } }
+Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
-Target Object         Status
------- ------         ------
-core-1 ifOperStatus.2      2
+Target Object         Value
+------ ------         -----
+core-1 ifOperStatus.2 down
 ```
 
 The predicate grammar and more examples are on [Watch-SnmpValue](../../powershell/Watch-SnmpValue.md).
@@ -154,7 +154,7 @@ $ctx = Get-FathomContext
 $deadline = (Get-Date).AddSeconds(10)
 while (($ctx.Status.Answering -lt 2 -or $ctx.Status.Failures -lt 1) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
 $ctx.Status | Format-List -Property Polls, Answering, Broken, LastFailure
-$ctx.Plane.Current | Sort-Object -Property Target | Format-Table -Property Target, Object, @{ Name = 'UpTime'; Expression = { [timespan]$_.Value } }
+$ctx.Plane.Current | Sort-Object -Property Target | Format-Table -Property Target, Object, @{ Name = 'UpTime'; Expression = { $_.Value } }
 ```
 
 ```Output

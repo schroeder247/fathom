@@ -10,8 +10,58 @@ foreach work. The same list is why PowerShell writes "$oid" and [string]$oid as 
 joins anything enumerable before it asks the object, and neither a ToString member here nor a .NET
 TypeConverter changes that (both were tried). So the dotted text is a member a script can name, Text,
 the word a sample's rendered value has; and every view writes the OID that way.
+
+A sample's Value, Text and Raw are the shell's reading of it (SnmpSampleView): Value is what an operator
+compares (a number, a label, a TimeSpan, text) where the .NET property is the wire value, which the
+shell's own operators cannot compare, sort or sum. A member declared here stands in front of the .NET
+property of the same name, so every sample reads this way, whichever cmdlet or property it came from.
 -->
 <Types>
+  <Type>
+    <Name>Fathom.SnmpVariableSample</Name>
+    <Members>
+      <CodeProperty>
+        <Name>Value</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.SnmpSampleView</TypeName>
+          <MethodName>Value</MethodName>
+        </GetCodeReference>
+      </CodeProperty>
+      <CodeProperty>
+        <Name>Text</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.SnmpSampleView</TypeName>
+          <MethodName>Text</MethodName>
+        </GetCodeReference>
+      </CodeProperty>
+      <CodeProperty>
+        <Name>Raw</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.SnmpSampleView</TypeName>
+          <MethodName>Raw</MethodName>
+        </GetCodeReference>
+      </CodeProperty>
+    </Members>
+  </Type>
+  <Type>
+    <Name>Fathom.SnmpNotification</Name>
+    <Members>
+      <CodeProperty>
+        <Name>Notification</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.SnmpNotificationView</TypeName>
+          <MethodName>Notification</MethodName>
+        </GetCodeReference>
+      </CodeProperty>
+      <CodeProperty>
+        <Name>Payload</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.SnmpNotificationView</TypeName>
+          <MethodName>Payload</MethodName>
+        </GetCodeReference>
+      </CodeProperty>
+    </Members>
+  </Type>
   <Type>
     <Name>Fathom.Snmp.Oid</Name>
     <Members>

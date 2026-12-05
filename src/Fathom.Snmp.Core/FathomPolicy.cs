@@ -48,7 +48,7 @@ public enum FathomPolicyEffect
 /// </para>
 /// </remarks>
 [OptionsSection("policies", FathomOptionsCardinality.Named, Order = 30)]
-public sealed class FathomPolicyOptions
+public sealed class FathomPolicyOptions : IFathomNamedOptions
 {
     /// <summary>
     /// Which devices, as a predicate over the target — <c>Tag("role") == "core"</c>,

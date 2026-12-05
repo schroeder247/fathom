@@ -34,7 +34,7 @@ internal sealed class SnmpNotificationReceiverFactory(
 {
     // Each name's listener beside the words it was opened from: a name whose words change in place (a new Bind
     // written through Set-FathomContext -Receivers) describes another socket, and is reopened on it.
-    private readonly ConcurrentDictionary<string, (Words Words, ISnmpNotificationReceiver Receiver)> _open =
+    private readonly ConcurrentDictionary<string, (Words Words, UdpSnmpNotificationReceiver Receiver)> _open =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _opening = new();
 
@@ -57,14 +57,16 @@ internal sealed class SnmpNotificationReceiverFactory(
                     : $"no notification receiver named '{name}' is registered; the registered names are "
                       + string.Join(", ", declared.Keys.Order()));
 
+        // The one open for these words, unless its reader closed it (`await using` on what this returns is how a
+        // reader is written): a closed receiver is opened again, never handed out with its stream already ended.
         Words words = Words.Of(receiver);
-        if (_open.TryGetValue(name, out var held) && held.Words == words) return held.Receiver;
+        if (_open.TryGetValue(name, out var held) && held.Words == words && !held.Receiver.IsDisposed) return held.Receiver;
 
         lock (_opening)
         {
             if (_open.TryGetValue(name, out held))
             {
-                if (held.Words == words) return held.Receiver;
+                if (held.Words == words && !held.Receiver.IsDisposed) return held.Receiver;
 
                 // The old socket is let go first: the new words may name the same port with other settings.
                 // Its reader sees its stream end, which is what a receiver the configuration no longer describes does.
@@ -72,13 +74,13 @@ internal sealed class SnmpNotificationReceiverFactory(
                 _open.TryRemove(name, out _);
             }
 
-            UdpSnmpNotificationReceiver opened = Open(receiver);
+            UdpSnmpNotificationReceiver opened = Open(name, receiver);
             _open[name] = (words, opened);
             return opened;
         }
     }
 
-    private UdpSnmpNotificationReceiver Open(SnmpReceiverOptions receiver)
+    private UdpSnmpNotificationReceiver Open(string name, SnmpReceiverOptions receiver)
     {
         // Parsed here rather than through SnmpAddress.Parse, because port 0 means different things at the
         // two ends: for a TARGET it means "unspecified, use 162", since nobody addresses an agent on port
@@ -104,7 +106,7 @@ internal sealed class SnmpNotificationReceiverFactory(
             },
             time,
             loggers?.CreateLogger("Fathom.Notifications"),
-            Usm(receiver));
+            Usm(name, receiver));
     }
 
     /// <summary>
@@ -113,16 +115,22 @@ internal sealed class SnmpNotificationReceiverFactory(
     /// v2c only. Unlike an agent, a receiver with users but no configured identity still speaks v3: a trap
     /// needs no identity of the receiver's, and an inform is answered under one minted for the process.
     /// </summary>
-    private UsmEngine? Usm(SnmpReceiverOptions receiver)
+    /// <remarks>
+    /// An identity that outlives the process has a boots count that does too, as an agent's has: a configured
+    /// <c>EngineId</c> keeps its count in the <c>EngineIdFile</c> beside it or in the engine's own state file,
+    /// and an <c>EngineIdFile</c> alone keeps the ID it minted with the count. Only the identity minted for the
+    /// process begins at one each time, and it is a new engine each time: nothing captured under the last
+    /// one's keys authenticates under this one's.
+    /// </remarks>
+    private UsmEngine? Usm(string name, SnmpReceiverOptions receiver)
     {
         if (users is null || users.GetUsers().Count == 0) return null;
 
-        SnmpEngineIdentity identity = receiver.EngineId is { Length: > 0 } hex
-            ? SnmpEngineIdentity.FromEngineId(
-                Convert.FromHexString(hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? hex[2..] : hex), boots: 0)
+        SnmpEngineIdentity identity = receiver.EngineId is { Length: > 0 } engineId
+            ? SnmpConfiguredEngine.Start($"Fathom:Receivers:{name}", engineId, receiver.EngineIdFile, time)
             : receiver.EngineIdFile is { Length: > 0 } file
-                ? SnmpEngineIdentity.FromFile(file, receiver.Enterprise ?? DocumentationEnterprise)
-                : SnmpEngineIdentity.Create(receiver.Enterprise ?? DocumentationEnterprise);
+                ? SnmpEngineIdentity.FromFile(file, receiver.Enterprise ?? DocumentationEnterprise, time)
+                : SnmpEngineIdentity.Create(receiver.Enterprise ?? DocumentationEnterprise, time);
         return new UsmEngine(identity, users, timeProvider: time);
     }
 

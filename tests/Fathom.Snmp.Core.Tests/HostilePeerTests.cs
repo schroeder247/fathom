@@ -109,17 +109,25 @@ public sealed class HostilePeerTests
     }
 
     /// <summary>
-    /// <b>A peer that never advances ends the walk.</b> RFC 3416 §4.2.3: the OIDs a responder returns must
-    /// increase, and a manager that does not check is at the mercy of one that does not. A device answering
-    /// the same binding for ever — a firmware bug as often as a lie — turns the manager's own walk into an
-    /// unbounded flood aimed at it, and the enumeration never completes.
+    /// <b>A peer that never advances ends the walk, and the walk says it was cut short.</b> RFC 3416 §4.2.2:
+    /// each binding answers with the lexicographic successor, so the OIDs a responder returns must increase,
+    /// and a manager that does not check is at the mercy of one that does not. A device answering the same
+    /// binding for ever — a firmware bug as often as a lie — turns the manager's own walk into an unbounded
+    /// flood aimed at it, and the enumeration never completes.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// This is the rule the <see cref="Liar"/>'s patience message has always named and no test has ever
     /// stated. Found by mutation: neutering the non-increasing check left the whole suite green.
+    /// </para>
+    /// <para>
+    /// The rows already read are the caller's, and are yielded; what follows them is a failure, not an end.
+    /// Ended quietly, a walk the agent broke off was indistinguishable from one it finished, and a table with
+    /// its tail missing was read as the whole table.
+    /// </para>
     /// </remarks>
     [Fact]
-    public async Task A_peer_that_answers_the_same_oid_for_ever_ends_the_walk()
+    public async Task A_peer_that_answers_the_same_oid_for_ever_ends_the_walk_as_a_protocol_failure()
     {
         Oid stuck = Oid.Parse("1.3.6.1.2.1.1.1.0");
         var peer = new Liar(_ => new Pdu
@@ -128,10 +136,16 @@ public sealed class HostilePeerTests
             Varbinds = [new Varbind(stuck, SnmpValue.OctetString("same again"u8.ToArray()))],
         });
         var channel = new SnmpChannel(Target(), peer, Codec);
+        var read = new List<SnmpVariableSample>();
 
-        List<SnmpVariableSample> read = await DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1"))));
+        SnmpProtocolException cut = await Assert.ThrowsAsync<SnmpProtocolException>(async () =>
+        {
+            await foreach (SnmpVariableSample sample in channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1")))) read.Add(sample);
+        });
 
         Assert.Single(read);                    // the first answer is legitimate; the repeat is not
+        Assert.Contains("not increasing", cut.Message, StringComparison.Ordinal);
+        Assert.Contains(stuck.ToString(), cut.Message, StringComparison.Ordinal);
         // Two, and two is right: the manager cannot know the peer is stuck until it has asked again and been
         // given the same OID back. What matters is that there is a second and not a third -- the guard fires
         // on the repeat rather than the walk running until something else stops it.
@@ -139,11 +153,11 @@ public sealed class HostilePeerTests
     }
 
     /// <summary>
-    /// <b>And a peer that walks backwards ends it too.</b> Strictly decreasing OIDs would re-traverse ground
-    /// the walk has already covered, so the rule is that the OID must <i>increase</i>, not merely differ.
+    /// <b>And a peer that walks backwards ends it the same way.</b> Strictly decreasing OIDs would re-traverse
+    /// ground the walk has already covered, so the rule is that the OID must <i>increase</i>, not merely differ.
     /// </summary>
     [Fact]
-    public async Task A_peer_that_walks_backwards_ends_the_walk()
+    public async Task A_peer_that_walks_backwards_ends_the_walk_as_a_protocol_failure()
     {
         Oid[] downhill = [Oid.Parse("1.3.6.1.2.1.1.5.0"), Oid.Parse("1.3.6.1.2.1.1.3.0"), Oid.Parse("1.3.6.1.2.1.1.1.0")];
         int step = 0;
@@ -153,8 +167,12 @@ public sealed class HostilePeerTests
             Varbinds = [new Varbind(downhill[Math.Min(step++, downhill.Length - 1)], SnmpValue.Integer(1))],
         });
         var channel = new SnmpChannel(Target(), peer, Codec);
+        var read = new List<SnmpVariableSample>();
 
-        List<SnmpVariableSample> read = await DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1"))));
+        await Assert.ThrowsAsync<SnmpProtocolException>(async () =>
+        {
+            await foreach (SnmpVariableSample sample in channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1")))) read.Add(sample);
+        });
 
         Assert.Single(read);
         Assert.Equal(Oid.Parse("1.3.6.1.2.1.1.5.0"), read[0].Object.Oid);
@@ -182,7 +200,7 @@ public sealed class HostilePeerTests
         Oid one = Oid.Parse("1.3.6.1.2.1.1.1.0");
         var peer = new Liar(request => request.Varbinds[0].Oid < one
             ? new Pdu { Type = PduType.Response, Varbinds = [new Varbind(one, SnmpValue.OctetString("a device"u8.ToArray()))] }
-            : new Pdu { Type = PduType.Response, ErrorStatus = SnmpErrorStatus.NoSuchName, ErrorIndex = 1, Varbinds = request.Varbinds });
+            : new Pdu { Type = PduType.Response, Status = SnmpErrorStatus.NoSuchName, ErrorIndex = 1, Varbinds = request.Varbinds });
 
         var channel = new SnmpChannel(Target(SnmpVersion.V1), peer, Codec);
 
@@ -196,7 +214,7 @@ public sealed class HostilePeerTests
     [Fact]
     public async Task A_v1_walk_still_raises_an_error_that_is_not_the_end_of_the_mib()
     {
-        var peer = new Liar(request => new Pdu { Type = PduType.Response, ErrorStatus = SnmpErrorStatus.GenErr, ErrorIndex = 1, Varbinds = request.Varbinds });
+        var peer = new Liar(request => new Pdu { Type = PduType.Response, Status = SnmpErrorStatus.GenErr, ErrorIndex = 1, Varbinds = request.Varbinds });
         var channel = new SnmpChannel(Target(SnmpVersion.V1), peer, Codec);
 
         await Assert.ThrowsAsync<SnmpErrorException>(
@@ -207,7 +225,7 @@ public sealed class HostilePeerTests
     [Fact]
     public async Task A_v2c_walk_does_not_treat_noSuchName_as_the_end()
     {
-        var peer = new Liar(request => new Pdu { Type = PduType.Response, ErrorStatus = SnmpErrorStatus.NoSuchName, ErrorIndex = 1, Varbinds = request.Varbinds });
+        var peer = new Liar(request => new Pdu { Type = PduType.Response, Status = SnmpErrorStatus.NoSuchName, ErrorIndex = 1, Varbinds = request.Varbinds });
         var channel = new SnmpChannel(Target(), peer, Codec);
 
         await Assert.ThrowsAsync<SnmpErrorException>(
@@ -259,6 +277,142 @@ public sealed class HostilePeerTests
 
         await Assert.ThrowsAsync<SnmpProtocolException>(async () => await DrainAsync(
             channel.SetAsync([new Varbind(asked, SnmpValue.OctetString("here"u8.ToArray()))])));
+    }
+
+    // ── a reply that is not one ───────────────────────────────────────────────────────────────────
+
+    /// <summary>A peer that answers every request with the same bytes, whatever they are.</summary>
+    private sealed class Saying(Func<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> answer) : ISnmpExchange
+    {
+        public int Exchanges { get; private set; }
+
+        public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
+            ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, CancellationToken ct)
+        {
+            Exchanges++;
+            return ValueTask.FromResult(answer(request));
+        }
+
+        public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken ct = default)
+            => ValueTask.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// <b>Bytes that are not SNMP are a failed exchange, in the family.</b> A device speaking something else on
+    /// port 161, or a datagram mangled on the way, is a thing the peer or the network did, and the caller's one
+    /// filter must hold it. The decoder's own exception was outside that filter: it ended a command with a
+    /// stack trace and a read across many targets at the first of them to answer badly.
+    /// </summary>
+    [Theory]
+    [InlineData(new byte[] { 0x30, 0x03, 0x02, 0x01 })]                                  // a SEQUENCE that promises more than it holds
+    [InlineData(new byte[] { 0x48, 0x54, 0x54, 0x50, 0x2F, 0x31, 0x2E, 0x31 })]          // "HTTP/1.1"
+    [InlineData(new byte[] { })]
+    public async Task A_reply_that_cannot_be_decoded_is_a_protocol_failure_naming_the_target(byte[] garbled)
+    {
+        var channel = new SnmpChannel(Target(), new Saying(_ => garbled), Codec);
+
+        SnmpProtocolException refused = await Assert.ThrowsAsync<SnmpProtocolException>(
+            async () => await DrainAsync(channel.GetAsync([new SnmpObjectReference("sysDescr.0", Oid.Parse("1.3.6.1.2.1.1.1.0"))])));
+
+        Assert.IsType<Fathom.Asn.BerException>(refused.InnerException);
+        Assert.Contains("127.0.0.1:161", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <b>A request reflected back is not an answer.</b> RFC 3416 §4.2.1: a GetRequest is answered with a
+    /// Response-PDU. A request that comes back as it went — the same id, the same source, the same bindings —
+    /// corresponds perfectly, carries no error, and its values are the NULLs the request put there; read as a
+    /// reply, every object asked reads as NULL.
+    /// </summary>
+    [Fact]
+    public async Task A_request_reflected_back_is_refused_rather_than_read_as_null_values()
+    {
+        var channel = new SnmpChannel(Target(), new Saying(request => request), Codec);
+
+        SnmpProtocolException refused = await Assert.ThrowsAsync<SnmpProtocolException>(
+            async () => await DrainAsync(channel.GetAsync([new SnmpObjectReference("sysDescr.0", Oid.Parse("1.3.6.1.2.1.1.1.0"))])));
+
+        Assert.Contains(nameof(PduType.GetRequest), refused.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(PduType.Response), refused.Message, StringComparison.Ordinal);
+    }
+
+    // ── a question that cannot be asked ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <b>An OID of one arc names no object, and is refused before anything is sent.</b> X.690 §8.19.4 packs an
+    /// OID's first two arcs into one octet, so one arc alone has no encoding. Left to the encoder, <c>walk 1</c>
+    /// ended in its "OID requires at least two arcs", a BER error about a question the caller wrote.
+    /// </summary>
+    [Fact]
+    public void An_oid_of_one_arc_is_refused_where_it_is_asked_and_nothing_is_sent()
+    {
+        var peer = new Saying(request => request);
+        var channel = new SnmpChannel(Target(), peer, Codec);
+        var iso = new SnmpObjectReference("1");
+
+        SnmpUnknownObjectException walked = Assert.Throws<SnmpUnknownObjectException>(() => channel.WalkAsync(iso));
+        Assert.Throws<SnmpUnknownObjectException>(() => channel.GetAsync([iso]));
+        Assert.Throws<SnmpUnknownObjectException>(() => channel.GetNextAsync([iso]));
+        Assert.Throws<SnmpUnknownObjectException>(() => channel.GetBulkAsync([iso], 0, 10));
+        Assert.Throws<SnmpUnknownObjectException>(() => channel.SetAsync([new Varbind(Oid.Parse("1"), SnmpValue.Integer(1))]));
+
+        Assert.Equal("1", walked.ObjectName);
+        Assert.Contains("at least two arcs", walked.Message, StringComparison.Ordinal);
+        Assert.Equal(0, peer.Exchanges);
+    }
+
+    /// <summary>A name no MIB resolved has no OID at all, and is refused the same way rather than encoded as nothing.</summary>
+    [Fact]
+    public void A_name_that_was_never_resolved_is_refused_where_it_is_asked()
+    {
+        var channel = new SnmpChannel(Target(), new Saying(request => request), Codec);
+
+        SnmpUnknownObjectException unknown = Assert.Throws<SnmpUnknownObjectException>(() => channel.GetAsync([new SnmpObjectReference("sysNmae")]));
+
+        Assert.Equal("sysNmae", unknown.ObjectName);
+    }
+
+    // ── an id somebody else drew ──────────────────────────────────────────────────────────────────
+
+    /// <summary>An honest peer behind an exchange that already has the first id it is offered in flight.</summary>
+    private sealed class Occupied : ISnmpExchange
+    {
+        private readonly Liar _peer = new(request => new Pdu { Type = PduType.Response, Varbinds = [.. request.Varbinds.Select(v => new Varbind(v.Oid, SnmpValue.Integer(7)))] });
+
+        public List<int> Offered { get; } = [];
+
+        public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
+            ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, CancellationToken ct)
+        {
+            Offered.Add(requestId);
+            if (Offered.Count == 1) throw new SnmpRequestIdInUseException(requestId, target);
+            Assert.Equal(requestId, Codec.Parse(request).Pdu.RequestId);        // the bytes carry the id they are sent under
+            return _peer.ExchangeAsync(request, requestId, target, timeout, ct);
+        }
+
+        public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken ct = default)
+            => ValueTask.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// <b>An id already in flight to the target is drawn again.</b> Ids are random, so two requests to one
+    /// target drawing the same one is a coincidence that will happen; the caller of a read never sees it.
+    /// </summary>
+    [Fact]
+    public async Task A_request_id_already_in_flight_to_the_target_is_drawn_again()
+    {
+        var exchange = new Occupied();
+        var channel = new SnmpChannel(Target(), exchange, Codec);
+
+        List<SnmpVariableSample> read = await DrainAsync(channel.GetAsync([new SnmpObjectReference("sysDescr.0", Oid.Parse("1.3.6.1.2.1.1.1.0"))]));
+
+        Assert.Single(read);
+        Assert.Equal(2, exchange.Offered.Count);
+        Assert.NotEqual(exchange.Offered[0], exchange.Offered[1]);
     }
 
     /// <summary>

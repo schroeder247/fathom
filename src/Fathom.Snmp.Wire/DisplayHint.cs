@@ -13,7 +13,9 @@ namespace Fathom.Snmp;
 /// </summary>
 public static class DisplayHint
 {
-    private readonly record struct OctetSpec(int Count, char Format, char Separator);
+    // One octet-format specification (RFC 2579 §3.1): an optional '*' (the value's next octet repeats it), the octet
+    // length, the display format, an optional separator, and with '*' an optional terminator after the last repetition.
+    private readonly record struct OctetSpec(int Count, char Format, char Separator, bool Repeated = false, char Terminator = '\0');
 
     // A 64-bit integer has at most 20 digits, so a "d-N" past this is asking for a string of zeros sized by
     // whatever number a MIB file happened to contain. Beyond it the hint is not usable and the plain decimal
@@ -26,9 +28,11 @@ public static class DisplayHint
         if (string.IsNullOrEmpty(hint)) return value.ToString(CultureInfo.InvariantCulture);
         switch (hint[0])
         {
-            case 'x': return value.ToString("X", CultureInfo.InvariantCulture);
-            case 'o': return Convert.ToString(value, 8);
-            case 'b': return Convert.ToString(value, 2);
+            // A negative value is its sign and magnitude, as net-snmp shows it: in two's complement, -1 under `x` was
+            // FFFFFFFFFFFFFFFF, sixty-four bits of an INTEGER the agent sent as one byte.
+            case 'x': return Signed(value, magnitude => magnitude.ToString("X", CultureInfo.InvariantCulture));
+            case 'o': return Signed(value, magnitude => Convert.ToString((long)magnitude, 8));
+            case 'b': return Signed(value, magnitude => Convert.ToString((long)magnitude, 2));
             case 'd':
                 if (hint.Length > 2 && hint[1] == '-' && int.TryParse(hint[2..], CultureInfo.InvariantCulture, out int places)
                     && places is > 0 and <= MaxScale)
@@ -37,6 +41,9 @@ public static class DisplayHint
             default: return value.ToString(CultureInfo.InvariantCulture);
         }
     }
+
+    private static string Signed(long value, Func<ulong, string> digits)
+        => value < 0 ? "-" + digits(unchecked((ulong)-(value + 1)) + 1) : digits((ulong)value);
 
     // RFC 2579 "d-N" puts an implied decimal point N places from the right. Done on the DIGITS rather than by
     // dividing: value / (decimal)Math.Pow(10, places) threw OverflowException for any N past decimal's range
@@ -67,11 +74,31 @@ public static class DisplayHint
         while (pos < bytes.Length)
         {
             OctetSpec spec = specs[index];
-            int count = Math.Min(spec.Count, bytes.Length - pos);
             if (previous is { Separator: not '\0' } left) sb.Append(left.Separator);
-            AppendGroup(sb, spec.Format, bytes.Slice(pos, count));
-            pos += count;
-            previous = spec;
+            if (spec.Repeated)
+            {
+                // '*': the next octet says how many times this spec applies; its groups are separated by the
+                // separator, and the terminator (when there is one) follows the last instead (RFC 2579 §3.1).
+                int times = bytes[pos++];
+                for (int time = 0; time < times && pos < bytes.Length; time++)
+                {
+                    if (time > 0 && spec.Separator is not '\0') sb.Append(spec.Separator);
+                    int length = Math.Min(spec.Count, bytes.Length - pos);
+                    AppendGroup(sb, spec.Format, bytes.Slice(pos, length));
+                    pos += length;
+                }
+
+                if (spec.Terminator is not '\0') sb.Append(spec.Terminator);
+                previous = spec with { Separator = '\0' };                          // the terminator stood between
+            }
+            else
+            {
+                int count = Math.Min(spec.Count, bytes.Length - pos);
+                AppendGroup(sb, spec.Format, bytes.Slice(pos, count));
+                pos += count;
+                previous = spec;
+            }
+
             index = index + 1 < specs.Count ? index + 1 : specs.Count - 1; // last spec repeats (e.g. 1x:)
         }
         return sb.ToString();
@@ -119,7 +146,8 @@ public static class DisplayHint
         int i = 0;
         while (i < hint.Length)
         {
-            if (hint[i] == '*') i++; // dynamic repeat count (length from an octet) — treated as a plain group
+            bool repeated = hint[i] == '*';
+            if (repeated) i++;                                                    // the value's next octet repeats this spec
             int start = i;
             while (i < hint.Length && char.IsDigit(hint[i])) i++;
             int count = 1;
@@ -128,16 +156,98 @@ public static class DisplayHint
             if (i >= hint.Length) break;
             char format = hint[i++];
             if (format is not ('d' or 'x' or 'o' or 'a' or 't')) return NoHint(specs);   // RFC 2579 names five display formats; any other letter is not a hint
-            char separator = '\0';
+            char separator = '\0', terminator = '\0';
             if (i < hint.Length && !char.IsLetterOrDigit(hint[i]) && hint[i] != '*') separator = hint[i++];
-            if (i < hint.Length && !char.IsLetterOrDigit(hint[i]) && hint[i] != '*') i++; // repeat-terminator (skip)
-            specs.Add(new OctetSpec(count, format, separator));
+            if (repeated && i < hint.Length && !char.IsLetterOrDigit(hint[i]) && hint[i] != '*') terminator = hint[i++];
+            specs.Add(new OctetSpec(count, format, separator, repeated, terminator));
         }
         return specs;
     }
 
+    /// <summary>
+    /// <b>The octets text in a hint's form stands for</b> -- the inverse of <see cref="FormatOctets"/>, so a value an
+    /// operator writes the way the screen showed it (<c>00:1A:2B:3C:4D:5E</c> under <c>1x:</c>) is the value it showed,
+    /// not its characters. Each group is read by its format as the renderer wrote it (hexadecimal, decimal or octal
+    /// digits into its octets, big-endian; text as UTF-8) and its separator expected after it; the last
+    /// specification repeats for what remains, as RFC 2579 §3.1 has it on the way out.
+    /// </summary>
+    /// <param name="hint">The object's DISPLAY-HINT.</param>
+    /// <param name="text">What the operator wrote.</param>
+    /// <returns>The octets; the text's UTF-8 when there is no octet hint to apply.</returns>
+    /// <exception cref="FormatException">The text is not in the hint's form, which the message names.</exception>
+    public static byte[] ParseOctets(string? hint, string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        List<OctetSpec> specs = ParseSpecs(hint);
+        if (specs.Count == 0) return SnmpText.Value.GetBytes(text);
+
+        var octets = new List<byte>();
+        int at = 0, index = 0;
+        while (at < text.Length)
+        {
+            OctetSpec spec = specs[index];
+            // The group runs to its separator; with none, a text group is as many characters as it has octets and a
+            // number is the run of digits its format takes.
+            int end = spec.Separator is not '\0' && text.IndexOf(spec.Separator, at) is int found and >= 0
+                ? found
+                : spec.Format is 'a' or 't' ? Math.Min(text.Length, at + spec.Count) : Digits(text, at, spec.Format);
+            ReadOnlySpan<char> group = text.AsSpan(at, end - at);
+
+            if (spec.Format is 'a' or 't')
+            {
+                octets.AddRange(SnmpText.Value.GetBytes(group.ToString()));
+            }
+            else
+            {
+                int radix = spec.Format switch { 'x' => 16, 'o' => 8, _ => 10 };
+                if (group.IsEmpty || !TryNumber(group, radix, out ulong number) || (spec.Count < 8 && number >> (spec.Count * 8) != 0))
+                    throw new FormatException($"'{text}' is not in the form of the DISPLAY-HINT '{hint}': '{group}' is not {spec.Count} octet(s) written {Written(spec.Format)}");
+                for (int shift = (spec.Count - 1) * 8; shift >= 0; shift -= 8) octets.Add((byte)(number >> shift));
+            }
+
+            at = end;
+            if (at < text.Length && spec.Separator is not '\0')
+            {
+                if (text[at] != spec.Separator)
+                    throw new FormatException($"'{text}' is not in the form of the DISPLAY-HINT '{hint}': '{spec.Separator}' was expected after '{group}'");
+                at++;
+            }
+
+            index = index + 1 < specs.Count ? index + 1 : specs.Count - 1;
+        }
+
+        return [.. octets];
+
+        static int Digits(string text, int from, char format)
+        {
+            int end = from;
+            while (end < text.Length && (format switch { 'x' => char.IsAsciiHexDigit(text[end]), 'o' => text[end] is >= '0' and <= '7', _ => char.IsAsciiDigit(text[end]) })) end++;
+            return end;
+        }
+
+        static bool TryNumber(ReadOnlySpan<char> digits, int radix, out ulong number)
+        {
+            number = 0;
+            foreach (char digit in digits)
+            {
+                int value = digit switch { >= '0' and <= '9' => digit - '0', >= 'a' and <= 'f' => digit - 'a' + 10, >= 'A' and <= 'F' => digit - 'A' + 10, _ => radix };
+                if (value >= radix || number > (ulong.MaxValue - (ulong)value) / (ulong)radix) return false;
+                number = (number * (ulong)radix) + (ulong)value;
+            }
+
+            return true;
+        }
+
+        static string Written(char format) => format switch { 'x' => "in hexadecimal", 'o' => "in octal", _ => "in decimal" };
+    }
+
     /// <summary>Whether <paramref name="hint"/> is an octet DISPLAY-HINT this renderer can apply.</summary>
     internal static bool IsOctetHint(string? hint) => ParseSpecs(hint).Count > 0;
+
+    // An integer-format hint (RFC 2579 §3.1): d, d-N, x, o or b, and nothing after it.
+    internal static bool IsIntegerHint(string? hint)
+        => hint is "d" or "x" or "o" or "b"
+        || (hint is { Length: > 2 } && hint.StartsWith("d-", StringComparison.Ordinal) && hint.AsSpan(2).IndexOfAnyExceptInRange('0', '9') < 0);
 
     private static List<OctetSpec> NoHint(List<OctetSpec> specs)
     {

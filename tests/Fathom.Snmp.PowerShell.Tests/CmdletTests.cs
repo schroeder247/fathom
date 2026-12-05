@@ -61,7 +61,7 @@ public sealed class CmdletTests : IAsyncLifetime
         _wide = _counting.Serve();
 
         InitialSessionState state = InitialSessionState.CreateDefault();
-        state.ImportPSModule(typeof(GetSnmpValueCommand).Assembly.Location);
+        state.ImportPSModule(Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1"));   // as Import-Module loads it: the manifest, with its types and format files
 
         _runspace = RunspaceFactory.CreateRunspace(state);
         _runspace.Open();
@@ -418,25 +418,95 @@ public sealed class CmdletTests : IAsyncLifetime
     public void Invoke_SnmpWalk_renders_a_value_by_its_definition()
         => Assert.Equal("00:1A:2B:3C:4D:5E", Text(Assert.Single(Run($"Invoke-SnmpWalk {Address} ifPhysAddress")), "Value"));
 
-    /// <summary><b>L1.</b> The rendering is a view: the value itself stays typed, so a script still casts and computes.</summary>
+    /// <summary>
+    /// <b>A read's value is what an operator compares, as a table's cell already is.</b> <c>Where-Object Value -gt</c>,
+    /// <c>-eq</c> against the text the screen shows, <c>Sort-Object</c>, <c>Measure-Object -Sum</c> and arithmetic all
+    /// meet a number, a label, a <see cref="TimeSpan"/> or text -- not the wire value, which compared equal to
+    /// nothing and summed to an error. The wire value stays one member away, as <c>Raw</c>.
+    /// </summary>
     [Fact]
-    public void A_rendered_value_still_casts_as_its_type()
+    public void A_read_value_compares_sorts_and_sums_as_what_it_is()
     {
-        Collection<PSObject> typed = Run($"$s = Get-SnmpValue {Address} ifAdminStatus.1; [long]$s.Value; $s.Value.Type; $s.Value.As[int]()");
+        Collection<PSObject> got = Run($$"""
+            $octets = Get-SnmpValue {{Address}} ifInOctets.1
+            $octets.Value -gt 100                                                     # a counter is a number
+            $octets.Value * 8
+            (Get-SnmpValue {{Address}} ifInOctets.1 | Measure-Object Value -Sum).Sum
+            @(Get-SnmpValue {{Address}} sysName.0, sysDescr.0 | Where-Object Value -eq 'core-1').Count   # text is text
+            $status = Get-SnmpValue {{Address}} ifAdminStatus.1
+            $status.Value -eq 'down'                                                  # an enumeration is its label, as the screen shows it
+            $status.Value
+            (Get-SnmpValue {{Address}} ifPhysAddress.1).Value                         # a hinted octet string is its rendering
+            """);
 
-        Assert.Equal(2L, typed[0].BaseObject);
-        Assert.Equal(SmiType.Integer, typed[1].BaseObject);
-        Assert.Equal(2, typed[2].BaseObject);
+        Assert.Equal(true, got[0].BaseObject);
+        Assert.Equal(4000UL, got[1].BaseObject);
+        Assert.Equal(500d, got[2].BaseObject);
+        Assert.Equal(1, got[3].BaseObject);
+        Assert.Equal(true, got[4].BaseObject);
+        Assert.Equal("down", got[5].BaseObject);
+        Assert.Equal("00:1A:2B:3C:4D:5E", got[6].BaseObject);
     }
 
-    /// <summary><b>L2.</b> ConvertTo-Json of a sample carries the value as it reads, and its type — it used to drop the value.</summary>
+    /// <summary><b>L1.</b> The wire value is still there, typed, for the script that asks what the agent sent: <c>Raw</c>.</summary>
     [Fact]
-    public void ConvertTo_Json_of_a_sample_carries_its_rendered_value()
+    public void The_wire_value_is_one_member_away()
     {
-        JsonNode json = JsonNode.Parse((string)Assert.Single(Run($"Get-SnmpValue {Address} ifAdminStatus.1 | ConvertTo-Json -Depth 2 -WarningAction SilentlyContinue")).BaseObject)!;
+        Collection<PSObject> typed = Run($"$s = Get-SnmpValue {Address} ifAdminStatus.1; [long]$s.Raw; $s.Raw.Type; $s.Raw.As[int](); $s.Raw.IsException");
 
-        Assert.Equal("down", (string?)json["Text"]);
-        Assert.Equal((int)SmiType.Integer, (int?)json["Value"]?["Type"]);
+        Assert.Equal(2L, typed[0].BaseObject);                                      // the number behind the label
+        Assert.Equal(SmiType.Integer, typed[1].BaseObject);
+        Assert.Equal(2, typed[2].BaseObject);
+        Assert.Equal(false, typed[3].BaseObject);
+    }
+
+    /// <summary>What the agent says is absent has no value to compare: <c>$null</c>, with the reason in <c>Text</c> and <c>Raw</c>.</summary>
+    [Fact]
+    public void An_absent_instance_has_no_value_and_says_why()
+    {
+        Collection<PSObject> got = Run($"$s = Get-SnmpValue {Address} sysName.7; $null -eq $s.Value; $s.Text; $s.Raw.IsException");
+
+        Assert.Equal(true, got[0].BaseObject);
+        Assert.Equal("noSuchInstance", got[1].BaseObject);
+        Assert.Equal(true, got[2].BaseObject);
+    }
+
+    /// <summary><b>L2.</b> ConvertTo-Json of a read carries the value as a script reads it: a number as a number, a label as its label.</summary>
+    [Fact]
+    public void ConvertTo_Json_of_a_read_carries_its_value()
+    {
+        JsonNode json = JsonNode.Parse((string)Assert.Single(Run($"Get-SnmpValue {Address} ifAdminStatus.1, ifInOctets.1 | Select-Object Target, Text, Value | ConvertTo-Json")).BaseObject)!;
+
+        Assert.Equal("down", (string?)json[0]!["Value"]);
+        Assert.Equal("down", (string?)json[0]!["Text"]);
+        Assert.Equal(500, (long?)json[1]!["Value"]);
+    }
+
+    /// <summary>
+    /// <b>A parameter takes several values.</b> <c>-Target a, b</c> is the shell's first idiom (the cmdlet guidelines'
+    /// "support arrays for parameters"); it was refused as "'System.Object[]' is not a target".
+    /// </summary>
+    [Fact]
+    public void A_read_takes_several_targets_as_an_array()
+    {
+        Collection<PSObject> got = Run($"Get-SnmpValue -Target {Address}, {WideAddress} -Object ifDescr.1 | Sort-Object Value | ForEach-Object Value");
+
+        Assert.Equal(["eth0", "eth1"], got.Select(value => (string)value.BaseObject));
+    }
+
+    /// <summary>A read says how many times it asks again, as the command line's <c>--retries</c> does: a dark host costs one timeout when told so.</summary>
+    [Fact]
+    public void A_read_says_its_retries()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("Get-SnmpValue -Target 127.0.0.1:9 -Object sysName.0 -Timeout 200ms -Retries 0");
+
+        shell.Invoke();
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.Contains("did not answer within 0.2s", refused.Exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("attempts", refused.Exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -494,6 +564,42 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Contains(script.Contains("Get-SnmpValue", StringComparison.Ordinal) ? "sysName.0" : "1.3.6.1.2.1.1.5", shown, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// <b>Get-FathomContext shows what an administrator asks of it.</b> With no view it printed every property: the
+    /// MIB's first nodes as record text, the service provider, the configuration's sources and file providers. It shows
+    /// where the configuration came from, whether it holds, its environments and targets, how its polls are going, and
+    /// how many modules the MIB has.
+    /// </summary>
+    [Fact]
+    public void Get_FathomContext_shows_the_configuration_its_tree_and_its_polls_not_its_plumbing()
+    {
+        InitialSessionState state = InitialSessionState.CreateDefault();
+        state.ImportPSModule(Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1"));
+        using Runspace imported = RunspaceFactory.CreateRunspace(state);
+        imported.Open();
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = imported;
+        shell.AddScript($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Targets = @(@{{ Name = 'core-1'; Address = '{Address}' }}) }} }} }}; Get-FathomContext | Out-String -Width 200");
+        string shown = string.Concat(shell.Invoke().Select(line => line.BaseObject));
+        Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error));
+
+        Assert.Matches(@"Environments\s*:\s*lab", shown);
+        Assert.Matches(@"Targets\s*:\s*1", shown);
+        Assert.Matches(@"Polls\s*:\s*no watches", shown);
+        Assert.Matches(@"Receivers\s*:\s*\(none\)", shown);            // none declared reads as none, not as a blank
+        Assert.Matches(@"Mib\s*:\s*\d+ modules", shown);
+        Assert.DoesNotContain("ServiceProvider", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("MibNode {", shown, StringComparison.Ordinal);
+
+        // With a watch, the polls line is the plane's status: a script block in a view that named a property wrongly
+        // would print nothing, so this is held too.
+        shell.Commands.Clear();
+        shell.AddScript($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Watches = @('names'); Targets = @(@{{ Name = 'core-1'; Address = '{Address}' }}) }} }}; Watches = @{{ names = @{{ Objects = @('sysName'); Interval = '00:00:01' }} }} }}; Get-FathomContext | Out-String -Width 200");
+        string watching = string.Concat(shell.Invoke().Select(line => line.BaseObject));
+        Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error));
+        Assert.Matches(@"Polls\s*:\s*\d+ polls, \d+ answering, \d+ broken, \d+ failures", watching);
+    }
+
     // ── the MIB ────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -540,7 +646,24 @@ public sealed class CmdletTests : IAsyncLifetime
             $"one row cost {askedForOne} request(s) and the whole table cost {askedForAll}: the walk did not stop, so the stream is being drained before it is written");
     }
 
-    /// <summary>A target that does not answer is the shell's own error -- SnmpFailed, ConnectionError, the target -- from a read, a walk and a table alike.</summary>
+    /// <summary>
+    /// Each kind of failure has its own id and category, so a script retries a timeout and not a refusal. Every
+    /// failure was <c>SnmpFailed</c>, and a refusal by this process's own policy or a name no MIB defines was
+    /// NotSpecified.
+    /// </summary>
+    [Fact]
+    public void Each_kind_of_failure_has_its_own_id_and_category()
+    {
+        Assert.Equal(("SnmpNoAnswer", System.Management.Automation.ErrorCategory.ConnectionError), Kind(new SnmpUnreachableException("x")));
+        Assert.Equal(("SnmpAuthenticationFailed", System.Management.Automation.ErrorCategory.SecurityError), Kind(new SnmpAuthenticationException("x")));
+        Assert.Equal(("SnmpRefused", System.Management.Automation.ErrorCategory.PermissionDenied), Kind(new SnmpRefusedException("x")));
+        Assert.Equal(("SnmpUnknownObject", System.Management.Automation.ErrorCategory.InvalidArgument), Kind(new SnmpUnknownObjectException("x")));
+
+        static (string, System.Management.Automation.ErrorCategory) Kind(SnmpException failure)
+            => (Fathom.PowerShell.SnmpCmdletBase.ErrorId(failure), Fathom.PowerShell.SnmpCmdletBase.Category(failure));
+    }
+
+    /// <summary>A target that does not answer is the shell's own error -- SnmpNoAnswer, ConnectionError, the target -- from a read, a walk and a table alike.</summary>
     [Theory]
     [InlineData("Get-SnmpValue 127.0.0.1:1 sysName.0 -TimeoutSeconds 1")]
     [InlineData("Invoke-SnmpWalk 127.0.0.1:1 system -TimeoutSeconds 1")]
@@ -555,7 +678,7 @@ public sealed class CmdletTests : IAsyncLifetime
 
         Assert.True(shell.HadErrors);
         System.Management.Automation.ErrorRecord error = shell.Streams.Error[0];
-        Assert.Equal("SnmpFailed", error.FullyQualifiedErrorId.Split(',')[0]);
+        Assert.Equal("SnmpNoAnswer", error.FullyQualifiedErrorId.Split(',')[0]);
         Assert.Equal(System.Management.Automation.ErrorCategory.ConnectionError, error.CategoryInfo.Category);
         Assert.NotNull(error.TargetObject);
     }
@@ -572,6 +695,118 @@ public sealed class CmdletTests : IAsyncLifetime
 
         Assert.Equal("core-1", read.Text);
         Assert.Equal(TimeSpan.FromMilliseconds(milliseconds), new IntervalTransformationAttribute().Transform(null!, written));
+    }
+
+    /// <summary>
+    /// <b>An object no MIB defines is written with the type the operator names.</b> Without a definition the value went
+    /// out as an OCTET STRING by guess, so an integer write to a vendor OID was refused wrongType where
+    /// <c>snmpset host oid i 4</c> works. <c>-Type</c> says what it is; without it, such a write is refused before
+    /// anything is sent.
+    /// </summary>
+    [Fact]
+    public async Task Set_SnmpValue_writes_an_object_no_mib_defines_with_the_type_it_is_given()
+    {
+        await using ISnmpListener vendor = SnmpVariableSet.From(
+            [new Varbind(Oid.Parse("1.3.6.1.4.1.99999.7.1.0"), SnmpValue.Integer(1))], SnmpMib.Default).Serve(writeCommunity: "public");
+        string at = $"127.0.0.1:{vendor.EndPoint.Port}";
+
+        Collection<PSObject> written = Run($"Set-SnmpValue -Target {at} -Object 1.3.6.1.4.1.99999.7.1.0 -Value 4 -Type Integer -Confirm:$false; (Get-SnmpValue -Target {at} -Object 1.3.6.1.4.1.99999.7.1.0).Raw.AsInt64()");
+
+        Assert.Equal(4L, written[^1].BaseObject);
+    }
+
+    [Fact]
+    public async Task Set_SnmpValue_refuses_an_object_no_mib_defines_without_a_type_and_sends_nothing()
+    {
+        var asked = new Counting(new SnmpAgent(SnmpVariableSet.From(
+            [new Varbind(Oid.Parse("1.3.6.1.4.1.99999.7.1.0"), SnmpValue.Integer(1))], SnmpMib.Default), community: null, writeCommunity: "public"));
+        await using ISnmpListener vendor = asked.Serve();
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript($"Set-SnmpValue -Target 127.0.0.1:{vendor.EndPoint.Port} -Object 1.3.6.1.4.1.99999.7.1.0 -Value 4 -Confirm:$false");
+
+        shell.Invoke();
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.Equal("UntypedValue,Fathom.PowerShell.SetSnmpValueCommand", refused.FullyQualifiedErrorId);
+        Assert.Contains("-Type", refused.Exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, asked.Asked);
+    }
+
+    /// <summary>An agent that hears every request and answers none, so a read of it lasts as long as its timeout.</summary>
+    private sealed class Silent : ISnmpAgent
+    {
+        private int _heard;
+
+        public int Heard => Volatile.Read(ref _heard);
+
+        public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _heard);
+            return ValueTask.FromResult<SnmpMessage?>(null);
+        }
+    }
+
+    /// <summary>
+    /// <b>Ctrl+C reaches every cmdlet that reads.</b> <c>Get-SnmpIdentity</c>, <c>Get-SnmpLink</c> and
+    /// <c>Find-SnmpDevice</c> called the SDK without a token and waited for it on the pipeline thread, so stopping one
+    /// over a fleet with dark devices in it waited out every timeout first. They run on the engine's own stop token
+    /// now, as the reads do: stopped, the request in flight is abandoned at once.
+    /// </summary>
+    [Theory]
+    [InlineData("Get-SnmpIdentity")]
+    [InlineData("Get-SnmpLink")]
+    [InlineData("Find-SnmpDevice")]
+    public async Task Stopping_a_cmdlet_that_explores_abandons_the_request_in_flight(string command)
+    {
+        var silent = new Silent();
+        await using ISnmpListener dark = silent.Serve();
+        Run($"Set-FathomContext -Environments @{{ lab = @{{ Timeout = '60s'; Retries = 0; Targets = @(@{{ Name = 'dark'; Address = '127.0.0.1:{dark.EndPoint.Port}' }}) }} }} -Identify @{{ }}");
+        int before = silent.Heard;                                                       // the context may have asked on its own account already
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript(command);
+
+        IAsyncResult running = shell.BeginInvoke();
+        Assert.True(await Eventually.TrueAsync(() => silent.Heard > before), "the cmdlet should have asked the target");
+        long stopped = System.Diagnostics.Stopwatch.GetTimestamp();
+        shell.Stop();
+
+        Assert.True(running.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(20)), "a stopped cmdlet should end long before its sixty-second timeout");
+        Assert.InRange(System.Diagnostics.Stopwatch.GetElapsedTime(stopped), TimeSpan.Zero, TimeSpan.FromSeconds(20));
+    }
+
+    /// <summary>
+    /// <b>A day is a day.</b> In argument mode the shell reads an unquoted <c>1d</c> as the decimal literal 1 before any
+    /// cmdlet sees it (about_Numeric_Literals: <c>d</c> is decimal, <c>s</c> short, <c>l</c> long), and a bare number
+    /// is seconds here -- so <c>-Every 1d</c> ran eighty-six thousand four hundred times too often, silently. The
+    /// engine keeps the text the operator typed beside the number it made of it, and the interval is read from that.
+    /// Through the binder, because that is where the literal is made: a transformation handed the string <c>"1d"</c>
+    /// was always right.
+    /// </summary>
+    [Theory]
+    [InlineData("1d", 86_400)]
+    [InlineData("2d", 172_800)]
+    [InlineData("30s", 30)]
+    [InlineData("90", 90)]
+    [InlineData("'1d'", 86_400)]
+    public void An_interval_written_with_its_unit_binds_as_that_unit(string written, int seconds)
+    {
+        var configuration = (FathomConfiguration)Assert.Single(Run($"New-FathomConfiguration | Set-SnmpIdentify -Every {written}")).BaseObject;
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), configuration.Identify!.Every);
+    }
+
+    /// <summary>A numeric literal whose suffix is no unit of time (<c>2l</c> is the long 2) is refused, never read as seconds by guess.</summary>
+    [Fact]
+    public void A_numeric_literal_with_another_suffix_is_not_an_interval()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("New-FathomConfiguration | Set-SnmpIdentify -Every 2l");
+
+        Assert.Empty(shell.Invoke());
+        Assert.Contains("'2l' is not an interval", Assert.Single(shell.Streams.Error).Exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -735,7 +970,7 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void The_manifest_exports_exactly_the_compiled_cmdlets()
     {
-        string[] exported = [.. Run("Get-Command -Module Fathom.Snmp.PowerShell | Select-Object -ExpandProperty Name").Select(v => v.BaseObject.ToString()!)];
+        string[] exported = [.. Run("Get-Command -Module Fathom.Snmp | Select-Object -ExpandProperty Name").Select(v => v.BaseObject.ToString()!)];
         string[] compiled = [.. typeof(GetSnmpValueCommand).Assembly.GetTypes()
             .Select(t => t.GetCustomAttributes(typeof(CmdletAttribute), false).OfType<CmdletAttribute>().SingleOrDefault())
             .Where(a => a is not null)
@@ -746,9 +981,10 @@ public sealed class CmdletTests : IAsyncLifetime
 
     /// <summary>
     /// The manifest an operator imports is a manifest PowerShell accepts, and it brings every cmdlet and the
-    /// drive. The other cases load the assembly directly, which never parses the .psd1 -- so an invalid key in it
-    /// (ProvidersToExport, which no PowerShell version accepts) failed every <c>Import-Module Fathom.Snmp</c> while
-    /// the suite stayed green.
+    /// drive, in a session that starts without it. The cases once loaded the assembly directly, which never
+    /// parses the .psd1 -- so an invalid key in it (ProvidersToExport, which no PowerShell version accepts) failed
+    /// every <c>Import-Module Fathom.Snmp</c> while the suite stayed green. They import the manifest now, since the
+    /// types file it names is where a sample gets the value the shell compares.
     /// </summary>
     [Fact]
     public void The_shipped_manifest_imports_and_brings_every_cmdlet_and_the_drive()
@@ -766,6 +1002,29 @@ public sealed class CmdletTests : IAsyncLifetime
         int compiled = typeof(GetSnmpValueCommand).Assembly.GetTypes().Count(t => t.GetCustomAttributes(typeof(CmdletAttribute), false).Length > 0);
         Assert.Equal(compiled.ToString(System.Globalization.CultureInfo.InvariantCulture), imported[0].BaseObject.ToString());
         Assert.Equal("Fathom", imported[1].BaseObject.ToString());
+    }
+
+    /// <summary>
+    /// <b>The module says the version its assemblies are.</b> Its <c>ModuleVersion</c> and <c>Prerelease</c> were
+    /// bumped by hand beside <c>Directory.Build.props</c>, and the gallery publishes what the manifest says: a manifest a
+    /// release forgot to bump would publish this build as the last one. PowerShell's prerelease is the package's
+    /// suffix without its dots (<c>alpha.6</c> is <c>alpha6</c>).
+    /// </summary>
+    [Fact]
+    public void The_manifest_names_the_version_the_module_is_built_as()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.AddScript($"Import-PowerShellDataFile -LiteralPath '{Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1")}'");
+        var manifest = (Hashtable)Assert.Single(shell.Invoke()).BaseObject;
+        string prerelease = (string)((Hashtable)((Hashtable)manifest["PrivateData"]!)["PSData"]!)["Prerelease"]!;
+
+        string built = typeof(GetSnmpValueCommand).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().Single().InformationalVersion.Split('+')[0];
+        string[] parts = built.Split('-', 2);
+
+        Assert.Equal(parts[0], (string)manifest["ModuleVersion"]!);
+        Assert.Equal(parts.Length > 1 ? parts[1].Replace(".", string.Empty, StringComparison.Ordinal) : string.Empty, prerelease);
     }
 
     /// <summary>A write asks first, because it changes a production device.</summary>
@@ -1071,6 +1330,30 @@ public sealed class CmdletTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A word given beside the context's devices is this call's, however the devices arrive: by name, or as the nodes of
+    /// a piped scope. A piped node took the configuration's words alone, so <c>-Community</c>, <c>-Timeout</c> and
+    /// <c>-Retries</c> applied to <c>-Target core-1</c> and were dropped from <c>$scope | Get-SnmpValue</c> -- found
+    /// timing a dark device in the lab, whose 1 s override took the configuration's 2 s.
+    /// </summary>
+    [Fact]
+    public async Task A_piped_scopes_devices_take_this_calls_words_as_a_named_one_does()
+    {
+        await using ISnmpListener guarded = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("guarded"))], SnmpMib.Default).Serve(community: "secret");
+        try
+        {
+            Run($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Community = 'public'; Timeout = '1s'; Retries = 0; Targets = @(@{{ Name = 'guarded'; Address = '127.0.0.1:{guarded.EndPoint.Port}' }}) }} }} }}");
+
+            PSObject read = Assert.Single(Run("(Get-FathomContext).Environments | Get-SnmpValue -Object sysName.0 -Community secret"));
+
+            Assert.Equal("guarded", Text(read, "Value"));
+        }
+        finally
+        {
+            Run($"Set-FathomContext -Properties {Configuration}");
+        }
+    }
+
+    /// <summary>
     /// A bad save to a followed file keeps the last good configuration live and says which key (M8); the next good
     /// save is taken; a deleted file keeps its targets and says so.
     /// </summary>
@@ -1226,7 +1509,7 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal("core-1", Text(Run("'core-1' | Get-SnmpValue -Object sysName.0").Single(), "Value"));
     }
 
-    /// <summary>Tab completes the configuration's keys, the context's targets and the MIB's names.</summary>
+    /// <summary>Tab completes the configuration's keys, the context's targets, environments, scopes and sink kinds, and the MIB's names.</summary>
     [Theory]
     [InlineData("Set-FathomContext -Env", "Environments")]
     [InlineData("Set-FathomContext -Wat", "Watches")]
@@ -1234,6 +1517,10 @@ public sealed class CmdletTests : IAsyncLifetime
     [InlineData("Get-SnmpValue core-1 -Object sysNa", "sysName")]
     [InlineData("Invoke-SnmpWalk core-1 ifTa", "ifTable")]
     [InlineData("Get-SnmpMibNode -Subtree sysUpT", "sysUpTime")]
+    [InlineData("Add-SnmpTarget -Environment l", "lab")]
+    [InlineData("Add-SnmpTarget -Environment lab -Scope d", "dc-a")]
+    [InlineData("Get-SnmpLink -Scope lab/d", "lab/dc-a")]
+    [InlineData("Add-FathomSink -Kind lo", "log")]
     public void The_shell_completes_keys_targets_and_names(string typed, string expected)
     {
         Run($"Set-FathomContext -Properties {Configuration}");
@@ -1262,6 +1549,34 @@ public sealed class CmdletTests : IAsyncLifetime
             var context = (FathomContext)Run("Get-FathomContext").Single().BaseObject;
             Assert.Contains(context.Options.Mibs!.Modules, m => m.EndsWith("ACME-MIB.mib", StringComparison.Ordinal));
             Assert.Equal("1.3.6.1.4.1.9999.1.1", Run("Resolve-SnmpName acmeSerial").Single().BaseObject.ToString());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A wildcard path imports what it matches, and an import of many files realises the session once: piped one by
+    /// one, each file rebuilt and restarted the whole context.
+    /// </summary>
+    [Fact]
+    public void Import_SnmpMib_takes_a_wildcard_and_realises_the_session_once()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-mibs-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "ACME-ONE-MIB.mib"), AcmeMib.Replace("ACME-MIB", "ACME-ONE-MIB", StringComparison.Ordinal));
+            File.WriteAllText(Path.Combine(folder, "ACME-TWO-MIB.mib"), AcmeMib.Replace("ACME-MIB", "ACME-TWO-MIB", StringComparison.Ordinal)
+                .Replace("acme", "beta", StringComparison.Ordinal).Replace("9999", "9998", StringComparison.Ordinal));
+            object before = Run("Get-FathomContext").Single().BaseObject;
+
+            Run($"Import-SnmpMib -Path '{Path.Combine(folder, "*.mib")}'");
+
+            var after = (FathomContext)Run("Get-FathomContext").Single().BaseObject;
+            Assert.NotSame(before, after);
+            Assert.Equal(2, after.Options.Mibs!.Modules.Count(m => m.StartsWith(folder, StringComparison.Ordinal)));
+            Assert.Equal("1.3.6.1.4.1.9998.1.1", Run("Resolve-SnmpName betaSerial").Single().BaseObject.ToString());
         }
         finally
         {
@@ -1445,7 +1760,7 @@ public sealed class CmdletTests : IAsyncLifetime
     public void Two_runspaces_have_their_own_contexts()
     {
         InitialSessionState state = InitialSessionState.CreateDefault();
-        state.ImportPSModule(typeof(GetSnmpValueCommand).Assembly.Location);
+        state.ImportPSModule(Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1"));   // as Import-Module loads it: the manifest, with its types and format files
         using Runspace other = RunspaceFactory.CreateRunspace(state);
         other.Open();
 
@@ -1492,6 +1807,103 @@ public sealed class CmdletTests : IAsyncLifetime
 
         Assert.Equal(3, samples.Count);
         Assert.Contains(streams.Warning, w => w.Message.StartsWith("RULE-FIRED sysName seen: lab/dc-a/core-1 sysName.0 = core-1", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// <b>-Verbose says how a read went.</b> The wire's records — the request, its reply — are the shell's quiet ones,
+    /// since a failed read is already the cmdlet's error record; asked for, they are the cmdlet's verbose records,
+    /// and the next read without the switch says nothing of them.
+    /// </summary>
+    [Fact]
+    public void A_read_with_Verbose_writes_its_wire_as_verbose_records()
+    {
+        using var verbose = System.Management.Automation.PowerShell.Create();
+        verbose.Runspace = _runspace;
+        verbose.AddScript($"Get-SnmpValue -Target {Address} -Object sysName.0 -Verbose");
+        Assert.Single(verbose.Invoke());
+
+        using var quiet = System.Management.Automation.PowerShell.Create();
+        quiet.Runspace = _runspace;
+        quiet.AddScript($"Get-SnmpValue -Target {Address} -Object sysName.0; Get-FathomContext | Out-Null");
+        quiet.Invoke();
+
+        Assert.Contains(verbose.Streams.Verbose, record => record.Message.StartsWith("GetRequest to ", StringComparison.Ordinal) && record.Message.Contains("request-id", StringComparison.Ordinal));
+        Assert.DoesNotContain(quiet.Streams.Verbose, record => record.Message.StartsWith("GetRequest to ", StringComparison.Ordinal));
+        Assert.DoesNotContain(quiet.Streams.Debug, record => record.Message.StartsWith("GetRequest to ", StringComparison.Ordinal));
+    }
+
+    /// <summary>A receiver on a free loopback port, and a trap and an inform sent to it by the context's own sender, as core-1 would send them.</summary>
+    private const string TrapAndInform = """
+        Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 16 } }
+        $receiver = (Get-FathomContext).Receivers.Create('traps')
+        $sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
+        $linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
+        $ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
+        $null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+        $null = [Fathom.SnmpNotifications]::Inform($linkDown, $sender).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+
+        """;
+
+    /// <summary>
+    /// <b>A notification is one object on the pipeline, named by the MIB.</b> It is also the list of its varbinds,
+    /// which a script's output unrolls; the cmdlet writes each whole, and the shell reads it as <c>Notification</c>
+    /// and <c>Payload</c>.
+    /// </summary>
+    [Fact]
+    public void Receive_SnmpTrap_writes_each_notification_whole_and_named()
+    {
+        Collection<PSObject> received = Run(TrapAndInform + "Receive-SnmpTrap -First 2 -Timeout 10s");
+
+        Assert.Equal(2, received.Count);
+        Assert.All(received, notification =>
+        {
+            Assert.IsType<SnmpNotification>(notification.BaseObject);
+            Assert.Equal("linkDown", notification.Properties["Notification"].Value);
+            Assert.Equal("ifIndex.2 = 2", notification.Properties["Payload"].Value);
+        });
+        Assert.Equal([PduType.TrapV2, PduType.InformRequest], received.Select(n => ((SnmpNotification)n.BaseObject).Kind));
+    }
+
+    /// <summary>At the prompt a notification is a row of its view, never the varbinds it also is.</summary>
+    [Fact]
+    public void Receive_SnmpTrap_shows_a_notification_as_one_row()
+    {
+        string shown = string.Concat(Run(TrapAndInform + "Receive-SnmpTrap traps -First 2 -Timeout 10s | Out-String -Width 200").Select(line => line.BaseObject));
+
+        Assert.Contains("Notification", shown, StringComparison.Ordinal);
+        Assert.Contains("TrapV2", shown, StringComparison.Ordinal);
+        Assert.Contains("InformRequest", shown, StringComparison.Ordinal);
+        Assert.Equal(2, shown.Split('\n').Count(line => line.Contains("linkDown", StringComparison.Ordinal) && line.Contains("ifIndex.2 = 2", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// <b>Listening has an end you choose, and lets the receiver go.</b> Nothing arriving within <c>-Timeout</c> is
+    /// no error, and the cursor is given back: the receiver has one reader at a time, and the next command reads it.
+    /// </summary>
+    [Fact]
+    public void Receive_SnmpTrap_times_out_quietly_and_lets_the_receiver_go()
+    {
+        Collection<PSObject> received = Run("""
+            Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0' } }
+            Receive-SnmpTrap -Timeout 200ms
+            Receive-SnmpTrap -Timeout 200ms
+            """);
+
+        Assert.Empty(received);
+    }
+
+    /// <summary>A context with no receiver says how to declare one, rather than listening on nothing.</summary>
+    [Fact]
+    public void Receive_SnmpTrap_without_a_receiver_says_how_to_declare_one()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript($"Set-FathomContext -Properties {Configuration}; Receive-SnmpTrap");
+
+        Assert.Empty(shell.Invoke());
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.Contains("declares no receiver", refused.Exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>The configuration's Logging words decide what reaches the streams: Information is recorded by default, and not under Level Warning.</summary>

@@ -24,7 +24,7 @@ public sealed class UdpExchangeTests : IAsyncLifetime
     /// <summary>A UDP agent on loopback that echoes each request's id, with a drop rule and an answer a test can hold back.</summary>
     private sealed class Responder : IDisposable
     {
-        private readonly Socket _socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        private readonly Socket _socket;
         private readonly CancellationTokenSource _stop = new();
 
         public int Received;
@@ -33,9 +33,12 @@ public sealed class UdpExchangeTests : IAsyncLifetime
         /// <summary>What an answer waits for: nothing, unless a test holds the agent to an event of its own.</summary>
         public Task Until { get; set; } = Task.CompletedTask;
 
-        public Responder()
+        /// <summary>An agent on the IPv4 loopback address, or on another address of this host.</summary>
+        public Responder(IPAddress? address = null)
         {
-            _socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            address ??= IPAddress.Loopback;
+            _socket = new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+            _socket.Bind(new IPEndPoint(address, 0));
             EndPoint = (IPEndPoint)_socket.LocalEndPoint!;
             _ = Task.Run(ServeAsync);
         }
@@ -48,7 +51,7 @@ public sealed class UdpExchangeTests : IAsyncLifetime
             while (!_stop.IsCancellationRequested)
             {
                 SocketReceiveFromResult from;
-                try { from = await _socket.ReceiveFromAsync(buffer, new IPEndPoint(IPAddress.Any, 0), _stop.Token); }
+                try { from = await _socket.ReceiveFromAsync(buffer, new IPEndPoint(EndPoint.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0), _stop.Token); }
                 catch (OperationCanceledException) { return; }
                 catch (SocketException) { return; }
 
@@ -205,6 +208,117 @@ public sealed class UdpExchangeTests : IAsyncLifetime
         // does not punish whoever was already being served.
         answer.SetResult();
         Assert.Equal(1, Codec.Parse(await holder).Pdu.RequestId);
+    }
+
+    // ── unreachable, said with the target and the reason ───────────────────────────────────────────
+
+    /// <summary>
+    /// A timeout names who went quiet and says that is what happened, so a caller prints the target and
+    /// branches on <see cref="SnmpUnreachableException.Reason"/> instead of on which members are null.
+    /// </summary>
+    [Fact]
+    public async Task A_timeout_names_the_target_and_says_no_answer()
+    {
+        _agent.Answer = _ => false;
+        await using var exchange = new UdpSnmpExchange();
+
+        SnmpUnreachableException silent = await Assert.ThrowsAsync<SnmpUnreachableException>(async () =>
+            await exchange.ExchangeAsync(Request(7), 7, _agent.EndPoint, TimeSpan.FromMilliseconds(200)));
+
+        Assert.Equal(_agent.EndPoint, silent.EndPoint);
+        Assert.Equal(SnmpUnreachableReason.NoAnswer, silent.Reason);
+    }
+
+    /// <summary>
+    /// A datagram this host will not send — no route to the network, the interface down, the address one it may
+    /// not send to — is the target being unreachable, in the family every caller filters on, with the socket's
+    /// own refusal inside it. Raw, the <c>SocketException</c> was outside every filter: it ended a run across
+    /// many targets, and neither the retransmit nor the breaker counted it.
+    /// </summary>
+    /// <remarks>
+    /// The unspecified address on port 0 is the one destination every platform refuses before anything leaves:
+    /// Linux refuses port 0, macOS both, and Windows the unspecified address. The broadcast address was the
+    /// premise first, and Windows sends a broadcast that Linux and macOS deny a socket without <c>SO_BROADCAST</c>.
+    /// </remarks>
+    [Fact]
+    public async Task A_datagram_this_host_will_not_send_is_the_target_unreachable_and_releases_its_slot()
+    {
+        await using var exchange = new UdpSnmpExchange();
+        var nowhere = new IPEndPoint(IPAddress.Any, 0);
+
+        SnmpUnreachableException refused = await Assert.ThrowsAsync<SnmpUnreachableException>(async () =>
+            await exchange.ExchangeAsync(Request(5), 5, nowhere, Patience));
+
+        Assert.Equal(SnmpUnreachableReason.SendFailed, refused.Reason);
+        Assert.Equal(nowhere, refused.EndPoint);
+        Assert.IsType<SocketException>(refused.InnerException);
+        Assert.Equal(0, exchange.Pending);
+    }
+
+    /// <summary>And a trap that cannot be sent is refused the same way: one seam, both verbs.</summary>
+    [Fact]
+    public async Task A_notification_this_host_will_not_send_is_refused_the_same_way()
+    {
+        await using var exchange = new UdpSnmpExchange();
+
+        SnmpUnreachableException refused = await Assert.ThrowsAsync<SnmpUnreachableException>(async () =>
+            await exchange.SendAsync(Request(5), new IPEndPoint(IPAddress.Any, 0)));
+
+        Assert.Equal(SnmpUnreachableReason.SendFailed, refused.Reason);
+    }
+
+    // ── correlation is by request id and source address together ───────────────────────────────────
+
+    /// <summary>
+    /// <b>One id, two targets, both in flight.</b> Ids are independent random draws, so across a thousand
+    /// conversations two alike is a matter of minutes — and it is no collision at all, because a reply is told
+    /// apart by where it came from. Each answer lands with the question that asked that target.
+    /// </summary>
+    [Fact]
+    public async Task One_request_id_in_flight_to_two_targets_gets_each_its_own_reply()
+    {
+        if (!Socket.OSSupportsIPv6) Assert.Skip("this host has no IPv6 loopback, so it has one loopback address and no second target to ask");
+        using var other = new Responder(IPAddress.IPv6Loopback);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _agent.Until = answer.Task;
+        await using var exchange = new UdpSnmpExchange();
+
+        Task<ReadOnlyMemory<byte>> held = exchange.ExchangeAsync(Request(77), 77, _agent.EndPoint, Patience).AsTask();
+        Assert.True(await Eventually.TrueAsync(() => Volatile.Read(ref _agent.Received) == 1), "the first request never reached its agent");
+
+        ReadOnlyMemory<byte> second = await exchange.ExchangeAsync(Request(77), 77, other.EndPoint, Patience);
+
+        Assert.Equal(77, Codec.Parse(second).Pdu.RequestId);
+        Assert.Equal(1, Volatile.Read(ref other.Received));
+        Assert.False(held.IsCompleted);                                    // the other target's answer was not the first's
+        answer.SetResult();
+        Assert.Equal(77, Codec.Parse(await held).Pdu.RequestId);
+        Assert.Equal(0, exchange.Pending);
+    }
+
+    /// <summary>
+    /// The same id to the same target twice is the one case that cannot be told apart, and it is refused
+    /// in the family, saying which id — so whoever drew it draws another — and without disturbing the first.
+    /// </summary>
+    [Fact]
+    public async Task A_request_id_already_in_flight_to_the_same_target_is_refused_as_in_use()
+    {
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _agent.Until = answer.Task;
+        await using var exchange = new UdpSnmpExchange();
+
+        Task<ReadOnlyMemory<byte>> held = exchange.ExchangeAsync(Request(77), 77, _agent.EndPoint, Patience).AsTask();
+        Assert.True(await Eventually.TrueAsync(() => Volatile.Read(ref _agent.Received) == 1), "the first request never reached the agent");
+
+        SnmpRequestIdInUseException taken = await Assert.ThrowsAsync<SnmpRequestIdInUseException>(async () =>
+            await exchange.ExchangeAsync(Request(77), 77, _agent.EndPoint, Patience));
+
+        Assert.Equal(77, taken.RequestId);
+        Assert.Equal(_agent.EndPoint, taken.EndPoint);
+        Assert.Equal(1, Volatile.Read(ref _agent.Received));               // nothing was sent for the second
+        answer.SetResult();
+        Assert.Equal(77, Codec.Parse(await held).Pdu.RequestId);
+        Assert.Equal(0, exchange.Pending);
     }
 
     /// <summary>

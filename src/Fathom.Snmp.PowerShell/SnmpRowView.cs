@@ -37,6 +37,29 @@ internal static class SnmpRowView
     /// </summary>
     private const int DefaultColumns = 2;
 
+    /// <summary>
+    /// <b>Every row of a walked table as the shell shows it</b>: the table's compiled record when a module compiled one
+    /// (<see cref="MibTypes"/>), otherwise <see cref="From"/>'s view. What <c>Get-SnmpTable</c> writes and the drive
+    /// lists, so a table reads the same either way.
+    /// </summary>
+    /// <param name="table">The table's definition.</param>
+    /// <param name="walk">What walking it answered.</param>
+    /// <param name="mib">How its columns are described.</param>
+    /// <param name="types">The compiled modules.</param>
+    /// <param name="target">The device it came from.</param>
+    public static IEnumerable<PSObject> Rows(MibNode table, IReadOnlyList<SnmpVariableSample> walk, SnmpMib mib, MibTypes types, string target)
+    {
+        if (types.TryGetTable(table.Oid, out MibObject? compiled))
+        {
+            foreach (object row in SnmpCompiled.Rows(SnmpCompiled.Shape(compiled, walk))) yield return SnmpCompiled.Stamped(row, target, compiled);
+            yield break;
+        }
+
+        SnmpTable rows = SnmpTable.Shape(mib, table.Name, walk);
+        IReadOnlySet<string> indexing = Indexing(rows.Name, mib);      // the table's own name: it may have been asked for by OID
+        foreach (SnmpRow row in rows) yield return From(row, target, mib, indexing);
+    }
+
     /// <summary>Reshape <paramref name="row"/> into a shell object.</summary>
     /// <param name="row">The row.</param>
     /// <param name="target">The device it came from.</param>

@@ -16,8 +16,8 @@ internal static class Quickstart
         #region quickstart-device
         await using ISnmpListener device = SnmpVariableSet.From(
         [
-            new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"u8.ToArray())),
-            new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.1"), SnmpValue.OctetString("eth0"u8.ToArray())),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1")),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.1"), SnmpValue.OctetString("eth0")),
             new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.10.1"), SnmpValue.Counter32(18161)),
         ], SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 16161), community: "public");
         #endregion
@@ -37,7 +37,7 @@ internal static class Quickstart
     public static async Task ReadByNameAsync(FathomConfiguration configuration, Func<FathomContext, Task> steps)
     {
         #region quickstart-read-by-name
-        using FathomContext context = FathomContext.From(configuration);
+        await using FathomContext context = FathomContext.From(configuration);
         SnmpVariableSet read = await context.Environments.Targets["core-1"].ReadAsync(["sysName"]);
         Console.WriteLine(read.Get<string>("sysName"));
         #endregion

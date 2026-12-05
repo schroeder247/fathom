@@ -15,7 +15,7 @@
     <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.ML" Version="5.0.0" />
-    <PackageReference Include="Microsoft.ML.TimeSeries" Version="5.0.0" />
+    <PackageReference Include="Microsoft.ML" />
+    <PackageReference Include="Microsoft.ML.TimeSeries" />
   </ItemGroup>
 </Project>

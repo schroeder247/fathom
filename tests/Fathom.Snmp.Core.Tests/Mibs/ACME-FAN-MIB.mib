@@ -5,8 +5,13 @@ ACME-FAN-MIB DEFINITIONS ::= BEGIN
 IMPORTS
     OBJECT-TYPE, NOTIFICATION-TYPE, Integer32, Gauge32, enterprises
         FROM SNMPv2-SMI
-    DisplayString
+    DisplayString, TEXTUAL-CONVENTION
         FROM SNMPv2-TC;
+
+AcmeFanMode ::= TEXTUAL-CONVENTION
+    STATUS      current
+    DESCRIPTION "How a fan runs."
+    SYNTAX      INTEGER { quiet(1), loud(2) }
 
 acmeFan OBJECT IDENTIFIER ::= { enterprises 99999 7 }
 
@@ -76,7 +81,9 @@ acmeFanHealthEntry OBJECT-TYPE
     ::= { acmeFanHealthTable 1 }
 
 AcmeFanHealthEntry ::= SEQUENCE {
-    acmeFanHealthy  INTEGER
+    acmeFanHealthy  INTEGER,
+    acmeFanAlarms   BITS,
+    acmeFanMode     AcmeFanMode
 }
 
 acmeFanHealthy OBJECT-TYPE
@@ -85,6 +92,20 @@ acmeFanHealthy OBJECT-TYPE
     STATUS      current
     DESCRIPTION "Whether it is healthy."
     ::= { acmeFanHealthEntry 1 }
+
+acmeFanAlarms OBJECT-TYPE
+    SYNTAX      BITS { overheat(0), stalled(1), noisy(9) }
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "What is wrong with it, all at once."
+    ::= { acmeFanHealthEntry 2 }
+
+acmeFanMode OBJECT-TYPE
+    SYNTAX      AcmeFanMode
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "How it runs now."
+    ::= { acmeFanHealthEntry 3 }
 
 acmeFanNotifications OBJECT IDENTIFIER ::= { acmeFan 0 }
 

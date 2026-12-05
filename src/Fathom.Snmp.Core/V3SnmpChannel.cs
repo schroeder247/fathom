@@ -1,7 +1,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Buffers.Binary;
+using System.Collections.Frozen;
 using System.Net;
+using Fathom.Asn;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -83,20 +85,42 @@ public sealed class UsmEngineCache : IDisposable
     /// <param name="cancellationToken">Stops THIS caller's wait; the shared probe runs on for whoever else is waiting.</param>
     public Task<EngineEntry> GetOrDiscoverAsync(IPEndPoint endpoint, UsmUser? user, Func<Task<EngineEntry>> discover, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(discover);
         (IPEndPoint, UsmUser?) key = (endpoint, user);
         Lazy<Task<EngineEntry>> lazy;
         // The gate makes the lookup-or-insert atomic, which the cache alone does not promise; the probe itself
         // runs outside it, once, inside the Lazy.
         lock (_gate)
-            lazy = _entries.GetOrCreate(key, entry => { entry.SlidingExpiration = _retention; return new Lazy<Task<EngineEntry>>(discover); })!;
-        Task<EngineEntry> task = lazy.Value;
-        if (task.IsFaulted || task.IsCanceled)
+            lazy = _entries.GetOrCreate(key, entry =>
+            {
+                entry.SlidingExpiration = _retention;
+                Lazy<Task<EngineEntry>>? probe = null;
+                return probe = new Lazy<Task<EngineEntry>>(() => ProbeAsync(key, discover, () => probe!));
+            })!;
+        return lazy.Value.WaitAsync(cancellationToken);
+    }
+
+    // The probe every caller waiting on this engine shares. One that fails takes its own entry out as it ends --
+    // the single-flight rule CachingUsmUserStore keeps: clear the slot even when the read threw -- so its
+    // failure is the answer of those who were waiting on it and of nobody who asks afterwards. Left in place
+    // until the next lookup noticed, a failed probe was handed to that next caller before it was removed.
+    private async Task<EngineEntry> ProbeAsync((IPEndPoint, UsmUser?) key, Func<Task<EngineEntry>> discover, Func<Lazy<Task<EngineEntry>>> self)
+    {
+        bool discovered = false;
+        try
         {
-            // A failed probe must not poison the endpoint -- remove exactly this entry so the next call re-probes.
-            lock (_gate)
-                if (_entries.TryGetValue(key, out Lazy<Task<EngineEntry>>? current) && ReferenceEquals(current, lazy)) _entries.Remove(key);
+            EngineEntry entry = await discover().ConfigureAwait(false);
+            discovered = true;
+            return entry;
         }
-        return task.WaitAsync(cancellationToken);
+        finally
+        {
+            if (!discovered)
+            {
+                lock (_gate)
+                    if (_entries.TryGetValue(key, out Lazy<Task<EngineEntry>>? current) && ReferenceEquals(current, self())) _entries.Remove(key);
+            }
+        }
     }
 
     /// <summary>Record engine state learned outside a discovery probe.</summary>
@@ -122,6 +146,13 @@ public sealed class UsmEngineCache : IDisposable
     {
         public DateTimeOffset UtcNow => clock.GetUtcNow();
     }
+}
+
+/// <summary>What a v3 exchange says that the events every channel shares do not.</summary>
+internal static partial class V3Log
+{
+    [LoggerMessage(EventId = 1051, Level = LogLevel.Warning, Message = "A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates")]
+    public static partial void V3ReplyDiscarded(this ILogger logger, IPEndPoint endPoint, int messageId);
 }
 
 /// <summary>Cached authoritative-engine state and localized keys.</summary>
@@ -150,7 +181,9 @@ public sealed record EngineEntry(ReadOnlyMemory<byte> EngineId, int Boots, int T
 /// The SNMPv3/USM request/reply channel. On first use it discovers the authoritative engine (an
 /// empty-engineID probe that draws a Report), localizes the user's keys to that engine, and caches
 /// both. Requests are then encoded with <see cref="V3Codec"/>, correlated by msgID over the shared
-/// transport (direct await), and verified/decrypted on return. An auth user's clock starts at zero and is
+/// transport (direct await), and verified/decrypted on return — a reply that fails authentication is discarded
+/// and the request stays outstanding (RFC 3414 §3.2 step 6), wherever the exchange beneath can go on waiting.
+/// An auth user's clock starts at zero and is
 /// learned from AUTHENTICATED messages only (RFC 3414 §4, §3.2 7b): a time-window Report triggers one
 /// resync-and-retry — or, when its clock is behind what was already seen (an engine restarted without keeping
 /// snmpEngineBoots), one discovery from nothing — an unknownEngineIDs Report one rediscovery, and a Report naming a credential failure
@@ -214,7 +247,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
         // As many PDUs as it takes to fit the smaller of RFC 3417's unfragmented size and the engine's own
         // msgMaxSize, read as one GET; a tooBig is asked again for less, and remembered.
         return SnmpRequestBudget.GetAsync(
-            [.. objects.Select(o => new Varbind(o.Oid, SnmpValue.Null))],
+            SnmpChannel.Asking(objects),
             BudgetAsync,
             (part, ct) => StreamAsync(PduType.GetRequest, part, ct),
             refused => _logger.OperationSplit(PduType.GetRequest, Target.ResolvedEndPoint, refused, 0),
@@ -227,7 +260,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         ArgumentNullException.ThrowIfNull(values);
         // One PDU, always: RFC 3416 §4.2.5 makes a SET one transaction, and two PDUs would be two.
-        return StreamAsync(PduType.SetRequest, values, cancellationToken);
+        return StreamAsync(PduType.SetRequest, SnmpChannel.Writing(values), cancellationToken);
     }
 
     /// <summary>
@@ -271,6 +304,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     public IAsyncEnumerable<SnmpVariableSample> WalkAsync(
         SnmpObjectReference root, CancellationToken cancellationToken = default)
     {
+        SnmpChannel.Named(root);
         var beyond = new System.Runtime.CompilerServices.StrongBox<bool>();
         return SnmpChannel.OrInstanceAsync(SubtreeAsync(root, beyond, cancellationToken), root, beyond, GetAsync, Target, cancellationToken);
     }
@@ -280,7 +314,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
         IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(objects);
-        return StreamAsync(PduType.GetNextRequest, [.. objects.Select(o => new Varbind(o.Oid, SnmpValue.Null))], cancellationToken);
+        return StreamAsync(PduType.GetNextRequest, SnmpChannel.Asking(objects), cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -289,7 +323,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         SnmpChannel.RequireBulk(objects, nonRepeaters, maxRepetitions);
         // A GETBULK carries non-repeaters and max-repetitions where a response carries error-status and index.
-        return StreamAsync(PduType.GetBulkRequest, [.. objects.Select(o => new Varbind(o.Oid, SnmpValue.Null))], cancellationToken, nonRepeaters, maxRepetitions);
+        return StreamAsync(PduType.GetBulkRequest, SnmpChannel.Asking(objects), cancellationToken, nonRepeaters, maxRepetitions);
     }
 
     private async IAsyncEnumerable<SnmpVariableSample> SubtreeAsync(
@@ -312,16 +346,17 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             DateTimeOffset at = _time.GetUtcNow();
             foreach (Varbind varbind in reply)
             {
-                // The same three ends as the v1/v2c walk: the agent ran out of tree, left the subtree we
-                // asked about, or failed to advance. The last matters most -- a non-increasing OID loops
-                // for ever, and a broken agent does that.
+                // The same ends as the v1/v2c walk: the agent ran out of tree, or left the subtree we asked
+                // about. And the same failure: an OID that did not increase (RFC 3416 §4.2.2) is an agent
+                // that loops for ever, so the walk stops there -- as a protocol failure after the rows already
+                // yielded, never as an end the caller cannot tell from a complete walk.
                 if (varbind.Value.IsException || !varbind.Oid.StartsWith(subtree))
                 {
                     beyond.Value = true;                        // the agent pointed past the subtree: it has an end
                     yield break;
                 }
 
-                if (varbind.Oid.CompareTo(cursor) <= 0) yield break;
+                if (varbind.Oid.CompareTo(cursor) <= 0) throw SnmpChannel.NotIncreasing(Target.ResolvedEndPoint, cursor, varbind.Oid);
 
                 cursor = varbind.Oid;
                 yield return new SnmpVariableSample(varbind.Oid, varbind.Value, at) { Target = Target.Name };
@@ -355,7 +390,17 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     /// read/write verbs above and by the v3 notification sender, when it is rebuilt's informs (an inform IS a confirmed-class
     /// exchange; RFC 3413 §3.3's retransmit is this same loop).
     /// </summary>
-    internal async Task<IReadOnlyList<Varbind>> ExecuteAsync(PduType type, IReadOnlyList<Varbind> bindings, int errorStatus, int errorIndex, CancellationToken cancellationToken)
+    /// <param name="type">The operation.</param>
+    /// <param name="bindings">Its variable bindings.</param>
+    /// <param name="errorStatus">The PDU's error-status slot: a GETBULK's non-repeaters.</param>
+    /// <param name="errorIndex">The PDU's error-index slot: a GETBULK's max-repetitions.</param>
+    /// <param name="cancellationToken">Stops this caller's exchange.</param>
+    /// <param name="contextEngineId">
+    /// The contextEngineID the request names, when it is not the authoritative engine's own. A read or a write
+    /// asks about the engine it is sent to; an inform is about its <i>sender</i> (RFC 3413 §3.3: the context is
+    /// where the management information exists), though its receiver is the authoritative engine.
+    /// </param>
+    internal async Task<IReadOnlyList<Varbind>> ExecuteAsync(PduType type, IReadOnlyList<Varbind> bindings, int errorStatus, int errorIndex, CancellationToken cancellationToken, ReadOnlyMemory<byte> contextEngineId = default)
     {
         EngineEntry engine = await GetEngineAsync(cancellationToken).ConfigureAwait(false);
 
@@ -368,7 +413,8 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
         while (true)
         {
             var pdu = new Pdu { Type = type, RequestId = _ids.NextId(), ErrorStatus = errorStatus, ErrorIndex = errorIndex, Varbinds = bindings };
-            (V3Message reply, bool authenticated, bool decrypted) = await SendAsync(engine, pdu, cancellationToken).ConfigureAwait(false);
+            ReadOnlyMemory<byte> context = contextEngineId.IsEmpty ? engine.EngineId : contextEngineId;
+            (V3Message reply, bool authenticated, bool decrypted) = await SendAsync(engine, pdu, context, cancellationToken).ConfigureAwait(false);
 
             if (authRequired && !authenticated)
             {
@@ -388,8 +434,13 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                     engine = await RediscoverAsync(cancellationToken).ConfigureAwait(false);
                     continue;
                 }
+                // A reply that does not authenticate is discarded where the exchange can go on waiting for the
+                // real one (SendAsync judges each datagram); what reaches here is the first datagram of an
+                // exchange that cannot, or a Report this loop has already honored once.
                 _logger.V3AuthFailed(Target.ResolvedEndPoint);
-                throw new SnmpAuthenticationException($"reply from {Target.ResolvedEndPoint} failed USM authentication");
+                throw new SnmpAuthenticationException(unsigned is { } counter
+                    ? $"unauthenticated {NameOf(counter)} Report from {Target.ResolvedEndPoint}: the engine refused the request, and nothing it says unsigned is acted on twice (RFC 3414 §3.2)"
+                    : $"reply from {Target.ResolvedEndPoint} failed USM authentication");
             }
             // Authenticated, encrypted, and still no payload: the privacy key does not match (RFC 3414 §3.2 step 8).
             if (reply.ScopedPdu is not { } payload)
@@ -428,8 +479,13 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                 _logger.V3AuthFailed(Target.ResolvedEndPoint);
                 throw new SnmpAuthenticationException($"{(payload.Pdu.Type == PduType.Report ? "time-sync Report" : "reply")} from {Target.ResolvedEndPoint} outside the RFC 3414 time window (possible replay)");
             }
-            // A noAuth user has nothing to protect with the clock, so it may follow whatever the engine says.
-            if (authenticated || !authRequired) engine = AdoptClock(engine, reply.Security);
+            // A noAuth user has nothing to protect with the clock, so it may follow whatever the engine says --
+            // the engine that was asked, and no other. RFC 3412 §7.2 step 12b discards a message naming another
+            // authoritative engine, and the key proves only who signed: adopted first and checked after, a
+            // stranger's boots and time became the cached clock of the real engine, and every genuine reply
+            // after it read as a replay. A Report naming another engine is still read below; its clock is not.
+            if ((authenticated || !authRequired) && reply.Security.EngineId.Span.SequenceEqual(engine.EngineId.Span))
+                engine = AdoptClock(engine, reply.Security);
 
             if (payload.Pdu.Type == PduType.Report)
             {
@@ -451,14 +507,16 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                     _logger.V3TimeResync(Target.ResolvedEndPoint);
                     continue;
                 }
-                throw new SnmpErrorException(SnmpErrorStatus.GenErr, 0); // repeated or unrecognized Report: give up
+                // A Report this loop cannot act on: one of the two it learns from, a second time, or a counter
+                // outside them -- an unknown context, no handler for the PDU. The engine's reason is the
+                // failure, so it is raised by name, never as an error status no agent sent.
+                throw Unrecoverable(counter);
             }
 
-            if (payload.Pdu.ErrorStatus != 0)
-            {
-                _logger.OperationError(type, Target.ResolvedEndPoint, payload.Pdu.ErrorStatus, payload.Pdu.ErrorIndex, 0);
-                throw new SnmpErrorException(payload.Pdu.ErrorStatus, payload.Pdu.ErrorIndex);
-            }
+            // RFC 3416 §4.2.1: what answers a request is a Response. A request reflected back by something that
+            // holds no key corresponds binding for binding under a noAuth user, and carries the NULLs it was sent with.
+            SnmpChannel.RequireResponse(payload.Pdu, type, Target.ResolvedEndPoint);
+
             // RFC 3412 §7.2 step 12b: the manager caches what it sent — the authoritative engine, the
             // security level, the context — and "if the values extracted from the incoming message differ
             // from the cached data, then ... the incoming message is discarded". RFC 3413 §3.1 (2) adds the
@@ -467,8 +525,16 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             //
             // Checked here, after the Report handling above, because a Report is allowed to differ: an
             // unknownEngineIDs Report necessarily names another engine, and a time-sync Report is authNoPriv
-            // by design (RFC 3414 §3.2) even for a privacy user.
-            RequireMatches(engine, reply, payload, pdu, decrypted);
+            // by design (RFC 3414 §3.2) even for a privacy user. And before the error status is read, because the
+            // rule is about the message whatever its PDU reports: an authPriv SET refused in the clear is the
+            // same downgrade as one answered in the clear.
+            RequireMatches(engine, reply, payload, pdu, context, decrypted);
+
+            if (payload.Pdu.ErrorStatus != 0)
+            {
+                _logger.OperationError(type, Target.ResolvedEndPoint, payload.Pdu.Status, payload.Pdu.ErrorIndex, 0);
+                throw new SnmpErrorException(payload.Pdu.Status, payload.Pdu.ErrorIndex);
+            }
 
             // Same rule as v1/v2c. Authentication proves who sent the answer, never that it answers the
             // question — a compromised or broken agent authenticates a non-corresponding reply perfectly well.
@@ -489,7 +555,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     /// answered the question — <c>V3Codec.Decode</c> reports <c>decrypted</c> beside <c>authenticated</c> —
     /// and this is the only place that can act on it.
     /// </remarks>
-    private void RequireMatches(EngineEntry engine, V3Message reply, ScopedPdu payload, Pdu sent, bool decrypted)
+    private void RequireMatches(EngineEntry engine, V3Message reply, ScopedPdu payload, Pdu sent, ReadOnlyMemory<byte> context, bool decrypted)
     {
         if (_user.Priv != PrivProtocol.None && !decrypted)
         {
@@ -505,10 +571,10 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                 $"request was sent to {Hex(engine.EngineId)}; RFC 3412 §7.2 step 12b discards a reply that does not " +
                 "match the cached engine, and believing it would adopt a stranger's clock for this one");
 
-        if (!payload.ContextEngineId.Span.SequenceEqual(engine.EngineId.Span))
+        if (!payload.ContextEngineId.Span.SequenceEqual(context.Span))
             throw new SnmpProtocolException(
                 $"{Target.ResolvedEndPoint} answered from context engine {Hex(payload.ContextEngineId)} when the request " +
-                $"named {Hex(engine.EngineId)}; those are different objects under the same OIDs (RFC 3412 §7.2 step 12b)");
+                $"named {Hex(context)}; those are different objects under the same OIDs (RFC 3412 §7.2 step 12b)");
 
         string asked = _user.ContextName ?? string.Empty;
         if (!string.Equals(payload.ContextName, asked, StringComparison.Ordinal))
@@ -532,8 +598,49 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     private SnmpAuthenticationException CredentialFailure(Oid counter)
     {
         _logger.V3AuthFailed(Target.ResolvedEndPoint);
-        return new SnmpAuthenticationException($"{UsmStats.NameOf(counter)} Report from {Target.ResolvedEndPoint}: the engine refused user '{_user.UserName}' (RFC 3414 §3.2)");
+        // What each credential counter means for the one asking (RFC 3414 §3.2 steps 4, 5, 6 and 8), so the failure
+        // says what to change rather than only which counter moved.
+        string why = counter switch
+        {
+            _ when counter == UsmStats.UnknownUserNames => $"the agent has no user '{_user.UserName}'",
+            _ when counter == UsmStats.WrongDigests => $"the authentication passphrase or protocol for '{_user.UserName}' is not the agent's",
+            _ when counter == UsmStats.DecryptionErrors => $"the privacy passphrase or protocol for '{_user.UserName}' is not the agent's",
+            _ when counter == UsmStats.UnsupportedSecLevels => $"the agent does not take '{_user.UserName}' at {Level(_user)}",
+            _ => $"the engine refused user '{_user.UserName}'",
+        };
+        return new SnmpAuthenticationException($"{UsmStats.NameOf(counter)} Report from {Target.ResolvedEndPoint}: {why} (RFC 3414 §3.2)");
+
+        static SnmpSecurityLevel Level(UsmUser user)
+            => user.Auth == AuthProtocol.None ? SnmpSecurityLevel.NoAuthNoPriv : user.Priv == PrivProtocol.None ? SnmpSecurityLevel.AuthNoPriv : SnmpSecurityLevel.AuthPriv;
     }
+
+    // The Report that ends an exchange without being a credential failure, in the family the credential
+    // failures are raised in: an engine's refusal, said with the counter it named.
+    private SnmpAuthenticationException Unrecoverable(Oid? counter)
+    {
+        _logger.V3AuthFailed(Target.ResolvedEndPoint);
+        return new SnmpAuthenticationException(counter switch
+        {
+            null => $"a Report naming no counter from {Target.ResolvedEndPoint}: the engine refused the request and did not say why",
+            { } again when again == UsmStats.NotInTimeWindows || again == UsmStats.UnknownEngineIds
+                => $"{NameOf(again)} Report from {Target.ResolvedEndPoint} again, after this manager did what the first one asked: the engine and this manager will not agree (RFC 3414 §3.2)",
+            { } other => $"{NameOf(other)} Report from {Target.ResolvedEndPoint}: the engine refused the request",
+        });
+    }
+
+    // A counter by the name its RFC gives it, or by its OID when it has none here.
+    private static string NameOf(Oid counter) => UsmStats.NameOf(counter) ?? ReportCounters.GetValueOrDefault(counter) ?? counter.ToString();
+
+    // What a Report can name beyond usmStats: the message-processing counters of RFC 3412 §7.2 (snmpMPDStats) and
+    // the context counters of RFC 3413 §3.2 (SNMP-TARGET-MIB). The table is the lookup, as UsmStats' is.
+    private static readonly FrozenDictionary<Oid, string> ReportCounters = new Dictionary<Oid, string>
+    {
+        [Oid.Parse("1.3.6.1.6.3.11.2.1.1.0")] = "snmpUnknownSecurityModels",
+        [Oid.Parse("1.3.6.1.6.3.11.2.1.2.0")] = "snmpInvalidMsgs",
+        [Oid.Parse("1.3.6.1.6.3.11.2.1.3.0")] = "snmpUnknownPDUHandlers",
+        [Oid.Parse("1.3.6.1.6.3.12.1.4.0")] = "snmpUnavailableContexts",
+        [Oid.Parse("1.3.6.1.6.3.12.1.5.0")] = "snmpUnknownContexts",
+    }.ToFrozenDictionary();
 
     // RFC 3414 §3.2 (7b): from the non-authoritative side, a message is timely iff the authoritative boots
     // moved FORWARD (reboot), or match with time no more than the 150 s window behind our tracked clock —
@@ -543,44 +650,102 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
            && (security.EngineBoots > engine.Boots
                || (security.EngineBoots == engine.Boots && security.EngineTime >= engine.CurrentTime(_time) - 150));
 
-    private async Task<(V3Message Reply, bool Authenticated, bool Decrypted)> SendAsync(EngineEntry engine, Pdu pdu, CancellationToken cancellationToken)
+    private async Task<(V3Message Reply, bool Authenticated, bool Decrypted)> SendAsync(EngineEntry engine, Pdu pdu, ReadOnlyMemory<byte> contextEngineId, CancellationToken cancellationToken)
     {
         // The v3 envelope is bounded by the RFCs' own limits — engine ids, user and context names of at most
         // 32 octets (RFC 3411 §5, RFC 3414 §5), a 48-octet MAC, an 8-octet salt — so well under this.
         SnmpRequestBudget.RequireSendable(pdu.Varbinds, static () => V3EnvelopeCeiling, Target.ResolvedEndPoint);
-        int msgId = _ids.NextId();
-        var message = new V3Message
-        {
-            MessageId = msgId,
-            Reportable = true,
-            Security = new UsmSecurityParameters
-            {
-                EngineId = engine.EngineId,
-                EngineBoots = engine.Boots,
-                EngineTime = engine.CurrentTime(_time),
-                UserName = _user.UserName,
-            },
-            ScopedPdu = new ScopedPdu { ContextEngineId = engine.EngineId, ContextName = _user.ContextName, Pdu = pdu },
-        };
         UsmCredentials credentials = Credentials(engine);
+        bool authRequired = _user.Auth != AuthProtocol.None;
 
+        // What the last datagram judged was: a message, or the reason it is not one.
+        Read? read = null;
+
+        // RFC 3414 §3.2 step 6 and RFC 3412 §7.2: a message that fails authentication is DISCARDED -- the
+        // request stays outstanding. The msgID travels in the clear, so whoever can see a request can answer it
+        // first; taken as the reply, one forged datagram failed the exchange and the genuine reply behind it
+        // was dropped as unmatched. So each datagram is judged here, where the keys are, and the exchange goes
+        // on waiting inside the same timeout when this refuses one. A Report is never refused: the ones an
+        // engine can only send unsigned are how it says why it holds no key to sign with, and ExecuteAsync
+        // decides what each is worth. Nor is a datagram that is not a message at all: that is the peer's
+        // failure, raised below.
+        bool Vet(ReadOnlyMemory<byte> datagram)
+        {
+            read = Decode(datagram, credentials);
+            if (read.Failure is not null || !authRequired || read.Authenticated) return true;
+            if (read.Message!.ScopedPdu is { Pdu.Type: PduType.Report }) return true;
+            _logger.V3ReplyDiscarded(Target.ResolvedEndPoint, read.Message.MessageId);
+            return false;
+        }
+
+        while (true)
+        {
+            int msgId = _ids.NextId();
+            var message = new V3Message
+            {
+                MessageId = msgId,
+                Reportable = true,
+                Security = new UsmSecurityParameters
+                {
+                    EngineId = engine.EngineId,
+                    EngineBoots = engine.Boots,
+                    EngineTime = engine.CurrentTime(_time),
+                    UserName = _user.UserName,
+                },
+                ScopedPdu = new ScopedPdu { ContextEngineId = contextEngineId, ContextName = _user.ContextName, Pdu = pdu },
+            };
+            byte[] request = Encode(message, credentials);
+
+            ReadOnlyMemory<byte> replyBytes;
+            try
+            {
+                // Retransmit, breaker and deadline are the exchange's beneath this channel (ResilientSnmpExchange):
+                // RFC 3413 §3's loop -- the same bytes, the same message id, again -- is the framework's retry there.
+                replyBytes = await _exchange
+                    .ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, Vet, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (SnmpRequestIdInUseException)
+            {
+                continue;                       // another request to this engine drew the same msgID: nothing was sent, draw again
+            }
+
+            // An exchange that cannot judge handed back its first datagram unjudged.
+            read ??= Decode(replyBytes, credentials);
+            if (read.Failure is { } malformed) throw SnmpChannel.Undecodable(Target.ResolvedEndPoint, malformed);
+            return (read.Message!, read.Authenticated, read.Decrypted);
+        }
+    }
+
+    private byte[] Encode(V3Message message, UsmCredentials credentials)
+    {
         Span<byte> salt = stackalloc byte[8];
         _salt.NextBytes(salt);
-        byte[] request = V3Codec.Encode(message, credentials, salt);
+        return V3Codec.Encode(message, credentials, salt);
+    }
 
-        // Retransmit, breaker and deadline are the exchange's beneath this channel (ResilientSnmpExchange):
-        // RFC 3413 §3's loop -- the same bytes, the same message id, again -- is the framework's retry there.
-        ReadOnlyMemory<byte> replyBytes = await _exchange
-            .ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
-            .ConfigureAwait(false);
-        V3Message reply = V3Codec.Decode(replyBytes, _ => credentials, out bool authenticated, out bool decrypted);
-        return (reply, authenticated, decrypted);
+    /// <summary>A datagram as the v3 message it is, with what the codec says of it — or the decoder's refusal, kept for whoever raises it.</summary>
+    private sealed record Read(V3Message? Message, bool Authenticated, bool Decrypted, Exception? Failure);
+
+    private static Read Decode(ReadOnlyMemory<byte> datagram, UsmCredentials? credentials)
+    {
+        try
+        {
+            V3Message message = V3Codec.Decode(datagram, _ => credentials, out bool authenticated, out bool decrypted);
+            return new Read(message, authenticated, decrypted, null);
+        }
+        catch (Exception malformed) when (malformed is BerException or FormatException)
+        {
+            return new Read(null, false, false, malformed);
+        }
     }
 
     private const int V3EnvelopeCeiling = 512;
 
+    // The probe is shared by every caller waiting on this engine, so it runs on no caller's token: one that
+    // stops waiting takes only its own wait with it (the token below), and the exchange's timeout bounds the probe.
     private Task<EngineEntry> GetEngineAsync(CancellationToken cancellationToken)
-        => _engines.GetOrDiscoverAsync(Target.ResolvedEndPoint, Target.User, () => DiscoverAsync(cancellationToken), cancellationToken);
+        => _engines.GetOrDiscoverAsync(Target.ResolvedEndPoint, Target.User, () => DiscoverAsync(CancellationToken.None), cancellationToken);
 
     // The cached engine answered usmStatsUnknownEngineIDs for its own ID: forget it, discover afresh.
     private Task<EngineEntry> RediscoverAsync(CancellationToken cancellationToken)
@@ -602,24 +767,49 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
 
         // Discovery: an empty-engineID, noAuthNoPriv, reportable probe draws a Report carrying the
         // authoritative engineID/boots/time (RFC 3414 §4). Single-flight via the engine cache — concurrent
-        // first callers await this one probe (and share its cancellation token).
-        int msgId = _ids.NextId();
-        var probe = new V3Message
+        // first callers await this one probe, which is why it runs on none of their tokens.
+        ReadOnlyMemory<byte> replyBytes;
+        while (true)
         {
-            MessageId = msgId,
-            Reportable = true,
-            Security = new UsmSecurityParameters { EngineId = Array.Empty<byte>(), UserName = string.Empty },
-            ScopedPdu = new ScopedPdu
+            int msgId = _ids.NextId();
+            var probe = new V3Message
             {
-                ContextEngineId = Array.Empty<byte>(),
-                Pdu = new Pdu { Type = PduType.GetRequest, RequestId = _ids.NextId(), Varbinds = Array.Empty<Varbind>() },
-            },
-        };
-        byte[] request = V3Codec.Encode(probe, new UsmCredentials { UserName = string.Empty }, default);
-        ReadOnlyMemory<byte> replyBytes = await _exchange
-            .ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
-            .ConfigureAwait(false);
-        V3Message report = V3Codec.Decode(replyBytes, _ => null, out _, out _);
+                MessageId = msgId,
+                Reportable = true,
+                Security = new UsmSecurityParameters { EngineId = Array.Empty<byte>(), UserName = string.Empty },
+                ScopedPdu = new ScopedPdu
+                {
+                    ContextEngineId = Array.Empty<byte>(),
+                    Pdu = new Pdu { Type = PduType.GetRequest, RequestId = _ids.NextId(), Varbinds = Array.Empty<Varbind>() },
+                },
+            };
+            byte[] request = V3Codec.Encode(probe, new UsmCredentials { UserName = string.Empty }, default);
+            try
+            {
+                replyBytes = await _exchange
+                    .ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+            }
+            catch (SnmpRequestIdInUseException)
+            {
+                // another request to this engine drew the same msgID: nothing was sent, draw again
+            }
+        }
+
+        Read read = Decode(replyBytes, null);
+        if (read.Failure is { } malformed) throw SnmpChannel.Undecodable(Target.ResolvedEndPoint, malformed);
+        V3Message report = read.Message!;
+
+        // RFC 3414 §4: what answers the probe is a Report carrying the engine's snmpEngineID, which RFC 3411 §5
+        // makes 5 to 32 octets (the codec has already refused one of any other length that is not empty).
+        // Anything else teaches nothing, and keys localized to no engine would be keys to nobody.
+        if (report.ScopedPdu is not { Pdu.Type: PduType.Report } || report.Security.EngineId.IsEmpty)
+            throw new SnmpProtocolException(
+                $"{Target.ResolvedEndPoint} answered engine discovery with " +
+                (report.ScopedPdu is { } answered ? $"a {answered.Pdu.Type} PDU" : "a message whose payload cannot be read") +
+                $" naming {(report.Security.EngineId.IsEmpty ? "no engine" : "engine " + Hex(report.Security.EngineId))}; " +
+                "RFC 3414 §4 has a Report carrying its snmpEngineID (5 to 32 octets, RFC 3411 §5)");
 
         // RFC 3414 §4 / §3.2 (7b): the discovery Report is unauthenticated, so the only thing learned from
         // it is the engine ID. An auth user's clock starts at boots = time = 0 — the RFC's own opening

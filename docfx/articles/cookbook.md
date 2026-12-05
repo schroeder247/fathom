@@ -137,7 +137,7 @@ IConfiguration yaml = new ConfigurationBuilder()
     .Build();
 
 await using ServiceProvider fromFile = new ServiceCollection()
-    .AddFathom(yaml.GetSection("Fathom"))
+    .AddFathom(yaml)
     .BuildServiceProvider();
 
 FathomEnvironment documented = fromFile.GetRequiredService<FathomEnvironments>()["lab"];
@@ -162,7 +162,7 @@ string name = read.Get<string>("sysName");
 Output:
 
 ```text
-   sysName.0 = core-1; sysUpTime.0 = 00:20:34.5600000
+   sysName.0 = core-1; sysUpTime.0 = 00:20:34.56
 ```
 
 ### 4. Read across everything beneath a node
@@ -309,8 +309,8 @@ Output:
    dc-a/core-1 ifOperStatus.1 = 1 at 57.749
    dc-a/core-2 sysName.0 = core-2 at 58.253
    dc-a/core-1 sysName.0 = core-1 at 58.253
-   dc-a/core-2 sysUpTimeInstance = 00:20:34.5600000 at 58.253
-   dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000 at 58.253
+   dc-a/core-2 sysUpTimeInstance = 00:20:34.56 at 58.253
+   dc-a/core-1 sysUpTimeInstance = 00:20:34.56 at 58.253
 ```
 
 ### 11. Current is the latest sample of every object
@@ -326,11 +326,11 @@ foreach (SnmpVariableSample sample in monitor.Current.OrderBy(sample => sample.T
 Output:
 
 ```text
-   dc-a/core-1 sysUpTimeInstance = 00:20:34.5600000
+   dc-a/core-1 sysUpTimeInstance = 00:20:34.56
    dc-a/core-1 sysName.0 = core-1
    dc-a/core-1 ifOperStatus.1 = 1
    dc-a/core-1 ifInOctets.1 = 18161
-   dc-a/core-2 sysUpTimeInstance = 00:20:34.5600000
+   dc-a/core-2 sysUpTimeInstance = 00:20:34.56
    dc-a/core-2 sysName.0 = core-2
    dc-a/core-2 ifOperStatus.1 = 1
    dc-a/core-2 ifInOctets.1 = 18162
@@ -424,7 +424,7 @@ ISnmpChannelFactory channels = services.GetRequiredService<ISnmpChannelFactory>(
 ISnmpChannel readOnly = channels.Create(core.Target).AsReadOnly();
 try
 {
-    await foreach (SnmpVariableSample _ in readOnly.SetAsync([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("renamed"u8.ToArray()))])) { }
+    await foreach (SnmpVariableSample _ in readOnly.SetAsync([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("renamed"))])) { }
 }
 catch (SnmpRefusedException refused)
 {
@@ -621,7 +621,7 @@ One twin per target on its own socket; managers read twins, devices see one poll
 <!-- snippet: proxy -->
 ```csharp
 await using SnmpServedTwins proxies = shared.Serve();                              // fed by the plane for as long as it runs
-for (int i = 0; i < 300 && proxies.Count < 2; i++) await Task.Delay(10);
+await Task.WhenAll(proxies.WhenServedAsync("core-1"), proxies.WhenServedAsync("core-2"));   // each bound when its target first reports
 
 ISnmpChannel viaTwin = channels.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = proxies.EndPoints["core-1"] });
 SnmpVariableSet throughTwin = await viaTwin.ReadAsync(["ifInOctets.1", "sysUpTime"]);
@@ -641,7 +641,7 @@ The twin stands as a target's channel inside an environment.
 ```csharp
 SnmpVariableSample[] yesterday =
 [
-    new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-9"u8.ToArray()), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
+    new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-9"), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
     new(Oid.Parse("1.3.6.1.2.1.2.2.1.10.1"), SnmpValue.Counter32(31337), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
 ];
 await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-9", EndPoint = SnmpAddress.Parse("10.0.0.9") });
@@ -770,7 +770,7 @@ configuration.Watches.Add("counters", w => w.WithInterval(TimeSpan.FromSeconds(1
 
 // A lambda condition lives in code, so this context is composed through the container rather than through a
 // dictionary -- a file would carry the same policy as text.
-using FathomContext fluent = FathomContext.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(configuration, snmp)));
+await using FathomContext fluent = FathomContext.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(configuration, snmp)));
 await fluent.StartAsync();                                                               // the tree, the plane, the receiver
 
 foreach (SnmpTarget target in fluent.Environments.Targets.Select(node => node.Target))                               // the words, where they landed

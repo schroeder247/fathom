@@ -14,7 +14,7 @@ namespace Fathom;
 /// <see cref="Settings"/> gives it. Declared in the configuration, so the same configuration says what is collected and where it goes.
 /// </summary>
 [OptionsSection("sinks", FathomOptionsCardinality.Named, Order = 150)]
-public sealed class FathomSinkOptions
+public sealed class FathomSinkOptions : IFathomNamedOptions
 {
     /// <summary>Which registered kind: <c>log</c>, <c>store</c>, <c>spikes</c>, or one the host registered.</summary>
     [Required(AllowEmptyStrings = false, ErrorMessage = "a sink needs a Kind")]

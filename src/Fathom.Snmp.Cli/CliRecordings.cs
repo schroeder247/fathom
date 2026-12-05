@@ -2,6 +2,10 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.CommandLine;
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Fathom.Cli;
 
@@ -16,21 +20,49 @@ internal sealed partial class CliApp
     internal Task<int> SnapshotAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
         string word = parse.GetValue(_syntax.Target)!;
-        await using CliSource at = reach.At(word);
         SnmpObjectReference root = reach.Mib.Resolve(parse.GetValue(_syntax.SnapshotSubtree) ?? "1.3.6.1");
-        SnmpVariableSet recorded = await at.Source.SnapshotAsync(root, reach.Mib, cancellationToken).ConfigureAwait(false);
-
-        if (parse.GetValue(_syntax.SnapshotOut) is { } path)
+        if (parse.GetValue(_syntax.SnapshotOut) is not { } path)
         {
-            recorded.SaveSnmprec(path);
-            await _error.WriteLineAsync($"fathom: {recorded.Count} object(s) from {word} recorded in {Path.GetFullPath(path)}").ConfigureAwait(false);
-        }
-        else
-        {
-            recorded.WriteSnmprec(_out);
+            await using CliSource read = await reach.AtAsync(word, cancellationToken).ConfigureAwait(false);
+            (await read.Source.SnapshotAsync(root, reach.Mib, cancellationToken).ConfigureAwait(false)).WriteSnmprec(_out);
+            return CliExit.Done;
         }
 
-        return 0;
+        // The file is opened before the walk: a path that cannot be written is said at once, not after the minutes
+        // a walk of a whole device takes. What it holds stays until there is a recording to put in its place, and a
+        // file made here for a recording that never came is taken away again.
+        bool existed = File.Exists(path);
+        bool recorded = false;
+        FileStream file;
+        try
+        {
+            file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return await FailedAsync(CliExit.Usage, $"--out '{path}': its folder does not exist; make it first, or choose another path. Nothing was asked of {word}.").ConfigureAwait(false);
+        }
+        catch (UnauthorizedAccessException denied)
+        {
+            return await FailedAsync(CliExit.Failed, $"--out: {CliExit.Describe(denied)} Nothing was asked of {word}.").ConfigureAwait(false);
+        }
+
+        try
+        {
+            await using CliSource at = await reach.AtAsync(word, cancellationToken).ConfigureAwait(false);
+            SnmpVariableSet answered = await at.Source.SnapshotAsync(root, reach.Mib, cancellationToken).ConfigureAwait(false);
+            file.SetLength(0);
+            await using (var writer = new StreamWriter(file, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
+                answered.WriteSnmprec(writer);
+            recorded = true;
+            await NoteAsync(parse, $"{answered.Count} object(s) from {word} recorded in {Path.GetFullPath(path)}").ConfigureAwait(false);
+            return CliExit.Done;
+        }
+        finally
+        {
+            await file.DisposeAsync().ConfigureAwait(false);
+            if (!recorded && !existed) File.Delete(path);
+        }
     }, cancellationToken);
 
     /// <summary><c>serve</c>: answer as the recording until Ctrl-C.</summary>
@@ -41,12 +73,136 @@ internal sealed partial class CliApp
         if (!IPEndPoint.TryParse(parse.GetValue(_syntax.Listen)!, out IPEndPoint? listen))
             throw new FormatException($"--listen '{parse.GetValue(_syntax.Listen)}' is not address:port");
 
-        SnmpVariableSet recorded = SnmpRecording.LoadSnmprec(path, _mib);
-        string community = parse.GetValue(_syntax.ServeCommunity)!;
-        await using ISnmpListener served = recorded.Serve(listen, community);
-        await _error.WriteLineAsync($"fathom: serving {recorded.Count} object(s) from {Path.GetFileName(path)} at {served.EndPoint} (community {community}); Ctrl-C stops").ConfigureAwait(false);
-        try { await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false); }
-        catch (OperationCanceledException) { /* Ctrl-C: the agent stops, and that is the answer */ }
-        return 0;
+        SnmpVariableSet recorded = SnmpRecording.LoadSnmprec(path);
+        if (parse.GetValue(_syntax.SubagentOf) is { } master) return await ServeIntoAsync(parse, recorded, path, master, cancellationToken).ConfigureAwait(false);
+
+        string community = parse.GetValue(_syntax.ServeCommunity) ?? (_environment(CliReach.CommunityVariable) is { Length: > 0 } exported ? exported : "public");
+        // The log every command has, so --verbose shows each request the agent answered or declined.
+        ServiceCollection logging = [];
+        CliReach.Logging(logging, Log(parse));
+        await using ServiceProvider loggers = logging.BuildServiceProvider();
+        ILoggerFactory? loggerFactory = loggers.GetService<ILoggerFactory>();
+        ILogger? agentLog = loggerFactory?.CreateLogger($"Fathom.Agent.{Path.GetFileNameWithoutExtension(path)}");
+        ISnmpAgent agent = new SnmpAgent(recorded, community);
+        SnmpAgentXMaster? agentx = null;
+        try
+        {
+            if (parse.GetResult(_syntax.AgentXMaster) is not null)
+            {
+                // A master answers in the recording's name: the community it answers decides who reaches the subagents' objects too.
+                var options = new SnmpAgentXMasterOptions();
+                if (parse.GetValue(_syntax.AgentXMaster) is { Length: > 0 } address) options.Listen.Add(address);
+                agentx = new SnmpAgentXMaster(options, loggerFactory: loggerFactory);
+                try
+                {
+                    await agentx.StartAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception refused) when (refused is SocketException or IOException or FormatException or UnauthorizedAccessException)
+                {
+                    return await FailedAsync(CliExit.Failed, $"cannot be an AgentX master at {parse.GetValue(_syntax.AgentXMaster) ?? "the default address"}: {refused.Message}").ConfigureAwait(false);
+                }
+                agent = agentx.Extend(agent);
+            }
+
+            ISnmpListener served;
+            try
+            {
+                served = agent.Serve(listen, logger: agentLog);
+            }
+            catch (SocketException refused)
+            {
+                // The two an operator causes: a port another program holds, and a port below 1024 without the privilege.
+                return await FailedAsync(CliExit.Failed, $"cannot answer at {listen}: {CliExit.Describe(refused)} --listen says where (127.0.0.1:1161 when omitted).").ConfigureAwait(false);
+            }
+
+            await using (served.ConfigureAwait(false))
+            {
+                // The community is a credential, even a lab's: said by where it came from, never echoed.
+                await NoteAsync(parse, $"serving {recorded.Count} object(s) from {Path.GetFileName(path)} at {served.EndPoint} until Ctrl-C").ConfigureAwait(false);
+                if (agentx is not null)
+                    await NoteAsync(parse, $"AgentX master at {string.Join(", ", agentx.Endpoints.Select(AgentXAddress))}: subagents' subtrees join the recording's").ConfigureAwait(false);
+                await UntilCancelledAsync(cancellationToken).ConfigureAwait(false);
+            }
+            return CliExit.Done;
+        }
+        finally
+        {
+            // Every subagent is told the master is going (reasonShutdown) before the socket closes.
+            if (agentx is not null) await agentx.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            agentx?.Dispose();
+        }
     }
+
+    /// <summary>
+    /// <c>serve --subagent-of</c>: the recording as subtrees of another master's agent -- snmpd's -- until Ctrl-C. It
+    /// registers when the master is there and again whenever the master restarts; the master's access control decides who
+    /// reaches it.
+    /// </summary>
+    private async Task<int> ServeIntoAsync(ParseResult parse, SnmpVariableSet recorded, string path, string master, CancellationToken cancellationToken)
+    {
+        string[] subtrees = parse.GetValue(_syntax.SubagentSubtree) ?? [];
+        if (subtrees.Length == 0)
+            return await FailedAsync(CliExit.Usage, "--subagent-of serves into a master's tree, so it needs the subtrees it answers for: --subtree 1.3.6.1.4.1.99999 (repeat for more)").ConfigureAwait(false);
+
+        var options = new SnmpAgentXSubagentOptions { Master = master, Description = $"fathom serve {Path.GetFileName(path)}" };
+        foreach (string subtree in subtrees) options.Subtrees.Add(subtree);
+        SnmpAgentXSubagent? subagent = null;
+        try
+        {
+            try
+            {
+                subagent = new SnmpAgentXSubagent("serve", new SnmpAgent(recorded), options);
+            }
+            catch (Exception refused) when (refused is ArgumentException or FormatException)
+            {
+                return await FailedAsync(CliExit.Usage, refused.Message).ConfigureAwait(false);
+            }
+
+            await subagent.StartAsync(cancellationToken).ConfigureAwait(false);
+            await NoteAsync(parse, $"serving {recorded.Count} object(s) from {Path.GetFileName(path)} into the AgentX master at {master} until Ctrl-C").ConfigureAwait(false);
+            await SayRegisteredAsync(parse, subagent, master, subtrees.Length, cancellationToken).ConfigureAwait(false);
+            await UntilCancelledAsync(cancellationToken).ConfigureAwait(false);
+            await subagent.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            return CliExit.Done;
+        }
+        finally
+        {
+            subagent?.Dispose();
+        }
+    }
+
+    // What the master accepted, once it has -- or that it is not there yet, while the subagent keeps trying.
+    private async Task SayRegisteredAsync(ParseResult parse, SnmpAgentXSubagent subagent, string master, int subtrees, CancellationToken cancellationToken)
+    {
+        using var asking = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        asking.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (subagent.SessionId is null) await Task.Delay(TimeSpan.FromMilliseconds(50), TimeProvider.System, asking.Token).ConfigureAwait(false);
+            await NoteAsync(parse, $"session {subagent.SessionId}: the master registered {subagent.Registered.Count} of {subtrees} subtree(s)").ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            await NoteAsync(parse, $"no AgentX master answers at {master} yet; trying again until it does").ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Ctrl-C before the master answered.
+        }
+    }
+
+    private static async Task UntilCancelledAsync(CancellationToken cancellationToken)
+    {
+        try { await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* Ctrl-C: the agent stops, and that is the answer */ }
+    }
+
+    // An endpoint in the words --agentx-master and snmpd.conf's agentXSocket take.
+    private static string AgentXAddress(EndPoint endpoint) => endpoint switch
+    {
+        UnixDomainSocketEndPoint unix => $"unix:{unix}",
+        IPEndPoint { AddressFamily: AddressFamily.InterNetworkV6 } ip => $"tcp:[{ip.Address}]:{ip.Port}",
+        IPEndPoint ip => $"tcp:{ip.Address}:{ip.Port}",
+        _ => endpoint.ToString() ?? string.Empty,
+    };
 }

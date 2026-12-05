@@ -86,7 +86,7 @@ internal static class SnmpCompiled
     {
         var task = (Task)valueTask.GetType().GetMethod(nameof(ValueTask.AsTask))!.Invoke(valueTask, null)!;
         await task.ConfigureAwait(false);
-        return task.GetType().GetProperty(nameof(Task<object>.Result))!.GetValue(task)!;
+        return task.GetType().GetProperty(nameof(Task<>.Result))!.GetValue(task)!;
     }
 
     /// <summary>
@@ -124,8 +124,8 @@ internal static class SnmpCompiled
             byDescriptor[descriptor] = property.Name;
         }
 
-        var index = (IReadOnlyList<MibIndexPart>)table.GetType().GetProperty(nameof(MibTable<Fathom.Mibs.IfMib.IfEntry>.Index))!.GetValue(table)!;
-        var columns = (IReadOnlyList<MibObject>)table.GetType().GetProperty(nameof(MibTable<Fathom.Mibs.IfMib.IfEntry>.Columns))!.GetValue(table)!;
+        var index = (IReadOnlyList<MibIndexPart>)table.GetType().GetProperty(nameof(MibTable<>.Index))!.GetValue(table)!;
+        var columns = (IReadOnlyList<MibObject>)table.GetType().GetProperty(nameof(MibTable<>.Columns))!.GetValue(table)!;
         var shown = new Collection<string> { "Target" };
         foreach (MibIndexPart part in index)
             if (shown.Count < 4 && byDescriptor.TryGetValue(part.Name, out string? name)) shown.Add(name);

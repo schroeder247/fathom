@@ -28,12 +28,24 @@ public sealed record SnmpRequestContext
     public System.Net.IPEndPoint? Source { get; init; }
     /// <summary>
     /// The largest datagram RFC 3417 §3 recommends a UDP responder assume when the request does not say —
-    /// v1 and v2c carry no <c>msgMaxSize</c>, so this is the budget they get. Stated once, here, because a
-    /// responder and its transport disagreeing about the bound is not a bound.
+    /// v1 and v2c carry no <c>msgMaxSize</c>, so this is the message size their answers are held to. Stated
+    /// once, here, because a responder and its transport disagreeing about the bound is not a bound.
     /// </summary>
     public const int RecommendedMaxResponseSize = 1472;
 
-    /// <summary>The largest response the requester can accept (v3 msgMaxSize; <see cref="RecommendedMaxResponseSize"/> for v1/v2c UDP).</summary>
+    /// <summary>
+    /// What the variable bindings of the response may encode to — the sum of their
+    /// <see cref="Varbind.EncodedLength"/> — for the whole message to be one the requester can receive.
+    /// </summary>
+    /// <remarks>
+    /// RFC 3412's <c>maxSizeResponseScopedPDU</c>, taken down to the bindings by the tier that will wrap the
+    /// answer: the largest message the requester accepts (its v3 <c>msgMaxSize</c>;
+    /// <see cref="RecommendedMaxResponseSize"/> for v1 and v2c over UDP) or this host can send, whichever is
+    /// smaller, less the header, the security parameters and the PDU's own fields at the request's version and
+    /// security level. A responder that keeps its bindings within it has kept its message within the
+    /// requester's maximum (RFC 3416 §4.2.1, §4.2.3). A context made by hand, with no message to measure,
+    /// starts from the whole of <see cref="RecommendedMaxResponseSize"/>.
+    /// </remarks>
     public int MaxResponseSize { get; init; } = RecommendedMaxResponseSize;
 
     /// <summary>
@@ -82,6 +94,26 @@ public interface ISnmpAgent
     /// <param name="context">The request's security and dispatch facts (principal, model, level, context, size budget).</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// <b>What a bound agent serves, extended by a part of Fathom beyond the core.</b> The agent host applies every one the
+/// container holds, in registration order, to what an agent serves — what <c>AddSnmpAgent</c> supplied, or the set its
+/// <c>Serves</c> file holds — <i>before</i> any decorator, so the access control the decorators and the configuration
+/// add (VACM, communities, write grants) covers what an extension adds as much as what the agent served to begin with.
+/// </summary>
+/// <remarks>
+/// HttpClientFactory's <c>IHttpMessageHandlerBuilderFilter</c> is the precedent: a component registered once in the
+/// container shapes every named client it applies to, whichever order the application's own registrations ran in.
+/// A decorator shapes how an agent answers; an extension changes what it serves — AgentX's master, whose subagents'
+/// subtrees become part of the agent's tree, is one.
+/// </remarks>
+public interface ISnmpAgentExtension
+{
+    /// <summary>The agent named <paramref name="name"/>, extended; <paramref name="served"/> itself when this extension does not apply to it.</summary>
+    /// <param name="name">The agent's name, as its configuration declares it.</param>
+    /// <param name="served">What it serves, before any decorator.</param>
+    ISnmpAgent Extend(string name, ISnmpAgent served);
 }
 
 /// <summary>Hosts an <see cref="ISnmpAgent"/> on a transport — the server-side substrate, the mirror of <c>ISnmpExchange</c>.</summary>

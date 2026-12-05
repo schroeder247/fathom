@@ -54,7 +54,8 @@ dotnet build Fathom.slnx -warnaserror && dotnet test --solution Fathom.slnx && d
 
 - `-warnaserror` covers analyzer and MSBuild diagnostics too; a clean build has zero warnings.
 - Every test project pins its own case count (`--minimum-expected-tests` in its `.csproj`), equal to the number of
-  tests it runs. Adding or deleting a test means updating that number in the same commit — a deleted test is a
+  tests it runs on the platform that runs fewest: a skipped test does not count, and CI runs Linux, macOS and
+  Windows. Adding or deleting a test means updating that number in the same commit — a deleted test is a
   deliberate edit, never a silent shrink.
 - New behaviour comes with tests. The suite runs against agents Fathom serves on loopback, so no hardware is needed.
 
@@ -82,6 +83,10 @@ What it publishes, and what each channel needs:
 | AUR | `fathom-snmp-bin`'s PKGBUILD and .SRCINFO | an AUR account with the package, and secret `AUR_SSH_PRIVATE_KEY` |
 
 A channel without its secret is skipped with a notice, so a release never waits on one.
+
+**A dependency's version is written once, in `Directory.Packages.props`** (NuGet central package management): a project
+names the package and that file says which version. Packages come from nuget.org alone (`nuget.config` clears every other
+source; list a machine's own sources from outside the repository). `LangVersion` and `AnalysisLevel` are pinned in `Directory.Build.props` and move with the SDK, on purpose.
 
 **The third-party notices are rendered, not written.** `THIRD-PARTY-NOTICES.md` (below its marker) and the deb's copyright
 file, `installer/linux/copyright`, are rendered from what the command line and the module ship: each one's `*.deps.json`,

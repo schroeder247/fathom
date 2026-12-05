@@ -355,6 +355,41 @@ public class NotificationCompositionTests
         }
     }
 
+    /// <summary>
+    /// A receiver its reader closed is opened again by the next <c>Create</c>. The guide reads traps with
+    /// <c>await using var traps = Receivers.Create("traps")</c>, so the reader after the first one used to be handed
+    /// the closed receiver, whose stream had already ended.
+    /// </summary>
+    [Fact]
+    public async Task A_receiver_its_reader_closed_is_opened_again()
+    {
+        ServiceProvider services = new ServiceCollection()
+            .AddFathom(snmp => snmp.Receiver("public", r => r.Bind = "127.0.0.1:0"))
+            .BuildValidated();
+
+        await using (services)
+        {
+            var factory = services.GetRequiredService<ISnmpNotificationReceiverFactory>();
+            await using (ISnmpNotificationReceiver first = factory.Create("public")) { }
+
+            ISnmpNotificationReceiver second = factory.Create("public");
+            await using var exchange = new UdpSnmpExchange();
+            await new SnmpNotificationSenderFactory(exchange, new BerSnmpCodec(), RandomRequestIds.Shared)
+                .Create(new SnmpTarget { Name = "manager", EndPoint = second.EndPoint, Community = "public" })
+                .SendAsync(SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3")).Build());
+
+            using var giveUp = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await foreach (SnmpNotification trap in second.WithCancellation(giveUp.Token))
+            {
+                Assert.Equal(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), trap.TrapOid);
+                Assert.Same(second, factory.Create("public"));                 // and it is the one open now
+                return;
+            }
+
+            Assert.Fail("the trap never arrived at the receiver opened again");
+        }
+    }
+
     [Fact]
     public async Task An_unknown_receiver_name_says_which_names_exist()
     {

@@ -33,6 +33,9 @@ internal sealed class FathomHostedConfiguration(
     private Task? _identification;
     private CancellationTokenSource? _feeding;
     private readonly List<Task> _sinks = [];
+    // The sinks and their token change on the host's thread at start and stop and on a change callback's at a reload,
+    // which may run at once: what is running is read and replaced under this, and awaited outside it.
+    private readonly System.Threading.Lock _feedingGate = new();
 
     /// <inheritdoc/>
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -101,6 +104,7 @@ internal sealed class FathomHostedConfiguration(
 
         _ = StopFeedingAsync();                                                                 // a reload: the old sinks wind down beside the new
         if (made.Count == 0) return;
+        using System.Threading.Lock.Scope gate = _feedingGate.EnterScope();
         _feeding = new CancellationTokenSource();
         CancellationToken token = _feeding.Token;
         foreach ((string name, FathomSinkKind kind, IFathomSink sink, IAsyncEnumerable<SnmpVariableSample> samples, string where) in made)
@@ -109,7 +113,9 @@ internal sealed class FathomHostedConfiguration(
             _sinks.Add(Task.Run(async () =>
             {
                 try { await sink.RunAsync(samples, token).ConfigureAwait(false); }
-                catch (OperationCanceledException) { /* stopped */ }
+                // Stopped only when this token says so: a sink's own deadline (an HttpClient timeout is a
+                // TaskCanceledException) is that sink failing, and is said, not taken for a stop.
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { /* stopped */ }
 #pragma warning disable CA1031 // a sink that fails is this sink's failure, said with its name; the plane and the other sinks continue
                 catch (Exception failure) { FathomLog.SinkFailed(log, failure, name, kind.Kind); }
 #pragma warning restore CA1031
@@ -124,11 +130,17 @@ internal sealed class FathomHostedConfiguration(
     // The state is cleared before the first await, so a reload that starts new sinks right after never sees the old source.
     private async Task StopFeedingAsync()
     {
-        _sinks.RemoveAll(sink => sink.IsCompleted);
-        if (_feeding is not { } feeding) return;
-        Task ended = Task.WhenAll(_sinks);
-        _sinks.Clear();
-        _feeding = null;
+        CancellationTokenSource feeding;
+        Task ended;
+        lock (_feedingGate)
+        {
+            _sinks.RemoveAll(sink => sink.IsCompleted);
+            if (_feeding is null) return;
+            (feeding, ended) = (_feeding, Task.WhenAll(_sinks));
+            _sinks.Clear();
+            _feeding = null;
+        }
+
         await feeding.CancelAsync().ConfigureAwait(false);
         await ended.ConfigureAwait(false);
         feeding.Dispose();
@@ -148,6 +160,7 @@ internal sealed class FathomHostedConfiguration(
     private async Task IdentifyAsync(SnmpIdentifyOptions identify, CancellationToken stopping)
     {
         TimeProvider clock = plane.GetService<TimeProvider>() ?? TimeProvider.System;
+        ILogger log = (plane.GetService<ILoggerFactory>() ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null));
         try
         {
             // Once now, then on the cadence: a PeriodicTimer, the core's one shape for a cadence (CONVENTIONS §3), so a
@@ -155,12 +168,23 @@ internal sealed class FathomHostedConfiguration(
             using PeriodicTimer? cadence = identify.Every is { } every ? new PeriodicTimer(every, clock) : null;
             do
             {
-                if (FathomEnvironments.NeighborSources(options.CurrentValue).Any()) await root.ExploreAsync(identify.Hops, stopping).ConfigureAwait(false);
-                else await root.IdentifyAsync(stopping).ConfigureAwait(false);
+                // One pass that fails is that pass, said (1036); the next runs on the cadence. It used to end the
+                // cadence for good, and the failure surfaced only when the host stopped.
+                try
+                {
+                    if (FathomEnvironments.NeighborSources(options.CurrentValue).Any()) await root.ExploreAsync(identify.Hops, stopping).ConfigureAwait(false);
+                    else await root.IdentifyAsync(stopping).ConfigureAwait(false);
+                }
+#pragma warning disable CA1031 // a pass that fails is said and the cadence goes on; the host is not the pass's to end
+                catch (Exception failure) when (failure is not OperationCanceledException || !stopping.IsCancellationRequested)
+#pragma warning restore CA1031
+                {
+                    FathomLog.IdentifyPassFailed(log, failure);
+                }
             }
             while (cadence is not null && await cadence.WaitForNextTickAsync(stopping).ConfigureAwait(false));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
             // the host stopped
         }

@@ -64,7 +64,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         string cache = MibAssemblyStore.Directory(scope);
         using ECDsa key = SigningKey(scope, cache, name);
         string entry = MibAssemblyStore.Entry(scope, path);
-        return Produce(path, name, entry, key, progress, fathomVersion, search, write => Writable(scope, cache, name, write), cancellationToken);
+        return Produce(path, name, entry, key, progress, fathomVersion, search, write => Writable(scope, cache, name, write), staged: true, cancellationToken);
     }
 
     /// <summary>
@@ -86,15 +86,15 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         string path = Path.GetFullPath(source);
         string name = Path.GetFileName(path);
         if (!File.Exists(path)) throw new MibCompileException(name, $"Cannot find path '{path}' because it does not exist.");
-        return Produce(path, name, Path.GetFullPath(output), signingKey, null, MibAssemblyManifest.CurrentFathomVersion, search, write => write(), cancellationToken);
+        return Produce(path, name, Path.GetFullPath(output), signingKey, null, MibAssemblyManifest.CurrentFathomVersion, search, write => write(), staged: false, cancellationToken);
     }
 
     // Parse, resolve imports, generate, compile, audit -- then write the assembly, its manifest and the signature into
     // `entry` with `key`, through `guard` (which turns a cache that cannot be written into the designed error).
-    private static MibAssemblyManifest Produce(string path, string name, string entry, ECDsa key, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, Action<Action> guard, CancellationToken cancellationToken)
+    private static MibAssemblyManifest Produce(string path, string name, string entry, ECDsa key, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, Action<Action> guard, bool staged, CancellationToken cancellationToken)
     {
         // Parse: the runtime's own parser, the one the build reads modules with.
-        string text = File.ReadAllText(path);
+        (string text, MibSourceHash hash) = MibImports.ReadSource(path);
         IReadOnlyList<SmiParsedModule> parsed = SmiParser.ParseModules(text, Path.GetFileNameWithoutExtension(path));
         string[] modules = [.. parsed.Where(module => module.Definitions.Count > 0).Select(module => module.Name).Distinct(StringComparer.Ordinal)];
         if (modules.Length == 0)
@@ -102,7 +102,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
             // A module of textual conventions only (a vendor's ACME-TC) defines no object, so it has no types of its own:
             // it compiles to nothing, and is read by the modules that import it. Anything else with no definition is not a MIB.
             if (parsed.Any(module => module.TextualConventions.Count > 0))
-                return new MibAssemblyManifest([], [new MibSourceHash(path, Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))))], string.Empty, string.Empty, fathomVersion, MibAssemblyManifest.CurrentGeneratorVersion);
+                return new MibAssemblyManifest([], [hash], string.Empty, string.Empty, fathomVersion, MibAssemblyManifest.CurrentGeneratorVersion);
             throw new MibCompileException(name, $"{name} holds no MIB module: no definition between DEFINITIONS ::= BEGIN and END");
         }
         progress?.Report(new MibCompileProgress("parse", path, modules, 25));
@@ -158,15 +158,29 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         // Sign and write: the assembly, then the manifest that names its hash, then the signature over the manifest.
         string dll = assemblyName + ".dll";
         var manifest = new MibAssemblyManifest(
-            modules, [new MibSourceHash(path, Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))), .. imports.Sources],
+            modules, [hash, .. imports.Sources],
             dll, Convert.ToHexStringLower(SHA256.HashData(bytes)), fathomVersion, MibAssemblyManifest.CurrentGeneratorVersion);
         byte[] signed = MibAssemblyStore.Serialize(manifest);
         guard(() =>
         {
-            Directory.CreateDirectory(entry);
-            File.WriteAllBytes(Path.Combine(entry, dll), bytes);
-            File.WriteAllBytes(Path.Combine(entry, MibAssemblyStore.ManifestFile), signed);
-            File.WriteAllBytes(Path.Combine(entry, MibAssemblyStore.SignatureFile), key.SignData(signed, HashAlgorithmName.SHA256));
+            // A cache entry is written whole beside itself and moved into place: a reader -- another process loading
+            // the cache, `fathom mib verify` -- sees the old entry or the new one, never a manifest whose signature is
+            // not written yet, which it would report as refused. An output folder the caller named is theirs, and is
+            // written into as it is.
+            string into = staged ? $"{entry}.{Guid.NewGuid():N}.partial" : entry;
+            Directory.CreateDirectory(into);
+            File.WriteAllBytes(Path.Combine(into, dll), bytes);
+            File.WriteAllBytes(Path.Combine(into, MibAssemblyStore.ManifestFile), signed);
+            File.WriteAllBytes(Path.Combine(into, MibAssemblyStore.SignatureFile), key.SignData(signed, HashAlgorithmName.SHA256));
+            if (!staged) return;
+            if (Directory.Exists(entry))
+            {
+                string old = $"{entry}.{Guid.NewGuid():N}.old";
+                Directory.Move(entry, old);
+                Directory.Move(into, entry);
+                MibAssemblyStore.Remove(old);
+            }
+            else Directory.Move(into, entry);
         });
         progress?.Report(new MibCompileProgress("sign", path, modules, 100));
         return manifest;
@@ -236,6 +250,10 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
                 if (File.Exists(publicPath) && File.ReadAllBytes(publicPath).AsSpan().SequenceEqual(published)) return;
                 string aside = publicPath + "." + Guid.NewGuid().ToString("N");
                 File.WriteAllBytes(aside, published);
+                // Readable by every loader, writable by its owner alone: the key is what every entry verifies under
+                // (MibAssemblyStore.Distrusted refuses one anyone else could write).
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(aside, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+                else if (scope is MibAssemblyScope.AllUsers) AdministratorsWriteUsersRead(aside);
                 File.Move(aside, publicPath, overwrite: true);
             });
 
@@ -286,6 +304,21 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
             new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null),
             System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+        new FileInfo(path).SetAccessControl(security);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void AdministratorsWriteUsersRead(string path)
+    {
+        var security = new System.Security.AccessControl.FileSecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        foreach (System.Security.Principal.WellKnownSidType writer in (System.Security.Principal.WellKnownSidType[])[System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, System.Security.Principal.WellKnownSidType.LocalSystemSid])
+            security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                new System.Security.Principal.SecurityIdentifier(writer, null),
+                System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+        security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+            new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null),
+            System.Security.AccessControl.FileSystemRights.ReadAndExecute, System.Security.AccessControl.AccessControlType.Allow));
         new FileInfo(path).SetAccessControl(security);
     }
 
@@ -374,8 +407,8 @@ internal sealed partial record MibImports(IReadOnlyList<SmiParsedModule> Modules
             if (known.Contains(module)) continue;
             if (!byModule.TryGetValue(module, out string? file)) { missing.Add(module); known.Add(module); continue; }
             if (!read.Add(file)) continue;
-            string text = File.ReadAllText(file);
-            sources.Add(new MibSourceHash(file, Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))));
+            (string text, MibSourceHash hash) = ReadSource(file);
+            sources.Add(hash);
             foreach (SmiParsedModule dependency in SmiParser.ParseModules(text, Path.GetFileNameWithoutExtension(file)))
             {
                 known.Add(dependency.Name);
@@ -385,6 +418,16 @@ internal sealed partial record MibImports(IReadOnlyList<SmiParsedModule> Modules
         }
 
         return new MibImports(modules, sources, [.. missing], searched);
+    }
+
+    // A source is hashed as the bytes on disk -- the bytes the cache's currency check reads (MibAssemblyStore.Hash) --
+    // and decoded as File.ReadAllText decodes them. Hashing the decoded text instead dropped a byte order mark, so a
+    // module saved by an editor that writes one never matched its own manifest and was compiled again on every load.
+    internal static (string Text, MibSourceHash Hash) ReadSource(string path)
+    {
+        byte[] bytes = File.ReadAllBytes(path);
+        using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return (reader.ReadToEnd(), new MibSourceHash(path, Convert.ToHexStringLower(SHA256.HashData(bytes))));
     }
 
     private static string[] ModulesIn(string file)
@@ -408,15 +451,17 @@ internal sealed partial record MibImports(IReadOnlyList<SmiParsedModule> Modules
 public static class MibAssemblyAudit
 {
     private static readonly string[] AllowedAssemblies =
-        ["System.Private.CoreLib", "System.Runtime", "System.Collections", "System.Net.Primitives", "System.Linq", "System.Memory", "System.ObjectModel", "netstandard", "Fathom.Snmp.Core", "Fathom.Snmp.Wire"];
+        ["System.Private.CoreLib", "System.Runtime", "System.Collections", "System.Net.Primitives", "System.Net.NetworkInformation", "System.Linq", "System.Memory", "System.ObjectModel", "netstandard", "Fathom.Snmp.Core", "Fathom.Snmp.Wire"];
 
     private static readonly string[] ForbiddenNamespaces =
-        ["System.IO", "System.Net.Sockets", "System.Net.Http", "System.Reflection.Emit", "System.Runtime.Loader", "System.Security", "System.Threading"];
+        ["System.IO", "System.Net.Sockets", "System.Net.Http", "System.Net.NetworkInformation", "System.Reflection.Emit", "System.Runtime.Loader", "System.Security", "System.Threading"];
 
-    // The two types a module's client needs from System.Threading, both inert: the token a caller cancels with, and
-    // the value a read answers. Everything else there -- Thread, Task, Timer, ThreadPool -- stays refused, and a member
-    // whose signature hands back a Task (ValueTask.AsTask) names Task, so it is refused by that name.
-    private static readonly string[] AdmittedTypes = ["System.Threading.CancellationToken", "System.Threading.Tasks.ValueTask`1"];
+    // The types a module's client needs from refused namespaces, each inert. From System.Threading: the token a caller
+    // cancels with, and the value a read answers; everything else there -- Thread, Task, Timer, ThreadPool -- stays
+    // refused, and a member whose signature hands back a Task (ValueTask.AsTask) names Task, so it is refused by that
+    // name. From System.Net.NetworkInformation: PhysicalAddress, the BCL's home for a MacAddress column (RFC 2579);
+    // the rest of that assembly -- Ping, NetworkInterface -- reaches the host, and stays refused.
+    private static readonly string[] AdmittedTypes = ["System.Threading.CancellationToken", "System.Threading.Tasks.ValueTask`1", "System.Net.NetworkInformation.PhysicalAddress"];
 
     private static readonly string[] ForbiddenTypes =
         ["System.Diagnostics.Process", "System.Diagnostics.ProcessStartInfo", "System.Reflection.Assembly", "System.Activator", "System.AppDomain", "System.Environment",

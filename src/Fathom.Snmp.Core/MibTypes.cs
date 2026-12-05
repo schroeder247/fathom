@@ -109,10 +109,13 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDis
         string[] sources = [.. mibs.Modules.Where(File.Exists), .. mibs.Searched().SelectMany(directory => System.IO.Directory.Exists(MibDirectoryLoader.Split(directory).Root) ? MibDirectoryLoader.Files(directory) : [])];
         foreach (MibAssemblyScope scope in (MibAssemblyScope[])[MibAssemblyScope.AllUsers, MibAssemblyScope.CurrentUser])
         {
+            // A key another user could have written signs nothing here: every entry is refused, and this is why.
+            string? distrusted = MibAssemblyStore.Distrusted(scope);
             foreach (string source in sources)
             {
                 string entry = MibAssemblyStore.Entry(scope, source);
                 MibAssemblyState state = MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(scope), out MibAssemblyManifest? manifest, out byte[]? bytes, out string reason);
+                if (state is MibAssemblyState.Refused && distrusted is not null) reason = distrusted;
                 if (state is not MibAssemblyState.Current && scope is MibAssemblyScope.CurrentUser && compiler is not null && mibs.Compile)
                 {
                     if (state is MibAssemblyState.Stale && logger.IsEnabled(LogLevel.Information)) logger.Stale(source, scope.ToString(), reason);
@@ -196,6 +199,7 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDis
     // MibModuleReference, its handles as static properties, and a nested Snapshot.
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated module classes are read by their public static properties, which the emitter always writes and a trimmed host keeps by rooting the assembly it loads.")]
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "As above: the reflected members are the generated public statics.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2065", Justification = "As above: the types are an assembly's exported module classes, read by name; under native AOT no module assembly can be loaded at run time, so this only ever reads the ones compiled in.")]
     private static IEnumerable<MibModuleTypes> Read(Assembly assembly)
     {
         foreach (Type type in assembly.GetExportedTypes())

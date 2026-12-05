@@ -20,11 +20,32 @@ internal sealed record CliTerminal(Func<string?>? ReadLine, Func<string?>? ReadS
     public bool IsInteractive => ReadLine is not null;
 
     /// <summary>
+    /// Whether stderr is a terminal: what decides if the log written there is coloured. The log's own provider would
+    /// decide by stdout, and so colour a file (<c>2&gt; log</c>) and leave a terminal plain (<c>| jq</c>).
+    /// </summary>
+    public bool ErrorIsTerminal { get; init; }
+
+    /// <summary>
     /// The process's console, when its input is a terminal; <see cref="None"/> when it is a pipe or a file. A
     /// secret is read key by key with <see cref="Console.ReadKey(bool)"/> intercepting each one, which is how .NET
     /// reads without echo — there is no masked <c>ReadLine</c> in the BCL.
     /// </summary>
-    public static CliTerminal Console() => System.Console.IsInputRedirected ? None : new(System.Console.ReadLine, ReadHidden);
+    public static CliTerminal Console()
+        => (System.Console.IsInputRedirected ? None : new(System.Console.ReadLine, ReadHidden)) with { ErrorIsTerminal = !System.Console.IsErrorRedirected };
+
+    /// <summary>One answer, or the command's end, whichever comes first.</summary>
+    /// <param name="cancellationToken">Ends the wait: Ctrl-C at a question is not answered with Enter.</param>
+    public Task<string?> AnswerAsync(CancellationToken cancellationToken) => ReadAsync(ReadLine, cancellationToken);
+
+    /// <summary>One secret, unechoed, or the command's end, whichever comes first.</summary>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    public Task<string?> SecretAsync(CancellationToken cancellationToken) => ReadAsync(ReadSecret, cancellationToken);
+
+    // The console has no read a token ends: Console.In.ReadLineAsync(token) looks at the token and then blocks in
+    // the same read, and ReadKey takes none. So the read blocks a pool thread of its own and it is the wait a token
+    // ends; the read is left behind, and goes with the process.
+    private static Task<string?> ReadAsync(Func<string?>? read, CancellationToken cancellationToken)
+        => read is null ? Task.FromResult<string?>(null) : Task.Run(read, cancellationToken).WaitAsync(cancellationToken);
 
     private static string? ReadHidden()
     {

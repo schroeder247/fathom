@@ -34,6 +34,9 @@ Add a scope under an environment: a group of targets, the same words narrowed, o
 ### [Add-SnmpTarget](Add-SnmpTarget.md)
 Add a device by name and address, from parameters or from any object with a name and an address.
 
+### [Add-SnmpUser](Add-SnmpUser.md)
+Add an SNMPv3 user, with every secret held as a secure string.
+
 ### [Add-FathomWatch](Add-FathomWatch.md)
 Add a watch: what to collect, how often, from which devices, and the rules on what comes back.
 
@@ -87,9 +90,12 @@ A device's ARP cache: which address is at which MAC, on which interface.
 ### [Find-SnmpDevice](Find-SnmpDevice.md)
 Follow the cables: identify every device, and make its neighbours targets, that many hops out.
 
-## Watch
+## Watch and listen
 ### [Watch-SnmpValue](Watch-SnmpValue.md)
 The data plane, live: every sample the configuration's watches produce, filtered, until you stop it.
+
+### [Receive-SnmpTrap](Receive-SnmpTrap.md)
+The traps and informs a receiver hears, as they arrive, until you stop it.
 
 ## The MIB
 ### [Get-SnmpMibNode](Get-SnmpMibNode.md)

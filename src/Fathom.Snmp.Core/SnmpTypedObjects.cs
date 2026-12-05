@@ -60,9 +60,7 @@ public static class SnmpTypedObjects
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(group);
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in source.GetAsync(TGroup.Objects, cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.GetAsync(TGroup.Objects, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpSingleTarget.Ensure(samples, nameof(GetValueAsync));
         return TGroup.Bind(SnmpVariableSet.From(samples));
     }
@@ -82,9 +80,7 @@ public static class SnmpTypedObjects
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(table);
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in source.WalkAsync(table, cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.WalkAsync(table, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpSingleTarget.Ensure(samples, nameof(TableAsync));
         return Keyed(table, samples);
     }
@@ -113,9 +109,7 @@ public static class SnmpTypedObjects
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(table);
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in source.WalkAsync(table, cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.WalkAsync(table, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpSingleTarget.Ensure(samples, nameof(TableAsync));
         return Shape(table, samples);
     }
@@ -161,9 +155,7 @@ public static class SnmpTypedObjects
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(table);
         SnmpObjectReference[] cells = [.. TRow.Columns.Select(column => new SnmpObjectReference($"{column.Name}.{index}", column.Oid.Concat(index)))];
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in source.GetAsync(cells, cancellationToken).ConfigureAwait(false))
-            samples.Add(sample);
+        List<SnmpVariableSample> samples = await source.GetAsync(cells, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpSingleTarget.Ensure(samples, nameof(RowAsync));
         if (samples.All(sample => sample.Value.IsException))
             throw new SnmpProtocolException($"{table.Name} has no row indexed {index}: every column answered {samples.FirstOrDefault()?.Value.Type.ToString() ?? "nothing"}");
@@ -233,7 +225,7 @@ public static class SnmpTypedObjects
 
             if (open.TryGetValue(key, out Gathering? row) && row.Cells.ContainsKey(name))
             {
-                yield return row.Bind<TRow>(table, key.Index, sample);
+                yield return row.Bind<TRow>(table, key.Index);
                 open.Remove(key);
                 row = null;
             }
@@ -249,7 +241,7 @@ public static class SnmpTypedObjects
         }
 
         foreach (((_, _, _, Oid index), Gathering row) in open)
-            yield return row.Bind<TRow>(table, index, null);
+            yield return row.Bind<TRow>(table, index);
     }
 
     /// <summary>A walk shaped into typed rows, by the columns the row type declares, in index order — no corpus needed.</summary>
@@ -296,7 +288,7 @@ public static class SnmpTypedObjects
         public Dictionary<string, SnmpValue> Cells { get; } = new(StringComparer.Ordinal);
         public DateTimeOffset At { get; set; } = at;
 
-        public SnmpRowSample<TRow> Bind<TRow>(MibTable<TRow> table, Oid index, SnmpVariableSample? next) where TRow : IMibRow<TRow>
+        public SnmpRowSample<TRow> Bind<TRow>(MibTable<TRow> table, Oid index) where TRow : IMibRow<TRow>
             => new(TRow.Bind(new SnmpRow(table.Name, index, Cells)), At) { Environment = environment, Scope = scope, Target = target };
     }
 }

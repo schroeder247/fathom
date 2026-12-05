@@ -240,15 +240,22 @@ public sealed partial class SnmpVariableSet : IReadOnlyDictionary<Oid, SnmpValue
     /// <summary>The value of <paramref name="nameOrOid"/> as <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">What to read it as.</typeparam>
     /// <param name="nameOrOid">A MIB name — a scalar's bare, or with its instance — or a dotted OID.</param>
-    public T Get<T>(string nameOrOid) => this[nameOrOid].As<T>();
+    /// <exception cref="SnmpNoSuchObjectException">The agent answered that it holds no value there; <see cref="TryGet{T}"/> says so without throwing.</exception>
+    public T Get<T>(string nameOrOid)
+    {
+        SnmpValue value = this[nameOrOid];
+        return value.IsException
+            ? throw new SnmpNoSuchObjectException(nameOrOid, Mib.Resolve(nameOrOid).Oid, value.Type)
+            : value.As<T>();
+    }
 
-    /// <summary>The value of <paramref name="nameOrOid"/> as <typeparamref name="T"/>, if it is here.</summary>
+    /// <summary>The value of <paramref name="nameOrOid"/> as <typeparamref name="T"/>, if it is here and the agent held one: an exception value (<c>noSuchInstance</c>) is not found.</summary>
     /// <typeparam name="T">What to read it as.</typeparam>
     /// <param name="nameOrOid">A MIB name — a scalar's bare, or with its instance — or a dotted OID.</param>
     /// <param name="value">What was found.</param>
     public bool TryGet<T>(string nameOrOid, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T value)
     {
-        if (TryGetValue(nameOrOid, out SnmpValue found))
+        if (TryGetValue(nameOrOid, out SnmpValue found) && !found.IsException)
         {
             value = found.As<T>();
             return true;

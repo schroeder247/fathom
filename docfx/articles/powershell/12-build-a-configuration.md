@@ -127,7 +127,7 @@ while (($ctx.Environments.Targets.Target | Where-Object -FilterScript { -not $_.
 $role = @{ Name = 'role'; Expression = { $_.Tags['role'] } }
 $lldp = @{ Name = 'lldp'; Expression = { $_.Tags['lldp'] } }
 $ctx.Environments.Targets.Target | Format-Table -Property Name, EndPoint, Timeout, $role, $lldp
-Watch-SnmpValue -First 1 -Where 'Value.ToInt64() == 2' -WarningAction SilentlyContinue | Format-Table -Property Target, Object, @{ Name = 'Status'; Expression = { [int]$_.Value } }
+Watch-SnmpValue -First 1 -Where 'Value.ToInt64() == 2' -WarningAction SilentlyContinue | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
@@ -137,9 +137,9 @@ core-1 127.0.0.1:1161 00:00:02 core yes
 core-2 127.0.0.1:1162 00:00:02 core yes
 
 
-Target Object         Status
------- ------         ------
-core-1 ifOperStatus.2      2
+Target Object         Value
+------ ------         -----
+core-1 ifOperStatus.2 down
 ```
 
 Each target has the environment's timeout, the row's `role` tag and the policy's `lldp` tag; the plane polls

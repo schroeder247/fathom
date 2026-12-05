@@ -148,7 +148,7 @@ public class TwinTests
             Sample("1.3.6.1.2.1.2.2.1.10.1", SnmpValue.Counter32(77), target: "core-2", seconds: 1),
         ];
         await using SnmpServedTwins served = history.ToAsyncEnumerable().Serve();
-        Assert.True(await Until(() => served.Count == 2), "both targets should be served");
+        await Task.WhenAll(served.WhenServedAsync("core-1"), served.WhenServedAsync("core-2")).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         await using var exchange = new UdpSnmpExchange();
         await using var channel = new SnmpChannel(
@@ -159,6 +159,27 @@ public class TwinTests
         Assert.Equal(77u, read.Get<uint>("ifInOctets.1"));
         Assert.Equal("core-1", served["core-1"].Target.Name);
         Assert.Equal(new IPEndPoint(IPAddress.Loopback, served.EndPoints["core-1"].Port), served.EndPoints["core-1"]);
+    }
+
+    /// <summary>
+    /// <b>A twin is awaited, not polled for.</b> The wait ends when the stream first mentions the target, at once for
+    /// one already served, and with <see cref="ObjectDisposedException"/> when the twins close first.
+    /// </summary>
+    [Fact]
+    public async Task Awaiting_a_twin_ends_when_its_target_reports_or_the_twins_close()
+    {
+        SnmpVariableSample[] history = [Sample("1.3.6.1.2.1.1.5.0", Text("core-1"))];
+        SnmpServedTwins served = history.ToAsyncEnumerable().Serve();
+        Task<SnmpTwin> never = served.WhenServedAsync("core-9");
+
+        SnmpTwin core1 = await served.WhenServedAsync("core-1").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal("core-1", core1.Target.Name);
+        Assert.Same(core1, await served.WhenServedAsync("CORE-1"));
+        Assert.False(never.IsCompleted);
+
+        await served.DisposeAsync();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => never);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => served.WhenServedAsync("core-9"));
     }
 
     /// <summary>

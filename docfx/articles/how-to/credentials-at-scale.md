@@ -75,6 +75,11 @@ priv=Aes128
 privPassword=priv-pass-1234
 ```
 
+The keys are `auth`, `authPassword` or `authKey` (the key the passphrase means, as hex), `priv`, `privPassword` or
+`privKey`, `context` and `engineId`. A file with any other key, or one that does not describe a user RFC 3414 has
+— a protocol with nothing to derive a key from, privacy without authentication, a passphrase under eight octets —
+is skipped and logged by name (event 1109), and the users beside it are served.
+
 <!-- snippet: credentials-at-scale-directory -->
 ```csharp
 IUsmUserStore users = UsmUsers.FromDirectory("/etc/fathom/users", prefix: "usm.").WithCache(TimeSpan.FromMinutes(5));

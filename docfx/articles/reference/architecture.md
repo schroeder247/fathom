@@ -37,7 +37,7 @@ for reach, a watch's own cadence wins over the tree's, and a policy enforces ove
 
 A node's stream is the merge of its children's (`FathomMonitor.Merge`), a `System.Threading.Channels`
 channel per reader, each tier stamping only its own field on the way up (`StampedBy`). The depth you call at
-is the blast radius: `environment.GetAsync(...)` reads every target; `environment["core-1"].GetAsync(...)`
+is the blast radius: `environment.GetAsync(...)` reads every target; `environment.Targets["core-1"].GetAsync(...)`
 reads one. A monitor is `IAsyncEnumerable<SnmpVariableSample>`, and so is the plane over it.
 
 ## The scheduler lives at every level

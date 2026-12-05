@@ -59,6 +59,24 @@ public sealed class FailurePathLogTests
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1300);
     }
 
+    /// <summary>
+    /// <b>1050.</b> A datagram this host will not send is said with the target and the socket's own word, and
+    /// raised as the target being unreachable. The unspecified address on port 0 is the refusal every platform gives.
+    /// </summary>
+    [Fact]
+    public async Task A_datagram_this_host_will_not_send_is_logged_with_the_sockets_word()
+    {
+        (FakeLogCollector log, ILogger logger) = Logging();
+        await using var exchange = new UdpSnmpExchange(logger: logger);
+
+        SnmpUnreachableException refused = await Assert.ThrowsAsync<SnmpUnreachableException>(() => exchange
+            .ExchangeAsync(new byte[] { 0x30, 0x00 }, requestId: 7, new IPEndPoint(IPAddress.Any, 0), TimeSpan.FromSeconds(5), CancellationToken.None)
+            .AsTask());
+
+        Assert.Equal(SnmpUnreachableReason.SendFailed, refused.Reason);
+        Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1050 && r.Exception is SocketException);
+    }
+
     /// <summary><b>1600.</b> A datagram the codec cannot parse is one sender's problem, said with the sender's address.</summary>
     [Fact]
     public async Task A_request_that_will_not_decode_is_logged_and_the_listener_serves_on()
@@ -231,7 +249,7 @@ public sealed class FailurePathLogTests
         SnmpErrorException refused = await Assert.ThrowsAsync<SnmpErrorException>(
             () => channel.GetAsync([new SnmpObjectReference(Oid.Parse("1.3.6.1.2.1.1.5.0"))]).ToListAsync().AsTask());
 
-        Assert.Equal(5, refused.ErrorStatus);                                   // genErr, as the agent said it
+        Assert.Equal(SnmpErrorStatus.GenErr, refused.ErrorStatus);                                   // genErr, as the agent said it
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1102);
     }
 
@@ -254,16 +272,33 @@ public sealed class FailurePathLogTests
     [Fact]
     public async Task A_reply_from_an_address_nobody_asked_is_logged_and_never_answers_the_waiter()
     {
-        // Two loopback addresses: one the request goes to, one the reply comes from. The alias is not
-        // configurable on every host, so the rule is stated where it can be and skipped where it cannot.
-        using var asked = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        using var stranger = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        try
+        // Two addresses of one family on this host: one the request goes to, one the reply comes from. The exchange
+        // has a socket per family, so a stranger of the other family never reaches it; the one that matters is of the
+        // same family. 127.0.0.2 where the host has IPv4's whole loopback block (Linux, Windows), the loopback's
+        // link-local fe80::1 where it has that (macOS); the rule is stated where either exists and skipped where neither does.
+        (Socket Asked, Socket Stranger)? pair = Pair(IPAddress.Loopback, IPAddress.Parse("127.0.0.2"))
+            ?? Pair(IPAddress.IPv6Loopback, new IPAddress(IPAddress.Parse("fe80::1").GetAddressBytes(), System.Net.NetworkInformation.NetworkInterface.IPv6LoopbackInterfaceIndex));
+        if (pair is not { } bound) { Assert.Skip("this host has no second address in one family, so no reply can come from the wrong one"); return; }
+        using Socket asked = bound.Asked;
+        using Socket stranger = bound.Stranger;
+
+        static (Socket, Socket)? Pair(IPAddress first, IPAddress second)
         {
-            asked.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-            stranger.Bind(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+            var one = new Socket(first.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+            var two = new Socket(second.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+            try
+            {
+                one.Bind(new IPEndPoint(first, 0));
+                two.Bind(new IPEndPoint(second, 0));
+                return (one, two);
+            }
+            catch (SocketException)
+            {
+                one.Dispose();
+                two.Dispose();
+                return null;
+            }
         }
-        catch (SocketException) { Assert.Skip("this host has only one loopback address, so no reply can come from the wrong one"); return; }
 
         (FakeLogCollector log, ILogger logger) = Logging();
         await using var exchange = new UdpSnmpExchange(logger: logger);
@@ -275,7 +310,8 @@ public sealed class FailurePathLogTests
 
         // Whoever asked, answered by somebody else — with the right request id, which is the whole point.
         var buffer = new byte[65535];
-        SocketReceiveFromResult arrived = await asked.ReceiveFromAsync(buffer, new IPEndPoint(IPAddress.Any, 0));
+        SocketReceiveFromResult arrived = await asked.ReceiveFromAsync(buffer, new IPEndPoint(asked.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0));
+        // To the address and port the question came from, from the stranger's address of the same family.
         await stranger.SendToAsync(Reply(requestId), SocketFlags.None, (IPEndPoint)arrived.RemoteEndPoint);
 
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1302)));

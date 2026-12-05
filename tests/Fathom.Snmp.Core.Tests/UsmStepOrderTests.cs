@@ -205,7 +205,7 @@ public sealed class UsmStepOrderTests
         Assert.True(authenticated);
         Pdu pdu = answer.ScopedPdu!.Pdu!;
         Assert.Equal(PduType.Response, pdu.Type);
-        Assert.Equal(SnmpErrorStatus.AuthorizationError, pdu.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, pdu.Status);
         Assert.Equal(0, pdu.ErrorIndex);
         Assert.DoesNotContain(pdu.Varbinds, v => v.Value.Type == SmiType.OctetString);   // sysName did not leave
     }
@@ -226,7 +226,7 @@ public sealed class UsmStepOrderTests
         Assert.NotNull(replied);
         V3Message answer = V3Codec.Decode(replied!, (_, _) => null, out _, out _);
         Assert.Equal(SnmpSecurityLevel.NoAuthNoPriv, answer.SecurityLevel);
-        Assert.Equal(SnmpErrorStatus.AuthorizationError, answer.ScopedPdu!.Pdu!.ErrorStatus);
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, answer.ScopedPdu!.Pdu!.Status);
         Assert.DoesNotContain(answer.ScopedPdu.Pdu.Varbinds, v => v.Value.Type == SmiType.OctetString);
     }
 

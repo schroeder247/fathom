@@ -19,7 +19,7 @@ for `MetricCollector<T>`, and `System.Net`, `System.Runtime.CompilerServices`, `
 <!-- snippet: test-snmp-code-serve-a-fixture -->
 ```csharp
 SnmpVariableSet values = SnmpVariableSet.From(
-    [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("fixture-1"u8.ToArray()))], mib);
+    [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("fixture-1"))], mib);
 await using ISnmpListener device = values.Serve();                           // loopback, any free port
 
 ISnmpChannel channel = factory.Create(new SnmpTarget { Name = "fixture", EndPoint = device.EndPoint, Community = "public" });
@@ -31,7 +31,7 @@ are all under test. A context over a served address is the whole tree under test
 
 <!-- snippet: test-snmp-code-context-over-a-fixture -->
 ```csharp
-using FathomContext context = FathomContext.From(new FathomConfiguration()
+await using FathomContext context = FathomContext.From(new FathomConfiguration()
     .Environment("test", test => test.Target("fixture", $"127.0.0.1:{device.EndPoint.Port}", t => t.WithCommunity("public"))));
 ```
 

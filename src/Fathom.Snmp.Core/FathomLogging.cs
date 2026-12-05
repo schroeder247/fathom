@@ -326,6 +326,12 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1031, Level = LogLevel.Error, Message = "the plane's {Reader} stopped on a failure; the plane and its other readers continue")]
     public static partial void ReaderFailed(ILogger logger, Exception exception, string reader);
 
+    [LoggerMessage(EventId = 1036, Level = LogLevel.Error, Message = "an identify pass failed; the devices are as the last pass left them, and the next pass runs on the cadence")]
+    public static partial void IdentifyPassFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(EventId = 1035, Level = LogLevel.Error, Message = "a policy's hold on {Target} ended but the tree could not be routed again; its polls stay as they were until the next change")]
+    public static partial void HoldLiftFailed(ILogger logger, Exception exception, string target);
+
     [LoggerMessage(EventId = 1032, Level = LogLevel.Warning, Message = "a reader of the plane fell behind: its buffer of {Buffer} sample(s) is full, so its oldest samples give way to the newest; the polls do not wait")]
     public static partial void ReaderFellBehind(ILogger logger, int buffer);
 

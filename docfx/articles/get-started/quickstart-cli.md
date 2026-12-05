@@ -32,7 +32,7 @@ Output:
 
 ```text
 sysName.0 = core-1
-sysUpTimeInstance = 3.04:05:06
+sysUpTimeInstance = 3.04:05:06.00
 sysLocation.0 = dc-a, rack 4
 ```
 
@@ -127,12 +127,13 @@ fathom watch --config samples/Lab/watch.yaml                  # run the configur
 fathom export lab --config samples/Lab/lab.yaml               # hosts, groups, templates and triggers
 ```
 
-A word is first a name in the configuration and then an address, so `fathom get 127.0.0.1:1162 sysName.0 --config
+A word is first a name in the configuration and then an address, so `fathom get 127.0.0.1:1162 sysName --config
 samples/Lab/lab.yaml` still reads the device at that address.
 
 ## When something is wrong
 
-A device that does not answer is one clean line, and exit code `1`; a command that is wrong is exit code `2`:
+A device that does not answer is one clean line, and exit code `3`; a command that is wrong is exit code `2`
+(every code is in `fathom --help`):
 
 ```text
 fathom get 127.0.0.1:9 sysName --timeout 1s

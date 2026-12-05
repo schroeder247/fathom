@@ -45,7 +45,9 @@ internal sealed class SnmpSocketSet : IAsyncDisposable
         _bind = bind ?? throw new ArgumentNullException(nameof(bind));
         _logger = logger;
         _receiveBuffer = receiveBuffer;
-        _received = Channel.CreateBounded<Received>(new BoundedChannelOptions(Math.Max(1, capacity)) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
+        // Many writers (a receive loop per socket) and many readers (a listener's workers): neither single-reader
+        // nor single-writer is a promise this queue can make, so it makes neither.
+        _received = Channel.CreateBounded<Received>(new BoundedChannelOptions(Math.Max(1, capacity)) { FullMode = BoundedChannelFullMode.Wait });
         _port = bind.Port;
 
         if (Unspecified(bind.Address))
@@ -166,7 +168,13 @@ internal sealed class SnmpSocketSet : IAsyncDisposable
                 }
                 catch (OperationCanceledException) { return; }
                 catch (ObjectDisposedException) { return; }
-                catch (SocketException) { continue; }                                     // one bad datagram is not the end of the socket
+                catch (SocketException failure)                                          // one bad datagram is not the end of the socket
+                {
+                    // Said, as the exchange says its own (1304): an agent whose receives fail is deaf, and silence
+                    // here would look from the manager's side like a host that is down.
+                    if (_logger?.IsEnabled(LogLevel.Warning) == true) SocketSetLog.ReceiveFailed(_logger, failure, socket.LocalEndPoint?.ToString() ?? "?");
+                    continue;
+                }
 
                 ReadOnlyMemory<byte> datagram = buffer.AsMemory(0, from.ReceivedBytes).ToArray();
                 await _received.Writer.WriteAsync(new Received(socket, datagram, (IPEndPoint)from.RemoteEndPoint), token).ConfigureAwait(false);
@@ -182,7 +190,7 @@ internal sealed class SnmpSocketSet : IAsyncDisposable
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);                // the last datagram read, community and all
         }
     }
 
@@ -227,4 +235,7 @@ internal static partial class SocketSetLog
 
     [LoggerMessage(EventId = 1612, Level = LogLevel.Warning, Message = "{EndPoint} could not be bound and is left out; the other addresses still serve")]
     public static partial void BindFailed(ILogger? logger, Exception failure, IPEndPoint endPoint);
+
+    [LoggerMessage(EventId = 1613, Level = LogLevel.Warning, Message = "Receiving on {Socket} failed; that datagram is lost, and the socket stays open")]
+    public static partial void ReceiveFailed(ILogger? logger, Exception failure, string socket);
 }

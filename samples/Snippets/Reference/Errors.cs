@@ -18,11 +18,11 @@ internal static class Errors
         catch (SnmpUnreachableException unreachable)
         {
             // the one thing every caller filters on: this target is not answering
-            Console.WriteLine($"{unreachable.EndPoint}: no answer");
+            Console.WriteLine($"{unreachable.EndPoint}: {unreachable.Reason}");   // 10.0.0.1:161: NoAnswer
         }
         catch (SnmpErrorException error)
         {
-            Console.WriteLine($"the agent said error-status {error.ErrorStatus} at varbind {error.ErrorIndex}");   // SnmpErrorStatus.NoSuchName, .TooBig, ...
+            Console.WriteLine($"the agent said {error.ErrorStatus} at varbind {error.ErrorIndex}");   // an SnmpErrorStatus by name: NoSuchName, TooBig, ...
         }
         #endregion
     }

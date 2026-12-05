@@ -13,7 +13,7 @@ Prometheus `snmp_exporter` module. A variable set exports the same way.
 
 <!-- snippet: tutorial-export-a-template-zabbix -->
 ```csharp
-var plan = new FathomPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
+var plan = new FathomPollPlan([mib.Reference("sysUpTime"), mib.Reference("sysName"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
 string yaml = new ZabbixTemplateExporter("Fathom lab round-trip", "Templates/Fathom lab").Export(plan, mib);
 Console.WriteLine(yaml);
 ```

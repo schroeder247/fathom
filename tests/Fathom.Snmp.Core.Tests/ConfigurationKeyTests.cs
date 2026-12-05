@@ -129,6 +129,52 @@ public sealed class ConfigurationKeyTests
     }
 
     /// <summary>
+    /// <b>A hand-written variable set names the key it got wrong.</b> An agent's <c>Serves</c> file is one an administrator
+    /// edits: a misspelled key (<c>"Vaule"</c>) was dropped, so the agent served the object empty (an INTEGER as 0), and a
+    /// key written twice kept whichever came last. Each is refused, naming the key, as System.Text.Json reads a document
+    /// strictly.
+    /// </summary>
+    [Theory]
+    [InlineData("""{ "Variables": [ { "Oid": "1.3.6.1.2.1.1.5.0", "Type": "OctetString", "Vaule": "core-1" } ] }""", "Vaule")]
+    [InlineData("""{ "Variables": [ { "Oid": "1.3.6.1.2.1.1.5.0", "Type": "OctetString", "Value": "core-1", "Value": "core-2" } ] }""", "Value")]
+    public void A_hand_written_variable_set_names_a_key_it_does_not_know_or_repeats(string json, string key)
+    {
+        FormatException refused = Assert.Throws<FormatException>(() => SnmpVariableSet.FromJson(json));
+
+        Assert.Contains($"'{key}'", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <b>An agent that cannot serve its file says which agent and which file.</b> The refusal named the key alone, so an
+    /// administrator with several agents, each serving a capture, had to find the file by trying them.
+    /// </summary>
+    [Fact]
+    public async Task An_agent_whose_saved_variable_set_is_refused_names_itself_and_the_file()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"fathom-serves-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, """{ "Variables": [ { "Oid": "1.3.6.1.2.1.1.5.0", "Type": "OctetString", "Vaule": "core-1" } ] }""");
+        try
+        {
+            await using FathomContext context = FathomContext.From(
+                new FathomConfiguration().Agent("sim", a => a.WithBind("127.0.0.1:0").WithServes(path)));
+
+            FormatException refused = await Assert.ThrowsAsync<FormatException>(async () =>
+            {
+                await context.StartAsync();
+                await using ISnmpListener sim = context.Agents.Create("sim");
+            });
+
+            Assert.Contains("agent 'sim'", refused.Message, StringComparison.Ordinal);
+            Assert.Contains(path, refused.Message, StringComparison.Ordinal);
+            Assert.Contains("'Vaule'", refused.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
     /// <b>An agent the configuration declares serves a saved capture, with no code.</b> <c>Serves: lab.json</c>
     /// names a file of a variable set's JSON; the agent binds when the context starts and answers from it.
     /// </summary>
@@ -241,6 +287,142 @@ public sealed class ConfigurationKeyTests
             await ops.SetAsync([opened]).ToListAsync();
 
             Assert.Equal("opened", (await reader.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // ── EngineId, EngineIdFile ─────────────────────────────────────────────────────────────────────
+
+    /// <summary>What an engine says of itself to discovery (RFC 3414 §4): its Report's engine ID, boots and time.</summary>
+    private static async Task<UsmSecurityParameters> DiscoverAsync(System.Net.IPEndPoint engine)
+    {
+        byte[] probe = V3Codec.Encode(
+            new V3Message
+            {
+                MessageId = 1,
+                Reportable = true,
+                Security = new UsmSecurityParameters { EngineId = Array.Empty<byte>(), UserName = string.Empty },
+                ScopedPdu = new ScopedPdu
+                {
+                    ContextEngineId = Array.Empty<byte>(),
+                    Pdu = new Pdu { Type = PduType.GetRequest, RequestId = 1, Varbinds = [] },
+                },
+            },
+            new UsmCredentials { UserName = string.Empty },
+            default);
+        using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
+        await socket.SendToAsync(probe, System.Net.Sockets.SocketFlags.None, engine);
+
+        byte[] buffer = new byte[2048];
+        using var patience = new CancellationTokenSource(Eventually.Patience);
+        System.Net.Sockets.SocketReceiveFromResult answered = await socket.ReceiveFromAsync(
+            buffer, System.Net.Sockets.SocketFlags.None, new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0), patience.Token);
+        return V3Codec.Decode(buffer.AsMemory(0, answered.ReceivedBytes), (_, _) => null, out _, out _).Security;
+    }
+
+    /// <summary>An engine ID of the test's own, so no other test starts the engine in between.</summary>
+    private static string OwnEngineId() => Convert.ToHexString(SnmpEngineIdentity.Create(99999).EngineId.Span);
+
+    /// <summary>
+    /// <b>An agent's <c>EngineId</c> is an identity whose starts are counted.</b> RFC 3414 §2.2 keeps
+    /// snmpEngineBoots in non-volatile storage, and §3.2 (7a) depends on it: the agent once began every run at
+    /// boots 0 under a configured ID, so a captured, authenticated SET was accepted again after a restart as
+    /// soon as the new run's clock came back within 150 seconds of the capture. The count is kept — with no
+    /// <c>EngineIdFile</c>, in the engine's own file under the process's state directory — and each start
+    /// tells discovery one more.
+    /// </summary>
+    [Fact]
+    public async Task An_agent_with_a_configured_engine_id_counts_its_starts()
+    {
+        string path = Saved(Served());
+        string engineId = OwnEngineId();
+        try
+        {
+            FathomConfiguration Configured() => new FathomConfiguration()
+                .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-pass")
+                .Agent("sim", a => a.WithBind("127.0.0.1:0").WithServes(path).WithEngineId(engineId));
+            UsmSecurityParameters first, second;
+
+            await using (FathomContext context = FathomContext.From(Configured()))
+                first = await DiscoverAsync(context.Agents.Create("sim").EndPoint);
+            await using (FathomContext context = FathomContext.From(Configured()))
+                second = await DiscoverAsync(context.Agents.Create("sim").EndPoint);
+
+            Assert.Equal(engineId, Convert.ToHexString(first.EngineId.Span));
+            Assert.Equal(1, first.EngineBoots);
+            Assert.Equal(2, second.EngineBoots);
+            Assert.Equal(new SnmpEngineIdentity(Convert.FromHexString(engineId), 2), SnmpEngineIdentity.FromText(File.ReadAllText(SnmpEngineIdentity.StateFile(Convert.FromHexString(engineId)))));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// <b>With an <c>EngineIdFile</c> beside it, that file is where the configured identity's count is kept</b>
+    /// — a deployment's way to say where, when the process's own state directory is not what survives it.
+    /// </summary>
+    [Fact]
+    public async Task An_agents_engine_id_file_is_where_its_configured_engine_id_keeps_its_count()
+    {
+        string path = Saved(Served());
+        string state = Path.Combine(Directory.CreateTempSubdirectory("fathom-engine").FullName, "sim.state");
+        string engineId = OwnEngineId();
+        try
+        {
+            FathomConfiguration Configured() => new FathomConfiguration()
+                .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-pass")
+                .Agent("sim", a =>
+                {
+                    a.WithBind("127.0.0.1:0").WithServes(path).WithEngineId(engineId);
+                    a.EngineIdFile = state;
+                });
+            UsmSecurityParameters first, second;
+
+            await using (FathomContext context = FathomContext.From(Configured()))
+                first = await DiscoverAsync(context.Agents.Create("sim").EndPoint);
+            await using (FathomContext context = FathomContext.From(Configured()))
+                second = await DiscoverAsync(context.Agents.Create("sim").EndPoint);
+
+            Assert.Equal(engineId, Convert.ToHexString(second.EngineId.Span));
+            Assert.Equal(1, first.EngineBoots);
+            Assert.Equal(2, second.EngineBoots);
+            Assert.Equal(new SnmpEngineIdentity(Convert.FromHexString(engineId), 2), SnmpEngineIdentity.FromText(File.ReadAllText(state)));
+        }
+        finally
+        {
+            File.Delete(path);
+            Directory.Delete(Path.GetDirectoryName(state)!, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// <b>An engine whose count cannot be kept does not serve v3</b>, and says which key names a place that
+    /// can keep it. Serving on at a count that begins again with the process would look like working, and be
+    /// the replay the count exists to prevent.
+    /// </summary>
+    [Fact]
+    public async Task An_agent_whose_engine_count_cannot_be_kept_does_not_start_and_names_the_key()
+    {
+        string path = Saved(Served());
+        try
+        {
+            await using FathomContext context = FathomContext.From(new FathomConfiguration()
+                .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-pass")
+                .Agent("sim", a =>
+                {
+                    a.WithBind("127.0.0.1:0").WithServes(path).WithEngineId(OwnEngineId());
+                    a.EngineIdFile = Path.Combine(path, "beneath-a-file", "sim.state");     // no directory can be made here
+                }));
+
+            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => context.Agents.Create("sim"));
+
+            Assert.Contains("Fathom:Agents:sim:EngineIdFile", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("snmpEngineBoots", refused.Message, StringComparison.Ordinal);
         }
         finally
         {

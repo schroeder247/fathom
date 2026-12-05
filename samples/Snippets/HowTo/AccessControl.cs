@@ -13,7 +13,7 @@ internal static class AccessControl
         #region access-control-values
         SnmpVariableSet values = SnmpVariableSet.From(
         [
-            new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"u8.ToArray())),   // sysName.0
+            new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1")),   // sysName.0
             new Varbind(Oid.Parse("1.3.6.1.2.1.2.1.0"), SnmpValue.Integer(2)),                          // ifNumber.0
         ], mib);
         #endregion

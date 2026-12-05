@@ -47,10 +47,8 @@ public static class SnmpTypedReads
 
         // Gathered whole rather than returning the first answer: on a scope, the first answer is whichever
         // device replied first, so every answer is needed to know there was only one.
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample answer in
-            source.GetAsync([new SnmpObjectReference(oid.ToString(), oid.ToOid())], cancellationToken).ConfigureAwait(false))
-            samples.Add(answer);
+        List<SnmpVariableSample> samples = await source.GetAsync([new SnmpObjectReference(oid.ToString(), oid.ToOid())], cancellationToken)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpSingleTarget.Ensure(samples, nameof(GetValueAsync));
 
         foreach (SnmpVariableSample sample in samples)
@@ -59,7 +57,7 @@ public static class SnmpTypedReads
             // as a value would answer 0 or "" for "absent", which is the silent wrong answer this whole
             // layer exists to refuse.
             if (sample.Value.IsException)
-                throw new SnmpProtocolException($"{oid} is {sample.Value.Type}: the agent has no such value to read");
+                throw new SnmpNoSuchObjectException(oid.ToString(), oid.ToOid(), sample.Value.Type);
 
             return sample.Value.As<T>();
         }
@@ -84,10 +82,8 @@ public static class SnmpTypedReads
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        var samples = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample answer in
-            source.GetAsync([new SnmpObjectReference(oid.ToString(), oid.ToOid())], cancellationToken).ConfigureAwait(false))
-            samples.Add(answer);
+        List<SnmpVariableSample> samples = await source.GetAsync([new SnmpObjectReference(oid.ToString(), oid.ToOid())], cancellationToken)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpSingleTarget.Ensure(samples, nameof(GetValueOrDefaultAsync));
 
         return samples is [var sample, ..] && !sample.Value.IsException ? sample.Value.As<T>() : null;

@@ -20,6 +20,13 @@ public sealed record MibNode : IComparable<MibNode>, IComparisonOperators<MibNod
     /// <summary>The defining module or modules, comma-separated as the corpus records them (<c>IF-MIB,RFC1213-MIB</c>).</summary>
     public string Module { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Other descriptors modules give this OID: two modules may each name one arc (a vendor's
+    /// <c>acmeSystem ::= { mib-2 1 }</c> beside SNMPv2-MIB's <c>system</c>), and each name resolves to it. Empty when
+    /// one name is all it has. <see cref="Name"/> is the first a MIB learned, and is what it is shown as.
+    /// </summary>
+    public IReadOnlyList<string> Aliases { get; init; } = [];
+
     /// <summary>The role in the tree — the SMI macro that registered it.</summary>
     public MibNodeKind Kind { get; init; } = MibNodeKind.Node;
 
@@ -154,11 +161,26 @@ public sealed class SnmpUnknownObjectException : Fathom.Snmp.SnmpException
     /// <summary>The name that could not be resolved.</summary>
     public string ObjectName { get; }
 
+    /// <summary>What it most likely meant, nearest first (<see cref="SnmpMib.Suggest"/>); none when nothing is near.</summary>
+    public IReadOnlyList<string> Suggestions { get; } = [];
+
     /// <summary>Create the exception.</summary>
     /// <param name="objectName">The name that could not be resolved.</param>
     public SnmpUnknownObjectException(string objectName)
         : base($"no loaded MIB defines '{objectName}'; load the module that does, or write the OID")
         => ObjectName = objectName;
+
+    /// <summary>Create the exception, saying what the name most likely meant.</summary>
+    /// <param name="objectName">The name that could not be resolved.</param>
+    /// <param name="suggestions">What it most likely meant, nearest first.</param>
+    public SnmpUnknownObjectException(string objectName, IReadOnlyList<string> suggestions)
+        : base(suggestions is { Count: > 0 }
+            ? $"no loaded MIB defines '{objectName}' (did you mean {string.Join(", ", suggestions)}?); load the module that does, or write the OID"
+            : $"no loaded MIB defines '{objectName}'; load the module that does, or write the OID")
+    {
+        ObjectName = objectName;
+        Suggestions = suggestions ?? [];
+    }
 
     /// <summary>Create the exception.</summary>
     /// <param name="objectName">The name that could not be resolved.</param>

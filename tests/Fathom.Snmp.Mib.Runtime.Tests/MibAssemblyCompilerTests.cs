@@ -255,6 +255,133 @@ public sealed class MibAssemblyCompilerTests
         }
     }
 
+    /// <summary>
+    /// <b>A cache whose key another user could write is never trusted.</b> Every entry in a scope verifies under the
+    /// <c>signing.pub</c> beside it, so whoever can write that file decides what loads -- on Windows any user may create
+    /// files in ProgramData, where the machine's cache is. A key writable by every user signs nothing: each entry is
+    /// refused, saying why, and none is loaded.
+    /// </summary>
+    [Fact]
+    public void A_cache_whose_key_another_user_could_write_is_never_trusted()
+    {
+        // The machine's signing key is written administrators-only and read back, so on Windows only an elevated
+        // account compiles for all users -- the refusal an unelevated one gets is the test above's, by design.
+        Assert.SkipWhen(OperatingSystem.IsWindows() && !Environment.IsPrivilegedProcess, "compiling for all users needs an elevated account on Windows");
+        string source = Write(AcmeMib.Replace("ACME-MIB", "ACME-TRUST-MIB", StringComparison.Ordinal));
+        new MibAssemblyCompiler().Compile(source, MibAssemblyScope.AllUsers);
+        string entry = MibAssemblyStore.Entry(MibAssemblyScope.AllUsers, source);
+        string key = Path.Combine(MibAssemblyStore.Directory(MibAssemblyScope.AllUsers), MibAssemblyStore.PublicKeyFile);
+        Assert.Null(MibAssemblyStore.Distrusted(MibAssemblyScope.AllUsers));
+        Assert.Equal(MibAssemblyState.Current, MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers), out _, out _, out _));
+
+        if (OperatingSystem.IsWindows())
+        {
+            var file = new FileInfo(key);
+            System.Security.AccessControl.FileSecurity before = file.GetAccessControl();
+            System.Security.AccessControl.FileSecurity opened = file.GetAccessControl();
+            opened.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null),
+                System.Security.AccessControl.FileSystemRights.Modify, System.Security.AccessControl.AccessControlType.Allow));
+            file.SetAccessControl(opened);
+            try { Refused(); }
+            finally { file.SetAccessControl(before); }
+        }
+        else
+        {
+            UnixFileMode was = File.GetUnixFileMode(key);
+            File.SetUnixFileMode(key, was | UnixFileMode.OtherWrite);
+            try { Refused(); }
+            finally { File.SetUnixFileMode(key, was); }
+        }
+
+        void Refused()
+        {
+            Assert.Contains(MibAssemblyStore.PublicKeyFile, MibAssemblyStore.Distrusted(MibAssemblyScope.AllUsers), StringComparison.Ordinal);
+            Assert.Empty(MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers));
+            Assert.Equal(MibAssemblyState.Refused, MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers), out _, out _, out _));
+        }
+    }
+
+    /// <summary>
+    /// <b>A vendor module with a MAC address compiles.</b> MacAddress and PhysAddress columns are emitted as
+    /// <c>System.Net.NetworkInformation.PhysicalAddress</c>, whose assembly the audit did not admit, so every module
+    /// that had one -- most switch and router MIBs -- was refused before it was signed.
+    /// </summary>
+    [Fact]
+    public void A_module_with_a_mac_address_column_compiles()
+    {
+        string source = Write(AcmeMib
+            .Replace("DisplayString\n                FROM SNMPv2-TC;", "DisplayString, MacAddress\n                FROM SNMPv2-TC;", StringComparison.Ordinal)
+            .Replace("END", """
+                acmeBaseMac OBJECT-TYPE
+                    SYNTAX      MacAddress
+                    MAX-ACCESS  read-only
+                    STATUS      current
+                    DESCRIPTION "The chassis's base MAC address."
+                    ::= { acmeSystem 2 }
+
+                END
+                """, StringComparison.Ordinal));
+
+        MibAssemblyManifest compiled = new MibAssemblyCompiler().Compile(source);
+
+        Assert.Contains("ACME-MIB", compiled.Modules);
+    }
+
+    /// <summary>
+    /// <b>A module compiles the same in every culture.</b> <c>Import-SnmpMib</c> generates and compiles in the shell,
+    /// under its user's culture, and a culture whose minus sign is U+2212 (sv-SE and nb-NO with ICU) wrote an
+    /// enumeration's <c>-1</c> into the generated C# as <c>−1</c>, which does not compile. The generator writes its
+    /// numbers in the invariant culture.
+    /// </summary>
+    [Fact]
+    public void A_module_with_a_negative_enumeration_compiles_under_a_culture_with_another_minus_sign()
+    {
+        string source = Write(AcmeMib.Replace("END", """
+                acmeLevel OBJECT-TYPE
+                    SYNTAX      INTEGER { unknown(-1), low(1), high(2) }
+                    MAX-ACCESS  read-only
+                    STATUS      current
+                    DESCRIPTION "A level."
+                    ::= { acmeSystem 3 }
+
+                END
+                """, StringComparison.Ordinal));
+        var minus = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.InvariantCulture.Clone();
+        minus.NumberFormat.NegativeSign = "\u2212";
+        System.Globalization.CultureInfo was = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = minus;
+        try
+        {
+            MibAssemblyManifest compiled = new MibAssemblyCompiler().Compile(source);
+
+            Assert.Contains("ACME-MIB", compiled.Modules);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = was;
+        }
+    }
+
+    /// <summary>
+    /// <b>A module saved with a byte-order mark is current once compiled.</b> Its sources were hashed as re-encoded text
+    /// at compile and as the file's bytes at the check, so a BOM (or any byte the re-encoding changed) made it stale the
+    /// moment it was built: compiled again at every start, and never loaded from the cache.
+    /// </summary>
+    [Fact]
+    public void A_module_saved_with_a_byte_order_mark_is_current_after_it_is_compiled()
+    {
+        string source = Write();
+        File.WriteAllText(source, AcmeMib, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        new MibAssemblyCompiler().Compile(source);
+        int compiles = MibAssemblyCompiler.Compiles;
+
+        using FathomContext context = Context(mibs => mibs.Modules.Add(source));
+
+        Assert.True(Types(context).TryGetValue("ACME-MIB", out _));
+        Assert.Equal(compiles, MibAssemblyCompiler.Compiles);                                 // loaded from the cache, not compiled again
+    }
+
     [Fact]
     public void A_mib_that_does_not_compile_names_its_module()
     {

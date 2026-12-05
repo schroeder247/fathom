@@ -301,6 +301,10 @@ Get-Content -Path ./fathom.yaml</dev:code>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Add-FathomEnvironment.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>New-FathomConfiguration</maml:linkText>
         <maml:uri>New-FathomConfiguration.md</maml:uri>
       </maml:navigationLink>
@@ -678,6 +682,10 @@ Get-Content -Path ./fathom.yaml</dev:code>
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Add-FathomPolicy.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>New-FathomConfiguration</maml:linkText>
         <maml:uri>New-FathomConfiguration.md</maml:uri>
@@ -1096,6 +1104,10 @@ Get-Content -Path ./fathom.yaml</dev:code>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Add-FathomScope.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>New-FathomConfiguration</maml:linkText>
         <maml:uri>New-FathomConfiguration.md</maml:uri>
       </maml:navigationLink>
@@ -1327,6 +1339,10 @@ Set-FathomContext -Properties $configuration</dev:code>
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Add-FathomSink.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>New-FathomConfiguration</maml:linkText>
         <maml:uri>New-FathomConfiguration.md</maml:uri>
@@ -1612,6 +1628,10 @@ Interval : 00:00:30</maml:para>
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Add-FathomWatch.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>New-FathomConfiguration</maml:linkText>
         <maml:uri>New-FathomConfiguration.md</maml:uri>
@@ -1989,6 +2009,10 @@ core-1b sysUpTimeInstance 3.04:05:06</maml:para>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Add-SnmpTarget.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>New-FathomConfiguration</maml:linkText>
         <maml:uri>New-FathomConfiguration.md</maml:uri>
       </maml:navigationLink>
@@ -2020,6 +2044,387 @@ core-1b sysUpTimeInstance 3.04:05:06</maml:para>
   </command:command>
   <command:command>
     <command:details>
+      <command:name>Add-SnmpUser</command:name>
+      <maml:description>
+        <maml:para>Write an SNMPv3 user into the configuration, with every secret held as a secure string.</maml:para>
+      </maml:description>
+      <command:verb>Add</command:verb>
+      <command:noun>SnmpUser</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Add-SnmpUser writes a user into the `Security:Users` section of the configuration it is given and hands the configuration on. A v3 target names the user (`User: ops` on its row, or `-User ops` on a read), and the user says how it authenticates: a name alone is noAuthNoPriv, -Auth with a passphrase or a key is authNoPriv, and -Priv with its own is authPriv. Privacy without authentication is not a level RFC 3414 has, and the configuration refuses a user shaped that way when it is set.
+
+Every secret is a secure string, never text on the command line, where the shell's history, a transcript and script-block logging keep what was typed: take one with `Read-Host -AsSecureString`, from `Get-Credential`, or from a vault. -Credential is the user's name and authentication passphrase in one object. The examples below build their secure strings from text only so that they run unattended.
+
+A key in place of a passphrase (-AuthKey, -PrivKey, the hex ConvertTo-SnmpUsmKey derives) keeps the passphrase out of the configuration altogether. Writing a name the configuration already has replaces that user whole.
+
+The lab the examples below run against is described in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Add-SnmpUser</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+          <maml:name>Name</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Auth</maml:name>
+          <maml:description />
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacMd5</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha1</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha256</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha384</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha512</command:parameterValue>
+          </command:parameterValueGroup>
+          <command:parameterValue required="true" variableLength="false">AuthProtocol</command:parameterValue>
+          <dev:type>
+            <maml:name>AuthProtocol</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>AuthPassword</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>AuthKey</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Priv</maml:name>
+          <maml:description />
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Des</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes128</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes192</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes256</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes192Reeder</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes256Reeder</command:parameterValue>
+          </command:parameterValueGroup>
+          <command:parameterValue required="true" variableLength="false">PrivProtocol</command:parameterValue>
+          <dev:type>
+            <maml:name>PrivProtocol</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>PrivPassword</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>PrivKey</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Configuration</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomConfiguration</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomConfiguration</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+      <command:syntaxItem>
+        <maml:name>Add-SnmpUser</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Credential</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">pscredential</command:parameterValue>
+          <dev:type>
+            <maml:name>PSCredential</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Auth</maml:name>
+          <maml:description />
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacMd5</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha1</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha256</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha384</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha512</command:parameterValue>
+          </command:parameterValueGroup>
+          <command:parameterValue required="true" variableLength="false">AuthProtocol</command:parameterValue>
+          <dev:type>
+            <maml:name>AuthProtocol</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Priv</maml:name>
+          <maml:description />
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Des</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes128</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes192</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes256</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes192Reeder</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Aes256Reeder</command:parameterValue>
+          </command:parameterValueGroup>
+          <command:parameterValue required="true" variableLength="false">PrivProtocol</command:parameterValue>
+          <dev:type>
+            <maml:name>PrivProtocol</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>PrivPassword</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>PrivKey</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">securestring</command:parameterValue>
+          <dev:type>
+            <maml:name>SecureString</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Configuration</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomConfiguration</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomConfiguration</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Auth</maml:name>
+        <maml:description>
+          <maml:para>The authentication protocol, by net-snmp's name or the enumeration's: `MD5` (`HmacMd5`), `SHA` (`HmacSha1`), `SHA-256` (`HmacSha256`), `SHA-384` (`HmacSha384`) or `SHA-512` (`HmacSha512`), in any case. `None`, the default, is noAuthNoPriv.</maml:para>
+        </maml:description>
+        <command:parameterValueGroup>
+          <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacMd5</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacSha1</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacSha256</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacSha384</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacSha512</command:parameterValue>
+        </command:parameterValueGroup>
+        <command:parameterValue required="true" variableLength="true">AuthProtocol</command:parameterValue>
+        <dev:type>
+          <maml:name>AuthProtocol</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>AuthKey</maml:name>
+        <maml:description>
+          <maml:para>The authentication key as hex, in place of the passphrase: what ConvertTo-SnmpUsmKey derives, held as a secure string.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
+        <dev:type>
+          <maml:name>SecureString</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>AuthPassword</maml:name>
+        <maml:description>
+          <maml:para>The authentication passphrase, at least eight characters (RFC 3414 §11.2), as a secure string.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
+        <dev:type>
+          <maml:name>SecureString</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByValue)" position="Named" aliases="none">
+        <maml:name>Configuration</maml:name>
+        <maml:description>
+          <maml:para>The configuration to write into; a new one when not given. It binds from the pipeline, so the builder verbs chain.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">FathomConfiguration</command:parameterValue>
+        <dev:type>
+          <maml:name>FathomConfiguration</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Credential</maml:name>
+        <maml:description>
+          <maml:para>The user's name and authentication passphrase as one credential, in place of -Name and -AuthPassword.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">PSCredential</command:parameterValue>
+        <dev:type>
+          <maml:name>PSCredential</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+        <maml:name>Name</maml:name>
+        <maml:description>
+          <maml:para>The USM user name. A name the configuration already has is replaced whole.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Priv</maml:name>
+        <maml:description>
+          <maml:para>The privacy protocol, by net-snmp's name or the enumeration's: `DES` (`Des`), `AES` (`Aes128`), `AES-192` (`Aes192`), `AES-256` (`Aes256`), `AES-192C` (`Aes192Reeder`) or `AES-256C` (`Aes256Reeder`), in any case. `None`, the default, is no privacy.</maml:para>
+        </maml:description>
+        <command:parameterValueGroup>
+          <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Des</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Aes128</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Aes192</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Aes256</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Aes192Reeder</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Aes256Reeder</command:parameterValue>
+        </command:parameterValueGroup>
+        <command:parameterValue required="true" variableLength="true">PrivProtocol</command:parameterValue>
+        <dev:type>
+          <maml:name>PrivProtocol</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>PrivKey</maml:name>
+        <maml:description>
+          <maml:para>The privacy key as hex, in place of the privacy passphrase, as a secure string.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
+        <dev:type>
+          <maml:name>SecureString</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>PrivPassword</maml:name>
+        <maml:description>
+          <maml:para>The privacy passphrase, as a secure string.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
+        <dev:type>
+          <maml:name>SecureString</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.FathomConfiguration</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>The configuration to write into.</maml:para>
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.FathomConfiguration</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>The configuration, with the user written.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para />
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$auth = ConvertTo-SecureString -String 'auth-pass-2026' -AsPlainText -Force
+New-FathomConfiguration | Add-SnmpUser -Name operator -Auth HmacSha256 -AuthPassword $auth | Export-FathomConfiguration -Path ./fathom.yaml
+Get-Content -Path ./fathom.yaml</dev:code>
+        <dev:remarks>
+          <maml:para>Fathom:
+  Security:
+    Users:
+    - Name: operator
+      Auth: HmacSha256
+      AuthPassword: '***'
+      Priv: None</maml:para>
+          <maml:para>An authNoPriv user. Written to a file, its passphrase is redacted like any other credential; `Export-FathomConfiguration -IncludeSecret` writes it.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$credential = [pscredential]::new('operator', (ConvertTo-SecureString -String 'auth-pass-2026' -AsPlainText -Force))
+$privacy = ConvertTo-SecureString -String 'priv-pass-2026' -AsPlainText -Force
+$configuration = New-FathomConfiguration | Add-SnmpUser -Credential $credential -Auth HmacSha256 -Priv Aes128 -PrivPassword $privacy
+$configuration.Security.Users | Format-List -Property Name, Auth, Priv</dev:code>
+        <dev:remarks>
+          <maml:para>Name : operator
+Auth : HmacSha256
+Priv : Aes128</maml:para>
+          <maml:para>An authPriv user from a credential, which carries the name and the authentication passphrase together, as `Get-Credential -UserName operator` hands one over at a prompt.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass-2026' -AsPlainText -Force
+$key = ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256
+$authKey = ConvertTo-SecureString -String $key.AuthKey -AsPlainText -Force
+Get-FathomContext | New-FathomConfiguration | Add-SnmpUser -Name monitor -Auth HmacSha256 -AuthKey $authKey | Set-FathomContext
+(Get-FathomContext).Options.Security.Users | Format-List -Property Name, Auth, AuthPassword, AuthKey</dev:code>
+        <dev:remarks>
+          <maml:para>Name         : monitor
+Auth         : HmacSha256
+AuthPassword :
+AuthKey      : ***</maml:para>
+          <maml:para>A user that carries its key and no passphrase, added to the session's context beside what it already holds.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Add-SnmpUser.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>New-FathomConfiguration</maml:linkText>
+        <maml:uri>New-FathomConfiguration.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>ConvertTo-SnmpUsmKey</maml:linkText>
+        <maml:uri>ConvertTo-SnmpUsmKey.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-FathomContext</maml:linkText>
+        <maml:uri>Set-FathomContext.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-SnmpValue</maml:linkText>
+        <maml:uri>Get-SnmpValue.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
       <command:name>ConvertTo-SnmpUsmKey</command:name>
       <maml:description>
         <maml:para>The key a USM passphrase expands to, so a secret store holds the key instead of the words.</maml:para>
@@ -2032,6 +2437,8 @@ core-1b sysUpTimeInstance 3.04:05:06</maml:para>
 
 It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
 
+A passphrase is a secure string, never text on the command line, where the shell's history and a transcript keep what was typed: take it with `Read-Host -AsSecureString` or from a vault. The examples below build theirs from text only so that they run unattended.
+
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
     <command:syntax>
@@ -2040,9 +2447,9 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
           <maml:name>Passphrase</maml:name>
           <maml:description />
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <command:parameterValue required="true" variableLength="false">SecureString</command:parameterValue>
           <dev:type>
-            <maml:name>String</maml:name>
+            <maml:name>SecureString</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
@@ -2081,9 +2488,9 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>PrivPassphrase</maml:name>
           <maml:description />
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <command:parameterValue required="true" variableLength="false">SecureString</command:parameterValue>
           <dev:type>
-            <maml:name>String</maml:name>
+            <maml:name>SecureString</maml:name>
           </dev:type>
         </command:parameter>
       </command:syntaxItem>
@@ -2092,7 +2499,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="1" aliases="none">
         <maml:name>Auth</maml:name>
         <maml:description>
-          <maml:para>The authentication protocol whose hash expands the passphrase: `HmacMd5`, `HmacSha1`, `HmacSha256`, `HmacSha384` or `HmacSha512`. `None` is refused.</maml:para>
+          <maml:para>The authentication protocol whose hash expands the passphrase, by net-snmp's name or the enumeration's: `MD5` (`HmacMd5`), `SHA` (`HmacSha1`), `SHA-256` (`HmacSha256`), `SHA-384` (`HmacSha384`) or `SHA-512` (`HmacSha512`), in any case. `None` is refused.</maml:para>
         </maml:description>
         <command:parameterValueGroup>
           <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
@@ -2110,17 +2517,17 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="none">
         <maml:name>Passphrase</maml:name>
         <maml:description>
-          <maml:para>The authentication passphrase. From the pipeline it binds a string or a row's `Passphrase` property.</maml:para>
+          <maml:para>The authentication passphrase, as a secure string. From the pipeline it binds a secure string or a row's `Passphrase` property.</maml:para>
         </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
         <dev:type>
-          <maml:name>String</maml:name>
+          <maml:name>SecureString</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Priv</maml:name>
         <maml:description>
-          <maml:para>The privacy protocol, when a privacy key is wanted too: `Des`, `Aes128`, `Aes192`, `Aes256`, `Aes192Reeder` or `Aes256Reeder`. With `None`, the default, only the authentication key is emitted.</maml:para>
+          <maml:para>The privacy protocol, when a privacy key is wanted too, by net-snmp's name or the enumeration's: `DES` (`Des`), `AES` (`Aes128`), `AES-192` (`Aes192`), `AES-256` (`Aes256`), `AES-192C` (`Aes192Reeder`) or `AES-256C` (`Aes256Reeder`), in any case. With `None`, the default, only the authentication key is emitted.</maml:para>
         </maml:description>
         <command:parameterValueGroup>
           <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
@@ -2139,11 +2546,11 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>PrivPassphrase</maml:name>
         <maml:description>
-          <maml:para>The privacy passphrase. When not given, the authentication passphrase expands the privacy key too, as most deployments use one passphrase for both.</maml:para>
+          <maml:para>The privacy passphrase, as a secure string. When not given, the authentication passphrase expands the privacy key too, as most deployments use one passphrase for both.</maml:para>
         </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <command:parameterValue required="true" variableLength="true">SecureString</command:parameterValue>
         <dev:type>
-          <maml:name>String</maml:name>
+          <maml:name>SecureString</maml:name>
         </dev:type>
       </command:parameter>
     </command:parameters>
@@ -2185,7 +2592,8 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:title>--------- EXAMPLE 1 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>ConvertTo-SnmpUsmKey -Passphrase 'auth-pass'</dev:code>
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+ConvertTo-SnmpUsmKey -Passphrase $passphrase</dev:code>
         <dev:remarks>
           <maml:para>      Auth AuthKey
       ---- -------
@@ -2197,7 +2605,9 @@ HmacSha256 C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6</mam
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>ConvertTo-SnmpUsmKey -Passphrase 'auth-pass' -Auth HmacSha1 -Priv Aes128 -PrivPassphrase 'priv-pass' | Format-List</dev:code>
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+$privacy = ConvertTo-SecureString -String 'priv-pass' -AsPlainText -Force
+ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha1 -Priv Aes128 -PrivPassphrase $privacy | Format-List</dev:code>
         <dev:remarks>
           <maml:para>Auth    : HmacSha1
 AuthKey : A41CC3E62D2E6C725FBD4A3CBD3E02D81DDB3916
@@ -2210,7 +2620,8 @@ PrivKey : FF5E085A0EA62531C893B91E7341EE760C10C5F6</maml:para>
         <maml:title>--------- EXAMPLE 3 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>[pscustomobject]@{ Passphrase = 'auth-pass'; Auth = 'HmacMd5' }, [pscustomobject]@{ Passphrase = 'auth-pass'; Auth = 'HmacSha384' } | ConvertTo-SnmpUsmKey | Format-List</dev:code>
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+[pscustomobject]@{ Passphrase = $passphrase; Auth = 'HmacMd5' }, [pscustomobject]@{ Passphrase = $passphrase; Auth = 'HmacSha384' } | ConvertTo-SnmpUsmKey | Format-List</dev:code>
         <dev:remarks>
           <maml:para>Auth    : HmacMd5
 AuthKey : 2745D1907FDD0B07994B39D40CEFCC8F
@@ -2224,7 +2635,8 @@ AuthKey : C4161562E923745D03F406E7515C1537B2AC196081E0F21848BC552A9287421B8DF7E0
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$key = ConvertTo-SnmpUsmKey -Passphrase 'auth-pass' -Auth HmacSha256 -Priv Aes128
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+$key = ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256 -Priv Aes128
 $user = @{ Name = 'monitor'; Auth = [string]$key.Auth; AuthKey = $key.AuthKey; Priv = [string]$key.Priv; PrivKey = $key.PrivKey }
 Set-FathomContext -Security @{ Users = @($user) }
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./with-user.yaml
@@ -2245,7 +2657,8 @@ Get-Content -Path ./with-user.yaml | Select-Object -First 8</dev:code>
         <maml:title>--------- EXAMPLE 5 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>ConvertTo-SnmpUsmKey -Passphrase 'auth-pass' -Auth None</dev:code>
+        <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
+ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth None</dev:code>
         <dev:remarks>
           <maml:para>ConvertTo-SnmpUsmKey: noAuthNoPriv has no key to derive (Parameter 'protocol')</maml:para>
           <maml:para>noAuthNoPriv has no key to derive, so `-Auth None` is refused.</maml:para>
@@ -2253,6 +2666,10 @@ Get-Content -Path ./with-user.yaml | Select-Object -First 8</dev:code>
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/ConvertTo-SnmpUsmKey.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Set-FathomContext</maml:linkText>
         <maml:uri>Set-FathomContext.md</maml:uri>
@@ -2324,6 +2741,27 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
             <maml:name>System.Management.Automation.SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>NoClobber</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>WhatIf</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Confirm</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -2335,6 +2773,15 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">FathomConfiguration</command:parameterValue>
         <dev:type>
           <maml:name>FathomConfiguration</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="cf">
+        <maml:name>Confirm</maml:name>
+        <maml:description>
+          <maml:para>Ask before writing.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -2350,7 +2797,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>IncludeSecret</maml:name>
         <maml:description>
-          <maml:para>Write the credentials as they are, so Import-FathomConfiguration or Set-FathomContext -Path can read the file back into the same tree. Without it every secret is written as `***`. Keep a file written with it where a credential belongs.</maml:para>
+          <maml:para>Write the credentials as they are, so Import-FathomConfiguration or Set-FathomContext -Path can read the file back into the same tree. Without it every secret is written as `***`. On macOS and Linux a file written with it is its owner's alone (mode 0600, a key-per-file directory 0700), whatever the umask; on Windows it takes its folder's permissions. Keep it where a credential belongs.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>NoClobber</maml:name>
+        <maml:description>
+          <maml:para>Refuse to replace a file that is already there (as Export-Csv -NoClobber does): the export stops with a ResourceExists error and the file is left as it was. Without it the file is replaced.</maml:para>
         </maml:description>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
@@ -2364,6 +2820,15 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="wi">
+        <maml:name>WhatIf</maml:name>
+        <maml:description>
+          <maml:para>Say what would be written, and whether credentials are included, instead of writing it.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
         </dev:type>
       </command:parameter>
     </command:parameters>
@@ -2560,6 +3025,10 @@ core-2</maml:para>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Export-FathomConfiguration.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Import-FathomConfiguration</maml:linkText>
         <maml:uri>Import-FathomConfiguration.md</maml:uri>
       </maml:navigationLink>
@@ -2640,6 +3109,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -2699,6 +3176,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -2828,6 +3315,10 @@ Get-Content ./core-1.snmprec</dev:code>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Export-SnmpSnapshot.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Import-SnmpSnapshot</maml:linkText>
         <maml:uri>Import-SnmpSnapshot.md</maml:uri>
       </maml:navigationLink>
@@ -2915,6 +3406,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -2986,6 +3485,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -3026,6 +3533,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -3269,6 +3786,10 @@ Set-FathomContext -Properties $configuration
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Export-SnmpTemplate.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Invoke-SnmpWalk</maml:linkText>
         <maml:uri>Invoke-SnmpWalk.md</maml:uri>
       </maml:navigationLink>
@@ -3396,6 +3917,10 @@ Find-SnmpDevice</dev:code>
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Find-SnmpDevice.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Get-SnmpIdentity</maml:linkText>
         <maml:uri>Get-SnmpIdentity.md</maml:uri>
@@ -3712,6 +4237,10 @@ Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-FathomConfiguration.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Get-FathomContext</maml:linkText>
         <maml:uri>Get-FathomContext.md</maml:uri>
       </maml:navigationLink>
@@ -3741,7 +4270,7 @@ Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string
     <maml:description>
       <maml:para>A runspace has one context from the moment anything asks for one (the empty configuration, realised: no targets, no plane, the standard MIB) until Set-FathomContext says otherwise. Get-FathomContext returns it, and writes a warning when the file the context follows was saved with a change that was not taken (the reason is $ctx.ConfigurationError).
 
-The context is the SDK's FathomContext. It reads like configuration, by key path (`$ctx['Environments:lab:Timeout']`, `$ctx['Environments:lab:Scopes:dc-a:Targets:0:Address']`, `$ctx.GetSection('Watches')`), and what the configuration made is on it: Environments (the tree; `$ctx.Environments.Targets['core-1']` is a target node, `$ctx.Environments['lab'].Scopes['dc-a']` a scope, `$ctx.Environments.Targets` every target node), Plane (the observation the configuration's `Watches:` section declares, or `$null` without one), Status (what the plane's polls know about themselves: Polls, Answering, Broken, Ticks, Failures, LastTickAt, LastDuration, LastFailureAt, LastFailure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), Mib (the MIB names resolve against), Options (the configuration bound and validated, a FathomConfiguration like the one Import-FathomConfiguration returns) and ToDictionary() (the configuration as a plain tree).
+The context is the SDK's FathomContext. It reads like configuration, by key path (`$ctx['Environments:lab:Timeout']`, `$ctx['Environments:lab:Scopes:dc-a:Targets:0:Address']`, `$ctx.GetSection('Watches')`), and what the configuration made is on it: Environments (the tree; `$ctx.Environments.Targets['core-1']` is a target node, `$ctx.Environments['lab'].Scopes['dc-a']` a scope, `$ctx.Environments.Targets` every target node), Plane (the observation the configuration's `Watches:` section declares, or `$null` without one), Status (what the plane's polls know about themselves: Polls, Answering, Broken, Ticks, Failures, LastTickAt, LastDuration, LastFailureAt, LastFailure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), Mib (the MIB names resolve against), Options (the configuration bound and validated, a FathomConfiguration like the one Import-FathomConfiguration returns), Files (the files the configuration was read from, as full paths) and ToDictionary() (the configuration as a plain tree). Shown on its own, a context is a summary: its files, any configuration error, its environments and targets, how its polls are going, its receivers and agents, and how many modules its MIB has; `Format-List *` shows everything on it.
 
 The same object comes back after every Set-FathomContext that writes keys in place or that a saved file changes; a new configuration, through -Properties, -Path or the pipeline, replaces it.
 
@@ -3921,6 +4450,10 @@ False</maml:para>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-FathomContext.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Set-FathomContext</maml:linkText>
         <maml:uri>Set-FathomContext.md</maml:uri>
       </maml:navigationLink>
@@ -3980,6 +4513,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -4006,6 +4547,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
@@ -4097,11 +4648,9 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:introduction>
         <dev:code>Get-SnmpArpEntry -Target core-1</dev:code>
         <dev:remarks>
-          <maml:para>Interface       : 1
-Address         : 10.40.0.9
-PhysicalAddress : 001A2B000009
-Type            : Dynamic
-State           : Reachable</maml:para>
+          <maml:para>Target             Address                                  PhysicalAddress   Interface State
+------             -------                                  ---------------   --------- -----
+core-1             10.40.0.9                                001A2B000009              1 Reachable</maml:para>
           <maml:para>core-1's one cache entry: 10.40.0.9, learned on interface 1.</maml:para>
         </dev:remarks>
       </command:example>
@@ -4161,6 +4710,10 @@ Path            :</maml:para>
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpArpEntry.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Get-SnmpNeighbor</maml:linkText>
         <maml:uri>Get-SnmpNeighbor.md</maml:uri>
@@ -4344,6 +4897,10 @@ core-2 Fathom lab switch 1.3.6.1.4.1.8072.3.2.10</maml:para>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpIdentity.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Find-SnmpDevice</maml:linkText>
         <maml:uri>Find-SnmpDevice.md</maml:uri>
       </maml:navigationLink>
@@ -4486,6 +5043,10 @@ core-2    0 Gi1/0/24</maml:para>
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpLink.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Get-SnmpNeighbor</maml:linkText>
         <maml:uri>Get-SnmpNeighbor.md</maml:uri>
@@ -4734,6 +5295,10 @@ Get-SnmpMibNode: no loaded module is called 'NO-SUCH-MIB'; the corpus holds 105 
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpMibNode.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Resolve-SnmpName</maml:linkText>
         <maml:uri>Resolve-SnmpName.md</maml:uri>
       </maml:navigationLink>
@@ -4807,6 +5372,14 @@ The snapshot carries the Target it came from; several targets piped in are read 
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -4843,6 +5416,16 @@ The snapshot carries the Target it came from; several targets piped in are read 
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
@@ -4993,6 +5576,10 @@ SysUpTime : 3.04:05:06</maml:para>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpModule.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Get-SnmpTable</maml:linkText>
         <maml:uri>Get-SnmpTable.md</maml:uri>
       </maml:navigationLink>
@@ -5054,6 +5641,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -5080,6 +5675,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
@@ -5217,8 +5822,8 @@ core-2:Gi1/0/24 core-1     Gi1/0/1  {}</maml:para>
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Get-SnmpNeighbor -Target core-1 | Get-SnmpValue -Object sysName.0
-Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor | Get-SnmpValue -Object sysName.0</dev:code>
+        <dev:code>Get-SnmpNeighbor -Target core-1 | Get-SnmpValue -Object sysName
+Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor | Get-SnmpValue -Object sysName</dev:code>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
@@ -5276,6 +5881,10 @@ Get-SnmpNeighbor: '127.0.0.1:161' did not answer within 3s (3 attempts of 1s)</m
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpNeighbor.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Get-SnmpLink</maml:linkText>
         <maml:uri>Get-SnmpLink.md</maml:uri>
@@ -5363,6 +5972,14 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -5398,6 +6015,16 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
@@ -5633,6 +6260,10 @@ IpNetToPhysicalState       : Reachable</maml:para>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpTable.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Invoke-SnmpWalk</maml:linkText>
         <maml:uri>Invoke-SnmpWalk.md</maml:uri>
       </maml:navigationLink>
@@ -5662,7 +6293,7 @@ IpNetToPhysicalState       : Reachable</maml:para>
     <maml:description>
       <maml:para>Get-SnmpValue reads every object -Object names and emits one SnmpVariableSample per instance it read. A name means every instance it names: a scalar's name its one instance (`sysName` reads `sysName.0`) and an instance itself (`IF-MIB::ifInOctets.3`), all of them in one GetRequest — several objects cost one round trip, not one each; a column's or a table's name (`ifDescr`) every row, walked after the GET. A name resolves against the context's MIB when the cmdlet runs, a dotted OID works anywhere a name does, and names tab-complete.
 
-Each sample is the SDK's own: Object (the name and OID), Value (the typed SnmpValue), At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). Cast Value to the CLR type you want — `[string]$_.Value`, `[long]$_.Value`, `[timespan]$_.Value` for TimeTicks — or compare it as text with -like. On screen and in Export-Csv, Value reads the way the object's MIB defines it — the same rule Get-SnmpTable and the CLI follow: an enumeration by its label (`up`), an OID by its name (`hrStorageRam`), and an OCTET STRING by its textual convention's DISPLAY-HINT (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`); the cast still reaches the typed value. A v2 exception in the reply (noSuchObject, noSuchInstance) is a value that renders by name, not a failure.
+Each sample is the SDK's own: Object (the name and OID), Value, At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). In the shell, Value is the value you compare and compute with, by the rule a Get-SnmpTable cell follows: a counter or a gauge is a number, TimeTicks a timespan, an enumeration its label (`up`), an OID its name (`hrStorageRam`), and an OCTET STRING what its textual convention's DISPLAY-HINT makes of it (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`). So `Where-Object Value -gt 1000`, `Where-Object Value -eq 'up'`, `Sort-Object Value`, `Measure-Object Value -Sum` and `$_.Value * 8` do what they say, with no cast. Text is the value as the screen and the CLI show it. Raw is the value as the agent sent it, typed, for a script that asks: `$_.Raw.Type`, `$_.Raw.As[long]()`. A v2 exception in the reply (noSuchObject, noSuchInstance) is not a failure: its Value is `$null`, its Text names it, and `$_.Raw.IsException` is true.
 
 A name that is a group of scalars the context knows as a type — `system`, or any group of a module the SDK ships typed or Import-SnmpMib compiled — reads as that group's compiled record instead of samples: `Get-SnmpValue -Object system` is one GET of the group's scalars bound to `Fathom.Mibs.SnmpV2Mib+SystemGroup`, the object C#'s `GetValueAsync(SnmpV2Mib.System)` returns, each scalar a typed property, with the Target it came from. Other names in the same call are read as samples, as before.
 
@@ -5737,6 +6368,14 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -5802,6 +6441,16 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
         <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
           <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
@@ -5935,7 +6584,7 @@ core-1             sysName.0                    core-1</maml:para>
 ------             ------                       -----
 core-1             sysName.0                    core-1
 core-1             sysDescr.0                   Fathom lab switch
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 core-1             sysContact.0                 noc@example.net
 core-1             sysLocation.0                dc-a, rack 4</maml:para>
           <maml:para>Five objects in one GET; `sysUpTime` reads `sysUpTime.0`, which prints as `sysUpTimeInstance` because DISMAN-EVENT-MIB defines a node at exactly that OID and the MIB names an object by the deepest node it knows.</maml:para>
@@ -5946,16 +6595,16 @@ core-1             sysLocation.0                dc-a, rack 4</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$uptime = Get-SnmpValue -Target core-1 -Object sysUpTime
-([timespan]$uptime.Value).TotalHours
+$uptime.Value.TotalHours
 $octets = Get-SnmpValue -Target core-1 -Object ifInOctets.1
-[long]$octets.Value / 1MB
+$octets.Value / 1MB
 $location = Get-SnmpValue -Target core-1 -Object sysLocation
-([string]$location.Value).Split(', ')[1]</dev:code>
+$location.Value.Split(', ')[1]</dev:code>
         <dev:remarks>
           <maml:para>76.085
 5
 rack 4</maml:para>
-          <maml:para>Each Value cast to the CLR type it holds: TimeTicks to `[timespan]`, a Counter32 to `[long]`, an OCTET STRING to `[string]`.</maml:para>
+          <maml:para>Each Value is already the type it reads as: TimeTicks a timespan, a Counter32 a number, an OCTET STRING text.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -5983,7 +6632,7 @@ core-2             sysLocation.0                dc-a, rack 5</maml:para>
 Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 11/30/2026 16:24:42 +00:00
+At     : 12/04/2026 14:04:57 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString</maml:para>
@@ -6008,11 +6657,13 @@ Syntax : DisplayString</maml:para>
         </maml:introduction>
         <dev:code>$missing = Get-SnmpValue -Target core-1 -Object ifDescr.9
 $missing
-$missing.Value.IsException</dev:code>
+$null -eq $missing.Value
+$missing.Raw.IsException</dev:code>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
 core-1             ifDescr.9                    noSuchInstance
+True
 True</maml:para>
           <maml:para>An instance the agent does not hold is a value, `noSuchInstance`, not an error, and `IsException` says so.</maml:para>
         </dev:remarks>
@@ -6068,7 +6719,7 @@ core-1             ifDescr.1                    Gi1/0/1</maml:para>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 core-1             ifDescr.1                    Gi1/0/1
 core-1             ifOperStatus.1               up
 core-1             ifDescr.2                    Gi1/0/2
@@ -6092,6 +6743,10 @@ SysContact : noc@example.net</maml:para>
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpValue.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Invoke-SnmpWalk</maml:linkText>
         <maml:uri>Invoke-SnmpWalk.md</maml:uri>
@@ -6336,6 +6991,10 @@ core-1 127.0.0.1:1161</maml:para>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Import-FathomConfiguration.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Export-FathomConfiguration</maml:linkText>
         <maml:uri>Export-FathomConfiguration.md</maml:uri>
       </maml:navigationLink>
@@ -6363,7 +7022,7 @@ core-1 127.0.0.1:1161</maml:para>
       <command:noun>SnmpMib</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The import is a word in the configuration — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the context is realised again from it, with its environments, targets and everything else the configuration says, so what the runspace resolves is always what its configuration says and `(Get-FathomContext).Options.Mibs` shows it. Files pipe in from Get-ChildItem. In a configuration file the same words are the `Mibs` section's `Modules` and `Directories` lists.
+      <maml:para>Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The import is a word in the configuration — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the context is realised again from it, with its environments, targets and everything else the configuration says, so what the runspace resolves is always what its configuration says and `(Get-FathomContext).Options.Mibs` shows it. Files pipe in from Get-ChildItem, or a wildcard names them (`-Path ./mibs/*.mib`); however many there are, the context is realised once, after the last. In a configuration file the same words are the `Mibs` section's `Modules` and `Directories` lists.
 
 Each file is also compiled into the module's types, by the same emitter the SDK's build uses for the modules it ships: parse, generate, compile, sign, each a stage of the progress bar, naming the module. The compiled assembly, `Fathom.Mibs.&lt;MODULE&gt;.dll`, goes into the -Scope's cache beside a manifest signed with that scope's key, and its path joins the configuration's `Mibs.Assemblies`. From then on Get-SnmpTable hands back the module's tables as their compiled records, Get-SnmpValue its groups as their records, and Get-SnmpModule the module as its snapshot — exactly as for IF-MIB. The next session, or a service reading the same configuration file, loads the cached assembly without compiling; a change to the MIB file, or a new Fathom, makes it stale, and it is compiled again rather than loaded. A file that parses but does not compile is an error (`MibCompileFailed`, InvalidData) naming the module, and the context stays as it was; in a directory it is a warning and the rest import.
 
@@ -6380,12 +7039,53 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Import-SnmpMib</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="PSPath, FullName">
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
           <maml:name>Path</maml:name>
           <maml:description />
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
           <dev:type>
-            <maml:name>String</maml:name>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="PSPath, FullName, LP">
+          <maml:name>LiteralPath</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>PassThru</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Scope</maml:name>
+          <maml:description />
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">CurrentUser</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">AllUsers</command:parameterValue>
+          </command:parameterValueGroup>
+          <command:parameterValue required="true" variableLength="false">MibAssemblyScope</command:parameterValue>
+          <dev:type>
+            <maml:name>MibAssemblyScope</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>WhatIf</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Confirm</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
@@ -6433,6 +7133,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>SwitchParameter</maml:name>
         </dev:type>
       </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="PSPath, FullName, LP">
+        <maml:name>LiteralPath</maml:name>
+        <maml:description>
+          <maml:para>A file or directory taken exactly as written, wildcard characters and all. What a file piped from Get-ChildItem binds to, by its PSPath or FullName.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>PassThru</maml:name>
         <maml:description>
@@ -6442,14 +7152,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>SwitchParameter</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="PSPath, FullName">
+      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue)" position="0" aliases="none">
         <maml:name>Path</maml:name>
         <maml:description>
-          <maml:para>A `.mib` file, or a directory of them; a relative path is taken from the current location. A file joins the configuration's `Mibs.Modules`, a directory its `Mibs.Directories`. Pipes in from Get-ChildItem, which binds by FullName or PSPath.</maml:para>
+          <maml:para>A `.mib` file, or a directory of them, or a wildcard naming several (`./mibs/*.mib`); a relative path is taken from the current location. A file joins the configuration's `Mibs.Modules`, a directory its `Mibs.Directories`. A path that names nothing is a PathNotFound error, and the rest still import.</maml:para>
         </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
-          <maml:name>String</maml:name>
+          <maml:name>String[]</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -6633,7 +7343,8 @@ Import-SnmpMib -Path ./vendor-mibs -PassThru | Group-Object -Property Module -No
         <maml:title>--------- EXAMPLE 3 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Import-SnmpMib -Path ./more-mibs -WhatIf
+        <dev:code>$null = New-Item -ItemType Directory -Path ./more-mibs
+Import-SnmpMib -Path ./more-mibs -WhatIf
 $mibs = (Get-FathomContext).Options.Mibs
 $mibs.Modules | Split-Path -Leaf
 $mibs.Directories | Split-Path -Leaf</dev:code>
@@ -6702,6 +7413,10 @@ AcmeFanEntry, ValueTuple`2</maml:para>
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Import-SnmpMib.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Get-SnmpMibNode</maml:linkText>
         <maml:uri>Get-SnmpMibNode.md</maml:uri>
@@ -6818,6 +7533,10 @@ dc-a, rack 4</maml:para>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Import-SnmpSnapshot.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Export-SnmpSnapshot</maml:linkText>
         <maml:uri>Export-SnmpSnapshot.md</maml:uri>
       </maml:navigationLink>
@@ -6839,7 +7558,7 @@ dc-a, rack 4</maml:para>
     <maml:description>
       <maml:para>Invoke-SnmpWalk asks a device for every object beneath -Subtree, in OID order, and emits one SnmpVariableSample per object as it arrives. On a v2c or v3 target the walk is GETBULK — up to twenty-five successors per round trip, fewer if the agent answers tooBig — and on a v1 target it is one GETNEXT per object; it ends at the first object outside the subtree, or at endOfMibView. A subtree with nothing beneath its root — an instance such as `sysName.0` — is read with one GET and answers that instance, as `snmpwalk` does. -Subtree is a MIB name (`system`, `ifTable`, `interfaces`) or a dotted OID.
 
-Every sample has the same shape Get-SnmpValue emits, so the shell's own verbs compose on names and values: `Where-Object { $_.Object.Name -like 'ifInOctets.*' }`, `Group-Object { $_.Definition.Name }`, `[long]$_.Value`. The walk is a stream: `Select-Object -First` stops it at the device, and a long walk of one target reports progress.
+Every sample has the same shape Get-SnmpValue emits, so the shell's own verbs compose on names and values: `Where-Object { $_.Object.Name -like 'ifInOctets.*' }`, `Group-Object { $_.Definition.Name }`, `Where-Object Value -gt 1000`, `Sort-Object Value`. The walk is a stream: `Select-Object -First` stops it at the device, and a long walk of one target reports progress.
 
 Several targets piped in are walked side by side, at most -ThrottleLimit at once, and each sample says which target it came from. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
     </maml:description>
@@ -6887,6 +7606,14 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -6913,6 +7640,16 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="Oid">
@@ -7044,21 +7781,21 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
 ------             ------                       -----
 core-1             sysDescr.0                   Fathom lab switch
 core-1             sysObjectID.0                linux
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 core-1             sysContact.0                 noc@example.net
 core-1             sysName.0                    core-1
 core-1             sysLocation.0                dc-a, rack 4
 core-1             sysServices.0                0
-core-1             sysORLastChange.0            00:00:00
+core-1             sysORLastChange.0            00:00:00.00
 core-1             sysORID.1                    ifMIB
 core-1             sysORID.2                    lldpMIB
 core-1             sysORID.3                    ipMIB
 core-1             sysORDescr.1                 IF-MIB
 core-1             sysORDescr.2                 LLDP-MIB
 core-1             sysORDescr.3                 IP-MIB
-core-1             sysORUpTime.1                00:00:00
-core-1             sysORUpTime.2                00:00:00
-core-1             sysORUpTime.3                00:00:00</maml:para>
+core-1             sysORUpTime.1                00:00:00.00
+core-1             sysORUpTime.2                00:00:00.00
+core-1             sysORUpTime.3                00:00:00.00</maml:para>
           <maml:para>The system group of core-1 in OID order, sysORTable's columns included because the table sits beneath `system`.</maml:para>
         </dev:remarks>
       </command:example>
@@ -7066,11 +7803,11 @@ core-1             sysORUpTime.3                00:00:00</maml:para>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Invoke-SnmpWalk -Target core-1 -Subtree ifTable | Where-Object { $_.Object.Name -like 'ifInOctets.*' } | ForEach-Object { '{0} = {1:N0} octets' -f $_.Object.Name, [long]$_.Value }</dev:code>
+        <dev:code>Invoke-SnmpWalk -Target core-1 -Subtree ifTable | Where-Object { $_.Object.Name -like 'ifInOctets.*' } | ForEach-Object { '{0} = {1:N0} octets' -f $_.Object.Name, $_.Value }</dev:code>
         <dev:remarks>
           <maml:para>ifInOctets.1 = 5,242,880 octets
 ifInOctets.2 = 0 octets</maml:para>
-          <maml:para>One column of the table, filtered by name on the way past and each Value cast to `[long]` to format it as a number.</maml:para>
+          <maml:para>One column of the table, filtered by name on the way past; each Value is a number, so it formats as one.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -7131,6 +7868,10 @@ core-2             ifDescr.2                    Gi1/0/23</maml:para>
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Invoke-SnmpWalk.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Get-SnmpTable</maml:linkText>
         <maml:uri>Get-SnmpTable.md</maml:uri>
@@ -7349,6 +8090,10 @@ Get-Content -Path ./fathom.yaml</dev:code>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/New-FathomConfiguration.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Add-FathomEnvironment</maml:linkText>
         <maml:uri>Add-FathomEnvironment.md</maml:uri>
       </maml:navigationLink>
@@ -7379,6 +8124,194 @@ Get-Content -Path ./fathom.yaml</dev:code>
       <maml:navigationLink>
         <maml:linkText>Get-FathomContext</maml:linkText>
         <maml:uri>Get-FathomContext.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Fathom</maml:linkText>
+        <maml:uri>about_Fathom.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
+      <command:name>Receive-SnmpTrap</command:name>
+      <maml:description>
+        <maml:para>The traps and informs a receiver hears, as they arrive, until stopped.</maml:para>
+      </maml:description>
+      <command:verb>Receive</command:verb>
+      <command:noun>SnmpTrap</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Receive-SnmpTrap reads one of the context's receivers, the sockets the configuration's `Receivers:` section binds, and writes each notification to the pipeline as it arrives: an SnmpNotification, with Source (who sent it), Kind (TrapV2, InformRequest, or Trap for SNMPv1), TrapOid (which notification it is), Uptime (the sender's sysUpTime.0), Varbinds (the payload) and Community. In the shell it also has Notification, the TrapOid as the MIB names it (`linkDown`), and Payload, the varbinds as the screen shows them (`ifIndex.2 = 2`). An inform is acknowledged by the receiver when it arrives, whether or not anything reads it.
+
+It keeps going until it is stopped: Ctrl+C, -First, -Timeout, or a downstream `Select-Object -First`. Nothing arriving before -Timeout is not an error.
+
+The receiver belongs to the context, not to the command: it is opened on first use and kept open, so what arrives while nothing reads waits in its buffer (the receiver's `Buffer`) for the next Receive-SnmpTrap. When the buffer has had to drop notifications, Receive-SnmpTrap warns with the count. A receiver has one reader at a time: a script that holds the receiver's own cursor (`(Get-FathomContext).Receivers.Create(name).GetAsyncEnumerator(...)`) must dispose it first.
+
+While it waits, Receive-SnmpTrap writes what the context logs to its own streams, as Watch-SnmpValue does: a notification the receiver refused (a v3 one from an unknown user, say) is a record of this cmdlet's.
+
+A notification is also the list of its varbinds. Receive-SnmpTrap writes each one whole, and the prompt shows it as one row; a script block that outputs one itself (`ForEach-Object -Process { $_ }`) has PowerShell unroll it into its varbinds, so select properties instead.
+
+The lab the examples below run against is described in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Receive-SnmpTrap</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+          <maml:name>Receiver</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>First</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Timeout</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>First</maml:name>
+        <maml:description>
+          <maml:para>Stop after this many notifications. When not given, the cmdlet writes notifications until it is stopped.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+        <maml:name>Receiver</maml:name>
+        <maml:description>
+          <maml:para>The receiver to read, by its name in the context's `Receivers:` section. When not given, the one receiver the context declares; a context that declares several asks which.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Timeout</maml:name>
+        <maml:description>
+          <maml:para>How long to listen: `30s`, `5m`, `1h` (a bare number is seconds). When not given, the cmdlet listens until it is stopped. Nothing arriving in time is not an error.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>None</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.SnmpNotification</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>One per trap or inform, as it arrived.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para>Binding port 162, where devices send by default, needs privileges (root, or CAP_NET_BIND_SERVICE, on Linux). A service that reacts to notifications is the C# side: the receiver is an IAsyncEnumerable&lt;SnmpNotification&gt;, and the SDK's how-to "Traps and informs" shows it.</maml:para>
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 256 } }
+$receiver = (Get-FathomContext).Receivers.Create('traps')
+$sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
+$linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
+$ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
+$uptime = (Get-SnmpValue -Target core-1 -Object sysUpTime).Value
+$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notification, Uptime, Payload</dev:code>
+        <dev:remarks>
+          <maml:para>  Kind Notification Uptime     Payload
+  ---- ------------ ------     -------
+TrapV2 linkDown     3.04:05:06 ifIndex.2 = 2</maml:para>
+          <maml:para>A receiver on a free loopback port, a trap sent to it as core-1 would send one (its second port went down), and the trap as it arrived. The context declares one receiver, so -Receiver is not needed.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+$null = [Fathom.SnmpNotifications]::Inform($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+Receive-SnmpTrap -Receiver traps -First 2 -Timeout 5s | Where-Object -Property Kind -EQ -Value InformRequest | Format-List -Property Kind, Notification, Payload</dev:code>
+        <dev:remarks>
+          <maml:para>Kind         : InformRequest
+Notification : linkDown
+Payload      : ifIndex.2 = 2</maml:para>
+          <maml:para>With the receiver and sender of Example 1: a trap and an inform, both waiting in the receiver's buffer by the time it is read, and only the inform kept.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Receive-SnmpTrap -Receiver traps -Timeout 1s
+(Get-FathomContext).Receivers.Create('traps').DroppedCount</dev:code>
+        <dev:remarks>
+          <maml:para>0</maml:para>
+          <maml:para>Nothing more was sent, so a second of listening writes nothing, and the receiver has dropped nothing.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 4 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Set-FathomContext -Path ./samples/Lab/lab.yaml
+Receive-SnmpTrap -Timeout 1s</dev:code>
+        <dev:remarks>
+          <maml:para>Receive-SnmpTrap: the context declares no receiver: give it one (Set-FathomContext -Receivers @{ traps = @{ Bind = '0.0.0.0:162' } }, or Receivers: in the configuration) before receiving</maml:para>
+          <maml:para>The lab's configuration declares no receiver, so there is nothing to read; Receive-SnmpTrap says how to declare one.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Receive-SnmpTrap.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-FathomContext</maml:linkText>
+        <maml:uri>Set-FathomContext.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Watch-SnmpValue</maml:linkText>
+        <maml:uri>Watch-SnmpValue.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Resolve-SnmpName</maml:linkText>
+        <maml:uri>Resolve-SnmpName.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>about_Fathom</maml:linkText>
@@ -7512,6 +8445,10 @@ enterprises.99999.7.1</maml:para>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Resolve-SnmpName.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Get-SnmpMibNode</maml:linkText>
         <maml:uri>Get-SnmpMibNode.md</maml:uri>
       </maml:navigationLink>
@@ -7567,66 +8504,105 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>Exchange</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Logging</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Security</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Mibs</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Identify</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Policies</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Environments</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Channels</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Receivers</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Agents</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Watches</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Sinks</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Api</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
@@ -7650,66 +8626,105 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>Exchange</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Logging</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Security</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Mibs</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Identify</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Policies</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Environments</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Channels</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Receivers</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Agents</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Watches</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Sinks</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Api</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
@@ -7733,74 +8748,163 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>Exchange</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Logging</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Security</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Mibs</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Identify</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Policies</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Environments</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Channels</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Receivers</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Agents</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Watches</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Sinks</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Api</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
         </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Exchange, -Logging, -Security, -Mibs, -Identify, -Policies, -Environments, -Channels, -Receivers, -Agents, -Watches, -Sinks, -Api</maml:name>
+        <maml:name>Agents</maml:name>
         <maml:description>
-          <maml:para>The configuration's top-level sections, one dynamic parameter each, each a hashtable: -Environments, -Policies, -Channels, -Receivers, -Agents, -Watches and -Sinks keyed by name; -Exchange, -Logging, -Security, -Mibs, -Identify and -Api the section's own keys. Given alone they write the current context in place, each replacing its section (over a followed file, layering by name, a list always whole); given beside -Properties or -Path they apply to the new context. What each section holds is the configuration reference of the documentation site.</maml:para>
+          <maml:para>The configuration's Agents section, as a hashtable of keyed by agent name: the agents this process serves. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Api</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Api section, as a hashtable of its own keys: where the context is served over HTTP. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Channels</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Channels section, as a hashtable of keyed by channel name: named ways to reach a device, made on demand and never polled. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Environments</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Environments section, as a hashtable of keyed by environment name: the tree, an address space with its scopes and targets and how they are reached. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Exchange</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Exchange section, as a hashtable of its own keys: the socket set every channel shares, sized once when the sockets open. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Identify</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Identify section, as a hashtable of its own keys: when the tree asks its devices what they are, and how many LLDP hops it follows. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
         <dev:type>
@@ -7815,6 +8919,26 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Logging</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Logging section, as a hashtable of its own keys: the levels and the wire's trace buffer for the whole context, which an environment, scope or target may override. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Mibs</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Mibs section, as a hashtable of its own keys: the MIB directories, module files and compiled assemblies names resolve against, and whether MIB text is compiled. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -7836,6 +8960,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>String</maml:name>
         </dev:type>
       </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Policies</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Policies section, as a hashtable of keyed by policy name: what must hold wherever a node matches a policy or names it. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByValue)" position="0" aliases="none">
         <maml:name>Properties</maml:name>
         <maml:description>
@@ -7844,6 +8978,46 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">IConfiguration</command:parameterValue>
         <dev:type>
           <maml:name>IConfiguration</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Receivers</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Receivers section, as a hashtable of keyed by receiver name: where traps and informs arrive. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Security</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Security section, as a hashtable of its own keys: the SNMPv3 USM users (Users) a target's User names, each with its protocols and its passphrases or keys. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Sinks</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Sinks section, as a hashtable of keyed by sink name: where the data goes. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Watches</maml:name>
+        <maml:description>
+          <maml:para>The configuration's Watches section, as a hashtable of keyed by watch name: what to collect and how often, in force wherever a node assigns it. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
         </dev:type>
       </command:parameter>
     </command:parameters>
@@ -8029,7 +9203,7 @@ core-2</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysUpTime -Interval 1s | Set-FathomContext
-Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, @{ Name = 'Value'; Expression = { [timespan]$_.Value } }</dev:code>
+Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
           <maml:para>Target Object            Value
 ------ ------            -----
@@ -8052,6 +9226,10 @@ Get-SnmpValue -Target core-2 -Object sysName | ForEach-Object -Process { [string
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Set-FathomContext.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Get-FathomContext</maml:linkText>
         <maml:uri>Get-FathomContext.md</maml:uri>
@@ -8262,6 +9440,10 @@ Get-Content -Path ./fathom.yaml</dev:code>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Set-SnmpIdentify.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>New-FathomConfiguration</maml:linkText>
         <maml:uri>New-FathomConfiguration.md</maml:uri>
       </maml:navigationLink>
@@ -8289,7 +9471,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
       <command:noun>SnmpValue</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Set-SnmpValue sends one SetRequest for the object -Object names, carrying -Value converted to the base type of the object's MIB syntax — an INTEGER for `ifAdminStatus.1`, an OCTET STRING for `sysLocation`, a Counter32, Gauge32, TimeTicks, IpAddress or OBJECT IDENTIFIER from its text — and emits the sample the agent answered with, which is the value as it now stands. An enumerated INTEGER takes its label (`down`) or its number (`2`), an OBJECT IDENTIFIER a name the MIB resolves (`hrStorageRam`) or its dotted form, and an empty string clears a DisplayString: text the object cannot take is refused before anything is sent — for an enumeration, naming the labels it can — and that ends the command. An object the MIB does not give a syntax for is written as an OCTET STRING of the text.
+      <maml:para>Set-SnmpValue sends one SetRequest for the object -Object names, carrying -Value converted to the base type of the object's MIB syntax — an INTEGER for `ifAdminStatus.1`, an OCTET STRING for `sysLocation`, a Counter32, Gauge32, TimeTicks, IpAddress or OBJECT IDENTIFIER from its text — and emits the sample the agent answered with, which is the value as it now stands. An enumerated INTEGER takes its label (`down`) or its number (`2`), an OBJECT IDENTIFIER a name the MIB resolves (`hrStorageRam`) or its dotted form, and an empty string clears a DisplayString: text the object cannot take is refused before anything is sent — for an enumeration, naming the labels it can — and that ends the command. An OCTET STRING whose convention renders it takes the text in that form: a MAC as `00:1A:2B:3C:4D:5E`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`. An object no loaded MIB defines has no syntax to type the value by, so -Type says what it is (`-Type Integer`), as snmpset's type letter does; without it, such a write is refused before anything is sent.
 
 A write changes a production device, so it asks first, even when `$ConfirmPreference` has not been lowered: the cmdlet's impact is High. -WhatIf describes the write instead of doing it; -Confirm:$false does it without asking. Targets piped in are written one after another, each asked about in turn.
 
@@ -8323,6 +9505,24 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Type</maml:name>
+          <maml:description />
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">Integer</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Gauge32</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Counter32</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">Counter64</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">TimeTicks</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">OctetString</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">IpAddress</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">ObjectIdentifier</command:parameterValue>
+          </command:parameterValueGroup>
+          <command:parameterValue required="true" variableLength="false">SmiType</command:parameterValue>
+          <dev:type>
+            <maml:name>SmiType</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Community</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
@@ -8336,6 +9536,14 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
           <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
           <dev:type>
             <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
@@ -8400,6 +9608,16 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
           <maml:name>String</maml:name>
         </dev:type>
       </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
@@ -8418,6 +9636,26 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
         <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
         <dev:type>
           <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Type</maml:name>
+        <maml:description>
+          <maml:para>What the value is, for an object no loaded MIB defines: `Integer`, `Gauge32` (Unsigned32 shares its tag), `Counter32`, `Counter64`, `TimeTicks`, `OctetString`, `IpAddress` or `ObjectIdentifier`, as snmpset's type letter says it. Not needed where the MIB defines the object, whose syntax types the value, and refused there if it differs. Without it, an object no MIB defines is refused before anything is sent.</maml:para>
+        </maml:description>
+        <command:parameterValueGroup>
+          <command:parameterValue required="false" variableLength="false">Integer</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Gauge32</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Counter32</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">Counter64</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">TimeTicks</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">OctetString</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">IpAddress</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">ObjectIdentifier</command:parameterValue>
+        </command:parameterValueGroup>
+        <command:parameterValue required="true" variableLength="true">SmiType</command:parameterValue>
+        <dev:type>
+          <maml:name>SmiType</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
@@ -8550,11 +9788,13 @@ core-1             sysLocation.0                dc-a, rack 6</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$written = Set-SnmpValue -Target core-1 -Object ifAdminStatus.2 -Value 2 -Confirm:$false
-$written.Value.Type
-[long]$written.Value
+$written.Raw.Type
+$written.Value
+[long]$written.Raw
 Get-SnmpTable -Target core-1 -Table ifTable | Format-Table -Property IfIndex, ifDescr, ifAdminStatus, ifOperStatus</dev:code>
         <dev:remarks>
           <maml:para>Integer
+down
 2
 
 IfIndex IfDescr IfAdminStatus IfOperStatus
@@ -8617,6 +9857,10 @@ catch { $_.Exception.Message }</dev:code>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Set-SnmpValue.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Get-SnmpValue</maml:linkText>
         <maml:uri>Get-SnmpValue.md</maml:uri>
       </maml:navigationLink>
@@ -8678,6 +9922,14 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
@@ -8704,6 +9956,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
@@ -8890,6 +10152,10 @@ edge-9   False '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:p
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Test-SnmpTarget.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
         <maml:linkText>Get-SnmpValue</maml:linkText>
         <maml:uri>Get-SnmpValue.md</maml:uri>
       </maml:navigationLink>
@@ -9011,12 +10277,12 @@ core-2             sysName.0                    core-2</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus'); Interval = '1s' } }
-Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, @{ Name = 'Status'; Expression = { [int]$_.Value } }</dev:code>
+Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
-          <maml:para>Target Object         Status
------- ------         ------
-core-1 ifOperStatus.2      2</maml:para>
-          <maml:para>Only the samples that match: a port whose ifOperStatus is 2 (down), cast to an integer.</maml:para>
+          <maml:para>Target Object         Value
+------ ------         -----
+core-1 ifOperStatus.2 down</maml:para>
+          <maml:para>Only the samples that match: a port whose ifOperStatus is 2. The predicate is the plane's and reads the value as it travelled; the sample's Value in the shell is its label.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -9024,11 +10290,11 @@ core-1 ifOperStatus.2      2</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>(Get-FathomContext).Options.Watches.Keys
-Watch-SnmpValue -Where 'Target == "core-2" &amp;&amp; Object.Name == "ifOperStatus.2"' -First 1 | ForEach-Object -Process { '{0} {1} is {2}' -f $_.Target, $_.Object.Name, [int]$_.Value }</dev:code>
+Watch-SnmpValue -Where 'Target == "core-2" &amp;&amp; Object.Name == "ifOperStatus.2"' -First 1 | ForEach-Object -Process { '{0} {1} is {2}' -f $_.Target, $_.Object.Name, $_.Value }</dev:code>
         <dev:remarks>
           <maml:para>ports
-core-2 ifOperStatus.2 is 1</maml:para>
-          <maml:para>Writing `-Watches` in place replaced the section, so the context now watches `ports` alone; the predicate picks one object on one switch, and the value is cast to read as a number.</maml:para>
+core-2 ifOperStatus.2 is up</maml:para>
+          <maml:para>Writing `-Watches` in place replaced the section, so the context now watches `ports` alone; the predicate picks one object on one switch.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -9040,7 +10306,7 @@ Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.2'); Interval
 $samples = Watch-SnmpValue -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message</dev:code>
         <dev:remarks>
-          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-11-28T01:21:03.0073840+00:00</maml:para>
+          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-04T14:04:48.8645250+00:00</maml:para>
           <maml:para>A rule on the watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
         </dev:remarks>
       </command:example>
@@ -9102,6 +10368,10 @@ core-2             sysName.0                    core-2</maml:para>
       </command:example>
     </command:examples>
     <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Watch-SnmpValue.html</maml:uri>
+      </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Set-FathomContext</maml:linkText>
         <maml:uri>Set-FathomContext.md</maml:uri>

@@ -59,7 +59,7 @@ uninstall() {
             f) rm -f "$path" ;;
             nuget-machine) rm -f "$path" ;;
             nuget-user)
-                if command -v dotnet >/dev/null 2>&1; then dotnet nuget remove source "$source_name" >/dev/null 2>&1 || true
+                if command -v dotnet >/dev/null 2>&1; then (cd / && dotnet nuget remove source "$source_name") >/dev/null 2>&1 || true
                 else echo "No dotnet on PATH: unregister the packages yourself with  dotnet nuget remove source \"$source_name\""; fi ;;
         esac
     done < "$manifest"
@@ -144,8 +144,10 @@ if [ "$sdk" = yes ]; then
 CONFIG
         printf 'nuget-machine %s\n' "$nuget_machine/Fathom.Snmp.Offline.config" >> "$record"
     elif command -v dotnet >/dev/null 2>&1; then
-        dotnet nuget remove source "$source_name" >/dev/null 2>&1 || true
-        dotnet nuget add source "$packages" --name "$source_name" >/dev/null
+        # From the root, so the user's own NuGet configuration is the one written: run in a folder with a nuget.config
+        # above it (a project, a repository), dotnet nuget adds the source to that file instead.
+        (cd / && dotnet nuget remove source "$source_name") >/dev/null 2>&1 || true
+        (cd / && dotnet nuget add source "$packages" --name "$source_name") >/dev/null
         printf 'nuget-user %s\n' "$source_name" >> "$record"
     else
         echo "No dotnet on PATH: register the packages yourself with"

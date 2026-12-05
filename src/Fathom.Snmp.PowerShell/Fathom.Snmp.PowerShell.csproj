@@ -21,11 +21,15 @@
     <!-- Import-SnmpMib compiles a module into a signed assembly of its types. Roslyn binds to the host's own copy:
          PowerShell 7.6 ships Microsoft.CodeAnalysis 5.0, which this references. -->
     <ProjectReference Include="../Fathom.Snmp.Mib.Runtime/Fathom.Snmp.Mib.Runtime.csproj" />
-    <!-- Reference-only contract; the host supplies the runtime. ExcludeAssets says so to the build as PrivateAssets says it
-         to publish, so the build folder holds what the published module does, without a System.Management.Automation.dll. -->
-    <PackageReference Include="PowerShellStandard.Library" Version="5.1.1" PrivateAssets="all" ExcludeAssets="runtime" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.11" />
-    <PackageReference Include="YamlDotNet" Version="16.2.1" />
+    <!-- Reference only; the host supplies the runtime. IncludeAssets="compile" says so to the build as PrivateAssets says
+         it to publish (neither the engine's assembly nor the native and Windows-only assets of what it depends on), so
+         the build folder holds what the published module does, without a System.Management.Automation.dll.
+         The engine's own assembly at the version the manifest requires (7.6), not the PowerShell Standard 5.1 contract:
+         that contract predates Cmdlet.PipelineStopToken, the token the engine cancels when a pipeline stops, and
+         without it every cmdlet kept a token source of its own or, where one was forgotten, could not be stopped. -->
+    <PackageReference Include="System.Management.Automation" PrivateAssets="all" IncludeAssets="compile" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="YamlDotNet" />
     <!-- Set-FathomContext and Import-FathomConfiguration read YAML through the provider the CLI and every host use;
          YamlDotNet above writes it, for Export-FathomConfiguration. -->
     <ProjectReference Include="../Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />

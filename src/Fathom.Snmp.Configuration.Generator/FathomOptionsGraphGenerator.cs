@@ -43,7 +43,8 @@ public sealed class FathomOptionsGraphGenerator : IIncrementalGenerator
         messageFormat: "'{0}' declares itself a configuration section, but FathomConfiguration has no '{1}' property, so nothing can bind or compose it. Add the property to FathomConfiguration.",
         category: "Fathom.Configuration",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: "https://schroeder247.github.io/fathom/articles/reference/conventions.html");
 
     /// <summary>Wire the pipeline: every <c>[OptionsSection]</c> type, folded into the root and the enum.</summary>
     /// <param name="context">The generator initialization context.</param>
@@ -114,13 +115,6 @@ public sealed class FathomOptionsGraphGenerator : IIncrementalGenerator
 
         string qualified = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         return new Section(key, qualified, Pascal(key), cardinality, order, type.Locations.FirstOrDefault());
-    }
-
-    private static string Shape(Section section)
-    {
-        if (section.Cardinality == 1) return "global::System.Collections.Generic.List<" + section.Type + ">";
-        if (section.Cardinality == 2) return "global::System.Collections.Generic.Dictionary<string, " + section.Type + ">";
-        return section.Type;
     }
 
     private static string Sections(List<Section> sections)

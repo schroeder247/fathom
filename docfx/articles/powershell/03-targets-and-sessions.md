@@ -81,8 +81,8 @@ $env.Scopes['dc-a'] | Get-SnmpValue -Object sysUpTime | Sort-Object -Property Ta
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysUpTimeInstance            3.04:05:06
-core-2             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
+core-2             sysUpTimeInstance            3.04:05:06.00
 ```
 
 ## Write the configuration

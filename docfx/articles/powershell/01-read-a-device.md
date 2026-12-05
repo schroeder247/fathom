@@ -71,7 +71,7 @@ Target             Object                       Value
 ------             ------                       -----
 core-1             sysName.0                    core-1
 core-1             sysDescr.0                   Fathom lab switch
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 core-1             sysContact.0                 noc@example.net
 core-1             sysLocation.0                dc-a, rack 4
 ```
@@ -81,22 +81,22 @@ that name at exactly that OID, and the MIB names an object by the deepest node i
 
 ## The value is typed
 
-`Value` is the SDK's typed `SnmpValue`, and it casts to the CLR type you want — `[timespan]` for
-TimeTicks, `[long]` for a counter, `[string]` for text — so arithmetic and comparison need no parsing:
+`Value` is the value as you compute with it — a timespan for TimeTicks, a number for a counter or a gauge,
+a label for an enumeration, text for a string — so arithmetic and comparison need no cast and no parsing:
 
 ```powershell
-([timespan](Get-SnmpValue -Target core-1 -Object sysUpTime).Value).TotalDays
+(Get-SnmpValue -Target core-1 -Object sysUpTime).Value.TotalDays
 ```
 
 ```Output
 3.17020833333333
 ```
 
-Comparison as text works directly (`-like`, `-match`); `-eq` against a string needs the cast:
+It compares as what it is, with the shell's own operators:
 
 ```powershell
 Get-SnmpValue -Target core-1 -Object sysName, sysDescr | Where-Object -Property Value -Like -Value 'Fathom*'
-Get-SnmpValue -Target core-1 -Object sysName, sysDescr | Where-Object -FilterScript { [string]$_.Value -eq 'core-1' }
+Get-SnmpValue -Target core-1 -Object sysName, sysDescr | Where-Object -Property Value -EQ -Value 'core-1'
 ```
 
 ```Output
@@ -150,22 +150,24 @@ core-1             ifInOctets.2                 0
 core-1             ifSpeed.2                    1000000000
 ```
 
-`ifOperStatus.2` reads as `2`, the INTEGER as it travelled. The MIB's names for it — `up` is 1, `down` is 2 —
-are the definition's `Enumeration`, and a table read ([step 2](02-walks-and-tables.md)) shows the name.
+`ifOperStatus.2` reads as `down`: an enumerated INTEGER shows, and compares, by the label its MIB gives it —
+`Where-Object -Property Value -EQ -Value 'down'` — and the number that travelled is `Raw` (`[int]$sample.Raw` is 2).
 
-An object the agent does not hold is a value, not a failure — the v2 exception comes back by name, and
-`Value.IsException` is true:
+An object the agent does not hold is an answer, not a failure — the v2 exception comes back by name, its
+`Value` is `$null`, and `Raw.IsException` is true:
 
 ```powershell
 $sample = Get-SnmpValue -Target core-1 -Object snmpInPkts
 $sample
-$sample.Value.IsException
+$null -eq $sample.Value
+$sample.Raw.IsException
 ```
 
 ```Output
 Target             Object                       Value
 ------             ------                       -----
 core-1             snmpInPkts.0                 noSuchInstance
+True
 True
 ```
 

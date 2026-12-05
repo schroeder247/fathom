@@ -90,7 +90,7 @@ public sealed partial class EventIdCoverageTests
     private readonly record struct Guard(int Id, string Why);
 
     /// <summary>
-    /// The three, each a <c>catch</c> around something the process cannot make fail from inside itself.
+    /// The five, each a <c>catch</c> around something the process cannot make fail from inside itself.
     /// </summary>
     private static readonly Guard[] Guards =
     [
@@ -99,10 +99,27 @@ public sealed partial class EventIdCoverageTests
                 + "SIO_UDP_CONNRESET; what is left is the host losing the interface underneath the socket, "
                 + "which no in-process test can arrange. Drivable the day the substrate takes an injectable "
                 + "socket seam."),
+        new(1613, "the agent's side of 1304: a SocketException from ReceiveFromAsync on a listener's unconnected "
+                + "UDP socket, WSAECONNRESET switched off by SnmpSockets.Datagram as there; what is left is the host "
+                + "losing the interface underneath the socket, which no in-process test can arrange."),
         new(1504, "a SocketException acknowledging an inform. The reply goes to the address the inform came "
                 + "from, so producing one means sending an inform from an address the acknowledgement cannot "
                 + "reach — a forged source address, which needs a raw socket and privileges a test must not "
                 + "have."),
+        new(1035, "a re-route that throws when a policy's hold lifts. RerouteAsync replaces each observation's polls, "
+                + "and a poll that cannot start is that poll's failure, said where it is read; the re-route itself fails "
+                + "only on a defect in the tree. The catch keeps such a defect from vanishing on a timer thread, as it "
+                + "used to. Drivable the day the plane takes an injectable route seam."),
+        new(1036, "an identify pass that fails as a whole. Every read a pass makes goes through the tree, which turns "
+                + "any exception from a device -- a decorator that throws, a socket that fails -- into that device's "
+                + "failure (1021, asserted); a pass fails as a whole only on a defect in the tree itself. The catch "
+                + "keeps the cadence alive past one. Drivable the day the hosted identify takes an injectable pass."),
+        new(1814, "a SocketException from accepting an AgentX connection. Accept fails only when the host loses the "
+                + "listening socket underneath it -- the interface goes, the descriptor table is full -- and stopping the "
+                + "master, the one way a test can end the accept, is the cancellation the loop treats as a stop, not a failure."),
+        new(1818, "an exception from handling an administrative AgentX PDU. Every PDU the codec can decode is handled by "
+                + "the registry under its own validation, which answers an error rather than throwing; the catch stands in "
+                + "front of a future defect so that one PDU is answered processingError and the session survives it."),
         new(2003, "a parser that throws. SmiParser is total by construction — every conversion in it is a "
                 + "Try* and it contains no throw — so this catch stands in front of a future defect rather "
                 + "than a reachable input. Kept because a latent parser bug must degrade one module to a "

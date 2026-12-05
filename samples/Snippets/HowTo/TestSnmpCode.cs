@@ -18,7 +18,7 @@ internal static class TestSnmpCode
     {
         #region test-snmp-code-serve-a-fixture
         SnmpVariableSet values = SnmpVariableSet.From(
-            [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("fixture-1"u8.ToArray()))], mib);
+            [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("fixture-1"))], mib);
         await using ISnmpListener device = values.Serve();                           // loopback, any free port
 
         ISnmpChannel channel = factory.Create(new SnmpTarget { Name = "fixture", EndPoint = device.EndPoint, Community = "public" });
@@ -27,10 +27,10 @@ internal static class TestSnmpCode
         return name;
     }
 
-    public static void ContextOverAFixture(ISnmpListener device)
+    public static async Task ContextOverAFixtureAsync(ISnmpListener device)
     {
         #region test-snmp-code-context-over-a-fixture
-        using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomContext context = FathomContext.From(new FathomConfiguration()
             .Environment("test", test => test.Target("fixture", $"127.0.0.1:{device.EndPoint.Port}", t => t.WithCommunity("public"))));
         #endregion
     }

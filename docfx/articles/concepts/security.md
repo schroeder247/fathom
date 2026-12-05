@@ -73,8 +73,11 @@ restart:
   capture, and that manager locks it out.
 
 `SnmpEngineIdentity.FromFile(path, enterprise)` is the production form: read the identity, increment
-boots, write it back, once per process start. `SnmpEngineIdentity.Create(enterprise)` mints an ephemeral one
-(fine in a lab, wrong in production), and `FromEngineId` adopts an ID managed elsewhere. `enterprise` is your
+boots, write it back, once per process start; `FromFile(path, engineId)` keeps the count the same way for an
+ID assigned elsewhere, which is what a configured `EngineId` does. `SnmpEngineIdentity.Create(enterprise)`
+mints an ephemeral one (fine in a lab, wrong in production), and `FromEngineId` adopts an ID whose count you
+keep yourself. The identity carries the engine's clock too: `Time` is snmpEngineTime, counted from the start,
+and the engine and every trap sender built on one identity tell it. `enterprise` is your
 IANA Private Enterprise Number. The configuration has no key for it: an identity is passed where a v3 agent or
 sender is built, and the container's sender factory mints an ephemeral one when none is composed.
 
@@ -92,7 +95,9 @@ community and a USM user: which objects may this principal read, and which may i
 
 Enforcement happens **in the traversal**: a GETNEXT or GETBULK skips out-of-view objects and continues, so
 a confined walk returns fewer rows rather than stopping at the wall. A write outside the view answers
-`noAccess` at the offending binding's index. A request from a principal in **no group is dropped without a
+`noAccess` at the offending binding's index. A group with no view of the kind a request needs — no read view
+for a read, no write view for a write — is refused whole with `authorizationError`, index 0 (RFC 3413 §3.2;
+`noSuchName` to a v1 manager): the objects are there, and this principal has no right to them. A request from a principal in **no group is dropped without a
 response** — `authorizationError` is deliberately never emitted, so an agent is not an oracle for guessing
 communities. The view also admits **predicates** (`AddView("writables", mib, node => node.Access ==
 SmiAccess.ReadWrite)`) — a Fathom extension above RFC 3415 for selections a subtree cannot express; the

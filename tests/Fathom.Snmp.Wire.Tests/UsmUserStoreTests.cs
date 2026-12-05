@@ -82,7 +82,7 @@ public sealed class UsmUserStoreTests
         try
         {
             File.WriteAllText(Path.Combine(dir, "usm.ops"),
-                "auth=HmacSha256\nauthpass=auth-pass-1234\npriv=Aes128\nprivpass=priv-pass-1234\n");
+                "auth=HmacSha256\nauthPassword=auth-pass-1234\npriv=Aes128\nprivPassword=priv-pass-1234\n");
             Environment.SetEnvironmentVariable("CREDENTIALS_DIRECTORY", dir);
 
             #region systemd-credentials
@@ -154,5 +154,79 @@ public sealed class UsmUserStoreTests
             Assert.Contains(provider.Collector.GetSnapshot(), r => r.Id.Id == 1109);
         }
         finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    /// <summary>
+    /// <b>A credential that parses and is not a usable user is skipped the same way.</b> The store hands its
+    /// users to an engine that derives a key from each one before any datagram is judged, so a user RFC 3414
+    /// has no level for, or no key for, faults that derivation for everyone: authentication with nothing to
+    /// derive from, privacy without authentication (§3.1 has no such level), a passphrase under the eight
+    /// octets §11.2 requires. Each is the rule <see cref="UsmUser.Validate(string)"/> states, applied where the user
+    /// is read, and said by name (event 1109).
+    /// </summary>
+    [Theory]
+    [InlineData("auth=HmacSha256\n")]
+    [InlineData("priv=Aes128\nprivPassword=priv-pass-1234\n")]
+    [InlineData("auth=HmacSha256\nauthPassword=short\n")]
+    [InlineData("auth=HmacSha256\nauthKey=00112233\n")]
+    [InlineData("auth=HmacSha256\nauthPassword=auth-pass-1234\nengineId=8000\n")]
+    public void Directory_store_skips_a_credential_that_is_not_a_usable_user_and_keeps_the_rest(string unusable)
+    {
+        string dir = Directory.CreateTempSubdirectory("fathom-usm-unusable").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "usm.alice"), UsmUserText.Format(User("alice")));
+            File.WriteAllText(Path.Combine(dir, "usm.mallory"), unusable);
+
+            var provider = new FakeLoggerProvider();
+            var store = new DirectoryUsmUserStore(dir, "usm.", new LoggerFactory([provider]).CreateLogger("Fathom.Usm"));
+
+            IReadOnlyDictionary<string, UsmUser> users = store.GetUsers();
+
+            Assert.Equal(["alice"], users.Keys);
+            Assert.Contains(provider.Collector.GetSnapshot(), r => r.Id.Id == 1109 && r.Message.Contains("'mallory'", StringComparison.Ordinal));
+            Assert.Same(users, store.GetUsers());       // and a skipped file is not read again until it changes
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    /// <summary>
+    /// <b>The text form carries everything a user is.</b> A key given instead of a passphrase (RFC 3414 §2.6's
+    /// Ku, as hex) and the engine a user belongs to are a credential's words as much as its passphrase is; a
+    /// file that said them once read back as a user with no key at all.
+    /// </summary>
+    [Fact]
+    public void UsmUserText_round_trips_keys_and_the_engine_id()
+    {
+        string authKu = Convert.ToHexString(UsmCrypto.Ku(AuthProtocol.HmacSha256, "auth-pass-1234"));
+        string privKu = Convert.ToHexString(UsmCrypto.Ku(AuthProtocol.HmacSha256, "priv-pass-1234"));
+        UsmUser original = UsmUsers.Define("alice", x => x
+            .WithAuthKey(AuthProtocol.HmacSha256, authKu)
+            .WithPrivKey(PrivProtocol.Aes128, privKu)
+            .WithEngineId("80001F8880AABBCCDD"));
+
+        UsmUser parsed = UsmUserText.Parse("alice", UsmUserText.Format(original));
+
+        Assert.Equal(original, parsed);
+        Assert.Equal(authKu, parsed.AuthKey.Reveal());
+        Assert.Equal(privKu, parsed.PrivKey.Reveal());
+        Assert.Equal("80001F8880AABBCCDD", parsed.EngineId);
+    }
+
+    /// <summary>
+    /// <b>A key the text form does not have is refused by name, never passed over.</b> A credential file is
+    /// written by hand, and <c>authpass=</c> for <c>authPassword=</c> read as a user with a protocol and no
+    /// passphrase — which said nothing until the first request failed to authenticate.
+    /// </summary>
+    [Fact]
+    public void UsmUserText_refuses_a_key_it_does_not_know_and_names_it()
+    {
+        FormatException refused = Assert.Throws<FormatException>(
+            () => UsmUserText.Parse("ops", "auth=HmacSha256\nauthpass=auth-pass-1234\n"));
+
+        Assert.Contains("'authpass'", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("'ops'", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("authPassword", refused.Message, StringComparison.Ordinal);      // what it could have said
+        Assert.DoesNotContain("auth-pass-1234", refused.Message, StringComparison.Ordinal);   // and never the value
     }
 }

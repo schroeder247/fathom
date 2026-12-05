@@ -2,12 +2,12 @@
   <PropertyGroup>
     <!-- The case count this project runs today. A run that discovers fewer fails (exit 9): a deleted or
          silently undiscovered test is a deliberate edit here, never a quiet shrink (general IX.4a). -->
-    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 189</TestingPlatformCommandLineArguments>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 296</TestingPlatformCommandLineArguments>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Fathom.Snmp.Wire/Fathom.Snmp.Wire.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="CsCheck" Version="4.9.0" />
+    <PackageReference Include="CsCheck" />
   </ItemGroup>
 </Project>

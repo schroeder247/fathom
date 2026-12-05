@@ -7,15 +7,10 @@ namespace Fathom;
 /// <param name="Diagnostics">Every parse/resolve problem found, most useful sorted by module.</param>
 public sealed record MibImportResult(IReadOnlyList<MibNode> Nodes, IReadOnlyList<SmiDiagnostic> Diagnostics) : IReadOnlyList<MibNode>
 {
-    private readonly IReadOnlyDictionary<string, IReadOnlyList<string>>? _imports;
-
-    internal MibImportResult(IReadOnlyList<MibNode> nodes, IReadOnlyList<SmiDiagnostic> diagnostics, IReadOnlyDictionary<string, IReadOnlyList<string>> imports)
-        : this(nodes, diagnostics) => _imports = imports;
-
     /// <summary>
-    /// The import read as its information modules (RFC 2578 §3), keyed by module name — each with its nodes,
-    /// its MODULE-IDENTITY and what it imports, exactly as <see cref="SnmpMib.Modules"/> reports them
-    /// once added. Computed from <see cref="Nodes"/> on each read.
+    /// The import read as its information modules (RFC 2578 §3), keyed by module name — each with its nodes and
+    /// its MODULE-IDENTITY, exactly as <see cref="SnmpMib.Modules"/> reports them once added. Computed from
+    /// <see cref="Nodes"/> on each read.
     /// </summary>
     public IReadOnlyDictionary<string, MibModule> Modules => Nodes
         .GroupBy(node => node.Module, StringComparer.Ordinal)

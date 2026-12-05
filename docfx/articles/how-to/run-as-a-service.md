@@ -147,6 +147,11 @@ every watched target has answered, degraded until then. Publish it the host's wa
 already called; a publisher (`Microsoft.Extensions.Diagnostics.HealthChecks` publishers, or an HTTP endpoint
 in a web host) reads it on a period.
 
+An endpoint that selects checks by tag (a readiness probe, say) names the check in its own words, as every
+`IHealthChecksBuilder` extension takes them: `builder.Services.AddHealthChecks().AddFathom(name: "snmp", tags: ["ready"])`
+registers it instead of the default, whichever of the two calls comes first, with an optional failure status and
+timeout.
+
 ## Next steps
 
 - [Manage credentials at scale](credentials-at-scale.md)

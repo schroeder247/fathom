@@ -381,36 +381,41 @@ public static class MibValues
         ReadOnlySpan<uint> arcs = index.Arcs;
         int at = 0;
 
+        // The index is the agent's word, so it is read as a peer's input is (PHILOSOPHY-APPLIED §5.9v): a length is
+        // compared, unsigned, with the arcs that remain -- never added to a position, where 2^31 - 1 overflowed and
+        // asked for a two-gigabyte array -- and an octet is an arc no larger than 255. Anything else is malformed,
+        // and that entry and the ones after it stay null.
         for (int i = 0; i < kinds.Length && at < arcs.Length; i++)
         {
             bool last = i == kinds.Length - 1;
             switch (kinds[i])
             {
-                case SmiType.IpAddress when arcs.Length - at >= 4:
-                    values[i] = SnmpValue.IpAddress([(byte)arcs[at], (byte)arcs[at + 1], (byte)arcs[at + 2], (byte)arcs[at + 3]]);
-                    at += 4;
-                    break;
+                case SmiType.IpAddress:
+                    {
+                        if (arcs.Length - at < 4 || !Octets(arcs.Slice(at, 4), out byte[]? address)) return values;
+                        values[i] = SnmpValue.IpAddress(address);
+                        at += 4;
+                        break;
+                    }
 
                 case SmiType.OctetString:
                     {
                         // A fixed size is not prefixed; a variable one is, unless IMPLIED on the final entry --
                         // then the remainder is the value.
                         int fixedLength = i < fixedLengths.Length ? fixedLengths[i] : 0;
-                        int length = fixedLength > 0 ? fixedLength : last && implied ? arcs.Length - at : (int)arcs[at++];
-                        if (length < 0 || at + length > arcs.Length) return values;
-                        var octets = new byte[length];
-                        for (int o = 0; o < length; o++) octets[o] = (byte)arcs[at + o];
+                        uint length = fixedLength > 0 ? (uint)fixedLength : last && implied ? (uint)(arcs.Length - at) : arcs[at++];
+                        if (length > (uint)(arcs.Length - at) || !Octets(arcs.Slice(at, (int)length), out byte[]? octets)) return values;
                         values[i] = SnmpValue.OctetString(octets);
-                        at += length;
+                        at += (int)length;
                         break;
                     }
 
                 case SmiType.ObjectIdentifier:
                     {
-                        int length = last && implied ? arcs.Length - at : (int)arcs[at++];
-                        if (length < 0 || at + length > arcs.Length) return values;
-                        values[i] = SnmpValue.ObjectIdentifier(Oid.Create(arcs.Slice(at, length)));
-                        at += length;
+                        uint length = last && implied ? (uint)(arcs.Length - at) : arcs[at++];
+                        if (length > (uint)(arcs.Length - at)) return values;
+                        values[i] = SnmpValue.ObjectIdentifier(Oid.Create(arcs.Slice(at, (int)length)));
+                        at += (int)length;
                         break;
                     }
 
@@ -422,6 +427,16 @@ public static class MibValues
         }
 
         return values;
+
+        // Each arc an octet, as §7.7 writes one; an arc above 255 is not one.
+        static bool Octets(ReadOnlySpan<uint> arcs, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? octets)
+        {
+            octets = null;
+            if (arcs.ContainsAnyExceptInRange(0u, byte.MaxValue)) return false;
+            octets = new byte[arcs.Length];
+            for (int o = 0; o < arcs.Length; o++) octets[o] = (byte)arcs[o];
+            return true;
+        }
     }
 
     /// <summary>
@@ -515,10 +530,11 @@ public static class MibValues
     {
         null => null,
         bool truth => SnmpValue.Integer(truth ? 1 : 2),                                   // TruthValue (RFC 2579 §2)
-        Enum named => SnmpValue.Integer(Convert.ToInt64(named, System.Globalization.CultureInfo.InvariantCulture)),
+        Enum named when syntax is not SmiType.OctetString => SnmpValue.Integer(Convert.ToInt64(named, System.Globalization.CultureInfo.InvariantCulture)),
         PhysicalAddress mac => SnmpValue.OctetString(mac.GetAddressBytes()),
         // An InetAddress is an OCTET STRING of the address's own octets -- never its dotted text.
         System.Net.IPAddress address when syntax is SmiType.OctetString => SnmpValue.OctetString(address.GetAddressBytes()),
+        SnmpInetAddress inet => inet.ToSnmpValue(),
         System.Net.IPAddress address => SnmpValue.IpAddress(address),
         DateTimeOffset when_ => SnmpValue.OctetString(EncodeDateAndTime(when_)),
         Counter32 c => SnmpValue.Counter32(c.Value),

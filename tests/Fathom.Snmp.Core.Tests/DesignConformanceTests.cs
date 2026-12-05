@@ -1,7 +1,11 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Buffers.Binary;
+using System.CodeDom.Compiler;
+using System.Collections.Frozen;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Fathom.Snmp;
@@ -210,6 +214,55 @@ public sealed partial class DesignConformanceTests
         Assert.Empty(offenders);
     }
 
+    // PHILOSOPHY-APPLIED §7.1: every lock is a System.Threading.Lock, in every assembly the SDK ships (each one logs, so
+    // LoggingAssemblies finds them all). A lock statement over anything else -- the list it guards, an object -- compiles
+    // to Monitor.Enter, so the method's IL names Monitor where its source reads like any other lock; the IL is where this
+    // looks. What Microsoft's generators emit into an assembly (the options validator's attribute copies) is theirs.
+    [Fact]
+    public void Every_lock_is_a_System_Threading_Lock()
+    {
+        static bool Microsofts(Type type) => type.GetCustomAttribute<GeneratedCodeAttribute>()?.Tool?.StartsWith("Microsoft.", StringComparison.Ordinal) == true;
+
+        List<string> offenders = [.. LoggingAssemblies().SelectMany(assembly => assembly.GetTypes())
+            .Where(type => !Microsofts(type))
+            .SelectMany(type => type.GetMethods(Declared).Cast<MethodBase>().Concat(type.GetConstructors(Declared)))
+            .Where(method => Calls(method).Any(called => called.DeclaringType == typeof(Monitor)))
+            .Select(method => $"{method.DeclaringType!.FullName}.{method.Name}")
+            .Distinct()];
+
+        Assert.True(offenders.Count == 0, "lock a System.Threading.Lock beside what it guards, not the thing itself:\n  " + string.Join("\n  ", offenders));
+    }
+
+    private static readonly FrozenDictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(field => (OpCode)field.GetValue(null)!)
+        .ToFrozenDictionary(code => code.Value);
+
+    /// <summary>The methods a method's IL calls, read instruction by instruction with the BCL's own opcode table.</summary>
+    private static IEnumerable<MethodBase> Calls(MethodBase method)
+    {
+        byte[]? il = method.GetMethodBody()?.GetILAsByteArray();
+        if (il is null) yield break;
+        Type[]? typeArguments = method.DeclaringType is { IsGenericType: true } type ? type.GetGenericArguments() : null;
+        Type[]? methodArguments = method.IsGenericMethod ? method.GetGenericArguments() : null;
+        for (int at = 0; at < il.Length;)
+        {
+            OpCode code = OpCodesByValue[il[at] == 0xFE ? unchecked((short)(0xFE00 | il[at + 1])) : il[at]];
+            at += code.Size;
+            if (code.OperandType == OperandType.InlineMethod)
+                yield return method.Module.ResolveMethod(BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(at)), typeArguments, methodArguments)!;
+            at += code.OperandType switch
+            {
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                OperandType.InlineSwitch => 4 + (4 * BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(at))),
+                _ => 4,
+            };
+        }
+    }
+
     // Every layer a reader compiles against is trimmable and AOT-safe: IsAotCompatible in its project stamps
     // AssemblyMetadata("IsTrimmable", "True"), and the analyzers it turns on have already run over it.
     [Fact]
@@ -263,10 +316,15 @@ public sealed partial class DesignConformanceTests
         Assert.Empty(offenders);
     }
 
+    /// <summary>
+    /// One id is one event across everything that logs: the catalogue, the diagnostics page and an operator's filter
+    /// name an id without its assembly, so Wire's, Analysis's and Ldap's ids, which sit inside Core's ranges, are
+    /// held to the same rule as Core's own.
+    /// </summary>
     [Fact]
-    public void Logger_message_event_ids_are_unique_across_the_assembly()
+    public void Logger_message_event_ids_are_unique_across_every_assembly_that_logs()
     {
-        List<(MethodInfo Method, LoggerMessageAttribute Attribute)> messages = LoggerMessages(Library).ToList();
+        List<(MethodInfo Method, LoggerMessageAttribute Attribute)> messages = LoggingAssemblies().SelectMany(LoggerMessages).ToList();
         Assert.NotEmpty(messages);
 
         List<string> duplicates = messages

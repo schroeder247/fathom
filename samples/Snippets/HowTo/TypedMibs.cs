@@ -91,10 +91,10 @@ internal static class TypedMibs
         return configuration;
     }
 
-    public static MibModuleTypes CompileAtRunTime(FathomConfiguration configuration)
+    public static async Task<MibModuleTypes> CompileAtRunTimeAsync(FathomConfiguration configuration)
     {
         #region typed-mibs-compile-at-run-time
-        using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
+        await using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
         MibTypes types = context.Services.GetRequiredService<MibTypes>();
         MibModuleTypes fans = types["ACME-FANS-MIB"];          // the class Fathom.Mibs.AcmeFansMib, its tables and its Snapshot
         #endregion

@@ -22,9 +22,10 @@ namespace Fathom;
 /// </summary>
 /// <remarks>
 /// Polly's own faults are translated on the way out: an open circuit and a passed deadline are both "this target
-/// is not answering", which is what every caller in this SDK filters on (<see cref="SnmpUnreachableException"/>).
+/// is not answering", which is what every caller in this SDK filters on (<see cref="SnmpUnreachableException"/>),
+/// each naming the target and saying which it was (<see cref="SnmpUnreachableException.Reason"/>).
 /// </remarks>
-public sealed class ResilientSnmpExchange(ISnmpExchange inner, ResiliencePipeline pipeline, CircuitBreakerStateProvider? circuit = null) : ISnmpExchange, IFathomCircuit
+public sealed class ResilientSnmpExchange(ISnmpExchange inner, ResiliencePipeline pipeline, CircuitBreakerStateProvider? circuit = null) : ISnmpExchange, ISnmpVettedExchange, IFathomCircuit
 {
     /// <inheritdoc/>
     public FathomCircuit Circuit => circuit is null ? FathomCircuit.None : circuit.CircuitState switch
@@ -37,8 +38,21 @@ public sealed class ResilientSnmpExchange(ISnmpExchange inner, ResiliencePipelin
     };
 
     /// <inheritdoc/>
-    public async ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
+    public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
         ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => ExchangeAsync(request, requestId, target, timeout, vet: null, cancellationToken);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Every attempt is judged, a retransmit's included: the pipeline wraps the judged exchange, so a datagram
+    /// refused in one attempt costs that attempt nothing but the time it took to refuse.
+    /// </remarks>
+    ValueTask<ReadOnlyMemory<byte>> ISnmpVettedExchange.ExchangeAsync(
+        ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, Func<ReadOnlyMemory<byte>, bool> vet, CancellationToken cancellationToken)
+        => ExchangeAsync(request, requestId, target, timeout, vet ?? throw new ArgumentNullException(nameof(vet)), cancellationToken);
+
+    private async ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
+        ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, Func<ReadOnlyMemory<byte>, bool>? vet, CancellationToken cancellationToken)
     {
         var attempts = new System.Runtime.CompilerServices.StrongBox<int>();
         try
@@ -47,24 +61,28 @@ public sealed class ResilientSnmpExchange(ISnmpExchange inner, ResiliencePipelin
                 static (state, ct) =>
                 {
                     state.Attempts.Value++;
-                    return state.Inner.ExchangeAsync(state.Request, state.RequestId, state.Target, state.Timeout, ct);
+                    return state.Vet is null
+                        ? state.Inner.ExchangeAsync(state.Request, state.RequestId, state.Target, state.Timeout, ct)
+                        : state.Inner.ExchangeAsync(state.Request, state.RequestId, state.Target, state.Timeout, state.Vet, ct);
                 },
-                (Inner: inner, Request: request, RequestId: requestId, Target: target, Timeout: timeout, Attempts: attempts),
+                (Inner: inner, Request: request, RequestId: requestId, Target: target, Timeout: timeout, Vet: vet, Attempts: attempts),
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (SnmpUnreachableException silent) when (attempts.Value > 1 && silent.EndPoint is null && silent.InnerException is null)
+        catch (SnmpUnreachableException silent) when (attempts.Value > 1 && silent.Reason == SnmpUnreachableReason.NoAnswer)
         {
             // The last attempt's own words were "did not answer within 1s", read three seconds after the
             // first ask: true of the attempt and wrong about the wait. Once the retransmits are spent, the
             // failure says the whole of it (L6).
             throw new SnmpUnreachableException(
+                SnmpUnreachableReason.NoAnswer,
+                target,
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"'{target}' did not answer within {(timeout * attempts.Value).TotalSeconds:0.##}s ({attempts.Value} attempts of {timeout.TotalSeconds:0.##}s)"),
                 silent);
         }
         catch (BrokenCircuitException open)
         {
-            throw new SnmpUnreachableException(target, open);
+            throw new SnmpUnreachableException(SnmpUnreachableReason.CircuitOpen, target, innerException: open);
         }
         catch (RateLimiterRejectedException refused)
         {
@@ -72,7 +90,7 @@ public sealed class ResilientSnmpExchange(ISnmpExchange inner, ResiliencePipelin
         }
         catch (TimeoutRejectedException deadline)
         {
-            throw new SnmpUnreachableException($"'{target}' did not answer within its deadline, retransmits included", deadline);
+            throw new SnmpUnreachableException(SnmpUnreachableReason.DeadlineExceeded, target, innerException: deadline);
         }
     }
 

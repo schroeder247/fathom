@@ -48,6 +48,20 @@ internal sealed class SnmpAgentHostFactory(
         return _bound.GetOrAdd(name, key => Bind(key, agent));
     }
 
+    // A Serves file is one an administrator edits: what is wrong with it names the agent and the file beside the key, so
+    // with several agents serving captures the file is found by reading, not by trying each.
+    private static SnmpVariableSet Served(string name, string path, SnmpMib? mib)
+    {
+        try
+        {
+            return SnmpVariableSet.FromJson(File.ReadAllText(path), mib);
+        }
+        catch (FormatException refused)
+        {
+            throw new FormatException($"agent '{name}' cannot serve {path}: {refused.Message}", refused);
+        }
+    }
+
     private UdpSnmpListener Bind(string name, SnmpAgentOptions options)
     {
         // Port 0 means "any free port" for a bind, the same as for a receiver -- and 161 is the RFC 3417
@@ -63,10 +77,15 @@ internal sealed class SnmpAgentHostFactory(
                 $"agent '{name}' is given what to serve twice: by code (AddSnmpAgent) and by Fathom:Agents:{name}:Serves; give one");
         ISnmpAgent agent = options.Agent?.Invoke(provider)
             ?? (options.Serves is { Length: > 0 } serves
-                ? new SnmpAgent(SnmpVariableSet.FromJson(File.ReadAllText(serves), provider.GetService<SnmpMib>()))
+                ? new SnmpAgent(Served(name, serves, provider.GetService<SnmpMib>()))
                 : throw new InvalidOperationException(
                     $"agent '{name}' has nothing to serve: name a saved variable set at Fathom:Agents:{name}:Serves "
                     + "(a file SnmpVariableSet.ToJson wrote), or supply what it serves in code with AddSnmpAgent."));
+
+        // What the container extends it with (ISnmpAgentExtension: AgentX's master, whose subagents' subtrees become part
+        // of this tree), before any decorator -- so the VACM, communities and write grants below cover those subtrees too.
+        foreach (ISnmpAgentExtension extension in provider.GetServices<ISnmpAgentExtension>())
+            agent = extension.Extend(name, agent);
 
         // What the builder added (AddVacm, AddDecorator), in registration order -- inside the community check
         // below, so nothing it adds sees a request the agent's community would have refused.
@@ -113,10 +132,12 @@ internal sealed class SnmpAgentHostFactory(
 
         // Stable or nothing: an engine ID minted afresh on every start makes every client re-discover and
         // throws away every localised key, which looks like an intermittent authentication failure.
-        // The identity travels as one value. A configured EngineId has no persisted counter behind it, so it
-        // mints a transient identity that says so -- boots 0, meaning "this engine has never been counted" --
-        // rather than claiming a 1 it cannot substantiate. An EngineIdFile has a real count, incremented and
-        // fsynced by FromFile under a cross-process lock, and it is that count the engine must carry.
+        // The identity travels as one value, and either word gives it a real count: incremented and fsynced by
+        // FromFile under a cross-process lock, at every start. An EngineIdFile alone mints the ID there once
+        // and keeps both; an EngineId is that ID with its count kept in the EngineIdFile beside it, or, with
+        // none, in the engine's own file under the process's state directory. Never a count that begins again
+        // with the process: RFC 3414 §3.2 (7a) judges a request by boots and time, so an engine restarted at
+        // the same boots accepts a captured request once its new clock is back within 150 s of the capture.
         // No identity configured: serve v1 and v2c, and say how to serve v3. The users a configuration declares are
         // as often the manager's (the credentials it polls with) as an agent's, so their presence alone is no
         // request to serve v3 -- refusing to start was what a configuration with v3 targets and a v2c simulator got.
@@ -126,9 +147,8 @@ internal sealed class SnmpAgentHostFactory(
             return null;
         }
 
-        SnmpEngineIdentity identity = options.EngineId is { Length: > 0 } hex
-            ? SnmpEngineIdentity.FromEngineId(
-                Convert.FromHexString(hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? hex[2..] : hex), boots: 0)
+        SnmpEngineIdentity identity = options.EngineId is { Length: > 0 } engineId
+            ? SnmpConfiguredEngine.Start($"Fathom:Agents:{name}", engineId, options.EngineIdFile)
             : SnmpEngineIdentity.FromFile(options.EngineIdFile!, options.Enterprise ?? DocumentationEnterprise);
 
         var engine = new UsmEngine(identity, store);
@@ -144,5 +164,41 @@ internal sealed class SnmpAgentHostFactory(
     {
         foreach (ISnmpListener listener in _bound.Values) await listener.DisposeAsync().ConfigureAwait(false);
         _bound.Clear();
+    }
+}
+
+/// <summary>
+/// The identity a configuration's <c>EngineId</c> describes, for an agent and for a receiver alike: that ID,
+/// and a boots count that outlives the process.
+/// </summary>
+internal static class SnmpConfiguredEngine
+{
+    /// <summary>
+    /// This run's identity for an engine whose ID the configuration gives: the start is counted in the
+    /// <c>EngineIdFile</c> beside it or, with none, in the engine's own file under the process's state
+    /// directory (<see cref="SnmpEngineIdentity.StateFile"/>). An engine whose count cannot be kept does not
+    /// start: serving v3 at a count that begins again with the process is the replay RFC 3414 §2.2 keeps
+    /// the count to prevent, and it would look, from here, like working.
+    /// </summary>
+    /// <param name="section">The configuration section that declares the engine, for the message a failure carries.</param>
+    /// <param name="engineId">The configured engine ID, as hex.</param>
+    /// <param name="file">The configured state file, when there is one.</param>
+    /// <param name="timeProvider">The clock the engine's time is counted on; the system clock if null.</param>
+    /// <exception cref="InvalidOperationException">The count could not be read or written where it is kept.</exception>
+    public static SnmpEngineIdentity Start(string section, string engineId, string? file, TimeProvider? timeProvider = null)
+    {
+        byte[] id = Convert.FromHexString(engineId.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? engineId[2..] : engineId);
+        try
+        {
+            return SnmpEngineIdentity.FromFile(file is { Length: > 0 } ? file : SnmpEngineIdentity.StateFile(id), id, timeProvider);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(
+                $"{section}: the snmpEngineBoots count of EngineId {engineId} could not be kept ({failure.Message}). "
+                + "RFC 3414 §2.2 requires the count in non-volatile storage, because an engine that restarts at the same "
+                + "count accepts a captured request again. Name a file this process can write, on storage that survives "
+                + $"it, at {section}:EngineIdFile.", failure);
+        }
     }
 }

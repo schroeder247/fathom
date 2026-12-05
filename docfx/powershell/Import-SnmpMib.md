@@ -1,7 +1,7 @@
 ---
 external help file: Fathom.Snmp.PowerShell.dll-Help.xml
 Module Name: Fathom.Snmp
-online version:
+online version: https://schroeder247.github.io/fathom/powershell/Import-SnmpMib.html
 schema: 2.0.0
 ---
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
@@ -15,12 +15,14 @@ Add MIB modules to the context from a file or a directory, so their names resolv
 ## SYNTAX
 
 ```
-Import-SnmpMib [-Path] <String> [-PassThru] [-Scope <MibAssemblyScope>] [-WhatIf] [-Confirm] [<CommonParameters>]
+Import-SnmpMib [-Path] <String[]> [-PassThru] [-Scope <MibAssemblyScope>] [-WhatIf] [-Confirm] [<CommonParameters>]
+
+Import-SnmpMib -LiteralPath <String[]> [-PassThru] [-Scope <MibAssemblyScope>] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The import is a word in the configuration — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the context is realised again from it, with its environments, targets and everything else the configuration says, so what the runspace resolves is always what its configuration says and `(Get-FathomContext).Options.Mibs` shows it. Files pipe in from Get-ChildItem. In a configuration file the same words are the `Mibs` section's `Modules` and `Directories` lists.
+Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The import is a word in the configuration — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the context is realised again from it, with its environments, targets and everything else the configuration says, so what the runspace resolves is always what its configuration says and `(Get-FathomContext).Options.Mibs` shows it. Files pipe in from Get-ChildItem, or a wildcard names them (`-Path ./mibs/*.mib`); however many there are, the context is realised once, after the last. In a configuration file the same words are the `Mibs` section's `Modules` and `Directories` lists.
 
 Each file is also compiled into the module's types, by the same emitter the SDK's build uses for the modules it ships: parse, generate, compile, sign, each a stage of the progress bar, naming the module. The compiled assembly, `Fathom.Mibs.<MODULE>.dll`, goes into the -Scope's cache beside a manifest signed with that scope's key, and its path joins the configuration's `Mibs.Assemblies`. From then on Get-SnmpTable hands back the module's tables as their compiled records, Get-SnmpValue its groups as their records, and Get-SnmpModule the module as its snapshot — exactly as for IF-MIB. The next session, or a service reading the same configuration file, loads the cached assembly without compiling; a change to the MIB file, or a new Fathom, makes it stale, and it is compiled again rather than loaded. A file that parses but does not compile is an error (`MibCompileFailed`, InvalidData) naming the module, and the context stays as it was; in a directory it is a warning and the rest import.
 
@@ -170,6 +172,7 @@ A directory imported with -PassThru: the three nodes of ACME-PSU-MIB, and the se
 ### EXAMPLE 3
 
 ```powershell
+$null = New-Item -ItemType Directory -Path ./more-mibs
 Import-SnmpMib -Path ./more-mibs -WhatIf
 $mibs = (Get-FathomContext).Options.Mibs
 $mibs.Modules | Split-Path -Leaf
@@ -251,17 +254,32 @@ What the imports compiled: one signed assembly per file, named for its module, i
 ## PARAMETERS
 
 ### -Path
-A `.mib` file, or a directory of them; a relative path is taken from the current location. A file joins the configuration's `Mibs.Modules`, a directory its `Mibs.Directories`. Pipes in from Get-ChildItem, which binds by FullName or PSPath.
+A `.mib` file, or a directory of them, or a wildcard naming several (`./mibs/*.mib`); a relative path is taken from the current location. A file joins the configuration's `Mibs.Modules`, a directory its `Mibs.Directories`. A path that names nothing is a PathNotFound error, and the rest still import.
 
 ```yaml
-Type: String
-Parameter Sets: (All)
-Aliases: PSPath, FullName
+Type: String[]
+Parameter Sets: Path
+Aliases:
 
 Required: True
 Position: 0
 Default value: None
-Accept pipeline input: True (ByPropertyName, ByValue)
+Accept pipeline input: True (ByValue)
+Accept wildcard characters: True
+```
+
+### -LiteralPath
+A file or directory taken exactly as written, wildcard characters and all. What a file piped from Get-ChildItem binds to, by its PSPath or FullName.
+
+```yaml
+Type: String[]
+Parameter Sets: LiteralPath
+Aliases: PSPath, FullName, LP
+
+Required: True
+Position: Named
+Default value: None
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 

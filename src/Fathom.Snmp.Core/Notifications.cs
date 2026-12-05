@@ -53,8 +53,7 @@ public static class SnmpNotifications
     /// <summary>
     /// Begin a fluent trap <b>bound to</b> <paramref name="sender"/>, so the builder can send itself.
     /// <para>
-    /// This is the seam a third-party <see cref="ISnmpNotificationSender"/> implements <see cref="ISnmpNotificationSender.Trap"/>
-    /// with. The interface configurations outside implementations — "test doubles and third-party senders
+    /// This is the seam <c>sender.Trap(oid)</c> forwards to, for every <see cref="ISnmpNotificationSender"/>. The interface configurations outside implementations — "test doubles and third-party senders
     /// handed to <see cref="SnmpNotificationSenderCollection"/>" — but the only way to bind a builder to a sender was an
     /// internal constructor, so an implementation outside this assembly could return only an UNBOUND
     /// builder, whose <c>SendAsync()</c> throws. A collection fanned out over such senders therefore failed on
@@ -93,7 +92,7 @@ public static class SnmpNotifications
 /// <c>SnmpNotifications.Trap(oid).WithUptime(t).Add(..).Build()</c>. Send the built notification through one
 /// sender (<see cref="SendAsync(ISnmpNotificationSender, CancellationToken)"/>), through every sender of a
 /// collection (<see cref="SendAsync(SnmpNotificationSenderCollection, CancellationToken)"/>), or — when minted from a
-/// sender's own <see cref="ISnmpNotificationSender.Trap"/>/<see cref="ISnmpNotificationSender.Inform"/> — directly with
+/// sender's own <c>sender.Trap(oid)</c> or <c>sender.Inform(oid)</c> — directly with
 /// <see cref="SendAsync(CancellationToken)"/>.
 /// </summary>
 public sealed class SnmpNotificationBuilder
@@ -178,21 +177,6 @@ public interface ISnmpNotificationSender
     /// <summary>Where notifications are sent.</summary>
     SnmpTarget Target { get; }
 
-    // DEFAULT interface methods, not members every implementer writes. Both built-in senders wrote the same
-    // two lines and touched nothing but `this`, and an outside implementer could not write them CORRECTLY at
-    // all: the binding constructor is internal, so a third-party sender could return only an UNBOUND builder
-    // whose SendAsync() throws at send time rather than at composition (the hole recorded on
-    // SnmpNotifications.Trap(Oid, ISnmpNotificationSender)). As defaults, the binding is the interface's own
-    // and no implementer can get it wrong. Override only to return a different builder shape.
-
-    /// <summary>Begin a fluent trap to this destination — a builder already bound to this sender, so
-    /// <c>sender.Trap(oid)…SendAsync()</c> sends itself.</summary>
-    /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
-    SnmpNotificationBuilder Trap(Oid trapOid) => SnmpNotifications.Trap(trapOid, this);
-
-    /// <summary>Begin a fluent inform to this destination — a builder already bound to this sender.</summary>
-    /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
-    SnmpNotificationBuilder Inform(Oid trapOid) => SnmpNotifications.Inform(trapOid, this);
     /// <summary>
     /// Send a notification. On the interface so any implementation — including test doubles and
     /// third-party senders handed to <see cref="SnmpNotificationSenderCollection"/> — can be the send seam, not just the
@@ -201,6 +185,32 @@ public interface ISnmpNotificationSender
     /// trap, or whether the inform was acknowledged.
     /// </summary>
     Task<bool> SendAsync(SnmpNotification notification, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// <b>A sender begins its own notifications</b>: <c>sender.Trap(oid)…SendAsync()</c>, a builder already bound to it.
+/// </summary>
+/// <remarks>
+/// They were default interface members, which C# reaches only through the interface: on a variable typed as the
+/// <see cref="SnmpNotificationSender"/> a factory returns, <c>sender.Trap(oid)</c> did not compile (CS1061). As
+/// extension members of the interface they are one definition that every sender has, whatever its variable says,
+/// and still no implementer writes the binding, which only <see cref="SnmpNotifications.Trap(Oid, ISnmpNotificationSender)"/>
+/// can make.
+/// </remarks>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "C# 14 extension blocks compile to nested marker types; there is no nested type in the source")]
+public static class SnmpNotificationSenderExtensions
+{
+    /// <param name="sender">The sender the notification goes through.</param>
+    extension(ISnmpNotificationSender sender)
+    {
+        /// <summary>Begin a fluent trap to this destination — a builder already bound to this sender.</summary>
+        /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
+        public SnmpNotificationBuilder Trap(Oid trapOid) => SnmpNotifications.Trap(trapOid, sender);
+
+        /// <summary>Begin a fluent inform to this destination — a builder already bound to this sender.</summary>
+        /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
+        public SnmpNotificationBuilder Inform(Oid trapOid) => SnmpNotifications.Inform(trapOid, sender);
+    }
 }
 
 /// <summary>
@@ -228,8 +238,7 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
     /// <inheritdoc/>
     public SnmpTarget Target { get; }
 
-    // Trap/Inform are the interface's default implementations — the two copies that used to live here (and
-    // an identical pair on V3SnmpNotificationSender) were byte-identical to them.
+    // Trap/Inform are the interface's extension members (SnmpNotificationSenderExtensions), for this sender and every other.
 
     /// <inheritdoc/>
     public async Task<bool> SendAsync(SnmpNotification notification, CancellationToken cancellationToken = default)
@@ -240,6 +249,8 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
         SnmpVersion version = notification.Version ?? Target.Version;
         SnmpNotifications.RequireSendable(version, notification.Kind);   // the target's version just stamped on
         SnmpMessage stamped = notification.ToMessage(version, notification.Community ?? Target.Community.Reveal(), id);
+        // RFC 3584 §3.2 (2): a trap leaving at version 1 from where it originates names this entity's address.
+        if (version == SnmpVersion.V1) stamped = stamped with { Pdu = TrapV1Translation.Originating(stamped.Pdu, SourceAddress(Target.ResolvedEndPoint)) };
         using var buffer = new PooledBufferWriter();
         _codec.Encode(stamped, buffer);
 
@@ -282,6 +293,29 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
         await _transport.SendAsync(buffer.WrittenMemory, Target.ResolvedEndPoint, cancellationToken).ConfigureAwait(false);
         return true;
     }
+
+    /// <summary>
+    /// The address this host sends from to reach <paramref name="manager"/> — its own address as that manager
+    /// sees it, which is what an RFC 1157 agent-addr is for. Connecting a UDP socket sends nothing: it has the
+    /// host choose, by its routing, the local address a datagram to that destination leaves from, and the
+    /// socket then says which. The substrate's sockets are bound to no address in particular and so cannot
+    /// say; and of a host's several addresses this is the one a manager can match against the datagram's source.
+    /// </summary>
+    private static IPAddress SourceAddress(IPEndPoint manager)
+    {
+        try
+        {
+            using var route = new Socket(manager.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+            route.Connect(manager);
+            return ((IPEndPoint)route.LocalEndPoint!).Address;
+        }
+        catch (SocketException)
+        {
+            // No route to learn an address by. The header then says 0.0.0.0, RFC 3584's "not said", and the
+            // send that follows is what reports the route.
+            return IPAddress.Any;
+        }
+    }
 }
 
 /// <summary>Mints <see cref="SnmpNotificationSender"/>s over the shared substrate — the outbound mirror of <see cref="ISnmpChannelFactory"/>.</summary>
@@ -323,6 +357,7 @@ public sealed class SnmpNotificationSenderFactory : ISnmpNotificationSenderFacto
         // Traps sent at v3 are authoritative on OUR side, so they need an engine identity. A registered
         // SnmpEngineIdentity is the durable one (persist it — RFC 3414 §2.2); absent that, one ephemeral
         // identity per factory keeps a process's traps coherent (32473 is the RFC 5612 example enterprise).
+        // One identity, so one clock: a sender is minted per call, and each tells the identity's engine time.
         _identity = new Lazy<SnmpEngineIdentity>(() => identity ?? SnmpEngineIdentity.Create(32473));
     }
 
@@ -509,6 +544,7 @@ public sealed record SnmpNotification(
     /// <param name="message">The decoded trap or inform.</param>
     /// <param name="source">The sender's endpoint (the ephemeral port it sent from, not its agent port).</param>
     /// <param name="timeProvider">The clock to stamp <see cref="ReceivedAt"/> from (default <see cref="TimeProvider.System"/>) — the receiver passes the one it was composed with, so a test clock reaches the trap path.</param>
+    /// <exception cref="SnmpProtocolException">The message binds <c>sysUpTime.0</c> to something other than TimeTicks.</exception>
     public static SnmpNotification From(SnmpMessage message, IPEndPoint source, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -520,7 +556,7 @@ public sealed record SnmpNotification(
         // position. The same names later in the list are the sender's payload -- a notification reporting
         // another device's uptime -- and stay there.
         int at = 0;
-        if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SysUpTime0)) uptime = TimeSpan.FromMilliseconds(all[at++].Value.AsUInt64() * 10);
+        if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SysUpTime0)) uptime = UptimeOf(all[at++].Value);
         if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SnmpTrapOid0)) trapOid = all[at++].Value.AsOid();
         for (; at < all.Count; at++) payload.Add(all[at]);
         return new SnmpNotification(source, message.Version, message.Pdu.Type, trapOid, uptime, payload)
@@ -532,6 +568,18 @@ public sealed record SnmpNotification(
             ReceiveContext = System.Diagnostics.Activity.Current?.Context ?? default,
         };
     }
+
+    /// <summary>
+    /// What a sender bound to <c>sysUpTime.0</c>, as the duration it is. SNMPv2-MIB gives the object one
+    /// syntax, TimeTicks, and RFC 3416 §4.2.6 puts it first in every notification, so a binding of any other
+    /// type is a malformed notification and is refused as one. Read as a number whatever its type, INTEGER −1
+    /// or a Counter64 is a duration no <see cref="TimeSpan"/> holds, and that arithmetic fault is not among
+    /// the things a receive loop expects of a datagram.
+    /// </summary>
+    private static TimeSpan UptimeOf(SnmpValue bound)
+        => bound.Type is SmiType.TimeTicks
+            ? ((TimeTicks)bound).ToTimeSpan()
+            : throw new SnmpProtocolException($"the notification binds sysUpTime.0 to {bound.Type}; its syntax is TimeTicks (RFC 3416 §4.2.6)");
 
     /// <summary>
     /// The wire form: the RFC 3416 preamble (<c>sysUpTime.0</c>, then <c>snmpTrapOID.0</c>) followed by the

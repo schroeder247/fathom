@@ -42,7 +42,7 @@ Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sy
 Output:
 
 ```text
-core-1 up 00:20:34.5600000
+core-1 up 00:20:34.56
 ```
 
 A name means every instance it names: a scalar's is its one instance, so `sysName` reads `sysName.0`, and a column's

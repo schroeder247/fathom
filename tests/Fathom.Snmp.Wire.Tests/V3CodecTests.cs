@@ -255,6 +255,45 @@ public sealed class V3CodecTests
         Assert.Equal(SnmpSecurityLevel.AuthPriv, back.SecurityLevel);       // the flags are still read
     }
 
+    /// <summary>
+    /// <b>Nor is its key derived.</b> A trap receiver localizes a user's keys to whichever engine a datagram
+    /// names before the MAC can be checked — checking it is what the localized key is for — and the privacy
+    /// key was derived with them. Under the Reeder AES-192/256 extension over MD5 or SHA-1 that key re-runs
+    /// RFC 3414's megabyte expansion per engine, so every forged trap naming a known user bought one. The
+    /// privacy key is step 8's, and is derived when a message has got that far.
+    /// </summary>
+    /// <remarks>
+    /// Stated without a stopwatch. The user's privacy protocol here is one nothing can derive a key for, so
+    /// the derivation throws whenever it runs: a forged message still decodes — unauthenticated, unopened —
+    /// and asking for the key shows the derivation it never reached is the throwing one.
+    /// </remarks>
+    [Fact]
+    public void A_message_that_fails_authentication_never_derives_its_users_privacy_key()
+    {
+        var user = new UsmUser
+        {
+            UserName = "fathom-admin",
+            Auth = AuthProtocol.HmacSha256,
+            AuthPassword = "authpass-01",
+            Priv = (PrivProtocol)99,
+            PrivPassword = "privpass-01",
+        };
+        byte[] ku = UsmCrypto.Ku(AuthProtocol.HmacSha256, "authpass-01");
+        var keys = new UsmUserKeys(user, authKu: ku, privKu: ku);
+        UsmCredentials forger = Credentials(AuthProtocol.HmacSha256, PrivProtocol.Aes128) with
+        {
+            AuthKey = UsmCrypto.PasswordToKey(AuthProtocol.HmacSha256, Encoding.ASCII.GetBytes("not-the-auth-pass"), EngineId),
+        };
+        byte[] wire = V3Codec.Encode(SampleMessage(), forger, Salt);
+
+        V3Message back = V3Codec.Decode(wire, (engineId, _) => keys.Localize(engineId.Span), out bool authenticated, out bool decrypted);
+
+        Assert.False(authenticated);
+        Assert.False(decrypted);
+        Assert.Null(back.ScopedPdu);
+        Assert.Throws<ArgumentOutOfRangeException>(() => keys.Localize(EngineId).PrivKey);
+    }
+
     [Fact]
     public void An_authenticated_message_whose_privacy_key_does_not_open_it_has_an_absent_scoped_pdu()
     {

@@ -43,7 +43,25 @@ public abstract record MibRow<[DynamicallyAccessedMembers(MibPlan.Members)] TSel
     /// <summary>The columns an agent can answer, in arc order.</summary>
     public static IReadOnlyList<SnmpObjectReference> Columns => Plan.Value.Columns;
 
-    /// <summary>Bind one row. A column the agent did not report keeps its type's default; the INDEX parts are decoded from the row's arcs.</summary>
+    // A cell the agent got wrong -- a Gauge32 where the column is a Counter32, a date that is not one -- is that cell's
+    // problem, not the table's: it keeps its type's default, as a column the agent did not report does, and the rows
+    // read beside it are not thrown away with it. The typed scalar read still refuses such a value (§5.9x); a table is
+    // a walk, and one wrong cell in it is the device's, not the caller's.
+    private static bool Readable(SnmpValue value, Func<SnmpValue, object?> read, out object? cell)
+    {
+        try
+        {
+            cell = read(value);
+            return true;
+        }
+        catch (Exception unreadable) when (unreadable is InvalidCastException or FormatException or OverflowException or ArgumentException)
+        {
+            cell = null;
+            return false;
+        }
+    }
+
+    /// <summary>Bind one row. A column the agent did not report, or reported unreadably, keeps its type's default; the INDEX parts are decoded from the row's arcs.</summary>
     /// <param name="row">The row, as a walk shaped it.</param>
     public static TSelf Bind(SnmpRow row)
     {
@@ -52,7 +70,8 @@ public abstract record MibRow<[DynamicallyAccessedMembers(MibPlan.Members)] TSel
         var bound = new TSelf { Index = row.Index };
         foreach ((PropertyInfo property, MibObject column, Func<SnmpValue, object?> read) in plan.Cells)
         {
-            if (row.TryGetValue(column.Name, out SnmpValue value) && !value.IsException) property.SetValue(bound, read(value));
+            if (row.TryGetValue(column.Name, out SnmpValue value) && !value.IsException && Readable(value, read, out object? cell))
+                property.SetValue(bound, cell);
         }
 
         // RFC 2578 §7.7: the INDEX columns are not-accessible, so their values live in the row's trailing arcs.
@@ -476,6 +495,7 @@ internal static class MibPlan
         _ when type == typeof(Oid) => v => v.As<Oid>(),
         _ when type == typeof(TimeSpan) => v => v.As<TimeSpan>(),
         _ when type == typeof(IPAddress) => v => v.As<IPAddress>(),
+        _ when type == typeof(SnmpInetAddress) => v => v.As<SnmpInetAddress>(),
         _ when type == typeof(PhysicalAddress) => v => v.As<PhysicalAddress>(),
         _ when type == typeof(DateTimeOffset) => v => v.As<DateTimeOffset>(),
         _ when type == typeof(BitArray) => v => v.As<BitArray>(),
@@ -486,7 +506,7 @@ internal static class MibPlan
         _ when type == typeof(Counter64) => v => v.As<Counter64>(),
         _ when type == typeof(TimeTicks) => v => v.As<TimeTicks>(),
         _ when type == typeof(IpAddress) => v => v.As<IpAddress>(),
-        _ when type.IsEnum => v => Enum.ToObject(type, v.AsInt64()),
+        _ when type.IsEnum => v => v.AsEnum(type),                          // an INTEGER's number, or BITS as [Flags]
         _ => throw new NotSupportedException($"A MIB shape's property cannot be a {type}: SnmpValue.As<T> reads no such type."),
     };
 }

@@ -29,7 +29,8 @@ await using var receiver = new UdpSnmpNotificationReceiver(
 | `FathomStreamPolicy.DropOldest(n)` | the oldest waiting notification is discarded for the newest |
 | `FathomStreamPolicy.DropNewest(n)` | the arriving notification is discarded; what is waiting is kept |
 
-`IsLossy` says whether a policy can drop. In the configuration the same words are `Buffer:` and `WhenFull:`
+A receiver given no policy is `Unbounded`: it loses nothing unless you choose what it may lose. Give one that faces
+trap storms, or a reader that can stall, a bound. `IsLossy` says whether a policy can drop. In the configuration the same words are `Buffer:` and `WhenFull:`
 under a receiver — see [Send and receive traps and informs](traps-and-informs.md#2-declare-the-receiver-in-the-configuration).
 
 ## 2. Count the loss

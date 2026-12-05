@@ -50,7 +50,7 @@ public class ErrorStatusTranslationTests
     [InlineData(15, 5)]     // undoFailed
     public void A_v2_error_status_folds_to_the_v1_status_RFC_3584_names(int version2, int version1)
     {
-        Assert.Equal(version1, SnmpErrorStatus.ToVersion1(version2));
+        Assert.Equal((SnmpErrorStatus)version1, ((SnmpErrorStatus)version2).ToVersion1());
     }
 
     /// <summary>
@@ -64,6 +64,6 @@ public class ErrorStatusTranslationTests
     [InlineData(int.MaxValue)]
     public void An_unknown_status_still_folds_into_the_set_a_v1_manager_can_name(int unknown)
     {
-        Assert.InRange(SnmpErrorStatus.ToVersion1(unknown), SnmpErrorStatus.NoError, SnmpErrorStatus.GenErr);
+        Assert.InRange(((SnmpErrorStatus)unknown).ToVersion1(), SnmpErrorStatus.NoError, SnmpErrorStatus.GenErr);
     }
 }

@@ -84,15 +84,19 @@ public sealed class SnmpMibSource : IDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1024:Use properties where appropriate", Justification = "the framework's shape for a reload token (IConfiguration, IFileProvider), and a new token each ask")]
     public IChangeToken GetReloadToken() => new CancellationChangeToken(_reload.Token);
 
+    // Runs on the settle timer's thread and on the options monitor's change callback, where an exception that
+    // escapes ends the process: so reading the graph is inside the guard too, since a graph its validation refuses
+    // throws from CurrentValue.
     private void Rebuild()
     {
-        SnmpMibOptions? mibs = _options.CurrentValue.Mibs;
         CancellationTokenSource previous;
         lock (_gate)
         {
             if (_disposed) return;
+            SnmpMibOptions? mibs;
             try
             {
+                mibs = _options.CurrentValue.Mibs;
                 _current = Build(mibs);
             }
 #pragma warning disable CA1031 // a corpus that will not import leaves the one that did in place, and says so

@@ -42,15 +42,17 @@ many varbinds — the RFC's batching, expressed as `IReadOnlyList<Oid>` in, `IRe
 |---|---|---|---|---|
 | §4.2.1 | GetRequest | `channel.GetAsync(oids)` | one PDU for as many oids as fit RFC 3417 §3.1's 1472 bytes (the smaller of that and the engine's `msgMaxSize` at v3), the parts answered in request order; a `tooBig` is asked again in half the size, remembered for the rest of the read; a nonexistent object returns **`noSuchObject`/`noSuchInstance` in the varbind** (v2c+), not an error-status. The **manager verifies correspondence**: a response must carry one binding per request binding, in order, or it is refused with `SnmpProtocolException` rather than handed to a caller that would read it positionally | **C\*** |
 | §4.2.2 | GetNextRequest | `channel.WalkAsync(root)` on a v1 target (one GETNEXT per step) | returns the lexicographic successor; past the end → **`endOfMibView`**, which ends the walk | **C\*** |
-| §4.2.3 | GetBulkRequest | `channel.WalkAsync(root)` on v2c and v3 (`SnmpChannel.BulkRepetitions` = 25 successors per round trip); `SnmpAgent` answers it | non-repeaters processed once; repeaters iterated up to max-repetitions, each advancing by GETNEXT; v2c+ only | **C\*** |
-| §4.2.4 | Response | (decoded automatically) | error-status ≠ 0 raised as `SnmpErrorException(status, index)` with the RFC name | **C** |
+| §4.2.3 | GetBulkRequest | `channel.WalkAsync(root)` on v2c and v3 (`SnmpChannel.BulkRepetitions` = 25 successors per round trip); `SnmpAgent` answers it | non-repeaters processed once; repeaters iterated up to max-repetitions, each advancing by GETNEXT; the answer is positional, a repeater that has ended keeping `endOfMibView` in its slot of every later repetition, and the repetitions stop after the first in which every repeater has ended, so a large max-repetitions over an ended tree costs one repetition (`A_finished_repeater_keeps_its_place_in_every_later_repetition`, `A_getbulk_with_nothing_left_to_repeat_returns_at_once`); bindings are only ever dropped from the end, a non-repeater that does not fit ending the response there; v2c+ only | **C\*** |
+| §4.2.4 | Response | (decoded automatically) | error-status ≠ 0 raised as `SnmpErrorException(status, index)` with the RFC name; a reply must be a Response PDU from the address asked, so a request reflected back is refused rather than read as NULL values; a reply that does not decode is `SnmpProtocolException` naming the target, never the decoder's own exception (`A_reply_that_cannot_be_decoded_is_a_protocol_failure_naming_the_target`) | **C** |
 | §4.2.5 | SetRequest | `channel.SetAsync(bindings)` | **two-phase on the agent**: every varbind is judged first (phase 1, in the RFC's precedence — `notWritable` where the agent does not hold the object or the MIB's MAX-ACCESS is not read-write/read-create, then `wrongType` where the value's type differs from the object's), and only then is the whole list applied (phase 2) — a refused varbind refuses the PDU with its 1-based index and writes nothing. No `commitFailed`/`undoFailed` path exists: a write into the twin cannot fail once judged. `AgentTests.A_set_of_a_read_only_object_is_refused_as_notWritable`, `A_set_of_the_wrong_type_is_refused_as_wrongType`, `A_set_is_all_or_nothing` | **C\*** |
 | §4.2.6 | SNMPv2-Trap | `SnmpNotifications.Trap(oid, sender)…SendAsync()` | fire-and-forget; RFC 3418 preamble auto-assembled | **C\*** |
 | §4.2.7 | InformRequest | `SnmpNotifications.Inform(oid, sender)…SendAsync()` | acknowledged exchange; **retransmitted with the same request-id up to `SnmpTarget.Retries`** until acknowledged (RFC 3413 §3.3), and `SendAsync` returns the ack — false only after every attempt went unanswered | **C\*** |
 
 **Walk** (`channel.WalkAsync(root)`) is GETBULK on v2c+ (RFC 3416 §4.2.3, the efficient table transport) with a
 GETNEXT floor for v1 (RFC 1157), terminating on `endOfMibView`, on the `noSuchName` a v1 agent answers past the end
-of its MIB (RFC 1157 §4.1.3), or the first OID leaving the subtree (RFC 3413 §3.1). Verified:
+of its MIB (RFC 1157 §4.1.3), or the first OID leaving the subtree (RFC 3413 §3.1). An agent that answers an OID that does
+not increase — the same one for ever, or one behind — ends the walk too, as a `SnmpProtocolException` after the rows
+already read, so a looping agent is never read as a complete table (`A_walk_whose_oids_do_not_increase_ends_as_a_protocol_failure_after_the_rows_read`). Verified:
 `BulkWalkTests.A_walk_costs_as_many_round_trips_as_the_version_allows` (one GETBULK round trip per twenty-five
 successors on v2c and v3, one GETNEXT per object on v1), `ChannelTests.A_walk_follows_the_subtree_and_stops_at_its_edge`,
 `AgentTests.A_walk_of_the_whole_set_terminates`; the debugger observes the walk PDU as `GetBulkRequest`. No named test pins the v1 `noSuchName` ending on this branch.
@@ -99,13 +101,13 @@ genErr, two-phase SET writes-nothing-on-mismatch, GETBULK size cap).
 
 RFC 1157's enumeration stops at `genErr(5)`; everything above it arrived with RFC 3416. A bilingual agent
 validates in the v2 vocabulary and must answer a v1 caller in v1's, so every error-status leaving on a v1
-response passes through `SnmpErrorStatus.ToVersion1`:
+response passes through `SnmpErrorStatus.ToVersion1()`:
 
 | RFC 3416 status | v1 |
 |---|---|
 | `noError(0)` … `genErr(5)` | unchanged — RFC 1157's own set |
-| `noAccess(6)`, `noCreation(11)`, `inconsistentValue(12)`, `authorizationError(16)`, `notWritable(17)`, `inconsistentName(18)` | `noSuchName(2)` |
-| `wrongType(7)`, `wrongLength(8)`, `wrongEncoding(9)`, `wrongValue(10)` | `badValue(3)` |
+| `noAccess(6)`, `noCreation(11)`, `authorizationError(16)`, `notWritable(17)`, `inconsistentName(18)` | `noSuchName(2)` |
+| `wrongType(7)`, `wrongLength(8)`, `wrongEncoding(9)`, `wrongValue(10)`, `inconsistentValue(12)` | `badValue(3)` |
 | `resourceUnavailable(13)`, `commitFailed(14)`, `undoFailed(15)` | `genErr(5)` |
 
 The translation is applied by the **codec**, on the way to the wire, so it covers every response from every
@@ -118,7 +120,7 @@ vocabulary because that is the vocabulary it validates in; making each of them a
 is how one of them eventually does not. An out-of-view **GET** under v1 likewise answers `noSuchName(2)` with the binding index rather than
 masking to `noSuchObject`, which is a context-specific NULL tag a v1 manager cannot decode. Verified:
 `AgentTests.A_missing_object_is_noSuchObject_at_v2c_and_noSuchName_at_v1`; the translation itself is
-`SnmpErrorStatus.ToVersion1` (`SnmpException.cs`). No named test pins the v1 `badValue` translation or the
+`SnmpErrorStatus.ToVersion1()` (`SnmpException.cs`). No named test pins the v1 `badValue` translation or the
 out-of-view v1 GET on this branch.
 
 **Access control admits both community versions.** RFC 3584 §2.1 makes the community the security name for
@@ -136,9 +138,9 @@ manager exactly like a wrong community.
 | §3.1 | Authoritative engine boots/time in the response | `UsmEngine` stamps its own `_boots`/`EngineTime` | **C** |
 | §3.2 (7) | **Timeliness window** (replay protection) | `UsmEngine.IsTimely`: boots must equal, `\|Δtime\| ≤ 150s`, boots ≠ 2³¹−1; else an **authNoPriv** authenticated `usmStatsNotInTimeWindows` Report (never encrypted — and never the data) | **C** |
 | §3.2 steps 3→8, in order | The other USM Reports | step 5 `usmStatsUnsupportedSecLevels` (msgFlags claim auth or priv the user lacks; noAuthNoPriv), step 6 `usmStatsWrongDigests` (unauthenticated; for an authPriv message the class is unknown, so the reportable flag decides per RFC 3412 §7), step 8 `usmStatsDecryptionErrors` (authenticated payload that does not decrypt; request-id 0 per RFC 3412 §7.1). The codec never decrypts a message whose MAC did not verify (`V3Message.ScopedPdu` is absent). Counters are live per engine (`UsmEngine.Stats`); msgMaxSize is clamped to RFC 3412 §6.2's 484 floor; msgSecurityModel ≠ 3 is discarded | **C** |
-| §2.2 | snmpEngineID and snmpEngineBoots in non-volatile storage | `SnmpEngineIdentity.FromFile` — reads, increments and writes both at startup; the counter latches at 2³¹−1 rather than wrapping. `SnmpEngineIdentity.Create` mints an RFC 3411 §5 ID (enterprise number, format 5, 16 random octets) | **C** |
+| §2.2 | snmpEngineID and snmpEngineBoots in non-volatile storage | `SnmpEngineIdentity.FromFile` — reads, increments and writes both at startup; the counter latches at 2³¹−1 rather than wrapping. An agent or receiver given a fixed `EngineId` counts its starts too, in `EngineIdFile` when that is given and in the engine's own file under the process's state directory otherwise, and one that cannot keep the count does not start (`An_agent_with_a_configured_engine_id_counts_its_starts`). `SnmpEngineIdentity.Create` mints an RFC 3411 §5 ID (enterprise number, format 5, 16 random octets). snmpEngineTime is the identity's, one clock however many senders speak for it (`Senders_under_one_engine_identity_tell_one_engine_time`) | **C** |
 | §4 | Engine-ID discovery | empty or WRONG engineID → `usmStatsUnknownEngineIDs` Report; known engine + unknown user → `usmStatsUnknownUserNames` Report → localize. The unauthenticated discovery Report teaches the **engine ID only**: an auth user starts at boots = time = 0 and adopts the clock from the authenticated `usmStatsNotInTimeWindows` Report; an `usmStatsUnknownEngineIDs` Report against a cached engine evicts the entry and rediscovers once (a re-provisioned agent) | **C\*** |
-| §3.2 (7b) | Non-authoritative timeliness | the CLIENT also rejects authenticated replies/reports whose engine clock runs backwards (boots below known, or stale time beyond the 150 s window) — replay protection both directions — and adopts forward-moving clocks from authenticated replies (latestReceivedEngineTime). Credential-failure Reports (unknownUserNames, wrongDigests, unsupportedSecLevels, decryptionErrors) surface as `SnmpAuthenticationException` naming the counter | **C** |
+| §3.2 (7b) | Non-authoritative timeliness | the CLIENT also rejects authenticated replies/reports whose engine clock runs backwards (boots below known, or stale time beyond the 150 s window) — replay protection both directions — and adopts forward-moving clocks from authenticated replies (latestReceivedEngineTime). Credential-failure Reports (unknownUserNames, wrongDigests, unsupportedSecLevels, decryptionErrors) surface as `SnmpAuthenticationException` naming the counter A reply that fails authentication is discarded and the request waits on for one that authenticates (RFC 3414 §3.2 step 6), so a forger who sees the message-id cannot fail the poll; the clock is adopted only after the reply's engine ID is checked; an error-status reply is held to step 12b like any other, so an encrypted SET refused in cleartext is a downgrade; a Report outside the usmStats counters is raised naming its counter (`A_forged_reply_that_does_not_authenticate_is_discarded_and_the_genuine_one_is_read`) | **C** |
 | HMAC | Auth (truncated HMAC) | `UsmCrypto` MD5/SHA1/SHA-256/384/512 (RFC 7860; SHA-224 omitted — no BCL HMACSHA224) | **C\*** |
 | RFC 3826 | Privacy | AES-128/192/256-CFB (IV = boots‖time‖salt per RFC 3826; 192/256 keys extended per draft-blumenthal-aes-usm-04 — Blumenthal Hash-append or Reeder re-localization, pinned to cross-implementation vectors) and CBC-DES (IV = pre-IV⊕salt per RFC 3414 §8.1.1.1; the salt itself is a random-start 64-bit counter rather than the RFC's boots‖integer construction — interop-safe, the salt travels in msgPrivacyParameters) | **C\*** |
 
@@ -179,9 +181,9 @@ type. This is "the MIB is the type system" at the value level.
 | Counter32 | `Counter32` (wrap-safe `DeltaFrom`) | DateAndTime | `DateTimeOffset` |
 | Gauge32 / Unsigned32 | `Gauge32` / `Unsigned32` | MacAddress / PhysAddress | `PhysicalAddress` |
 | Counter64 | `Counter64` | TruthValue | `bool` |
-| TimeTicks | `TimeTicks` → `TimeSpan` | BITS | `BitArray` |
-| IpAddress | `IpAddress` → `IPAddress` | RowStatus, InetAddress… | enums |
-| OBJECT IDENTIFIER | `Oid` | — | — |
+| TimeTicks | `TimeTicks` → `TimeSpan` | BITS | a generated `[Flags]` enum (bit 0 = the first octet's high-order bit, RFC 3417 §8(3)); `BitArray` |
+| IpAddress | `IpAddress` → `IPAddress` | RowStatus, InetAddressType… | enums |
+| OBJECT IDENTIFIER | `Oid` | InetAddress (RFC 4001) | `SnmpInetAddress`: the octets, read as an `IPAddress` (an IPv6 zone its `ScopeId`), a `Zone` or a `Host`; `InetAddressIPv4`/`IPv6` are `IPAddress` |
 | OCTET STRING | `byte[]` | — | — |
 
 `SnmpValue.As<T>()` is the single conversion source of truth; each branch defers to the explicit operator
@@ -227,6 +229,11 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
 
 ## Deliberate scope (what Fathom does not claim)
 
+- **Each security model is its own engine's.** A listener with no USM engine answers v1 and v2c only: a datagram
+  whose version field says 3 is discarded unread (RFC 3412 §6: an SNMPv3 message is the USM envelope, never a community
+  message), and the community codec refuses one (`A_v3_labelled_community_message_is_dropped_by_a_listener_with_no_engine`).
+  It once reached the agent as an already-authenticated USM principal named by its community string.
+
 - **The built-in agent serves v1/v2c/v3 with version-correct signalling** (see the table above), and its
   write policy is exactly what the MIB states: a SET of an object whose MAX-ACCESS is not `read-write` or
   `read-create` answers `notWritable(17)` (judged before `wrongType`, in the RFC's precedence — the judgement
@@ -238,17 +245,24 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   holds objects no compiled MIB names, and those stay writable — but never with a value of another type than
   they hold. `noCreation` is not emitted — a SET of an object the agent does not hold is `notWritable`; row
   creation is RowStatus's job (RFC 2579 §2.6, the row in the table above) and is not implemented.
-- **The size budget is enforced everywhere**: GETBULK truncates repetitions to fit (§4.2.3, never `tooBig`);
-  GET/GETNEXT/SET answer the §4.2.1/§4.2.5 alternate response — error-status `tooBig`, index 0, an EMPTY
-  varbind list — when the response would exceed the requester's budget (a SET is size-checked BEFORE the
-  commit, so a tooBig answer never leaves the store half-written).
+- **The size budget is enforced everywhere, on the whole message**: the budget is the size of the encoded message,
+  envelope and USM parameters included, not of its bindings alone, and never more than this host can send in one
+  datagram (`No_msgMaxSize_is_exceeded_at_any_size_under_the_widest_envelope`). GETBULK truncates repetitions to fit
+  (§4.2.3, never `tooBig`); GET/GETNEXT/SET answer the §4.2.1/§4.2.5 alternate response — error-status `tooBig`,
+  index 0, an EMPTY varbind list at v2c and v3, the request's own bindings at v1 (RFC 1157 §4.1.2) — when the
+  response would exceed it (a SET is size-checked BEFORE the commit, so a tooBig answer never leaves the store
+  half-written: `A_set_whose_answer_would_not_fit_is_tooBig_and_writes_nothing`).
 - **VACM implements the group/view subset of RFC 3415 §3.2**: community/USM principal → group, read/write
   views with subtree include/exclude and longest-prefix wins, enforced in the traversal. **Several
   communities really do map to different groups** — the com2sec half of the model, which was implemented but
   unreachable until a principal VACM has mapped became *vetted* (`SnmpRequestContext.PrincipalVetted`), the
   same rule that has always let a USM-vetted v3 principal past a responder's community check. A responder
   configured with `community: null` under a VACM therefore serves exactly the communities VACM declares, and
-  no others. NOT implemented:
+  no others. A principal VACM maps to a group
+  that was granted no view of the kind an operation needs (RFC 3415's `noSuchView`, or `noAccessEntry` for a group
+  granted nothing) is answered `authorizationError`, index 0 (RFC 3413 §3.2 (5)); at v1, which has no such status,
+  `noSuchName` naming the binding. An unknown principal is still dropped unanswered.
+  NOT implemented:
   contextName matching (`noSuchContext`), securityModel/securityLevel/contextPrefix dimensions in access
   selection, view-family MASKS (wildcard bits), and enforcement of the notify view — the view itself is
   modelled (`Grant(notifyView:)`, `AccessFor(group).Notify`, §2.5's third view), but no sender applies it
@@ -266,12 +280,42 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   view built from predicates could not be published through it if we ever did. Subtree rules therefore stay
   the default shape, and a predicate is the answer when a subtree genuinely cannot say it.
 - **Notifications at every version.** v1 traps are sent and received through the RFC 3584 §3.1/§3.2
-  translation (a received trap's `snmpTrapCommunity.0` carries `***`, never the community). v3 traps and
+  translation (a received trap's `snmpTrapCommunity.0` carries `***`, never the community). A notification carrying
+  a Counter64 cannot be translated (§3.2 (6)) and is refused before anything is sent; a v1 trap's agent-addr is the
+  address the trap leaves from, or `snmpTrapAddress.0` when the notification names where it began (§3.2 (2)). v3 traps and
   informs are sent by `V3SnmpNotificationSender` and received by a `UdpSnmpNotificationReceiver` with a
   `UsmEngine`: a trap under its sender's engine (RFC 3412 §6.4; keys derived for the engine ID it names,
   timeliness per RFC 3414 §3.2 step 7b against the learned sender clock), an inform under the receiver's
   (discovery, a v3 Response as the acknowledgement). A response echoes the request's contextEngineID
   (RFC 3412 §7.1 step 3).
-- **AgentX (RFC 2741) subagent hosting is not implemented.** The pieces of a managed-object agent that
-  *are* the supported surface: per-object write policy from MAX-ACCESS (above) and VACM per principal. The
-  RowStatus row lifecycle and out-of-process hosting of another agent's subtree are both missing.
+- **AgentX (RFC 2741), master and subagent (`Fathom.Snmp.AgentX`).** Both roles, over TCP and Unix-domain stream
+  sockets (§8), in either byte order (§6.1): the master answers in the order of the PDU it answers and starts PDUs in
+  the order a session opened in.
+  - *Master* (§7.1, §7.2). Open, Close, Register and Unregister (range registrations expanded, up to 4096 subtrees;
+    `duplicateRegistration` for the same subtrees at the same priority in one context), IndexAllocate and
+    IndexDeallocate (specific, `NEW_INDEX` never reused since start, `ANY_INDEX`; all or nothing), AddAgentCaps and
+    RemoveAgentCaps (sysORTable and sysORLastChange, RFC 3418, in each context a subagent advertised in), Notify
+    (the sysUpTime.0/snmpTrapOID.0 preamble checked, the notification published and sent on to named managers), Ping.
+  - *Dispatch.* By §7.1.4.1's authority: the most specific registration containing an OID, then the lowest priority
+    value, then the earlier registration (a tie only overlapping ranges make, which the RFC leaves open). GETNEXT and
+    GETBULK cross regions as §7.2.5.3 continues them. GETBULK is sent as one GetBulk per region per column, with
+    `max_repetitions` lowered to what the response could carry. SET is TestSet, CommitSet, UndoSet and CleanupSet
+    across every part of the request, one SET at a time (§7.2.4). A subagent that does not answer in time is `genErr`
+    at its first binding (§7.2.5.1), and three in a row close its session with `reasonTimeouts`. AgentX-specific
+    errors reach a manager as `genErr`.
+  - *Access.* AgentX carries no principal (§9), so the master applies the request's VACM read view to what subagents
+    return, a GETNEXT stepping over what the view excludes, and its write view to what it would send them. v1 is
+    answered per RFC 3584 (a Counter64 stepped over, an exception value as `noSuchName`, RFC 2089's coexistence).
+  - *Subagent.* Answers Get, GetNext and GetBulk within each SearchRange's end (§7.2.3), and TestSet, CommitSet,
+    UndoSet and CleanupSet per §7.3.1's state machine. The agent it serves applies a write at TestSet and restores the
+    values it replaced at UndoSet, or at a CleanupSet without a commit. Answers `notOpen` for another session and
+    `parseError` for a payload it cannot read; re-opens and re-registers after a Close or a lost connection.
+  - *AgentX MIB (RFC 2742).* The master serves `agentxGeneral`, `agentxConnectionTable` (TDomain per RFC 3419),
+    `agentxSessionTable` and `agentxRegistrationTable` in the default context. `agentxSessionAdminStatus` is writable:
+    `down(2)` closes the session with `reasonByManager`.
+  - *Held to net-snmp 5.9* in the lab (`AgentXLabTests`): snmpd's master serving a Fathom subagent's subtree, and
+    `snmpd -X` registering its 393 regions (instance registrations among them) with Fathom's master, walked whole.
+  - *Not implemented:* the master does not order concurrent SETs per session beyond one at a time overall; a range
+    wider than 4096 subtrees is `requestDenied`; an IpAddress index is allocated only by value.
+- **The agent's own managed objects.** Per-object write policy from MAX-ACCESS (above) and VACM per principal. The
+  RowStatus row lifecycle is not implemented.

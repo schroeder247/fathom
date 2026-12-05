@@ -35,7 +35,6 @@ public static class SmiImporter
         logger ??= NullLogger.Instance;
         var collected = new List<SmiDiagnostic>();
         var raws = new List<SmiRawDefinition>();
-        var imports = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var conventions = new Dictionary<string, SmiTextualConvention>(StringComparer.Ordinal);
         int moduleCount = 0;
         foreach ((string source, string text) in sources)
@@ -50,7 +49,6 @@ public static class SmiImporter
                     // one of them, deterministically, rather than whichever module was read last.
                     foreach (SmiTextualConvention convention in module.TextualConventions)
                         conventions.TryAdd(convention.Name, convention);
-                    if (module.Imports.Count > 0) imports[module.Name] = module.Imports;
                 }
             }
             catch (Exception ex)
@@ -62,7 +60,7 @@ public static class SmiImporter
         IReadOnlyList<MibNode> nodes = Resolve(raws, baseProvider, logger, collected, conventions);
         logger.ModulesImported(moduleCount, nodes.Count);
         if (diagnostics is not null) foreach (SmiDiagnostic d in collected) diagnostics.Add(d);
-        return new MibImportResult(nodes, collected, imports);
+        return new MibImportResult(nodes, collected);
     }
 
     /// <summary>Resolve already-parsed definitions to OIDs.</summary>
@@ -76,8 +74,14 @@ public static class SmiImporter
         conventions ??= System.Collections.Frozen.FrozenDictionary<string, SmiTextualConvention>.Empty;
         ArgumentNullException.ThrowIfNull(definitions);
         logger ??= NullLogger.Instance;
-        var resolvedOid = new Dictionary<string, Oid>(StringComparer.Ordinal);
+        // A descriptor is unique within its module, not across modules (RFC 2578 §3.1): two vendors may each define
+        // `products`, and each module's `{ products 1 }` means its own. So what a definition resolved to is kept by
+        // (module, descriptor), and an anchor is looked for in the definition's own module first; only a descriptor
+        // the module does not define falls to the first other module that resolved it, then to the base corpus.
+        var resolved = new Dictionary<(string Module, string Name), (Oid Oid, MibNodeKind Kind)>();
+        var resolvedOid = new Dictionary<string, Oid>(StringComparer.Ordinal);                // the first module's, by name
         var resolvedKind = new Dictionary<string, MibNodeKind>(StringComparer.Ordinal);
+        var defined = definitions.Select(d => (d.Module, d.Name)).ToHashSet();
         // The anchors every module may take for granted. They come from the base MIB when there is one --
         // the corpus already defines iso, org, dod, internet, mgmt, mib-2, enterprises -- so an importer and
         // a name lookup can never disagree about where "enterprises" is.
@@ -90,7 +94,12 @@ public static class SmiImporter
             progress = false;
             foreach (SmiRawDefinition d in definitions)
             {
-                if (resolvedOid.ContainsKey(d.Name)) continue;
+                if (resolved.ContainsKey((d.Module, d.Name))) continue;
+                if (SnmpMib.WellKnownRoots.Any(root => root.Name == d.Name))
+                {
+                    resolved[(d.Module, d.Name)] = (resolvedOid[d.Name], d.Kind);           // a root restated is the root
+                    continue;
+                }
 
                 Oid oid;
                 if (d.Anchor.Length == 0)
@@ -100,21 +109,29 @@ public static class SmiImporter
                 }
                 else
                 {
-                    if (!TryAnchor(d.Anchor, resolvedOid, baseProvider, out Oid anchor)) continue;
+                    // The module's own anchor, once it resolves: never another module's of the same name meanwhile.
+                    Oid anchor;
+                    if (defined.Contains((d.Module, d.Anchor)))
+                    {
+                        if (!resolved.TryGetValue((d.Module, d.Anchor), out var own)) continue;
+                        anchor = own.Oid;
+                    }
+                    else if (!TryAnchor(d.Anchor, resolvedOid, baseProvider, out anchor)) continue;
                     oid = [.. anchor.Arcs, .. d.SubIds];   // one allocation via the CollectionBuilder (vs O(k²) Append)
                 }
 
-                resolvedOid[d.Name] = oid;
-                resolvedKind[d.Name] = d.Kind;
+                resolved[(d.Module, d.Name)] = (oid, d.Kind);
+                resolvedOid.TryAdd(d.Name, oid);
+                resolvedKind.TryAdd(d.Name, d.Kind);
                 progress = true;
             }
         }
 
-        var nodes = new Dictionary<string, MibNode>(StringComparer.Ordinal);
+        var nodes = new Dictionary<(string Module, string Name), MibNode>();
         var reportedUnresolved = new HashSet<string>(StringComparer.Ordinal);   // one diagnostic per name, however many duplicates
         foreach (SmiRawDefinition d in definitions)
         {
-            if (!resolvedOid.TryGetValue(d.Name, out Oid oid))
+            if (!resolved.TryGetValue((d.Module, d.Name), out var mine))
             {
                 if (logger.IsEnabled(LogLevel.Warning)) logger.DefinitionUnresolved(d.Name, d.Module, d.Anchor);
                 if (diagnostics is not null && reportedUnresolved.Add(d.Name))
@@ -122,24 +139,26 @@ public static class SmiImporter
                         $"unresolved OID: anchor '{d.Anchor}' is not defined in this import or the base corpus", d.Name));
                 continue;
             }
-            // First definition of a name wins — and its OID was resolved from its own anchor, so keep its
-            // kind/syntax too rather than letting a later duplicate pair a different module's metadata with
-            // this OID.
+            // Each module's definition of a name is its own node, at the OID its own anchor gave it; within one
+            // module the first definition wins, so a duplicate never pairs another's metadata with this OID.
+            Oid oid = mine.Oid;
             MibNodeKind kind = d.Kind;
-            // A scalar whose parent is a row is really a column.
-            if (kind == MibNodeKind.Scalar && resolvedKind.TryGetValue(d.Anchor, out MibNodeKind parentKind) && parentKind == MibNodeKind.Row)
+            // A scalar whose parent is a row is really a column: the parent its own module defines, else the first.
+            MibNodeKind? parentKind = resolved.TryGetValue((d.Module, d.Anchor), out var parent) ? parent.Kind
+                : resolvedKind.TryGetValue(d.Anchor, out MibNodeKind other) ? other : null;
+            if (kind == MibNodeKind.Scalar && parentKind == MibNodeKind.Row)
                 kind = MibNodeKind.Column;
             // The SYNTAX clause reduced to the base type it is. An object type that will not reduce is a
             // fact worth saying out loud: it means the module names a convention nothing in this import (or
             // the base corpus) defines, and every consumer downstream -- a SET's encoding, a template's
             // value type, a display hint -- silently loses its type. That used to be silent.
-            (SmiType? syntax, string? hint, string? labelled) = Reduce(d.Syntax ?? d.SyntaxTypeName, conventions);
+            (SmiType? syntax, string? hint, IReadOnlyList<SmiNamedNumber> labels) = Reduce(d.Syntax ?? d.SyntaxTypeName, conventions, baseProvider);
             if (syntax is null && kind is MibNodeKind.Scalar or MibNodeKind.Column && d.SyntaxTypeName is { Length: > 0 } named)
                 diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, d.Module,
                     $"SYNTAX '{named}' is neither a base type of RFC 2578 §7.1 nor a TEXTUAL-CONVENTION this "
                     + "import defines, so the object has no type: import the module that defines it", d.Name));
 
-            nodes.TryAdd(d.Name, new MibNode   // TryAdd IS first-definition-wins
+            nodes.TryAdd((d.Module, d.Name), new MibNode   // TryAdd IS first-definition-wins, within a module
             {
                 Name = d.Name,
                 Oid = oid,
@@ -151,7 +170,7 @@ public static class SmiImporter
                 DisplayHint = hint,
                 Units = d.Units,
                 Description = d.Description,
-                Enumeration = SmiParser.NamedNumbers(labelled),
+                Enumeration = labels,
                 Index = MibIndexCells.Index(d.Index),
                 Augments = d.Augments,
             });
@@ -170,28 +189,36 @@ public static class SmiImporter
     /// ones the RFC already fixed. The step limit is therefore not a guess about depth but a guard against a
     /// malformed corpus in which two conventions define each other.
     /// </remarks>
-    private static (SmiType? Syntax, string? DisplayHint, string? Labelled) Reduce(
-        string? syntax, IReadOnlyDictionary<string, SmiTextualConvention> conventions)
+    private static (SmiType? Syntax, string? DisplayHint, IReadOnlyList<SmiNamedNumber> Labels) Reduce(
+        string? syntax, IReadOnlyDictionary<string, SmiTextualConvention> conventions, SnmpMib? baseProvider)
     {
         string? hint = null;
         // The nearest clause that labels its numbers: the object's own `INTEGER { up(1) … }`, or the
         // convention's it names -- `SYNTAX IpAddressOriginTC` carries the convention's labels (M9).
-        string? labelled = null;
+        IReadOnlyList<SmiNamedNumber> labels = [];
         for (int step = 0; step < MaxConventionDepth && !string.IsNullOrWhiteSpace(syntax); step++)
         {
-            if (labelled is null && SmiParser.NamedNumbers(syntax).Count > 0) labelled = syntax;
-            if (MibIndex.ParseSyntax(syntax) is { } baseType) return (baseType, hint, labelled);
+            if (labels.Count == 0 && SmiParser.NamedNumbers(syntax) is { Count: > 0 } named) labels = named;
+            if (MibIndex.ParseSyntax(syntax) is { } baseType) return (baseType, hint, labels);
 
             // The declared type name is the clause's head token: `DisplayString (SIZE (0..255))` is a
             // DisplayString, constrained. Constraints narrow a type; they never change which type it is.
             string head = Head(syntax);
-            if (!conventions.TryGetValue(head, out SmiTextualConvention? convention)) return (null, hint, labelled);
+            if (!conventions.TryGetValue(head, out SmiTextualConvention? convention))
+            {
+                // A convention the import names and does not define -- a vendor's `SYNTAX TruthValue`, imported
+                // from SNMPv2-TC -- is the base corpus's: its objects carry what the convention reduces to.
+                // Without this the object had no type, so a SET of it went out as an OCTET STRING.
+                return baseProvider?.TypedBy(head) is { } typed
+                    ? (typed.Syntax, hint ?? typed.DisplayHint, labels.Count > 0 ? labels : typed.Enumeration)
+                    : (null, hint, labels);
+            }
 
             hint ??= convention.DisplayHint;   // the nearest hint wins; a refinement may restate its base's
             syntax = convention.Syntax;
         }
 
-        return (null, hint, labelled);
+        return (null, hint, labels);
     }
 
     // Two conventions that define each other would otherwise loop; the deepest real chain in the standard
@@ -221,6 +248,10 @@ public static class SmiImporter
 /// <summary>Loads and imports MIB text files from a directory (the vendor-MIB "MIBDIRS" model). A file holds one module or several — each is named from its own header, never from the file.</summary>
 public static class MibDirectoryLoader
 {
+    // What a directory's MIB modules are called (.mib/.txt, and the common .my/.smi spellings; none at all), in any case.
+    private static readonly System.Collections.Frozen.FrozenSet<string> ModuleExtensions =
+        System.Collections.Frozen.FrozenSet.ToFrozenSet([".mib", ".txt", ".my", ".smi", ""], StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// The files a directory word names. A plain directory is every file beneath it; a word with a wildcard
     /// (<c>mibs/cisco/**</c>, <c>mibs/**/*-MIB</c>, <c>vendors/*/</c>) is a glob, matched by the framework's
@@ -306,7 +337,7 @@ public static class MibDirectoryLoader
         // spellings) — reading EVERY file turned a .git object or a README into import diagnostics for
         // files nobody meant to import.
         foreach (string file in Files(directory)
-                     .Where(static f => Path.GetExtension(f).ToLowerInvariant() is ".mib" or ".txt" or ".my" or ".smi" or ""))
+                     .Where(static f => ModuleExtensions.Contains(Path.GetExtension(f))))
         {
             string source = Path.GetFileNameWithoutExtension(file);   // names the fragment only when the text has no header
             try { sources.Add((source, File.ReadAllText(file))); }

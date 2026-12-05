@@ -19,17 +19,39 @@ namespace Fathom.Snmp;
 public static class DateAndTime
 {
     /// <summary>Decode an 8- or 11-octet DateAndTime into a <see cref="DateTimeOffset"/>.</summary>
+    /// <exception cref="FormatException">The octets are not a date: see <see cref="TryParse"/>.</exception>
     public static DateTimeOffset Parse(ReadOnlySpan<byte> bytes)
+        => TryParse(bytes, out DateTimeOffset value)
+            ? value
+            : throw new FormatException($"'{Convert.ToHexString(bytes)}' is not a DateAndTime (RFC 2579): 8 or 11 octets, a year above zero, a month 1-12, a day 1-31, an offset of at most 13:59");
+
+    /// <summary>
+    /// Decode an 8- or 11-octet DateAndTime, or say it is not a date. RFC 2579 gives each field its range; a year of
+    /// zero is what HOST-RESOURCES-MIB writes for a date that is not known (RFC 2790's
+    /// <c>00 00 01 01 00 00 00 00</c>), which no <see cref="DateTimeOffset"/> is. A second of 60 is the leap second
+    /// the convention allows and the BCL has no place for: it reads as the second before.
+    /// </summary>
+    /// <param name="bytes">The OCTET STRING's octets.</param>
+    /// <param name="value">The date, when the octets are one.</param>
+    public static bool TryParse(ReadOnlySpan<byte> bytes, out DateTimeOffset value)
     {
-        if (bytes.Length is not (8 or 11)) throw new FormatException("DateAndTime must be 8 or 11 octets");
+        value = default;
+        if (bytes.Length is not (8 or 11)) return false;
         int year = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(bytes);
+        (byte month, byte day, byte hour, byte minute, byte second, byte deci) = (bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]);
+        if (year is 0 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) || hour > 23 || minute > 59 || second > 60 || deci > 9)
+            return false;
+
         TimeSpan offset = TimeSpan.Zero;
         if (bytes.Length == 11)
         {
+            if (bytes[8] is not ((byte)'+' or (byte)'-') || bytes[9] > 13 || bytes[10] > 59) return false;
             offset = new TimeSpan(bytes[9], bytes[10], 0);
             if (bytes[8] == (byte)'-') offset = -offset;
         }
-        return new DateTimeOffset(year, bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7] * 100, offset);
+
+        value = new DateTimeOffset(year, month, day, hour, minute, Math.Min(second, (byte)59), deci * 100, offset);
+        return true;
     }
 
     /// <summary>Encode a <see cref="DateTimeOffset"/> as the 11-octet DateAndTime form.</summary>
@@ -351,7 +373,7 @@ public readonly record struct Gauge32(uint Value) : ISmiValue<Gauge32>, ICompara
 }
 
 /// <summary>SMI Counter32 (RFC 2578): a non-negative integer that only increases and wraps at 2^32.</summary>
-public readonly record struct Counter32(uint Value) : ISmiValue<Counter32>, IComparable<Counter32>, ISpanFormattable, IParsable<Counter32>, ISpanParsable<Counter32>, IComparisonOperators<Counter32, Counter32, bool>
+public readonly record struct Counter32(uint Value) : ISmiValue<Counter32>, IComparable<Counter32>, ISpanFormattable, IParsable<Counter32>, ISpanParsable<Counter32>, IComparisonOperators<Counter32, Counter32, bool>, ISubtractionOperators<Counter32, Counter32, uint>
 {
 
     /// <summary>
@@ -359,6 +381,20 @@ public readonly record struct Counter32(uint Value) : ISmiValue<Counter32>, ICom
     /// single 2^32 wrap of the counter (the whole point of a monotonic counter).
     /// </summary>
     public uint DeltaFrom(Counter32 previous) => unchecked(Value - previous.Value);
+
+    /// <summary>
+    /// The increase from <paramref name="previous"/> to <paramref name="current"/>, wrap-safe: <c>now - before</c>, the
+    /// way a counter is read (RFC 2578 §7.1.6 gives a counter meaning only as a difference). Without this, the
+    /// implicit conversion to <see cref="uint"/> made <c>now - before</c> a plain subtraction, which in a checked
+    /// context throws on the wrap a counter is defined to make.
+    /// </summary>
+    public static uint operator -(Counter32 current, Counter32 previous) => current.DeltaFrom(previous);
+
+    /// <summary>The same difference under <c>checked</c>: a wrap is a counter's nature, not an overflow.</summary>
+    public static uint operator checked -(Counter32 current, Counter32 previous) => current.DeltaFrom(previous);
+
+    /// <summary>The named form of <c>-</c> (CA2225).</summary>
+    public static uint Subtract(Counter32 current, Counter32 previous) => current.DeltaFrom(previous);
 
     /// <summary>To uint.</summary>
     public static implicit operator uint(Counter32 v) => v.Value;
@@ -441,11 +477,20 @@ public readonly record struct Counter32(uint Value) : ISmiValue<Counter32>, ICom
 }
 
 /// <summary>SMI Counter64 (RFC 2578): a non-negative integer that only increases and wraps at 2^64.</summary>
-public readonly record struct Counter64(ulong Value) : ISmiValue<Counter64>, IComparable<Counter64>, ISpanFormattable, IParsable<Counter64>, ISpanParsable<Counter64>, IComparisonOperators<Counter64, Counter64, bool>
+public readonly record struct Counter64(ulong Value) : ISmiValue<Counter64>, IComparable<Counter64>, ISpanFormattable, IParsable<Counter64>, ISpanParsable<Counter64>, IComparisonOperators<Counter64, Counter64, bool>, ISubtractionOperators<Counter64, Counter64, ulong>
 {
 
     /// <summary>The increase since a previous sample (wrap-safe across a single 2^64 wrap).</summary>
     public ulong DeltaFrom(Counter64 previous) => unchecked(Value - previous.Value);
+
+    /// <summary>The increase from <paramref name="previous"/> to <paramref name="current"/>, wrap-safe (see <see cref="Counter32"/>'s).</summary>
+    public static ulong operator -(Counter64 current, Counter64 previous) => current.DeltaFrom(previous);
+
+    /// <summary>The same difference under <c>checked</c>: a wrap is a counter's nature, not an overflow.</summary>
+    public static ulong operator checked -(Counter64 current, Counter64 previous) => current.DeltaFrom(previous);
+
+    /// <summary>The named form of <c>-</c> (CA2225).</summary>
+    public static ulong Subtract(Counter64 current, Counter64 previous) => current.DeltaFrom(previous);
 
     /// <summary>To ulong.</summary>
     public static implicit operator ulong(Counter64 v) => v.Value;
@@ -532,8 +577,15 @@ public readonly record struct TimeTicks(uint Ticks) : ISmiValue<TimeTicks>, ICom
 {
     /// <summary>As a duration.</summary>
     public TimeSpan ToTimeSpan() => TimeSpan.FromMilliseconds(Ticks * 10L);
-    /// <summary>From a duration.</summary>
-    public static TimeTicks FromTimeSpan(TimeSpan span) => new((uint)(span.TotalMilliseconds / 10));
+    /// <summary>From a duration, modulo 2^32 hundredths of a second.</summary>
+    /// <remarks>
+    /// RFC 2578 §7.1.8 defines the type as the time between two epochs <b>modulo 2^32</b>: a clock that wraps
+    /// after 497 days, as sysUpTime does on every agent that has been up that long. The count is taken in whole
+    /// hundredths from the duration's own ticks and wrapped, never pinned at the ceiling.
+    /// </remarks>
+    public static TimeTicks FromTimeSpan(TimeSpan span) => new(unchecked((uint)(span.Ticks / TicksPerHundredth)));
+
+    private const long TicksPerHundredth = TimeSpan.TicksPerMillisecond * 10;
 
     /// <summary>To a duration.</summary>
     public static implicit operator TimeSpan(TimeTicks v) => v.ToTimeSpan();
@@ -606,15 +658,28 @@ public readonly record struct TimeTicks(uint Ticks) : ISmiValue<TimeTicks>, ICom
         return false;
     }
 
+    /// <summary>
+    /// The duration at the resolution TimeTicks has: hundredths of a second (<c>00:05:11.03</c>, a day and more as
+    /// <c>3.04:05:06.07</c>), never <see cref="TimeSpan"/>'s seven decimals of digits the agent never sent.
+    /// <see cref="Parse(string)"/> and <see cref="TimeSpan.Parse(string)"/> both read it back.
+    /// </summary>
+    public override string ToString() => ToTimeSpan().ToString(Hundredths, CultureInfo.InvariantCulture);
     /// <inheritdoc/>
-    public override string ToString() => ToTimeSpan().ToString();
+    public string ToString(string? format, IFormatProvider? formatProvider)
+        => string.IsNullOrEmpty(format) ? ToString() : ToTimeSpan().ToString(format, formatProvider);
+
+    // The default format, which interpolation reaches through TryFormat with an empty format as ToString() does.
+    private string Hundredths => Ticks >= 24 * 60 * 60 * 100 ? @"d\.hh\:mm\:ss\.ff" : @"hh\:mm\:ss\.ff";
     /// <inheritdoc/>
-    public string ToString(string? format, IFormatProvider? formatProvider) => ToTimeSpan().ToString(format, formatProvider);
-    /// <inheritdoc/>
-    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => ToTimeSpan().TryFormat(destination, out charsWritten, format, provider);
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => format.IsEmpty
+            ? ToTimeSpan().TryFormat(destination, out charsWritten, Hundredths, CultureInfo.InvariantCulture)
+            : ToTimeSpan().TryFormat(destination, out charsWritten, format, provider);
     /// <inheritdoc/>
     public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
-        => ToTimeSpan().TryFormat(utf8Destination, out bytesWritten, format, provider);
+        => format.IsEmpty
+            ? ToTimeSpan().TryFormat(utf8Destination, out bytesWritten, Hundredths, CultureInfo.InvariantCulture)
+            : ToTimeSpan().TryFormat(utf8Destination, out bytesWritten, format, provider);
     /// <inheritdoc/>
     public static TimeTicks Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Utf8Text.Parse<TimeTicks>(utf8Text, provider);
     /// <inheritdoc/>

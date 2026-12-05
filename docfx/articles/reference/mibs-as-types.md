@@ -48,7 +48,10 @@ Console.WriteLine(BridgeMib.Dot1dTpFdbEntry.Key(PhysicalAddress.Parse("00-1A-2B-
 
 The key knows its table, so `RowAsync(key)` needs nothing else, and a column of another table will not take
 it: `GetValueAsync(IpMib.IpAddressIfIndex, IfMib.IfEntry.Key(3))` does not compile. Reading a row back
-decodes the same arcs onto the record (`row.IpAddressAddr` is the `IPAddress` the INDEX carried).
+decodes the same arcs onto the record. `row.IpAddressAddr` is the `SnmpInetAddress` the INDEX carried: the octets
+RFC 4001 defines, which read as an `IPAddress` (an IPv6 zone becomes its `ScopeId`), a `Zone` or a DNS `Host`, so
+rows whose addresses differ only in zone are separate rows. An `IPAddress` converts to it implicitly, as the key
+above shows.
 
 `device` is a channel or a target, and the verbs answer one value, record, table or row. On a scope — an
 environment, a site, the root — the same verbs answer **one per target**, keyed by the target's name:
@@ -111,6 +114,10 @@ becomes a class with no declaration of its own — `ACME-FAN-MIB` is `Acme.Mibs.
 its rows and their typed keys, and its `Snapshot`. Dropping a vendor's MIB into the folder is all a new module
 takes; a module a class already declares with `[MibModule]` stays that class's. The INDEX, AUGMENTS, UNITS and
 named numbers come from the module's own text, the same way a runtime import reads them.
+
+What the parser cannot read, the build says, against the file: **FA2001** (a warning) for a definition it
+skipped, such as a `TRAP-TYPE` with no `ENTERPRISE`, which is then missing from the types; **FA2002** (an error)
+for a `.mib` file that holds no module at all. The runtime import reports the same text's problems in the same words.
 
 ## A module is a client
 

@@ -88,8 +88,14 @@ public sealed class FathomEnvironment : FathomScope, IFathomEnvironment
 /// </remarks>
 public sealed class FathomEnvironments : FathomScope
 {
-    private readonly System.Threading.Lock _reconcile = new();
+    // One route change at a time: a reconcile (the configuration changed) and a reroute (a sample put a policy in
+    // force) both replace each observation's polls, and two at once raced on the same monitor. A semaphore rather
+    // than a lock: the reroute waits for it asynchronously, and a reconcile, synchronous for its callers, never holds
+    // a thread-affine lock across the waits it makes.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "a SemaphoreSlim holds no handle unless AvailableWaitHandle is read, which nothing does; disposing it while a change callback may still release it would throw there")]
+    private readonly SemaphoreSlim _routing = new(1, 1);
     private readonly List<Observation> _observations = [];
+    private readonly Lock _observing = new();
     private readonly List<IDisposable> _also = [];
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SnmpDeviceIdentity> _identities = new(StringComparer.OrdinalIgnoreCase);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<System.Net.EndPoint>> _learned = new(StringComparer.OrdinalIgnoreCase);
@@ -416,7 +422,7 @@ public sealed class FathomEnvironments : FathomScope
         var observation = new Observation(plan, admits);
         FathomMonitor live = FathomMonitor.Live(Routes(observation), disposed: _ => Forget(observation));
         observation.Live = live;
-        lock (_observations) _observations.Add(observation);
+        lock (_observing) _observations.Add(observation);
         return live;
     }
 
@@ -432,7 +438,7 @@ public sealed class FathomEnvironments : FathomScope
     internal async ValueTask ReplanAsync(FathomMonitor live, FathomPollPlan plan)
     {
         Observation? observation;
-        lock (_observations) observation = _observations.Find(o => ReferenceEquals(o.Live, live));
+        lock (_observing) observation = _observations.Find(o => ReferenceEquals(o.Live, live));
         if (observation is null) return;
         observation.Plan = plan;
         await live.ReplaceAsync(Routes(observation)).ConfigureAwait(false);
@@ -448,7 +454,8 @@ public sealed class FathomEnvironments : FathomScope
         ArgumentNullException.ThrowIfNull(options);
         if (Recomposer is null) return;                          // built in code, from nothing it can compose again
 
-        lock (_reconcile)
+        _routing.Wait();
+        try
         {
             SnmpAssembly next;
             try
@@ -470,7 +477,7 @@ public sealed class FathomEnvironments : FathomScope
 
             int added = 0, removed = 0, kept = 0;
             Observation[] observations;
-            lock (_observations) observations = [.. _observations];
+            lock (_observing) observations = [.. _observations];
             foreach (Observation observation in observations)
             {
                 (int a, int r, int k) = observation.Live.ReplaceAsync(Routes(observation)).AsTask().GetAwaiter().GetResult();
@@ -485,6 +492,10 @@ public sealed class FathomEnvironments : FathomScope
 
             FathomLog.Reconciled(Log, Name, TargetNodes.Length, added, removed, kept);
         }
+        finally
+        {
+            _routing.Release();
+        }
     }
 
     /// <summary>
@@ -495,12 +506,20 @@ public sealed class FathomEnvironments : FathomScope
     /// <param name="cancellationToken">Stops the re-route between one observation and the next.</param>
     public async ValueTask RerouteAsync(CancellationToken cancellationToken = default)
     {
-        Observation[] observations;
-        lock (_observations) observations = [.. _observations];
-        foreach (Observation observation in observations)
+        await _routing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await observation.Live.ReplaceAsync(Routes(observation)).ConfigureAwait(false);
+            Observation[] observations;
+            lock (_observing) observations = [.. _observations];
+            foreach (Observation observation in observations)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await observation.Live.ReplaceAsync(Routes(observation)).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _routing.Release();
         }
     }
 
@@ -511,7 +530,7 @@ public sealed class FathomEnvironments : FathomScope
 
     private void Forget(Observation observation)
     {
-        lock (_observations) _observations.Remove(observation);
+        lock (_observing) _observations.Remove(observation);
     }
 
     private sealed class Observation(FathomPollPlan plan, Func<FathomRoute, bool>? admits)

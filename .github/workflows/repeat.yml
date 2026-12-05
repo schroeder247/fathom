@@ -10,6 +10,11 @@ on:
     - cron: '47 5 * * *'
   workflow_dispatch:
 
+# Read the repository and nothing more: no job here writes to it, and a token that cannot write is one a
+# compromised step cannot misuse.
+permissions:
+  contents: read
+
 jobs:
   repeat:
     strategy:

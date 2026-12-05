@@ -94,7 +94,7 @@ is a valid file too (`using Fathom;` and `using Microsoft.Extensions.Configurati
 <!-- snippet: readme-from-the-file -->
 ```csharp
 IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("samples/Lab/lab.yaml")).Build();
-using FathomContext context = FathomContext.From(file);
+await using FathomContext context = FathomContext.From(file);
 
 SnmpVariableSet system = await context.Environments.Targets["core-1"].ReadAsync(["sysName", "sysUpTime"]);
 Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
@@ -137,7 +137,7 @@ Get-SnmpValue -Target core-1 -Object sysName, sysUpTime
 Target             Object                       Value
 ------             ------                       -----
 core-1             sysName.0                    core-1
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 ```
 
 Or with the cmdlets, and no file:
@@ -154,7 +154,7 @@ Get-SnmpValue -Target core-1 -Object sysName, sysUpTime
 Target             Object                       Value
 ------             ------                       -----
 core-1             sysName.0                    core-1
-core-1             sysUpTimeInstance            3.04:05:06
+core-1             sysUpTimeInstance            3.04:05:06.00
 ```
 
 What the cmdlets built is the file's configuration, and `Export-FathomConfiguration` writes it back, with the community
@@ -261,6 +261,7 @@ sysUpTimeInstance = 3.04:05:06
 | `src/Fathom.Snmp.PowerShell` | the cmdlets |
 | `src/Fathom.Snmp.Cli` | the command line |
 | `src/Fathom.Snmp.Ldap` | the estate from an LDAP directory (AD LDS, Active Directory, OpenLDAP): the OU tree is the environment tree, attributes are the words, groups are the assignments, and USM identities come from the directory |
+| `src/Fathom.Snmp.AgentX` | AgentX (RFC 2741): an agent as the master snmpd's subagents register with, and an agent served into another master as a subagent; the AgentX MIB (RFC 2742) |
 | `src/Fathom.Snmp.Analysis` | spikes and change points over the plane with ML.NET, and the `spikes` sink |
 | `src/Fathom.Snmp.AspNetCore` | `MapFathom()`: the control plane and the data plane as minimal API endpoints, where the configuration's `Api` says |
 | `src/Fathom.Snmp.Configuration.Generator`, `src/Fathom.Snmp.Mib.Generator` | the source generators behind the configuration and MIBs as types (`[MibModule("IF-MIB")]`; the standard modules ship typed in `Fathom.Mibs`) |

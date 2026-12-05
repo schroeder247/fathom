@@ -49,7 +49,7 @@ internal static class Composition
     public static async Task ContextAsync(FathomConfiguration configuration)
     {
         #region composition-context
-        using FathomContext context = FathomContext.From(configuration);
+        await using FathomContext context = FathomContext.From(configuration);
         await context.StartAsync();
         await foreach (SnmpVariableSample sample in context.Plane!) Console.WriteLine(sample);
         #endregion

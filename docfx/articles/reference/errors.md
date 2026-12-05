@@ -9,10 +9,11 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
 | Type | Where | Meaning | What to do |
 | --- | --- | --- | --- |
 | `SnmpException` | Fathom.Snmp.Wire | the base; abstract | `catch (SnmpException)` is "this SNMP operation failed" |
-| `SnmpUnreachableException` | Fathom.Snmp.Wire | the target did not answer: every retransmit timed out, the breaker is open, or the deadline passed | the one signal RFC 3413 gives; the poll logs it, says it to its readers as a failure, and asks again next tick |
+| `SnmpUnreachableException` | Fathom.Snmp.Wire | the target could not be reached: every retransmit timed out, the breaker is open, the deadline passed, or this host could not send to it (no route, the interface down) | the one signal RFC 3413 gives; `EndPoint` names the target and `Reason` says which of the four; the poll logs it, says it to its readers as a failure, and asks again next tick |
 | `SnmpOverloadedException` | Fathom.Snmp.Wire | a bound refused the exchange: the substrate's in-flight ceiling (`Exchange:InFlight`, `Exchange:Queue`) or a target's limits | carries `RetryAfter` when the bound can say |
 | `SnmpMessageSizeException` | Fathom.Snmp.Wire | the message is larger than this host will send in one datagram; nothing was sent | a GET is split before this reaches you, so it is one binding or a SET too large for UDP: write less at once |
-| `SnmpProtocolException` | Fathom.Snmp.Wire | the bytes were not SNMP: a datagram that could not be decoded where a reply was expected | a device speaking something else, or a corrupted datagram |
+| `SnmpProtocolException` | Fathom.Snmp.Wire | the answer was not the protocol's: a datagram that could not be decoded where a reply was expected (the decoder's error is the inner exception), a reply that is not a Response or does not answer what was asked, a walk whose OIDs stopped increasing | a device speaking something else, a corrupted datagram, or a broken agent; a walk raises it after the rows it had already read |
+| `SnmpRequestIdInUseException` | Fathom.Snmp.Wire | a request would leave under an id another request to the same target is waiting on; nothing was sent | the channels draw another id and never let it out; a caller handing an exchange its own ids does the same |
 | `SnmpErrorException` | Fathom.Snmp.Wire | the agent answered with an error-status (RFC 3416 §4.2.5: `noSuchName`, `tooBig`, `wrongType`, ...) | `ErrorStatus` and `ErrorIndex` name the varbind; the constants are on `SnmpErrorStatus` |
 | `SnmpAuthenticationException` | Fathom.Snmp.Core | a v3 exchange failed USM: wrong passphrase, wrong engine, a report the engine could not recover from | the credential, not the network |
 | `SnmpRefusedException` | Fathom.Snmp.Core | a decorator refused the operation: `AsReadOnly()` refused a SET, `WithinSubtree` refused an object outside its subtree | the caller's policy, applied |
@@ -49,15 +50,18 @@ try
 catch (SnmpUnreachableException unreachable)
 {
     // the one thing every caller filters on: this target is not answering
-    Console.WriteLine($"{unreachable.EndPoint}: no answer");
+    Console.WriteLine($"{unreachable.EndPoint}: {unreachable.Reason}");   // 10.0.0.1:161: NoAnswer
 }
 catch (SnmpErrorException error)
 {
-    Console.WriteLine($"the agent said error-status {error.ErrorStatus} at varbind {error.ErrorIndex}");   // SnmpErrorStatus.NoSuchName, .TooBig, ...
+    Console.WriteLine($"the agent said {error.ErrorStatus} at varbind {error.ErrorIndex}");   // an SnmpErrorStatus by name: NoSuchName, TooBig, ...
 }
 ```
 
-`SnmpUnreachableException.EndPoint` names the address when the exchange knew it. `SnmpErrorStatus` holds the
+`SnmpUnreachableException.EndPoint` names the target, and `Reason` says why it could not be reached:
+`NoAnswer` (silence past every retransmit), `CircuitOpen` (the breaker is open and nothing was sent),
+`DeadlineExceeded` (the target's deadline passed), or `SendFailed` (this host could not send: the socket's own
+error is the inner exception). `SnmpErrorStatus` holds the
 RFC's constants (`NoSuchName`, `TooBig`, `BadValue`, `ReadOnly`, `GenErr`, `NoAccess`, ...) to compare against.
 
 ## Next

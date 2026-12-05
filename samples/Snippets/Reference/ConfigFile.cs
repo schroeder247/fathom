@@ -11,15 +11,15 @@ namespace Snippets.Reference;
 // docfx/articles/reference/config-file.md: the configuration's every key; one graph, two faces.
 internal static class ConfigFile
 {
-    public static void TwoFaces(string[] args, IConfiguration configuration)
+    public static async Task TwoFacesAsync(string[] args, IConfiguration configuration)
     {
         #region config-file-two-faces
         // The host's own configuration is the configuration, under its Fathom section, followed as the host reloads it.
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
         builder.Services.AddFathom();
 
-        // Or a section given explicitly; or a configuration in code; or a hashtable from a shell.
-        using FathomContext context = FathomContext.From(configuration.GetSection("Fathom"));
+        // Or a configuration given explicitly (its Fathom section is read); or one in code; or a hashtable from a shell.
+        await using FathomContext context = FathomContext.From(configuration);
         #endregion
     }
 
