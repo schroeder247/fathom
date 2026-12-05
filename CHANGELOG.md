@@ -11,7 +11,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   command line took net-snmp's names, but the module's `-Auth`/`-Priv`, a configuration file's `Auth:`/`Priv:` and a
   credential file took only the enumeration's, so `Auth: SHA`, written as snmpd.conf writes it, was refused. One parser
   in Wire serves all four: `AuthProtocol.ParseName("SHA-256")` and `PrivProtocol.TryParseName(...)`, C# 14 static
-  extension members on the enumerations. A number is no longer taken as a protocol.
+  extension members on the enumerations. A number is no longer taken as a protocol. `SHA-224`, which net-snmp also
+  offers, is refused as what it is -- RFC 7860's protocol that .NET has no SHA-224 to compute -- with the three to use
+  instead, not as "not an authentication protocol".
 - **`SnmpValue.OctetString(string)`: text as its UTF-8 octets.** An `SnmpAdminString` per RFC 3411 §5, and a
   `DisplayString` when the text is ASCII. `SnmpValue.OctetString("core-1")` replaces
   `SnmpValue.OctetString("core-1"u8.ToArray())`, which 35 places in the docs and samples spelled out, the landing

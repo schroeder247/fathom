@@ -52,6 +52,21 @@ public sealed class ProtocolNameTests
         Assert.Contains("AES-256C", Assert.Throws<FormatException>(() => PrivProtocol.ParseName(name!)).Message, StringComparison.Ordinal);
     }
 
+    // net-snmp offers SHA-224 (RFC 7860's usmHMAC128SHA224AuthProtocol); Fathom does not speak it, and says why rather
+    // than calling it no protocol at all.
+    [Theory]
+    [InlineData("SHA-224")]
+    [InlineData("sha224")]
+    [InlineData("HmacSha224")]
+    public void SHA_224_is_refused_as_a_protocol_dotnet_cannot_compute_not_as_no_protocol(string name)
+    {
+        string refused = Assert.Throws<FormatException>(() => AuthProtocol.ParseName(name)).Message;
+
+        Assert.DoesNotContain("is not an authentication protocol", refused, StringComparison.Ordinal);
+        Assert.Contains("RFC 7860", refused, StringComparison.Ordinal);
+        Assert.Contains("SHA-256", refused, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_credential_file_reads_the_same_names()
     {
