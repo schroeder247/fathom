@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
 using Fathom.Snmp;
+using Microsoft.Extensions.Logging.Testing;
 using Xunit;
 
 namespace Fathom.Cli.Tests;
@@ -22,12 +23,19 @@ public sealed class ExitCodeTests : IAsyncLifetime
     private ISnmpListener _community = null!;
     private UdpSnmpListener _v3 = null!;
 
+    // What the in-process agents heard, with when: on Windows CI under a full run this fixture's agent once missed a
+    // probe's single 300 ms datagram, and the Windows pass traced the fault to agents in a starved test host. A 1604
+    // after the probe gave up says starved; none at all says the datagram never reached the agent.
+    private readonly FakeLogCollector _heard = new();
+
+    private string Heard() => string.Join("\n  ", _heard.GetSnapshot().Select(record => $"{record.Timestamp:HH:mm:ss.fff} {record.Category} [{record.Id.Id}] {record.Message}"));
+
     public ValueTask InitializeAsync()
     {
         SnmpVariableSet served = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"u8.ToArray()))], SnmpMib.Default);
-        _community = served.Serve(community: "public", writeCommunity: "private");
+        _community = served.Serve(community: "public", writeCommunity: "private", logger: new FakeLogger(_heard, "community"));
         _v3 = new UdpSnmpListener(
-            new SnmpAgent(served), new IPEndPoint(IPAddress.Loopback, 0), new BerSnmpCodec(),
+            new SnmpAgent(served), new IPEndPoint(IPAddress.Loopback, 0), new BerSnmpCodec(), logger: new FakeLogger(_heard, "v3"),
             usm: new UsmEngine([0x80, 0x00, 0x1f, 0x88, 0x80, 0x0c, 0x0a, 0x0f, 0x0e],
                 [UsmUsers.Define("ops", u => u.WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234").WithPriv(PrivProtocol.Aes128, "priv-pass-1234"))]));
         return ValueTask.CompletedTask;
@@ -98,10 +106,11 @@ public sealed class ExitCodeTests : IAsyncLifetime
     [Fact]
     public async Task Some_targets_answering_and_some_not_is_six_and_none_answering_is_three()
     {
-        (int some, _, _) = await Cli.RunAsync("probe", Community, "127.0.0.1:9", "--timeout", "300ms", "--retries", "0");
+        DateTimeOffset asked = TimeProvider.System.GetLocalNow();
+        (int some, _, string someError) = await Cli.RunAsync("probe", Community, "127.0.0.1:9", "--timeout", "300ms", "--retries", "0");
         (int none, _, _) = await Cli.RunAsync("probe", "127.0.0.1:9", "127.0.0.1:10", "--timeout", "300ms", "--retries", "0");
 
-        Assert.Equal(6, some);
+        Assert.True(some == 6, $"probe exited {some}, asked from {asked:HH:mm:ss.fff}: {someError}\nthe agent at {Community} logged:\n  {Heard()}");
         Assert.Equal(3, none);
     }
 
