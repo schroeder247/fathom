@@ -132,7 +132,7 @@ net-snmp's `rwuser` does, and this one was given none. A SET is refused with `au
 value is left as it was:
 
 ```powershell
-Set-SnmpValue -Target core-1-v3 -Object sysLocation.0 -Value 'dc-b' -Confirm:$false -ErrorVariable denied -ErrorAction SilentlyContinue
+Set-SnmpValue -Target core-1-v3 -Object sysLocation -Value 'dc-b' -Confirm:$false -ErrorVariable denied -ErrorAction SilentlyContinue
 $denied.Exception.Message
 Get-SnmpValue -Target core-1-v3 -Object sysLocation
 ```

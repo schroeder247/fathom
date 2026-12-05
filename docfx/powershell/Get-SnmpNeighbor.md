@@ -78,8 +78,8 @@ A neighbour as one line of text: the local port, then the neighbour and its port
 
 ### EXAMPLE 4
 ```powershell
-Get-SnmpNeighbor -Target core-1 | Get-SnmpValue -Object sysName.0
-Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor | Get-SnmpValue -Object sysName.0
+Get-SnmpNeighbor -Target core-1 | Get-SnmpValue -Object sysName
+Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor | Get-SnmpValue -Object sysName
 ```
 
 ```Output

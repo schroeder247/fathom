@@ -260,8 +260,8 @@ Target          Answers SysName
 `-WhatIf` says what a write would do; `-Confirm:$false` makes it without asking.
 
 ```powershell
-Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 7' -WhatIf
-Set-SnmpValue -Target core-1 -Object sysLocation.0 -Value 'dc-a, rack 7' -Confirm:$false
+Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 7' -WhatIf
+Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 7' -Confirm:$false
 Get-SnmpValue -Target core-1 -Object sysLocation
 ```
 

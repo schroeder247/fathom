@@ -5822,8 +5822,8 @@ core-2:Gi1/0/24 core-1     Gi1/0/1  {}</maml:para>
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Get-SnmpNeighbor -Target core-1 | Get-SnmpValue -Object sysName.0
-Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor | Get-SnmpValue -Object sysName.0</dev:code>
+        <dev:code>Get-SnmpNeighbor -Target core-1 | Get-SnmpValue -Object sysName
+Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor | Get-SnmpValue -Object sysName</dev:code>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----

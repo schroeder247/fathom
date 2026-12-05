@@ -100,8 +100,8 @@ public sealed class ProcessStreamTests
 
         int read = -1;
         for (int attempt = 0; attempt < 20 && read != 0; attempt++)
-            (read, _, _) = await Cli.RunAsync("get", at, "sysName.0", "--community", "s3cret-lab", "--timeout", "1s", "--retries", "0");
-        (int guessed, _, _) = await Cli.RunAsync("get", at, "sysName.0", "--community", "a-guess", "--timeout", "1s", "--retries", "0");
+            (read, _, _) = await Cli.RunAsync("get", at, "sysName", "--community", "s3cret-lab", "--timeout", "1s", "--retries", "0");
+        (int guessed, _, _) = await Cli.RunAsync("get", at, "sysName", "--community", "a-guess", "--timeout", "1s", "--retries", "0");
         fathom.Signal("INT");
         (_, string said) = await fathom.ExitAsync();
 

@@ -127,7 +127,7 @@ fathom watch --config samples/Lab/watch.yaml                  # run the configur
 fathom export lab --config samples/Lab/lab.yaml               # hosts, groups, templates and triggers
 ```
 
-A word is first a name in the configuration and then an address, so `fathom get 127.0.0.1:1162 sysName.0 --config
+A word is first a name in the configuration and then an address, so `fathom get 127.0.0.1:1162 sysName --config
 samples/Lab/lab.yaml` still reads the device at that address.
 
 ## When something is wrong

@@ -594,7 +594,7 @@ public sealed class CmdletTests : IAsyncLifetime
         // With a watch, the polls line is the plane's status: a script block in a view that named a property wrongly
         // would print nothing, so this is held too.
         shell.Commands.Clear();
-        shell.AddScript($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Watches = @('names'); Targets = @(@{{ Name = 'core-1'; Address = '{Address}' }}) }} }}; Watches = @{{ names = @{{ Objects = @('sysName.0'); Interval = '00:00:01' }} }} }}; Get-FathomContext | Out-String -Width 200");
+        shell.AddScript($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Watches = @('names'); Targets = @(@{{ Name = 'core-1'; Address = '{Address}' }}) }} }}; Watches = @{{ names = @{{ Objects = @('sysName'); Interval = '00:00:01' }} }} }}; Get-FathomContext | Out-String -Width 200");
         string watching = string.Concat(shell.Invoke().Select(line => line.BaseObject));
         Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error));
         Assert.Matches(@"Polls\s*:\s*\d+ polls, \d+ answering, \d+ broken, \d+ failures", watching);
