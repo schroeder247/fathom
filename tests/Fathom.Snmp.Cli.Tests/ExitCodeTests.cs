@@ -28,7 +28,6 @@ public sealed class ExitCodeTests : IAsyncLifetime
     // after the probe gave up says starved; none at all says the datagram never reached the agent.
     private readonly FakeLogCollector _heard = new();
 
-    private string Heard() => string.Join("\n  ", _heard.GetSnapshot().Select(record => $"{record.Timestamp:HH:mm:ss.fff} {record.Category} [{record.Id.Id}] {record.Message}"));
 
     public ValueTask InitializeAsync()
     {
@@ -110,7 +109,7 @@ public sealed class ExitCodeTests : IAsyncLifetime
         (int some, _, string someError) = await Cli.RunAsync("probe", Community, "127.0.0.1:9", "--timeout", "300ms", "--retries", "0");
         (int none, _, _) = await Cli.RunAsync("probe", "127.0.0.1:9", "127.0.0.1:10", "--timeout", "300ms", "--retries", "0");
 
-        Assert.True(some == 6, $"probe exited {some}, asked from {asked:HH:mm:ss.fff}: {someError}\nthe agent at {Community} logged:\n  {Heard()}");
+        if (some != 6) Assert.Fail($"probe exited {some}, asked from {asked:HH:mm:ss.fff}: {someError}\nat {Community}, {await AgentLog.SaidAsync(_heard)}");
         Assert.Equal(3, none);
     }
 
