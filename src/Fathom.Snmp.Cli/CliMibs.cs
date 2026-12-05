@@ -148,7 +148,7 @@ internal sealed partial class CliApp
             }
             catch (IOException held) when (held is not DirectoryNotFoundException)
             {
-                // Waited out for a few seconds already: whatever holds it is still holding it.
+                // Waited out for 3.1 s already (MibAssemblyStore.Remove): whatever holds it is still holding it.
                 return await FailedAsync(CliExit.Failed,
                     $"{entry.Manifest.Modules[0]} is held open by another process (an antivirus scan, or a Fathom reading it) and stayed so ({held.Message}): try again when it lets go").ConfigureAwait(false);
             }

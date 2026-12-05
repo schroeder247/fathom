@@ -142,8 +142,9 @@ public sealed class MibCommandTests
 
     // On Windows a file another process has open without sharing deletion cannot be deleted: an antivirus scan of an
     // assembly just compiled, the indexer, another Fathom reading the entry. Such a hold is brief, and remove waits it
-    // out rather than failing. Held here as a scanner holds it, for longer than the CLI takes to start; on Linux and
-    // macOS a delete does not care who has the file open, and this passes as it always would.
+    // out rather than failing. Held here as a scanner holds it, for long enough that the first delete meets the hold
+    // and well inside the 3.1 s the retry waits; on Linux and macOS a delete does not care who has the file open, and
+    // this passes as it always would. (Held 1.5 s against a jittered wait, this failed 5 of 8 full runs on Windows.)
     [Fact]
     public async Task Remove_waits_out_another_process_holding_the_assembly_for_a_moment()
     {
@@ -152,7 +153,7 @@ public sealed class MibCommandTests
         var scan = new FileStream(imported.Split('\t')[2].Trim(), FileMode.Open, FileAccess.Read, FileShare.Read);
         Task letGo = Task.Run(async () =>
         {
-            await Task.Delay(TimeSpan.FromSeconds(1.5));
+            await Task.Delay(TimeSpan.FromSeconds(0.4));
             await scan.DisposeAsync();
         });
 
