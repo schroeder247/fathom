@@ -114,6 +114,12 @@ public sealed partial class EventIdCoverageTests
                 + "any exception from a device -- a decorator that throws, a socket that fails -- into that device's "
                 + "failure (1021, asserted); a pass fails as a whole only on a defect in the tree itself. The catch "
                 + "keeps the cadence alive past one. Drivable the day the hosted identify takes an injectable pass."),
+        new(1814, "a SocketException from accepting an AgentX connection. Accept fails only when the host loses the "
+                + "listening socket underneath it -- the interface goes, the descriptor table is full -- and stopping the "
+                + "master, the one way a test can end the accept, is the cancellation the loop treats as a stop, not a failure."),
+        new(1818, "an exception from handling an administrative AgentX PDU. Every PDU the codec can decode is handled by "
+                + "the registry under its own validation, which answers an error rather than throwing; the catch stands in "
+                + "front of a future defect so that one PDU is answered processingError and the session survives it."),
         new(2003, "a parser that throws. SmiParser is total by construction — every conversion in it is a "
                 + "Try* and it contains no throw — so this catch stands in front of a future defect rather "
                 + "than a reachable input. Kept because a latent parser bug must degrade one module to a "

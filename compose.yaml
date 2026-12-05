@@ -88,6 +88,19 @@ services:
     environment: { SYSNAME: lab-legacy-md5, PROFILE: legacy }
     networks: { lab: { ipv4_address: 10.99.7.121 } }
 
+  # AgentX (RFC 2741) in both directions: snmpd as a master a Fathom subagent registers with, and snmpd as a
+  # subagent (snmpd -X) of the Fathom master the facts run in the workspace, at 10.99.7.2:7705. The subagent opens
+  # no SNMP port, so it has no health check; it reconnects every second until the master is there.
+  agentx-master:
+    <<: *agent
+    environment: { SYSNAME: lab-agentx-master, AGENTX: "tcp:0.0.0.0:705" }
+    networks: { lab: { ipv4_address: 10.99.7.130 } }
+  agentx-subagent:
+    <<: *agent
+    environment: { SYSNAME: lab-agentx-subagent, ROLE: subagent, MASTER: "tcp:10.99.7.2:7705" }
+    healthcheck: { disable: true }
+    networks: { lab: { ipv4_address: 10.99.7.131 } }
+
   zabbix-db:
     image: docker.io/library/postgres:16-alpine
     profiles: [lab]

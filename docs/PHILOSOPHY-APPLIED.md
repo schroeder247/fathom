@@ -1443,8 +1443,11 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
 - *Optional value defaults become overloads before the 1.0 freeze*, in one pass with the API baseline
   (PublicApiAnalyzers' PublicAPI.Shipped.txt per package), not piecemeal while the surface still moves (null sentinels
   stay); until then the CHANGELOG's breaking-changes section is the record.
-- *No AgentX (RFC 2741)*: Fathom's agent is its own comparable implementation, composing what it serves in process,
-  so there is no subagent protocol to speak.
+- *AgentX is a package of its own* (2026-12-04, reversing the same day's "no AgentX"): Fathom composes what it serves in
+  process, and still speaks RFC 2741 both ways — as the master snmpd's subagents register with, when Fathom replaces
+  snmpd, and as a subagent of an snmpd that stays. `Fathom.Snmp.AgentX`, not Core, since an agent that composes in
+  process should not carry a second protocol; its codec is internal, and it enters an agent through
+  `ISnmpAgentExtension` beneath the agent's access control.
 - *A receiver is a cmdlet*: `Receive-SnmpTrap` reads the context's receiver onto the pipeline (`-First`, `-Timeout`),
   where §4 said notifications had none and the traps step read a cursor by hand.
 

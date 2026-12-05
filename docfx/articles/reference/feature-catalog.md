@@ -20,6 +20,7 @@ the map of that catalogue: what each section covers and which page teaches it.
 | Traps and informs | a receiver that is a stream; a sender that retransmits an inform until acknowledged; net-snmp's own tools against the receiver in the lab | [Send and receive traps and informs](../how-to/traps-and-informs.md) |
 | Tables | a walk shaped into rows by the MIB; typed rows through `IMibRowBound<TRow>` | [Walk a subtree and read tables](../how-to/walk-and-tables.md) |
 | Serving, and the loop it closes | a variable set served as an agent; a twin that follows a target; the plane served as one twin per target | [Serve an agent](../how-to/serve-an-agent.md) |
+| AgentX (RFC 2741) | an agent as the master snmpd's subagents register with; an agent served into another master as a subagent; the AgentX MIB (RFC 2742) and sysORTable from the subagents' capabilities | [Extend an agent with AgentX](../how-to/agentx.md) |
 | The tiers over the SDK | the CLI, the PowerShell module (`Set-FathomContext` and friends), the templates (Zabbix, Prometheus), the Service sample, the lab against real agents and a real Zabbix | [Quickstarts](../get-started/quickstart.md), [Verify in Zabbix](../how-to/verify-in-zabbix.md) |
 | Encoding | BER, the SMI types, the v3 envelope: carried across unchanged, with `System.Formats.Asn1` as the differential oracle | [RFC conformance](rfc-conformance.md) |
 | Not yet built | the honest list, with each item's reason | [Roadmap](roadmap.md) |

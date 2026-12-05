@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    AgentX (RFC 2741): the protocol one agent uses to serve subtrees that live in other processes. Both roles, over
+    the same codec: Fathom's agent as the MASTER that net-snmp's subagents (snmpd -X, a vendor daemon) register
+    with, and any ISnmpAgent as a SUBAGENT of another master (snmpd). A separate package because an agent that
+    composes everything it serves in process (the usual Fathom deployment) should not carry a second protocol.
+    Its wire format is not SNMP's BER, so its codec is its own and stays internal. What is public is the composition
+    (AddSnmpAgentX), the options, and the state an operator reads (sessions, registrations).
+  -->
+  <PropertyGroup>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Snmp.AgentX</AssemblyName>
+    <Description>AgentX (RFC 2741) for Fathom: a master agent that serves the subtrees net-snmp and other subagents register, and a subagent that serves any Fathom agent into another master. The AgentX MIB (RFC 2742) included.</Description>
+    <PackageTags>$(PackageTags);agentx;subagent;rfc2741</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The binding generator runs where the binding is written: the section is bound here (AddSnmpAgentX), so the
+         package that carries the generator is referenced here, and the binding is code, not reflection. -->
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fathom.Snmp.AgentX.Tests" />
+  </ItemGroup>
+</Project>

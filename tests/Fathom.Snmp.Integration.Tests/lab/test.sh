@@ -52,4 +52,4 @@ project=tests/Fathom.Snmp.Integration.Tests/Fathom.Snmp.Integration.Tests.csproj
 dotnet build "$project" -nologo -v q
 host="$(dotnet msbuild "$project" -getProperty:TargetPath)"
 export FATHOM_LAB=1
-exec dotnet "$host" --minimum-expected-tests 24 "$@"
+exec dotnet "$host" --minimum-expected-tests 26 "$@"

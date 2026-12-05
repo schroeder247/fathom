@@ -226,6 +226,25 @@ internal sealed class CliSyntax
 
     public Option<string?> ServeCommunity { get; } = new("--community") { Description = $"The community it answers (default: {CliReach.CommunityVariable} when set, else public).", HelpName = "text" };
 
+    public Option<string?> AgentXMaster { get; } = new("--agentx-master")
+    {
+        Description = "Also be an AgentX master (RFC 2741): subagents -- snmpd -X, a vendor's daemon -- register their subtrees with the served device. Where they connect, as snmpd.conf's agentXSocket says it: unix:/var/agentx/master when omitted (tcp:127.0.0.1:705 on Windows).",
+        HelpName = "address",
+        Arity = ArgumentArity.ZeroOrOne,
+    };
+
+    public Option<string?> SubagentOf { get; } = new("--subagent-of")
+    {
+        Description = "Serve into an AgentX master's tree instead of a port: the recording becomes subtrees of snmpd's (or another master's) agent. unix:/var/agentx/master, tcp:host:705.",
+        HelpName = "address",
+    };
+
+    public Option<string[]> SubagentSubtree { get; } = new("--subtree")
+    {
+        Description = "A subtree --subagent-of registers with the master, by name or OID; repeat for more.",
+        HelpName = "oid",
+    };
+
     public Argument<string> MibSource { get; } = new("path") { Description = "A MIB file, or a directory of them." };
 
     public Argument<string> MibFile { get; } = new("file") { Description = "A MIB file." };
@@ -341,10 +360,12 @@ internal sealed class CliSyntax
             [Target, SnapshotSubtree], [SnapshotOut, .. reach, Config, Mibs],
             "fathom snapshot 10.0.0.1 --out edge-1.snmprec",
             "fathom snapshot 10.0.0.1 1.3.6.1.2.1.2 > interfaces.snmprec");
-        Command serve = Define("serve", "Answer as a recorded device until Ctrl-C: a .snmprec file served over SNMP, for tests and demos.", verbs.ServeAsync,
-            [Recording], [Listen, ServeCommunity],
+        Command serve = Define("serve", "Answer as a recorded device until Ctrl-C: a .snmprec file served over SNMP, for tests and demos -- on a port, as an AgentX master snmpd's subagents register with, or as a subagent of a running snmpd.", verbs.ServeAsync,
+            [Recording], [Listen, ServeCommunity, AgentXMaster, SubagentOf, SubagentSubtree],
             "fathom serve edge-1.snmprec",
-            "fathom serve edge-1.snmprec --listen 0.0.0.0:16100 --community lab");
+            "fathom serve edge-1.snmprec --listen 0.0.0.0:16100 --community lab",
+            "fathom serve edge-1.snmprec --agentx-master tcp:127.0.0.1:7705",
+            "fathom serve ups.snmprec --subagent-of unix:/var/agentx/master --subtree 1.3.6.1.2.1.33");
 
         Command show = Define("show", "The configuration in force: every key with the source that supplied it, or one target's settled words with where each came from (Get-FathomConfiguration).", verbs.ConfigShowAsync,
             [], [ShowTarget, Config, Mibs, Output],
