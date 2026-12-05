@@ -178,7 +178,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
                 string old = $"{entry}.{Guid.NewGuid():N}.old";
                 Directory.Move(entry, old);
                 Directory.Move(into, entry);
-                Directory.Delete(old, recursive: true);
+                MibAssemblyStore.Remove(old);
             }
             else Directory.Move(into, entry);
         });

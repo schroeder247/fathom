@@ -5,6 +5,8 @@ using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
+using Polly;
+using Polly.Retry;
 
 namespace Fathom;
 
@@ -151,6 +153,36 @@ public static class MibAssemblyStore
                 .Order(StringComparer.Ordinal)
             : [];
     }
+
+    /// <summary>
+    /// <b>Remove an entry</b>: its directory and everything in it. On Windows a file another process has open -- an
+    /// antivirus scan of an assembly just written, the indexer, a Fathom reading the entry -- refuses deletion for a
+    /// moment; that is waited out, over about three seconds, as NuGet and MSBuild wait it out, rather than reported as
+    /// a failure. Elsewhere a delete does not care who has a file open, and nothing is waited for.
+    /// </summary>
+    /// <param name="entry">The entry's directory.</param>
+    /// <exception cref="IOException">A file in it was still held when the wait ran out.</exception>
+    /// <exception cref="UnauthorizedAccessException">This account may not write the cache.</exception>
+    public static void Remove(string entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        Held.Execute(static entry => System.IO.Directory.Delete(entry, recursive: true), entry);
+    }
+
+    // Windows reports a held file as a sharing violation (an IOException) or, for one already pending deletion, as
+    // access denied; both are waited out there. Five tries from 100 ms, doubling, jittered: about three seconds.
+    private static readonly ResiliencePipeline Held = new ResiliencePipelineBuilder()
+        .AddRetry(new RetryStrategyOptions
+        {
+            ShouldHandle = new PredicateBuilder()
+                .Handle<IOException>(held => OperatingSystem.IsWindows() && held is not DirectoryNotFoundException)
+                .Handle<UnauthorizedAccessException>(_ => OperatingSystem.IsWindows()),
+            MaxRetryAttempts = 5,
+            Delay = TimeSpan.FromMilliseconds(100),
+            BackoffType = DelayBackoffType.Exponential,
+            UseJitter = true,
+        })
+        .Build();
 
     /// <summary>A file's SHA-256, hex.</summary>
     /// <param name="path">The file.</param>

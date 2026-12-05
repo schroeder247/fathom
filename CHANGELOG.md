@@ -260,6 +260,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **`fathom mib remove` on Windows waits out a moment's hold instead of failing.** An antivirus scan of an assembly
+  just compiled, the indexer, or another Fathom reading the entry holds the file, and Windows refuses its deletion
+  until they let go. Removing then failed, and could say the account "may not write" the cache. Removal
+  (`MibAssemblyStore.Remove`, which the compiler's replace step uses too) now waits such a hold out for about three
+  seconds through a Polly retry, and a hold that outlasts it is reported as held, not as a permission problem. Found
+  by the Windows pass, where `mib remove --yes` failed once under a full run's load.
 - **A served variable set names the key it got wrong.** An agent's `Serves` file is one an administrator edits. A
   misspelled key (`"Vaule"`) was dropped, so the agent served the object empty -- an INTEGER as 0, a reading nobody
   made -- and a key written twice kept whichever came last. `SnmpVariableSet.FromJson` now reads strictly (System.Text.Json's `UnmappedMemberHandling` and

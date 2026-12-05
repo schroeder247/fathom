@@ -144,7 +144,13 @@ internal sealed partial class CliApp
 
             try
             {
-                Directory.Delete(entry.Directory, recursive: true);
+                MibAssemblyStore.Remove(entry.Directory);
+            }
+            catch (IOException held) when (held is not DirectoryNotFoundException)
+            {
+                // Waited out for a few seconds already: whatever holds it is still holding it.
+                return await FailedAsync(CliExit.Failed,
+                    $"{entry.Manifest.Modules[0]} is held open by another process (an antivirus scan, or a Fathom reading it) and stayed so ({held.Message}): try again when it lets go").ConfigureAwait(false);
             }
             catch (UnauthorizedAccessException denied)
             {

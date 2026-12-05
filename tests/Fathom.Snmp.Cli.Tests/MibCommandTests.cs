@@ -140,6 +140,31 @@ public sealed class MibCommandTests
         Assert.DoesNotContain("ACME-TAMPER-MIB", after, StringComparison.Ordinal);
     }
 
+    // On Windows a file another process has open without sharing deletion cannot be deleted: an antivirus scan of an
+    // assembly just compiled, the indexer, another Fathom reading the entry. Such a hold is brief, and remove waits it
+    // out rather than failing. Held here as a scanner holds it, for longer than the CLI takes to start; on Linux and
+    // macOS a delete does not care who has the file open, and this passes as it always would.
+    [Fact]
+    public async Task Remove_waits_out_another_process_holding_the_assembly_for_a_moment()
+    {
+        string file = Path.Combine(Folder(("ACME-HELD-MIB.mib", Module("ACME-HELD-MIB"))), "ACME-HELD-MIB.mib");
+        (_, string imported, _) = await Cli.RunAsync("mib", "import", file);
+        var scan = new FileStream(imported.Split('\t')[2].Trim(), FileMode.Open, FileAccess.Read, FileShare.Read);
+        Task letGo = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1.5));
+            await scan.DisposeAsync();
+        });
+
+        (int removed, string removedOut, string removedError) = await Cli.RunAsync("mib", "remove", "ACME-HELD-MIB", "--yes");
+        await letGo;
+        (_, string after, _) = await Cli.RunAsync("mib", "list");
+
+        Assert.True(removed == 0, $"mib remove exited {removed}: {removedError}");
+        Assert.StartsWith("removed ACME-HELD-MIB", removedOut, StringComparison.Ordinal);
+        Assert.DoesNotContain("ACME-HELD-MIB", after, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_key_and_a_build_make_an_assembly_that_verifies_under_the_printed_public_key()
     {
