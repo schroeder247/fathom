@@ -594,6 +594,41 @@ fathom get 127.0.0.1:16100 sysName
 A recording is a fixture any test can talk to, and the format is snmpsim's, so a recording made here plays in snmpsim
 and LibreNMS's recordings play here. A value that is not text is written as hex, with an `x` after its tag (`4x`).
 
+### Serve it with AgentX
+
+`--agentx-master` makes the served recording an AgentX master as well (RFC 2741): subagents — `snmpd -X`, a vendor's
+daemon, another `fathom serve` — register their subtrees with it, and a manager reads theirs and the recording's as one
+device. Its address is snmpd.conf's `agentXSocket` word, `unix:/var/agentx/master` when it is left out.
+`--subagent-of` is the other way round: the recording becomes subtrees of a running master's tree — snmpd's — under the
+`--subtree`s it names, registered again whenever the master restarts:
+
+```text
+fathom serve edge-1.snmprec --agentx-master tcp:127.0.0.1:7705
+fathom serve ups.snmprec --subagent-of tcp:127.0.0.1:7705 --subtree upsMIB
+fathom get 127.0.0.1:1161 sysName.0 upsIdentManufacturer.0 upsEstimatedMinutesRemaining.0
+```
+
+Output — the master, the subagent, and the read through the master:
+
+```text
+fathom: serving 2 object(s) from edge-1.snmprec at 127.0.0.1:1161 until Ctrl-C
+fathom: AgentX master at tcp:127.0.0.1:7705: subagents' subtrees join the recording's
+```
+
+```text
+fathom: serving 2 object(s) from ups.snmprec into the AgentX master at tcp:127.0.0.1:7705 until Ctrl-C
+fathom: session 1: the master registered 1 of 1 subtree(s)
+```
+
+```text
+sysName.0 = edge-1
+upsIdentManufacturer.0 = Acme UPS
+upsEstimatedMinutesRemaining.0 = 42
+```
+
+The recording's community guards the subagents' objects too. A master for a long-running service, and a subagent of code
+of your own, are [Extend an agent with AgentX](agentx.md).
+
 ## Read the configuration back
 
 `config show` prints every key in force and the source that supplied it — the file (by its full path), environment

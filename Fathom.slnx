@@ -9,6 +9,7 @@
     <Project Path="src/Fathom.Snmp.Compute/Fathom.Snmp.Compute.csproj" />
     <Project Path="src/Fathom.Snmp.AspNetCore/Fathom.Snmp.AspNetCore.csproj" />
     <Project Path="src/Fathom.Snmp.Ldap/Fathom.Snmp.Ldap.csproj" />
+    <Project Path="src/Fathom.Snmp.AgentX/Fathom.Snmp.AgentX.csproj" />
     <Project Path="src/Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />
     <Project Path="src/Fathom.Snmp.Mib.Runtime/Fathom.Snmp.Mib.Runtime.csproj" />
     <Project Path="src/Fathom.Snmp.PowerShell/Fathom.Snmp.PowerShell.csproj" />
@@ -26,6 +27,7 @@
     <Project Path="tests/Fathom.Snmp.Compute.Tests/Fathom.Snmp.Compute.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.AspNetCore.Tests/Fathom.Snmp.AspNetCore.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Ldap.Tests/Fathom.Snmp.Ldap.Tests.csproj" />
+    <Project Path="tests/Fathom.Snmp.AgentX.Tests/Fathom.Snmp.AgentX.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Configuration.Tests/Fathom.Snmp.Configuration.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Integration.Tests/Fathom.Snmp.Integration.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Mib.Runtime.Tests/Fathom.Snmp.Mib.Runtime.Tests.csproj" />

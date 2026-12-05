@@ -288,9 +288,34 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   timeliness per RFC 3414 §3.2 step 7b against the learned sender clock), an inform under the receiver's
   (discovery, a v3 Response as the acknowledgement). A response echoes the request's contextEngineID
   (RFC 3412 §7.1 step 3).
-- **Subtree composition without AgentX (by decision, 2026-12-04).** AgentX (RFC 2741) is the protocol a master
-  agent uses to hand subtrees to subagents in other processes; Fathom's agent composes every subtree it serves in
-  process instead (an `ISnmpAgent` serves whatever variable sets and twins it is given, decorated per principal), and
-  does not speak RFC 2741: it neither registers under another agent's master nor hosts another agent's subagents. The pieces of a
-  managed-object agent that *are* the supported surface: per-object write policy from MAX-ACCESS (above) and VACM
-  per principal. The RowStatus row lifecycle is not implemented.
+- **AgentX (RFC 2741), master and subagent (`Fathom.Snmp.AgentX`).** Both roles, over TCP and Unix-domain stream
+  sockets (§8), in either byte order (§6.1): the master answers in the order of the PDU it answers and starts PDUs in
+  the order a session opened in.
+  - *Master* (§7.1, §7.2). Open, Close, Register and Unregister (range registrations expanded, up to 4096 subtrees;
+    `duplicateRegistration` for the same subtrees at the same priority in one context), IndexAllocate and
+    IndexDeallocate (specific, `NEW_INDEX` never reused since start, `ANY_INDEX`; all or nothing), AddAgentCaps and
+    RemoveAgentCaps (sysORTable and sysORLastChange, RFC 3418, in each context a subagent advertised in), Notify
+    (the sysUpTime.0/snmpTrapOID.0 preamble checked, the notification published and sent on to named managers), Ping.
+  - *Dispatch.* By §7.1.4.1's authority: the most specific registration containing an OID, then the lowest priority
+    value, then the earlier registration (a tie only overlapping ranges make, which the RFC leaves open). GETNEXT and
+    GETBULK cross regions as §7.2.5.3 continues them. GETBULK is sent as one GetBulk per region per column, with
+    `max_repetitions` lowered to what the response could carry. SET is TestSet, CommitSet, UndoSet and CleanupSet
+    across every part of the request, one SET at a time (§7.2.4). A subagent that does not answer in time is `genErr`
+    at its first binding (§7.2.5.1), and three in a row close its session with `reasonTimeouts`. AgentX-specific
+    errors reach a manager as `genErr`.
+  - *Access.* AgentX carries no principal (§9), so the master applies the request's VACM read view to what subagents
+    return, a GETNEXT stepping over what the view excludes, and its write view to what it would send them. v1 is
+    answered per RFC 3584 (a Counter64 stepped over, an exception value as `noSuchName`, RFC 2089's coexistence).
+  - *Subagent.* Answers Get, GetNext and GetBulk within each SearchRange's end (§7.2.3), and TestSet, CommitSet,
+    UndoSet and CleanupSet per §7.3.1's state machine. The agent it serves applies a write at TestSet and restores the
+    values it replaced at UndoSet, or at a CleanupSet without a commit. Answers `notOpen` for another session and
+    `parseError` for a payload it cannot read; re-opens and re-registers after a Close or a lost connection.
+  - *AgentX MIB (RFC 2742).* The master serves `agentxGeneral`, `agentxConnectionTable` (TDomain per RFC 3419),
+    `agentxSessionTable` and `agentxRegistrationTable` in the default context. `agentxSessionAdminStatus` is writable:
+    `down(2)` closes the session with `reasonByManager`.
+  - *Held to net-snmp 5.9* in the lab (`AgentXLabTests`): snmpd's master serving a Fathom subagent's subtree, and
+    `snmpd -X` registering its 393 regions (instance registrations among them) with Fathom's master, walked whole.
+  - *Not implemented:* the master does not order concurrent SETs per session beyond one at a time overall; a range
+    wider than 4096 subtrees is `requestDenied`; an IpAddress index is allocated only by value.
+- **The agent's own managed objects.** Per-object write policy from MAX-ACCESS (above) and VACM per principal. The
+  RowStatus row lifecycle is not implemented.

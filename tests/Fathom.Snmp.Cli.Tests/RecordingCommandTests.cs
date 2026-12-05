@@ -58,6 +58,83 @@ public sealed partial class RecordingCommandTests
         Assert.Equal(["1.3.6.1.2.1.1.1.0|4|Acme edge switch", "1.3.6.1.2.1.1.3.0|67|4242", "1.3.6.1.2.1.1.5.0|4|edge-1"], output.TrimEnd('\n').Split('\n'));
     }
 
+    private static string Recorded()
+    {
+        string recording = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-agentx-").FullName, "edge-1.snmprec");
+        File.WriteAllLines(recording, ["1.3.6.1.2.1.1.1.0|4|Acme edge switch", "1.3.6.1.2.1.1.5.0|4|edge-1"]);
+        return recording;
+    }
+
+    [Fact]
+    public async Task A_recording_served_as_an_AgentX_master_answers_for_its_subagents_too()
+    {
+        string recording = Recorded();
+        using var stop = new CancellationTokenSource();
+        var error = new SynchronizedWriter();
+        Task<int> serving = new CliApp(new StringWriter(), error).RunAsync(["serve", recording, "--listen", "127.0.0.1:0", "--agentx-master", "tcp:127.0.0.1:0"], stop.Token);
+        Assert.True(await Eventually.TrueAsync(() => Serving().IsMatch(error.Text) && Master().IsMatch(error.Text)), error.Text);
+        string at = Serving().Match(error.Text).Groups["at"].Value;
+
+        using var subagent = new SnmpAgentXSubagent("acme", new SnmpAgent(SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.4.1.99999.1.0"), SnmpValue.OctetString("from a subagent"u8.ToArray()))])),
+            new SnmpAgentXSubagentOptions { Master = Master().Match(error.Text).Groups["master"].Value, Subtrees = { "1.3.6.1.4.1.99999" } });
+        await subagent.StartAsync(CancellationToken.None);
+        try
+        {
+            Assert.True(await Eventually.TrueAsync(() => subagent.Registered.Count == 1));
+            (int read, string value, _) = await Cli.RunAsync("get", at, "sysName.0", "1.3.6.1.4.1.99999.1.0");
+
+            Assert.Equal(0, read);
+            Assert.Equal(["sysName.0 = edge-1", "enterprises.99999.1.0 = from a subagent"], Cli.Lines(value));
+        }
+        finally
+        {
+            await subagent.StopAsync(CancellationToken.None);
+            stop.Cancel();
+        }
+        Assert.Equal(0, await serving);
+    }
+
+    [Fact]
+    public async Task A_recording_served_into_a_master_is_part_of_its_tree()
+    {
+        string recording = Recorded();
+        using var master = new SnmpAgentXMaster(new SnmpAgentXMasterOptions { Listen = { "tcp:127.0.0.1:0" } });
+        await master.StartAsync(CancellationToken.None);
+        using var stop = new CancellationTokenSource();
+        var error = new SynchronizedWriter();
+        string address = $"tcp:127.0.0.1:{((System.Net.IPEndPoint)master.Endpoints[0]).Port}";
+        Task<int> serving = new CliApp(new StringWriter(), error).RunAsync(["serve", recording, "--subagent-of", address, "--subtree", "system"], stop.Token);
+        try
+        {
+            Assert.True(await Eventually.TrueAsync(() => error.Text.Contains("the master registered 1 of 1 subtree(s)", StringComparison.Ordinal)), error.Text);
+            ISnmpAgent extended = master.Extend(new SnmpAgent(SnmpVariableSet.Empty()));
+            SnmpMessage? answer = await extended.HandleAsync(
+                new SnmpMessage { Version = SnmpVersion.V2c, Community = "public", Pdu = new Pdu { Type = PduType.GetRequest, Varbinds = [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.Null)] } },
+                new SnmpRequestContext { SecurityModel = 2, SecurityName = "public" });
+
+            Assert.Equal(SnmpValue.OctetString("edge-1"u8.ToArray()), answer!.Pdu.Varbinds[0].Value);
+            Assert.Equal($"fathom serve edge-1.snmprec", Assert.Single(master.Sessions).Description);
+        }
+        finally
+        {
+            stop.Cancel();
+            Assert.Equal(0, await serving);
+            await master.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task Serving_into_a_master_names_what_it_registers()
+    {
+        (int code, _, string error) = await Cli.RunAsync("serve", Recorded(), "--subagent-of", "unix:/var/agentx/master");
+
+        Assert.Equal(2, code);
+        Assert.Contains("--subtree", error, StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex(@"AgentX master at (?<master>\S+):")]
+    private static partial Regex Master();
+
     [GeneratedRegex(@"serving \d+ object\(s\) from \S+ at (?<at>\S+) ")]
     private static partial Regex Serving();
 

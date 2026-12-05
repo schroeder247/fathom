@@ -82,6 +82,11 @@ internal sealed class SnmpAgentHostFactory(
                     $"agent '{name}' has nothing to serve: name a saved variable set at Fathom:Agents:{name}:Serves "
                     + "(a file SnmpVariableSet.ToJson wrote), or supply what it serves in code with AddSnmpAgent."));
 
+        // What the container extends it with (ISnmpAgentExtension: AgentX's master, whose subagents' subtrees become part
+        // of this tree), before any decorator -- so the VACM, communities and write grants below cover those subtrees too.
+        foreach (ISnmpAgentExtension extension in provider.GetServices<ISnmpAgentExtension>())
+            agent = extension.Extend(name, agent);
+
         // What the builder added (AddVacm, AddDecorator), in registration order -- inside the community check
         // below, so nothing it adds sees a request the agent's community would have refused.
         foreach (Func<IServiceProvider, ISnmpAgent, ISnmpAgent> decorate in options.Decorators)
