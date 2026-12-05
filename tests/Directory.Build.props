@@ -60,4 +60,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     <!-- FakeRedactor: classified data is asserted redacted before the sink (general VIII.1). -->
     <PackageReference Include="Microsoft.Extensions.Compliance.Testing" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- A floor under each test host's thread pool. An agent a test serves in process runs its loops on that pool, and
+         on Windows CI under a full run (about 2,300 tests across fifteen hosts, each starting CLI processes) the pool
+         backed up long enough that an in-process agent answered three requests twenty seconds late, all at once, after
+         the CLI reading it had given up (f949ee8: 99 items queued; the agent's port held by it alone, so no other
+         socket took them). Above its minimum the pool adds threads slowly; below it, at once, and only when work is
+         waiting, so the floor costs nothing until a host is starved. The value is a choice, not a measurement:
+         CI from here on is what says whether it holds. Product code is untouched: an out-of-process fathom serve
+         answered every probe under the same load. -->
+    <RuntimeHostConfigurationOption Include="System.Threading.ThreadPool.MinThreads" Value="64" />
+  </ItemGroup>
 </Project>
