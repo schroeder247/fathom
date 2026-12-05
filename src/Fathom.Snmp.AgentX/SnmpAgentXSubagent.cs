@@ -34,7 +34,6 @@ namespace Fathom;
 /// </remarks>
 public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSender
 {
-    private readonly ISnmpAgent _agent;
     private readonly SnmpAgentXSubagentOptions _options;
     private readonly EndPoint _master;
     private readonly string _described;
@@ -67,7 +66,6 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(options);
         Name = name;
-        _agent = agent;
         _options = options;
         Time = timeProvider ?? TimeProvider.System;
         _logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger(AgentXLog.SubagentCategory(name));
