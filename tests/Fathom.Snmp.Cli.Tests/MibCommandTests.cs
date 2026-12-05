@@ -128,12 +128,14 @@ public sealed class MibCommandTests
         Assert.Contains("--yes", unaskedError, StringComparison.Ordinal);
 
         // A refused entry's manifest does not verify, so it is not a module remove can name; re-import replaces it.
-        (int reimported, _, _) = await Cli.RunAsync("mib", "import", file);
-        (int removed, string removedOut, _) = await Cli.RunAsync("mib", "remove", "ACME-TAMPER-MIB", "--yes");
+        (int reimported, _, string reimportError) = await Cli.RunAsync("mib", "import", file);
+        (int removed, string removedOut, string removedError) = await Cli.RunAsync("mib", "remove", "ACME-TAMPER-MIB", "--yes");
         (_, string after, _) = await Cli.RunAsync("mib", "list");
 
-        Assert.Equal(0, reimported);
-        Assert.Equal(0, removed);
+        // What the command said goes with its code: on Windows, under a full run's load, remove once exited 1 with the
+        // reason discarded (2026-12, the Windows pass), and the reason is the diagnosis.
+        Assert.True(reimported == 0, $"mib import exited {reimported}: {reimportError}");
+        Assert.True(removed == 0, $"mib remove exited {removed}: {removedError}");
         Assert.StartsWith("removed ACME-TAMPER-MIB", removedOut, StringComparison.Ordinal);
         Assert.DoesNotContain("ACME-TAMPER-MIB", after, StringComparison.Ordinal);
     }
