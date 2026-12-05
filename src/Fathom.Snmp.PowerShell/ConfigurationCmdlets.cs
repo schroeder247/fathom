@@ -32,6 +32,11 @@ public sealed class NewFathomConfigurationCommand : PSCmdlet
 /// <summary>A verb that writes the configuration and hands it on.</summary>
 public abstract class FathomConfigurationCmdlet : PSCmdlet
 {
+    /// <summary>Only this module's cmdlets derive from it: a base open to other assemblies is an extension point nobody designed.</summary>
+    private protected FathomConfigurationCmdlet()
+    {
+    }
+
     /// <summary>The configuration to write — a hashtable is one; a new one when none is given.</summary>
     [Parameter(ValueFromPipeline = true)]
     [FathomConfigurationTransformation]

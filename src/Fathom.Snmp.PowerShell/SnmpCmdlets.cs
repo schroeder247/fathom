@@ -26,6 +26,11 @@ namespace Fathom.PowerShell;
 /// </remarks>
 public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
 {
+    /// <summary>Only this module's cmdlets derive from it: a base open to other assemblies is an extension point nobody designed.</summary>
+    private protected SnmpCmdletBase()
+    {
+    }
+
     private IDisposable? _listening;
 
     /// <summary>
@@ -527,6 +532,11 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
 /// </remarks>
 public abstract class SnmpReadCmdletBase : SnmpCmdletBase
 {
+    /// <summary>Only this module's cmdlets derive from it: a base open to other assemblies is an extension point nobody designed.</summary>
+    private protected SnmpReadCmdletBase()
+    {
+    }
+
     /// <summary>How many devices to read at once when several are piped in; 32 when not given.</summary>
     [Parameter]
     [ValidateRange(1, 1024)]
