@@ -41,9 +41,10 @@ public interface ISnmpNotificationReceiver : IAsyncEnumerable<SnmpNotification>,
 /// pace happened to have.
 /// </para>
 /// <para>
-/// The buffer is lossless by default, so a slow reader back-pressures nothing but itself and the OS decides
-/// what to drop — which is what a UDP listener's queue is for. A drop policy is opt-in and counts what it
-/// discarded, because a stream that silently loses traps is indistinguishable from a quiet network: every
+/// The buffer is lossless by default (<see cref="FathomStreamPolicy.Unbounded"/>): nothing is dropped, and a slow
+/// reader's backlog grows in memory, which is the bound. A bound is opt-in: under <c>Wait</c> a full buffer leaves the
+/// OS's socket queue to decide what to drop, which is what a UDP listener's queue is for; a drop policy discards
+/// here and counts it, because a stream that silently loses traps is indistinguishable from a quiet network: every
 /// notification the channel discards is counted in <see cref="DroppedCount"/> and logged (event 1505).
 /// </para>
 /// <para>
