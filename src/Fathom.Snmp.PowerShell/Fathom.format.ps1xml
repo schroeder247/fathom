@@ -260,11 +260,11 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
               </ListItem>
               <ListItem>
                 <Label>Error</Label>
-                <ScriptBlock>$_.ConfigurationError.Message</ScriptBlock>
+                <ScriptBlock>if ($_.ConfigurationError) { $_.ConfigurationError.Message } else { '(none)' }</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Environments</Label>
-                <ScriptBlock>$_.Options.Environments.Keys -join ', '</ScriptBlock>
+                <ScriptBlock>$names = $_.Options.Environments.Keys -join ', '; if ($names) { $names } else { '(none)' }</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Targets</Label>
@@ -279,11 +279,11 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
               </ListItem>
               <ListItem>
                 <Label>Receivers</Label>
-                <ScriptBlock>$_.Options.Receivers.Keys -join ', '</ScriptBlock>
+                <ScriptBlock>$names = $_.Options.Receivers.Keys -join ', '; if ($names) { $names } else { '(none)' }</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Agents</Label>
-                <ScriptBlock>$_.Options.Agents.Keys -join ', '</ScriptBlock>
+                <ScriptBlock>$names = $_.Options.Agents.Keys -join ', '; if ($names) { $names } else { '(none)' }</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Mib</Label>
