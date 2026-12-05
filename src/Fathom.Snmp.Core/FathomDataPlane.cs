@@ -23,6 +23,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
 {
     private readonly FathomMonitor _monitor;
     private readonly List<(CancellationTokenSource Stop, Task Reading)> _readers = [];
+    private readonly Lock _reading = new();
 
     /// <summary>A plane over one observation: what <paramref name="source"/> yields for <paramref name="plan"/>, polled from now on.</summary>
     /// <param name="source">The environment — or any node; the plane does not care how deep.</param>
@@ -182,7 +183,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
 #pragma warning restore CA1031
         }, CancellationToken.None);
         var entry = (stop, reading);
-        lock (_readers) _readers.Add(entry);
+        lock (_reading) _readers.Add(entry);
         return new Reading(this, entry);
     }
 
@@ -255,7 +256,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-            lock (plane._readers) if (!plane._readers.Remove(entry)) return;    // the plane is stopping it itself
+            lock (plane._reading) if (!plane._readers.Remove(entry)) return;    // the plane is stopping it itself
             entry.Stop.Cancel();
             _ = entry.Reading.ContinueWith(_ => entry.Stop.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
@@ -281,7 +282,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _following?.Dispose();
         (CancellationTokenSource Stop, Task Reading)[] rules;
-        lock (_readers)
+        lock (_reading)
         {
             rules = [.. _readers];
             _readers.Clear();

@@ -1300,7 +1300,7 @@ recorded a branch (`rebuild/composite-architecture` at `52507b8`, 311 facts) tha
 | `ISpanFormattable` + `ISpanParsable<TSelf>` | every SMI value, `Oid`, `Oid<T>`, `Varbind`, `SnmpInetAddress`; `IComparisonOperators` on each that has an order (`Varbind` has none: its order was its OID's, which disagreed with its equality, so it sorts by `v.Oid`) | conforms |
 | `IUtf8SpanFormattable` / `IUtf8SpanParsable<TSelf>` | on `ISmiValue<TSelf>` itself and every SMI value, `Oid`, `Oid<T>`, `Varbind` (and formatting on `SnmpValue`); the UTF-8 parse is the UTF-16 parser behind a transcode (`Utf8Text`), so the two accept the same text; the CLI's JSON writer formats straight into UTF-8 | **closed in wave 5** -- the maintainer chose to implement over the earlier "until something needs it" |
 | `TimeProvider` everywhere | every clock read in library code goes through one (`TimeProvider.System` where none is injected); `SnmpNotifications.ProcessUptime` is anchored once and counted on the monotonic clock | **closed in wave 5**, held by a conformance row |
-| `System.Threading.Lock` for every lock field | no `object` locks remain | conforms |
+| `System.Threading.Lock` for every lock field | every `lock` takes a `Lock` beside what it guards; two locked the list they guarded (the environments' observations, the data plane's readers), which compiles to `Monitor` and reads like any other lock | **closed in the 2026-12 review**, held by a conformance row that reads every shipped assembly's IL |
 | `PeriodicTimer` for cadence; `RateLimiter` for admission | the identify cadence was the last `Task.Delay` loop; the LDAP refresh is a one-shot timer re-armed after each read, so reads never overlap | **closed in wave 5** |
 | `FrozenDictionary` for build-once tables; `ArrayPool` on the wire | as before -- and *not* where order is the concept: a variable set enumerates in tree order, a row in the agent's column order (`OrderedDictionary`) | conforms (two misuses fixed in wave 5) |
 | `SearchValues<T>` for every scan | the MIB parsers' head scans; `RenderOctets` (`Utf8.IsValid` + `SearchValues`, replacing a `try`/`catch` and a per-character loop) | **closed in wave 5** |
@@ -1334,6 +1334,8 @@ plus the `.editorconfig`'s IX.7 set at error under `AnalysisLevel latest-all`. F
   a lookup that does not throw (a nullable return, `TryGet*`, or a `Find`); every open class is one its own assembly
   derives from; no public member takes or returns a mutable collection; no static state but frozen snapshots swapped
   under a `Lock` and the counter of a `ConditionalWeakTable`; every layer is trimmable.
+- **2026-12 review:** every lock is a `System.Threading.Lock`, read from each method's IL, where a lock on anything
+  else names `Monitor`.
 
 The docs carry their own: every C# fence is a compiled region (`SnippetTests`), every PowerShell example runs against
 the lab (`DocumentationExampleTests`), the mirrored pages and the cookbook are checked against their sources.
