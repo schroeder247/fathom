@@ -4,6 +4,7 @@ using System.Net;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Xunit;
 using Fathom.Tests;
 
@@ -404,8 +405,22 @@ public class V3ChannelTests
 /// and decrypts, and the agent between them never learns which version reached it — which is the proof that
 /// USM is an envelope rather than a second agent.
 /// </summary>
-public class V3ServerTests
+public sealed class V3ServerTests(ITestOutputHelper output) : IDisposable
 {
+    // What the exchange and the agent said, written to the test's output, which a failure shows. Three of these timed
+    // out on loaded Windows runners, the last (15d71ce) after the port-collision fix, and a timeout alone does not say
+    // whether the agent heard the request, refused it (1603), or answered a socket nobody read (1301, 1302, 1304).
+    private readonly FakeLogCollector _said = new();
+
+    private FakeLogger Log(string category) => new(_said, category);
+
+    public void Dispose()
+    {
+        foreach (FakeLogRecord record in _said.GetSnapshot())
+            output.WriteLine($"{record.Timestamp:HH:mm:ss.fff} {record.Category} {record.Level} [{record.Id.Id}]: {record.Message}"
+                + (record.Exception is null ? "" : $" ({record.Exception.GetType().Name}: {record.Exception.Message})"));
+    }
+
     private static readonly SnmpMib Mib = SnmpMib.Default;
     private static readonly byte[] EngineId = [0x80, 0x00, 0x1f, 0x88, 0x80, 0x0a, 0x0b, 0x0c, 0x0d];
 
@@ -419,10 +434,11 @@ public class V3ServerTests
         new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"u8.ToArray())),
     ], Mib);
 
-    private static UdpSnmpListener Listen(UsmUser user) => new(
+    private UdpSnmpListener Listen(UsmUser user) => new(
         new SnmpAgent(Served()),
         new IPEndPoint(IPAddress.Loopback, 0),
         new BerSnmpCodec(),
+        logger: Log("agent"),
         usm: new UsmEngine(EngineId, [user]));
 
     [Fact]
@@ -430,7 +446,7 @@ public class V3ServerTests
     {
         UsmUser user = Operator();
         await using UdpSnmpListener agent = Listen(user);
-        await using var exchange = new UdpSnmpExchange();
+        await using var exchange = new UdpSnmpExchange(logger: Log("exchange"));
 
         await using var channel = new V3SnmpChannel(
             exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
@@ -467,7 +483,7 @@ public class V3ServerTests
                 new SnmpAgent(Served()),
                 new IPEndPoint(IPAddress.Loopback, 0),
                 usm: new UsmEngine(SnmpEngineIdentity.FromEngineId(EngineId), UsmUsers.FromDirectory(directory, "usm.")));
-            await using var exchange = new UdpSnmpExchange();
+            await using var exchange = new UdpSnmpExchange(logger: Log("exchange"));
             await using var channel = new V3SnmpChannel(
                 exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
                 new SnmpTarget
@@ -492,7 +508,7 @@ public class V3ServerTests
     {
         UsmUser user = Operator();
         await using UdpSnmpListener agent = Listen(user);
-        await using var exchange = new UdpSnmpExchange();
+        await using var exchange = new UdpSnmpExchange(logger: Log("exchange"));
 
         await using var channel = new V3SnmpChannel(
             exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
@@ -520,7 +536,7 @@ public class V3ServerTests
     public async Task A_wrong_passphrase_cannot_read()
     {
         await using UdpSnmpListener agent = Listen(Operator());
-        await using var exchange = new UdpSnmpExchange();
+        await using var exchange = new UdpSnmpExchange(logger: Log("exchange"));
 
         UsmUser wrong = UsmUsers.Define("operator", u => u
             .WithAuth(AuthProtocol.HmacSha256, "the-wrong-passphrase")
@@ -546,7 +562,7 @@ public class V3ServerTests
     public async Task One_listener_answers_both_versions()
     {
         await using UdpSnmpListener agent = Listen(Operator());
-        await using var exchange = new UdpSnmpExchange();
+        await using var exchange = new UdpSnmpExchange(logger: Log("exchange"));
 
         await using var v2c = new SnmpChannel(
             new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Timeout = TimeSpan.FromSeconds(10) },
@@ -569,7 +585,7 @@ public class V3ServerTests
         SnmpVariableSet values = Served();
         await using var readOnly = new UdpSnmpListener(new SnmpAgent(values), new IPEndPoint(IPAddress.Loopback, 0), usm: new UsmEngine(EngineId, [user]));
         await using var writable = new UdpSnmpListener(new SnmpAgent(Served(), writeUsers: ["operator"]), new IPEndPoint(IPAddress.Loopback, 0), usm: new UsmEngine(EngineId, [user]));
-        await using var exchange = new UdpSnmpExchange();
+        await using var exchange = new UdpSnmpExchange(logger: Log("exchange"));
         V3SnmpChannel To(IPEndPoint at) => new(exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
             // The assertion is the agent's answer, not its speed: 5s was missed twice on a loaded Windows runner, so the budget is the 10s other exchange tests give a busy machine.
             new SnmpTarget { Name = "core-1", EndPoint = at, Version = SnmpVersion.V3, User = user, Timeout = TimeSpan.FromSeconds(10) });
