@@ -34,8 +34,23 @@ internal static class AgentLog
             + (OperatingSystem.IsWindows() ? $"\nUDP sockets on port {port} (netstat -ano; this test host is PID {Environment.ProcessId}):\n  {await HoldersAsync(port)}" : "");
     }
 
-    // Every UDP socket, either family, whose local port is this one, with its owner's PID.
+    // Every UDP socket, either family, whose local port is this one, with its owner's PID. It has run only on Windows
+    // CI, so whatever goes wrong in it is said in its place and never takes the place of the failure it reports on.
     private static async Task<string> HoldersAsync(int port)
+    {
+        try
+        {
+            return await ListHoldersAsync(port);
+        }
+#pragma warning disable CA1031 // a diagnostic of a failure: anything it throws is reported, not raised over the failure
+        catch (Exception failed)
+#pragma warning restore CA1031
+        {
+            return $"(netstat could not be read: {failed.GetType().Name}: {failed.Message})";
+        }
+    }
+
+    private static async Task<string> ListHoldersAsync(int port)
     {
         using Process netstat = Process.Start(new ProcessStartInfo("netstat", "-ano") { RedirectStandardOutput = true, UseShellExecute = false })!;
         string all = await netstat.StandardOutput.ReadToEndAsync();
