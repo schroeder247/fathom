@@ -258,6 +258,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A served variable set names the key it got wrong.** An agent's `Serves` file is one an administrator edits. A
+  misspelled key (`"Vaule"`) was dropped, so the agent served the object empty -- an INTEGER as 0, a reading nobody
+  made -- and a key written twice kept whichever came last. `SnmpVariableSet.FromJson` now reads strictly (System.Text.Json's `UnmappedMemberHandling` and
+  `AllowDuplicateProperties`) and refuses either with a `FormatException` naming the key and where it is; an agent
+  that cannot serve its file names itself and the file as well.
 - **`$scope | Get-SnmpValue -Timeout 1s` uses the 1 s.** A word given beside the context's devices (`-Community`,
   `-Timeout`, `-Retries`, `-Version`, `-User`) is the call's override of the configuration. It applied to
   `-Target core-1` and was dropped for the same device piped as a scope's node, which took the configuration's words

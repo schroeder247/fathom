@@ -118,7 +118,10 @@ internal sealed record SnmpVariableSetFileEntry(string Oid, string? Name, SmiTyp
     }
 }
 
-[JsonSourceGenerationOptions(WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, UseStringEnumConverter = true)]
+// Read strictly: a Serves file is one an administrator edits, and a key it does not know or repeats is a mistake to
+// name, not one to serve -- dropped, a misspelled "Value" served the object empty, and an INTEGER as 0.
+[JsonSourceGenerationOptions(WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, UseStringEnumConverter = true,
+    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, AllowDuplicateProperties = false)]
 [JsonSerializable(typeof(SnmpVariableSetFile))]
 internal sealed partial class SnmpVariableSetJson : JsonSerializerContext
 {

@@ -48,6 +48,20 @@ internal sealed class SnmpAgentHostFactory(
         return _bound.GetOrAdd(name, key => Bind(key, agent));
     }
 
+    // A Serves file is one an administrator edits: what is wrong with it names the agent and the file beside the key, so
+    // with several agents serving captures the file is found by reading, not by trying each.
+    private static SnmpVariableSet Served(string name, string path, SnmpMib? mib)
+    {
+        try
+        {
+            return SnmpVariableSet.FromJson(File.ReadAllText(path), mib);
+        }
+        catch (FormatException refused)
+        {
+            throw new FormatException($"agent '{name}' cannot serve {path}: {refused.Message}", refused);
+        }
+    }
+
     private UdpSnmpListener Bind(string name, SnmpAgentOptions options)
     {
         // Port 0 means "any free port" for a bind, the same as for a receiver -- and 161 is the RFC 3417
@@ -63,7 +77,7 @@ internal sealed class SnmpAgentHostFactory(
                 $"agent '{name}' is given what to serve twice: by code (AddSnmpAgent) and by Fathom:Agents:{name}:Serves; give one");
         ISnmpAgent agent = options.Agent?.Invoke(provider)
             ?? (options.Serves is { Length: > 0 } serves
-                ? new SnmpAgent(SnmpVariableSet.FromJson(File.ReadAllText(serves), provider.GetService<SnmpMib>()))
+                ? new SnmpAgent(Served(name, serves, provider.GetService<SnmpMib>()))
                 : throw new InvalidOperationException(
                     $"agent '{name}' has nothing to serve: name a saved variable set at Fathom:Agents:{name}:Serves "
                     + "(a file SnmpVariableSet.ToJson wrote), or supply what it serves in code with AddSnmpAgent."));
