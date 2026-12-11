@@ -5,6 +5,8 @@
     region with the output of a run.
   -->
   <PropertyGroup>
+    <TargetFramework>$(FathomLts)</TargetFramework>
+    <TargetFrameworks />
     <OutputType>Exe</OutputType>
     <RootNamespace>Fathom.Samples.Cookbook</RootNamespace>
     <IsPackable>false</IsPackable>

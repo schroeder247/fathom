@@ -100,7 +100,7 @@ public sealed class WatchTests
     public async Task A_watch_selects_its_own_devices_by_condition()
     {
         await using FathomContext context = FathomContext.From(Estate()
-            .Watch("core-ifs", w => w.WithObjects("ifInOctets.1").Where("Tags.ContainsKey(\"core\")")));
+            .Watch("core-ifs", w => w.WithObjects("ifInOctets.1").Where("Tag(\"core\") != null")));
 
         Assert.Contains("core-ifs", context.Environments.Targets["core-1"].Watches);
         Assert.Contains("core-ifs", context.Environments.Targets["core-9"].Watches);                 // the other branch entirely
@@ -233,22 +233,39 @@ public sealed class WatchTests
         Assert.Same(context.Environments.Targets["core-1"], context.Environments["lab"].Scopes["dc-a"]["core-1"]);   // still there, still the same node
     }
 
+    /// <summary>
+    /// A text predicate reads a tag with <c>Tag(name)</c>: a lookup on the tag map itself is refused by Dynamic LINQ, which
+    /// admits a dictionary's lookups only on the BCL's mutable and read-only dictionaries, and the refusal says the word.
+    /// </summary>
+    [Fact]
+    public async Task A_text_predicate_that_looks_up_the_tag_map_is_refused_naming_Tag()
+    {
+        InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await using FathomContext context = FathomContext.From(Estate()
+                .Watch("core-ifs", w => w.WithObjects("ifInOctets.1").Where("Tags.ContainsKey(\"core\")")));
+        });
+
+        Assert.Contains("'Tags.ContainsKey(\"core\")' is not a predicate over a target", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("read a tag with Tag(\"name\")", refused.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>A configuration and a chain settle a device identically, whichever face wrote the watches and the policies.</summary>
     [Fact]
     public void Sibling_definitions_settle_the_same_way_whichever_face_wrote_them()
     {
         FathomConfiguration chained = new FathomConfiguration()
-            .Policy("b-second", p => p.Where("Tags.ContainsKey(\"t\")").Modify(s => s.Community = "second"))
-            .Policy("a-first", p => p.Where("Tags.ContainsKey(\"t\")").Modify(s => s.Community = "first"))
+            .Policy("b-second", p => p.Where("Tag(\"t\") != null").Modify(s => s.Community = "second"))
+            .Policy("a-first", p => p.Where("Tag(\"t\") != null").Modify(s => s.Community = "first"))
             .Environment("lab", lab => lab.Target("t", "10.0.0.1", t => t.WithTags("t")));
 
         FathomConfiguration bound = FathomConfiguration.Bind(
             new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Policies:b-second:When"] = "Tags.ContainsKey(\"t\")",
+                    ["Policies:b-second:When"] = "Tag(\"t\") != null",
                     ["Policies:b-second:Set:Community"] = "second",
-                    ["Policies:a-first:When"] = "Tags.ContainsKey(\"t\")",
+                    ["Policies:a-first:When"] = "Tag(\"t\") != null",
                     ["Policies:a-first:Set:Community"] = "first",
                     ["Environments:lab:Targets:0:Name"] = "t",
                     ["Environments:lab:Targets:0:Address"] = "10.0.0.1",

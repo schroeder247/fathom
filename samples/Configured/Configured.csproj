@@ -6,6 +6,8 @@
     prints each layer.
   -->
   <PropertyGroup>
+    <TargetFramework>$(FathomLts)</TargetFramework>
+    <TargetFrameworks />
     <OutputType>Exe</OutputType>
     <RootNamespace>Fathom.Samples.Configured</RootNamespace>
     <IsPackable>false</IsPackable>

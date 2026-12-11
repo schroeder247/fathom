@@ -7,6 +7,8 @@
     LabDevices.cs is the one definition of them; the documentation tests compile it too.
   -->
   <PropertyGroup>
+    <TargetFramework>$(FathomLts)</TargetFramework>
+    <TargetFrameworks />
     <OutputType>Exe</OutputType>
     <RootNamespace>Fathom.Samples.Lab</RootNamespace>
     <IsPackable>false</IsPackable>

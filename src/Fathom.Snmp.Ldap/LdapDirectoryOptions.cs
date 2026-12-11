@@ -156,9 +156,9 @@ public sealed class LdapDirectoryOptions
         bool ldaps = server.StartsWith("ldaps://", StringComparison.OrdinalIgnoreCase);
         string rest = server.Contains("://", StringComparison.Ordinal) ? server[(server.IndexOf("://", StringComparison.Ordinal) + 3)..] : server;
         rest = rest.TrimEnd('/');
-        int colon = rest.LastIndexOf(':');
+        int colon = rest.AsSpan().LastIndexOf(':');
         // A colon inside brackets is IPv6, not a port.
-        if (colon > 0 && rest.LastIndexOf(']') < colon && int.TryParse(rest[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out int port))
+        if (colon > 0 && rest.AsSpan().LastIndexOf(']') < colon && int.TryParse(rest[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out int port))
             return (rest[..colon].Trim('[', ']'), port, ldaps);
         return (rest.Trim('[', ']'), ldaps ? 636 : 389, ldaps);
     }

@@ -132,7 +132,9 @@ public static class FathomPredicates
         CustomTypeProvider = new DefaultDynamicLinqCustomTypeProvider(
             new ParsingConfig(),
             // The target is here for its methods: a member is reachable on any parameter, but a CALL -- Tag("site")
-            // -- is refused unless the type is admitted. The sample's own types are admitted for the same reason.
+            // -- is refused unless the type is admitted. The sample's own types are admitted for the same reason. A
+            // call on the target's tag map (Tags.ContainsKey) is refused whatever is admitted: Dynamic LINQ 1.8 allows
+            // a dictionary's lookups only on the BCL's mutable and read-only dictionaries. Tag(name) is the word.
             [typeof(SnmpVariableSample), typeof(SnmpObjectReference), typeof(SnmpValue), typeof(MibNode), typeof(Oid), typeof(SmiType), typeof(SnmpTarget)],
             cacheCustomTypes: true),
         // Pinned, not left to defaults: text from a cmdlet or a query string may construct nothing, order by

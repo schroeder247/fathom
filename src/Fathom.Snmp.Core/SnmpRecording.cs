@@ -62,7 +62,7 @@ public static class SnmpRecording
             string tag = fields[1];
             if (tag.Contains(':', StringComparison.Ordinal))
                 throw new FormatException($"line {number} names a snmpsim variation module ('{tag}'): a recording here is a still picture, and its values do not move");
-            bool hex = tag.EndsWith('x');
+            bool hex = tag is [.., 'x'];
             if (!int.TryParse(hex ? tag[..^1] : tag, NumberStyles.None, CultureInfo.InvariantCulture, out int type))
                 throw new FormatException($"line {number} has a tag that is not a BER type number: '{tag}'");
             try { varbinds.Add(new Varbind(oid, Decode(type, hex, fields[2]))); }

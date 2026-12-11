@@ -524,8 +524,10 @@ public static class FathomPolicies
         }
         catch (ParseException failed)
         {
-            // Not cached: a failure is a configuration to fix, and the next read should say so again.
-            throw new InvalidOperationException($"{here}:When: '{predicate}' is not a predicate over a target: {failed.Message}", failed);
+            // Not cached: a failure is a configuration to fix, and the next read should say so again. A lookup on the tag
+            // map is refused by the parser whatever is admitted (FathomPredicates.Config), so the message names the word.
+            string word = predicate.Contains("Tags", StringComparison.Ordinal) ? "; read a tag with Tag(\"name\"), which is null when the target has none" : string.Empty;
+            throw new InvalidOperationException($"{here}:When: '{predicate}' is not a predicate over a target: {failed.Message}{word}", failed);
         }
     }
 }

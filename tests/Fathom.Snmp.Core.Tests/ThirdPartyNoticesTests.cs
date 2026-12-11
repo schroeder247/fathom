@@ -4,13 +4,11 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyModel;
 using NuGet.Configuration;
-using NuGet.Frameworks;
 using NuGet.Packaging;
 using NuGet.Packaging.Core;
 using NuGet.Packaging.Licenses;
@@ -177,7 +175,8 @@ public sealed partial class ThirdPartyNoticesTests
         {
             Assembly test = typeof(ThirdPartyNoticesTests).Assembly;
             string configuration = test.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
-            string framework = NuGetFramework.Parse(test.GetCustomAttribute<TargetFrameworkAttribute>()!.FrameworkName).GetShortFolderName();
+            // What ships is built for the LTS alone, whichever framework this test runs on.
+            string framework = Lts;
             var packages = new VersionFolderPathResolver(SettingsUtility.GetGlobalPackagesFolder(Settings.LoadDefaultSettings(Repository.Root)));
 
             var found = new List<(string Part, Component Component)>();
@@ -455,6 +454,9 @@ public sealed partial class ThirdPartyNoticesTests
 
     // A project as MSBuild evaluates it, in the test's own configuration and with the switch that makes the CLI its .NET
     // tool: `dotnet msbuild -getProperty`, the way tools/release.ps1 reads the version.
+    // The LTS the command line and the module ship on (Directory.Build.props' FathomLts, stamped into this assembly).
+    private static string Lts => typeof(ThirdPartyNoticesTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(metadata => metadata.Key == "FathomLts").Value!;
+
     private static async Task<IReadOnlyDictionary<string, string>> EvaluateAsync(string project, string configuration)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet")
@@ -463,7 +465,8 @@ public sealed partial class ThirdPartyNoticesTests
             RedirectStandardError = true,
             WorkingDirectory = Repository.Root,
         };
-        foreach (string argument in (string[])["msbuild", project, $"-p:Configuration={configuration}", "-p:FathomTool=true",
+        // One framework, the LTS's: a project that targets two has no TargetPath until one is chosen.
+        foreach (string argument in (string[])["msbuild", project, $"-p:Configuration={configuration}", $"-p:TargetFramework={Lts}", "-p:FathomTool=true",
             "-getProperty:IsPackable", "-getProperty:PackAsTool", "-getProperty:PackageId", "-getProperty:PackageLicenseExpression", "-getProperty:TargetPath"])
             start.ArgumentList.Add(argument);
 

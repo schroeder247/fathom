@@ -130,7 +130,7 @@ docker run --rm ghcr.io/schroeder247/fathom-snmp:<version> get 10.0.0.1 sysName 
 
 ### As a .NET tool
 
-With the .NET 10 runtime, the command line is also a tool: `Fathom.Snmp.Cli.<version>.nupkg`, in the release's `tool`
+With the .NET 10 runtime or later, the command line is also a tool: `Fathom.Snmp.Cli.<version>.nupkg`, in the release's `tool`
 folder.
 
 ```bash
@@ -177,9 +177,10 @@ gh attestation verify fathom-snmp-<version>-win-x64.msi --repo schroeder247/fath
 
 ### Prerequisites
 
-- The **.NET 10 SDK**. `global.json` pins it, and the solution file `Fathom.slnx` needs an SDK that reads `.slnx`.
-  Nothing else is checked out beside the repository. If `dotnet --version` fails inside the repository, another major
-  version of `dotnet` is first on your PATH (Homebrew's PowerShell formula installs .NET 11); put the .NET 10 SDK first.
+- The **.NET 11 SDK**, which `global.json` pins, and the **.NET 10 runtime**. The SDK packages target both .NET 10 (the
+  LTS) and .NET 11 (the STS), so the SDK builds both and their tests run on each; the command line and the module are
+  built for .NET 10. Nothing else is checked out beside the repository. If `dotnet --version` fails inside the
+  repository, an older `dotnet` is first on your PATH; put the .NET 11 SDK first.
 - **PowerShell 7.6+** for the cmdlets (the first release on .NET 10, which the module is built for).
 - Podman only if you want to run the lab facts (`tests/Fathom.Snmp.Integration.Tests`) against real net-snmp agents and
   a real Zabbix; nothing on this site needs them, and they skip anywhere else.

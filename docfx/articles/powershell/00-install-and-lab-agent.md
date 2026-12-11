@@ -11,7 +11,7 @@ this lab, so leave it running.
 
 ## Prerequisites
 
-- PowerShell 7.6 or later (the first release on .NET 10, which the module is built for) and the .NET 10 SDK.
+- PowerShell 7.6 or later (the first release on .NET 10, which the module is built for) and the .NET 11 SDK.
 - The repository cloned — see [Install](../get-started/install.md).
 - Two terminals, both at the repository root: one for the lab, one for PowerShell.
 

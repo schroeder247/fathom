@@ -217,7 +217,7 @@ public sealed class InventoryTests
             .Environment("lab", lab => lab
                 .Target("core-1", "10.0.0.1", t => t.WithTags("core"))
                 .Scope("branch", branch => branch.Discover("10.99.7.0/30", d => d.WithTags("candidate"))))
-            .Watch("probe", w => w.WithObjects("sysUpTime.0").Where("Tags.ContainsKey(\"candidate\")"));
+            .Watch("probe", w => w.WithObjects("sysUpTime.0").Where("Tag(\"candidate\") != null"));
 
         using FathomContext context = FathomContext.From(configuration);
         await context.StartAsync();

@@ -109,7 +109,7 @@ public sealed class NotificationEdgeTests
         IAsyncEnumerator<SnmpNotification> cursor = receiver.GetAsyncEnumerator();
 
         Task<bool> pending = cursor.MoveNextAsync().AsTask();
-        Assert.NotSame(pending, await Task.WhenAny(pending, Task.Delay(200)));     // nothing arrives: the wait times out
+        await Assert.ThrowsAsync<TimeoutException>(() => pending.WaitAsync(TimeSpan.FromMilliseconds(200)));   // nothing arrives: the wait times out
 
         await cursor.DisposeAsync();
 

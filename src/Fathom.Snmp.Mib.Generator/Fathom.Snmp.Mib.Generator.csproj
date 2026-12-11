@@ -2,7 +2,8 @@
   <PropertyGroup>
     <!-- Not packed yet: an analyzer package needs the analyzers/dotnet/cs layout and a shipped release file; until then it is consumed by ProjectReference. -->
     <IsPackable>false</IsPackable>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$(FathomLts)</TargetFramework>
+    <TargetFrameworks />
     <RootNamespace>Fathom.Mib.Generator</RootNamespace>
     <Description>Roslyn source generator: MIB modules -> compile-time typed row records and enums.</Description>
     <IsRoslynComponent>true</IsRoslynComponent>
