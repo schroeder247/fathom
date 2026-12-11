@@ -217,17 +217,39 @@ public static class UsmCrypto
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
+    // The longest HMAC a protocol computes, SHA-512's, before it is truncated to the protocol's MacLength.
+    private const int LongestHmac = 64;
+
     /// <summary>
     /// Compute the msgAuthenticationParameters: HMAC over the whole message (with the auth field zeroed)
     /// using the localized key, truncated to the protocol's length.
     /// </summary>
     public static byte[] Authenticate(AuthProtocol protocol, ReadOnlySpan<byte> localizedKey, ReadOnlySpan<byte> wholeMessage)
     {
+        byte[] mac = new byte[Spec(protocol).MacLength];
+        Authenticate(protocol, localizedKey, wholeMessage, mac);
+        return mac;
+    }
+
+    /// <summary>
+    /// Write the msgAuthenticationParameters of <paramref name="wholeMessage"/> into <paramref name="destination"/>, as
+    /// <see cref="HMACSHA256.HashData(ReadOnlySpan{byte}, ReadOnlySpan{byte}, Span{byte})"/> writes a hash: nothing on
+    /// the heap. The destination may be the message's own auth field: the HMAC is computed whole on the stack, over the
+    /// field as zeros, and only then copied in.
+    /// </summary>
+    /// <param name="protocol">The user's authentication protocol.</param>
+    /// <param name="localizedKey">The user's localized authentication key.</param>
+    /// <param name="wholeMessage">The whole message, its auth field zeroed.</param>
+    /// <param name="destination">Where the MAC goes; at least <see cref="AuthParametersLength"/> octets.</param>
+    /// <returns>The octets written: the protocol's MAC length.</returns>
+    public static int Authenticate(AuthProtocol protocol, ReadOnlySpan<byte> localizedKey, ReadOnlySpan<byte> wholeMessage, Span<byte> destination)
+    {
         AuthSpec spec = Spec(protocol);
-        using IncrementalHash hmac = IncrementalHash.CreateHMAC(spec.Hash, localizedKey);
-        hmac.AppendData(wholeMessage);
-        byte[] full = hmac.GetHashAndReset();
-        return full.Length == spec.MacLength ? full : full[..spec.MacLength];
+        ArgumentOutOfRangeException.ThrowIfLessThan(destination.Length, spec.MacLength, nameof(destination));
+        Span<byte> full = stackalloc byte[LongestHmac];
+        CryptographicOperations.HmacData(spec.Hash, localizedKey, wholeMessage, full);
+        full[..spec.MacLength].CopyTo(destination);
+        return spec.MacLength;
     }
 
     /// <summary>
@@ -242,16 +264,37 @@ public static class UsmCrypto
     /// <param name="length">Its length; at most 48, SHA-512's HMAC.</param>
     public static byte[] Authenticate(AuthProtocol protocol, ReadOnlySpan<byte> localizedKey, ReadOnlySpan<byte> message, int field, int length)
     {
+        byte[] mac = new byte[Spec(protocol).MacLength];
+        Authenticate(protocol, localizedKey, message, field, length, mac);
+        return mac;
+    }
+
+    /// <summary>
+    /// Write the msgAuthenticationParameters of a message as received into <paramref name="destination"/>: the HMAC over
+    /// it with its own auth field read as zeros (RFC 3414 §6.3.2), appended in three pieces, computed on the stack.
+    /// </summary>
+    /// <param name="protocol">The user's authentication protocol.</param>
+    /// <param name="localizedKey">The user's localized authentication key.</param>
+    /// <param name="message">The whole message, as it arrived.</param>
+    /// <param name="field">Where msgAuthenticationParameters lies in it.</param>
+    /// <param name="length">Its length; at most 48, SHA-512's HMAC.</param>
+    /// <param name="destination">Where the MAC goes; at least <see cref="AuthParametersLength"/> octets.</param>
+    /// <returns>The octets written: the protocol's MAC length.</returns>
+    public static int Authenticate(AuthProtocol protocol, ReadOnlySpan<byte> localizedKey, ReadOnlySpan<byte> message, int field, int length, Span<byte> destination)
+    {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(length, 48);
         AuthSpec spec = Spec(protocol);
+        ArgumentOutOfRangeException.ThrowIfLessThan(destination.Length, spec.MacLength, nameof(destination));
         using IncrementalHash hmac = IncrementalHash.CreateHMAC(spec.Hash, localizedKey);
         hmac.AppendData(message[..field]);
         Span<byte> zeros = stackalloc byte[48];
         zeros.Clear();                                                   // stack memory is not zeroed under SkipLocalsInit
         hmac.AppendData(zeros[..length]);
         hmac.AppendData(message[(field + length)..]);
-        byte[] full = hmac.GetHashAndReset();
-        return full.Length == spec.MacLength ? full : full[..spec.MacLength];
+        Span<byte> full = stackalloc byte[LongestHmac];
+        hmac.GetHashAndReset(full);
+        full[..spec.MacLength].CopyTo(destination);
+        return spec.MacLength;
     }
 
     /// <summary>Constant-time comparison of two MACs (never branch on secret-dependent content).</summary>

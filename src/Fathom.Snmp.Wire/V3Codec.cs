@@ -224,9 +224,8 @@ public static class V3Codec
             // Written tail-first, the MAC's distance from the END was known when its placeholder went down: what
             // follows it, then its own octets. No second walk of the envelope to find it again.
             int offset = full.Length - afterMac - authLen;
-            byte[] mac = UsmCrypto.Authenticate(credentials.Auth, credentials.AuthKey.Span, full);
-            if (mac.Length != authLen) throw new BerException("auth-parameters length mismatch");
-            mac.CopyTo(full, offset);
+            if (UsmCrypto.AuthParametersLength(credentials.Auth) != authLen) throw new BerException("auth-parameters length mismatch");
+            UsmCrypto.Authenticate(credentials.Auth, credentials.AuthKey.Span, full, full.AsSpan(offset, authLen));   // into its own field
         }
         return full;
     }
@@ -309,8 +308,9 @@ public static class V3Codec
             int length = authField.Length;
             // RFC 3414 §6.3.2: the MAC over the message as received with msgAuthenticationParameters zeroed, as the
             // sender signed it -- appended around the field with zeros in its place, never over a copy of the datagram.
-            byte[] mac = UsmCrypto.Authenticate(credentials.Auth, credentials.AuthKey.Span, bytes, offset, length);
-            authenticated = UsmCrypto.VerifyMac(authParams, mac);
+            Span<byte> mac = stackalloc byte[48];
+            int written = UsmCrypto.Authenticate(credentials.Auth, credentials.AuthKey.Span, bytes, offset, length, mac);
+            authenticated = UsmCrypto.VerifyMac(authParams, mac[..written]);
         }
 
         msg.ReadTlv(out ReadOnlySpan<byte> dataContent);
