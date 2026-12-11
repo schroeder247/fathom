@@ -31,6 +31,7 @@ internal sealed class AgentXConnection : IAsyncDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ConcurrentDictionary<uint, (AgentXHeader Request, TaskCompletionSource<AgentXResponse> Answer)> _waiting = new();
     private int _packets;
+    private int _disposed;
     private uint? _opening;
 
     public AgentXConnection(Stream stream, string remote)
@@ -210,7 +211,9 @@ internal sealed class AgentXConnection : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (_lifetime.IsCancellationRequested) return;
+        // Once, whoever comes first: a stopping master and the connection's own reader both end it, and a second pass
+        // that got in before the first cancelled would cancel a source the first has since disposed.
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         await _lifetime.CancelAsync().ConfigureAwait(false);
         Abandon();
         await _reader.CompleteAsync().ConfigureAwait(false);

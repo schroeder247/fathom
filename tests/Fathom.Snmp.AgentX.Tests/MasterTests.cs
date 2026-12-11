@@ -211,7 +211,8 @@ public sealed class MasterTests
 
         await lab.Master.StopAsync(CancellationToken.None);
 
-        Assert.True(lab.Master.ExecuteTask!.IsCompletedSuccessfully);                    // a stop is not a fault of the service
+        Task executed = lab.Master.ExecuteTask!;                                          // a stop is not a fault of the service
+        Assert.True(executed.IsCompletedSuccessfully, $"the service ended {executed.Status}: {executed.Exception}");
         Assert.DoesNotContain(lab.Log.GetSnapshot(), record => record.Level >= LogLevel.Warning && record.Category == AgentXLog.MasterCategory);
         Assert.Empty(lab.Master.Sessions);
         Assert.True(await Eventually.TrueAsync(() => lab.Log.GetSnapshot().Count(record => record.Id.Id == 1854 && record.Message.Contains("reasonShutdown", StringComparison.Ordinal)) == 2));
