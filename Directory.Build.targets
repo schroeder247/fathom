@@ -9,7 +9,7 @@ Evaluated AFTER each project body: the conditions here read what the project dec
        that needs one, with the reason beside it: Fathom.Snmp.Store (EF Core), Fathom.Snmp.PowerShell (a host-loaded
        module), Fathom.Snmp.Templates (YamlDotNet reflection — a recorded gap, docs/PHILOSOPHY-APPLIED.md §7.1; its
        opt-out is deleted with that work). Fathom.Snmp.Cli is an exe (PublishAot is its knob). -->
-  <PropertyGroup Condition="'$(IsAotCompatible)' == '' and $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0')) and '$(OutputType)' != 'Exe' and '$(IsTestProject)' != 'true' and '$(IsRoslynComponent)' != 'true'">
+  <PropertyGroup Condition="'$(IsAotCompatible)' == '' and '$(TargetFramework)' != '' and $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0')) and '$(OutputType)' != 'Exe' and '$(IsTestProject)' != 'true' and '$(IsRoslynComponent)' != 'true'">
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
@@ -22,6 +22,12 @@ Evaluated AFTER each project body: the conditions here read what the project dec
     <ApiCompatEnableRuleCannotChangeParameterName>true</ApiCompatEnableRuleCannotChangeParameterName>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+  <!-- Attributes must match across a package's frameworks, but for one: a source generator stamps GeneratedCode with
+       its own version, which is the release line's (System.Text.Json's 10.0 on the LTS build, 11.0 on the STS's), so the
+       same generated type differs in that stamp alone. ApiCompatExcludedAttributes.txt lists it, by its doc id. -->
+  <ItemGroup Condition="'$(EnablePackageValidation)' == 'true'">
+    <ApiCompatExcludeAttributesFile Include="$(MSBuildThisFileDirectory)ApiCompatExcludedAttributes.txt" />
+  </ItemGroup>
   <!-- The repository's README on every library's package page: what Fathom is, how to install it, where the docs are. -->
   <ItemGroup Condition="'$(IsPackable)' != 'false' and '$(IsTestProject)' != 'true' and '$(OutputType)' != 'Exe' and '$(IsRoslynComponent)' != 'true'">
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="" Visible="false" />

@@ -23,6 +23,11 @@ public sealed class FathomConfigurationFileTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("fathom-file-").FullName;
 
+    // Whether a folder's file provider was disposed, its watcher with it. .NET 10's refuses Watch once disposed; .NET 11's
+    // hands back an inert token instead (a change fires neither), so the one sign both runtimes give is the provider's own.
+    private static bool Released(IFileProvider provider) =>
+        typeof(PhysicalFileProvider).GetField("_disposed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(provider) is true;
+
     public void Dispose()
     {
         foreach (string name in (string[])["DOTNET_ENVIRONMENT", "CREDENTIALS_DIRECTORY", "Fathom__Environments__lab__Retries"])
@@ -104,7 +109,7 @@ public sealed class FathomConfigurationFileTests : IDisposable
 
         // The framework disposes a source's provider but not its file provider, whose watcher would follow the folder for
         // the life of the process; the configuration releases them with it.
-        Assert.All(followed, provider => Assert.Throws<ObjectDisposedException>(() => provider.Watch("fathom.yaml")));
+        Assert.All(followed, provider => Assert.True(Released(provider)));
     }
 
     [Fact]
@@ -138,7 +143,7 @@ public sealed class FathomConfigurationFileTests : IDisposable
         ((IDisposable)first).Dispose();
         followed.Watch("fathom.yaml");                                                   // the second still follows it
         ((IDisposable)second).Dispose();
-        Assert.Throws<ObjectDisposedException>(() => followed.Watch("fathom.yaml"));
+        Assert.True(Released(followed));
 
         using var host = new ConfigurationManager();
         host.AddFathomConfiguration(file);

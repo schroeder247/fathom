@@ -47,9 +47,15 @@ if [[ $(call host.get "$(jq -cn --arg h "$host" '{filter:{host:[$h]},output:["ho
     echo "lab: created the Zabbix host $host ($host_ip)"
 fi
 
-# Built, then run as itself, so the only pin is this one: `dotnet run` would add the project's gate pin (6) too.
+# Built, then run as itself, so the only pin is this one: `dotnet run` would add the project's gate pin (6) too. The
+# facts run once per release line the libraries target (Directory.Build.props: FathomLts, FathomSts), each on its own
+# runtime, and each run must reach the pin; the first that fails ends the script (set -e).
 project=tests/Fathom.Snmp.Integration.Tests/Fathom.Snmp.Integration.Tests.csproj
 dotnet build "$project" -nologo -v q
-host="$(dotnet msbuild "$project" -getProperty:TargetPath)"
 export FATHOM_LAB=1
-exec dotnet "$host" --minimum-expected-tests 26 "$@"
+frameworks="$(dotnet msbuild "$project" -getProperty:TargetFrameworks)"
+for framework in ${frameworks//;/ }; do
+    host="$(dotnet msbuild "$project" -p:TargetFramework="$framework" -getProperty:TargetPath)"
+    echo "lab: the facts on $framework"
+    dotnet "$host" --minimum-expected-tests 26 "$@"
+done

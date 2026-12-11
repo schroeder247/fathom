@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <TargetFramework>$(FathomLts)</TargetFramework>
+    <TargetFrameworks />
     <!-- A binary module ships through its manifest (Fathom.Snmp.psd1) and a module feed, not as a NuGet library package. -->
     <IsPackable>false</IsPackable>
     <RootNamespace>Fathom.PowerShell</RootNamespace>

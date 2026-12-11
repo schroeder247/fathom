@@ -32,7 +32,8 @@ real. A port-mapped lab would reduce them to localhost. The nightly `Lab` workfl
 the commands above.
 
 `test.sh` waits for the first agent and for a Zabbix login that works, creates the Zabbix host the round-trip links
-to when it is missing, then runs every fact pinned at 24: the `AgentContract` against the in-process twins and against
+to when it is missing, then runs every fact pinned at 26, once on each release line the libraries target (.NET 10 and
+.NET 11, each on its own runtime): the `AgentContract` against the in-process twins and against
 these agents, the lab-only facts, and net-snmp's own tools against an agent Fathom serves (`NetSnmpToolsLabTests`:
 every version, every USM protocol pair, each SMI type at the edge of its range, walks, SET and the refusals by name).
 A skipped fact fails the run.

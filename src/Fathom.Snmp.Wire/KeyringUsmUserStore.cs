@@ -69,7 +69,7 @@ public sealed partial class KeyringUsmUserStore : IUsmUserStore
         {
             string describe = Describe(serial);
             if (!describe.StartsWith(KeyType + ";", StringComparison.Ordinal)) continue;
-            int semi = describe.LastIndexOf(';');
+            int semi = describe.AsSpan().LastIndexOf(';');
             if (semi < 0) continue;
             string description = describe[(semi + 1)..];
             if (!description.StartsWith(_prefix, StringComparison.Ordinal)) continue;

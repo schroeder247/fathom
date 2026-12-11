@@ -161,10 +161,15 @@ Print($"before: Fathom:Environments:lab:Interval = {monitorOptions.CurrentValue.
 var changed = new TaskCompletionSource<TimeSpan?>();
 using IDisposable? subscription = monitorOptions.OnChange(o => changed.TrySetResult(o.Environments["lab"].Interval));
 await File.WriteAllTextAsync(file, (await File.ReadAllTextAsync(file)).Replace("Interval: 00:00:02              # the environment's word", "Interval: 00:00:09              # the environment's word", StringComparison.Ordinal));
-Task<TimeSpan?> reloaded = changed.Task;
-Print(await Task.WhenAny(reloaded, Task.Delay(TimeSpan.FromSeconds(5))) == reloaded
-    ? $"after:  Fathom:Environments:lab:Interval = {await reloaded}; the tree's word: {following["lab"].PollOverrides?.Interval} (the same root, re-composed; its {watched.Leaves} poll(s) re-paced under the same plane)"
-    : "after:  no change seen within five seconds");
+try
+{
+    TimeSpan? reloaded = await changed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Print($"after:  Fathom:Environments:lab:Interval = {reloaded}; the tree's word: {following["lab"].PollOverrides?.Interval} (the same root, re-composed; its {watched.Leaves} poll(s) re-paced under the same plane)");
+}
+catch (TimeoutException)
+{
+    Print("after:  no change seen within five seconds");
+}
 
 Layer("13. Health: the SDK's one check under the host's health service — composed, and every watched target answering");
 Microsoft.Extensions.Diagnostics.HealthChecks.HealthReport health = await services.GetRequiredService<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckService>().CheckHealthAsync();

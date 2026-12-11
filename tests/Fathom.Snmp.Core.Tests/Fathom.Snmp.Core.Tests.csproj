@@ -2,11 +2,15 @@
   <PropertyGroup>
     <!-- The case count this project runs today. A run that discovers fewer fails (exit 9): a deleted or
          silently undiscovered test is a deliberate edit here, never a quiet shrink (general IX.4a). -->
-    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 1253</TestingPlatformCommandLineArguments>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 1254</TestingPlatformCommandLineArguments>
   </PropertyGroup>
   <PropertyGroup>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The LTS the command line and the module ship on, for ThirdPartyNoticesTests to read what they ship from. -->
+    <AssemblyMetadata Include="FathomLts" Value="$(FathomLts)" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
     <!-- The documentation's programs and the cookbook: ConfigurationPairTests runs the methods that build a page's configurations. -->

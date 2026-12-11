@@ -47,8 +47,9 @@ The rules that most often get violated, in short (the doc is authoritative):
 ## Workflow
 
 - Match the surrounding code's style; keep the four-layer test discipline; run the full test suite
-  (`dotnet build Fathom.slnx -warnaserror && dotnet test --solution Fathom.slnx`, on the .NET 10 SDK that
-  `global.json` pins — Microsoft.Testing.Platform mode, every project pinning its own case count) and keep it
+  (`dotnet build Fathom.slnx -warnaserror && dotnet test --solution Fathom.slnx`, on the .NET 11 SDK that
+  `global.json` pins with the .NET 10 runtime beside it — the libraries target the latest LTS and STS, so their tests
+  run on both; Microsoft.Testing.Platform mode, every project pinning its own case count) and keep it
   green before committing. `dotnet format Fathom.slnx --verify-no-changes` is a CI gate too.
 - Commit/push only when asked. Branch off `main` first if you're on it.
 - The living project notes live in the agent's own memory; this file is the repo-local contract.

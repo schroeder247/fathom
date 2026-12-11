@@ -137,8 +137,13 @@ public sealed partial class FathomConfiguration
     // A field, not a property: the configuration binder walks every property of the type it binds, statics included.
     private static readonly JsonTypeInfo<FathomConfiguration> RedactedContract = Contract(RedactingOptions);
 
+    // .NET 11 types the lookup; the LTS has only the Type overload and the cast.
     private static JsonTypeInfo<FathomConfiguration> Contract(JsonSerializerOptions options) =>
+#if NET11_0_OR_GREATER
+        options.GetTypeInfo<FathomConfiguration>();
+#else
         (JsonTypeInfo<FathomConfiguration>)options.GetTypeInfo(typeof(FathomConfiguration));
+#endif
 
     /// <summary>
     /// A secret as a redactor renders it — the registered one for <see cref="FathomTaxonomy.Secret"/> — or the

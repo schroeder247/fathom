@@ -7,6 +7,8 @@
     FATHOM_SERVICE_RUN_FOR=00:00:03 stops it after three seconds, which is how the samples gate runs it.
   -->
   <PropertyGroup>
+    <TargetFramework>$(FathomLts)</TargetFramework>
+    <TargetFrameworks />
     <OutputType>Exe</OutputType>
     <RootNamespace>Fathom.Samples.Service</RootNamespace>
     <IsPackable>false</IsPackable>

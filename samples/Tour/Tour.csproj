@@ -5,6 +5,8 @@
     snapshot, a table, and a live poll that shows the policy cascade. `dotnet run` prints what it sees.
   -->
   <PropertyGroup>
+    <TargetFramework>$(FathomLts)</TargetFramework>
+    <TargetFrameworks />
     <OutputType>Exe</OutputType>
     <RootNamespace>Fathom.Samples.Tour</RootNamespace>
     <IsPackable>false</IsPackable>

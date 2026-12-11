@@ -1,8 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <TargetFramework>$(FathomLts)</TargetFramework>
+    <TargetFrameworks />
     <!-- An executable; when it ships as a package it is a dotnet tool (PackAsTool), which is a deliberate step, not a side effect of packing the solution. -->
     <IsPackable>false</IsPackable>
     <OutputType>Exe</OutputType>
+    <!-- Built for the LTS; as a .NET tool it runs on the LTS or any later runtime, so a machine with only the STS runs it
+         too. A self-contained folder carries its own runtime and ignores this. -->
+    <RollForward>Major</RollForward>
     <RootNamespace>Fathom.Cli</RootNamespace>
     <AssemblyName>fathom</AssemblyName>
     <Description>The command line over the Fathom SDK: commands named for the task, mirroring the PowerShell module.</Description>

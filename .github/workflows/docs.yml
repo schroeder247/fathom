@@ -44,7 +44,9 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v5
         with:
-          # The same SDK ci.yml builds with: global.json pins the 10.0 feature band, the libraries target net10.0.
+          # global.json's SDK (the STS's) builds both lines the libraries target; the LTS's runtime runs the net10.0
+          # tests, the samples and the tool, which ship on it.
+          dotnet-version: '10.0.x'
           global-json-file: fathom/global.json
 
       # docfx's MSBuildWorkspace load fails without a restore, even for projects with no NuGet references.

@@ -282,7 +282,7 @@ public static class MibDirectoryLoader
             ? [Path.Combine(home, ".snmp", "mibs"), @"C:\usr\share\snmp\mibs"]
             : [Path.Combine(home, ".snmp", "mibs"), "/usr/local/share/snmp/mibs", "/usr/share/snmp/mibs"];
         string[] chosen = environment("MIBDIRS") is { Length: > 0 } said
-            ? said.StartsWith('+')
+            ? said is ['+', ..]
                 ? [.. defaults, .. said[1..].Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]
                 : said.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             : defaults;
@@ -298,10 +298,10 @@ public static class MibDirectoryLoader
         int wildcard = normalized.IndexOfAny(['*', '?']);
         if (wildcard < 0) return (directory, null);
 
-        int cut = normalized.LastIndexOf('/', wildcard);
+        int cut = normalized.AsSpan(0, wildcard).LastIndexOf('/');
         string root = cut < 0 ? Directory.GetCurrentDirectory() : normalized[..cut];
         string pattern = cut < 0 ? normalized : normalized[(cut + 1)..];
-        if (pattern.EndsWith('/')) pattern += "**";                                         // "cisco/" means everything beneath
+        if (pattern is [.., '/']) pattern += "**";                                         // "cisco/" means everything beneath
         return (root, pattern);
     }
 

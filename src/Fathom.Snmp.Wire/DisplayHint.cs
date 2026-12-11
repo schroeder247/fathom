@@ -188,8 +188,8 @@ public static class DisplayHint
             OctetSpec spec = specs[index];
             // The group runs to its separator; with none, a text group is as many characters as it has octets and a
             // number is the run of digits its format takes.
-            int end = spec.Separator is not '\0' && text.IndexOf(spec.Separator, at) is int found and >= 0
-                ? found
+            int end = spec.Separator is not '\0' && text.AsSpan(at).IndexOf(spec.Separator) is int found and >= 0
+                ? at + found
                 : spec.Format is 'a' or 't' ? Math.Min(text.Length, at + spec.Count) : Digits(text, at, spec.Format);
             ReadOnlySpan<char> group = text.AsSpan(at, end - at);
 
