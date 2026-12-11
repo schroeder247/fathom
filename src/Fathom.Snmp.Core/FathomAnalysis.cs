@@ -85,13 +85,7 @@ public static class FathomAnalysis
     public static IAsyncEnumerable<FathomMeasurement> Measurements(this IAsyncEnumerable<SnmpVariableSample> samples)
     {
         ArgumentNullException.ThrowIfNull(samples);
-        return MeasureAsync(samples);
-    }
-
-    private static async IAsyncEnumerable<FathomMeasurement> MeasureAsync(IAsyncEnumerable<SnmpVariableSample> samples, [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        await foreach (SnmpVariableSample sample in samples.WithCancellation(cancellationToken).ConfigureAwait(false))
-            if (Measure(sample) is { } measurement) yield return measurement;
+        return samples.Select(Measure).OfType<FathomMeasurement>();   // the quantities, a sample that is not one passed by
     }
 
     /// <summary>One sample as a quantity, or <see langword="null"/> when it is not one.</summary>

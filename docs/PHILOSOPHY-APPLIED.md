@@ -1361,9 +1361,10 @@ first:
   refused where it is added).
 
 **Open, additive or internal** -- the next wave's work, none needing a decision:
-the source-and-poll merge still shares the live readers' latest-wins buffer; the BCL operators for three hand-written
-iterators; the plane's instance `Serve`/`Windows` duplicates (removing a public member is breaking, so with the 1.0 freeze).
-*Done, each checked against the code on 2026-12-11:* `get --next` over a scope goes past a dark target and exits with the
+the plane's instance `Serve`/`Windows` duplicates (removing a public member is breaking, so with the 1.0 freeze).
+*Done, each checked against the code on 2026-12-11:* the three hand-written iterators that were BCL operators are those
+operators (a channel's answers read through its MIB are `Select`, `Measurements` is `Select` and `OfType`, a target's
+answers in order are `SelectMany`); `get --next` over a scope goes past a dark target and exits with the
 partial code, as `get` does (a failure in the stream, `SnmpVariableSample.FromFailure`); `FathomPollPlan` compares as a
 record promises, its objects element by element (the text signature stays the form the keys and the logs name a poll
 by); `SnmpVariableSetCollection.Subtree`, each target's set narrowed as one set narrows; `ISnmpListener.Target`, the
@@ -1381,7 +1382,11 @@ than by `TypedResults.ServerSentEvents` (`FathomEndpoints`). *Decided, not done,
 indexer promises a key's exact lookup (Vocabulary); no `GetValueAsync<T>(name)`, because a typed key (`Oid<T>`,
 `MibScalar<T>`) already carries its type, and a name with a type every caller states is what the Census audit removes;
 no default bind address on a hand-built listener or receiver, because where an agent answers or a receiver listens is
-the caller's exposure to choose, said and not defaulted.
+the caller's exposure to choose, said and not defaulted; a tree that mixes a finite source with live polls reads both
+through the live readers' latest-wins buffer, because keeping the source lossless beside them takes an N-way merge of a
+lossless lane and a lossy one, which neither the BCL nor its async LINQ provides and the conventions neither hand-roll
+nor take from Rx (§0a): a source read alone is read at its reader's pace, and a mixed reader that falls behind is
+counted and told (1032, 1033).
 
 *Census, found pairing every configuration with its YAML (2026-11-30)* -- words a file says that no verb does, so the C#
 face sets a property where it should say a word: a target's `Name` apart from `Target(name, …)`; the `Exchange`,

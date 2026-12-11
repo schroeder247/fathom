@@ -178,12 +178,12 @@ public static class MibChannelExtensions
             IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(objects);
-            return NamedAsync(Inner.AskAsync(mib, objects, cancellationToken), cancellationToken);
+            return NamedAsync(Inner.AskAsync(mib, objects, cancellationToken));
         }
 
         public override IAsyncEnumerable<SnmpVariableSample> WalkAsync(
             SnmpObjectReference root, CancellationToken cancellationToken = default)
-            => NamedAsync(Inner.WalkAsync(mib.Resolve(root), cancellationToken), cancellationToken);
+            => NamedAsync(Inner.WalkAsync(mib.Resolve(root), cancellationToken));
 
         // A SET names what it writes as a read does: a scalar's own OID is its one instance, .0, which is what an agent
         // can write. Anything else is written exactly as given -- a column has no meaning without the row it writes.
@@ -192,28 +192,25 @@ public static class MibChannelExtensions
         {
             ArgumentNullException.ThrowIfNull(values);
             Varbind[] written = [.. values.Select(value => value with { Oid = mib.Instance(new SnmpObjectReference(value.Oid)).Oid })];
-            return NamedAsync(Inner.SetAsync(written, cancellationToken), cancellationToken);
+            return NamedAsync(Inner.SetAsync(written, cancellationToken));
         }
 
         public override IAsyncEnumerable<SnmpVariableSample> GetNextAsync(
             IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(objects);
-            return NamedAsync(Inner.GetNextAsync(mib.Resolve(objects), cancellationToken), cancellationToken);
+            return NamedAsync(Inner.GetNextAsync(mib.Resolve(objects), cancellationToken));
         }
 
         public override IAsyncEnumerable<SnmpVariableSample> GetBulkAsync(
             IReadOnlyList<SnmpObjectReference> objects, int nonRepeaters, int maxRepetitions, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(objects);
-            return NamedAsync(Inner.GetBulkAsync(mib.Resolve(objects), nonRepeaters, maxRepetitions, cancellationToken), cancellationToken);
+            return NamedAsync(Inner.GetBulkAsync(mib.Resolve(objects), nonRepeaters, maxRepetitions, cancellationToken));
         }
 
-        private async IAsyncEnumerable<SnmpVariableSample> NamedAsync(
-            IAsyncEnumerable<SnmpVariableSample> samples, [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            await foreach (SnmpVariableSample sample in samples.WithCancellation(cancellationToken).ConfigureAwait(false))
-                yield return sample.Deserialized(mib);
-        }
+        // Each answer read through this MIB: the BCL's Select, the inner read already carrying the caller's token.
+        private IAsyncEnumerable<SnmpVariableSample> NamedAsync(IAsyncEnumerable<SnmpVariableSample> samples)
+            => samples.Select(sample => sample.Deserialized(mib));
     }
 }
