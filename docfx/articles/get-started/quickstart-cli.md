@@ -142,13 +142,15 @@ fathom get 127.0.0.1:9 sysName --timeout 1s
 Output:
 
 ```text
-fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s)
+fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s); a wrong community or an access list on the agent looks the same as a host that is down: check --community (or FATHOM_COMMUNITY) and which managers the agent allows
 ```
 
 `fathom help <command>` explains any command, with examples.
 
 ## Next steps
 
+- [Learn the fathom command line](../learn/cli.md) — this quickstart is its first level; the path goes on to tables,
+  configurations, writes, maps and scripts, with exercises.
 - [Use the CLI](../how-to/cli.md) — every command and option: `get`, `walk`, `table`, `set`, `probe`, `describe`,
   `resolve`, `export`, SNMPv3, output formats, and with `--config` also `identify`, `neighbors`, `links`, `watch`.
 - [Tutorial](../tutorial/index.md) — the same environment, in C#.

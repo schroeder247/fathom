@@ -96,6 +96,8 @@ When you are done, press Ctrl+C in the lab's terminal.
 
 ## Next steps
 
+- [Learn Fathom for PowerShell](../learn/powershell.md) — this quickstart is its first level; six levels, with exercises,
+  take you to scripts that run on a schedule.
 - [Fathom for PowerShell](../powershell/index.md) — the numbered path, from this lab to the configuration file.
 - [PowerShell cookbook](../powershell/cookbook.md) — one task per recipe, against the same lab.
 - [Cmdlet reference](../../powershell/Fathom.md) — every cmdlet and parameter.

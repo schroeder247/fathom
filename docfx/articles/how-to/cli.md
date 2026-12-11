@@ -391,8 +391,8 @@ of a configuration exports as the configuration says — see [With a configurati
 `table` aligned columns, `json` one array of objects a program parses, `jsonl` one object a line, written and
 flushed as each arrives (the form for `watch`, and for anything a script reads as it goes), `csv` the same columns with a header,
 quoted as RFC 4180 says. A read's record is its target, the object's name, its OID, its type, the value as the MIB
-renders it, and the raw value where the rendering is not it — an enumeration's number, a TimeTicks count — as a
-number:
+renders it, the raw value where the rendering is not it — an enumeration's number, a TimeTicks count — as a
+number, and when it was read:
 
 ```text
 fathom get 127.0.0.1:1161 sysName ifAdminStatus.1 --output json
@@ -402,8 +402,8 @@ Output:
 
 ```text
 [
-{"target":"127.0.0.1:1161","object":"sysName.0","oid":"1.3.6.1.2.1.1.5.0","type":"OctetString","value":"core-1","raw":null},
-{"target":"127.0.0.1:1161","object":"ifAdminStatus.1","oid":"1.3.6.1.2.1.2.2.1.7.1","type":"Integer","value":"up","raw":1}
+{"target":"127.0.0.1:1161","object":"sysName.0","oid":"1.3.6.1.2.1.1.5.0","type":"OctetString","value":"core-1","raw":null,"at":"2026-12-11T19:27:46.0345202Z"},
+{"target":"127.0.0.1:1161","object":"ifAdminStatus.1","oid":"1.3.6.1.2.1.2.2.1.7.1","type":"Integer","value":"up","raw":1,"at":"2026-12-11T19:27:46.0345202Z"}
 ]
 ```
 
@@ -414,9 +414,9 @@ fathom get 127.0.0.1:1161 sysName ifAdminStatus.1 --output csv
 Output:
 
 ```text
-target,object,oid,type,value,raw
-127.0.0.1:1161,sysName.0,1.3.6.1.2.1.1.5.0,OctetString,core-1,
-127.0.0.1:1161,ifAdminStatus.1,1.3.6.1.2.1.2.2.1.7.1,Integer,up,1
+target,object,oid,type,value,raw,at
+127.0.0.1:1161,sysName.0,1.3.6.1.2.1.1.5.0,OctetString,core-1,,2026-12-11T19:27:46.6151994Z
+127.0.0.1:1161,ifAdminStatus.1,1.3.6.1.2.1.2.2.1.7.1,Integer,up,1,2026-12-11T19:27:46.6151994Z
 ```
 
 ```text
@@ -426,9 +426,9 @@ fathom get 127.0.0.1:1161 sysName ifAdminStatus.1 --output table
 Output:
 
 ```text
-target          object           oid                    type         value   raw
-127.0.0.1:1161  sysName.0        1.3.6.1.2.1.1.5.0      OctetString  core-1
-127.0.0.1:1161  ifAdminStatus.1  1.3.6.1.2.1.2.2.1.7.1  Integer      up      1
+target          object           oid                    type         value   raw  at
+127.0.0.1:1161  sysName.0        1.3.6.1.2.1.1.5.0      OctetString  core-1       2026-12-11T19:27:47.1823081Z
+127.0.0.1:1161  ifAdminStatus.1  1.3.6.1.2.1.2.2.1.7.1  Integer      up      1    2026-12-11T19:27:47.1823081Z
 ```
 
 A table's records are its rows (`index` and the columns), a probe's its findings, `describe`'s the node's facts.
@@ -814,4 +814,5 @@ fathom completion pwsh >> $PROFILE
 
 - [Quickstart: the CLI](../get-started/quickstart-cli.md)
 - [Verify a template in Zabbix](verify-in-zabbix.md)
+- [Learn the fathom command line](../learn/cli.md) — the same commands as a path, from a first read to scripts, with exercises
 - [PowerShell](../powershell/index.md) — the same commands as cmdlets, with a session context

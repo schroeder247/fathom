@@ -40,6 +40,8 @@ two switches served on your own machine — and every later step reads, writes, 
 | [12. Build a configuration in the shell](12-build-a-configuration.md) | write the configuration a verb at a time | `New-FathomConfiguration`, `Add-FathomEnvironment`, `Add-SnmpTarget`, `Add-FathomWatch` |
 | [13. Explore the drive](13-explore-the-drive.md) | walk the context's tree, a device's neighbours and its ARP cache as the `Fathom:` drive | `Get-ChildItem -Path Fathom:\` |
 
+For the same steps in levels, from beginner to advanced, with exercises and a list to check yourself against at each,
+and a last level on scripts that run unattended, follow [Learn Fathom for PowerShell](../learn/powershell.md).
 For one task at a time, see the [PowerShell cookbook](cookbook.md); for one cmdlet's parameters, the
 [cmdlet reference](../../powershell/Fathom.md); the rules every cmdlet shares are in
 [about_Fathom](../../powershell/about_Fathom.md).

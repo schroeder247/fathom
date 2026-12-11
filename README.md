@@ -244,10 +244,13 @@ sysUpTimeInstance = 3.04:05:06
 
 | Face | Start |
 | --- | --- |
-| C# | [Quickstart](docfx/articles/get-started/quickstart.md), then the [tutorial](docfx/articles/tutorial/index.md) |
-| PowerShell | [Quickstart](docfx/articles/get-started/quickstart-powershell.md), then the [learning path](docfx/articles/powershell/index.md) — `Set-FathomContext`, `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget`, `Export-SnmpTemplate` |
-| CLI | [Quickstart](docfx/articles/get-started/quickstart-cli.md), then [every verb](docfx/articles/how-to/cli.md) |
+| C# | [Quickstart](docfx/articles/get-started/quickstart.md), then [Learn Fathom in C#](docfx/articles/learn/csharp.md): seven levels, through the [tutorial](docfx/articles/tutorial/index.md) and the how-to guides |
+| PowerShell | [Quickstart](docfx/articles/get-started/quickstart-powershell.md), then [Learn Fathom for PowerShell](docfx/articles/learn/powershell.md): six levels, through the [numbered steps](docfx/articles/powershell/index.md), to unattended scripts |
+| CLI | [Quickstart](docfx/articles/get-started/quickstart-cli.md), then [Learn the fathom command line](docfx/articles/learn/cli.md): six levels, to scripts that act on exit codes; [every verb](docfx/articles/how-to/cli.md) |
 | A service | [`samples/Service`](samples/Service) and [Run as a service](docfx/articles/how-to/run-as-a-service.md) |
+
+[Learn Fathom](docfx/articles/learn/index.md) sets the three paths side by side, beside the SNMP ideas they share, a
+[Net-SNMP mapping](docfx/articles/learn/coming-from-net-snmp.md) and [the lab](docfx/articles/learn/lab.md).
 
 ## The repository
 

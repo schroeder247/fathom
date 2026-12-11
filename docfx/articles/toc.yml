@@ -10,6 +10,22 @@
       href: get-started/quickstart-powershell.md
     - name: "Quickstart: the CLI"
       href: get-started/quickstart-cli.md
+- name: Learn
+  items:
+    - name: Learn Fathom
+      href: learn/index.md
+    - name: SNMP and Fathom, in plain words
+      href: learn/snmp-and-fathom.md
+    - name: Coming from Net-SNMP
+      href: learn/coming-from-net-snmp.md
+    - name: The lab
+      href: learn/lab.md
+    - name: The C# path
+      href: learn/csharp.md
+    - name: The PowerShell path
+      href: learn/powershell.md
+    - name: The CLI path
+      href: learn/cli.md
 - name: "Tutorial: build a monitored environment"
   items:
     - name: What you will build

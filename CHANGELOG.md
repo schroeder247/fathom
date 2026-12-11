@@ -6,6 +6,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Three learning paths take a reader from the basics to the most advanced, one for each face** (`docfx/articles/learn/`,
+  docs/DOCS-PLAN.md §8). The C# path has seven levels, from a first read to serving agents and extending Fathom; the
+  PowerShell path six, ending with scripts that run unattended; the CLI path six, ending with scripts that act on exit
+  codes, and a quick reference. Each level says what it teaches, which sections to read in order, exercises against the
+  lab with a hint or a solution, and a list to check yourself against. The PowerShell path's solutions run against the
+  lab in `DocumentationExampleTests`, and the PowerShell and CLI paths send no one to C#. Beside them: SNMP and Fathom's
+  words with no code, with the C# member, cmdlet and command for each task; Net-SNMP's tools and options set beside
+  Fathom's, with what differs and what is not built; and the lab, including a recording to serve from a release with no
+  checkout. `LearningPathTests` fails on a link from a path to a heading that is gone, and on an administrator's path
+  that links to C#.
 - **A host an application builds has a context of its own.** `builder.AddFathom()` on a `HostApplicationBuilder` or a
   `WebApplicationBuilder` composes the SDK over the host's own `Fathom` configuration, with a writable layer over it, and
   registers `FathomContext.Over(host)`: the context over that host, borrowed, so it never starts, stops or disposes it.
@@ -308,6 +318,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **The CLI pages show what a run prints.** A read's record in `json`, `csv` and `table` ends with `at`, when it was
+  read, and a target that does not answer says that a wrong community or an access list looks the same; the output
+  formats section and the CLI quickstart showed the shorter forms.
 - **A module read across a scope leaves out a target that could not be read, and asks it once.** A scope's
   `SnapshotAsync<TSnapshot>` bound a dark target from nothing: it was in the answer as an empty module, which reads like
   a device with nothing to say. And each table was walked across the whole scope, so the scope waited on the dark target
