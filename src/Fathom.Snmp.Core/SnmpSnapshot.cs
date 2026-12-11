@@ -185,6 +185,13 @@ public static class SnmpSnapshot
     }
 
     /// <summary>Read a whole module from every target in a scope: one compiled object per target, by name.</summary>
+    /// <remarks>
+    /// The scope's own reads: one GET of the module's scalars across the scope, then each table walked across the targets
+    /// that answered every read before it. A target that could not be read is asked once and left out -- absence is how a
+    /// dictionary says it, as a typed read of every target says it -- never bound from nothing into a module that reads
+    /// like a device with nothing to say (PHILOSOPHY-APPLIED §5.9ai). Its channel has said why (1002); a single target's
+    /// read throws it.
+    /// </remarks>
     /// <typeparam name="TSnapshot">The module's generated <c>Snapshot</c>.</typeparam>
     /// <param name="scope">The scope.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
@@ -192,15 +199,32 @@ public static class SnmpSnapshot
         where TSnapshot : IMibSnapshot<TSnapshot>
     {
         ArgumentNullException.ThrowIfNull(scope);
-        (List<SnmpVariableSample> scalars, List<SnmpVariableSample> walked) = await ModuleAsync<TSnapshot>(scope, cancellationToken).ConfigureAwait(false);
+        var dark = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<SnmpVariableSample> scalars = TSnapshot.Scalars.Count == 0 ? [] : await scope.GetAsync(TSnapshot.Scalars, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
+        dark.UnionWith(Dark(scalars));
+
+        var walked = new List<SnmpVariableSample>();
+        foreach (SnmpObjectReference table in TSnapshot.Tables)
+        {
+            IFathomScope answering = scope.Where(target => !dark.Contains(target.Name));
+            List<SnmpVariableSample> rows;
+            await using (answering.ConfigureAwait(false))
+                rows = await answering.WalkAsync(table, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
+            dark.UnionWith(Dark(rows));
+            walked.AddRange(rows);
+        }
+
         ILookup<string?, SnmpVariableSample> scalarsOf = scalars.ToLookup(sample => sample.Target, StringComparer.OrdinalIgnoreCase);
         ILookup<string?, SnmpVariableSample> walkedOf = walked.ToLookup(sample => sample.Target, StringComparer.OrdinalIgnoreCase);
-
         var snapshots = new Dictionary<string, TSnapshot>(StringComparer.OrdinalIgnoreCase);
-        foreach (IFathomTargetNode node in scope.Targets)
+        foreach (IFathomTargetNode node in scope.Targets.Where(node => !dark.Contains(node.Target.Name)))
             snapshots[node.Target.Name] = TSnapshot.Bind(SnmpVariableSet.From(scalarsOf[node.Target.Name], target: node.Target), [.. walkedOf[node.Target.Name]]);
         return snapshots;
     }
+
+    // The targets a read across a scope could not read: the names its failures are stamped with.
+    private static IEnumerable<string> Dark(IEnumerable<SnmpVariableSample> read)
+        => read.Where(sample => sample.Failure is not null).Select(sample => sample.Target).OfType<string>();
 
     /// <summary>Read a whole module from one target into its compiled object.</summary>
     /// <typeparam name="TSnapshot">The module's generated <c>Snapshot</c>.</typeparam>
