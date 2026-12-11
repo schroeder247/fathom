@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using Fathom.Snmp;
 using Fathom.Tests;
 using Microsoft.Extensions.Configuration;
@@ -68,6 +69,17 @@ public sealed class NotificationEdgeTests
         Assert.Equal(4200UL, received.Varbinds[0].Value.AsUInt64());
     }
 
+    // Two UDP ports the system has free now, read while both are held so they differ. Each release line's test host runs
+    // this test at the same moment, so a fixed port is taken by whichever binds it first.
+    private static (int First, int Second) TwoFreePorts()
+    {
+        using var first = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        using var second = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        first.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        second.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        return (((IPEndPoint)first.LocalEndPoint!).Port, ((IPEndPoint)second.LocalEndPoint!).Port);
+    }
+
     /// <summary>
     /// A receiver's words changed in place (<c>Set-FathomContext -Receivers</c> with a new Bind): the name now
     /// describes another socket, so the factory closes the old one and opens the new — not hands back the
@@ -76,24 +88,25 @@ public sealed class NotificationEdgeTests
     [Fact]
     public async Task A_receiver_whose_bind_changed_is_reopened_on_the_new_bind()
     {
+        (int first, int second) = TwoFreePorts();
         IConfigurationRoot configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection([new("Fathom:Receivers:public:Bind", "127.0.0.1:24610")])
+            .AddInMemoryCollection([new("Fathom:Receivers:public:Bind", $"127.0.0.1:{first}")])
             .Build();
         ServiceProvider services = new ServiceCollection().AddFathom(configuration.GetSection("Fathom")).BuildValidated();
         await using (services)
         {
             var factory = services.GetRequiredService<ISnmpNotificationReceiverFactory>();
             ISnmpNotificationReceiver before = factory.Create("public");
-            Assert.Equal(24610, before.EndPoint.Port);
+            Assert.Equal(first, before.EndPoint.Port);
 
-            configuration["Fathom:Receivers:public:Bind"] = "127.0.0.1:24611";
+            configuration["Fathom:Receivers:public:Bind"] = $"127.0.0.1:{second}";
             configuration.Reload();
             ISnmpNotificationReceiver after = factory.Create("public");
 
             Assert.NotSame(before, after);
-            Assert.Equal(24611, after.EndPoint.Port);
+            Assert.Equal(second, after.EndPoint.Port);
             Assert.Same(after, factory.Create("public"));                       // the new words, one listener again
-            await using var rebound = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 24610));   // the old port was let go
+            await using var rebound = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, first));   // the old port was let go
         }
     }
 

@@ -60,14 +60,16 @@ internal sealed class AgentXConnection : IAsyncDisposable
             while (await NextAsync(reading.Token).ConfigureAwait(false) is { } result)
             {
                 ReadOnlySequence<byte> buffer = result.Buffer;
+                bool advanced;
                 try
                 {
                     while (TryFrame(ref buffer, out AgentXPdu? pdu)) arrived.Add(pdu);
                 }
                 finally
                 {
-                    _reader.AdvanceTo(buffer.Start, buffer.End);
+                    advanced = Advance(buffer);
                 }
+                if (!advanced) yield break;
 
                 foreach (AgentXPdu pdu in arrived)
                 {
@@ -81,6 +83,21 @@ internal sealed class AgentXConnection : IAsyncDisposable
         finally
         {
             Abandon();
+        }
+    }
+
+    // Hands the unframed rest back to the pipe. False once disposal has completed the reader under a read that had
+    // already returned: the advance is the read's second half, and it ends the stream as NextAsync ends it.
+    private bool Advance(ReadOnlySequence<byte> rest)
+    {
+        try
+        {
+            _reader.AdvanceTo(rest.Start, rest.End);
+            return true;
+        }
+        catch (InvalidOperationException) when (_lifetime.IsCancellationRequested)
+        {
+            return false;
         }
     }
 
