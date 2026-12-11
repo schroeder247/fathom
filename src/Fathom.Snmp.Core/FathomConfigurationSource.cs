@@ -88,6 +88,9 @@ internal sealed class FathomConfigurationProvider(FathomConfigurationSource sour
     /// <summary>Raise the reload token: the tree changed, and everything bound to the root re-binds.</summary>
     public void Announce() => OnReload();
 
+    /// <summary>One write at a time to this layer, whichever context makes it: a host's own and one borrowed from it share the layer.</summary>
+    public System.Threading.Lock Commit { get; } = new();
+
     // The container the last segment lives in, creating what is missing on the way: a list where the next
     // segment is an index, a dictionary otherwise.
     private static object Descend(IDictionary root, string[] segments)

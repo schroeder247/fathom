@@ -6,6 +6,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **A host an application builds has a context of its own.** `builder.AddFathom()` on a `HostApplicationBuilder` or a
+  `WebApplicationBuilder` composes the SDK over the host's own `Fathom` configuration, with a writable layer over it, and
+  registers `FathomContext.Over(host)`: the context over that host, borrowed, so it never starts, stops or disposes it.
+  A write through it is validated as the configuration would then stand, the tree follows, and a list written replaces
+  the host's whole; what is in force names the host's own sources beneath the layer. `PUT /configuration/{key}` writes
+  through it in such a host, where it answered `409`; a change to the host's own configuration that would not compose is
+  refused and said (event 1027) from the host's start. `FathomContext.Over` refuses a host composed with
+  `services.AddFathom()`, naming the fix (docs/SERVER-DESIGN.md §13, phase 0a).
 - **AgentX (RFC 2741), both ways: `Fathom.Snmp.AgentX`.** A Fathom agent is the master that net-snmp's subagents, and
   any other, register with, and a Fathom agent can be served into another master as a subagent.
   - `AddAgentXMaster()` on an agent's builder, or `Fathom:AgentX:Master`, makes the agent the master. Subagents connect

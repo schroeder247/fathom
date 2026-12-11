@@ -50,6 +50,17 @@ internal static class ServeOverHttp
         return Configured(builder.Services);
     }
 
+    [ConfigurationExample("serve-over-http-writable")]
+    public static FathomConfiguration Writable()
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        #region serve-over-http-writable
+        builder.Configuration["Fathom:Api:Writable"] = "true";
+        builder.AddFathom();                                // the host's Fathom section, written through the context over the host
+        #endregion
+        return Configured(builder.Services);
+    }
+
     public static void AuthorizeEverything(WebApplication app)
     {
         #region serve-over-http-require-authorization

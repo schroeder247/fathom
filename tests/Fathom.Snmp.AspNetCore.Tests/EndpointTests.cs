@@ -173,6 +173,41 @@ public sealed class EndpointTests
     }
 
     /// <summary>
+    /// A server composed with <c>builder.AddFathom()</c> writes its own configuration over HTTP: the context over its host
+    /// is the one the API writes through, so a <c>PUT</c> changes what the host runs -- where such a host used to answer
+    /// 409, having no writable configuration (docs/SERVER-DESIGN.md §13).
+    /// </summary>
+    [Fact]
+    public async Task A_host_composed_with_AddFathom_on_its_builder_writes_its_configuration_over_http()
+    {
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(builder.Configuration, new Dictionary<string, string?>
+        {
+            ["Fathom:Environments:lab:Scopes:hq:Targets:0:Name"] = "core-1",
+            ["Fathom:Environments:lab:Scopes:hq:Targets:0:Address"] = "10.0.0.1",
+            ["Fathom:Api:Path"] = "/snmp",
+            ["Fathom:Api:AllowAnonymous"] = "true",
+            ["Fathom:Api:Writable"] = "true",
+        });
+        builder.AddFathom();
+        WebApplication app = builder.Build();
+        app.MapFathom();
+        await app.StartAsync();
+        await using (app)
+        {
+            using HttpClient client = app.GetTestClient();
+            using var renamed = new StringContent("\"core-9\"", System.Text.Encoding.UTF8, "application/json");
+
+            HttpResponseMessage written = await client.PutAsync(new Uri("/snmp/configuration/Environments/lab/Scopes/hq/Targets/0/Name", UriKind.Relative), renamed);
+
+            Assert.Equal(HttpStatusCode.NoContent, written.StatusCode);
+            Assert.Equal(["core-9"], app.Services.GetRequiredService<FathomEnvironments>().Targets.Select(node => node.Target.Name));
+        }
+    }
+
+    /// <summary>
     /// <b>Secure by default (M13).</b> Without <c>AllowAnonymous</c>, the routes that send SNMP or write the
     /// configuration require ASP.NET Core authorization: no user is 401 and nothing is sent, a user the policy
     /// refuses is 403, a user it admits is served. The reads of held state stay open.
