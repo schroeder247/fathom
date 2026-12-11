@@ -1,0 +1,123 @@
+#nullable enable
+const Fathom.SnmpAgentXTelemetryNames.Dispatched = "fathom.agentx.dispatched" -> string!
+const Fathom.SnmpAgentXTelemetryNames.MeterName = "Fathom.Snmp.AgentX" -> string!
+const Fathom.SnmpAgentXTelemetryNames.Notifications = "fathom.agentx.notifications" -> string!
+const Fathom.SnmpAgentXTelemetryNames.Opened = "fathom.agentx.opened" -> string!
+const Fathom.SnmpAgentXTelemetryNames.Registrations = "fathom.agentx.registrations" -> string!
+const Fathom.SnmpAgentXTelemetryNames.Sessions = "fathom.agentx.sessions" -> string!
+const Fathom.SnmpAgentXTelemetryNames.TagPdu = "fathom.agentx.pdu" -> string!
+const Fathom.SnmpAgentXTelemetryNames.TagSubagent = "fathom.agentx.subagent" -> string!
+const Fathom.SnmpAgentXTelemetryNames.Timeouts = "fathom.agentx.timeouts" -> string!
+Fathom.SnmpAgentXMaster
+Fathom.SnmpAgentXMaster.Agent.get -> string?
+Fathom.SnmpAgentXMaster.Endpoints.get -> System.Collections.Generic.IReadOnlyList<System.Net.EndPoint!>!
+Fathom.SnmpAgentXMaster.Extend(Fathom.ISnmpAgent! served) -> Fathom.ISnmpAgent!
+Fathom.SnmpAgentXMaster.ReadNotificationsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpNotification!>!
+Fathom.SnmpAgentXMaster.Registrations.get -> System.Collections.Generic.IReadOnlyList<Fathom.SnmpAgentXRegistration!>!
+Fathom.SnmpAgentXMaster.Sessions.get -> System.Collections.Generic.IReadOnlyList<Fathom.SnmpAgentXSession!>!
+Fathom.SnmpAgentXMaster.SnmpAgentXMaster(Fathom.SnmpAgentXMasterOptions! options, System.TimeProvider? timeProvider = null, Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null, System.Diagnostics.Metrics.IMeterFactory? meterFactory = null) -> void
+Fathom.SnmpAgentXMasterOptions
+Fathom.SnmpAgentXMasterOptions.Agent.get -> string?
+Fathom.SnmpAgentXMasterOptions.Agent.set -> void
+Fathom.SnmpAgentXMasterOptions.Listen.get -> System.Collections.Generic.IList<string!>!
+Fathom.SnmpAgentXMasterOptions.NotificationTargets.get -> System.Collections.Generic.IList<string!>!
+Fathom.SnmpAgentXMasterOptions.SnmpAgentXMasterOptions() -> void
+Fathom.SnmpAgentXMasterOptions.SocketPermissions.get -> string!
+Fathom.SnmpAgentXMasterOptions.SocketPermissions.set -> void
+Fathom.SnmpAgentXMasterOptions.Timeout.get -> System.TimeSpan
+Fathom.SnmpAgentXMasterOptions.Timeout.set -> void
+Fathom.SnmpAgentXOptions
+Fathom.SnmpAgentXOptions.Master.get -> Fathom.SnmpAgentXMasterOptions?
+Fathom.SnmpAgentXOptions.Master.set -> void
+Fathom.SnmpAgentXOptions.SnmpAgentXOptions() -> void
+Fathom.SnmpAgentXOptions.Subagents.get -> System.Collections.Generic.IDictionary<string!, Fathom.SnmpAgentXSubagentOptions!>!
+Fathom.SnmpAgentXRegistration
+Fathom.SnmpAgentXRegistration.<Clone>$() -> Fathom.SnmpAgentXRegistration!
+Fathom.SnmpAgentXRegistration.Context.get -> string!
+Fathom.SnmpAgentXRegistration.Context.init -> void
+Fathom.SnmpAgentXRegistration.Deconstruct(out uint Session, out uint Index, out string! Context, out Fathom.Snmp.Oid Subtree, out int Priority, out int RangeSubid, out uint UpperBound, out System.TimeSpan? Timeout, out bool Instance) -> void
+Fathom.SnmpAgentXRegistration.Equals(Fathom.SnmpAgentXRegistration? other) -> bool
+Fathom.SnmpAgentXRegistration.Index.get -> uint
+Fathom.SnmpAgentXRegistration.Index.init -> void
+Fathom.SnmpAgentXRegistration.Instance.get -> bool
+Fathom.SnmpAgentXRegistration.Instance.init -> void
+Fathom.SnmpAgentXRegistration.Priority.get -> int
+Fathom.SnmpAgentXRegistration.Priority.init -> void
+Fathom.SnmpAgentXRegistration.RangeSubid.get -> int
+Fathom.SnmpAgentXRegistration.RangeSubid.init -> void
+Fathom.SnmpAgentXRegistration.Session.get -> uint
+Fathom.SnmpAgentXRegistration.Session.init -> void
+Fathom.SnmpAgentXRegistration.SnmpAgentXRegistration(uint Session, uint Index, string! Context, Fathom.Snmp.Oid Subtree, int Priority, int RangeSubid, uint UpperBound, System.TimeSpan? Timeout, bool Instance) -> void
+Fathom.SnmpAgentXRegistration.Subtree.get -> Fathom.Snmp.Oid
+Fathom.SnmpAgentXRegistration.Subtree.init -> void
+Fathom.SnmpAgentXRegistration.Timeout.get -> System.TimeSpan?
+Fathom.SnmpAgentXRegistration.Timeout.init -> void
+Fathom.SnmpAgentXRegistration.UpperBound.get -> uint
+Fathom.SnmpAgentXRegistration.UpperBound.init -> void
+Fathom.SnmpAgentXServiceCollectionExtensions
+Fathom.SnmpAgentXSession
+Fathom.SnmpAgentXSession.<Clone>$() -> Fathom.SnmpAgentXSession!
+Fathom.SnmpAgentXSession.Connection.get -> uint
+Fathom.SnmpAgentXSession.Connection.init -> void
+Fathom.SnmpAgentXSession.Deconstruct(out uint Id, out uint Connection, out string! Remote, out Fathom.Snmp.Oid ObjectId, out string! Description, out System.TimeSpan? Timeout, out uint Opened) -> void
+Fathom.SnmpAgentXSession.Description.get -> string!
+Fathom.SnmpAgentXSession.Description.init -> void
+Fathom.SnmpAgentXSession.Equals(Fathom.SnmpAgentXSession? other) -> bool
+Fathom.SnmpAgentXSession.Id.get -> uint
+Fathom.SnmpAgentXSession.Id.init -> void
+Fathom.SnmpAgentXSession.ObjectId.get -> Fathom.Snmp.Oid
+Fathom.SnmpAgentXSession.ObjectId.init -> void
+Fathom.SnmpAgentXSession.Opened.get -> uint
+Fathom.SnmpAgentXSession.Opened.init -> void
+Fathom.SnmpAgentXSession.Remote.get -> string!
+Fathom.SnmpAgentXSession.Remote.init -> void
+Fathom.SnmpAgentXSession.SnmpAgentXSession(uint Id, uint Connection, string! Remote, Fathom.Snmp.Oid ObjectId, string! Description, System.TimeSpan? Timeout, uint Opened) -> void
+Fathom.SnmpAgentXSession.Timeout.get -> System.TimeSpan?
+Fathom.SnmpAgentXSession.Timeout.init -> void
+Fathom.SnmpAgentXSubagent
+Fathom.SnmpAgentXSubagent.Name.get -> string!
+Fathom.SnmpAgentXSubagent.Registered.get -> System.Collections.Generic.IReadOnlyList<Fathom.Snmp.Oid>!
+Fathom.SnmpAgentXSubagent.SendAsync(Fathom.SnmpNotification! notification, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Fathom.SnmpAgentXSubagent.SessionId.get -> uint?
+Fathom.SnmpAgentXSubagent.SnmpAgentXSubagent(string! name, Fathom.ISnmpAgent! agent, Fathom.SnmpAgentXSubagentOptions! options, Fathom.SnmpMib? mib = null, System.TimeProvider? timeProvider = null, Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null, System.Diagnostics.Metrics.IMeterFactory? meterFactory = null) -> void
+Fathom.SnmpAgentXSubagent.Target.get -> Fathom.Snmp.SnmpTarget!
+Fathom.SnmpAgentXSubagentOptions
+Fathom.SnmpAgentXSubagentOptions.Context.get -> string?
+Fathom.SnmpAgentXSubagentOptions.Context.set -> void
+Fathom.SnmpAgentXSubagentOptions.Description.get -> string?
+Fathom.SnmpAgentXSubagentOptions.Description.set -> void
+Fathom.SnmpAgentXSubagentOptions.Master.get -> string?
+Fathom.SnmpAgentXSubagentOptions.Master.set -> void
+Fathom.SnmpAgentXSubagentOptions.MaxReconnectDelay.get -> System.TimeSpan
+Fathom.SnmpAgentXSubagentOptions.MaxReconnectDelay.set -> void
+Fathom.SnmpAgentXSubagentOptions.ObjectId.get -> string?
+Fathom.SnmpAgentXSubagentOptions.ObjectId.set -> void
+Fathom.SnmpAgentXSubagentOptions.PingInterval.get -> System.TimeSpan
+Fathom.SnmpAgentXSubagentOptions.PingInterval.set -> void
+Fathom.SnmpAgentXSubagentOptions.Priority.get -> int
+Fathom.SnmpAgentXSubagentOptions.Priority.set -> void
+Fathom.SnmpAgentXSubagentOptions.Serves.get -> string?
+Fathom.SnmpAgentXSubagentOptions.Serves.set -> void
+Fathom.SnmpAgentXSubagentOptions.SnmpAgentXSubagentOptions() -> void
+Fathom.SnmpAgentXSubagentOptions.Subtrees.get -> System.Collections.Generic.IList<string!>!
+Fathom.SnmpAgentXSubagentOptions.Timeout.get -> System.TimeSpan?
+Fathom.SnmpAgentXSubagentOptions.Timeout.set -> void
+Fathom.SnmpAgentXTelemetryNames
+override Fathom.SnmpAgentXMaster.Dispose() -> void
+override Fathom.SnmpAgentXMaster.StartAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+override Fathom.SnmpAgentXMaster.StopAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+override Fathom.SnmpAgentXRegistration.Equals(object? obj) -> bool
+override Fathom.SnmpAgentXRegistration.GetHashCode() -> int
+override Fathom.SnmpAgentXRegistration.ToString() -> string!
+override Fathom.SnmpAgentXSession.Equals(object? obj) -> bool
+override Fathom.SnmpAgentXSession.GetHashCode() -> int
+override Fathom.SnmpAgentXSession.ToString() -> string!
+override Fathom.SnmpAgentXSubagent.StopAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+static Fathom.SnmpAgentXRegistration.operator !=(Fathom.SnmpAgentXRegistration? left, Fathom.SnmpAgentXRegistration? right) -> bool
+static Fathom.SnmpAgentXRegistration.operator ==(Fathom.SnmpAgentXRegistration? left, Fathom.SnmpAgentXRegistration? right) -> bool
+static Fathom.SnmpAgentXServiceCollectionExtensions.AddAgentXMaster(this Fathom.ISnmpAgentBuilder! builder, System.Action<Fathom.SnmpAgentXMasterOptions!>? configure = null) -> Fathom.ISnmpAgentBuilder!
+static Fathom.SnmpAgentXServiceCollectionExtensions.AddSnmpAgentX(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Fathom.SnmpAgentXOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.SnmpAgentXServiceCollectionExtensions.AddSnmpAgentXMaster(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Fathom.SnmpAgentXMasterOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.SnmpAgentXServiceCollectionExtensions.AddSnmpAgentXSubagent(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! name, System.Func<System.IServiceProvider!, Fathom.ISnmpAgent!>! agent, System.Action<Fathom.SnmpAgentXSubagentOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.SnmpAgentXSession.operator !=(Fathom.SnmpAgentXSession? left, Fathom.SnmpAgentXSession? right) -> bool
+static Fathom.SnmpAgentXSession.operator ==(Fathom.SnmpAgentXSession? left, Fathom.SnmpAgentXSession? right) -> bool

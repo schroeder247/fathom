@@ -145,6 +145,13 @@ dotnet_diagnostic.CA1307.severity = warning
 dotnet_diagnostic.CA1861.severity = error
 dotnet_diagnostic.CA1868.severity = error
 
+# the public surface (Directory.Build.targets): RS0016/RS0017 keep their default, an error under the build's rules.
+# RS0026/RS0027 (several public overloads with optional parameters) are the backlog of the pass that turns optional
+# value defaults into overloads before the 1.0 freeze (docs/PHILOSOPHY-APPLIED.md §7.3): suggestions until then, so
+# the IDE shows each one and the build does not fail on them.
+dotnet_diagnostic.RS0026.severity = suggestion
+dotnet_diagnostic.RS0027.severity = suggestion
+
 # style, enforced in the build (EnforceCodeStyleInBuild; IDE0005 needs GenerateDocumentationFile)
 dotnet_diagnostic.IDE0005.severity = error
 # IDE0330: a lock field is a System.Threading.Lock, not an object. Its default severity is *suggestion* -- a

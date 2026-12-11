@@ -3,6 +3,7 @@
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -369,6 +370,7 @@ public sealed partial class FathomConfiguration
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(FathomConfiguration))]
+[SuppressMessage("ApiDesign", "RS0041:Public members should not use oblivious types", Justification = "System.Text.Json's generator marks each JsonTypeInfo<T> property nullable-oblivious on purpose; the members are declared, with their ~, in PublicAPI.Unshipped.txt.")]
 public sealed partial class FathomConfigurationJson : JsonSerializerContext
 {
 }

@@ -6,6 +6,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Every library declares its public surface.** Microsoft.CodeAnalysis.PublicApiAnalyzers runs on the thirteen
+  libraries, the PowerShell module's assembly among them, and each lists every public member in its
+  `PublicAPI.Unshipped.txt`, so a change to the surface shows in the diff and a build fails while a file and its
+  assembly disagree. `PublicAPI.Shipped.txt` stays empty until the first stable release freezes the surface.
+  `tools/refresh-public-api.ps1` rewrites the files after an intentional change, through the analyzer's own code fix
+  (CONTRIBUTING.md, "The gate"; docs/PHILOSOPHY-APPLIED.md §7.3).
 - **Three learning paths take a reader from the basics to the most advanced, one for each face** (`docfx/articles/learn/`,
   docs/DOCS-PLAN.md §8). The C# path has seven levels, from a first read to serving agents and extending Fathom; the
   PowerShell path six, ending with scripts that run unattended; the CLI path six, ending with scripts that act on exit

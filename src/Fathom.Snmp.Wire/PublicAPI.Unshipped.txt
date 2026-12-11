@@ -1,0 +1,1087 @@
+#nullable enable
+const Fathom.Snmp.FathomTaxonomy.Name = "Fathom" -> string!
+const Fathom.Snmp.KeyringUsmUserStore.DefaultPrefix = "fathom:usm:" -> string!
+const Fathom.Snmp.SnmpAddress.DefaultPort = 161 -> int
+const Fathom.Snmp.SnmpEngineIdentity.MaxBoots = 2147483647 -> int
+const Fathom.Snmp.SnmpInetAddress.MaxLength = 255 -> int
+const Fathom.Snmp.SnmpOverloadedException.InFlightLimit = "inFlight" -> string!
+const Fathom.Snmp.SnmpOverloadedException.PerTargetLimit = "perTarget" -> string!
+const Fathom.Snmp.UsmUser.MinimumPassphraseLength = 8 -> int
+Fathom.Snmp.AuthProtocol
+Fathom.Snmp.AuthProtocol.HmacMd5 = 1 -> Fathom.Snmp.AuthProtocol
+Fathom.Snmp.AuthProtocol.HmacSha1 = 2 -> Fathom.Snmp.AuthProtocol
+Fathom.Snmp.AuthProtocol.HmacSha256 = 4 -> Fathom.Snmp.AuthProtocol
+Fathom.Snmp.AuthProtocol.HmacSha384 = 5 -> Fathom.Snmp.AuthProtocol
+Fathom.Snmp.AuthProtocol.HmacSha512 = 6 -> Fathom.Snmp.AuthProtocol
+Fathom.Snmp.AuthProtocol.None = 0 -> Fathom.Snmp.AuthProtocol
+Fathom.Snmp.BerSnmpCodec
+Fathom.Snmp.BerSnmpCodec.BerSnmpCodec() -> void
+Fathom.Snmp.BerSnmpCodec.Encode(Fathom.Snmp.SnmpMessage! message, System.Buffers.IBufferWriter<byte>! writer) -> void
+Fathom.Snmp.BerSnmpCodec.Parse(System.ReadOnlyMemory<byte> datagram) -> Fathom.Snmp.SnmpMessage!
+Fathom.Snmp.BerSnmpCodec.TryPeekRequestId(System.ReadOnlyMemory<byte> datagram, out int requestId) -> bool
+Fathom.Snmp.BerSnmpCodec.TryPeekVersion(System.ReadOnlyMemory<byte> datagram, out Fathom.Snmp.SnmpVersion version) -> bool
+Fathom.Snmp.CachingUsmUserStore
+Fathom.Snmp.CachingUsmUserStore.CachingUsmUserStore(Fathom.Snmp.IUsmUserStore! inner, System.TimeSpan ttl, System.TimeProvider? timeProvider = null) -> void
+Fathom.Snmp.CachingUsmUserStore.GetUsers() -> System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.UsmUser!>!
+Fathom.Snmp.Counter32
+Fathom.Snmp.Counter32.CompareTo(Fathom.Snmp.Counter32 other) -> int
+Fathom.Snmp.Counter32.CompareTo(object? obj) -> int
+Fathom.Snmp.Counter32.Counter32() -> void
+Fathom.Snmp.Counter32.Counter32(uint Value) -> void
+Fathom.Snmp.Counter32.Deconstruct(out uint Value) -> void
+Fathom.Snmp.Counter32.DeltaFrom(Fathom.Snmp.Counter32 previous) -> uint
+Fathom.Snmp.Counter32.Equals(Fathom.Snmp.Counter32 other) -> bool
+Fathom.Snmp.Counter32.ToSnmpValue() -> Fathom.Snmp.SnmpValue
+Fathom.Snmp.Counter32.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.Counter32.ToUInt32() -> uint
+Fathom.Snmp.Counter32.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Counter32.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Counter32.Value.get -> uint
+Fathom.Snmp.Counter32.Value.init -> void
+Fathom.Snmp.Counter64
+Fathom.Snmp.Counter64.CompareTo(Fathom.Snmp.Counter64 other) -> int
+Fathom.Snmp.Counter64.CompareTo(object? obj) -> int
+Fathom.Snmp.Counter64.Counter64() -> void
+Fathom.Snmp.Counter64.Counter64(ulong Value) -> void
+Fathom.Snmp.Counter64.Deconstruct(out ulong Value) -> void
+Fathom.Snmp.Counter64.DeltaFrom(Fathom.Snmp.Counter64 previous) -> ulong
+Fathom.Snmp.Counter64.Equals(Fathom.Snmp.Counter64 other) -> bool
+Fathom.Snmp.Counter64.ToSnmpValue() -> Fathom.Snmp.SnmpValue
+Fathom.Snmp.Counter64.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.Counter64.ToUInt64() -> ulong
+Fathom.Snmp.Counter64.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Counter64.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Counter64.Value.get -> ulong
+Fathom.Snmp.Counter64.Value.init -> void
+Fathom.Snmp.DateAndTime
+Fathom.Snmp.DirectoryUsmUserStore
+Fathom.Snmp.DirectoryUsmUserStore.DirectoryUsmUserStore(string! directory, string! prefix = "", Microsoft.Extensions.Logging.ILogger? logger = null) -> void
+Fathom.Snmp.DirectoryUsmUserStore.GetUsers() -> System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.UsmUser!>!
+Fathom.Snmp.DisplayHint
+Fathom.Snmp.EphemeralSecretProtector
+Fathom.Snmp.EphemeralSecretProtector.EphemeralSecretProtector() -> void
+Fathom.Snmp.EphemeralSecretProtector.Protect(System.ReadOnlySpan<byte> plaintext) -> byte[]!
+Fathom.Snmp.EphemeralSecretProtector.Unprotect(System.ReadOnlySpan<byte> ciphertext) -> byte[]!
+Fathom.Snmp.FathomBreaker
+Fathom.Snmp.FathomBreaker.<Clone>$() -> Fathom.Snmp.FathomBreaker!
+Fathom.Snmp.FathomBreaker.BreakDuration.get -> System.TimeSpan
+Fathom.Snmp.FathomBreaker.BreakDuration.init -> void
+Fathom.Snmp.FathomBreaker.Deconstruct(out double FailureRatio, out int MinimumThroughput, out System.TimeSpan SamplingDuration, out System.TimeSpan BreakDuration) -> void
+Fathom.Snmp.FathomBreaker.Equals(Fathom.Snmp.FathomBreaker? other) -> bool
+Fathom.Snmp.FathomBreaker.FailureRatio.get -> double
+Fathom.Snmp.FathomBreaker.FailureRatio.init -> void
+Fathom.Snmp.FathomBreaker.FathomBreaker(double FailureRatio, int MinimumThroughput, System.TimeSpan SamplingDuration, System.TimeSpan BreakDuration) -> void
+Fathom.Snmp.FathomBreaker.MinimumThroughput.get -> int
+Fathom.Snmp.FathomBreaker.MinimumThroughput.init -> void
+Fathom.Snmp.FathomBreaker.SamplingDuration.get -> System.TimeSpan
+Fathom.Snmp.FathomBreaker.SamplingDuration.init -> void
+Fathom.Snmp.FathomSecretProtector
+Fathom.Snmp.FathomSecretProtector.Dispose() -> void
+Fathom.Snmp.FathomSecretProtector.FathomSecretProtector(string! passphrase) -> void
+Fathom.Snmp.FathomSecretProtector.Protect(System.ReadOnlySpan<byte> plaintext) -> byte[]!
+Fathom.Snmp.FathomSecretProtector.ProtectToken(string! plaintext) -> string!
+Fathom.Snmp.FathomSecretProtector.Unprotect(System.ReadOnlySpan<byte> ciphertext) -> byte[]!
+Fathom.Snmp.FathomSecretProtector.UnprotectToken(string! token) -> string!
+Fathom.Snmp.FathomSecrets
+Fathom.Snmp.FathomStreamPolicy
+Fathom.Snmp.FathomStreamPolicy.<Clone>$() -> Fathom.Snmp.FathomStreamPolicy!
+Fathom.Snmp.FathomStreamPolicy.Capacity.get -> int?
+Fathom.Snmp.FathomStreamPolicy.Equals(Fathom.Snmp.FathomStreamPolicy? other) -> bool
+Fathom.Snmp.FathomStreamPolicy.IsLossy.get -> bool
+Fathom.Snmp.FathomStreamPolicy.WhenFull.get -> System.Threading.Channels.BoundedChannelFullMode
+Fathom.Snmp.FathomTaxonomy
+Fathom.Snmp.FixedRequestIdSource
+Fathom.Snmp.FixedRequestIdSource.FixedRequestIdSource(int first = 1) -> void
+Fathom.Snmp.FixedRequestIdSource.NextId() -> int
+Fathom.Snmp.Gauge32
+Fathom.Snmp.Gauge32.CompareTo(Fathom.Snmp.Gauge32 other) -> int
+Fathom.Snmp.Gauge32.CompareTo(object? obj) -> int
+Fathom.Snmp.Gauge32.Deconstruct(out uint Value) -> void
+Fathom.Snmp.Gauge32.Equals(Fathom.Snmp.Gauge32 other) -> bool
+Fathom.Snmp.Gauge32.Gauge32() -> void
+Fathom.Snmp.Gauge32.Gauge32(uint Value) -> void
+Fathom.Snmp.Gauge32.ToSnmpValue() -> Fathom.Snmp.SnmpValue
+Fathom.Snmp.Gauge32.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.Gauge32.ToUInt32() -> uint
+Fathom.Snmp.Gauge32.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Gauge32.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Gauge32.Value.get -> uint
+Fathom.Snmp.Gauge32.Value.init -> void
+Fathom.Snmp.IFathomSecretProtector
+Fathom.Snmp.IFathomSecretProtector.Protect(System.ReadOnlySpan<byte> plaintext) -> byte[]!
+Fathom.Snmp.IFathomSecretProtector.Unprotect(System.ReadOnlySpan<byte> ciphertext) -> byte[]!
+Fathom.Snmp.InMemoryUsmUserStore
+Fathom.Snmp.InMemoryUsmUserStore.GetUsers() -> System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.UsmUser!>!
+Fathom.Snmp.InMemoryUsmUserStore.InMemoryUsmUserStore(System.Collections.Generic.IEnumerable<Fathom.Snmp.UsmUser!>! users) -> void
+Fathom.Snmp.Integer32
+Fathom.Snmp.Integer32.CompareTo(Fathom.Snmp.Integer32 other) -> int
+Fathom.Snmp.Integer32.CompareTo(object? obj) -> int
+Fathom.Snmp.Integer32.Deconstruct(out int Value) -> void
+Fathom.Snmp.Integer32.Equals(Fathom.Snmp.Integer32 other) -> bool
+Fathom.Snmp.Integer32.Integer32() -> void
+Fathom.Snmp.Integer32.Integer32(int Value) -> void
+Fathom.Snmp.Integer32.ToInt32() -> int
+Fathom.Snmp.Integer32.ToSnmpValue() -> Fathom.Snmp.SnmpValue
+Fathom.Snmp.Integer32.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.Integer32.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Integer32.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Integer32.Value.get -> int
+Fathom.Snmp.Integer32.Value.init -> void
+Fathom.Snmp.IpAddress
+Fathom.Snmp.IpAddress.CompareTo(Fathom.Snmp.IpAddress other) -> int
+Fathom.Snmp.IpAddress.CompareTo(object? obj) -> int
+Fathom.Snmp.IpAddress.Equals(Fathom.Snmp.IpAddress other) -> bool
+Fathom.Snmp.IpAddress.GetAddressBytes() -> byte[]!
+Fathom.Snmp.IpAddress.IpAddress() -> void
+Fathom.Snmp.IpAddress.IpAddress(System.Net.IPAddress! address) -> void
+Fathom.Snmp.IpAddress.IpAddress(System.ReadOnlySpan<byte> bytes) -> void
+Fathom.Snmp.IpAddress.ToIPAddress() -> System.Net.IPAddress!
+Fathom.Snmp.IpAddress.ToSnmpValue() -> Fathom.Snmp.SnmpValue
+Fathom.Snmp.IpAddress.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.IpAddress.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.IpAddress.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.IRequestIdSource
+Fathom.Snmp.IRequestIdSource.NextId() -> int
+Fathom.Snmp.ISmiValue<TSelf>
+Fathom.Snmp.ISmiValue<TSelf>.FromSnmpValue(Fathom.Snmp.SnmpValue value) -> TSelf
+Fathom.Snmp.ISmiValue<TSelf>.Syntax.get -> Fathom.Snmp.SmiType
+Fathom.Snmp.ISmiValue<TSelf>.ToSnmpValue() -> Fathom.Snmp.SnmpValue
+Fathom.Snmp.ISnmpCodec
+Fathom.Snmp.ISnmpCodec.Encode(Fathom.Snmp.SnmpMessage! message, System.Buffers.IBufferWriter<byte>! writer) -> void
+Fathom.Snmp.ISnmpCodec.Parse(System.ReadOnlyMemory<byte> datagram) -> Fathom.Snmp.SnmpMessage!
+Fathom.Snmp.ISnmpCodec.TryPeekRequestId(System.ReadOnlyMemory<byte> datagram, out int requestId) -> bool
+Fathom.Snmp.ISnmpCodec.TryPeekVersion(System.ReadOnlyMemory<byte> datagram, out Fathom.Snmp.SnmpVersion version) -> bool
+Fathom.Snmp.IUsmUserStore
+Fathom.Snmp.IUsmUserStore.GetUsers() -> System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.UsmUser!>!
+Fathom.Snmp.KeyringScope
+Fathom.Snmp.KeyringScope.Process = -2 -> Fathom.Snmp.KeyringScope
+Fathom.Snmp.KeyringScope.Session = -3 -> Fathom.Snmp.KeyringScope
+Fathom.Snmp.KeyringScope.Thread = -1 -> Fathom.Snmp.KeyringScope
+Fathom.Snmp.KeyringScope.User = -4 -> Fathom.Snmp.KeyringScope
+Fathom.Snmp.KeyringUsmUserStore
+Fathom.Snmp.KeyringUsmUserStore.GetUsers() -> System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.UsmUser!>!
+Fathom.Snmp.KeyringUsmUserStore.KeyringUsmUserStore(string! prefix = "fathom:usm:", Fathom.Snmp.KeyringScope scope = Fathom.Snmp.KeyringScope.Session, Microsoft.Extensions.Logging.ILogger? logger = null) -> void
+Fathom.Snmp.Oid
+Fathom.Snmp.Oid.Append(uint arc) -> Fathom.Snmp.Oid
+Fathom.Snmp.Oid.ArcEnumerator
+Fathom.Snmp.Oid.ArcEnumerator.ArcEnumerator() -> void
+Fathom.Snmp.Oid.ArcEnumerator.Current.get -> uint
+Fathom.Snmp.Oid.ArcEnumerator.MoveNext() -> bool
+Fathom.Snmp.Oid.Arcs.get -> System.ReadOnlySpan<uint>
+Fathom.Snmp.Oid.CompareTo(Fathom.Snmp.Oid other) -> int
+Fathom.Snmp.Oid.Concat(Fathom.Snmp.Oid suffix) -> Fathom.Snmp.Oid
+Fathom.Snmp.Oid.Count.get -> int
+Fathom.Snmp.Oid.EncodedLength.get -> int
+Fathom.Snmp.Oid.Equals(Fathom.Snmp.Oid other) -> bool
+Fathom.Snmp.Oid.GetEnumerator() -> Fathom.Snmp.Oid.ArcEnumerator
+Fathom.Snmp.Oid.Length.get -> int
+Fathom.Snmp.Oid.Oid() -> void
+Fathom.Snmp.Oid.Oid(uint[]! arcs) -> void
+Fathom.Snmp.Oid.StartsWith(Fathom.Snmp.Oid prefix) -> bool
+Fathom.Snmp.Oid.Suffix(Fathom.Snmp.Oid prefix) -> Fathom.Snmp.Oid
+Fathom.Snmp.Oid.this[int index].get -> uint
+Fathom.Snmp.Oid.this[System.Range range].get -> Fathom.Snmp.Oid
+Fathom.Snmp.Oid.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.Oid.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Oid.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Oid<T>
+Fathom.Snmp.Oid<T>.Append(uint arc) -> Fathom.Snmp.Oid<T>
+Fathom.Snmp.Oid<T>.Arcs.get -> System.ReadOnlySpan<uint>
+Fathom.Snmp.Oid<T>.CompareTo(Fathom.Snmp.Oid<T> other) -> int
+Fathom.Snmp.Oid<T>.Concat(Fathom.Snmp.Oid suffix) -> Fathom.Snmp.Oid<T>
+Fathom.Snmp.Oid<T>.Count.get -> int
+Fathom.Snmp.Oid<T>.EncodedLength.get -> int
+Fathom.Snmp.Oid<T>.Equals(Fathom.Snmp.Oid<T> other) -> bool
+Fathom.Snmp.Oid<T>.GetEnumerator() -> Fathom.Snmp.Oid.ArcEnumerator
+Fathom.Snmp.Oid<T>.Instance() -> Fathom.Snmp.Oid<T>
+Fathom.Snmp.Oid<T>.Instance(Fathom.Snmp.Oid index) -> Fathom.Snmp.Oid<T>
+Fathom.Snmp.Oid<T>.Instance(params System.ReadOnlySpan<uint> index) -> Fathom.Snmp.Oid<T>
+Fathom.Snmp.Oid<T>.Instance(uint index) -> Fathom.Snmp.Oid<T>
+Fathom.Snmp.Oid<T>.Length.get -> int
+Fathom.Snmp.Oid<T>.Oid() -> void
+Fathom.Snmp.Oid<T>.Oid(Fathom.Snmp.Oid value) -> void
+Fathom.Snmp.Oid<T>.StartsWith(Fathom.Snmp.Oid prefix) -> bool
+Fathom.Snmp.Oid<T>.Suffix(Fathom.Snmp.Oid prefix) -> Fathom.Snmp.Oid
+Fathom.Snmp.Oid<T>.this[int index].get -> uint
+Fathom.Snmp.Oid<T>.ToOid() -> Fathom.Snmp.Oid
+Fathom.Snmp.Oid<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.Oid<T>.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Oid<T>.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Oid<T>.Value.get -> Fathom.Snmp.Oid
+Fathom.Snmp.Pdu
+Fathom.Snmp.Pdu.<Clone>$() -> Fathom.Snmp.Pdu!
+Fathom.Snmp.Pdu.Count.get -> int
+Fathom.Snmp.Pdu.Equals(Fathom.Snmp.Pdu? other) -> bool
+Fathom.Snmp.Pdu.ErrorIndex.get -> int
+Fathom.Snmp.Pdu.ErrorIndex.init -> void
+Fathom.Snmp.Pdu.ErrorStatus.get -> int
+Fathom.Snmp.Pdu.ErrorStatus.init -> void
+Fathom.Snmp.Pdu.GetEnumerator() -> System.Collections.Generic.IEnumerator<Fathom.Snmp.Varbind>!
+Fathom.Snmp.Pdu.MaxRepetitions.get -> int
+Fathom.Snmp.Pdu.MaxRepetitions.init -> void
+Fathom.Snmp.Pdu.NonRepeaters.get -> int
+Fathom.Snmp.Pdu.NonRepeaters.init -> void
+Fathom.Snmp.Pdu.Pdu() -> void
+Fathom.Snmp.Pdu.RequestId.get -> int
+Fathom.Snmp.Pdu.RequestId.init -> void
+Fathom.Snmp.Pdu.Status.get -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.Pdu.Status.init -> void
+Fathom.Snmp.Pdu.this[int index].get -> Fathom.Snmp.Varbind
+Fathom.Snmp.Pdu.Type.get -> Fathom.Snmp.PduType
+Fathom.Snmp.Pdu.Type.init -> void
+Fathom.Snmp.Pdu.Varbinds.get -> System.Collections.Generic.IReadOnlyList<Fathom.Snmp.Varbind>!
+Fathom.Snmp.Pdu.Varbinds.init -> void
+Fathom.Snmp.PduExtensions
+Fathom.Snmp.PduType
+Fathom.Snmp.PduType.GetBulkRequest = 165 -> Fathom.Snmp.PduType
+Fathom.Snmp.PduType.GetNextRequest = 161 -> Fathom.Snmp.PduType
+Fathom.Snmp.PduType.GetRequest = 160 -> Fathom.Snmp.PduType
+Fathom.Snmp.PduType.InformRequest = 166 -> Fathom.Snmp.PduType
+Fathom.Snmp.PduType.Report = 168 -> Fathom.Snmp.PduType
+Fathom.Snmp.PduType.Response = 162 -> Fathom.Snmp.PduType
+Fathom.Snmp.PduType.SetRequest = 163 -> Fathom.Snmp.PduType
+Fathom.Snmp.PduType.TrapV2 = 167 -> Fathom.Snmp.PduType
+Fathom.Snmp.PrivProtocol
+Fathom.Snmp.PrivProtocol.Aes128 = 2 -> Fathom.Snmp.PrivProtocol
+Fathom.Snmp.PrivProtocol.Aes192 = 3 -> Fathom.Snmp.PrivProtocol
+Fathom.Snmp.PrivProtocol.Aes192Reeder = 5 -> Fathom.Snmp.PrivProtocol
+Fathom.Snmp.PrivProtocol.Aes256 = 4 -> Fathom.Snmp.PrivProtocol
+Fathom.Snmp.PrivProtocol.Aes256Reeder = 6 -> Fathom.Snmp.PrivProtocol
+Fathom.Snmp.PrivProtocol.Des = 1 -> Fathom.Snmp.PrivProtocol
+Fathom.Snmp.PrivProtocol.None = 0 -> Fathom.Snmp.PrivProtocol
+Fathom.Snmp.ProtectedSecret
+Fathom.Snmp.ProtectedSecret.Equals(Fathom.Snmp.ProtectedSecret other) -> bool
+Fathom.Snmp.ProtectedSecret.IsEmpty.get -> bool
+Fathom.Snmp.ProtectedSecret.ProtectedSecret() -> void
+Fathom.Snmp.ProtectedSecret.Reveal() -> string!
+Fathom.Snmp.ProtectedSecret.RevealBytes() -> byte[]!
+Fathom.Snmp.RandomRequestIds
+Fathom.Snmp.RandomRequestIds.NextId() -> int
+Fathom.Snmp.RandomRequestIds.RandomRequestIds() -> void
+Fathom.Snmp.ScopedPdu
+Fathom.Snmp.ScopedPdu.<Clone>$() -> Fathom.Snmp.ScopedPdu!
+Fathom.Snmp.ScopedPdu.ContextEngineId.get -> System.ReadOnlyMemory<byte>
+Fathom.Snmp.ScopedPdu.ContextEngineId.init -> void
+Fathom.Snmp.ScopedPdu.ContextName.get -> string!
+Fathom.Snmp.ScopedPdu.ContextName.init -> void
+Fathom.Snmp.ScopedPdu.Equals(Fathom.Snmp.ScopedPdu? other) -> bool
+Fathom.Snmp.ScopedPdu.Pdu.get -> Fathom.Snmp.Pdu!
+Fathom.Snmp.ScopedPdu.Pdu.init -> void
+Fathom.Snmp.ScopedPdu.ScopedPdu() -> void
+Fathom.Snmp.SecretAttribute
+Fathom.Snmp.SecretAttribute.Position.get -> Fathom.Snmp.SecretPosition
+Fathom.Snmp.SecretAttribute.Position.set -> void
+Fathom.Snmp.SecretAttribute.SecretAttribute() -> void
+Fathom.Snmp.SecretPosition
+Fathom.Snmp.SecretPosition.Key = 1 -> Fathom.Snmp.SecretPosition
+Fathom.Snmp.SecretPosition.Value = 0 -> Fathom.Snmp.SecretPosition
+Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.Counter32 = 5 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.Counter64 = 9 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.EndOfMibView = 12 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.Gauge32 = 6 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.Integer = 0 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.IpAddress = 4 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.NoSuchInstance = 11 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.NoSuchObject = 10 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.Null = 2 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.ObjectIdentifier = 3 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.OctetString = 1 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.Opaque = 8 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiType.TimeTicks = 7 -> Fathom.Snmp.SmiType
+Fathom.Snmp.SmiTypeExtensions
+Fathom.Snmp.SnmpAddress
+Fathom.Snmp.SnmpAuthProtocolNames
+Fathom.Snmp.SnmpAuthProtocolNames.extension(Fathom.Snmp.AuthProtocol)
+Fathom.Snmp.SnmpDeviceIdentity
+Fathom.Snmp.SnmpDeviceIdentity.<Clone>$() -> Fathom.Snmp.SnmpDeviceIdentity!
+Fathom.Snmp.SnmpDeviceIdentity.Capabilities.get -> System.Collections.Immutable.ImmutableArray<(Fathom.Snmp.Oid Id, string! Description)>
+Fathom.Snmp.SnmpDeviceIdentity.Capabilities.init -> void
+Fathom.Snmp.SnmpDeviceIdentity.Deconstruct(out Fathom.Snmp.Oid ObjectId, out string! Model, out string? Vendor, out uint? Enterprise, out string? Description, out System.Collections.Immutable.ImmutableSortedSet<string!>! Modules, out System.Collections.Immutable.ImmutableArray<(Fathom.Snmp.Oid Id, string! Description)> Capabilities) -> void
+Fathom.Snmp.SnmpDeviceIdentity.Description.get -> string?
+Fathom.Snmp.SnmpDeviceIdentity.Description.init -> void
+Fathom.Snmp.SnmpDeviceIdentity.Enterprise.get -> uint?
+Fathom.Snmp.SnmpDeviceIdentity.Enterprise.init -> void
+Fathom.Snmp.SnmpDeviceIdentity.Equals(Fathom.Snmp.SnmpDeviceIdentity? other) -> bool
+Fathom.Snmp.SnmpDeviceIdentity.Implements(string! module) -> bool
+Fathom.Snmp.SnmpDeviceIdentity.Model.get -> string!
+Fathom.Snmp.SnmpDeviceIdentity.Model.init -> void
+Fathom.Snmp.SnmpDeviceIdentity.Modules.get -> System.Collections.Immutable.ImmutableSortedSet<string!>!
+Fathom.Snmp.SnmpDeviceIdentity.Modules.init -> void
+Fathom.Snmp.SnmpDeviceIdentity.ObjectId.get -> Fathom.Snmp.Oid
+Fathom.Snmp.SnmpDeviceIdentity.ObjectId.init -> void
+Fathom.Snmp.SnmpDeviceIdentity.SnmpDeviceIdentity(Fathom.Snmp.Oid ObjectId, string! Model, string? Vendor, uint? Enterprise, string? Description, System.Collections.Immutable.ImmutableSortedSet<string!>! Modules, System.Collections.Immutable.ImmutableArray<(Fathom.Snmp.Oid Id, string! Description)> Capabilities) -> void
+Fathom.Snmp.SnmpDeviceIdentity.Vendor.get -> string?
+Fathom.Snmp.SnmpDeviceIdentity.Vendor.init -> void
+Fathom.Snmp.SnmpEngineIdentity
+Fathom.Snmp.SnmpEngineIdentity.<Clone>$() -> Fathom.Snmp.SnmpEngineIdentity!
+Fathom.Snmp.SnmpEngineIdentity.Boots.get -> int
+Fathom.Snmp.SnmpEngineIdentity.Boots.init -> void
+Fathom.Snmp.SnmpEngineIdentity.Deconstruct(out System.ReadOnlyMemory<byte> EngineId, out int Boots) -> void
+Fathom.Snmp.SnmpEngineIdentity.EngineId.get -> System.ReadOnlyMemory<byte>
+Fathom.Snmp.SnmpEngineIdentity.EngineId.init -> void
+Fathom.Snmp.SnmpEngineIdentity.Equals(Fathom.Snmp.SnmpEngineIdentity? other) -> bool
+Fathom.Snmp.SnmpEngineIdentity.SnmpEngineIdentity(System.ReadOnlyMemory<byte> EngineId, int Boots) -> void
+Fathom.Snmp.SnmpEngineIdentity.SnmpEngineIdentity(System.ReadOnlyMemory<byte> engineId, int boots, System.TimeProvider! timeProvider) -> void
+Fathom.Snmp.SnmpEngineIdentity.Time.get -> int
+Fathom.Snmp.SnmpErrorException
+Fathom.Snmp.SnmpErrorException.ErrorIndex.get -> int
+Fathom.Snmp.SnmpErrorException.ErrorStatus.get -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorException.SnmpErrorException() -> void
+Fathom.Snmp.SnmpErrorException.SnmpErrorException(Fathom.Snmp.SnmpErrorStatus errorStatus, int errorIndex) -> void
+Fathom.Snmp.SnmpErrorException.SnmpErrorException(string? message) -> void
+Fathom.Snmp.SnmpErrorException.SnmpErrorException(string? message, System.Exception? innerException) -> void
+Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.AuthorizationError = 16 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.BadValue = 3 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.CommitFailed = 14 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.GenErr = 5 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.InconsistentName = 18 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.InconsistentValue = 12 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.NoAccess = 6 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.NoCreation = 11 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.NoError = 0 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.NoSuchName = 2 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.NotWritable = 17 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.ReadOnly = 4 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.ResourceUnavailable = 13 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.TooBig = 1 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.UndoFailed = 15 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.WrongEncoding = 9 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.WrongLength = 8 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.WrongType = 7 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatus.WrongValue = 10 -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpErrorStatusTranslation
+Fathom.Snmp.SnmpErrorStatusTranslation.extension(Fathom.Snmp.SnmpErrorStatus)
+Fathom.Snmp.SnmpErrorStatusTranslation.extension(Fathom.Snmp.SnmpErrorStatus).RfcName.get -> string!
+Fathom.Snmp.SnmpErrorStatusTranslation.extension(Fathom.Snmp.SnmpErrorStatus).ToVersion1() -> Fathom.Snmp.SnmpErrorStatus
+Fathom.Snmp.SnmpException
+Fathom.Snmp.SnmpException.SnmpException() -> void
+Fathom.Snmp.SnmpException.SnmpException(string? message) -> void
+Fathom.Snmp.SnmpException.SnmpException(string? message, System.Exception? innerException) -> void
+Fathom.Snmp.SnmpInetAddress
+Fathom.Snmp.SnmpInetAddress.Address.get -> System.Net.IPAddress?
+Fathom.Snmp.SnmpInetAddress.CompareTo(Fathom.Snmp.SnmpInetAddress other) -> int
+Fathom.Snmp.SnmpInetAddress.CompareTo(object? obj) -> int
+Fathom.Snmp.SnmpInetAddress.Equals(Fathom.Snmp.SnmpInetAddress other) -> bool
+Fathom.Snmp.SnmpInetAddress.Host.get -> string?
+Fathom.Snmp.SnmpInetAddress.IsEmpty.get -> bool
+Fathom.Snmp.SnmpInetAddress.Octets.get -> System.ReadOnlySpan<byte>
+Fathom.Snmp.SnmpInetAddress.SnmpInetAddress() -> void
+Fathom.Snmp.SnmpInetAddress.SnmpInetAddress(System.Net.IPAddress! address) -> void
+Fathom.Snmp.SnmpInetAddress.SnmpInetAddress(System.Net.IPAddress! address, uint zone) -> void
+Fathom.Snmp.SnmpInetAddress.SnmpInetAddress(System.ReadOnlySpan<byte> octets) -> void
+Fathom.Snmp.SnmpInetAddress.ToIPAddress() -> System.Net.IPAddress!
+Fathom.Snmp.SnmpInetAddress.ToSnmpValue() -> Fathom.Snmp.SnmpValue
+Fathom.Snmp.SnmpInetAddress.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.SnmpInetAddress.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.SnmpInetAddress.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.SnmpInetAddress.Zone.get -> uint?
+Fathom.Snmp.SnmpMessage
+Fathom.Snmp.SnmpMessage.<Clone>$() -> Fathom.Snmp.SnmpMessage!
+Fathom.Snmp.SnmpMessage.Community.get -> string!
+Fathom.Snmp.SnmpMessage.Community.init -> void
+Fathom.Snmp.SnmpMessage.Equals(Fathom.Snmp.SnmpMessage? other) -> bool
+Fathom.Snmp.SnmpMessage.Pdu.get -> Fathom.Snmp.Pdu!
+Fathom.Snmp.SnmpMessage.Pdu.init -> void
+Fathom.Snmp.SnmpMessage.SnmpMessage() -> void
+Fathom.Snmp.SnmpMessage.Version.get -> Fathom.Snmp.SnmpVersion
+Fathom.Snmp.SnmpMessage.Version.init -> void
+Fathom.Snmp.SnmpMessageSizeException
+Fathom.Snmp.SnmpMessageSizeException.EndPoint.get -> System.Net.EndPoint?
+Fathom.Snmp.SnmpMessageSizeException.Size.get -> int
+Fathom.Snmp.SnmpMessageSizeException.SnmpMessageSizeException() -> void
+Fathom.Snmp.SnmpMessageSizeException.SnmpMessageSizeException(int size, System.Net.EndPoint! endPoint, System.Exception? innerException) -> void
+Fathom.Snmp.SnmpMessageSizeException.SnmpMessageSizeException(string? message) -> void
+Fathom.Snmp.SnmpMessageSizeException.SnmpMessageSizeException(string? message, System.Exception? innerException) -> void
+Fathom.Snmp.SnmpNoSuchObjectException
+Fathom.Snmp.SnmpNoSuchObjectException.Kind.get -> Fathom.Snmp.SmiType
+Fathom.Snmp.SnmpNoSuchObjectException.Object.get -> Fathom.Snmp.Oid?
+Fathom.Snmp.SnmpNoSuchObjectException.SnmpNoSuchObjectException() -> void
+Fathom.Snmp.SnmpNoSuchObjectException.SnmpNoSuchObjectException(string! name, Fathom.Snmp.Oid? instance, Fathom.Snmp.SmiType kind) -> void
+Fathom.Snmp.SnmpNoSuchObjectException.SnmpNoSuchObjectException(string? message) -> void
+Fathom.Snmp.SnmpNoSuchObjectException.SnmpNoSuchObjectException(string? message, System.Exception? innerException) -> void
+Fathom.Snmp.SnmpOverloadedException
+Fathom.Snmp.SnmpOverloadedException.EndPoint.get -> System.Net.IPEndPoint?
+Fathom.Snmp.SnmpOverloadedException.Limit.get -> string?
+Fathom.Snmp.SnmpOverloadedException.RetryAfter.get -> System.TimeSpan?
+Fathom.Snmp.SnmpOverloadedException.SnmpOverloadedException() -> void
+Fathom.Snmp.SnmpOverloadedException.SnmpOverloadedException(string! limit, System.Net.IPEndPoint? endPoint, System.TimeSpan? retryAfter = null) -> void
+Fathom.Snmp.SnmpOverloadedException.SnmpOverloadedException(string? message) -> void
+Fathom.Snmp.SnmpOverloadedException.SnmpOverloadedException(string? message, System.Exception? innerException) -> void
+Fathom.Snmp.SnmpPrivProtocolNames
+Fathom.Snmp.SnmpPrivProtocolNames.extension(Fathom.Snmp.PrivProtocol)
+Fathom.Snmp.SnmpProtocolException
+Fathom.Snmp.SnmpProtocolException.SnmpProtocolException() -> void
+Fathom.Snmp.SnmpProtocolException.SnmpProtocolException(string? message) -> void
+Fathom.Snmp.SnmpProtocolException.SnmpProtocolException(string? message, System.Exception? innerException) -> void
+Fathom.Snmp.SnmpRequestIdInUseException
+Fathom.Snmp.SnmpRequestIdInUseException.EndPoint.get -> System.Net.IPEndPoint?
+Fathom.Snmp.SnmpRequestIdInUseException.RequestId.get -> int
+Fathom.Snmp.SnmpRequestIdInUseException.SnmpRequestIdInUseException() -> void
+Fathom.Snmp.SnmpRequestIdInUseException.SnmpRequestIdInUseException(int requestId, System.Net.IPEndPoint! endPoint) -> void
+Fathom.Snmp.SnmpRequestIdInUseException.SnmpRequestIdInUseException(string? message) -> void
+Fathom.Snmp.SnmpRequestIdInUseException.SnmpRequestIdInUseException(string? message, System.Exception? innerException) -> void
+Fathom.Snmp.SnmpSecurityLevel
+Fathom.Snmp.SnmpSecurityLevel.AuthNoPriv = 1 -> Fathom.Snmp.SnmpSecurityLevel
+Fathom.Snmp.SnmpSecurityLevel.AuthPriv = 2 -> Fathom.Snmp.SnmpSecurityLevel
+Fathom.Snmp.SnmpSecurityLevel.NoAuthNoPriv = 0 -> Fathom.Snmp.SnmpSecurityLevel
+Fathom.Snmp.SnmpTarget
+Fathom.Snmp.SnmpTarget.<Clone>$() -> Fathom.Snmp.SnmpTarget!
+Fathom.Snmp.SnmpTarget.Breaker.get -> Fathom.Snmp.FathomBreaker?
+Fathom.Snmp.SnmpTarget.Breaker.init -> void
+Fathom.Snmp.SnmpTarget.Community.get -> Fathom.Snmp.ProtectedSecret
+Fathom.Snmp.SnmpTarget.Community.init -> void
+Fathom.Snmp.SnmpTarget.Deadline.get -> System.TimeSpan?
+Fathom.Snmp.SnmpTarget.Deadline.init -> void
+Fathom.Snmp.SnmpTarget.EndPoint.get -> System.Net.EndPoint!
+Fathom.Snmp.SnmpTarget.EndPoint.init -> void
+Fathom.Snmp.SnmpTarget.Equals(Fathom.Snmp.SnmpTarget? other) -> bool
+Fathom.Snmp.SnmpTarget.Identity.get -> Fathom.Snmp.SnmpDeviceIdentity?
+Fathom.Snmp.SnmpTarget.Identity.init -> void
+Fathom.Snmp.SnmpTarget.Implements(string! module) -> bool
+Fathom.Snmp.SnmpTarget.In(string! network) -> bool
+Fathom.Snmp.SnmpTarget.InFlight.get -> int?
+Fathom.Snmp.SnmpTarget.InFlight.init -> void
+Fathom.Snmp.SnmpTarget.MaxRepetitions.get -> int
+Fathom.Snmp.SnmpTarget.MaxRepetitions.init -> void
+Fathom.Snmp.SnmpTarget.Model.get -> string?
+Fathom.Snmp.SnmpTarget.Name.get -> string!
+Fathom.Snmp.SnmpTarget.Name.init -> void
+Fathom.Snmp.SnmpTarget.Rate.get -> double?
+Fathom.Snmp.SnmpTarget.Rate.init -> void
+Fathom.Snmp.SnmpTarget.Resolved.get -> System.Net.IPEndPoint?
+Fathom.Snmp.SnmpTarget.Resolved.init -> void
+Fathom.Snmp.SnmpTarget.ResolvedEndPoint.get -> System.Net.IPEndPoint!
+Fathom.Snmp.SnmpTarget.Retries.get -> int
+Fathom.Snmp.SnmpTarget.Retries.init -> void
+Fathom.Snmp.SnmpTarget.SnmpTarget() -> void
+Fathom.Snmp.SnmpTarget.Tag(string! key) -> string?
+Fathom.Snmp.SnmpTarget.Tags.get -> System.Collections.Immutable.ImmutableDictionary<string!, string!>!
+Fathom.Snmp.SnmpTarget.Tags.init -> void
+Fathom.Snmp.SnmpTarget.Timeout.get -> System.TimeSpan
+Fathom.Snmp.SnmpTarget.Timeout.init -> void
+Fathom.Snmp.SnmpTarget.TryGetResolvedEndPoint(out System.Net.IPEndPoint? endPoint) -> bool
+Fathom.Snmp.SnmpTarget.User.get -> Fathom.Snmp.UsmUser?
+Fathom.Snmp.SnmpTarget.User.init -> void
+Fathom.Snmp.SnmpTarget.Vendor.get -> string?
+Fathom.Snmp.SnmpTarget.Version.get -> Fathom.Snmp.SnmpVersion
+Fathom.Snmp.SnmpTarget.Version.init -> void
+Fathom.Snmp.SnmpText
+Fathom.Snmp.SnmpUnreachableException
+Fathom.Snmp.SnmpUnreachableException.EndPoint.get -> System.Net.IPEndPoint?
+Fathom.Snmp.SnmpUnreachableException.Reason.get -> Fathom.Snmp.SnmpUnreachableReason
+Fathom.Snmp.SnmpUnreachableException.SnmpUnreachableException() -> void
+Fathom.Snmp.SnmpUnreachableException.SnmpUnreachableException(Fathom.Snmp.SnmpUnreachableReason reason, System.Net.IPEndPoint! endPoint, string? message = null, System.Exception? innerException = null) -> void
+Fathom.Snmp.SnmpUnreachableException.SnmpUnreachableException(string? message) -> void
+Fathom.Snmp.SnmpUnreachableException.SnmpUnreachableException(string? message, System.Exception? innerException) -> void
+Fathom.Snmp.SnmpUnreachableException.SnmpUnreachableException(System.Net.IPEndPoint! endPoint, System.Exception? innerException) -> void
+Fathom.Snmp.SnmpUnreachableReason
+Fathom.Snmp.SnmpUnreachableReason.CircuitOpen = 1 -> Fathom.Snmp.SnmpUnreachableReason
+Fathom.Snmp.SnmpUnreachableReason.DeadlineExceeded = 2 -> Fathom.Snmp.SnmpUnreachableReason
+Fathom.Snmp.SnmpUnreachableReason.NoAnswer = 0 -> Fathom.Snmp.SnmpUnreachableReason
+Fathom.Snmp.SnmpUnreachableReason.SendFailed = 3 -> Fathom.Snmp.SnmpUnreachableReason
+Fathom.Snmp.SnmpValue
+Fathom.Snmp.SnmpValue.As<T>() -> T
+Fathom.Snmp.SnmpValue.AsBytes() -> System.ReadOnlySpan<byte>
+Fathom.Snmp.SnmpValue.AsInt64() -> long
+Fathom.Snmp.SnmpValue.AsOid() -> Fathom.Snmp.Oid
+Fathom.Snmp.SnmpValue.AsUInt64() -> ulong
+Fathom.Snmp.SnmpValue.ConvertTo(System.Type! target) -> object!
+Fathom.Snmp.SnmpValue.Deconstruct(out long number, out byte[]? payload) -> void
+Fathom.Snmp.SnmpValue.EncodedLength.get -> int
+Fathom.Snmp.SnmpValue.Equals(Fathom.Snmp.SnmpValue other) -> bool
+Fathom.Snmp.SnmpValue.IsException.get -> bool
+Fathom.Snmp.SnmpValue.Read<T>() -> T
+Fathom.Snmp.SnmpValue.SnmpValue() -> void
+Fathom.Snmp.SnmpValue.ToByteArray() -> byte[]!
+Fathom.Snmp.SnmpValue.ToInt32() -> int
+Fathom.Snmp.SnmpValue.ToInt64() -> long
+Fathom.Snmp.SnmpValue.ToIPAddress() -> System.Net.IPAddress!
+Fathom.Snmp.SnmpValue.ToOid() -> Fathom.Snmp.Oid
+Fathom.Snmp.SnmpValue.ToString(string? displayHint) -> string!
+Fathom.Snmp.SnmpValue.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.SnmpValue.ToTimeSpan() -> System.TimeSpan
+Fathom.Snmp.SnmpValue.ToUInt32() -> uint
+Fathom.Snmp.SnmpValue.ToUInt64() -> ulong
+Fathom.Snmp.SnmpValue.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.SnmpValue.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.SnmpValue.TryRead<T>(out T value) -> bool
+Fathom.Snmp.SnmpValue.Type.get -> Fathom.Snmp.SmiType
+Fathom.Snmp.SnmpVersion
+Fathom.Snmp.SnmpVersion.V1 = 0 -> Fathom.Snmp.SnmpVersion
+Fathom.Snmp.SnmpVersion.V2c = 1 -> Fathom.Snmp.SnmpVersion
+Fathom.Snmp.SnmpVersion.V3 = 3 -> Fathom.Snmp.SnmpVersion
+Fathom.Snmp.TimeTicks
+Fathom.Snmp.TimeTicks.CompareTo(Fathom.Snmp.TimeTicks other) -> int
+Fathom.Snmp.TimeTicks.CompareTo(object? obj) -> int
+Fathom.Snmp.TimeTicks.Deconstruct(out uint Ticks) -> void
+Fathom.Snmp.TimeTicks.Equals(Fathom.Snmp.TimeTicks other) -> bool
+Fathom.Snmp.TimeTicks.Ticks.get -> uint
+Fathom.Snmp.TimeTicks.Ticks.init -> void
+Fathom.Snmp.TimeTicks.TimeTicks() -> void
+Fathom.Snmp.TimeTicks.TimeTicks(uint Ticks) -> void
+Fathom.Snmp.TimeTicks.ToSnmpValue() -> Fathom.Snmp.SnmpValue
+Fathom.Snmp.TimeTicks.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.TimeTicks.ToTimeSpan() -> System.TimeSpan
+Fathom.Snmp.TimeTicks.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.TimeTicks.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Unsigned32
+Fathom.Snmp.Unsigned32.CompareTo(Fathom.Snmp.Unsigned32 other) -> int
+Fathom.Snmp.Unsigned32.CompareTo(object? obj) -> int
+Fathom.Snmp.Unsigned32.Deconstruct(out uint Value) -> void
+Fathom.Snmp.Unsigned32.Equals(Fathom.Snmp.Unsigned32 other) -> bool
+Fathom.Snmp.Unsigned32.ToSnmpValue() -> Fathom.Snmp.SnmpValue
+Fathom.Snmp.Unsigned32.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.Unsigned32.ToUInt32() -> uint
+Fathom.Snmp.Unsigned32.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Unsigned32.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Unsigned32.Unsigned32() -> void
+Fathom.Snmp.Unsigned32.Unsigned32(uint Value) -> void
+Fathom.Snmp.Unsigned32.Value.get -> uint
+Fathom.Snmp.Unsigned32.Value.init -> void
+Fathom.Snmp.UsmCredentials
+Fathom.Snmp.UsmCredentials.<Clone>$() -> Fathom.Snmp.UsmCredentials!
+Fathom.Snmp.UsmCredentials.Auth.get -> Fathom.Snmp.AuthProtocol
+Fathom.Snmp.UsmCredentials.Auth.init -> void
+Fathom.Snmp.UsmCredentials.AuthKey.get -> System.ReadOnlyMemory<byte>
+Fathom.Snmp.UsmCredentials.AuthKey.init -> void
+Fathom.Snmp.UsmCredentials.Equals(Fathom.Snmp.UsmCredentials? other) -> bool
+Fathom.Snmp.UsmCredentials.Priv.get -> Fathom.Snmp.PrivProtocol
+Fathom.Snmp.UsmCredentials.Priv.init -> void
+Fathom.Snmp.UsmCredentials.PrivKey.get -> System.ReadOnlyMemory<byte>
+Fathom.Snmp.UsmCredentials.PrivKey.init -> void
+Fathom.Snmp.UsmCredentials.UserName.get -> string!
+Fathom.Snmp.UsmCredentials.UserName.init -> void
+Fathom.Snmp.UsmCredentials.UsmCredentials() -> void
+Fathom.Snmp.UsmCrypto
+Fathom.Snmp.UsmSecurityParameters
+Fathom.Snmp.UsmSecurityParameters.<Clone>$() -> Fathom.Snmp.UsmSecurityParameters!
+Fathom.Snmp.UsmSecurityParameters.AuthParameters.get -> System.ReadOnlyMemory<byte>
+Fathom.Snmp.UsmSecurityParameters.EngineBoots.get -> int
+Fathom.Snmp.UsmSecurityParameters.EngineBoots.init -> void
+Fathom.Snmp.UsmSecurityParameters.EngineId.get -> System.ReadOnlyMemory<byte>
+Fathom.Snmp.UsmSecurityParameters.EngineId.init -> void
+Fathom.Snmp.UsmSecurityParameters.EngineTime.get -> int
+Fathom.Snmp.UsmSecurityParameters.EngineTime.init -> void
+Fathom.Snmp.UsmSecurityParameters.Equals(Fathom.Snmp.UsmSecurityParameters? other) -> bool
+Fathom.Snmp.UsmSecurityParameters.PrivParameters.get -> System.ReadOnlyMemory<byte>
+Fathom.Snmp.UsmSecurityParameters.UserName.get -> string!
+Fathom.Snmp.UsmSecurityParameters.UserName.init -> void
+Fathom.Snmp.UsmSecurityParameters.UsmSecurityParameters() -> void
+Fathom.Snmp.UsmStats
+Fathom.Snmp.UsmUser
+Fathom.Snmp.UsmUser.<Clone>$() -> Fathom.Snmp.UsmUser!
+Fathom.Snmp.UsmUser.Auth.get -> Fathom.Snmp.AuthProtocol
+Fathom.Snmp.UsmUser.Auth.init -> void
+Fathom.Snmp.UsmUser.AuthKey.get -> Fathom.Snmp.ProtectedSecret
+Fathom.Snmp.UsmUser.AuthKey.init -> void
+Fathom.Snmp.UsmUser.AuthPassword.get -> Fathom.Snmp.ProtectedSecret
+Fathom.Snmp.UsmUser.AuthPassword.init -> void
+Fathom.Snmp.UsmUser.ContextName.get -> string!
+Fathom.Snmp.UsmUser.ContextName.init -> void
+Fathom.Snmp.UsmUser.EngineId.get -> string!
+Fathom.Snmp.UsmUser.EngineId.init -> void
+Fathom.Snmp.UsmUser.EngineIdOctets() -> byte[]!
+Fathom.Snmp.UsmUser.Equals(Fathom.Snmp.UsmUser? other) -> bool
+Fathom.Snmp.UsmUser.LocalizedAuthKey(System.ReadOnlySpan<byte> engineId) -> byte[]!
+Fathom.Snmp.UsmUser.LocalizedPrivKey(System.ReadOnlySpan<byte> engineId) -> byte[]!
+Fathom.Snmp.UsmUser.Priv.get -> Fathom.Snmp.PrivProtocol
+Fathom.Snmp.UsmUser.Priv.init -> void
+Fathom.Snmp.UsmUser.PrivKey.get -> Fathom.Snmp.ProtectedSecret
+Fathom.Snmp.UsmUser.PrivKey.init -> void
+Fathom.Snmp.UsmUser.PrivPassword.get -> Fathom.Snmp.ProtectedSecret
+Fathom.Snmp.UsmUser.PrivPassword.init -> void
+Fathom.Snmp.UsmUser.UserName.get -> string!
+Fathom.Snmp.UsmUser.UserName.init -> void
+Fathom.Snmp.UsmUser.UsmUser() -> void
+Fathom.Snmp.UsmUser.Validate(string? parameterName = null) -> void
+Fathom.Snmp.UsmUserBuilder
+Fathom.Snmp.UsmUserBuilder.AddUser(string! userName) -> Fathom.Snmp.UsmUserBuilder!
+Fathom.Snmp.UsmUserBuilder.AddUser(string! userName, System.Action<Fathom.Snmp.UsmUserSpec!>! configure) -> Fathom.Snmp.UsmUserBuilder!
+Fathom.Snmp.UsmUserBuilder.ToStore() -> Fathom.Snmp.IUsmUserStore!
+Fathom.Snmp.UsmUserBuilder.Users.get -> System.Collections.Generic.IReadOnlyList<Fathom.Snmp.UsmUser!>!
+Fathom.Snmp.UsmUserBuilder.UsmUserBuilder() -> void
+Fathom.Snmp.UsmUsers
+Fathom.Snmp.UsmUserSpec
+Fathom.Snmp.UsmUserSpec.UsmUserSpec() -> void
+Fathom.Snmp.UsmUserSpec.WithAuth(Fathom.Snmp.AuthProtocol protocol, string! password) -> Fathom.Snmp.UsmUserSpec!
+Fathom.Snmp.UsmUserSpec.WithAuthKey(Fathom.Snmp.AuthProtocol protocol, string! key) -> Fathom.Snmp.UsmUserSpec!
+Fathom.Snmp.UsmUserSpec.WithContext(string! contextName) -> Fathom.Snmp.UsmUserSpec!
+Fathom.Snmp.UsmUserSpec.WithEngineId(string! engineId) -> Fathom.Snmp.UsmUserSpec!
+Fathom.Snmp.UsmUserSpec.WithPriv(Fathom.Snmp.PrivProtocol protocol, string! password) -> Fathom.Snmp.UsmUserSpec!
+Fathom.Snmp.UsmUserSpec.WithPrivKey(Fathom.Snmp.PrivProtocol protocol, string! key) -> Fathom.Snmp.UsmUserSpec!
+Fathom.Snmp.UsmUserStoreExtensions
+Fathom.Snmp.UsmUserText
+Fathom.Snmp.V3Codec
+Fathom.Snmp.V3Message
+Fathom.Snmp.V3Message.<Clone>$() -> Fathom.Snmp.V3Message!
+Fathom.Snmp.V3Message.Equals(Fathom.Snmp.V3Message? other) -> bool
+Fathom.Snmp.V3Message.MaxSize.get -> int
+Fathom.Snmp.V3Message.MaxSize.init -> void
+Fathom.Snmp.V3Message.MessageId.get -> int
+Fathom.Snmp.V3Message.MessageId.init -> void
+Fathom.Snmp.V3Message.Reportable.get -> bool
+Fathom.Snmp.V3Message.Reportable.init -> void
+Fathom.Snmp.V3Message.ScopedPdu.get -> Fathom.Snmp.ScopedPdu?
+Fathom.Snmp.V3Message.ScopedPdu.init -> void
+Fathom.Snmp.V3Message.Security.get -> Fathom.Snmp.UsmSecurityParameters!
+Fathom.Snmp.V3Message.Security.init -> void
+Fathom.Snmp.V3Message.SecurityLevel.get -> Fathom.Snmp.SnmpSecurityLevel
+Fathom.Snmp.V3Message.SecurityLevel.init -> void
+Fathom.Snmp.V3Message.V3Message() -> void
+Fathom.Snmp.Varbind
+Fathom.Snmp.Varbind.Deconstruct(out Fathom.Snmp.Oid Oid, out Fathom.Snmp.SnmpValue Value) -> void
+Fathom.Snmp.Varbind.EncodedLength.get -> int
+Fathom.Snmp.Varbind.Equals(Fathom.Snmp.Varbind other) -> bool
+Fathom.Snmp.Varbind.Oid.get -> Fathom.Snmp.Oid
+Fathom.Snmp.Varbind.Oid.init -> void
+Fathom.Snmp.Varbind.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Fathom.Snmp.Varbind.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Varbind.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Fathom.Snmp.Varbind.Value.get -> Fathom.Snmp.SnmpValue
+Fathom.Snmp.Varbind.Value.init -> void
+Fathom.Snmp.Varbind.Varbind() -> void
+Fathom.Snmp.Varbind.Varbind(Fathom.Snmp.Oid Oid, Fathom.Snmp.SnmpValue Value) -> void
+Fathom.Snmp.VarbindCodec
+override Fathom.Snmp.Counter32.GetHashCode() -> int
+override Fathom.Snmp.Counter32.ToString() -> string!
+override Fathom.Snmp.Counter64.GetHashCode() -> int
+override Fathom.Snmp.Counter64.ToString() -> string!
+override Fathom.Snmp.FathomBreaker.Equals(object? obj) -> bool
+override Fathom.Snmp.FathomBreaker.GetHashCode() -> int
+override Fathom.Snmp.FathomBreaker.ToString() -> string!
+override Fathom.Snmp.FathomStreamPolicy.Equals(object? obj) -> bool
+override Fathom.Snmp.FathomStreamPolicy.GetHashCode() -> int
+override Fathom.Snmp.FathomStreamPolicy.ToString() -> string!
+override Fathom.Snmp.Gauge32.GetHashCode() -> int
+override Fathom.Snmp.Gauge32.ToString() -> string!
+override Fathom.Snmp.Integer32.GetHashCode() -> int
+override Fathom.Snmp.Integer32.ToString() -> string!
+override Fathom.Snmp.IpAddress.GetHashCode() -> int
+override Fathom.Snmp.IpAddress.ToString() -> string!
+override Fathom.Snmp.Oid.Equals(object? obj) -> bool
+override Fathom.Snmp.Oid.GetHashCode() -> int
+override Fathom.Snmp.Oid.ToString() -> string!
+override Fathom.Snmp.Oid<T>.Equals(object? obj) -> bool
+override Fathom.Snmp.Oid<T>.GetHashCode() -> int
+override Fathom.Snmp.Oid<T>.ToString() -> string!
+override Fathom.Snmp.Pdu.Equals(object? obj) -> bool
+override Fathom.Snmp.Pdu.GetHashCode() -> int
+override Fathom.Snmp.Pdu.ToString() -> string!
+override Fathom.Snmp.ProtectedSecret.Equals(object? obj) -> bool
+override Fathom.Snmp.ProtectedSecret.GetHashCode() -> int
+override Fathom.Snmp.ProtectedSecret.ToString() -> string!
+override Fathom.Snmp.ScopedPdu.Equals(object? obj) -> bool
+override Fathom.Snmp.ScopedPdu.GetHashCode() -> int
+override Fathom.Snmp.ScopedPdu.ToString() -> string!
+override Fathom.Snmp.SnmpDeviceIdentity.Equals(object? obj) -> bool
+override Fathom.Snmp.SnmpDeviceIdentity.GetHashCode() -> int
+override Fathom.Snmp.SnmpDeviceIdentity.ToString() -> string!
+override Fathom.Snmp.SnmpEngineIdentity.Equals(object? obj) -> bool
+override Fathom.Snmp.SnmpEngineIdentity.GetHashCode() -> int
+override Fathom.Snmp.SnmpEngineIdentity.ToString() -> string!
+override Fathom.Snmp.SnmpInetAddress.Equals(object? obj) -> bool
+override Fathom.Snmp.SnmpInetAddress.GetHashCode() -> int
+override Fathom.Snmp.SnmpInetAddress.ToString() -> string!
+override Fathom.Snmp.SnmpMessage.Equals(object? obj) -> bool
+override Fathom.Snmp.SnmpMessage.GetHashCode() -> int
+override Fathom.Snmp.SnmpMessage.ToString() -> string!
+override Fathom.Snmp.SnmpTarget.Equals(object? obj) -> bool
+override Fathom.Snmp.SnmpTarget.GetHashCode() -> int
+override Fathom.Snmp.SnmpTarget.ToString() -> string!
+override Fathom.Snmp.SnmpValue.Equals(object? obj) -> bool
+override Fathom.Snmp.SnmpValue.GetHashCode() -> int
+override Fathom.Snmp.SnmpValue.ToString() -> string!
+override Fathom.Snmp.TimeTicks.GetHashCode() -> int
+override Fathom.Snmp.TimeTicks.ToString() -> string!
+override Fathom.Snmp.Unsigned32.GetHashCode() -> int
+override Fathom.Snmp.Unsigned32.ToString() -> string!
+override Fathom.Snmp.UsmCredentials.Equals(object? obj) -> bool
+override Fathom.Snmp.UsmCredentials.GetHashCode() -> int
+override Fathom.Snmp.UsmCredentials.ToString() -> string!
+override Fathom.Snmp.UsmSecurityParameters.Equals(object? obj) -> bool
+override Fathom.Snmp.UsmSecurityParameters.GetHashCode() -> int
+override Fathom.Snmp.UsmSecurityParameters.ToString() -> string!
+override Fathom.Snmp.UsmUser.Equals(object? obj) -> bool
+override Fathom.Snmp.UsmUser.GetHashCode() -> int
+override Fathom.Snmp.UsmUser.ToString() -> string!
+override Fathom.Snmp.V3Message.Equals(object? obj) -> bool
+override Fathom.Snmp.V3Message.GetHashCode() -> int
+override Fathom.Snmp.V3Message.ToString() -> string!
+override Fathom.Snmp.Varbind.GetHashCode() -> int
+override Fathom.Snmp.Varbind.ToString() -> string!
+static Fathom.Snmp.Counter32.explicit operator Fathom.Snmp.Counter32(Fathom.Snmp.SnmpValue v) -> Fathom.Snmp.Counter32
+static Fathom.Snmp.Counter32.FromSnmpValue(Fathom.Snmp.SnmpValue value) -> Fathom.Snmp.Counter32
+static Fathom.Snmp.Counter32.FromUInt32(uint value) -> Fathom.Snmp.Counter32
+static Fathom.Snmp.Counter32.implicit operator Fathom.Snmp.Counter32(uint v) -> Fathom.Snmp.Counter32
+static Fathom.Snmp.Counter32.implicit operator Fathom.Snmp.SnmpValue(Fathom.Snmp.Counter32 v) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.Counter32.implicit operator uint(Fathom.Snmp.Counter32 v) -> uint
+static Fathom.Snmp.Counter32.operator !=(Fathom.Snmp.Counter32 left, Fathom.Snmp.Counter32 right) -> bool
+static Fathom.Snmp.Counter32.operator -(Fathom.Snmp.Counter32 current, Fathom.Snmp.Counter32 previous) -> uint
+static Fathom.Snmp.Counter32.operator <(Fathom.Snmp.Counter32 a, Fathom.Snmp.Counter32 b) -> bool
+static Fathom.Snmp.Counter32.operator <=(Fathom.Snmp.Counter32 a, Fathom.Snmp.Counter32 b) -> bool
+static Fathom.Snmp.Counter32.operator ==(Fathom.Snmp.Counter32 left, Fathom.Snmp.Counter32 right) -> bool
+static Fathom.Snmp.Counter32.operator >(Fathom.Snmp.Counter32 a, Fathom.Snmp.Counter32 b) -> bool
+static Fathom.Snmp.Counter32.operator >=(Fathom.Snmp.Counter32 a, Fathom.Snmp.Counter32 b) -> bool
+static Fathom.Snmp.Counter32.operator checked -(Fathom.Snmp.Counter32 current, Fathom.Snmp.Counter32 previous) -> uint
+static Fathom.Snmp.Counter32.Parse(string! s) -> Fathom.Snmp.Counter32
+static Fathom.Snmp.Counter32.Parse(string! s, System.IFormatProvider? provider) -> Fathom.Snmp.Counter32
+static Fathom.Snmp.Counter32.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Fathom.Snmp.Counter32
+static Fathom.Snmp.Counter32.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Fathom.Snmp.Counter32
+static Fathom.Snmp.Counter32.Subtract(Fathom.Snmp.Counter32 current, Fathom.Snmp.Counter32 previous) -> uint
+static Fathom.Snmp.Counter32.Syntax.get -> Fathom.Snmp.SmiType
+static Fathom.Snmp.Counter32.TryParse(string? s, out Fathom.Snmp.Counter32 result) -> bool
+static Fathom.Snmp.Counter32.TryParse(string? s, System.IFormatProvider? provider, out Fathom.Snmp.Counter32 result) -> bool
+static Fathom.Snmp.Counter32.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Fathom.Snmp.Counter32 result) -> bool
+static Fathom.Snmp.Counter32.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Fathom.Snmp.Counter32 result) -> bool
+static Fathom.Snmp.Counter64.explicit operator Fathom.Snmp.Counter64(Fathom.Snmp.SnmpValue v) -> Fathom.Snmp.Counter64
+static Fathom.Snmp.Counter64.FromSnmpValue(Fathom.Snmp.SnmpValue value) -> Fathom.Snmp.Counter64
+static Fathom.Snmp.Counter64.FromUInt64(ulong value) -> Fathom.Snmp.Counter64
+static Fathom.Snmp.Counter64.implicit operator Fathom.Snmp.Counter64(ulong v) -> Fathom.Snmp.Counter64
+static Fathom.Snmp.Counter64.implicit operator Fathom.Snmp.SnmpValue(Fathom.Snmp.Counter64 v) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.Counter64.implicit operator ulong(Fathom.Snmp.Counter64 v) -> ulong
+static Fathom.Snmp.Counter64.operator !=(Fathom.Snmp.Counter64 left, Fathom.Snmp.Counter64 right) -> bool
+static Fathom.Snmp.Counter64.operator -(Fathom.Snmp.Counter64 current, Fathom.Snmp.Counter64 previous) -> ulong
+static Fathom.Snmp.Counter64.operator <(Fathom.Snmp.Counter64 a, Fathom.Snmp.Counter64 b) -> bool
+static Fathom.Snmp.Counter64.operator <=(Fathom.Snmp.Counter64 a, Fathom.Snmp.Counter64 b) -> bool
+static Fathom.Snmp.Counter64.operator ==(Fathom.Snmp.Counter64 left, Fathom.Snmp.Counter64 right) -> bool
+static Fathom.Snmp.Counter64.operator >(Fathom.Snmp.Counter64 a, Fathom.Snmp.Counter64 b) -> bool
+static Fathom.Snmp.Counter64.operator >=(Fathom.Snmp.Counter64 a, Fathom.Snmp.Counter64 b) -> bool
+static Fathom.Snmp.Counter64.operator checked -(Fathom.Snmp.Counter64 current, Fathom.Snmp.Counter64 previous) -> ulong
+static Fathom.Snmp.Counter64.Parse(string! s) -> Fathom.Snmp.Counter64
+static Fathom.Snmp.Counter64.Parse(string! s, System.IFormatProvider? provider) -> Fathom.Snmp.Counter64
+static Fathom.Snmp.Counter64.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Fathom.Snmp.Counter64
+static Fathom.Snmp.Counter64.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Fathom.Snmp.Counter64
+static Fathom.Snmp.Counter64.Subtract(Fathom.Snmp.Counter64 current, Fathom.Snmp.Counter64 previous) -> ulong
+static Fathom.Snmp.Counter64.Syntax.get -> Fathom.Snmp.SmiType
+static Fathom.Snmp.Counter64.TryParse(string? s, out Fathom.Snmp.Counter64 result) -> bool
+static Fathom.Snmp.Counter64.TryParse(string? s, System.IFormatProvider? provider, out Fathom.Snmp.Counter64 result) -> bool
+static Fathom.Snmp.Counter64.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Fathom.Snmp.Counter64 result) -> bool
+static Fathom.Snmp.Counter64.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Fathom.Snmp.Counter64 result) -> bool
+static Fathom.Snmp.DateAndTime.Format(System.DateTimeOffset value) -> byte[]!
+static Fathom.Snmp.DateAndTime.Parse(System.ReadOnlySpan<byte> bytes) -> System.DateTimeOffset
+static Fathom.Snmp.DateAndTime.TryParse(System.ReadOnlySpan<byte> bytes, out System.DateTimeOffset value) -> bool
+static Fathom.Snmp.DirectoryUsmUserStore.FromSystemdCredentials(string! prefix = "usm.") -> Fathom.Snmp.DirectoryUsmUserStore!
+static Fathom.Snmp.DisplayHint.FormatInteger(string? hint, long value) -> string!
+static Fathom.Snmp.DisplayHint.FormatOctets(string? hint, System.ReadOnlySpan<byte> bytes) -> string!
+static Fathom.Snmp.DisplayHint.ParseOctets(string? hint, string! text) -> byte[]!
+static Fathom.Snmp.FathomBreaker.operator !=(Fathom.Snmp.FathomBreaker? left, Fathom.Snmp.FathomBreaker? right) -> bool
+static Fathom.Snmp.FathomBreaker.operator ==(Fathom.Snmp.FathomBreaker? left, Fathom.Snmp.FathomBreaker? right) -> bool
+static Fathom.Snmp.FathomSecretProtector.IsProtected(string? value) -> bool
+static Fathom.Snmp.FathomSecrets.IsKeyedSecret(string! key) -> bool
+static Fathom.Snmp.FathomSecrets.IsSecret(string! key) -> bool
+static Fathom.Snmp.FathomSecrets.KeyedSecrets.get -> System.Collections.Generic.IReadOnlySet<string!>!
+static Fathom.Snmp.FathomSecrets.Keys.get -> System.Collections.Generic.IReadOnlySet<string!>!
+static Fathom.Snmp.FathomSecrets.Register(System.Reflection.Assembly! assembly) -> void
+static Fathom.Snmp.FathomStreamPolicy.DropNewest(int capacity) -> Fathom.Snmp.FathomStreamPolicy!
+static Fathom.Snmp.FathomStreamPolicy.DropOldest(int capacity) -> Fathom.Snmp.FathomStreamPolicy!
+static Fathom.Snmp.FathomStreamPolicy.operator !=(Fathom.Snmp.FathomStreamPolicy? left, Fathom.Snmp.FathomStreamPolicy? right) -> bool
+static Fathom.Snmp.FathomStreamPolicy.operator ==(Fathom.Snmp.FathomStreamPolicy? left, Fathom.Snmp.FathomStreamPolicy? right) -> bool
+static Fathom.Snmp.FathomStreamPolicy.Unbounded.get -> Fathom.Snmp.FathomStreamPolicy!
+static Fathom.Snmp.FathomStreamPolicy.Wait(int capacity) -> Fathom.Snmp.FathomStreamPolicy!
+static Fathom.Snmp.FathomTaxonomy.Secret.get -> Microsoft.Extensions.Compliance.Classification.DataClassification
+static Fathom.Snmp.Gauge32.explicit operator Fathom.Snmp.Gauge32(Fathom.Snmp.SnmpValue v) -> Fathom.Snmp.Gauge32
+static Fathom.Snmp.Gauge32.FromSnmpValue(Fathom.Snmp.SnmpValue value) -> Fathom.Snmp.Gauge32
+static Fathom.Snmp.Gauge32.FromUInt32(uint value) -> Fathom.Snmp.Gauge32
+static Fathom.Snmp.Gauge32.implicit operator Fathom.Snmp.Gauge32(uint v) -> Fathom.Snmp.Gauge32
+static Fathom.Snmp.Gauge32.implicit operator Fathom.Snmp.SnmpValue(Fathom.Snmp.Gauge32 v) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.Gauge32.implicit operator uint(Fathom.Snmp.Gauge32 v) -> uint
+static Fathom.Snmp.Gauge32.operator !=(Fathom.Snmp.Gauge32 left, Fathom.Snmp.Gauge32 right) -> bool
+static Fathom.Snmp.Gauge32.operator <(Fathom.Snmp.Gauge32 a, Fathom.Snmp.Gauge32 b) -> bool
+static Fathom.Snmp.Gauge32.operator <=(Fathom.Snmp.Gauge32 a, Fathom.Snmp.Gauge32 b) -> bool
+static Fathom.Snmp.Gauge32.operator ==(Fathom.Snmp.Gauge32 left, Fathom.Snmp.Gauge32 right) -> bool
+static Fathom.Snmp.Gauge32.operator >(Fathom.Snmp.Gauge32 a, Fathom.Snmp.Gauge32 b) -> bool
+static Fathom.Snmp.Gauge32.operator >=(Fathom.Snmp.Gauge32 a, Fathom.Snmp.Gauge32 b) -> bool
+static Fathom.Snmp.Gauge32.Parse(string! s) -> Fathom.Snmp.Gauge32
+static Fathom.Snmp.Gauge32.Parse(string! s, System.IFormatProvider? provider) -> Fathom.Snmp.Gauge32
+static Fathom.Snmp.Gauge32.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Fathom.Snmp.Gauge32
+static Fathom.Snmp.Gauge32.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Fathom.Snmp.Gauge32
+static Fathom.Snmp.Gauge32.Syntax.get -> Fathom.Snmp.SmiType
+static Fathom.Snmp.Gauge32.TryParse(string? s, out Fathom.Snmp.Gauge32 result) -> bool
+static Fathom.Snmp.Gauge32.TryParse(string? s, System.IFormatProvider? provider, out Fathom.Snmp.Gauge32 result) -> bool
+static Fathom.Snmp.Gauge32.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Fathom.Snmp.Gauge32 result) -> bool
+static Fathom.Snmp.Gauge32.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Fathom.Snmp.Gauge32 result) -> bool
+static Fathom.Snmp.Integer32.explicit operator Fathom.Snmp.Integer32(Fathom.Snmp.SnmpValue v) -> Fathom.Snmp.Integer32
+static Fathom.Snmp.Integer32.FromInt32(int value) -> Fathom.Snmp.Integer32
+static Fathom.Snmp.Integer32.FromSnmpValue(Fathom.Snmp.SnmpValue value) -> Fathom.Snmp.Integer32
+static Fathom.Snmp.Integer32.implicit operator Fathom.Snmp.Integer32(int v) -> Fathom.Snmp.Integer32
+static Fathom.Snmp.Integer32.implicit operator Fathom.Snmp.SnmpValue(Fathom.Snmp.Integer32 v) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.Integer32.implicit operator int(Fathom.Snmp.Integer32 v) -> int
+static Fathom.Snmp.Integer32.operator !=(Fathom.Snmp.Integer32 left, Fathom.Snmp.Integer32 right) -> bool
+static Fathom.Snmp.Integer32.operator <(Fathom.Snmp.Integer32 a, Fathom.Snmp.Integer32 b) -> bool
+static Fathom.Snmp.Integer32.operator <=(Fathom.Snmp.Integer32 a, Fathom.Snmp.Integer32 b) -> bool
+static Fathom.Snmp.Integer32.operator ==(Fathom.Snmp.Integer32 left, Fathom.Snmp.Integer32 right) -> bool
+static Fathom.Snmp.Integer32.operator >(Fathom.Snmp.Integer32 a, Fathom.Snmp.Integer32 b) -> bool
+static Fathom.Snmp.Integer32.operator >=(Fathom.Snmp.Integer32 a, Fathom.Snmp.Integer32 b) -> bool
+static Fathom.Snmp.Integer32.Parse(string! s) -> Fathom.Snmp.Integer32
+static Fathom.Snmp.Integer32.Parse(string! s, System.IFormatProvider? provider) -> Fathom.Snmp.Integer32
+static Fathom.Snmp.Integer32.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Fathom.Snmp.Integer32
+static Fathom.Snmp.Integer32.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Fathom.Snmp.Integer32
+static Fathom.Snmp.Integer32.Syntax.get -> Fathom.Snmp.SmiType
+static Fathom.Snmp.Integer32.TryParse(string? s, out Fathom.Snmp.Integer32 result) -> bool
+static Fathom.Snmp.Integer32.TryParse(string? s, System.IFormatProvider? provider, out Fathom.Snmp.Integer32 result) -> bool
+static Fathom.Snmp.Integer32.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Fathom.Snmp.Integer32 result) -> bool
+static Fathom.Snmp.Integer32.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Fathom.Snmp.Integer32 result) -> bool
+static Fathom.Snmp.IpAddress.explicit operator Fathom.Snmp.IpAddress(Fathom.Snmp.SnmpValue v) -> Fathom.Snmp.IpAddress
+static Fathom.Snmp.IpAddress.FromIPAddress(System.Net.IPAddress! address) -> Fathom.Snmp.IpAddress
+static Fathom.Snmp.IpAddress.FromSnmpValue(Fathom.Snmp.SnmpValue value) -> Fathom.Snmp.IpAddress
+static Fathom.Snmp.IpAddress.implicit operator Fathom.Snmp.IpAddress(System.Net.IPAddress! v) -> Fathom.Snmp.IpAddress
+static Fathom.Snmp.IpAddress.implicit operator Fathom.Snmp.SnmpValue(Fathom.Snmp.IpAddress v) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.IpAddress.implicit operator System.Net.IPAddress!(Fathom.Snmp.IpAddress v) -> System.Net.IPAddress!
+static Fathom.Snmp.IpAddress.operator !=(Fathom.Snmp.IpAddress left, Fathom.Snmp.IpAddress right) -> bool
+static Fathom.Snmp.IpAddress.operator <(Fathom.Snmp.IpAddress a, Fathom.Snmp.IpAddress b) -> bool
+static Fathom.Snmp.IpAddress.operator <=(Fathom.Snmp.IpAddress a, Fathom.Snmp.IpAddress b) -> bool
+static Fathom.Snmp.IpAddress.operator ==(Fathom.Snmp.IpAddress left, Fathom.Snmp.IpAddress right) -> bool
+static Fathom.Snmp.IpAddress.operator >(Fathom.Snmp.IpAddress a, Fathom.Snmp.IpAddress b) -> bool
+static Fathom.Snmp.IpAddress.operator >=(Fathom.Snmp.IpAddress a, Fathom.Snmp.IpAddress b) -> bool
+static Fathom.Snmp.IpAddress.Parse(string! s) -> Fathom.Snmp.IpAddress
+static Fathom.Snmp.IpAddress.Parse(string! s, System.IFormatProvider? provider) -> Fathom.Snmp.IpAddress
+static Fathom.Snmp.IpAddress.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Fathom.Snmp.IpAddress
+static Fathom.Snmp.IpAddress.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Fathom.Snmp.IpAddress
+static Fathom.Snmp.IpAddress.Syntax.get -> Fathom.Snmp.SmiType
+static Fathom.Snmp.IpAddress.TryParse(string? s, System.IFormatProvider? provider, out Fathom.Snmp.IpAddress result) -> bool
+static Fathom.Snmp.IpAddress.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Fathom.Snmp.IpAddress result) -> bool
+static Fathom.Snmp.IpAddress.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Fathom.Snmp.IpAddress result) -> bool
+static Fathom.Snmp.KeyringUsmUserStore.Write(Fathom.Snmp.UsmUser! user, string! prefix = "fathom:usm:", Fathom.Snmp.KeyringScope scope = Fathom.Snmp.KeyringScope.Session) -> void
+static Fathom.Snmp.Oid.Create(System.ReadOnlySpan<uint> arcs) -> Fathom.Snmp.Oid
+static Fathom.Snmp.Oid.operator !=(Fathom.Snmp.Oid left, Fathom.Snmp.Oid right) -> bool
+static Fathom.Snmp.Oid.operator <(Fathom.Snmp.Oid left, Fathom.Snmp.Oid right) -> bool
+static Fathom.Snmp.Oid.operator <=(Fathom.Snmp.Oid left, Fathom.Snmp.Oid right) -> bool
+static Fathom.Snmp.Oid.operator ==(Fathom.Snmp.Oid left, Fathom.Snmp.Oid right) -> bool
+static Fathom.Snmp.Oid.operator >(Fathom.Snmp.Oid left, Fathom.Snmp.Oid right) -> bool
+static Fathom.Snmp.Oid.operator >=(Fathom.Snmp.Oid left, Fathom.Snmp.Oid right) -> bool
+static Fathom.Snmp.Oid.Parse(string! s, System.IFormatProvider? provider) -> Fathom.Snmp.Oid
+static Fathom.Snmp.Oid.Parse(string! text) -> Fathom.Snmp.Oid
+static Fathom.Snmp.Oid.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Fathom.Snmp.Oid
+static Fathom.Snmp.Oid.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Fathom.Snmp.Oid
+static Fathom.Snmp.Oid.TryParse(string? s, out Fathom.Snmp.Oid result) -> bool
+static Fathom.Snmp.Oid.TryParse(string? s, System.IFormatProvider? provider, out Fathom.Snmp.Oid result) -> bool
+static Fathom.Snmp.Oid.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Fathom.Snmp.Oid result) -> bool
+static Fathom.Snmp.Oid.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Fathom.Snmp.Oid result) -> bool
+static Fathom.Snmp.Oid<T>.Create(System.ReadOnlySpan<uint> arcs) -> Fathom.Snmp.Oid<T>
+static Fathom.Snmp.Oid<T>.implicit operator Fathom.Snmp.Oid(Fathom.Snmp.Oid<T> typed) -> Fathom.Snmp.Oid
+static Fathom.Snmp.Oid<T>.operator !=(Fathom.Snmp.Oid<T> left, Fathom.Snmp.Oid<T> right) -> bool
+static Fathom.Snmp.Oid<T>.operator <(Fathom.Snmp.Oid<T> left, Fathom.Snmp.Oid<T> right) -> bool
+static Fathom.Snmp.Oid<T>.operator <=(Fathom.Snmp.Oid<T> left, Fathom.Snmp.Oid<T> right) -> bool
+static Fathom.Snmp.Oid<T>.operator ==(Fathom.Snmp.Oid<T> left, Fathom.Snmp.Oid<T> right) -> bool
+static Fathom.Snmp.Oid<T>.operator >(Fathom.Snmp.Oid<T> left, Fathom.Snmp.Oid<T> right) -> bool
+static Fathom.Snmp.Oid<T>.operator >=(Fathom.Snmp.Oid<T> left, Fathom.Snmp.Oid<T> right) -> bool
+static Fathom.Snmp.Oid<T>.Parse(string! dotted) -> Fathom.Snmp.Oid<T>
+static Fathom.Snmp.Oid<T>.Parse(string! s, System.IFormatProvider? provider) -> Fathom.Snmp.Oid<T>
+static Fathom.Snmp.Oid<T>.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Fathom.Snmp.Oid<T>
+static Fathom.Snmp.Oid<T>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Fathom.Snmp.Oid<T>
+static Fathom.Snmp.Oid<T>.TryParse(string? s, out Fathom.Snmp.Oid<T> result) -> bool
+static Fathom.Snmp.Oid<T>.TryParse(string? s, System.IFormatProvider? provider, out Fathom.Snmp.Oid<T> result) -> bool
+static Fathom.Snmp.Oid<T>.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Fathom.Snmp.Oid<T> result) -> bool
+static Fathom.Snmp.Oid<T>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Fathom.Snmp.Oid<T> result) -> bool
+static Fathom.Snmp.Pdu.operator !=(Fathom.Snmp.Pdu? left, Fathom.Snmp.Pdu? right) -> bool
+static Fathom.Snmp.Pdu.operator ==(Fathom.Snmp.Pdu? left, Fathom.Snmp.Pdu? right) -> bool
+static Fathom.Snmp.PduExtensions.RequireAnswers(this Fathom.Snmp.Pdu! response, Fathom.Snmp.PduType type, System.Collections.Generic.IReadOnlyList<Fathom.Snmp.Varbind>! request, System.Net.IPEndPoint! from) -> void
+static Fathom.Snmp.PduExtensions.ToNullBindings(this System.Collections.Generic.IReadOnlyList<Fathom.Snmp.Oid>! oids) -> Fathom.Snmp.Varbind[]!
+static Fathom.Snmp.ProtectedSecret.FromString(string? plaintext) -> Fathom.Snmp.ProtectedSecret
+static Fathom.Snmp.ProtectedSecret.implicit operator Fathom.Snmp.ProtectedSecret(string? plaintext) -> Fathom.Snmp.ProtectedSecret
+static Fathom.Snmp.ProtectedSecret.None.get -> Fathom.Snmp.ProtectedSecret
+static Fathom.Snmp.ProtectedSecret.operator !=(Fathom.Snmp.ProtectedSecret left, Fathom.Snmp.ProtectedSecret right) -> bool
+static Fathom.Snmp.ProtectedSecret.operator ==(Fathom.Snmp.ProtectedSecret left, Fathom.Snmp.ProtectedSecret right) -> bool
+static Fathom.Snmp.RandomRequestIds.Shared.get -> Fathom.Snmp.RandomRequestIds!
+static Fathom.Snmp.ScopedPdu.operator !=(Fathom.Snmp.ScopedPdu? left, Fathom.Snmp.ScopedPdu? right) -> bool
+static Fathom.Snmp.ScopedPdu.operator ==(Fathom.Snmp.ScopedPdu? left, Fathom.Snmp.ScopedPdu? right) -> bool
+static Fathom.Snmp.SmiTypeExtensions.ClrType(this Fathom.Snmp.SmiType type) -> System.Type?
+static Fathom.Snmp.SnmpAddress.Describe(System.Net.EndPoint! endpoint) -> string!
+static Fathom.Snmp.SnmpAddress.Parse(string! endpoint, int defaultPort = 161) -> System.Net.EndPoint!
+static Fathom.Snmp.SnmpAddress.Resolve(Fathom.Snmp.SnmpTarget! target) -> Fathom.Snmp.SnmpTarget!
+static Fathom.Snmp.SnmpAddress.ResolveHost(string! host) -> System.Net.IPAddress!
+static Fathom.Snmp.SnmpAuthProtocolNames.extension(Fathom.Snmp.AuthProtocol).ParseName(string! name) -> Fathom.Snmp.AuthProtocol
+static Fathom.Snmp.SnmpAuthProtocolNames.extension(Fathom.Snmp.AuthProtocol).ParseNameMessage(string? name) -> string!
+static Fathom.Snmp.SnmpAuthProtocolNames.extension(Fathom.Snmp.AuthProtocol).TryParseName(string? name, out Fathom.Snmp.AuthProtocol protocol) -> bool
+static Fathom.Snmp.SnmpAuthProtocolNames.ParseName(string! name) -> Fathom.Snmp.AuthProtocol
+static Fathom.Snmp.SnmpAuthProtocolNames.ParseNameMessage(string? name) -> string!
+static Fathom.Snmp.SnmpAuthProtocolNames.TryParseName(string? name, out Fathom.Snmp.AuthProtocol protocol) -> bool
+static Fathom.Snmp.SnmpDeviceIdentity.operator !=(Fathom.Snmp.SnmpDeviceIdentity? left, Fathom.Snmp.SnmpDeviceIdentity? right) -> bool
+static Fathom.Snmp.SnmpDeviceIdentity.operator ==(Fathom.Snmp.SnmpDeviceIdentity? left, Fathom.Snmp.SnmpDeviceIdentity? right) -> bool
+static Fathom.Snmp.SnmpEngineIdentity.Create(uint enterpriseNumber, System.TimeProvider? timeProvider = null) -> Fathom.Snmp.SnmpEngineIdentity!
+static Fathom.Snmp.SnmpEngineIdentity.Format(Fathom.Snmp.SnmpEngineIdentity! identity) -> string!
+static Fathom.Snmp.SnmpEngineIdentity.FromEngineId(byte[]! engineId, int boots = 1, System.TimeProvider? timeProvider = null) -> Fathom.Snmp.SnmpEngineIdentity!
+static Fathom.Snmp.SnmpEngineIdentity.FromFile(string! path, byte[]! engineId, System.TimeProvider? timeProvider = null) -> Fathom.Snmp.SnmpEngineIdentity!
+static Fathom.Snmp.SnmpEngineIdentity.FromFile(string! path, uint enterpriseNumber, System.TimeProvider? timeProvider = null) -> Fathom.Snmp.SnmpEngineIdentity!
+static Fathom.Snmp.SnmpEngineIdentity.FromText(string! text, string! path = "engine state") -> Fathom.Snmp.SnmpEngineIdentity?
+static Fathom.Snmp.SnmpEngineIdentity.operator !=(Fathom.Snmp.SnmpEngineIdentity? left, Fathom.Snmp.SnmpEngineIdentity? right) -> bool
+static Fathom.Snmp.SnmpEngineIdentity.operator ==(Fathom.Snmp.SnmpEngineIdentity? left, Fathom.Snmp.SnmpEngineIdentity? right) -> bool
+static Fathom.Snmp.SnmpEngineIdentity.StateFile(System.ReadOnlySpan<byte> engineId) -> string!
+static Fathom.Snmp.SnmpErrorStatusTranslation.extension(Fathom.Snmp.SnmpErrorStatus).ForVersion(Fathom.Snmp.SnmpVersion version, Fathom.Snmp.Pdu! pdu) -> Fathom.Snmp.Pdu!
+static Fathom.Snmp.SnmpErrorStatusTranslation.ForVersion(Fathom.Snmp.SnmpVersion version, Fathom.Snmp.Pdu! pdu) -> Fathom.Snmp.Pdu!
+static Fathom.Snmp.SnmpErrorStatusTranslation.get_RfcName(Fathom.Snmp.SnmpErrorStatus status) -> string!
+static Fathom.Snmp.SnmpErrorStatusTranslation.ToVersion1(this Fathom.Snmp.SnmpErrorStatus status) -> Fathom.Snmp.SnmpErrorStatus
+static Fathom.Snmp.SnmpInetAddress.explicit operator Fathom.Snmp.SnmpInetAddress(Fathom.Snmp.SnmpValue value) -> Fathom.Snmp.SnmpInetAddress
+static Fathom.Snmp.SnmpInetAddress.explicit operator System.Net.IPAddress!(Fathom.Snmp.SnmpInetAddress address) -> System.Net.IPAddress!
+static Fathom.Snmp.SnmpInetAddress.FromIPAddress(System.Net.IPAddress! address) -> Fathom.Snmp.SnmpInetAddress
+static Fathom.Snmp.SnmpInetAddress.FromSnmpValue(Fathom.Snmp.SnmpValue value) -> Fathom.Snmp.SnmpInetAddress
+static Fathom.Snmp.SnmpInetAddress.implicit operator Fathom.Snmp.SnmpInetAddress(System.Net.IPAddress! address) -> Fathom.Snmp.SnmpInetAddress
+static Fathom.Snmp.SnmpInetAddress.implicit operator Fathom.Snmp.SnmpValue(Fathom.Snmp.SnmpInetAddress address) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpInetAddress.operator !=(Fathom.Snmp.SnmpInetAddress left, Fathom.Snmp.SnmpInetAddress right) -> bool
+static Fathom.Snmp.SnmpInetAddress.operator <(Fathom.Snmp.SnmpInetAddress left, Fathom.Snmp.SnmpInetAddress right) -> bool
+static Fathom.Snmp.SnmpInetAddress.operator <=(Fathom.Snmp.SnmpInetAddress left, Fathom.Snmp.SnmpInetAddress right) -> bool
+static Fathom.Snmp.SnmpInetAddress.operator ==(Fathom.Snmp.SnmpInetAddress left, Fathom.Snmp.SnmpInetAddress right) -> bool
+static Fathom.Snmp.SnmpInetAddress.operator >(Fathom.Snmp.SnmpInetAddress left, Fathom.Snmp.SnmpInetAddress right) -> bool
+static Fathom.Snmp.SnmpInetAddress.operator >=(Fathom.Snmp.SnmpInetAddress left, Fathom.Snmp.SnmpInetAddress right) -> bool
+static Fathom.Snmp.SnmpInetAddress.Parse(string! s) -> Fathom.Snmp.SnmpInetAddress
+static Fathom.Snmp.SnmpInetAddress.Parse(string! s, System.IFormatProvider? provider) -> Fathom.Snmp.SnmpInetAddress
+static Fathom.Snmp.SnmpInetAddress.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Fathom.Snmp.SnmpInetAddress
+static Fathom.Snmp.SnmpInetAddress.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Fathom.Snmp.SnmpInetAddress
+static Fathom.Snmp.SnmpInetAddress.TryParse(string? s, System.IFormatProvider? provider, out Fathom.Snmp.SnmpInetAddress result) -> bool
+static Fathom.Snmp.SnmpInetAddress.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Fathom.Snmp.SnmpInetAddress result) -> bool
+static Fathom.Snmp.SnmpInetAddress.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Fathom.Snmp.SnmpInetAddress result) -> bool
+static Fathom.Snmp.SnmpMessage.operator !=(Fathom.Snmp.SnmpMessage? left, Fathom.Snmp.SnmpMessage? right) -> bool
+static Fathom.Snmp.SnmpMessage.operator ==(Fathom.Snmp.SnmpMessage? left, Fathom.Snmp.SnmpMessage? right) -> bool
+static Fathom.Snmp.SnmpPrivProtocolNames.extension(Fathom.Snmp.PrivProtocol).ParseName(string! name) -> Fathom.Snmp.PrivProtocol
+static Fathom.Snmp.SnmpPrivProtocolNames.extension(Fathom.Snmp.PrivProtocol).ParseNameMessage(string? name) -> string!
+static Fathom.Snmp.SnmpPrivProtocolNames.extension(Fathom.Snmp.PrivProtocol).TryParseName(string? name, out Fathom.Snmp.PrivProtocol protocol) -> bool
+static Fathom.Snmp.SnmpPrivProtocolNames.ParseName(string! name) -> Fathom.Snmp.PrivProtocol
+static Fathom.Snmp.SnmpPrivProtocolNames.ParseNameMessage(string? name) -> string!
+static Fathom.Snmp.SnmpPrivProtocolNames.TryParseName(string? name, out Fathom.Snmp.PrivProtocol protocol) -> bool
+static Fathom.Snmp.SnmpTarget.operator !=(Fathom.Snmp.SnmpTarget? left, Fathom.Snmp.SnmpTarget? right) -> bool
+static Fathom.Snmp.SnmpTarget.operator ==(Fathom.Snmp.SnmpTarget? left, Fathom.Snmp.SnmpTarget? right) -> bool
+static Fathom.Snmp.SnmpText.AdminString.get -> System.Text.Encoding!
+static Fathom.Snmp.SnmpText.DecodeIdentity(System.ReadOnlySpan<byte> octets, string! what) -> string!
+static Fathom.Snmp.SnmpText.Value.get -> System.Text.Encoding!
+static Fathom.Snmp.SnmpValue.Counter32(uint value) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.Counter64(ulong value) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.Exception(Fathom.Snmp.SmiType exceptionType) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.explicit operator byte[]!(Fathom.Snmp.SnmpValue v) -> byte[]!
+static Fathom.Snmp.SnmpValue.explicit operator Fathom.Snmp.Oid(Fathom.Snmp.SnmpValue v) -> Fathom.Snmp.Oid
+static Fathom.Snmp.SnmpValue.explicit operator int(Fathom.Snmp.SnmpValue v) -> int
+static Fathom.Snmp.SnmpValue.explicit operator long(Fathom.Snmp.SnmpValue v) -> long
+static Fathom.Snmp.SnmpValue.explicit operator string!(Fathom.Snmp.SnmpValue v) -> string!
+static Fathom.Snmp.SnmpValue.explicit operator System.Net.IPAddress!(Fathom.Snmp.SnmpValue v) -> System.Net.IPAddress!
+static Fathom.Snmp.SnmpValue.explicit operator System.TimeSpan(Fathom.Snmp.SnmpValue v) -> System.TimeSpan
+static Fathom.Snmp.SnmpValue.explicit operator uint(Fathom.Snmp.SnmpValue v) -> uint
+static Fathom.Snmp.SnmpValue.explicit operator ulong(Fathom.Snmp.SnmpValue v) -> ulong
+static Fathom.Snmp.SnmpValue.From(object? value, Fathom.Snmp.SmiType? syntax) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.FromParts(Fathom.Snmp.SmiType type, long number, byte[]? payload) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.Gauge32(uint value) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.Integer(long value) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.IpAddress(byte[]! four) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.IpAddress(System.Net.IPAddress! address) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.Null.get -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.ObjectIdentifier(Fathom.Snmp.Oid oid) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.OctetString(byte[]! bytes) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.OctetString(string! text) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.Opaque(byte[]! bytes) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.SnmpValue.operator !=(Fathom.Snmp.SnmpValue left, Fathom.Snmp.SnmpValue right) -> bool
+static Fathom.Snmp.SnmpValue.operator ==(Fathom.Snmp.SnmpValue left, Fathom.Snmp.SnmpValue right) -> bool
+static Fathom.Snmp.SnmpValue.TimeTicks(uint value) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.TimeTicks.explicit operator Fathom.Snmp.TimeTicks(Fathom.Snmp.SnmpValue v) -> Fathom.Snmp.TimeTicks
+static Fathom.Snmp.TimeTicks.FromSnmpValue(Fathom.Snmp.SnmpValue value) -> Fathom.Snmp.TimeTicks
+static Fathom.Snmp.TimeTicks.FromTimeSpan(System.TimeSpan span) -> Fathom.Snmp.TimeTicks
+static Fathom.Snmp.TimeTicks.FromUInt32(uint ticks) -> Fathom.Snmp.TimeTicks
+static Fathom.Snmp.TimeTicks.implicit operator Fathom.Snmp.SnmpValue(Fathom.Snmp.TimeTicks v) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.TimeTicks.implicit operator Fathom.Snmp.TimeTicks(uint ticks) -> Fathom.Snmp.TimeTicks
+static Fathom.Snmp.TimeTicks.implicit operator System.TimeSpan(Fathom.Snmp.TimeTicks v) -> System.TimeSpan
+static Fathom.Snmp.TimeTicks.operator !=(Fathom.Snmp.TimeTicks left, Fathom.Snmp.TimeTicks right) -> bool
+static Fathom.Snmp.TimeTicks.operator <(Fathom.Snmp.TimeTicks a, Fathom.Snmp.TimeTicks b) -> bool
+static Fathom.Snmp.TimeTicks.operator <=(Fathom.Snmp.TimeTicks a, Fathom.Snmp.TimeTicks b) -> bool
+static Fathom.Snmp.TimeTicks.operator ==(Fathom.Snmp.TimeTicks left, Fathom.Snmp.TimeTicks right) -> bool
+static Fathom.Snmp.TimeTicks.operator >(Fathom.Snmp.TimeTicks a, Fathom.Snmp.TimeTicks b) -> bool
+static Fathom.Snmp.TimeTicks.operator >=(Fathom.Snmp.TimeTicks a, Fathom.Snmp.TimeTicks b) -> bool
+static Fathom.Snmp.TimeTicks.Parse(string! s) -> Fathom.Snmp.TimeTicks
+static Fathom.Snmp.TimeTicks.Parse(string! s, System.IFormatProvider? provider) -> Fathom.Snmp.TimeTicks
+static Fathom.Snmp.TimeTicks.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Fathom.Snmp.TimeTicks
+static Fathom.Snmp.TimeTicks.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Fathom.Snmp.TimeTicks
+static Fathom.Snmp.TimeTicks.Syntax.get -> Fathom.Snmp.SmiType
+static Fathom.Snmp.TimeTicks.TryParse(string? s, out Fathom.Snmp.TimeTicks result) -> bool
+static Fathom.Snmp.TimeTicks.TryParse(string? s, System.IFormatProvider? provider, out Fathom.Snmp.TimeTicks result) -> bool
+static Fathom.Snmp.TimeTicks.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Fathom.Snmp.TimeTicks result) -> bool
+static Fathom.Snmp.TimeTicks.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Fathom.Snmp.TimeTicks result) -> bool
+static Fathom.Snmp.Unsigned32.explicit operator Fathom.Snmp.Unsigned32(Fathom.Snmp.SnmpValue v) -> Fathom.Snmp.Unsigned32
+static Fathom.Snmp.Unsigned32.FromSnmpValue(Fathom.Snmp.SnmpValue value) -> Fathom.Snmp.Unsigned32
+static Fathom.Snmp.Unsigned32.FromUInt32(uint value) -> Fathom.Snmp.Unsigned32
+static Fathom.Snmp.Unsigned32.implicit operator Fathom.Snmp.SnmpValue(Fathom.Snmp.Unsigned32 v) -> Fathom.Snmp.SnmpValue
+static Fathom.Snmp.Unsigned32.implicit operator Fathom.Snmp.Unsigned32(uint v) -> Fathom.Snmp.Unsigned32
+static Fathom.Snmp.Unsigned32.implicit operator uint(Fathom.Snmp.Unsigned32 v) -> uint
+static Fathom.Snmp.Unsigned32.operator !=(Fathom.Snmp.Unsigned32 left, Fathom.Snmp.Unsigned32 right) -> bool
+static Fathom.Snmp.Unsigned32.operator <(Fathom.Snmp.Unsigned32 a, Fathom.Snmp.Unsigned32 b) -> bool
+static Fathom.Snmp.Unsigned32.operator <=(Fathom.Snmp.Unsigned32 a, Fathom.Snmp.Unsigned32 b) -> bool
+static Fathom.Snmp.Unsigned32.operator ==(Fathom.Snmp.Unsigned32 left, Fathom.Snmp.Unsigned32 right) -> bool
+static Fathom.Snmp.Unsigned32.operator >(Fathom.Snmp.Unsigned32 a, Fathom.Snmp.Unsigned32 b) -> bool
+static Fathom.Snmp.Unsigned32.operator >=(Fathom.Snmp.Unsigned32 a, Fathom.Snmp.Unsigned32 b) -> bool
+static Fathom.Snmp.Unsigned32.Parse(string! s) -> Fathom.Snmp.Unsigned32
+static Fathom.Snmp.Unsigned32.Parse(string! s, System.IFormatProvider? provider) -> Fathom.Snmp.Unsigned32
+static Fathom.Snmp.Unsigned32.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Fathom.Snmp.Unsigned32
+static Fathom.Snmp.Unsigned32.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Fathom.Snmp.Unsigned32
+static Fathom.Snmp.Unsigned32.Syntax.get -> Fathom.Snmp.SmiType
+static Fathom.Snmp.Unsigned32.TryParse(string? s, out Fathom.Snmp.Unsigned32 result) -> bool
+static Fathom.Snmp.Unsigned32.TryParse(string? s, System.IFormatProvider? provider, out Fathom.Snmp.Unsigned32 result) -> bool
+static Fathom.Snmp.Unsigned32.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Fathom.Snmp.Unsigned32 result) -> bool
+static Fathom.Snmp.Unsigned32.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Fathom.Snmp.Unsigned32 result) -> bool
+static Fathom.Snmp.UsmCredentials.operator !=(Fathom.Snmp.UsmCredentials? left, Fathom.Snmp.UsmCredentials? right) -> bool
+static Fathom.Snmp.UsmCredentials.operator ==(Fathom.Snmp.UsmCredentials? left, Fathom.Snmp.UsmCredentials? right) -> bool
+static Fathom.Snmp.UsmCrypto.Authenticate(Fathom.Snmp.AuthProtocol protocol, System.ReadOnlySpan<byte> localizedKey, System.ReadOnlySpan<byte> message, int field, int length) -> byte[]!
+static Fathom.Snmp.UsmCrypto.Authenticate(Fathom.Snmp.AuthProtocol protocol, System.ReadOnlySpan<byte> localizedKey, System.ReadOnlySpan<byte> message, int field, int length, System.Span<byte> destination) -> int
+static Fathom.Snmp.UsmCrypto.Authenticate(Fathom.Snmp.AuthProtocol protocol, System.ReadOnlySpan<byte> localizedKey, System.ReadOnlySpan<byte> wholeMessage) -> byte[]!
+static Fathom.Snmp.UsmCrypto.Authenticate(Fathom.Snmp.AuthProtocol protocol, System.ReadOnlySpan<byte> localizedKey, System.ReadOnlySpan<byte> wholeMessage, System.Span<byte> destination) -> int
+static Fathom.Snmp.UsmCrypto.AuthParametersLength(Fathom.Snmp.AuthProtocol protocol) -> int
+static Fathom.Snmp.UsmCrypto.DecryptAes(Fathom.Snmp.PrivProtocol protocol, System.ReadOnlySpan<byte> privLocalizedKey, int engineBoots, int engineTime, System.ReadOnlySpan<byte> salt8, System.ReadOnlySpan<byte> cipher) -> byte[]!
+static Fathom.Snmp.UsmCrypto.DecryptAes128(System.ReadOnlySpan<byte> privLocalizedKey, int engineBoots, int engineTime, System.ReadOnlySpan<byte> salt8, System.ReadOnlySpan<byte> cipher) -> byte[]!
+static Fathom.Snmp.UsmCrypto.DecryptDes(System.ReadOnlySpan<byte> privLocalizedKey, System.ReadOnlySpan<byte> salt8, System.ReadOnlySpan<byte> cipher) -> byte[]!
+static Fathom.Snmp.UsmCrypto.DerivePrivKey(Fathom.Snmp.AuthProtocol auth, Fathom.Snmp.PrivProtocol priv, Fathom.Snmp.ProtectedSecret password, System.ReadOnlySpan<byte> engineId) -> byte[]!
+static Fathom.Snmp.UsmCrypto.DerivePrivKey(Fathom.Snmp.AuthProtocol auth, Fathom.Snmp.PrivProtocol priv, string! password, System.ReadOnlySpan<byte> engineId) -> byte[]!
+static Fathom.Snmp.UsmCrypto.DerivePrivKey(Fathom.Snmp.AuthProtocol auth, Fathom.Snmp.PrivProtocol priv, System.ReadOnlySpan<byte> password, System.ReadOnlySpan<byte> engineId) -> byte[]!
+static Fathom.Snmp.UsmCrypto.EncryptAes(Fathom.Snmp.PrivProtocol protocol, System.ReadOnlySpan<byte> privLocalizedKey, int engineBoots, int engineTime, System.ReadOnlySpan<byte> salt8, System.ReadOnlySpan<byte> scopedPdu) -> byte[]!
+static Fathom.Snmp.UsmCrypto.EncryptAes128(System.ReadOnlySpan<byte> privLocalizedKey, int engineBoots, int engineTime, System.ReadOnlySpan<byte> salt8, System.ReadOnlySpan<byte> scopedPdu) -> byte[]!
+static Fathom.Snmp.UsmCrypto.EncryptDes(System.ReadOnlySpan<byte> privLocalizedKey, System.ReadOnlySpan<byte> salt8, System.ReadOnlySpan<byte> scopedPdu) -> byte[]!
+static Fathom.Snmp.UsmCrypto.IsSupported(Fathom.Snmp.AuthProtocol protocol) -> bool
+static Fathom.Snmp.UsmCrypto.IsSupported(Fathom.Snmp.PrivProtocol protocol) -> bool
+static Fathom.Snmp.UsmCrypto.KeyLength(Fathom.Snmp.AuthProtocol protocol) -> int
+static Fathom.Snmp.UsmCrypto.Ku(Fathom.Snmp.AuthProtocol protocol, string! passphrase) -> byte[]!
+static Fathom.Snmp.UsmCrypto.PasswordToKey(Fathom.Snmp.AuthProtocol protocol, Fathom.Snmp.ProtectedSecret password, System.ReadOnlySpan<byte> engineId) -> byte[]!
+static Fathom.Snmp.UsmCrypto.PasswordToKey(Fathom.Snmp.AuthProtocol protocol, string! password, System.ReadOnlySpan<byte> engineId) -> byte[]!
+static Fathom.Snmp.UsmCrypto.PasswordToKey(Fathom.Snmp.AuthProtocol protocol, System.ReadOnlySpan<byte> password, System.ReadOnlySpan<byte> engineId) -> byte[]!
+static Fathom.Snmp.UsmCrypto.PrivKeyLength(Fathom.Snmp.PrivProtocol protocol) -> int
+static Fathom.Snmp.UsmCrypto.VerifyMac(System.ReadOnlySpan<byte> expected, System.ReadOnlySpan<byte> actual) -> bool
+static Fathom.Snmp.UsmSecurityParameters.operator !=(Fathom.Snmp.UsmSecurityParameters? left, Fathom.Snmp.UsmSecurityParameters? right) -> bool
+static Fathom.Snmp.UsmSecurityParameters.operator ==(Fathom.Snmp.UsmSecurityParameters? left, Fathom.Snmp.UsmSecurityParameters? right) -> bool
+static Fathom.Snmp.UsmStats.IsCredentialFailure(Fathom.Snmp.Oid oid) -> bool
+static Fathom.Snmp.UsmStats.NameOf(Fathom.Snmp.Oid oid) -> string?
+static Fathom.Snmp.UsmUser.operator !=(Fathom.Snmp.UsmUser? left, Fathom.Snmp.UsmUser? right) -> bool
+static Fathom.Snmp.UsmUser.operator ==(Fathom.Snmp.UsmUser? left, Fathom.Snmp.UsmUser? right) -> bool
+static Fathom.Snmp.UsmUsers.Define(string! userName, System.Action<Fathom.Snmp.UsmUserSpec!>! configure) -> Fathom.Snmp.UsmUser!
+static Fathom.Snmp.UsmUsers.FromDirectory(string! directory, string! prefix = "") -> Fathom.Snmp.IUsmUserStore!
+static Fathom.Snmp.UsmUsers.FromKeyring(string! prefix = "fathom:usm:", Fathom.Snmp.KeyringScope scope = Fathom.Snmp.KeyringScope.Session) -> Fathom.Snmp.IUsmUserStore!
+static Fathom.Snmp.UsmUsers.FromSystemdCredentials(string! prefix = "usm.") -> Fathom.Snmp.IUsmUserStore!
+static Fathom.Snmp.UsmUsers.Inline(System.Action<Fathom.Snmp.UsmUserBuilder!>! configure) -> Fathom.Snmp.IUsmUserStore!
+static Fathom.Snmp.UsmUserStoreExtensions.Cached(this Fathom.Snmp.IUsmUserStore! inner, System.TimeSpan ttl, System.TimeProvider? timeProvider = null) -> Fathom.Snmp.IUsmUserStore!
+static Fathom.Snmp.UsmUserStoreExtensions.WithCache(this Fathom.Snmp.IUsmUserStore! inner, System.TimeSpan ttl, System.TimeProvider? timeProvider = null) -> Fathom.Snmp.IUsmUserStore!
+static Fathom.Snmp.UsmUserText.Format(Fathom.Snmp.UsmUser! user) -> string!
+static Fathom.Snmp.UsmUserText.Parse(string! userName, string! text) -> Fathom.Snmp.UsmUser!
+static Fathom.Snmp.UsmUserText.Parse(string! userName, System.ReadOnlySpan<byte> payload) -> Fathom.Snmp.UsmUser!
+static Fathom.Snmp.V3Codec.Decode(System.ReadOnlyMemory<byte> datagram, System.Func<string!, Fathom.Snmp.UsmCredentials?>! userLookup, out bool authenticated, out bool decrypted) -> Fathom.Snmp.V3Message!
+static Fathom.Snmp.V3Codec.Decode(System.ReadOnlyMemory<byte> datagram, System.Func<System.ReadOnlyMemory<byte>, string!, Fathom.Snmp.UsmCredentials?>! userLookup, out bool authenticated, out bool decrypted) -> Fathom.Snmp.V3Message!
+static Fathom.Snmp.V3Codec.Encode(Fathom.Snmp.V3Message! message, Fathom.Snmp.UsmCredentials! credentials, System.ReadOnlySpan<byte> salt) -> byte[]!
+static Fathom.Snmp.V3Message.operator !=(Fathom.Snmp.V3Message? left, Fathom.Snmp.V3Message? right) -> bool
+static Fathom.Snmp.V3Message.operator ==(Fathom.Snmp.V3Message? left, Fathom.Snmp.V3Message? right) -> bool
+static Fathom.Snmp.Varbind.operator !=(Fathom.Snmp.Varbind left, Fathom.Snmp.Varbind right) -> bool
+static Fathom.Snmp.Varbind.operator ==(Fathom.Snmp.Varbind left, Fathom.Snmp.Varbind right) -> bool
+static Fathom.Snmp.Varbind.Parse(string! s, System.IFormatProvider? provider = null) -> Fathom.Snmp.Varbind
+static Fathom.Snmp.Varbind.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Fathom.Snmp.Varbind
+static Fathom.Snmp.Varbind.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider = null) -> Fathom.Snmp.Varbind
+static Fathom.Snmp.Varbind.TryParse(string? s, System.IFormatProvider? provider, out Fathom.Snmp.Varbind result) -> bool
+static Fathom.Snmp.Varbind.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Fathom.Snmp.Varbind result) -> bool
+static Fathom.Snmp.Varbind.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Fathom.Snmp.Varbind result) -> bool
+static Fathom.Snmp.VarbindCodec.Decode(ref Fathom.Asn.BerReader reader) -> Fathom.Snmp.Varbind
+static Fathom.Snmp.VarbindCodec.Decode(System.ReadOnlySpan<byte> sequenceTlv) -> Fathom.Snmp.Varbind
+static Fathom.Snmp.VarbindCodec.Encode(ref Fathom.Asn.BerWriter writer, in Fathom.Snmp.Varbind variable) -> void
+static readonly Fathom.Snmp.UsmStats.DecryptionErrors -> Fathom.Snmp.Oid
+static readonly Fathom.Snmp.UsmStats.NotInTimeWindows -> Fathom.Snmp.Oid
+static readonly Fathom.Snmp.UsmStats.UnknownEngineIds -> Fathom.Snmp.Oid
+static readonly Fathom.Snmp.UsmStats.UnknownUserNames -> Fathom.Snmp.Oid
+static readonly Fathom.Snmp.UsmStats.UnsupportedSecLevels -> Fathom.Snmp.Oid
+static readonly Fathom.Snmp.UsmStats.WrongDigests -> Fathom.Snmp.Oid
+~override Fathom.Snmp.Counter32.Equals(object obj) -> bool
+~override Fathom.Snmp.Counter64.Equals(object obj) -> bool
+~override Fathom.Snmp.Gauge32.Equals(object obj) -> bool
+~override Fathom.Snmp.Integer32.Equals(object obj) -> bool
+~override Fathom.Snmp.IpAddress.Equals(object obj) -> bool
+~override Fathom.Snmp.TimeTicks.Equals(object obj) -> bool
+~override Fathom.Snmp.Unsigned32.Equals(object obj) -> bool
+~override Fathom.Snmp.Varbind.Equals(object obj) -> bool

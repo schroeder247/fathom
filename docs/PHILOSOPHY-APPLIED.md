@@ -1468,6 +1468,17 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
 - *A receiver is a cmdlet*: `Receive-SnmpTrap` reads the context's receiver onto the pipeline (`-First`, `-Timeout`),
   where §4 said notifications had none and the traps step read a cursor by hand.
 
+**Decided by the maintainer, 2026-12-11:**
+
+- *The public surface is declared now, and frozen at the first stable release.* Microsoft.CodeAnalysis.PublicApiAnalyzers
+  runs on every library (Directory.Build.targets), and each declares every public member in its
+  PublicAPI.Unshipped.txt, so a change to the surface is a change to a file in the diff, and the build fails while the
+  file and the assembly disagree (RS0016, RS0017). PublicAPI.Shipped.txt stays empty until that release moves the lines
+  into it and sets the package-validation baseline. `./tools/refresh-public-api.ps1` rewrites the files after an
+  intentional change, through the analyzer's own code fix. RS0026 and RS0027 are suggestions until the overloads pass
+  above, which they then hold. The one suppression is RS0041 on `FathomConfigurationJson`, whose generated contract
+  properties System.Text.Json marks nullable-oblivious on purpose.
+
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,
 `ExploreAsync`'s two loops (the held devices' chassis, the seeds' neighbours), `LinksAsync`, and the module's read of

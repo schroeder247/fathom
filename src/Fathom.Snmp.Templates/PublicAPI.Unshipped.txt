@@ -1,0 +1,57 @@
+#nullable enable
+Fathom.ISnmpTemplateExporter
+Fathom.ISnmpTemplateExporter.Export(Fathom.FathomPollPlan! plan, Fathom.SnmpMib! mib) -> string!
+Fathom.ISnmpTemplateExporter.Export(Fathom.IFathomScope! scope, Fathom.FathomConfiguration! configuration, Fathom.SnmpMib! mib) -> string!
+Fathom.ISnmpTemplateExporter.Export(Fathom.SnmpVariableSet! data, Fathom.SnmpMib! mib) -> string!
+Fathom.ISnmpTemplateExporter.FileExtension.get -> string!
+Fathom.ISnmpTemplateExporter.Format.get -> string!
+Fathom.PrometheusTemplateExporter
+Fathom.PrometheusTemplateExporter.Export(Fathom.SnmpVariableSet! data, Fathom.SnmpMib! mib) -> string!
+Fathom.PrometheusTemplateExporter.FileExtension.get -> string!
+Fathom.PrometheusTemplateExporter.Format.get -> string!
+Fathom.PrometheusTemplateExporter.PrometheusTemplateExporter(string! moduleName) -> void
+Fathom.ZabbixTemplateExporter
+Fathom.ZabbixTemplateExporter.Export(Fathom.FathomPollPlan! plan, Fathom.SnmpMib! mib) -> string!
+Fathom.ZabbixTemplateExporter.Export(Fathom.IFathomScope! scope, Fathom.FathomConfiguration! configuration, Fathom.SnmpMib! mib) -> string!
+Fathom.ZabbixTemplateExporter.Export(Fathom.SnmpVariableSet! data, Fathom.SnmpMib! mib) -> string!
+Fathom.ZabbixTemplateExporter.FileExtension.get -> string!
+Fathom.ZabbixTemplateExporter.Format.get -> string!
+Fathom.ZabbixTemplateExporter.ZabbixTemplateExporter(string! templateName, string! group = "Templates/Fathom") -> void
+Fathom.ZabbixTemplateImporter
+Fathom.ZabbixTrigger
+Fathom.ZabbixTrigger.<Clone>$() -> Fathom.ZabbixTrigger!
+Fathom.ZabbixTrigger.Deconstruct(out string! Expression, out bool Prototype, out string? Table) -> void
+Fathom.ZabbixTrigger.Equals(Fathom.ZabbixTrigger? other) -> bool
+Fathom.ZabbixTrigger.Expression.get -> string!
+Fathom.ZabbixTrigger.Expression.init -> void
+Fathom.ZabbixTrigger.Prototype.get -> bool
+Fathom.ZabbixTrigger.Prototype.init -> void
+Fathom.ZabbixTrigger.Table.get -> string?
+Fathom.ZabbixTrigger.Table.init -> void
+Fathom.ZabbixTrigger.ZabbixTrigger(string! Expression, bool Prototype, string? Table) -> void
+Fathom.ZabbixTriggerItem
+Fathom.ZabbixTriggerItem.<Clone>$() -> Fathom.ZabbixTriggerItem!
+Fathom.ZabbixTriggerItem.Deconstruct(out string! Key, out bool Prototype, out string? Table) -> void
+Fathom.ZabbixTriggerItem.Equals(Fathom.ZabbixTriggerItem? other) -> bool
+Fathom.ZabbixTriggerItem.Key.get -> string!
+Fathom.ZabbixTriggerItem.Key.init -> void
+Fathom.ZabbixTriggerItem.Prototype.get -> bool
+Fathom.ZabbixTriggerItem.Prototype.init -> void
+Fathom.ZabbixTriggerItem.Table.get -> string?
+Fathom.ZabbixTriggerItem.Table.init -> void
+Fathom.ZabbixTriggerItem.ZabbixTriggerItem(string! Key, bool Prototype, string? Table) -> void
+Fathom.ZabbixTriggers
+override Fathom.ZabbixTrigger.Equals(object? obj) -> bool
+override Fathom.ZabbixTrigger.GetHashCode() -> int
+override Fathom.ZabbixTrigger.ToString() -> string!
+override Fathom.ZabbixTriggerItem.Equals(object? obj) -> bool
+override Fathom.ZabbixTriggerItem.GetHashCode() -> int
+override Fathom.ZabbixTriggerItem.ToString() -> string!
+static Fathom.PrometheusTemplateExporter.ModuleName(Fathom.SnmpVariableSet! walked) -> string!
+static Fathom.ZabbixTemplateImporter.Import(string! yaml, Fathom.SnmpMib? mib = null) -> Fathom.FathomConfiguration!
+static Fathom.ZabbixTrigger.operator !=(Fathom.ZabbixTrigger? left, Fathom.ZabbixTrigger? right) -> bool
+static Fathom.ZabbixTrigger.operator ==(Fathom.ZabbixTrigger? left, Fathom.ZabbixTrigger? right) -> bool
+static Fathom.ZabbixTriggerItem.operator !=(Fathom.ZabbixTriggerItem? left, Fathom.ZabbixTriggerItem? right) -> bool
+static Fathom.ZabbixTriggerItem.operator ==(Fathom.ZabbixTriggerItem? left, Fathom.ZabbixTriggerItem? right) -> bool
+static Fathom.ZabbixTriggers.Translate(System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! when, string! template, System.Func<string!, Fathom.ZabbixTriggerItem?>! items) -> Fathom.ZabbixTrigger!
+static Fathom.ZabbixTriggers.TryTranslate(System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! when, string! template, System.Func<string!, Fathom.ZabbixTriggerItem?>! items, bool requireItems) -> Fathom.ZabbixTrigger?
