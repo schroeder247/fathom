@@ -80,6 +80,22 @@ public sealed class ObservedPolicyTests
 
         public int Count(string target) { lock (Seen) return Seen.Count(s => s.Target == target); }
 
+        /// <summary>
+        /// The count of <paramref name="target"/>'s samples once none is still arriving: a read issued at the old cadence
+        /// just before a re-pace lands after it, and a baseline taken before it lands counts it as a tick of the new one.
+        /// The fake clock does not move here, so nothing new is asked; this waits out only what is already in flight.
+        /// </summary>
+        public async Task<int> Settled(string target)
+        {
+            int before = Count(target);
+            for (int quiet = 0; quiet < 3; before = Count(target))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(50));
+                quiet = Count(target) == before ? quiet + 1 : 0;
+            }
+            return before;
+        }
+
         /// <summary>One tick of the watch's own cadence, with the plane and its tap given time to see the samples.</summary>
         /// <summary>
         /// Wait until <paramref name="node"/> polls at <paramref name="seconds"/>: a policy that re-paces a device arms
@@ -177,10 +193,11 @@ public sealed class ObservedPolicyTests
         // Released, the poll is re-armed at the watch's ten seconds -- said once it is (1007), and only then is the
         // one-second cadence gone: a baseline read before it raced a last one-second tick under a loaded run.
         await rig.Repaced("core-1", 10);
-        seen = rig.Count("core-1");
+        seen = await rig.Settled("core-1");                                                // a last one-second read may still land
         rig.Clock.Advance(TimeSpan.FromSeconds(5));
         await Task.Delay(50);
-        Assert.Equal(seen, rig.Count("core-1"));                                          // back at the watch's ten seconds
+        Assert.Equal(seen, rig.Count("core-1"));                                          // five seconds: no one-second tick
+        await rig.Tick(TimeSpan.FromSeconds(6), () => rig.Count("core-1") > seen);        // eleven: the watch's ten seconds
     }
 
     /// <summary>
