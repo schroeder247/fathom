@@ -294,6 +294,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A module read across a scope leaves out a target that could not be read, and asks it once.** A scope's
+  `SnapshotAsync<TSnapshot>` bound a dark target from nothing: it was in the answer as an empty module, which reads like
+  a device with nothing to say. And each table was walked across the whole scope, so the scope waited on the dark target
+  again for every table: six times for `IfMib.Snapshot`. Now a target that fails is left out, as a typed read of every
+  target leaves it out (PHILOSOPHY-APPLIED §5.9ai), and each table is walked only across the targets that answered
+  every read before it.
 - **`fathom serve --verbose` logs each request it answers, and each it declines.** Its help promised each request and
   each answer, but the agent was served with no logger, so `--verbose` said nothing. An agent now traces at Debug what
   it answered (event 1604: the operation, the asker, the request id, the error-status) and what it declined (1605),

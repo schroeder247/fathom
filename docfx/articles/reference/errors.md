@@ -29,8 +29,9 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
 - **A target that fails in a read across a scope** is that target's answer, not the end of the read: one sample for
   each object asked, with its `Failure`, stamped with the target, and the read goes on with the others. A read of one
   target throws, and so does a fold of one target's answer (`GetValueAsync`, `TableAsync`); a scope's
-  `SnapshotAsync` and `ReadAsync` give the failed target a set whose `Failure` says why. A text filter that reads the
-  value never matches a failure.
+  `SnapshotAsync` and `ReadAsync` give the failed target a set whose `Failure` says why, and a typed read of every
+  target -- `GetValueAsync`, `TableAsync`, a module's `SnapshotAsync<TSnapshot>` -- leaves it out. A module's read asks
+  it once, not once a table. A text filter that reads the value never matches a failure.
 - **A configuration that will not compose** is logged (event 1009) and the tree stays as it was. A configuration that
   will not *bind* throws `OptionsValidationException` at start, naming the key.
 - **A dropped notification** is a count (`ISnmpNotificationReceiver.DroppedCount`) under a bounded receiver

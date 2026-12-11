@@ -78,6 +78,60 @@ public sealed class ModuleSnapshotTests
         Assert.Equal("eth4", modules["core-2"].IfTable[4].IfDescr);
     }
 
+    /// <summary>
+    /// <b>A target that could not be read is left out</b>, as a typed read of every target leaves it out: absence is how a
+    /// dictionary says it. It used to be bound from nothing, an empty module that read like a device with nothing to say
+    /// (PHILOSOPHY-APPLIED §5.9ai).
+    /// </summary>
+    [Fact]
+    public async Task A_site_leaves_out_a_target_that_could_not_be_read()
+    {
+        await using ISnmpListener core1 = Switch("core-1", ports: 2).Serve();
+        using System.Net.Sockets.Socket silent = Silent();
+        using FathomContext context = FathomContext.From(SiteWithDark(silent, ("core-1", core1.EndPoint)));
+
+        IReadOnlyDictionary<string, IfMib.Snapshot> modules = await context.Environments["lab"]["dallas"].SnapshotAsync<IfMib.Snapshot>(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["core-1"], modules.Keys);
+        Assert.Equal(2, modules["core-1"].IfTable.Count);
+    }
+
+    /// <summary>
+    /// <b>A target that could not be read is asked once, not once a table.</b> The module's scalars are one GET across the
+    /// site, and each table is walked across the targets that answered it, so a dark target costs one wait -- where it was
+    /// asked again for every table and the site waited on it every time.
+    /// </summary>
+    [Fact]
+    public async Task A_target_that_could_not_be_read_is_asked_once_not_once_a_table()
+    {
+        await using ISnmpListener core1 = Switch("core-1", ports: 2).Serve();
+        using System.Net.Sockets.Socket silent = Silent();
+        using FathomContext context = FathomContext.From(SiteWithDark(silent, ("core-1", core1.EndPoint)));
+
+        await context.Environments["lab"]["dallas"].SnapshotAsync<IfMib.Snapshot>(TestContext.Current.CancellationToken);
+
+        int datagrams = 0;
+        byte[] buffer = new byte[2048];
+        while (silent.Available > 0) { silent.Receive(buffer); datagrams++; }
+        Assert.Equal(1, datagrams);
+    }
+
+    // A socket that hears every request and answers none: a dark target whose requests can be counted.
+    private static System.Net.Sockets.Socket Silent()
+    {
+        var silent = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
+        silent.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        return silent;
+    }
+
+    // The site, with a dark target first: asked once, briefly, at the silent socket.
+    private static FathomConfiguration SiteWithDark(System.Net.Sockets.Socket silent, params (string Name, IPEndPoint At)[] targets) => new FathomConfiguration()
+        .Environment("lab", lab => lab.Scope("dallas", site =>
+        {
+            site.Target("dark-1", silent.LocalEndPoint!.ToString()!, dark => dark.WithTimeout(TimeSpan.FromMilliseconds(200)).WithRetries(0));
+            foreach ((string name, IPEndPoint at) in targets) site.Target(name, at.ToString());
+        }));
+
     [Fact]
     public void An_augmenting_row_takes_the_augmented_rows_key()
     {

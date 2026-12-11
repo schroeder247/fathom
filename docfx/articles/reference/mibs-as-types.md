@@ -85,6 +85,9 @@ var arp = ipMib.IpNetToPhysicalTable[(3, IpMib.InetAddressType.Ipv4, IPAddress.P
 IReadOnlyDictionary<string, IfMib.Snapshot> site = await context.Environments["lab"]["dallas"].SnapshotAsync<IfMib.Snapshot>();
 ```
 
+Across a scope it is one object per target, by name; a target that could not be read is left out
+([Errors](errors.md)).
+
 The key's type is the INDEX clause, resolved against the whole corpus: a table indexed by another table's
 column (`ifRcvAddressTable` by `ifIndex`) and a row that AUGMENTS another take that column's type. A table whose
 INDEX has no value-equal type (an LLDP management address, raw octets) is a list instead.
