@@ -54,7 +54,7 @@ public static class FathomEndpoints
         Operating(group.MapPut("/configuration/{**key}", (string key, JsonElement value, IOptionsMonitor<FathomConfiguration> options, IServiceProvider services) =>
         {
             if (options.CurrentValue.Api?.Writable != true) return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
-            if (services.GetService<FathomContextAccessor>()?.Context is not { } context) return Results.Problem("this host has no writable configuration: compose it with FathomContext.From to write over HTTP", statusCode: StatusCodes.Status409Conflict);
+            if (services.GetService<FathomContextAccessor>()?.Context is not { } context) return Results.Problem("this host has no writable configuration: compose it with builder.AddFathom() on its builder, or with FathomContext.From, to write over HTTP", statusCode: StatusCodes.Status409Conflict);
             try { context.Set(key.Replace('/', ':'), Plain(value)); }
             catch (InvalidOperationException refused) { return Results.Problem(refused.Message, statusCode: StatusCodes.Status400BadRequest); }
             return Results.NoContent();

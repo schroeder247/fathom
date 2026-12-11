@@ -779,11 +779,15 @@ the server names its own endpoint rather than relying on the per-process default
 
 ### How it composes
 
-1. **The server's host is the context.** `builder.AddFathom()` on the server's `IHostApplicationBuilder` joins Fathom's
-   writable, layered configuration provider to the builder's `ConfigurationManager` and registers a `FathomContext` over
-   the built host — *borrowed*, not owned. Today `FathomContext.From` builds a host of its own; this is its other half,
-   one new factory (`FathomContext.Over(IHost)`), and the reason the shell's `Set-FathomContext` and the UI's
-   `PUT /configuration/{key}` are the same write to the same provider.
+1. **The server's host is the context** (built 2026-12-11). `builder.AddFathom()` on the server's
+   `IHostApplicationBuilder` lays Fathom's writable layer over the host's own `Fathom` section and registers a
+   `FathomContext` over the built host — *borrowed*, not owned: it never starts, stops or disposes the host. The layer
+   sits in a configuration of Fathom's own, which the SDK binds, not in the builder's `ConfigurationManager`: that one
+   layers key by key, and a list written over the host's would merge with it by index. `FathomContext.From` builds a
+   host of its own; `FathomContext.Over(IHost)` is its other half, and the reason the shell's `Set-FathomContext` and
+   the UI's `PUT /configuration/{key}` are the same write to the same provider. The API's accessor is built holding the
+   context, so no start order leaves a request without one, and an `IHostedLifecycleService` follows the host's
+   configuration from before anything starts.
 2. **The server publishes it.** `Fathom.PowerShell.Hosting` opens one runspace named `Fathom` that holds the context, and
    a named pipe of the server's own name. PowerShell's runspace table is the process-wide registry: Fathom adds no
    static of its own. **It opens that runspace first, alone, at start**, before the server accepts a console or opens
@@ -858,7 +862,7 @@ two: as first drawn, phase 1 was most of the product, and it froze keys and sche
 
 | Phase | What lands | Why then |
 | --- | --- | --- |
-| **0a — the SDK, for phase 1** | a counted, exported drop on every plane reader (**done 2026-11-30**: `DroppedCount`, `fathom.plane.dropped`, events 1032 and 1033); a tick's outcome and a wide read's per-target failure as data (**done 2026-12-01**: `SnmpVariableSample.Failure`, PHILOSOPHY-APPLIED §5.9ai); the record reader's spill; the samples' `Chunk(size, interval)` (**done 2026-12-01**); one push-sink interface (the stream form); `FathomContext.Over(IHost)` | the server's data path cannot be honest without them, and every SDK user gains them |
+| **0a — the SDK, for phase 1** | a counted, exported drop on every plane reader (**done 2026-11-30**: `DroppedCount`, `fathom.plane.dropped`, events 1032 and 1033); a tick's outcome and a wide read's per-target failure as data (**done 2026-12-01**: `SnmpVariableSample.Failure`, PHILOSOPHY-APPLIED §5.9ai); the record reader's spill; the samples' `Chunk(size, interval)` (**done 2026-12-01**); one push-sink interface (the stream form); `FathomContext.Over(IHost)` and `builder.AddFathom()` (**done 2026-12-11**) | the server's data path cannot be honest without them, and every SDK user gains them |
 | **0b — the SDK, names** | the `Snmp`/`Fathom` type rename (**done 2026-11-29**) and the published names `Fathom.Snmp.*` / `fathom-snmp` (**done 2026-11-30**, CONVENTIONS §6); still open, the wire's `Fathom.Snmp` namespace of PHILOSOPHY-APPLIED §7.3 | settled before new code is written against the old names |
 | **0c — the SDK, traps** | traps deserialized on receipt | phase 2's event stream needs it; phase 1 does not |
 | **Decisions, beside 0a** | the keys (stable target id, durable series id, tenant in every key, interfaces by `ifName`: §6, §9); the tenancy model; where secrets live (§16); the schema-evolution policy (§15); Orleans now or later (§17, Q6) | each is frozen by the first row phase 1 writes |

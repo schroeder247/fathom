@@ -94,7 +94,36 @@ Fathom:
 
 ---
 
-## 4. What a caller gets wrong
+## 4. Write the configuration over HTTP
+
+`PUT /configuration/{key}` writes the configuration when it says `Api: { Writable: true }`, through a context over the
+host. Compose the host with `builder.AddFathom()` in place of `builder.Services.AddFathom()`: the host's own `Fathom`
+section, with a writable layer over it, and `FathomContext.Over(app)`, the context over the host, as a service.
+
+# [C#](#tab/csharp)
+
+<!-- snippet: serve-over-http-writable -->
+```csharp
+builder.Configuration["Fathom:Api:Writable"] = "true";
+builder.AddFathom();                                // the host's Fathom section, written through the context over the host
+```
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: serve-over-http-writable -->
+```yaml
+Fathom:
+  Api: { Writable: true }
+```
+
+---
+
+A write is validated as the configuration would then stand: one that would not compose is `400` with the reason, and
+changes nothing. The tree follows a write, and a list written replaces the host's list whole. A host composed with
+`builder.Services.AddFathom()` has no context to write through and answers `409`, naming the fix; with `Writable` unset,
+the route is `405`.
+
+## 5. What a caller gets wrong
 
 A name the loaded MIBs do not define is the caller's mistake, said as RFC 9457 problem details naming it:
 `GET /targets/core-1/get?objects=noSuchObject` is `400`, `GET /targets/core-1/table/noSuchTable` is `404`, and

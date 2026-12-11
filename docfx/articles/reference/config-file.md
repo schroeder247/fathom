@@ -910,7 +910,7 @@ plane and the data plane at `Path`.
 
 | Route | What it is |
 | --- | --- |
-| `GET /configuration`, `PUT /configuration/{key}` | the configuration, read; written when `Writable` and the host is a context |
+| `GET /configuration`, `PUT /configuration/{key}` | the configuration, read; written when `Writable` and the host has a context: one `FathomContext.From` built, or a host composed with `builder.AddFathom()` |
 | `GET /environments`, `GET /environments/{env}/targets`, `GET /targets`, `GET /targets/{name}` | the tree; never a credential |
 | `GET /targets/{name}/get?objects=a,b`, `GET /targets/{name}/table/{table}` | a read through the tree; authorized; an unknown object is `400`, an unknown table `404`, as problem details naming it |
 | `POST /identify`, `POST /explore?hops=n` | the root asks its devices what they are, follows the cables; authorized |

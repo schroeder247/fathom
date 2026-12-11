@@ -15,7 +15,8 @@ namespace Fathom;
 /// composed: the <see cref="Environments"/>, the <see cref="Plane"/> the <c>watches</c> section declares, the
 /// named <see cref="Channels"/>, <see cref="Receivers"/> and <see cref="Agents"/>, the <see cref="Mib"/>. A
 /// shell session's current context is one of these; an application that already has a host calls
-/// <c>AddFathom()</c> on it and its own configuration is the configuration — the host <i>is</i> the context there.
+/// <c>AddFathom()</c> on its builder, its own configuration is the configuration, and <see cref="Over"/> is the context
+/// over that host — borrowed, where <c>From</c>'s is owned.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -46,17 +47,18 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
     private readonly ConfigurationManager _configuration;
     private readonly IHost _host;
     private readonly FathomConfigurationProvider _writable;
-    private readonly System.Threading.Lock _commit = new();
+    private readonly bool _borrowed;
     private int _started;
 
     private readonly FathomLayeredProvider? _base;
 
-    private FathomContext(ConfigurationManager configuration, IHost host, FathomConfigurationProvider writable, FathomLayeredProvider? layered)
+    private FathomContext(ConfigurationManager configuration, IHost host, FathomConfigurationProvider writable, FathomLayeredProvider? layered, bool borrowed = false)
     {
         _configuration = configuration;
         _host = host;
         _writable = writable;
         _base = layered;
+        _borrowed = borrowed;
     }
 
     /// <summary>The context a configuration describes.</summary>
@@ -145,6 +147,35 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
         return Realise(manager, services);
     }
 
+    /// <summary>
+    /// <b>The context of a host an application built</b> — borrowed, not owned. A host composed with <c>builder.AddFathom()</c>
+    /// holds Fathom's writable layer over its own <c>Fathom</c> configuration, and this is the context over it: a write
+    /// through <see cref="Set(string, object?)"/> is the host's configuration written, and the host's tree follows, as the
+    /// API's <c>PUT /configuration</c> and a shell attached to the host write it — one write, to one provider. The host is
+    /// the application's: a borrowed context never starts, stops or disposes it (docs/SERVER-DESIGN.md §13).
+    /// </summary>
+    /// <param name="host">A host composed with <c>builder.AddFathom()</c>.</param>
+    /// <exception cref="InvalidOperationException">The host's configuration has no writable layer for Fathom: it was composed with <c>services.AddFathom()</c>.</exception>
+    public static FathomContext Over(IHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        // The configuration the SDK bound, keyed by the section's name, with the writable layer on top of it.
+        if (host.Services.GetKeyedService<IConfiguration>(FathomConfiguration.Section) is not ConfigurationManager configuration
+            || ((IConfigurationRoot)configuration).Providers.OfType<FathomConfigurationProvider>().LastOrDefault() is not { } writable)
+        {
+            throw new InvalidOperationException(
+                "this host's configuration has no writable layer for Fathom, so there is no context to write it through: compose the "
+                + "host with builder.AddFathom() on its builder, not services.AddFathom(), and its own Fathom configuration gains one");
+        }
+
+        var context = new FathomContext(configuration, host, writable, ((IConfigurationRoot)configuration).Providers.OfType<FathomLayeredProvider>().LastOrDefault(), borrowed: true)
+        {
+            _claimed = [.. host.Services.GetServices<FathomClaimedSection>().Select(claim => claim.Name)],
+            _origin = host.Services.GetService<IConfiguration>() as IConfigurationRoot,
+        };
+        return context;
+    }
+
     private static FathomContext Realise(ConfigurationManager configuration, Action<IServiceCollection>? services)
     {
         // Empty, deliberately: no appsettings, no environment, no console logging, no console lifetime.
@@ -175,20 +206,23 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
             ((IConfigurationRoot)configuration).Providers.OfType<FathomLayeredProvider>().LastOrDefault());
         accessor.Context = context;
         context._claimed = claimed;
-
-        // A followed configuration's refused change is said where the host logs, naming the key (M8).
-        if (context._base is { } followed)
-        {
-            followed.Claimed = claimed;                                                    // a reload is validated as the start was
-            ILogger logger = context._host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Fathom.Configuration");
-            followed.Reported = refusal =>
-            {
-                if (refusal is null) FathomLog.ConfigurationChangeTaken(logger);
-                else FathomLog.ConfigurationChangeRefused(logger, refusal.Message);
-            };
-        }
-
+        context.Follow();
         return context;
+    }
+
+    // A followed configuration's change is validated as the start was, and a refused one is said where the host logs,
+    // naming the key (M8): from here for a context that built its host, and from the start of a host composed with
+    // builder.AddFathom(), whose own configuration is the one followed.
+    internal void Follow()
+    {
+        if (_base is not { } followed) return;
+        followed.Claimed = _claimed;
+        ILogger logger = _host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Fathom.Configuration");
+        followed.Reported = refusal =>
+        {
+            if (refusal is null) FathomLog.ConfigurationChangeTaken(logger);
+            else FathomLog.ConfigurationChangeRefused(logger, refusal.Message);
+        };
     }
 
     // ── the configuration, written ──────────────────────────────────────────────────────────────────────
@@ -207,7 +241,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
     public void Set(System.Collections.IDictionary keys)
     {
         ArgumentNullException.ThrowIfNull(keys);
-        lock (_commit)
+        lock (_writable.Commit)
         {
             object? before = _writable.Snapshot();
             try
@@ -315,10 +349,13 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
 
     // ── the host ───────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>Start what the configuration declares: the plane, the agents, the receivers. Idempotent.</summary>
+    /// <summary>
+    /// Start what the configuration declares: the plane, the agents, the receivers. Idempotent. A borrowed context
+    /// (<see cref="Over"/>) starts nothing: its host is the application's to start.
+    /// </summary>
     /// <param name="cancellationToken">Aborts the start.</param>
     public Task StartAsync(CancellationToken cancellationToken = default)
-        => Interlocked.Exchange(ref _started, 1) == 0 ? StartingAsync(cancellationToken) : Task.CompletedTask;
+        => !_borrowed && Interlocked.Exchange(ref _started, 1) == 0 ? StartingAsync(cancellationToken) : Task.CompletedTask;
 
     // A host that failed before it resolved its hosted services cannot be stopped -- its StopAsync throws an
     // ArgumentNullException of its own, which used to replace the reason the start failed (M7). So a failed
@@ -341,10 +378,10 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
         }
     }
 
-    /// <summary>Stop what was started, gracefully, within the host's shutdown timeout.</summary>
+    /// <summary>Stop what was started, gracefully, within the host's shutdown timeout. A borrowed context stops nothing.</summary>
     /// <param name="cancellationToken">Ends the grace.</param>
     public Task StopAsync(CancellationToken cancellationToken = default)
-        => Interlocked.Exchange(ref _started, 0) == 1 ? _host.StopAsync(cancellationToken) : Task.CompletedTask;
+        => !_borrowed && Interlocked.Exchange(ref _started, 0) == 1 ? _host.StopAsync(cancellationToken) : Task.CompletedTask;
 
     // ── the configuration, as the framework reads and builds one ────────────────────────────────────────
 
@@ -394,9 +431,13 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
 
     IConfigurationRoot IConfigurationBuilder.Build() => _configuration;
 
-    /// <summary>Stop what was started and end every poll, close every socket, release the configuration's sources.</summary>
+    /// <summary>
+    /// Stop what was started and end every poll, close every socket, release the configuration's sources. A borrowed
+    /// context releases nothing: closing a console over a server never disposes the server.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
+        if (_borrowed) return;
         await StopAsync().ConfigureAwait(false);
         if (_host is IAsyncDisposable disposable) await disposable.DisposeAsync().ConfigureAwait(false);
         else _host.Dispose();
@@ -417,8 +458,9 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
 
 /// <summary>
 /// The context a container belongs to, from inside that container — what an HTTP endpoint mounted in it uses
-/// to write the configuration. <see langword="null"/> in a host that composed the SDK with <c>AddFathom</c> and has no
-/// writable configuration of its own.
+/// to write the configuration: the one <c>FathomContext.From</c> built, or the one over a host composed with
+/// <c>builder.AddFathom()</c>, held as the accessor is made. <see langword="null"/> in a host composed with
+/// <c>services.AddFathom()</c>, which has no writable configuration of its own.
 /// </summary>
 public sealed class FathomContextAccessor
 {
