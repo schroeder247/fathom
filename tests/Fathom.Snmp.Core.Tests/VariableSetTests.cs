@@ -211,6 +211,23 @@ public class VariableSetTests
         Assert.Equal(["core-1", "core-2"], sets.Select(s => s.Target!.Name));
     }
 
+    /// <summary>A scope's sets narrow together: each target's set to the branch, each still addressed by its name.</summary>
+    [Fact]
+    public async Task A_scope_snapshot_narrows_every_target_s_set_to_a_branch()
+    {
+        await using var core1 = new FathomTargetNode(
+            Core1, new Device(("1.3.6.1.2.1.1.5.0", "core-1"), ("1.3.6.1.2.1.1.4.0", "noc@one")));
+        await using var core2 = new FathomTargetNode(
+            Core1 with { Name = "core-2" }, new Device(("1.3.6.1.2.1.1.5.0", "core-2"), ("1.3.6.1.2.1.1.4.0", "noc@two")));
+        await using var env = new FathomEnvironment([core1, core2], mib: Mib);
+
+        SnmpVariableSetCollection names = (await env.SnapshotAsync("system", Mib)).Subtree("sysName");
+
+        Assert.Equal(["core-1", "core-2"], names.Select(set => set.Target!.Name));
+        Assert.All(names, set => Assert.Single(set));
+        Assert.Equal("core-2", names["core-2"].Get<string>("sysName.0"));
+    }
+
     /// <summary>
     /// <b>A scope's read is one set per target, never one set.</b> It used to fold them: the last target to
     /// answer an OID won, so a scope's snapshot looked like one device and was neither. Now each target keeps

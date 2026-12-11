@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
 using Fathom;
+using Fathom.Mibs;
 using Fathom.Samples.Cookbook;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
@@ -174,7 +175,7 @@ ISnmpChannelFactory channels = services.GetRequiredService<ISnmpChannelFactory>(
 ISnmpChannel readOnly = channels.Create(core.Target).AsReadOnly();
 try
 {
-    await foreach (SnmpVariableSample _ in readOnly.SetAsync([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("renamed"))])) { }
+    await foreach (SnmpVariableSample _ in readOnly.SetAsync([new Varbind(SnmpV2Mib.SysName.Instance.ToOid(), SnmpValue.OctetString("renamed"))])) { }
 }
 catch (SnmpRefusedException refused)
 {
@@ -208,9 +209,9 @@ await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddr
 ISnmpNotificationSender sender = services.GetRequiredService<ISnmpNotificationSenderFactory>()
     .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
-Oid linkDown = Oid.Parse("1.3.6.1.6.3.1.1.5.3");
+Oid linkDown = SnmpMib.Default["linkDown"].Oid;
 await SnmpNotifications.Trap(linkDown, sender)
-    .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))
+    .Add(IfMib.IfIndex.Instance(7).ToOid(), SnmpValue.Integer(7))
     .SendAsync();
 
 await foreach (SnmpNotification trap in receiver)
@@ -300,8 +301,8 @@ Recipe("23. The simulator: history pushed into a twin, and the twin standing as 
 #region simulator
 SnmpVariableSample[] yesterday =
 [
-    new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-9"), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
-    new(Oid.Parse("1.3.6.1.2.1.2.2.1.10.1"), SnmpValue.Counter32(31337), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
+    new(SnmpV2Mib.SysName.Instance.ToOid(), SnmpValue.OctetString("core-9"), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
+    new(IfMib.IfInOctets.Instance(1).ToOid(), SnmpValue.Counter32(31337), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
 ];
 await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-9", EndPoint = SnmpAddress.Parse("10.0.0.9") });
 await twin.WriteAsync(yesterday.ToAsyncEnumerable());                              // a store's ReadAsync feeds it the same way
@@ -389,7 +390,7 @@ foreach (ISnmpVariableScope branch in coreOne.Variables)
 await Task.Delay(TimeSpan.FromMilliseconds(2600));
 Print($"status  {fluent.Status}");                                                       // the state of everything beneath, folded
 await using ISnmpNotificationReceiver traps = fluent.Receivers.Create("traps");
-await SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), fluent.Senders.Create(new SnmpTarget { Name = "manager", EndPoint = traps.EndPoint })).SendAsync();
+await SnmpNotifications.Trap(linkDown, fluent.Senders.Create(new SnmpTarget { Name = "manager", EndPoint = traps.EndPoint })).SendAsync();
 await foreach (SnmpNotification notification in traps.Take(1))
     Print($"trap    {notification.TrapOid} from {notification.Source}");
 await fluent.StopAsync();
@@ -414,19 +415,21 @@ static void Copy(FathomConfiguration from, FathomConfiguration into)
 
 static ISnmpListener Serve(string name, int port, int interfaces)
 {
+    // Each OID named by its object in the typed modules (SNMPv2-MIB, IF-MIB) -- a scalar's Instance is its .0, a
+    // column's Instance(i) its row i -- never a dotted string.
     var varbinds = new List<Varbind>
     {
-        new(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString($"cookbook switch {name}")),
-        new(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(123456)),
-        new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(name)),
-        new(Oid.Parse("1.3.6.1.2.1.2.1.0"), SnmpValue.Integer(interfaces)),
+        new(SnmpV2Mib.SysDescr.Instance.ToOid(), SnmpValue.OctetString($"cookbook switch {name}")),
+        new(SnmpV2Mib.SysUpTime.Instance.ToOid(), SnmpValue.TimeTicks(123456)),
+        new(SnmpV2Mib.SysName.Instance.ToOid(), SnmpValue.OctetString(name)),
+        new(IfMib.IfNumber.Instance.ToOid(), SnmpValue.Integer(interfaces)),
     };
     for (int i = 1; i <= interfaces; i++)
     {
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.1.{i}"), SnmpValue.Integer(i)));
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.2.{i}"), SnmpValue.OctetString($"eth{i - 1}")));
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.8.{i}"), SnmpValue.Integer(i == interfaces ? 2 : 1)));
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.10.{i}"), SnmpValue.Counter32((uint)(1000 * i + port))));
+        varbinds.Add(new Varbind(IfMib.IfIndex.Instance((uint)i).ToOid(), SnmpValue.Integer(i)));
+        varbinds.Add(new Varbind(IfMib.IfDescr.Instance((uint)i).ToOid(), SnmpValue.OctetString($"eth{i - 1}")));
+        varbinds.Add(new Varbind(IfMib.IfOperStatus.Instance((uint)i).ToOid(), SnmpValue.Integer(i == interfaces ? 2 : 1)));
+        varbinds.Add(new Varbind(IfMib.IfInOctets.Instance((uint)i).ToOid(), SnmpValue.Counter32((uint)(1000 * i + port))));
     }
     return SnmpVariableSet.From(varbinds, SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, port), community: "public");
 }

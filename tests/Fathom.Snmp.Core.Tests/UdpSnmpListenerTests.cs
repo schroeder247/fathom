@@ -47,6 +47,24 @@ public sealed class UdpSnmpListenerTests
     }
 
     /// <summary>
+    /// A listener names the target a manager reaches it by: its endpoint with a target's defaults, the community said
+    /// with <c>with</c> rather than a target rebuilt from the endpoint. The listener here is the concrete one, which
+    /// says it in its own right, not only through the interface's default.
+    /// </summary>
+    [Fact]
+    public async Task A_listener_is_reached_through_its_own_target()
+    {
+        await using var listener = new UdpSnmpListener(new SnmpAgent(Served(), "the-real-community"), new IPEndPoint(IPAddress.Loopback, 0));
+        await using var exchange = new UdpSnmpExchange();
+
+        Assert.Equal(listener.EndPoint, listener.Target.EndPoint);
+        await using var channel = new SnmpChannel(listener.Target with { Community = "the-real-community" }, exchange, new BerSnmpCodec());
+        SnmpVariableSample read = await channel.GetAsync([SysName]).SingleAsync();
+
+        Assert.Equal("core-1", read.Value.As<string>());
+    }
+
+    /// <summary>
     /// <b>A version-3 datagram is the engine's, or nobody's.</b> A listener with no USM engine once read a
     /// community message labelled version 3 through the community codec and told the agent it came from
     /// security model 3 — the model an agent takes as already vetted by the engine. So a wrong community read

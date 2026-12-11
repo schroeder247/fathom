@@ -94,6 +94,9 @@ public sealed class UdpSnmpListener : ISnmpListener
     /// <inheritdoc/>
     public IPEndPoint EndPoint { get; }
 
+    /// <inheritdoc/>
+    public SnmpTarget Target => new() { EndPoint = EndPoint };
+
     private async Task ServeAsync(CancellationToken token)
     {
         await foreach (SnmpSocketSet.Received received in _sockets.Datagrams.ReadAllAsync(token).ConfigureAwait(false))

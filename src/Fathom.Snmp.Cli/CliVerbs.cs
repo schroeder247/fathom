@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.CommandLine;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Fathom.Snmp;
 
 namespace Fathom.Cli;
@@ -25,19 +26,39 @@ internal sealed partial class CliApp
         if (!parse.GetValue(_syntax.Next))
             return await WriteAsync(reach, at, output, at.Source.GetAsync(objects, cancellationToken)).ConfigureAwait(false);
 
-        // A GETNEXT is one PDU on the device's own channel: a name in the configuration reads that target's channel,
-        // a scope each of its targets'. It stays a loop over them because GETNEXT is a channel's verb and not a scope's --
-        // a scope answers GET, walks and queries (ISnmpQueryable) -- so there is no read of the scope to hand it to, and a
-        // target that does not answer ends it, as a read of one target does.
+        return await WriteAsync(reach, at, output, NextAsync(reach, at, objects, cancellationToken)).ConfigureAwait(false);
+    }, cancellationToken);
+
+    /// <summary>
+    /// <c>get --next</c>'s answers. A GETNEXT is one PDU on the device's own channel: a name in the configuration reads
+    /// that target's channel, a scope each of its targets'. It stays a loop over them because GETNEXT is a channel's verb
+    /// and not a scope's (a scope answers GET, walks and queries), but it answers as the scope's own reads do: over a
+    /// scope a target that does not answer is a failure in the stream, said and passed, so the command goes on to the
+    /// rest and exits with the partial code as <c>get</c> does; a read of one target throws, as a read of one target does.
+    /// </summary>
+    private static async IAsyncEnumerable<SnmpVariableSample> NextAsync(
+        CliReach reach, CliSource at, SnmpObjectReference[] objects, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        bool many = at.Source is IFathomScope and not IFathomTargetNode;
         foreach (SnmpTarget target in at.Targets)
         {
-            await using ISnmpChannel channel = at.Source as ISnmpChannel ?? reach.Context.Channels.Create(target);
-            await foreach (SnmpVariableSample sample in channel.GetNextAsync(objects, cancellationToken).ConfigureAwait(false))
-                await output.WriteAsync(Record(reach, sample with { Target = sample.Target ?? target.Name }, at.Named)).ConfigureAwait(false);
-        }
+            List<SnmpVariableSample> answered;
+            try
+            {
+                await using ISnmpChannel channel = at.Source as ISnmpChannel ?? reach.Context.Channels.Create(target);
+                answered = await channel.GetNextAsync(objects, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // over a scope whatever a target throws is its answer, said as samples; only the reader leaving ends the read
+            catch (Exception failed) when (many && (failed is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
+#pragma warning restore CA1031
+            {
+                DateTimeOffset now = TimeProvider.System.GetUtcNow();
+                answered = [.. objects.Select(@object => SnmpVariableSample.FromFailure(@object, failed, now))];
+            }
 
-        return CliExit.Done;
-    }, cancellationToken);
+            foreach (SnmpVariableSample sample in answered) yield return sample with { Target = sample.Target ?? target.Name };
+        }
+    }
 
     /// <summary><c>walk</c>: every object beneath the subtree; <c>--page-size</c> is each GETBULK's max-repetitions.</summary>
     internal Task<int> WalkAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
