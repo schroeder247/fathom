@@ -1478,6 +1478,19 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   intentional change, through the analyzer's own code fix. RS0026 and RS0027 are suggestions until the overloads pass
   above, which they then hold. The one suppression is RS0041 on `FathomConfigurationJson`, whose generated contract
   properties System.Text.Json marks nullable-oblivious on purpose.
+- *A caller tests against real agents, and against a control; fakes only for what no agent can be made to do.* Two
+  packages, apart from the SDK and from each other. `Fathom.Snmp.Testing` holds `FakeSnmpAgent`: fake in the sense
+  Microsoft's testing packages give the word (`FakeTimeProvider`, `FakeLogger`), a working agent that wraps any
+  `ISnmpAgent` or a variable set, records every request, and declines, falls silent or answers late when the test says,
+  served on a real socket by `Serve()`. It replaces the hand-written exchanges a caller wrote for a flaky or dark target
+  (the census: twenty-two `ISnmpExchange` fakes in this repository's own tests, most of them one of those). The
+  in-process fake exchange first sketched was dropped for it: a real socket answers more of the question.
+  `Fathom.Snmp.Testing.Containers` holds `SnmpSimContainer`, snmpsim serving the same variables in a container: the
+  control, an independent implementation, and an `ISnmpListener` as a served Fathom agent is, so one test body takes
+  either. Testcontainers starts it, a third-party dependency taken on deliberately: Microsoft's own container testing,
+  .NET Aspire's, needs an app host project a library's test has no use for, and the dependency stays in the one
+  package a test opts into. Its container facts are the lab tier (`FATHOM_LAB=1`), run by the Lab workflow on the
+  runner's engine, where a skipped one fails the run.
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

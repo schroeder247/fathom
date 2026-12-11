@@ -6,6 +6,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Real agents for testing code that uses Fathom, in two packages.** `Fathom.Snmp.Testing`'s `FakeSnmpAgent` wraps any
+  agent or variable set, records every request, and declines the next requests, falls silent or answers late on a
+  given clock when the test says, served on a real socket by `Serve()`: a flaky target's retransmit and a dark target's
+  timeout are tested on production's codec and exchange. `Fathom.Snmp.Testing.Containers`' `SnmpSimContainer` serves
+  the same variables from snmpsim, an independent agent, in a container Testcontainers starts: the control, an
+  `ISnmpListener` as a served Fathom agent is, so one test body reads both. Its container facts are the lab tier and
+  run in the Lab workflow; the lab's `core-2`, all 62 objects, reads the same from both agents. "Test SNMP code" shows
+  both (docs/PHILOSOPHY-APPLIED.md §7.3).
 - **Every library declares its public surface.** Microsoft.CodeAnalysis.PublicApiAnalyzers runs on the thirteen
   libraries, the PowerShell module's assembly among them, and each lists every public member in its
   `PublicAPI.Unshipped.txt`, so a change to the surface shows in the diff and a build fails while a file and its

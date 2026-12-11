@@ -224,7 +224,7 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | Instants stored as UTC ticks | SQLite cannot compare or `ORDER BY` a `DateTimeOffset` at all | `StoreTests` |
 | A cancelled stream still writes what it took | A shutdown that dropped its buffer loses the last minute on every restart | `StoreTests` |
 | No retention rule means nothing is deleted | History lost to a default is not recoverable | `StoreTests` |
-| Twenty-nine cmdlets, every verb approved **at compile time**; the manifest names exactly what compiled | An unapproved verb should not build, rather than warn at import; an export list that drifts is one nobody reviewed | `CmdletTests.The_manifest_exports_exactly_the_compiled_cmdlets` |
+| Thirty-four cmdlets, every verb approved **at compile time**; the manifest names exactly what compiled | An unapproved verb should not build, rather than warn at import; an export list that drifts is one nobody reviewed | `CmdletTests.The_manifest_exports_exactly_the_compiled_cmdlets` |
 | The session's root is its context: one `FathomContext` per runspace, the empty configuration realised from the start, `Set-FathomContext` replacing it, a closed runspace releasing its own | Two hosted sessions, jobs or parallel runspaces must not see or dispose each other's root; the module holds no static state | `CmdletTests.A_fresh_session_has_a_context`, `Two_runspaces_have_their_own_contexts` |
 | The configuration's keys are `Set-FathomContext`'s parameters — `-Environments`, `-Watches`, `-Policies`, `-Sinks`, `-Logging`… — read from the generated JSON contract, typed as the keys are, completed by tab | A parameter list beside the configuration rots; a key added to the graph is a parameter on the next build | `CmdletTests.The_configurations_keys_are_Set_FathomContexts_parameters` |
 | The keys given as parameters realise the very configuration the `-Properties` hashtable does | Five forms of one configuration, still one configuration | `CmdletTests.Keys_given_as_parameters_realise_the_same_configuration_as_the_hashtable` |
@@ -301,6 +301,18 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | Exit **1** for a device, **2** for a wrong command | A script must tell "the switch is down" from "I typed it wrong" | `CliTests` |
 | A v3 *agent* — one listener answering both versions | USM is an envelope, not a second agent | `V3ServerTests` |
 | Credentials from a file, a directory, systemd or the kernel keyring | Where secrets live is a deployment's choice, not the SDK's | `UsmUserStoreTests`, `SnmpGraphUsmUserStore` |
+
+## Testing code that uses Fathom
+
+| Capability | The field problem | Evidence |
+|---|---|---|
+| An agent a test controls is a real agent (`FakeSnmpAgent`), served on loopback: the codec, the exchange and the timeout under test are production's | A fake that skips the wire passes tests the real wire fails | `FakeSnmpAgentTests.A_fake_agent_answers_as_the_agent_it_wraps` |
+| Every request it was asked is recorded, answered or declined, in order, as a snapshot | "My code sends one request, not two" is a fact a test should read, not infer | `FakeSnmpAgentTests.It_records_every_request_in_order`, `A_request_it_declines_is_recorded_too`, `Requests_is_a_snapshot` |
+| A flaky target: the next requests declined, the retransmit answered with the same request id | Retry logic is tested only by a target that fails exactly as often as the test says | `FakeSnmpAgentTests.Declining_the_next_requests_is_answered_by_a_retransmit` |
+| A dark target is silence, and silence ends when the test says | A wrong community and a dead host look the same on the wire, and a test should meet both | `FakeSnmpAgentTests.A_silent_agent_is_a_target_that_does_not_answer`, `Silence_ends_when_the_test_says` |
+| A late answer arrives when a fake clock is advanced | A timeout test that waits on the real clock is slow and flaky | `FakeSnmpAgentTests.Latency_answers_late_on_the_given_clock` |
+| The control: snmpsim, an independent agent, serves the same recording in a container and answers all 62 of the lab's `core-2` objects as Fathom's agent does (lab tier) | A test that passes against Fathom's own agent proves only that the caller and Fathom agree | `SnmpSimContainerTests.The_control_answers_a_recording_as_a_fathom_agent_does` |
+| The control answers its own community, and silence to any other | A control that answered anyone would pass a test whose community is wrong | `SnmpSimContainerTests.It_answers_its_own_community_and_no_other` |
 
 ## Encoding (carried across unchanged)
 

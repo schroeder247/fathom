@@ -22,6 +22,7 @@ the map of that catalogue: what each section covers and which page teaches it.
 | Serving, and the loop it closes | a variable set served as an agent; a twin that follows a target; the plane served as one twin per target | [Serve an agent](../how-to/serve-an-agent.md) |
 | AgentX (RFC 2741) | an agent as the master snmpd's subagents register with; an agent served into another master as a subagent; the AgentX MIB (RFC 2742) and sysORTable from the subagents' capabilities | [Extend an agent with AgentX](../how-to/agentx.md) |
 | The tiers over the SDK | the CLI, the PowerShell module (`Set-FathomContext` and friends), the templates (Zabbix, Prometheus), the Service sample, the lab against real agents and a real Zabbix | [Quickstarts](../get-started/quickstart.md), [Verify in Zabbix](../how-to/verify-in-zabbix.md) |
+| Testing code that uses Fathom | an agent a test controls, records, silences and slows, on a real socket; snmpsim serving the same recording in a container, the control | [Test SNMP code](../how-to/test-snmp-code.md) |
 | Encoding | BER, the SMI types, the v3 envelope: carried across unchanged, with `System.Formats.Asn1` as the differential oracle | [RFC conformance](rfc-conformance.md) |
 | Not yet built | the honest list, with each item's reason | [Roadmap](roadmap.md) |
 

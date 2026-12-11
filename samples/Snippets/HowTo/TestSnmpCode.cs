@@ -42,6 +42,43 @@ internal static class TestSnmpCode
         #endregion
     }
 
+    public static async Task<SnmpMessage> ControlTheAgentAsync(ISnmpChannelFactory factory, SnmpVariableSet values)
+    {
+        #region test-snmp-code-fake-agent
+        var fake = new FakeSnmpAgent(values);
+        await using ISnmpListener device = fake.Serve();                       // a real agent, on loopback
+
+        await factory.Create(device.Target).ReadAsync(["sysName", "sysUpTime"]);
+        SnmpMessage asked = fake.Requests[0];                                    // one GetRequest, two varbinds
+        #endregion
+        return asked;
+    }
+
+    public static async Task<string> AFlakyTargetAsync(ISnmpChannelFactory factory, FakeSnmpAgent fake, ISnmpListener device)
+    {
+        #region test-snmp-code-flaky-target
+        fake.Decline(2);                                                         // the next two requests go unanswered
+        ISnmpChannel channel = factory.Create(device.Target with { Retries = 2 });
+        string name = (await channel.ReadAsync(["sysName"])).Get<string>("sysName");   // answered on the second retransmit
+        #endregion
+        return name;
+    }
+
+    public static async Task CheckAgainstTheControlAsync(ISnmpChannelFactory factory, SnmpMib mib)
+    {
+        #region test-snmp-code-the-control
+        SnmpVariableSet recorded = SnmpRecording.LoadSnmprec("fixtures/edge-1.snmprec", mib);
+        await using ISnmpListener fathom = recorded.Serve();                     // Fathom's agent, in process
+        await using SnmpSimContainer control = await SnmpSimContainer.StartAsync(recorded);   // snmpsim's, in a container
+
+        foreach (ISnmpListener agent in (ISnmpListener[])[fathom, control])
+        {
+            string name = (await factory.Create(agent.Target).ReadAsync(["sysName"])).Get<string>("sysName");
+            // ...the code under test reads agent.Target, and the same assertions hold against both
+        }
+        #endregion
+    }
+
     #region test-snmp-code-fake-channel
     private sealed class Wire : ISnmpQueryable
     {

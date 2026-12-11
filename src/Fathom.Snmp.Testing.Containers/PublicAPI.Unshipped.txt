@@ -1,0 +1,9 @@
+#nullable enable
+Fathom.SnmpSimContainer
+Fathom.SnmpSimContainer.Container.get -> DotNet.Testcontainers.Containers.IContainer!
+Fathom.SnmpSimContainer.Dispose() -> void
+Fathom.SnmpSimContainer.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Fathom.SnmpSimContainer.EndPoint.get -> System.Net.IPEndPoint!
+Fathom.SnmpSimContainer.Target.get -> Fathom.Snmp.SnmpTarget!
+static Fathom.SnmpSimContainer.StartAsync(Fathom.SnmpVariableSet! values, string! community, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Fathom.SnmpSimContainer!>!
+static Fathom.SnmpSimContainer.StartAsync(Fathom.SnmpVariableSet! values, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Fathom.SnmpSimContainer!>!

@@ -398,13 +398,15 @@ waiting out every timeout.
 </details>
 
 **Exercise 6.4: Test without a device.** Write a test for a method of yours that counts the ports that are down. Run it
-once against a device served on loopback, and once against a fake channel.
+once against a device served on loopback, once against a target whose first two attempts go unanswered, and, with a
+container engine, against the snmpsim control.
 
 <details>
 <summary>Hint</summary>
 
-[Test SNMP code: Serve a fixture on loopback](../how-to/test-snmp-code.md#1-serve-a-fixture-on-loopback) and
-[Fake the channel](../how-to/test-snmp-code.md#2-fake-the-channel).
+[Test SNMP code: Serve a fixture on loopback](../how-to/test-snmp-code.md#1-serve-a-fixture-on-loopback),
+[Control the agent](../how-to/test-snmp-code.md#2-control-the-agent) and
+[Check against the control](../how-to/test-snmp-code.md#3-check-against-the-control).
 
 </details>
 

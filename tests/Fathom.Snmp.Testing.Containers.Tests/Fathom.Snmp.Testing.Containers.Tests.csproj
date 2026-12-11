@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The argument facts only: the container facts need an engine, run in the lab tier (FATHOM_LAB=1, the Lab
+         workflow), and a skipped test does not count. -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 3</TestingPlatformCommandLineArguments>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fathom.Snmp.Testing.Containers/Fathom.Snmp.Testing.Containers.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The lab's core-2, recorded by `fathom snapshot` from samples/Lab: 62 objects across system, ifTable, LLDP and
+         the ARP cache, every SMI type the lab serves. -->
+    <None Include="Fixtures/core-2.snmprec" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

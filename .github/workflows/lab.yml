@@ -49,3 +49,32 @@ jobs:
       - name: Take the lab down
         if: always()
         run: docker compose --profile lab down --volumes
+
+  # The control the testing packages give a caller: snmpsim, an independent agent, serving in a container what a Fathom
+  # agent serves in process (Fathom.Snmp.Testing.Containers). Testcontainers starts its containers on the runner's own
+  # engine, so these run on the runner rather than in the workspace; FATHOM_LAB=1 is what lets them run at all.
+  testing-containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out Fathom
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          global-json-file: global.json
+
+      - name: Run the container facts
+        env:
+          FATHOM_LAB: '1'
+        # A container fact that skips fails here, as a lab fact that skips fails test.sh.
+        run: dotnet test --project tests/Fathom.Snmp.Testing.Containers.Tests --results-directory artifacts/testing-containers -- --report-trx --fail-skips on
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testing-containers-results
+          path: artifacts/testing-containers/
