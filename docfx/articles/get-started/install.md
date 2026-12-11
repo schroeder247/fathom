@@ -213,7 +213,6 @@ In your own project, add a `ProjectReference` to the layer you need. Each pulls 
 | `Fathom.Snmp.AspNetCore` | `MapFathom()`: the configuration, the tree and the plane as HTTP endpoints |
 | `Fathom.Snmp.AgentX` | AgentX (RFC 2741): an agent as the master snmpd's subagents register with, or served into another master as a subagent |
 | `Fathom.Snmp.Testing` | in a test project: `FakeSnmpAgent`, a real agent your test controls, records and silences, served on loopback ([Test SNMP code](../how-to/test-snmp-code.md)) |
-| `Fathom.Snmp.Testing.Containers` | in a test project, with a container engine: `SnmpSimContainer`, snmpsim serving the same variables, the control for your test ([Test SNMP code](../how-to/test-snmp-code.md)) |
 | `Fathom.Snmp.PowerShell` | the cmdlets |
 | `Fathom.Snmp.Cli` | the `fathom` command line |
 

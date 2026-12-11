@@ -13,7 +13,6 @@
     <Project Path="src/Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />
     <Project Path="src/Fathom.Snmp.Mib.Runtime/Fathom.Snmp.Mib.Runtime.csproj" />
     <Project Path="src/Fathom.Snmp.Testing/Fathom.Snmp.Testing.csproj" />
-    <Project Path="src/Fathom.Snmp.Testing.Containers/Fathom.Snmp.Testing.Containers.csproj" />
     <Project Path="src/Fathom.Snmp.PowerShell/Fathom.Snmp.PowerShell.csproj" />
     <Project Path="src/Fathom.Snmp.Cli/Fathom.Snmp.Cli.csproj" />
     <Project Path="src/Fathom.Snmp.Configuration.Generator/Fathom.Snmp.Configuration.Generator.csproj" />
@@ -34,7 +33,6 @@
     <Project Path="tests/Fathom.Snmp.Integration.Tests/Fathom.Snmp.Integration.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Mib.Runtime.Tests/Fathom.Snmp.Mib.Runtime.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Testing.Tests/Fathom.Snmp.Testing.Tests.csproj" />
-    <Project Path="tests/Fathom.Snmp.Testing.Containers.Tests/Fathom.Snmp.Testing.Containers.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.PowerShell.Tests/Fathom.Snmp.PowerShell.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Cli.Tests/Fathom.Snmp.Cli.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Configuration.Generator.Tests/Fathom.Snmp.Configuration.Generator.Tests.csproj" />

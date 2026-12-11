@@ -60,7 +60,6 @@ $libraries = @(
     'Fathom.Snmp.Store'
     'Fathom.Snmp.Templates'
     'Fathom.Snmp.Testing'
-    'Fathom.Snmp.Testing.Containers'
     'Fathom.Snmp.PowerShell'
 )
 

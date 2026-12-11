@@ -267,7 +267,7 @@ sysUpTimeInstance = 3.04:05:06
 | `src/Fathom.Snmp.AgentX` | AgentX (RFC 2741): an agent as the master snmpd's subagents register with, and an agent served into another master as a subagent; the AgentX MIB (RFC 2742) |
 | `src/Fathom.Snmp.Analysis` | spikes and change points over the plane with ML.NET, and the `spikes` sink |
 | `src/Fathom.Snmp.AspNetCore` | `MapFathom()`: the control plane and the data plane as minimal API endpoints, where the configuration's `Api` says |
-| `src/Fathom.Snmp.Testing`, `src/Fathom.Snmp.Testing.Containers` | real agents for testing code that uses Fathom: `FakeSnmpAgent`, an agent a test controls, records and silences on loopback; and `SnmpSimContainer`, snmpsim serving the same variables in a container, the control |
+| `src/Fathom.Snmp.Testing` | a real agent for testing code that uses Fathom: `FakeSnmpAgent`, an agent a test controls, records and silences on loopback |
 | `src/Fathom.Snmp.Configuration.Generator`, `src/Fathom.Snmp.Mib.Generator` | the source generators behind the configuration and MIBs as types (`[MibModule("IF-MIB")]`; the standard modules ship typed in `Fathom.Mibs`) |
 | `samples/` | `Tour`, `Cookbook`, `Configured`, `Service` — each runs with `dotnet run`; its README pairs the code with the output of a run. `Snippets` is the documentation site's C#, compiled: every example on a page is a region there |
 | `tests/` | one project per module; `Fathom.Snmp.Integration.Tests` holds the agent contract (in-process twins every push, real net-snmp nightly) and the lab facts against Zabbix and snmp_exporter (`compose.yaml`, profile `lab`) |

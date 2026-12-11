@@ -116,7 +116,7 @@ Three tiers, sorted by what a test may touch, not by what it is about:
 |---|---|---|---|
 | **Fast** | one process: fakes, `FakeTimeProvider`, no sleeps, no real clock | every push, Linux, Windows and macOS | most of every test project |
 | **Loopback** | this machine only: in-process agents on 127.0.0.1, recorded data, golden files | every push, every OS (the same gate) | in-process twins; `tests/Fathom.Snmp.Templates.Tests/Golden` |
-| **Lab** | the real systems: net-snmp agents, Zabbix, snmp_exporter, snmpsim in a container | nightly, on demand, and before every release (Linux) | `tests/Fathom.Snmp.Integration.Tests`, `[LabFact]`; `tests/Fathom.Snmp.Testing.Containers.Tests`, `[ContainerFact]` |
+| **Lab** | the real systems: net-snmp agents, Zabbix, snmp_exporter | nightly, on demand, and before every release (Linux) | `tests/Fathom.Snmp.Integration.Tests`, `[LabFact]` |
 | **Packages** | each platform's installers, built, installed, used and removed on that platform's runner | on demand, on a pull request that touches the packaging, and before every release (Windows, Linux, macOS) | `.github/workflows/packages.yml`, `installer/`, `tools/package-*.ps1` |
 
 - **Behaviour goes in the fast tiers.** The lab proves one thing per boundary -- that a real agent, a real Zabbix,

@@ -91,7 +91,6 @@
     <PackageVersion Include="NuGet.Packaging" Version="8.0.1" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="System.Linq.Dynamic.Core" Version="1.8.0" />
-    <PackageVersion Include="Testcontainers" Version="4.17.0" />
     <PackageVersion Include="WixToolset.UI.wixext" Version="7.0.1" />
     <PackageVersion Include="WixToolset.Util.wixext" Version="7.0.1" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />

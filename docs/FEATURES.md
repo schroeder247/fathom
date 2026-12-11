@@ -311,8 +311,6 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | A flaky target: the next requests declined, the retransmit answered with the same request id | Retry logic is tested only by a target that fails exactly as often as the test says | `FakeSnmpAgentTests.Declining_the_next_requests_is_answered_by_a_retransmit` |
 | A dark target is silence, and silence ends when the test says | A wrong community and a dead host look the same on the wire, and a test should meet both | `FakeSnmpAgentTests.A_silent_agent_is_a_target_that_does_not_answer`, `Silence_ends_when_the_test_says` |
 | A late answer arrives when a fake clock is advanced | A timeout test that waits on the real clock is slow and flaky | `FakeSnmpAgentTests.Latency_answers_late_on_the_given_clock` |
-| The control: snmpsim, an independent agent, serves the same recording in a container and answers all 62 of the lab's `core-2` objects as Fathom's agent does (lab tier) | A test that passes against Fathom's own agent proves only that the caller and Fathom agree | `SnmpSimContainerTests.The_control_answers_a_recording_as_a_fathom_agent_does` |
-| The control answers its own community, and silence to any other | A control that answered anyone would pass a test whose community is wrong | `SnmpSimContainerTests.It_answers_its_own_community_and_no_other` |
 
 ## Encoding (carried across unchanged)
 

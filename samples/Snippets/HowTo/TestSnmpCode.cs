@@ -64,21 +64,6 @@ internal static class TestSnmpCode
         return name;
     }
 
-    public static async Task CheckAgainstTheControlAsync(ISnmpChannelFactory factory, SnmpMib mib)
-    {
-        #region test-snmp-code-the-control
-        SnmpVariableSet recorded = SnmpRecording.LoadSnmprec("fixtures/edge-1.snmprec", mib);
-        await using ISnmpListener fathom = recorded.Serve();                     // Fathom's agent, in process
-        await using SnmpSimContainer control = await SnmpSimContainer.StartAsync(recorded);   // snmpsim's, in a container
-
-        foreach (ISnmpListener agent in (ISnmpListener[])[fathom, control])
-        {
-            string name = (await factory.Create(agent.Target).ReadAsync(["sysName"])).Get<string>("sysName");
-            // ...the code under test reads agent.Target, and the same assertions hold against both
-        }
-        #endregion
-    }
-
     #region test-snmp-code-fake-channel
     private sealed class Wire : ISnmpQueryable
     {
