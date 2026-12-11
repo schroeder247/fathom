@@ -27,12 +27,14 @@ If something cannot be expressed within the conventions, say so in the issue bef
 
 ## Prerequisites
 
-- The **.NET 10 SDK** that [`global.json`](global.json) pins (it also selects Microsoft.Testing.Platform as the
-  test runner). Nothing else needs to be checked out beside the repository.
+- The **.NET 11 SDK** that [`global.json`](global.json) pins (it also selects Microsoft.Testing.Platform as the
+  test runner), and the **.NET 10 runtime** beside it. The libraries target the latest LTS and the latest STS
+  (`FathomLts` and `FathomSts` in `Directory.Build.props`), so every library test runs twice, once on each; the
+  command line, the module and the samples are built for the LTS alone. Without the .NET 10 runtime the LTS's runs roll
+  forward to .NET 11 and test nothing the STS's do not. Nothing else needs to be checked out beside the repository.
   If `dotnet --version` fails inside the repository ("The application '--version' does not exist"), the
-  `dotnet` first on your PATH is another major version (Homebrew's PowerShell formula, for one, installs .NET 11)
-  and cannot satisfy `global.json`; put the .NET 10 SDK first, e.g. `export PATH="$HOME/.dotnet:$PATH"` when it
-  was installed with Microsoft's `dotnet-install` script.
+  `dotnet` first on your PATH is older than `global.json` asks for and cannot satisfy it; put the .NET 11 SDK first,
+  e.g. `export PATH="$HOME/.dotnet:$PATH"` when it was installed with Microsoft's `dotnet-install` script.
 - **PowerShell 7.6+** for the module and its tests (`tests/Fathom.Snmp.PowerShell.Tests`, the documentation examples).
 - Optional: Docker or Podman, for the dev container and the lab (below).
 

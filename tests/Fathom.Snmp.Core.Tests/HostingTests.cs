@@ -219,9 +219,17 @@ public sealed class HostingTests
         // What discovery builds when a configured name first needs resolving: an address alone never builds it.
         _ = provider.GetRequiredService<Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver>();
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(provider.Dispose);
+#if NET11_0_OR_GREATER
+        // Microsoft.Extensions.DependencyInjection 11 refuses every async-only service at once, each its own exception.
+        AggregateException all = Assert.Throws<AggregateException>(provider.Dispose);
+        Assert.All(all.InnerExceptions, refusal => Assert.IsType<InvalidOperationException>(refusal));
+        string refused = string.Join("\n", all.InnerExceptions.Select(refusal => refusal.Message));
+#else
+        // Microsoft.Extensions.DependencyInjection 10 refuses at the first async-only service, which is discovery's.
+        string refused = Assert.Throws<InvalidOperationException>(provider.Dispose).Message;
+#endif
 
-        Assert.Contains(typeof(Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver).FullName!, refused.Message, StringComparison.Ordinal);
+        Assert.Contains(typeof(Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver).FullName!, refused, StringComparison.Ordinal);
     }
 
     /// <summary>The disposal the graph supports: asynchronous, once a channel has been minted over the shared substrate.</summary>

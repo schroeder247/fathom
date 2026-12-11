@@ -1,7 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Fathom.Snmp;
 using Xunit;
@@ -122,7 +121,7 @@ public sealed class ZabbixApi(HttpClient http, Uri url) : IDisposable
         if (_token is not null) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _token);
         using HttpResponseMessage response = await http.SendAsync(request);
         response.EnsureSuccessStatusCode();
-        JsonElement body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        JsonElement body = JsonElement.Parse(await response.Content.ReadAsStringAsync());
         if (body.TryGetProperty("error", out JsonElement error)) throw new InvalidOperationException($"{method}: {error}");
         return body.GetProperty("result").Clone();
     }

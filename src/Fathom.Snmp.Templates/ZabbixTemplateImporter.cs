@@ -149,7 +149,7 @@ public static partial class ZabbixTemplateImporter
         string Walk(string text)
         {
             text = text.Trim();
-            while (text.StartsWith('(') && Closes(text) == text.Length - 1) text = text[1..^1].Trim();
+            while (text is ['(', ..] && Closes(text) == text.Length - 1) text = text[1..^1].Trim();
             if (Split(text, " or ") is { } or_) return $"({Walk(or_.Left)}) || ({Walk(or_.Right)})";
             if (Split(text, " and ") is { } and_) return $"({Walk(and_.Left)}) && ({Walk(and_.Right)})";
             if (text.StartsWith("not ", StringComparison.Ordinal)) return $"!({Walk(text[4..])})";
@@ -160,7 +160,7 @@ public static partial class ZabbixTemplateImporter
                 key = Item(last.Groups["key"].Value);
                 string literal = last.Groups["literal"].Value;
                 string op = last.Groups["op"].Value switch { "=" => "==", "<>" => "!=", var same => same };
-                return literal.StartsWith('"') ? $"Value.ToString(null) {op} {literal}" : $"Value.ToInt64() {op} {literal}";
+                return literal is ['"', ..] ? $"Value.ToString(null) {op} {literal}" : $"Value.ToInt64() {op} {literal}";
             }
 
             Match find = Find().Match(text);
@@ -171,8 +171,8 @@ public static partial class ZabbixTemplateImporter
                 return find.Groups["mode"].Value switch
                 {
                     "like" => $"Value.ToString(null).Contains(\"{needle}\")",
-                    "regexp" when needle.StartsWith('^') && !needle.EndsWith('$') => $"Value.ToString(null).StartsWith(\"{needle[1..].Replace("\\.", ".", StringComparison.Ordinal)}\")",
-                    "regexp" when needle.EndsWith('$') && !needle.StartsWith('^') => $"Value.ToString(null).EndsWith(\"{needle[..^1].Replace("\\.", ".", StringComparison.Ordinal)}\")",
+                    "regexp" when needle is ['^', ..] and not [.., '$'] => $"Value.ToString(null).StartsWith(\"{needle[1..].Replace("\\.", ".", StringComparison.Ordinal)}\")",
+                    "regexp" when needle is [.., '$'] and not ['^', ..] => $"Value.ToString(null).EndsWith(\"{needle[..^1].Replace("\\.", ".", StringComparison.Ordinal)}\")",
                     var mode => throw new FormatException($"find(...,\"{mode}\") in '{expression}' is not one this reads back"),
                 };
             }

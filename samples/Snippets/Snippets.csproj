@@ -7,6 +7,8 @@
     Built with the solution; only Program.cs runs.
   -->
   <PropertyGroup>
+    <TargetFramework>$(FathomLts)</TargetFramework>
+    <TargetFrameworks />
     <!-- Program.cs is the landing page's example, a whole program that serves its own device: `dotnet run` prints it. -->
     <OutputType>Exe</OutputType>
     <RootNamespace>Snippets</RootNamespace>

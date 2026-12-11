@@ -67,7 +67,7 @@ public sealed class EndpointTests
     }
 
     private static async Task<JsonElement> ReadAsync(HttpClient client, string path)
-        => JsonDocument.Parse(await client.GetStringAsync(new Uri(path, UriKind.Relative))).RootElement;
+        => JsonElement.Parse(await client.GetStringAsync(new Uri(path, UriKind.Relative)));
 
     private static ISnmpListener Device() => SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1", SysObjectID = Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), SysUpTime = TimeSpan.FromMinutes(2) })
         .With(SnmpVariableSet.From([new SnmpV2Mib.SysOREntry { Index = Oid.Parse("1"), SysORID = IfMib.Module.Identity!.Value, SysORDescr = "IF-MIB", SysORUpTime = TimeSpan.Zero }]))
@@ -104,7 +104,7 @@ public sealed class EndpointTests
         (WebApplication app, HttpClient client, _) = await HostAsync(agent);
         await using (app)
         {
-            JsonElement identified = JsonDocument.Parse(await (await client.PostAsync(new Uri("/snmp/identify", UriKind.Relative), content: null)).Content.ReadAsStringAsync()).RootElement;
+            JsonElement identified = JsonElement.Parse(await (await client.PostAsync(new Uri("/snmp/identify", UriKind.Relative), content: null)).Content.ReadAsStringAsync());
             Assert.Equal(1, identified.GetProperty("identified").GetInt32());
             JsonElement target = await ReadAsync(client, "/snmp/targets/core-1");
             Assert.Contains("IF-MIB", target.GetProperty("identity").GetProperty("modules").EnumerateArray().Select(m => m.GetString()));
@@ -196,7 +196,7 @@ public sealed class EndpointTests
             using var operatorRequest = new HttpRequestMessage(HttpMethod.Post, "/snmp/identify") { Headers = { { "X-User", "ops" }, { "X-Role", "operator" } } };
             HttpResponseMessage served = await client.SendAsync(operatorRequest);
             Assert.Equal(HttpStatusCode.OK, served.StatusCode);
-            Assert.Equal(1, JsonDocument.Parse(await served.Content.ReadAsStringAsync()).RootElement.GetProperty("identified").GetInt32());
+            Assert.Equal(1, JsonElement.Parse(await served.Content.ReadAsStringAsync()).GetProperty("identified").GetInt32());
         }
     }
 
@@ -249,10 +249,10 @@ public sealed class EndpointTests
 
             Assert.Equal(HttpStatusCode.BadRequest, unknownObject.StatusCode);
             Assert.Equal("application/problem+json", unknownObject.Content.Headers.ContentType?.MediaType);
-            Assert.Contains("noSuchObject", JsonDocument.Parse(await unknownObject.Content.ReadAsStringAsync()).RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
+            Assert.Contains("noSuchObject", JsonElement.Parse(await unknownObject.Content.ReadAsStringAsync()).GetProperty("detail").GetString(), StringComparison.Ordinal);
             Assert.Equal(HttpStatusCode.NotFound, unknownTable.StatusCode);
             Assert.Equal("application/problem+json", unknownTable.Content.Headers.ContentType?.MediaType);
-            Assert.Contains("noSuchTable", JsonDocument.Parse(await unknownTable.Content.ReadAsStringAsync()).RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
+            Assert.Contains("noSuchTable", JsonElement.Parse(await unknownTable.Content.ReadAsStringAsync()).GetProperty("detail").GetString(), StringComparison.Ordinal);
         }
     }
 

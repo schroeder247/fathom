@@ -174,7 +174,7 @@ public static partial class SmiParser
     {
         if (syntax is null) return [];
         int open = syntax.IndexOf('{', StringComparison.Ordinal);
-        int close = syntax.LastIndexOf('}');
+        int close = syntax.AsSpan().LastIndexOf('}');
         if (open < 0 || close <= open) return [];
 
         var numbers = new List<SmiNamedNumber>();

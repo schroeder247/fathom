@@ -10,6 +10,10 @@
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 6</TestingPlatformCommandLineArguments>
   </PropertyGroup>
   <ItemGroup>
+    <!-- A global using on both frameworks: the .NET 11 SDK makes it implicit, the .NET 10 SDK does not. -->
+    <Using Include="System.Net.Http.Json" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.Ldap/Fathom.Snmp.Ldap.csproj" />

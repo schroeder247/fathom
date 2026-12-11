@@ -60,7 +60,7 @@ building from source.
 
 The C# SDK, the PowerShell module and the `fathom` CLI are three faces of one engine, and they read one configuration:
 a `fathom.yaml`, or the same words in code. Every step below runs against the repository's lab, two switches served on
-loopback, so start it first, from a clone, with the .NET 10 SDK:
+loopback, so start it first, from a clone, with the .NET 11 SDK:
 
 ```bash
 dotnet run --project samples/Lab
@@ -270,7 +270,9 @@ sysUpTimeInstance = 3.04:05:06
 
 ## Build and test
 
-You need the .NET 10 SDK that [`global.json`](global.json) pins (and PowerShell 7.6+ for the module's tests):
+You need the .NET 11 SDK that [`global.json`](global.json) pins, which builds both release lines the libraries target
+(.NET 10, the LTS, and .NET 11, the STS), the .NET 10 runtime for the LTS's test runs, and PowerShell 7.6+ for the
+module's tests:
 
 ```bash
 dotnet build Fathom.slnx -warnaserror

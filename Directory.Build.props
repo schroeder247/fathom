@@ -10,7 +10,16 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
 -->
 <Project>
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- The two .NET release lines Fathom builds for, named once: the latest LTS and the latest STS. Every library
+         targets both, so a consumer on either gets a build against its own runtime and its own Microsoft.Extensions
+         (Directory.Packages.props versions that family per framework). An application (the CLI, the PowerShell
+         module, the samples, the AOT smoke app, and the tests of the CLI and the module) targets the LTS alone
+         (TargetFramework = $(FathomLts), with the inherited list cleared by an empty TargetFrameworks, so publish and run
+         see one framework): what ships self-contained, or inside PowerShell 7.6, ships on the
+         runtime with the longest support. Moving a line is these two properties and Directory.Packages.props. -->
+    <FathomLts>net10.0</FathomLts>
+    <FathomSts>net11.0</FathomSts>
+    <TargetFrameworks>$(FathomLts);$(FathomSts)</TargetFrameworks>
     <!-- Pre-1.0 (versions start at 0.1.0). The package-validation baseline arrives with the first
          stable tag; until then nothing here is a shipped surface. -->
     <VersionPrefix>0.1.0</VersionPrefix>
@@ -33,7 +42,8 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
-    <!-- Pinned, as AnalysisLevel is: global.json rolls the SDK forward, and "latest" would move the language with it. -->
+    <!-- The LTS's language, pinned: every library compiles for the LTS too, so the code is written in what the LTS's
+         compiler defaults to, and global.json rolling the SDK forward cannot move it. It moves when FathomLts does. -->
     <LangVersion>14</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -44,7 +54,7 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
          severity reaches only default-enabled rules, so the ids the philosophy names stay listed in
          .editorconfig. Pinned to the SDK's own version, so an SDK that rolls forward cannot bring a rule that
          fails a build nothing changed in; moved deliberately, with the SDK. -->
-    <AnalysisLevel>10.0-all</AnalysisLevel>
+    <AnalysisLevel>11.0-all</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
     <!-- Compiler ids that default to warnings and must not: nullable flow, undocumented public members,

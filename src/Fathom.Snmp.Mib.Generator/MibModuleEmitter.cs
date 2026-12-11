@@ -38,8 +38,8 @@ internal static class MibModuleEmitter
         public bool IsRow => Kind == "row";
         public bool IsIdentity => Kind == "identity";
         public bool Accessible => Access is "read-only" or "read-write" or "read-create";
-        public string Parent => Oid.LastIndexOf('.') is var dot and > 0 ? Oid[..dot] : string.Empty;
-        public uint Arc => uint.TryParse(Oid[(Oid.LastIndexOf('.') + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out uint arc) ? arc : uint.MaxValue;
+        public string Parent => Oid.AsSpan().LastIndexOf('.') is var dot and > 0 ? Oid[..dot] : string.Empty;
+        public uint Arc => uint.TryParse(Oid[(Oid.AsSpan().LastIndexOf('.') + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out uint arc) ? arc : uint.MaxValue;
         public bool In(string module) => Modules.Split(',').Any(m => string.Equals(m.Trim(), module, StringComparison.Ordinal));
     }
 
@@ -772,7 +772,7 @@ internal static class MibModuleEmitter
     {
         if (!Starts(e.Syntax, "OCTET")) return 0;
         int open = e.Syntax.IndexOf('(', StringComparison.Ordinal);
-        int close = open < 0 ? -1 : e.Syntax.IndexOf(')', open);
+        int close = open < 0 ? -1 : e.Syntax.AsSpan(open).IndexOf(')') is int after and >= 0 ? open + after : -1;
         if (open < 0 || close < 0) return 0;
         string size = e.Syntax[(open + 1)..close].Replace("SIZE", string.Empty, StringComparison.Ordinal).Replace("(", string.Empty, StringComparison.Ordinal).Trim();
         return size.Contains("..", StringComparison.Ordinal) || size.Contains('|', StringComparison.Ordinal) ? 0 : int.TryParse(size, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0;

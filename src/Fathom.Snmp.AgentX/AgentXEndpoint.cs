@@ -33,7 +33,7 @@ internal static class AgentXEndpoint
         ArgumentNullException.ThrowIfNull(text);
         string address = text.Trim();
         if (address.StartsWith("unix:", StringComparison.OrdinalIgnoreCase)) return Unix(address[5..], text);
-        if (address.StartsWith('/')) return Unix(address, text);
+        if (address is ['/', ..]) return Unix(address, text);
         if (address.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)) return Tcp(address[4..], text);
         throw Unreadable(text);
     }
@@ -67,7 +67,7 @@ internal static class AgentXEndpoint
         if (IPAddress.TryParse(rest.Trim('[', ']'), out IPAddress? bare)) return new IPEndPoint(bare, Port);
         if (IPEndPoint.TryParse(rest, out IPEndPoint? literal)) return literal;
 
-        int colon = rest.LastIndexOf(':');
+        int colon = rest.AsSpan().LastIndexOf(':');
         string host = colon < 0 ? rest : rest[..colon];
         int port = Port;
         if (colon >= 0 && !int.TryParse(rest.AsSpan(colon + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out port))
