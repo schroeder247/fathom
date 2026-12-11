@@ -542,7 +542,9 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
             ? AsyncEnumerable.Empty<SnmpVariableSample>()
             : _reads.GetAsync([.. covered.Distinct()], cancellationToken).Select(sample => sample with { Target = sample.Target ?? Name });
 
-        return others.Count == 0 ? mine : MergeAsync([mine, .. others], cancellationToken);
+        // The target's own answer, then each child's that is not a branch, in order: the BCL's SelectMany over them.
+        IAsyncEnumerable<SnmpVariableSample>[] answers = [mine, .. others];
+        return others.Count == 0 ? mine : answers.ToAsyncEnumerable().SelectMany(answer => answer);
     }
 
     /// <inheritdoc/>
@@ -554,14 +556,6 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
         return query.Walks is { } branch ? WalkAsync(branch, cancellationToken) : GetAsync(query.Objects, cancellationToken);
     }
 
-    /// <summary>The target's own merge, for the rare child that is not a branch.</summary>
-    private static async IAsyncEnumerable<SnmpVariableSample> MergeAsync(
-        IReadOnlyList<IAsyncEnumerable<SnmpVariableSample>> answers, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        foreach (IAsyncEnumerable<SnmpVariableSample> answer in answers)
-            await foreach (SnmpVariableSample sample in answer.WithCancellation(cancellationToken).ConfigureAwait(false))
-                yield return sample;
-    }
 
     /// <inheritdoc/>
     /// <remarks>
