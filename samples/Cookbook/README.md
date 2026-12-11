@@ -427,7 +427,7 @@ ISnmpChannelFactory channels = services.GetRequiredService<ISnmpChannelFactory>(
 ISnmpChannel readOnly = channels.Create(core.Target).AsReadOnly();
 try
 {
-    await foreach (SnmpVariableSample _ in readOnly.SetAsync([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("renamed"))])) { }
+    await foreach (SnmpVariableSample _ in readOnly.SetAsync([new Varbind(SnmpV2Mib.SysName.Instance.ToOid(), SnmpValue.OctetString("renamed"))])) { }
 }
 catch (SnmpRefusedException refused)
 {
@@ -480,9 +480,9 @@ await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddr
 ISnmpNotificationSender sender = services.GetRequiredService<ISnmpNotificationSenderFactory>()
     .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
-Oid linkDown = Oid.Parse("1.3.6.1.6.3.1.1.5.3");
+Oid linkDown = SnmpMib.Default["linkDown"].Oid;
 await SnmpNotifications.Trap(linkDown, sender)
-    .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))
+    .Add(IfMib.IfIndex.Instance(7).ToOid(), SnmpValue.Integer(7))
     .SendAsync();
 
 await foreach (SnmpNotification trap in receiver)
@@ -641,8 +641,8 @@ The twin stands as a target's channel inside an environment.
 ```csharp
 SnmpVariableSample[] yesterday =
 [
-    new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-9"), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
-    new(Oid.Parse("1.3.6.1.2.1.2.2.1.10.1"), SnmpValue.Counter32(31337), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
+    new(SnmpV2Mib.SysName.Instance.ToOid(), SnmpValue.OctetString("core-9"), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
+    new(IfMib.IfInOctets.Instance(1).ToOid(), SnmpValue.Counter32(31337), DateTimeOffset.UtcNow.AddDays(-1)) { Target = "core-9" },
 ];
 await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-9", EndPoint = SnmpAddress.Parse("10.0.0.9") });
 await twin.WriteAsync(yesterday.ToAsyncEnumerable());                              // a store's ReadAsync feeds it the same way
@@ -781,7 +781,7 @@ foreach (ISnmpVariableScope branch in coreOne.Variables)
 await Task.Delay(TimeSpan.FromMilliseconds(2600));
 Print($"status  {fluent.Status}");                                                       // the state of everything beneath, folded
 await using ISnmpNotificationReceiver traps = fluent.Receivers.Create("traps");
-await SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), fluent.Senders.Create(new SnmpTarget { Name = "manager", EndPoint = traps.EndPoint })).SendAsync();
+await SnmpNotifications.Trap(linkDown, fluent.Senders.Create(new SnmpTarget { Name = "manager", EndPoint = traps.EndPoint })).SendAsync();
 await foreach (SnmpNotification notification in traps.Take(1))
     Print($"trap    {notification.TrapOid} from {notification.Source}");
 await fluent.StopAsync();

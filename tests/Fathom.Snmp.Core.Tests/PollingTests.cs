@@ -36,6 +36,22 @@ public class PollingTests
             => GetAsync([root], ct);
     }
 
+    /// <summary>
+    /// Two plans over the same objects are the same poll, as a record promises: the objects compare element by element,
+    /// in their order, which is the PDU's, and every setting counts.
+    /// </summary>
+    [Fact]
+    public void Two_plans_over_the_same_objects_are_the_same_poll()
+    {
+        FathomPollPlan one = Plan(10, "sysName.0", "sysUpTime.0"), other = Plan(10, "sysName.0", "sysUpTime.0");
+
+        Assert.Equal(one, other);
+        Assert.Equal(one.GetHashCode(), other.GetHashCode());
+        Assert.NotEqual(one, Plan(10, "sysUpTime.0", "sysName.0"));
+        Assert.NotEqual(one, Plan(20, "sysName.0", "sysUpTime.0"));
+        Assert.NotEqual(one, one with { Stagger = TimeSpan.FromSeconds(1) });
+    }
+
     private static FathomPollPlan Plan(int seconds, params string[] objects) =>
         new([.. objects.Select(o => (SnmpObjectReference)o)], TimeSpan.FromSeconds(seconds));
 

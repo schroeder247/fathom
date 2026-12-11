@@ -356,6 +356,13 @@ public sealed class SnmpVariableSetCollection : IReadOnlyList<SnmpVariableSet>
         return set is not null;
     }
 
+    /// <summary>
+    /// Each target's set narrowed to <paramref name="branch"/>, as <see cref="SnmpVariableSet.Subtree"/> narrows one: the
+    /// collection answers what its sets answer, and narrows again.
+    /// </summary>
+    /// <param name="branch">A MIB name or dotted OID.</param>
+    public SnmpVariableSetCollection Subtree(SnmpObjectReference branch) => new([.. _sets.Select(set => set.Subtree(branch))]);
+
     /// <summary>The one set, when a read was expected to reach exactly one target.</summary>
     public SnmpVariableSet One => _sets.Length == 1
         ? _sets[0]

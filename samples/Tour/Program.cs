@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
 using Fathom;
+using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -106,19 +107,21 @@ Console.WriteLine("TOUR-DONE");
 
 static ISnmpListener Serve(string name, int port, int interfaces)
 {
+    // Each OID named by its object in the typed modules (SNMPv2-MIB, IF-MIB) -- a scalar's Instance is its .0, a
+    // column's Instance(i) its row i -- never a dotted string.
     var varbinds = new List<Varbind>
     {
-        new(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString($"tour switch {name}")),
-        new(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(123456)),
-        new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(name)),
-        new(Oid.Parse("1.3.6.1.2.1.2.1.0"), SnmpValue.Integer(interfaces)),
+        new(SnmpV2Mib.SysDescr.Instance.ToOid(), SnmpValue.OctetString($"tour switch {name}")),
+        new(SnmpV2Mib.SysUpTime.Instance.ToOid(), SnmpValue.TimeTicks(123456)),
+        new(SnmpV2Mib.SysName.Instance.ToOid(), SnmpValue.OctetString(name)),
+        new(IfMib.IfNumber.Instance.ToOid(), SnmpValue.Integer(interfaces)),
     };
     for (int i = 1; i <= interfaces; i++)
     {
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.1.{i}"), SnmpValue.Integer(i)));
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.2.{i}"), SnmpValue.OctetString($"eth{i - 1}")));
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.8.{i}"), SnmpValue.Integer(1)));
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.10.{i}"), SnmpValue.Counter32((uint)(1000 * i + port))));
+        varbinds.Add(new Varbind(IfMib.IfIndex.Instance((uint)i).ToOid(), SnmpValue.Integer(i)));
+        varbinds.Add(new Varbind(IfMib.IfDescr.Instance((uint)i).ToOid(), SnmpValue.OctetString($"eth{i - 1}")));
+        varbinds.Add(new Varbind(IfMib.IfOperStatus.Instance((uint)i).ToOid(), SnmpValue.Integer(1)));
+        varbinds.Add(new Varbind(IfMib.IfInOctets.Instance((uint)i).ToOid(), SnmpValue.Counter32((uint)(1000 * i + port))));
     }
     return SnmpVariableSet.From(varbinds, SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, port), community: "public");
 }

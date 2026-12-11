@@ -372,6 +372,31 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// <c>get --next</c> over a scope answers as <c>get</c> does: a dark device first in the scope is named on stderr, the
+    /// rest answer, and the code is the partial one, where the GETNEXT loop used to end on the first device that failed.
+    /// </summary>
+    [Fact]
+    public async Task Get_next_over_a_scope_prints_what_answered_and_names_what_did_not()
+    {
+        string path = Path.Combine(_folder, "dark-next.yaml");
+        File.WriteAllText(path, $$"""
+            Fathom:
+              Environments:
+                acme:
+                  Targets:
+                    - { Name: dark-1, Address: "127.0.0.1:9", Channel: { Timeout: 00:00:00.5, Retries: 0 } }
+                    - { Name: core-1, Address: "127.0.0.1:{{_device.EndPoint.Port}}" }
+            """);
+
+        (int code, string output, string error) = await Cli.RunAsync("get", "acme", "sysName.0", "--next", "--config", path);
+
+        Assert.Equal(6, code);
+        Assert.Contains("core-1\t", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("dark-1", output, StringComparison.Ordinal);
+        Assert.Contains("dark-1", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// <c>walk --page-size</c> over a scope is the same read as <c>walk</c>, on channels minted with the page size: a dark
     /// device first in the scope is named on stderr, and what the rest answered is printed, where the walk used to end on it.
     /// </summary>

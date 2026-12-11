@@ -59,7 +59,28 @@ public sealed record FathomPollPlan(IReadOnlyList<SnmpObjectReference> Objects, 
     /// </summary>
     public TimeSpan Offset { get; init; } = TimeSpan.Zero;
 
-    /// <summary>What makes two plans the same poll: the objects and every setting, as text. Records compare a list by reference; a poll does not.</summary>
+    /// <summary>
+    /// Two plans are the same poll when they read the same objects, in the same order, with every setting the same. A
+    /// record compares a list by reference and a poll does not, so <see cref="Objects"/> is compared element by element.
+    /// </summary>
+    /// <param name="other">The other plan.</param>
+    public bool Equals(FathomPollPlan? other) => other is not null
+        && Interval == other.Interval && IntervalFixed == other.IntervalFixed && Stagger == other.Stagger && Offset == other.Offset
+        && Objects.SequenceEqual(other.Objects);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Interval);
+        hash.Add(IntervalFixed);
+        hash.Add(Stagger);
+        hash.Add(Offset);
+        foreach (SnmpObjectReference @object in Objects) hash.Add(@object);
+        return hash.ToHashCode();
+    }
+
+    /// <summary>The same plan as text, for the keys and the logs that name a poll: what <see cref="Equals(FathomPollPlan)"/> compares.</summary>
     internal string Signature
         => $"{Interval:c}{(IntervalFixed ? "!" : "")}|{Stagger:c}|{Offset:c}|{string.Join(',', Objects.Select(o => o.ToString()))}";
 

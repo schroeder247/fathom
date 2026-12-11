@@ -121,5 +121,12 @@ public interface ISnmpListener : IDisposable, IAsyncDisposable
 {
     /// <summary>The bound endpoint (with the resolved port).</summary>
     IPEndPoint EndPoint { get; }
+
+    /// <summary>
+    /// The target a manager reaches this listener by: its <see cref="EndPoint"/>, named for it, and
+    /// <see cref="SnmpTarget"/>'s defaults for the rest. A target is a record, so another community, name or
+    /// version is <c>listener.Target with { Community = "private" }</c>, never a target rebuilt from the endpoint.
+    /// </summary>
+    SnmpTarget Target => new() { EndPoint = EndPoint };
 }
 
