@@ -1361,15 +1361,20 @@ first:
   refused where it is added).
 
 **Open, additive or internal** -- the next wave's work, none needing a decision:
-the source-and-poll merge still shares the live readers' latest-wins buffer; `TypedResults.ServerSentEvents` for the
-hand-framed SSE endpoint; `ToListAsync` for ~15 hand loops and the BCL operators for three hand-written iterators; the
-plane's instance `Serve`/`Windows` duplicates; the receiver's unbounded default buffer; `FathomPollPlan` value equality in
-place of its text signature; `MibSubtree` as a view, `SnmpMib.this[Oid]`/`TryGetValue`, `Subtree` on
-`SnmpVariableSetCollection`; `WaitAsync(timeout, TimeProvider)` in the exchange; `HashData`/`HmacData` into stack
-buffers; `[OptionsValidator]` for `Hops`; the reason `System.Formats.Asn1` was declined, written at `BerReader`;
-`GetValueAsync<T>(name)`, `SnmpValue.OctetString(string)`, defaulted codec and bind address on hand-built pieces,
-`ISnmpListener.Target`, a `--config` default from `FATHOM_CONFIG`; samples rewritten on the typed modules; `fathom get
---next` over a scope stops at a dark target where `get` goes on past it (GETNEXT is no scope's verb).
+the source-and-poll merge still shares the live readers' latest-wins buffer; the BCL operators for three hand-written
+iterators; the plane's instance `Serve`/`Windows` duplicates; `FathomPollPlan` value equality in place of its text
+signature; `SnmpMib.this[Oid]`/`TryGetValue`, `Subtree` on `SnmpVariableSetCollection`; `GetValueAsync<T>(name)`; a
+defaulted bind address on hand-built pieces; `ISnmpListener.Target`; the raw OIDs left in the Tour and the Cookbook;
+`fathom get --next` over a scope stops at a dark target where `get` goes on past it (GETNEXT is no scope's verb).
+*Done, each checked against the code on 2026-12-11:* `WaitAsync(timeout, TimeProvider)` in the exchange, with the
+clock rule a build error (RS0030, `BannedSymbols.txt`); `HmacData` and `GetHashAndReset(Span)` into stack buffers, the
+outgoing MAC written into its own field, as the BCL's `HashData(source, destination)` overloads write; `[OptionsValidator]`
+for `Hops` (`SnmpOptionsValidators`); the reason `System.Formats.Asn1` was declined, written at `BerReader`;
+`ToListAsync` (the two hand loops left report progress as they collect, which it cannot); `MibSubtree` as a view;
+`SnmpValue.OctetString(string)`; a defaulted codec on a hand-built listener and receiver; a `--config` default from
+`FATHOM_CONFIG`; the snippets on the typed modules. *Decided, the reason written at the code:* the receiver's buffer is
+lossless by default and bounded on request (`SnmpNotificationReceiver`); the SSE endpoint stays framed by hand rather
+than by `TypedResults.ServerSentEvents` (`FathomEndpoints`).
 
 *Census, found pairing every configuration with its YAML (2026-11-30)* -- words a file says that no verb does, so the C#
 face sets a property where it should say a word: a target's `Name` apart from `Target(name, …)`; the `Exchange`,

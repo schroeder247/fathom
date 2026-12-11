@@ -361,4 +361,29 @@ public sealed class UsmCryptoTests
 
         Assert.Equal(UsmCrypto.Authenticate(protocol, key, cleared), UsmCrypto.Authenticate(protocol, key, message, Field, length));
     }
+
+    /// <summary>
+    /// <b>An outgoing message's MAC goes straight into its own auth field.</b> Written there, it is the MAC of the message
+    /// with that field still zeros, as a copy computed apart says: the HMAC is whole before a byte of the field changes.
+    /// </summary>
+    [Theory]
+    [InlineData(AuthProtocol.HmacMd5, 12)]
+    [InlineData(AuthProtocol.HmacSha1, 12)]
+    [InlineData(AuthProtocol.HmacSha256, 24)]
+    [InlineData(AuthProtocol.HmacSha384, 32)]
+    [InlineData(AuthProtocol.HmacSha512, 48)]
+    public void A_message_is_signed_into_its_own_field(AuthProtocol protocol, int length)
+    {
+        byte[] key = [.. Enumerable.Range(1, 64).Select(i => (byte)i)];
+        byte[] message = [.. Enumerable.Range(0, 160).Select(i => (byte)(i * 7))];
+        const int Field = 57;
+        Array.Clear(message, Field, length);
+        byte[] apart = UsmCrypto.Authenticate(protocol, key, message);
+
+        int written = UsmCrypto.Authenticate(protocol, key, message, message.AsSpan(Field, length));
+
+        Assert.Equal(length, written);
+        Assert.Equal(apart, message.AsSpan(Field, length).ToArray());
+        Assert.Throws<ArgumentOutOfRangeException>(() => UsmCrypto.Authenticate(protocol, key, message, new byte[length - 1]));
+    }
 }
