@@ -66,6 +66,8 @@
       href: Watch-SnmpValue.md
     - name: Receive-SnmpTrap
       href: Receive-SnmpTrap.md
+    - name: Send-SnmpTrap
+      href: Send-SnmpTrap.md
 - name: The MIB
   items:
     - name: Get-SnmpMibNode

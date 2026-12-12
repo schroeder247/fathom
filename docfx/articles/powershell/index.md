@@ -31,7 +31,7 @@ two switches served on your own machine — and every later step reads, writes, 
 | [3. Targets and the context](03-targets-and-sessions.md) | look inside the context, read across its tree, write the configuration and edit it live | `Get-FathomContext`, `Set-FathomContext` |
 | [4. Write safely](04-write-safely.md) | rehearse a write, then do it | `Set-SnmpValue` |
 | [5. SNMPv3](05-snmpv3.md) | read through a v3 user the configuration declares | `Set-FathomContext -Security` |
-| [6. Traps and informs](06-traps.md) | bind a receiver from the configuration; send a trap and an inform; read what arrived | `Set-FathomContext -Receivers`, `Receive-SnmpTrap` |
+| [6. Traps and informs](06-traps.md) | bind a receiver from the configuration; send a trap and an inform; read what arrived | `Set-FathomContext -Receivers`, `Send-SnmpTrap`, `Receive-SnmpTrap` |
 | [7. Explore the MIB](07-explore-the-mib.md) | translate names, describe objects, list a subtree, load a vendor MIB | `Resolve-SnmpName`, `Get-SnmpMibNode`, `Import-SnmpMib` |
 | [8. Export a template](08-export-a-template.md) | turn what a device implements into a Zabbix or Prometheus template | `Export-SnmpTemplate` |
 | [9. Configuration files](09-config-files.md) | run the same file a service runs, and follow it as it changes | `Set-FathomContext -Path` |

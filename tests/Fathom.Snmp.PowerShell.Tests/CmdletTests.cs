@@ -1832,17 +1832,82 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.DoesNotContain(quiet.Streams.Debug, record => record.Message.StartsWith("GetRequest to ", StringComparison.Ordinal));
     }
 
-    /// <summary>A receiver on a free loopback port, and a trap and an inform sent to it by the context's own sender, as core-1 would send them.</summary>
+    /// <summary>A receiver on a free loopback port, and a trap and an inform sent to it with Send-SnmpTrap, as core-1 would send them.</summary>
     private const string TrapAndInform = """
         Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 16 } }
-        $receiver = (Get-FathomContext).Receivers.Create('traps')
-        $sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
-        $linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
-        $ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
-        $null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
-        $null = [Fathom.SnmpNotifications]::Inform($linkDown, $sender).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+        $manager = (Get-FathomContext).Receivers.Create('traps').EndPoint.ToString()
+        Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 }
+        Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 } -Inform
 
         """;
+
+    /// <summary>
+    /// <b>Send-SnmpTrap types its varbinds by the MIB</b>, as Set-SnmpValue types a value: an enumeration by its label,
+    /// in the order an ordered dictionary gives them, with the uptime it was told.
+    /// </summary>
+    [Fact]
+    public void Send_SnmpTrap_types_its_varbinds_by_the_MIB_and_carries_the_uptime_given()
+    {
+        Collection<PSObject> received = Run("""
+            Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 16 } }
+            $manager = (Get-FathomContext).Receivers.Create('traps').EndPoint.ToString()
+            Send-SnmpTrap -Target $manager -Notification linkDown -Varbind ([ordered]@{ 'ifIndex.2' = 2; 'ifAdminStatus.2' = 'down' }) -Uptime 42s
+            Receive-SnmpTrap -First 1 -Timeout 10s
+            """);
+
+        SnmpNotification notification = Assert.IsType<SnmpNotification>(Assert.Single(received).BaseObject);
+        Assert.Equal(PduType.TrapV2, notification.Kind);
+        Assert.Equal(TimeSpan.FromSeconds(42), notification.Uptime);
+        Assert.Equal(
+            [new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.1.2"), SnmpValue.Integer(2)), new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.7.2"), SnmpValue.Integer(2))],
+            notification.Varbinds);
+    }
+
+    /// <summary>An inform nobody acknowledges is the manager's failure, non-terminating as a device's is, with the id a script matches.</summary>
+    [Fact]
+    public void An_inform_nobody_acknowledges_is_a_non_terminating_error()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("Send-SnmpTrap -Target 127.0.0.1:9 -Notification coldStart -Inform -Timeout 200ms -Retries 0; 'went on'");
+
+        Collection<PSObject> output = shell.Invoke();
+
+        Assert.Equal("went on", Assert.Single(output).BaseObject);
+        ErrorRecord error = Assert.Single(shell.Streams.Error);
+        Assert.StartsWith("SnmpNoAnswer", error.FullyQualifiedErrorId, StringComparison.Ordinal);
+        Assert.Equal(ErrorCategory.ConnectionError, error.CategoryInfo.Category);
+        Assert.Contains("did not acknowledge", error.Exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A name the MIB defines as anything but a notification is the operator's slip, refused before anything is sent.</summary>
+    [Fact]
+    public void Send_SnmpTrap_refuses_a_name_that_is_not_a_notification()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("Send-SnmpTrap -Target 127.0.0.1:9 -Notification sysName");
+
+        shell.Invoke();
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.StartsWith("NotANotification", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
+        Assert.Contains("sysName is a Scalar, not a notification", refused.Exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>-WhatIf says what it would send, and sends nothing: the receiver hears nothing.</summary>
+    [Fact]
+    public void Send_SnmpTrap_WhatIf_sends_nothing()
+    {
+        Collection<PSObject> received = Run("""
+            Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 16 } }
+            $manager = (Get-FathomContext).Receivers.Create('traps').EndPoint.ToString()
+            Send-SnmpTrap -Target $manager -Notification coldStart -WhatIf
+            Receive-SnmpTrap -Timeout 300ms
+            """);
+
+        Assert.Empty(received);
+    }
 
     /// <summary>
     /// <b>A notification is one object on the pipeline, named by the MIB.</b> It is also the list of its varbinds,

@@ -172,10 +172,10 @@ Retired words, never in prose: *fleet*, *landscape*, *inventory*, *world*, *devi
 *document* for the configuration (it is **the configuration**; a JSON document, a YAML document and this document keep the word), *plan* for the whole file (a **plan** is only an `FathomPollPlan`, what to poll, built from each `Watches:` entry at run time), *watcher* and *watch* as the type or verb (the type is the **monitor** and the verb is **observe**; `Watches:` is
 the configuration's section, and *watching* the practice), *listener* for the notification receiver (the agent's
 `UdpSnmpListener` keeps its word), *notifier* (say sender), *session* (the runspace is the session; the root
-is the context), *transport* (say exchange). The CLI's commands are `get`, `walk`, `table`, `set`, `probe`, `describe`, `resolve`,
+is the context), *transport* (say exchange). The CLI's commands are `get`, `walk`, `table`, `set`, `trap`, `probe`, `describe`, `resolve`,
 `export`, and — with a configuration (`--config fathom.yaml`) — `identify`, `neighbors`, `links`, `watch`, `config show`,
 `config validate`; each mirrors
-a cmdlet (`get` is `Get-SnmpValue`, `probe` is `Test-SnmpTarget`, `describe` is `Get-SnmpMibNode`, `config show` is `Get-FathomConfiguration`), and its options
+a cmdlet (`get` is `Get-SnmpValue`, `trap` is `Send-SnmpTrap`, `probe` is `Test-SnmpTarget`, `describe` is `Get-SnmpMibNode`, `config show` is `Get-FathomConfiguration`), and its options
 are long words (`--community`, `--snmp-version`, `--timeout`, `--output`), never Net-SNMP's letters.
 
 One verb per action in teaching pages: a read by name = `ReadAsync`; a snapshot = `SnapshotAsync`; a wide read

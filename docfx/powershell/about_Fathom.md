@@ -24,7 +24,7 @@ Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-Snm
                           Test-SnmpTarget
 Explore the network       Get-SnmpIdentity, Get-SnmpNeighbor, Get-SnmpLink,
                           Get-SnmpArpEntry, Find-SnmpDevice, and the Fathom: drive
-Watch and listen          Watch-SnmpValue, Receive-SnmpTrap
+Watch and listen          Watch-SnmpValue, Receive-SnmpTrap, Send-SnmpTrap
 The MIB                   Get-SnmpMibNode, Resolve-SnmpName, Import-SnmpMib
 Credentials and templates ConvertTo-SnmpUsmKey, Export-SnmpTemplate
 Recordings                Export-SnmpSnapshot, Import-SnmpSnapshot
@@ -202,7 +202,7 @@ catch { $_.Exception.Message }
 # SEE ALSO
 Get-Help Get-SnmpValue -Full — every cmdlet's own help: synopsis, description, parameters, inputs, outputs and examples, the same text as the cmdlet reference on the documentation site (docfx/powershell).
 
-Get-Command -Module Fathom.Snmp — the thirty-four cmdlets.
+Get-Command -Module Fathom.Snmp — the thirty-five cmdlets.
 
 The PowerShell cookbook on the documentation site — short recipes, one task each, run against the lab.
 

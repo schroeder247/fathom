@@ -6,6 +6,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Traps and informs from the shell and the command line: `Send-SnmpTrap` and `fathom trap`.** The notification by
+  its MIB name (`linkDown`) or OID, its varbinds as object–value pairs typed by the MIB as `Set-SnmpValue` and `fathom
+  set` type a value, the uptime optional. `-Inform` and `--inform` wait for the manager's acknowledgement, sent again as
+  the retries say; one nobody acknowledges is the cmdlet's non-terminating `SnmpNoAnswer`, and exit code `3`. A
+  manager's address without a port is UDP 162 (`SnmpAddress.NotificationPort`), and `-WhatIf` and `--what-if` say what
+  would be sent and where. Step 6 of the PowerShell guide and `Receive-SnmpTrap`'s examples send with it, where they
+  called the SDK's .NET types from the prompt.
 - **A real agent for testing code that uses Fathom: `Fathom.Snmp.Testing`.** `FakeSnmpAgent` wraps any agent or
   variable set, records every request, and declines the next requests, falls silent or answers late on a given clock
   when the test says, served on a real socket by `Serve()`: a flaky target's retransmit and a dark target's timeout are

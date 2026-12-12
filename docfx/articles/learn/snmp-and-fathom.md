@@ -122,6 +122,7 @@ Every task has a C# member, a cmdlet and a `fathom` command, and the command's h
 | Poll on an interval | `Observe`, and the configuration's plane | `Watch-SnmpValue` | `fathom watch` |
 | Write a Zabbix or Prometheus template | `ZabbixTemplateExporter`, `PrometheusTemplateExporter` | `Export-SnmpTemplate` | `fathom export` |
 | Record a device, and read a recording | `SnapshotAsync` | `Export-SnmpSnapshot`, `Import-SnmpSnapshot` | `fathom snapshot`, `fathom serve` |
+| Send a trap or an inform | `sender.Trap`, `sender.Inform` | `Send-SnmpTrap` | `fathom trap` |
 | Receive traps and informs | `UdpSnmpNotificationReceiver` | `Receive-SnmpTrap` | |
 | Read the configuration in force, and where each word came from | `GetEffectiveConfiguration` | `Get-FathomConfiguration` | `fathom config show` |
 

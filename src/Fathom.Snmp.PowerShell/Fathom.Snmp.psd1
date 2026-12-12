@@ -44,6 +44,7 @@
         'Find-SnmpDevice',
         'Watch-SnmpValue',
         'Receive-SnmpTrap',
+        'Send-SnmpTrap',
         'ConvertTo-SnmpUsmKey',
         'Get-SnmpValue',
         'Set-SnmpValue',

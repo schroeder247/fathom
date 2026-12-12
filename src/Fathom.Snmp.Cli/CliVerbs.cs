@@ -207,6 +207,79 @@ internal sealed partial class CliApp
         return CliExit.Done;
     }, cancellationToken);
 
+    // ── the notification ───────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>trap</c>: a notification by its MIB name, sent to a manager -- port 162 unless the address says -- its varbinds
+    /// object–value pairs typed by the MIB as a <c>set</c>'s are. <c>--inform</c> waits for the manager's acknowledgement,
+    /// which the sender retransmits for as the target's retries say (RFC 3413 §3.3); none at all is no answer. Everything
+    /// is checked before anything is sent.
+    /// </summary>
+    internal Task<int> TrapAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
+    {
+        string named = parse.GetRequiredValue(_syntax.Notification);
+        string[] words = parse.GetValue(_syntax.Payload) ?? [];
+        bool inform = parse.GetValue(_syntax.Inform);
+        if (words.Length % 2 != 0)
+            throw new FormatException($"'{words[^1]}' has no value to send; usage: fathom trap <manager> <notification> [<object> <value>]...");
+
+        // The notification is a NOTIFICATION-TYPE: a name the MIB defines as anything else is the operator's slip, said as
+        // such. An OID no loaded MIB defines is an enterprise's own notification, and goes as written.
+        Oid identity = reach.Mib.Resolve(named).Oid;
+        if (reach.Mib.Find(identity) is { } node && node.Oid == identity && node.Kind is not MibNodeKind.Notification)
+            throw new FormatException($"{named} is a {node.Kind}, not a notification: name a NOTIFICATION-TYPE (linkDown, coldStart) or its OID");
+
+        List<(Varbind Bound, MibNode? Definition)> payload = [];
+        for (int i = 0; i < words.Length; i += 2)
+        {
+            Oid oid = reach.Mib.Instance(reach.Mib.Resolve(words[i])).Oid;          // a scalar's name is its one instance
+            MibNode? definition = reach.Mib.Find(oid);
+            if (definition?.Syntax is null)
+                throw new FormatException($"no loaded MIB defines {words[i]}, so the type of '{words[i + 1]}' is not known: load the object's MIB with --mibs");
+            try
+            {
+                payload.Add((new Varbind(oid, reach.Mib.Parse(words[i + 1], definition)), definition));
+            }
+            catch (Exception wrong) when (wrong is FormatException or OverflowException or ArgumentException)
+            {
+                throw new FormatException($"'{words[i + 1]}' cannot be sent as {words[i]}: {wrong.Message}", wrong);
+            }
+        }
+
+        SnmpTarget manager = await reach.ManagerAsync(parse.GetRequiredValue(_syntax.Manager), cancellationToken).ConfigureAwait(false);
+        try
+        {
+            SnmpNotifications.RequireSendable(manager.Version, inform ? PduType.InformRequest : PduType.TrapV2);
+        }
+        catch (NotSupportedException refused)
+        {
+            throw new FormatException(refused.Message, refused);
+        }
+
+        string kind = inform ? "inform" : "trap";
+        string label = reach.Mib.Describe(identity);
+        string where = SnmpAddress.Describe(manager.EndPoint);
+        if (parse.GetValue(_syntax.WhatIf))
+        {
+            string carrying = payload.Count == 0 ? string.Empty
+                : $" ({string.Join(", ", payload.Select(p => $"{reach.Mib.Describe(p.Bound.Oid)} = {reach.Mib.Format(p.Bound.Value, p.Definition)}"))})";
+            await _out.WriteLineAsync($"what if: send {kind} {label}{carrying} to {where}").ConfigureAwait(false);
+            return CliExit.Done;
+        }
+
+        ISnmpNotificationSender sender = reach.Context.Senders.Create(manager);
+        SnmpNotificationBuilder notification = inform ? sender.Inform(identity) : sender.Trap(identity);
+        if (parse.GetValue(_syntax.Uptime) is { } uptime) notification = notification.WithUptime(uptime);
+        if (!await notification.Add(payload.Select(p => p.Bound)).SendAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new SnmpUnreachableException(
+                $"'{where}' did not acknowledge the inform ({manager.Retries + 1} attempt(s) of {manager.Timeout.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)}s)");
+        }
+
+        await NoteAsync(parse, inform ? $"inform {label} acknowledged by {where}" : $"trap {label} sent to {where}").ConfigureAwait(false);
+        return CliExit.Done;
+    }, cancellationToken);
+
     // Net-SNMP's snmpset type letters, which a set does not take between an object and its value: named in the error when one turns up.
     private static bool IsTypeLetter(string word) => word is "=" or "i" or "u" or "s" or "x" or "d" or "n" or "o" or "t" or "a" or "c" or "g" or "b" or "U" or "I" or "F" or "D";
 

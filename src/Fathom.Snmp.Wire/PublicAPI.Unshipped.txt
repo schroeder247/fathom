@@ -2,6 +2,7 @@
 const Fathom.Snmp.FathomTaxonomy.Name = "Fathom" -> string!
 const Fathom.Snmp.KeyringUsmUserStore.DefaultPrefix = "fathom:usm:" -> string!
 const Fathom.Snmp.SnmpAddress.DefaultPort = 161 -> int
+const Fathom.Snmp.SnmpAddress.NotificationPort = 162 -> int
 const Fathom.Snmp.SnmpEngineIdentity.MaxBoots = 2147483647 -> int
 const Fathom.Snmp.SnmpInetAddress.MaxLength = 255 -> int
 const Fathom.Snmp.SnmpOverloadedException.InFlightLimit = "inFlight" -> string!

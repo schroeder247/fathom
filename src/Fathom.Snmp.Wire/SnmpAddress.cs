@@ -19,6 +19,9 @@ public static class SnmpAddress
     /// <summary>The default SNMP port (UDP/161) applied when an endpoint names no port.</summary>
     public const int DefaultPort = 161;
 
+    /// <summary>The port a manager receives traps and informs on (UDP/162, RFC 3417 §3), when an endpoint names no port.</summary>
+    public const int NotificationPort = 162;
+
     /// <summary>
     /// Parse an endpoint to an <see cref="EndPoint"/> <b>without</b> resolving it — a literal becomes an
     /// <see cref="IPEndPoint"/>, a DNS name becomes a <see cref="DnsEndPoint"/> (host + port, unresolved). This

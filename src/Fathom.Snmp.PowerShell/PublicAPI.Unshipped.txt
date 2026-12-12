@@ -326,6 +326,16 @@ Fathom.PowerShell.SecretTextTransformationAttribute
 Fathom.PowerShell.SecretTextTransformationAttribute.Blank.get -> string?
 Fathom.PowerShell.SecretTextTransformationAttribute.Blank.set -> void
 Fathom.PowerShell.SecretTextTransformationAttribute.SecretTextTransformationAttribute() -> void
+Fathom.PowerShell.SendSnmpTrapCommand
+Fathom.PowerShell.SendSnmpTrapCommand.Inform.get -> System.Management.Automation.SwitchParameter
+Fathom.PowerShell.SendSnmpTrapCommand.Inform.set -> void
+Fathom.PowerShell.SendSnmpTrapCommand.Notification.get -> string!
+Fathom.PowerShell.SendSnmpTrapCommand.Notification.set -> void
+Fathom.PowerShell.SendSnmpTrapCommand.SendSnmpTrapCommand() -> void
+Fathom.PowerShell.SendSnmpTrapCommand.Uptime.get -> System.TimeSpan?
+Fathom.PowerShell.SendSnmpTrapCommand.Uptime.set -> void
+Fathom.PowerShell.SendSnmpTrapCommand.Varbind.get -> System.Collections.IDictionary?
+Fathom.PowerShell.SendSnmpTrapCommand.Varbind.set -> void
 Fathom.PowerShell.SetFathomContextCommand
 Fathom.PowerShell.SetFathomContextCommand.GetDynamicParameters() -> object!
 Fathom.PowerShell.SetFathomContextCommand.Json.get -> string!

@@ -437,14 +437,15 @@ sw-2
 - Know why `Set-SnmpValue` always asks, and how a script says yes on purpose.
 - Read through an SNMPv3 user, with every passphrase a `SecureString`.
 - Keep secrets out of scripts, history, transcripts and exported files.
+- Send a trap and an inform to a manager, and read what a receiver heard.
 
 ### Read
 
 1. [4. Write safely](../powershell/04-write-safely.md) and [5. SNMPv3](../powershell/05-snmpv3.md).
 2. [about_Fathom](../../powershell/about_Fathom.md): [A write asks first](../../powershell/about_Fathom.md#a-write-asks-first)
    and [Secrets](../../powershell/about_Fathom.md#secrets).
-3. [Add-SnmpUser](../../powershell/Add-SnmpUser.md), and [6. Traps and informs](../powershell/06-traps.md) to receive
-   what devices send.
+3. [Add-SnmpUser](../../powershell/Add-SnmpUser.md), and [6. Traps and informs](../powershell/06-traps.md) to send
+   notifications and receive what devices send.
 
 ### Try it
 
@@ -512,6 +513,31 @@ Add-SnmpUser @user -Configuration $configuration | Out-Null
 
 Each passphrase is a `SecureString` from the start. [5. SNMPv3](../powershell/05-snmpv3.md) reads through such a user,
 and [level 6](#level-6-run-unattended) takes the passphrases from a vault instead of the keyboard.
+
+</details>
+
+**Exercise 4.4: Raise your own alarm.** Declare a receiver on a free loopback port, send it a `linkDown` trap saying
+`core-2`'s first port went down, and read it back. Then go back to the lab's context.
+
+<details>
+<summary>Solution</summary>
+
+```powershell
+Set-FathomContext -Receivers @{ alarms = @{ Bind = '127.0.0.1:0' } }
+$manager = (Get-FathomContext).Receivers.Create('alarms').EndPoint.ToString()
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.1' = 1 }
+Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notification, Payload
+Set-FathomContext -Path ./samples/Lab/lab.yaml
+```
+
+```Output
+  Kind Notification Payload
+  ---- ------------ -------
+TrapV2 linkDown     ifIndex.1 = 1
+```
+
+The notification is named by the MIB, and the varbind's value is typed by it. A real manager listens on port 162,
+which an address without a port means; `-Inform` asks it to acknowledge.
 
 </details>
 

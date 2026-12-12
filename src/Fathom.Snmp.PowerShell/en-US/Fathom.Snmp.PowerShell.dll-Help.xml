@@ -8245,32 +8245,29 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 256 } }
-$receiver = (Get-FathomContext).Receivers.Create('traps')
-$sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
-$linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
-$ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
+$manager = (Get-FathomContext).Receivers.Create('traps').EndPoint.ToString()
 $uptime = (Get-SnmpValue -Target core-1 -Object sysUpTime).Value
-$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 } -Uptime $uptime
 Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notification, Uptime, Payload</dev:code>
         <dev:remarks>
           <maml:para>  Kind Notification Uptime     Payload
   ---- ------------ ------     -------
 TrapV2 linkDown     3.04:05:06 ifIndex.2 = 2</maml:para>
-          <maml:para>A receiver on a free loopback port, a trap sent to it as core-1 would send one (its second port went down), and the trap as it arrived. The context declares one receiver, so -Receiver is not needed.</maml:para>
+          <maml:para>A receiver on a free loopback port, a trap sent to it with Send-SnmpTrap as core-1 would send one (its second port went down), and the trap as it arrived. The context declares one receiver, so -Receiver is not needed.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
-$null = [Fathom.SnmpNotifications]::Inform($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+        <dev:code>Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 } -Uptime $uptime
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 } -Uptime $uptime -Inform
 Receive-SnmpTrap -Receiver traps -First 2 -Timeout 5s | Where-Object -Property Kind -EQ -Value InformRequest | Format-List -Property Kind, Notification, Payload</dev:code>
         <dev:remarks>
           <maml:para>Kind         : InformRequest
 Notification : linkDown
 Payload      : ifIndex.2 = 2</maml:para>
-          <maml:para>With the receiver and sender of Example 1: a trap and an inform, both waiting in the receiver's buffer by the time it is read, and only the inform kept.</maml:para>
+          <maml:para>With the receiver of Example 1: a trap and an inform, both waiting in the receiver's buffer by the time it is read, and only the inform kept.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -8300,6 +8297,10 @@ Receive-SnmpTrap -Timeout 1s</dev:code>
       <maml:navigationLink>
         <maml:linkText>Online Version</maml:linkText>
         <maml:uri>https://schroeder247.github.io/fathom/powershell/Receive-SnmpTrap.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Send-SnmpTrap</maml:linkText>
+        <maml:uri>Send-SnmpTrap.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Set-FathomContext</maml:linkText>
@@ -8455,6 +8456,344 @@ enterprises.99999.7.1</maml:para>
       <maml:navigationLink>
         <maml:linkText>Import-SnmpMib</maml:linkText>
         <maml:uri>Import-SnmpMib.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Fathom</maml:linkText>
+        <maml:uri>about_Fathom.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
+      <command:name>Send-SnmpTrap</command:name>
+      <maml:description>
+        <maml:para>Sends a trap, or with -Inform an inform, to a manager: the notification by its MIB name, its varbinds typed by the MIB.</maml:para>
+      </maml:description>
+      <command:verb>Send</command:verb>
+      <command:noun>SnmpTrap</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Send-SnmpTrap sends one notification to each manager -Target names: an address, a name in the context, or anything a device cmdlet takes. An address without a port is UDP 162, where managers listen (RFC 3417), not an agent's 161.
+
+The notification is its snmpTrapOID.0: a NOTIFICATION-TYPE's name, such as `linkDown` or `coldStart`, or the dotted OID of one no loaded MIB defines. A name the MIB defines as anything else, such as `sysName`, is refused. -Varbind is its payload, object names and their values typed by the MIB as Set-SnmpValue types one: an enumeration by its label, an OID by its name. `[ordered]@{}` keeps their order; a value that is already an SnmpValue goes as it is. The sysUpTime.0 it carries is how long this session has been up, unless -Uptime says.
+
+A trap is sent and not answered. An inform is acknowledged by the manager, and sent again, the same request, as -Retries says until it is (RFC 3413). An inform nobody acknowledges is a non-terminating error, SnmpNoAnswer with the category ConnectionError, as a device that does not answer is. SNMPv1 has no inform, so -Inform at version 1 is refused before anything is sent.
+
+Send-SnmpTrap writes nothing when it succeeds, and -WhatIf says what it would send and where.
+
+Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Send-SnmpTrap</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+          <maml:name>Target</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
+          <dev:type>
+            <maml:name>Object</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+          <maml:name>Notification</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Varbind</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Uptime</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Inform</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Community</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="TimeoutSeconds">
+          <maml:name>Timeout</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Version</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
+          <dev:type>
+            <maml:name>SnmpVersion</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="UserName">
+          <maml:name>User</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>WhatIf</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Confirm</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Community</maml:name>
+        <maml:description>
+          <maml:para>The community string, for a manager given as an address here; `public` when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="cf">
+        <maml:name>Confirm</maml:name>
+        <maml:description>
+          <maml:para>Asks before sending.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Inform</maml:name>
+        <maml:description>
+          <maml:para>Send an inform, which the manager acknowledges, in place of a trap, which it does not. It is sent again as -Retries says until it is acknowledged.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+        <maml:name>Notification</maml:name>
+        <maml:description>
+          <maml:para>The notification: a NOTIFICATION-TYPE's name (`linkDown`, `coldStart`), or a dotted OID. It is sent as the notification's snmpTrapOID.0.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times an inform is sent again after the first goes unacknowledged; 2 when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+        <maml:name>Target</maml:name>
+        <maml:description>
+          <maml:para>The manager: an address (`host`, `host:port`, `[::1]:162`; port 162 when not given), a name the context declares, or anything a device cmdlet takes as its target. Several are each sent to in turn.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
+        <dev:type>
+          <maml:name>Object</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="TimeoutSeconds">
+        <maml:name>Timeout</maml:name>
+        <maml:description>
+          <maml:para>How long an inform waits for each acknowledgement: seconds (`5`), with a unit (`500ms`, `2s`), or a timespan. A trap waits for nothing.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Uptime</maml:name>
+        <maml:description>
+          <maml:para>The sender's sysUpTime.0 the notification carries: `42s`, `3d`, `00:10:00`, or a timespan. When not given, how long this session has been up.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
+        <maml:name>User</maml:name>
+        <maml:description>
+          <maml:para>For SNMPv3: a user the context declares, by name. Naming one implies -Version V3.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Varbind</maml:name>
+        <maml:description>
+          <maml:para>The notification's varbinds: object names (`ifIndex.2`, `sysLocation`) and their values, typed by the MIB as Set-SnmpValue types a value. `[ordered]@{}` keeps their order. A value that is already an SnmpValue goes as it is, which is the way to send an object no loaded MIB defines.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Version</maml:name>
+        <maml:description>
+          <maml:para>The protocol version, for a manager given as an address here; v2c when not given. V1 sends an SNMPv1 trap and has no inform; V3 needs -User.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SnmpVersion</command:parameterValue>
+        <dev:type>
+          <maml:name>SnmpVersion</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="wi">
+        <maml:name>WhatIf</maml:name>
+        <maml:description>
+          <maml:para>Shows what would be sent, and where, without sending it.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>System.Object</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A manager, by -Target, from the pipeline.</maml:para>
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>None</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>It writes nothing when it succeeds.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para>A manager that reacts to notifications, or a service that sends them on an event, is the C# side: the SDK's how-to "Traps and informs" shows both.</maml:para>
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 256 } }
+$manager = (Get-FathomContext).Receivers.Create('traps').EndPoint.ToString()
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 }
+Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notification, Payload</dev:code>
+        <dev:remarks>
+          <maml:para>  Kind Notification Payload
+  ---- ------------ -------
+TrapV2 linkDown     ifIndex.2 = 2</maml:para>
+          <maml:para>A receiver on a free loopback port stands in for the manager, and a trap sent to it, as core-1 would send one when its second port goes down, arrives named by the MIB.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$uptime = (Get-SnmpValue -Target core-1 -Object sysUpTime).Value
+$event = [ordered]@{ 'ifIndex.2' = 2; 'ifAdminStatus.2' = 'down' }
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind $event -Uptime $uptime -Inform
+Receive-SnmpTrap -First 1 -Timeout 5s | Format-List -Property Kind, Notification, Uptime, Payload</dev:code>
+        <dev:remarks>
+          <maml:para>Kind         : InformRequest
+Notification : linkDown
+Uptime       : 3.04:05:06
+Payload      : ifIndex.2 = 2; ifAdminStatus.2 = down</maml:para>
+          <maml:para>With the receiver of Example 1: an inform, which the receiver acknowledged, carrying core-1's uptime and two varbinds in the order given, the enumeration written by its label.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Send-SnmpTrap -Target 127.0.0.1 -Notification coldStart -WhatIf</dev:code>
+        <dev:remarks>
+          <maml:para>What if: Performing the operation "Send SNMP trap" on target "127.0.0.1:162 coldStart".</maml:para>
+          <maml:para>An address without a port means the manager's port, 162; -WhatIf says so, and sends nothing.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 4 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Send-SnmpTrap -Target 127.0.0.1:9 -Notification coldStart -Inform -Timeout 1s -Retries 1</dev:code>
+        <dev:remarks>
+          <maml:para>Send-SnmpTrap: '127.0.0.1:9' did not acknowledge the inform (2 attempt(s) of 1s)</maml:para>
+          <maml:para>Nothing listens on port 9, so the inform is sent twice and never acknowledged: a non-terminating error, which -ErrorAction Stop makes stop a script.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Send-SnmpTrap.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Receive-SnmpTrap</maml:linkText>
+        <maml:uri>Receive-SnmpTrap.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-SnmpValue</maml:linkText>
+        <maml:uri>Set-SnmpValue.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Resolve-SnmpName</maml:linkText>
+        <maml:uri>Resolve-SnmpName.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>about_Fathom</maml:linkText>

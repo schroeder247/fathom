@@ -18,7 +18,7 @@ says what differs, and what Fathom doesn't do. It's for both administrator paths
 | `snmptranslate` | `fathom resolve`, `fathom describe` | `Resolve-SnmpName`, `Get-SnmpMibNode` | `resolve` turns a name into an OID and back; `describe` is `snmptranslate -Td`. |
 | `snmpstatus` | `fathom probe` | `Test-SnmpTarget` | Pings, then reads the name and the uptime. A device that doesn't answer is a result, not an error. |
 | `snmptrapd` | | `Receive-SnmpTrap` | Receives traps, and acknowledges informs. The CLI has no receiver. |
-| `snmptrap`, `snmpinform` | | | No command or cmdlet sends one. C# sends them ([Send and receive traps and informs](../how-to/traps-and-informs.md)). |
+| `snmptrap`, `snmpinform` | `fathom trap`, `fathom trap --inform` | `Send-SnmpTrap`, `Send-SnmpTrap -Inform` | The notification by its MIB name and its varbinds typed by the MIB, with no type letters; the uptime is optional (`--uptime`, `-Uptime`). A manager's address without a port is port 162. |
 | `snmpd` as an AgentX master | `fathom serve --agentx-master` | | Serves a recording, and `snmpd -X` subagents register with it. |
 | snmpsim's `.snmprec` files | `fathom snapshot`, `fathom serve` | `Export-SnmpSnapshot`, `Import-SnmpSnapshot` | The same file format: a recording made here plays in snmpsim, and snmpsim's play here. |
 | `snmpdf`, `snmpnetstat`, `snmpdelta`, `snmpusm`, `snmpvacm` | | | Not built. Read the objects they read with `get` and `table`. |

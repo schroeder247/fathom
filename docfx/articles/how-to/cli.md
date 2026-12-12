@@ -2,7 +2,7 @@
 
 `fathom` is the SDK at a terminal. Its commands are named for the task and mirror the
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
-reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
+reads rows and columns, `set` writes, `trap` sends a trap or an inform to a manager, `probe` asks whether a device is up and an agent, `describe` says what the
 MIB says of an object, `resolve` turns a name into an OID and back, and `export` writes a monitoring template, and `snapshot` and `serve` record a device and play it back.
 With a configuration, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
 `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
@@ -252,6 +252,66 @@ An object no loaded MIB defines has no syntax to type the value by, so `--type` 
 `counter32`, `counter64`, `gauge`, `timeticks`, `string`, `hex`, `oid` or `ipaddress` (net-snmp's letters `i u c
 s x o a t` are taken too). Without it, such an object is refused before anything is sent; with a MIB, `--type` is
 not needed and a disagreeing one is refused.
+
+## trap
+
+`trap` sends a notification to a manager: a trap, or with `--inform` an inform, which the manager acknowledges
+(`Send-SnmpTrap`). The notification is named by the MIB (`linkDown`, `coldStart`) or written as an OID, and its varbinds
+are object–value pairs typed by the MIB, as `set`'s are. An address without a port is the manager's port, 162, not an
+agent's 161:
+
+```text
+fathom trap 127.0.0.1:1162 linkDown ifIndex.2 2 ifAdminStatus.2 down
+```
+
+Output, on stderr; stdout stays empty:
+
+```text
+fathom: trap linkDown sent to 127.0.0.1:1162
+```
+
+A trap is not answered, so sent is all there is to say. `--inform` waits for the acknowledgement, and sends the same
+request again, as `--retries` says, until it comes:
+
+```text
+fathom trap 127.0.0.1:1162 linkUp ifIndex.2 2 --inform
+```
+
+Output:
+
+```text
+fathom: inform linkUp acknowledged by 127.0.0.1:1162
+```
+
+An inform nobody acknowledges exits `3`, no answer, as a read of a dark device does:
+
+```text
+fathom trap 127.0.0.1:9 coldStart --inform --timeout 1s
+```
+
+Output:
+
+```text
+warn: Fathom.SnmpNotificationSender[1501] Inform to 127.0.0.1:9 was never acknowledged after 3 attempt(s); the manager may not have it
+fathom: '127.0.0.1:9' did not acknowledge the inform (3 attempt(s) of 1s)
+```
+
+`--what-if` says what would be sent and where, and sends nothing:
+
+```text
+fathom trap 10.0.0.5 coldStart --what-if
+```
+
+Output:
+
+```text
+what if: send trap coldStart to 10.0.0.5:162
+```
+
+`--uptime 3d` sets the `sysUpTime.0` the notification carries, which is otherwise how long the `fathom` process has
+been up: a fraction of a second. A name the MIB defines as anything but a notification is refused with exit code `2`,
+and so is `--inform` at `--snmp-version 1`, which has no inform. To see what arrives, use a receiver:
+`Receive-SnmpTrap` in PowerShell, or net-snmp's `snmptrapd`.
 
 ## probe
 

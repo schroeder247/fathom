@@ -493,6 +493,7 @@ A request that can't work is refused before anything is sent, with exit code `2`
 - Poll on an interval, and keep every sample in a file.
 - Export a Zabbix template, or a Prometheus module, from what a device implements.
 - Record a device, and serve the recording as a device of your own.
+- Send a trap, or an inform the manager acknowledges.
 
 ### Read
 
@@ -500,6 +501,7 @@ A request that can't work is refused before anything is sent, with exit code `2`
    `watch`, and [export](../how-to/cli.md#export).
 2. [Record a device, and play it back](../how-to/cli.md#record-a-device-and-play-it-back), and
    [What a configuration logs](../how-to/cli.md#what-a-configuration-logs).
+3. [trap](../how-to/cli.md#trap): a notification to a manager.
 
 ### Try it
 
@@ -610,6 +612,27 @@ sysLocation.0 = dc-a, rack 5
 ```
 
 The recording is snmpsim's format, so it's a fixture for any test, and it answers until Ctrl+C.
+
+</details>
+
+**Exercise 5.5: Preview an alarm.** Without sending anything, see what `fathom trap` would send to a manager at
+`127.0.0.1` to say `core-1`'s second port went down.
+
+<details>
+<summary>Solution</summary>
+
+```text
+fathom trap 127.0.0.1 linkDown ifIndex.2 2 ifAdminStatus.2 down --what-if
+```
+
+Output:
+
+```text
+what if: send trap linkDown (ifIndex.2 = 2, ifAdminStatus.2 = down) to 127.0.0.1:162
+```
+
+An address without a port is port 162, where managers listen. Drop `--what-if` to send it; `--inform` waits for the
+manager to acknowledge, and exits `3` when it never does.
 
 </details>
 
@@ -786,6 +809,10 @@ fathom links --config fathom.yaml                         # the cables between t
 fathom watch --config fathom.yaml --output jsonl          # poll the configuration's watches
 fathom config validate --config fathom.yaml               # does it compose?
 fathom config show --target core-1 --config fathom.yaml   # what a target runs with, and who said it
+
+# Notifications
+fathom trap 10.0.0.5 coldStart                            # a trap, to the manager's port 162
+fathom trap 10.0.0.5 linkDown ifIndex.2 2 --inform        # an inform, acknowledged
 
 # Templates and recordings
 fathom export 10.0.0.1 > template.yaml                    # a Zabbix template
