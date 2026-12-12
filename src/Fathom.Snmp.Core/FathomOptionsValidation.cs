@@ -103,7 +103,9 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
             if (policy.Set is not { } set) continue;
             string here = $"Fathom:Policies:{policyName}:Set";
             if (set.InFlight is { } inFlight and < 1) problems.Add($"{here}:InFlight must be at least 1, not {inFlight}");
+            if (set.MaxRepetitions is { } page and < 1) problems.Add($"{here}:MaxRepetitions must be at least 1, not {page}; a page of nothing walks nowhere");
             if (set.Rate is { } rate and <= 0) problems.Add($"{here}:Rate must be positive, not {rate}");
+            if (set.Interval is { } cadence && cadence <= TimeSpan.Zero) problems.Add($"{here}:Interval: {cadence} is not a cadence; it must be positive");
             Ranges(here, set.Retries, set.Rate, problems);
             Breaker(here, set.Breaker, set.Deadline, set.Timeout, problems);
         }

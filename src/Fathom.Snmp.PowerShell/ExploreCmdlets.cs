@@ -158,8 +158,8 @@ internal static class SnmpArp
             entries.Add(entry);
         }
 
-        // The interface by the name an operator knows it by, read in one request for the interfaces the cache names:
-        // ifName (IF-MIB's ifXTable), else ifDescr. A device that answers neither keeps its interface numbers.
+        // The interface by the name an operator knows it by, read for the interfaces the cache names: ifName (IF-MIB's
+        // ifXTable), else ifDescr. A device that answers neither keeps its interface numbers.
         Dictionary<int, string> names = InterfaceNames(device, [.. entries.Select(entry => (int)entry.Properties["Interface"].Value).Distinct()], cancellationToken);
         foreach (PSObject entry in entries)
             entry.Properties.Add(new PSNoteProperty("InterfaceName", names.GetValueOrDefault((int)entry.Properties["Interface"].Value)));
@@ -168,29 +168,23 @@ internal static class SnmpArp
 
     private static Dictionary<int, string> InterfaceNames(ISnmpQueryable device, int[] interfaces, CancellationToken cancellationToken)
     {
+        // ifName first, the short name (Gi1/0/1), then ifDescr for what it left unnamed: two requests, so a device without
+        // IF-MIB's ifXTable -- whose v1 agent refuses the whole PDU for one missing name -- still names its interfaces.
         var names = new Dictionary<int, string>();
-        if (interfaces.Length == 0) return names;
-        var asked = new List<SnmpObjectReference>();
-        foreach (int index in interfaces)
+        foreach (string column in (string[])["ifName", "ifDescr"])
         {
-            asked.Add(SnmpMib.Default.Reference($"ifName.{index}"));
-            asked.Add(SnmpMib.Default.Reference($"ifDescr.{index}"));
-        }
-
-        try
-        {
-            foreach (SnmpVariableSample sample in device.GetAsync(asked, cancellationToken).ToBlockingEnumerable(cancellationToken))
+            int[] unnamed = [.. interfaces.Where(index => !names.ContainsKey(index))];
+            if (unnamed.Length == 0) break;
+            try
             {
-                if (sample.Failure is not null || sample.Value.IsException || sample.Object.Oid.Count == 0) continue;
-                int index = (int)sample.Object.Oid[^1];
-                string text = sample.Value.As<string>();
-                // ifName first: it is the short name (Gi1/0/1) where ifDescr may be the long one.
-                if (text.Length > 0 && (sample.Object.Name.StartsWith("ifName", StringComparison.Ordinal) || !names.ContainsKey(index))) names[index] = text;
+                foreach (SnmpVariableSample sample in device.GetAsync([.. unnamed.Select(index => SnmpMib.Default.Reference($"{column}.{index}"))], cancellationToken).ToBlockingEnumerable(cancellationToken))
+                    if (sample.Failure is null && !sample.Value.IsException && sample.Value.As<string>() is { Length: > 0 } text)
+                        names[(int)sample.Object.Oid.Arcs[^1]] = text;
             }
-        }
-        catch (Exception unread) when (unread is SnmpException or TimeoutException or InvalidOperationException)
-        {
-            // The names are a courtesy: the entries stand without them.
+            catch (Exception unread) when (unread is SnmpException or TimeoutException or InvalidOperationException)
+            {
+                // The names are a courtesy: the entries stand without them, and the next column may still answer.
+            }
         }
 
         return names;

@@ -103,7 +103,7 @@ public sealed class ModuleMetadataTests : IAsyncLifetime
     {
         // What has no view of its own, and why: text, nothing, a hashtable (the shell's own view), and records whose
         // columns are a table's or a compiled module's, each given its default columns as it is written.
-        string[] own = ["System.String", "System.Void", "System.Collections.Specialized.OrderedDictionary", "System.Management.Automation.PSObject", SnmpRowView.TypeName];
+        string[] own = ["System.String", "System.Void", "System.Collections.Specialized.OrderedDictionary", "System.Collections.Generic.IReadOnlyDictionary`2", "System.Management.Automation.PSObject", SnmpRowView.TypeName];
         var declared = new SortedSet<string>(StringComparer.Ordinal);
         foreach (Type cmdlet in typeof(GetSnmpValueCommand).Assembly.GetTypes().Where(type => type.GetCustomAttributes(typeof(CmdletAttribute), false).Length > 0))
             foreach (OutputTypeAttribute output in cmdlet.GetCustomAttributes(typeof(OutputTypeAttribute), false).Cast<OutputTypeAttribute>())
@@ -203,6 +203,17 @@ public sealed class ModuleMetadataTests : IAsyncLifetime
     {
         Collection<PSObject> said = Run($"$entry = Get-SnmpArpEntry -Target {Address} -Community public; $entry.InterfaceName; $entry.Interface; ($entry | Out-String -Width 200) -match 'Gi1/0/1'");
         Assert.Equal(["Gi1/0/1", "1", "True"], said.Select(value => value.ToString()));
+    }
+
+    /// <summary>A device with no ifXTable names its interfaces by ifDescr: asked apart from ifName, which it cannot answer.</summary>
+    [Fact]
+    public async Task An_ARP_entry_names_its_interface_by_ifDescr_where_there_is_no_ifName()
+    {
+        await using ISnmpListener old = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.1"), SnmpValue.OctetString("eth0"u8.ToArray()))], SnmpMib.Default)   // ifDescr.1
+            .With(SnmpVariableSet.From([new IpMib.IpNetToPhysicalEntry { Index = Oid.Parse("1.1.4.10.40.0.9"), IpNetToPhysicalPhysAddress = System.Net.NetworkInformation.PhysicalAddress.Parse("AA-BB-CC-DD-EE-09"), IpNetToPhysicalType = IpMib.IpNetToPhysicalTypeValue.Dynamic, IpNetToPhysicalState = IpMib.IpNetToPhysicalStateValue.Reachable }]))
+            .Serve();
+
+        Assert.Equal("eth0", Run($"(Get-SnmpArpEntry -Target 127.0.0.1:{old.EndPoint.Port} -Community public).InterfaceName").Single().ToString());
     }
 
     /// <summary>

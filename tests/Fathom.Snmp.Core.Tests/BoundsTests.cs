@@ -103,6 +103,8 @@ public sealed class BoundsTests
     [InlineData("Fathom:Environments:lab:Scopes:dc-a:Rate", "2000000", "Fathom:Environments:lab:Scopes:dc-a:Rate must be at most 1000000")]
     [InlineData("Fathom:Policies:p:Set:Retries", "40", "Fathom:Policies:p:Set:Retries must be between 0 and 16")]
     [InlineData("Fathom:Policies:p:Set:InFlight", "0", "Fathom:Policies:p:Set:InFlight must be at least 1")]
+    [InlineData("Fathom:Policies:p:Set:MaxRepetitions", "0", "Fathom:Policies:p:Set:MaxRepetitions must be at least 1")]
+    [InlineData("Fathom:Policies:p:Set:Interval", "0", "Fathom:Policies:p:Set:Interval: 00:00:00 is not a cadence")]
     [InlineData("Fathom:Agents:sim:Concurrency", "0", "Fathom:Agents:sim:Concurrency must be between 1 and 4096")]
     [InlineData("Fathom:Channels:uplink:Channel:Port", "70000", "Fathom:Channels:uplink:Channel")]
     public void A_word_outside_its_bounds_is_refused_at_start_where_it_is(string key, string value, string said)

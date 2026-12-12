@@ -174,7 +174,7 @@ internal sealed class CliSyntax
 
     public Option<TimeSpan?> Uptime { get; } = new("--uptime")
     {
-        Description = "The sender's sysUpTime.0 the notification carries: 42s, 3d, 00:10:00 (default: how long this process has been up).",
+        Description = "The sender's sysUpTime.0 the notification carries: 42s, 3d, 00:10:00, at most about 497 days, what TimeTicks holds (default: how long this process has been up).",
         HelpName = "duration",
         CustomParser = ParseUptime,
     };
@@ -211,7 +211,7 @@ internal sealed class CliSyntax
 
     public Argument<string[]> Assignments { get; } = new("object value") { Description = "Pairs of an object and the value to write, typed by the MIB.", Arity = ArgumentArity.OneOrMore };
 
-    public Argument<string> Manager { get; } = new("manager") { Description = "Where to send it: an address (host, host:port, [v6]:port; port 162 unless given), or with a configuration a target's name." };
+    public Argument<string> Manager { get; } = new("manager") { Description = "Where to send it: an address (host, host:port, [v6]:port), or with a configuration a target's name; port 162 unless its address gives one." };
 
     public Argument<string> Notification { get; } = new("notification") { Description = "The notification, by its MIB name (linkDown, coldStart) or OID: its snmpTrapOID.0." };
 
@@ -729,8 +729,8 @@ internal sealed class CliSyntax
     private static TimeSpan? ParseTimeout(ArgumentResult result)
     {
         string text = result.Tokens[0].Value;
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
-            return TimeSpan.FromSeconds(seconds);
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0 && FathomDuration.FromSeconds(seconds) is { } bare)
+            return bare;
         if (FathomDuration.TryParse(text) is { } duration) return duration;
         result.AddError($"--timeout takes a duration such as 2s, 500ms or 00:00:02, not '{text}'");
         return null;
@@ -739,11 +739,13 @@ internal sealed class CliSyntax
     private static TimeSpan? ParseUptime(ArgumentResult result)
     {
         string text = result.Tokens[0].Value;
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds >= 0)
-            return TimeSpan.FromSeconds(seconds);
-        if (FathomDuration.TryParse(text) is { } duration && duration >= TimeSpan.Zero) return duration;
-        result.AddError($"--uptime takes a duration such as 42s, 3d or 00:10:00, not '{text}'");
-        return null;
+        TimeSpan? uptime = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds >= 0
+            ? FathomDuration.FromSeconds(seconds)
+            : FathomDuration.TryParse(text) is { } duration && duration >= TimeSpan.Zero ? duration : null;
+        if (uptime is null) result.AddError($"--uptime takes a duration such as 42s, 3d or 00:10:00, not '{text}'");
+        // TimeTicks is 32 bits of hundredths of a second: a longer uptime would arrive wrapped, as a much shorter one.
+        else if (uptime > SnmpNotifications.LongestUptime) result.AddError($"--uptime is at most {SnmpNotifications.LongestUptime} (TimeTicks counts 2^32 hundredths of a second), not {uptime}");
+        return uptime;
     }
 
     private static int? ParseCount(ArgumentResult result, string option, int minimum)

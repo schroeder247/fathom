@@ -288,8 +288,10 @@ public static class FathomConfigurationExtensions
     }
 
     // What a value says beyond its defaults: an object's keys that differ, a map's entries each against a fresh element,
-    // and anything else whole where it differs at all.
-    private static JsonNode? Beyond(JsonNode? said, JsonNode? defaults, JsonTypeInfo? contract)
+    // and anything else whole where it differs at all. Where the defaults hold nothing for a key -- a section that is null
+    // until set (AgentX's Master), a map's entry -- the key being there is itself what was said: when nothing beneath it
+    // differs from a fresh one, it is written whole rather than dropped, so `Master = new()` stays a master.
+    private static JsonNode? Beyond(JsonNode? said, JsonNode? defaults, JsonTypeInfo? contract, bool present = false)
     {
         if (said is JsonObject written && contract?.Kind is JsonTypeInfoKind.Object or JsonTypeInfoKind.Dictionary)
         {
@@ -300,10 +302,11 @@ public static class FathomConfigurationExtensions
                 JsonTypeInfo? inner = contract.Kind is JsonTypeInfoKind.Dictionary
                     ? element
                     : contract.Properties.FirstOrDefault(property => property.Name == key) is { } property ? contract.Options.GetTypeInfo(property.PropertyType) : null;
-                if (Beyond(value, (defaults as JsonObject)?[key] ?? Fresh(inner), inner) is { } differs) kept[key] = differs;
+                JsonNode? defaulted = (defaults as JsonObject)?[key];
+                if (Beyond(value, defaulted ?? Fresh(inner), inner, present: defaulted is null) is { } differs) kept[key] = differs;
             }
 
-            return kept.Count == 0 ? null : kept;
+            return kept.Count > 0 ? kept : present && written.Count > 0 ? written.DeepClone() : null;
         }
 
         return said is null || JsonNode.DeepEquals(said, defaults) ? null : said.DeepClone();

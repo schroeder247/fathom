@@ -206,6 +206,9 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     /// <summary>The port an address given without one means: an agent's, 161; a manager's, 162, for a cmdlet that sends to one.</summary>
     private protected virtual int AddressPort => SnmpAddress.DefaultPort;
 
+    /// <summary>A device the context declares, as this cmdlet reaches it: as declared, or as a manager for a cmdlet that sends to one.</summary>
+    private protected virtual SnmpTarget Declared(IFathomTargetNode node) => node.Target;
+
     /// <summary>A channel to it, minted by the context.</summary>
     protected ISnmpChannel Open() => Context.Channels.Create(Device);
 
@@ -216,9 +219,9 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     private SnmpTarget Resolve(object target) => (target is PSObject wrapped ? wrapped.BaseObject : target) switch
     {
         SnmpTarget device => device,
-        IFathomTargetNode node => Override(node.Target),
+        IFathomTargetNode node => Override(Declared(node)),
         // A neighbour heard on LLDP: the device it names when that is in the context, else the address it is managed at.
-        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Context.Environments.TryGet(named, out IFathomTargetNode? known) => Override(known.Target),
+        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Context.Environments.TryGet(named, out IFathomTargetNode? known) => Override(Declared(known)),
         SnmpNeighbor neighbor when neighbor.ManagementAddresses.Count > 0 => new SnmpTarget
         {
             Name = neighbor.SystemName is { Length: > 0 } named ? named : neighbor.ChassisId,
@@ -229,7 +232,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         SnmpNeighbor neighbor => throw new UnusableTargetException(
             $"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the context and reports no management address",
             "NeighborNotManaged", ErrorCategory.ObjectNotFound, neighbor),
-        string name when Context.Environments.TryGet(name, out IFathomTargetNode? node) => Override(node.Target),
+        string name when Context.Environments.TryGet(name, out IFathomTargetNode? node) => Override(Declared(node)),
         string address => Override(new SnmpTarget
         {
             Name = address,
@@ -831,6 +834,7 @@ public sealed class InvokeSnmpWalkCommand : SnmpReadCmdletBase
 [Cmdlet(VerbsCommon.Get, "SnmpTable")]
 [OutputType(SnmpRowView.TypeName)]
 [OutputType(typeof(PSObject))]
+[OutputType("System.Collections.Generic.IReadOnlyDictionary`2")]
 public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
 {
     /// <summary>The table: its descriptor (<c>ifTable</c>, <c>IF-MIB::ifTable</c>) or its OID (<c>1.3.6.1.2.1.2.2</c>). Anything else is refused.</summary>
@@ -1009,8 +1013,9 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
                 : Type is SmiType.ObjectIdentifier ? SnmpValue.ObjectIdentifier(Oid.TryParse(Value, out Oid dotted) ? dotted : Mib.Resolve(Value).Oid)
                 : SnmpValue.From(Value, Type);
         }
-        catch (FormatException wrong)
+        catch (Exception wrong) when (wrong is FormatException or OverflowException or ArgumentException)
         {
+            // Out of the syntax's range (99999999999 as an Integer32) is as wrong as not a number at all: the same error.
             ThrowTerminatingError(new ErrorRecord(new PSArgumentException(wrong.Message, wrong), "InvalidSnmpValue", ErrorCategory.InvalidArgument, Value));
             return;
         }

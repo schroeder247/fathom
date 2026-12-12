@@ -419,6 +419,25 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A trap to a configured name reaches the manager.** `fathom trap nms-1` and `Send-SnmpTrap -Target nms-1`, where
+  `nms-1` is a target of the configuration with no port in its address, sent to 161, an agent's port, where no receiver
+  listens, and said it was sent. A declared target sent a notification is a manager now: on 162 unless its address names
+  a port, as an address given alone is (`SnmpNotifications.Manager`).
+- **A duration too long for a time span is refused, never thrown.** `--uptime 1e300`, `--timeout Infinity`, a
+  shell's `-Interval 1e300` and a file's `Interval: 99999999999d` threw an overflow (a stack trace on the command line,
+  an error naming no key from a file); each is refused as any other bad duration is (`FathomDuration.FromSeconds`).
+- **An uptime is what TimeTicks carries.** A trap's uptime over about 497 days (2^32 hundredths of a second) wrapped
+  and arrived as a much shorter one; `--uptime`, `-Uptime` and `WithUptime` refuse it (`SnmpNotifications.LongestUptime`).
+- **A value out of its syntax's range is a named error in the shell.** `Set-SnmpValue` and `Send-SnmpTrap` turned a
+  value that is not a number into `InvalidSnmpValue` but let one out of range (`99999999999` as an Integer32) escape as a
+  raw overflow; both are `InvalidSnmpValue` now, as on the command line.
+- **A policy's `Set` holds to a level's bounds.** `MaxRepetitions: 0` and a zero `Interval` in a policy's `Set` were
+  taken, and refused only in an environment or a scope; they are refused where they are written now.
+- **`WithAgentX` keeps a master or subagent whose every word is a default.** `Master = new()` and an empty subagent
+  were dropped as saying nothing; a section that is null until set is kept when it is set.
+- **An ARP entry names its interface on a device without ifXTable.** ifName and ifDescr were asked in one request, which
+  an SNMPv1 agent refuses whole for the missing ifName; ifDescr is asked for what ifName left unnamed.
+
 - **A query that names a scalar bare keeps its reading.** `env.Where(s => s.Object.Name == "sysDescr")`, as the SDK's
   own documentation writes one, asked for `sysDescr` and then kept nothing, because the reading is named `sysDescr.0`.
   It keeps it now, as every expression that names a scalar bare does.

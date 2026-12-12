@@ -49,9 +49,20 @@ public sealed class SendSnmpTrapCommand : SnmpCmdletBase
 
     private protected override int AddressPort => SnmpAddress.NotificationPort;
 
+    // A name the context declares is sent to as a manager: on 162 unless its address says a port.
+    private protected override SnmpTarget Declared(IFathomTargetNode node) => SnmpNotifications.Manager(node);
+
     /// <inheritdoc/>
     protected override void ProcessTarget()
     {
+        if (Uptime is { } asked && (asked < TimeSpan.Zero || asked > SnmpNotifications.LongestUptime))
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                new PSArgumentException($"-Uptime is at most {SnmpNotifications.LongestUptime} (TimeTicks counts 2^32 hundredths of a second) and not negative, not {asked}; a longer one would arrive wrapped"),
+                "UptimeOutOfRange", ErrorCategory.InvalidArgument, asked));
+            return;
+        }
+
         Oid identity = Mib.Resolve(Notification).Oid;
         if (Mib.Find(identity) is { } node && node.Oid == identity && node.Kind is not MibNodeKind.Notification)
         {
@@ -116,7 +127,7 @@ public sealed class SendSnmpTrapCommand : SnmpCmdletBase
             {
                 payload.Add(new global::Fathom.Snmp.Varbind(oid, Mib.Parse(text, definition!)));
             }
-            catch (FormatException wrong)
+            catch (Exception wrong) when (wrong is FormatException or OverflowException or ArgumentException)
             {
                 ThrowTerminatingError(new ErrorRecord(new PSArgumentException($"'{text}' cannot be sent as {name}: {wrong.Message}", wrong), "InvalidSnmpValue", ErrorCategory.InvalidArgument, name));
             }

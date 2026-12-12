@@ -259,7 +259,8 @@ not needed and a disagreeing one is refused.
 `trap` sends a notification to a manager: a trap, or with `--inform` an inform, which the manager acknowledges
 (`Send-SnmpTrap`). The notification is named by the MIB (`linkDown`, `coldStart`) or written as an OID, and its varbinds
 are object–value pairs typed by the MIB, as `set`'s are. An address without a port is the manager's port, 162, not an
-agent's 161:
+agent's 161, and so is a target `--config` names whose address names no port. `--uptime` is at most what TimeTicks
+carries, about 497 days:
 
 ```text
 fathom trap 127.0.0.1:1162 linkDown ifIndex.2 2 ifAdminStatus.2 down

@@ -4530,7 +4530,7 @@ False</maml:para>
       <command:noun>SnmpArpEntry</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Target (the device it came from), Interface (the ifIndex it was learned on), InterfaceName (that interface's ifName, else its ifDescr, read in one request for the interfaces the cache names; empty where the device answers neither), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). The view names the interface, and shows its number only where the device gave no name.
+      <maml:para>Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Target (the device it came from), Interface (the ifIndex it was learned on), InterfaceName (that interface's ifName, else its ifDescr, read for just the interfaces the cache names, ifDescr asked apart so a device without ifXTable still answers it; empty where the device answers neither), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). The view names the interface, and shows its number only where the device gave no name.
 
 Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address, not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
@@ -8525,7 +8525,7 @@ enterprises.99999.7.1</maml:para>
       <command:noun>SnmpTrap</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Send-SnmpTrap sends one notification to each manager -Target names: an address, a name in the context, or anything a device cmdlet takes. An address without a port is UDP 162, where managers listen (RFC 3417), not an agent's 161.
+      <maml:para>Send-SnmpTrap sends one notification to each manager -Target names: an address, a name in the context, or anything a device cmdlet takes. An address without a port is UDP 162, where managers listen (RFC 3417), not an agent's 161, and so is a name the context declares whose address names no port: a target row's address otherwise means an agent's.
 
 The notification is its snmpTrapOID.0: a NOTIFICATION-TYPE's name, such as `linkDown` or `coldStart`, or the dotted OID of one no loaded MIB defines. A name the MIB defines as anything else, such as `sysName`, is refused. -Varbind is its payload, object names and their values typed by the MIB as Set-SnmpValue types one: an enumeration by its label, an OID by its name. `[ordered]@{}` keeps their order; a value that is already an SnmpValue goes as it is. The sysUpTime.0 it carries is how long this session has been up, unless -Uptime says.
 
@@ -8685,7 +8685,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The manager: an address (`host`, `host:port`, `[::1]:162`; port 162 when not given), a name the context declares, or anything a device cmdlet takes as its target. Several are each sent to in turn.</maml:para>
+          <maml:para>The manager: an address (`host`, `host:port`, `[::1]:162`; port 162 when not given), a name the context declares (on 162 unless its declared address names a port), or anything a device cmdlet takes as its target. Several are each sent to in turn.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -8705,7 +8705,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Uptime</maml:name>
         <maml:description>
-          <maml:para>The sender's sysUpTime.0 the notification carries: `42s`, `3d`, `00:10:00`, or a timespan. When not given, how long this session has been up.</maml:para>
+          <maml:para>The sender's sysUpTime.0 the notification carries: `42s`, `3d`, `00:10:00`, or a timespan. When not given, how long this session has been up. At most what TimeTicks carries, 2^32 hundredths of a second (about 497 days): a longer one is refused (UptimeOutOfRange) rather than sent wrapped.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
         <dev:type>

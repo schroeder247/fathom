@@ -11,6 +11,15 @@ namespace Fathom;
 /// </summary>
 public static class FathomDuration
 {
+    /// <summary>
+    /// A bare number of seconds as a duration — the shell's and the command line's form, where a configuration takes
+    /// none — or <see langword="null"/> when no duration holds it: not a finite number, or past what a
+    /// <see cref="TimeSpan"/> can say (<c>1e300</c>, <c>Infinity</c>), which <see cref="TimeSpan.FromSeconds(double)"/> would throw on.
+    /// </summary>
+    /// <param name="seconds">The number.</param>
+    public static TimeSpan? FromSeconds(double seconds)
+        => double.IsFinite(seconds) && Math.Abs(seconds) < TimeSpan.MaxValue.TotalSeconds ? TimeSpan.FromSeconds(seconds) : null;
+
     /// <summary>The duration a value written with a unit means, or <see langword="null"/> when it is not one.</summary>
     /// <param name="text">The value as written.</param>
     /// <remarks>
@@ -26,13 +35,9 @@ public static class FathomDuration
         if (text.Length > unit && char.IsDigit(text[0]) && text[^1] is 's' or 'm' or 'h' or 'd'
             && double.TryParse(text[..^unit], NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && value > 0)
         {
-            return unit == 2 ? TimeSpan.FromMilliseconds(value) : text[^1] switch
-            {
-                's' => TimeSpan.FromSeconds(value),
-                'm' => TimeSpan.FromMinutes(value),
-                'h' => TimeSpan.FromHours(value),
-                _ => TimeSpan.FromDays(value),
-            };
+            // A value no TimeSpan holds (99999999999d) is no duration: refused as any other text is, never thrown.
+            double milliseconds = value * (unit == 2 ? 1 : text[^1] switch { 's' => 1_000d, 'm' => 60_000d, 'h' => 3_600_000d, _ => 86_400_000d });
+            return double.IsFinite(milliseconds) && milliseconds < TimeSpan.MaxValue.TotalMilliseconds ? TimeSpan.FromMilliseconds(milliseconds) : null;
         }
 
         // The binder's own text is hh:mm:ss, with its colons. TimeSpan.Parse also takes a bare "5", as five days:

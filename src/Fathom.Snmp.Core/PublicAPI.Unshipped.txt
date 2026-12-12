@@ -5266,6 +5266,7 @@ static Fathom.FathomDataPlane.Over(Fathom.FathomPollPlan! plan, params System.Co
 static Fathom.FathomDataPlane.Over(System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples) -> Fathom.FathomDataPlane!
 static Fathom.FathomDataPlane.Watching(Fathom.FathomEnvironments! root, System.Collections.Generic.IReadOnlyList<Fathom.FathomWatch!>! watches, Microsoft.Extensions.Logging.ILogger? logger = null) -> Fathom.FathomDataPlane!
 static Fathom.FathomDiscovery.Services(Fathom.FathomConfiguration! configuration) -> System.Collections.Generic.IEnumerable<string!>!
+static Fathom.FathomDuration.FromSeconds(double seconds) -> System.TimeSpan?
 static Fathom.FathomDuration.Normalized(string? text) -> string?
 static Fathom.FathomDuration.TryParse(string? text) -> System.TimeSpan?
 static Fathom.FathomEffectiveSetting.operator !=(Fathom.FathomEffectiveSetting? left, Fathom.FathomEffectiveSetting? right) -> bool
@@ -6422,6 +6423,7 @@ static Fathom.SnmpNotification.operator !=(Fathom.SnmpNotification? left, Fathom
 static Fathom.SnmpNotification.operator ==(Fathom.SnmpNotification? left, Fathom.SnmpNotification? right) -> bool
 static Fathom.SnmpNotifications.Inform(Fathom.Snmp.Oid trapOid) -> Fathom.SnmpNotificationBuilder!
 static Fathom.SnmpNotifications.Inform(Fathom.Snmp.Oid trapOid, Fathom.ISnmpNotificationSender! sender) -> Fathom.SnmpNotificationBuilder!
+static Fathom.SnmpNotifications.Manager(Fathom.IFathomTargetNode! node) -> Fathom.Snmp.SnmpTarget!
 static Fathom.SnmpNotifications.ProcessUptime.get -> System.TimeSpan
 static Fathom.SnmpNotifications.RequireSendable(Fathom.Snmp.SnmpVersion version, Fathom.Snmp.PduType kind) -> void
 static Fathom.SnmpNotifications.Trap(Fathom.Snmp.Oid trapOid) -> Fathom.SnmpNotificationBuilder!
@@ -6524,6 +6526,7 @@ static Fathom.SnmpVariableSet.FromJson(string! json, Fathom.SnmpMib? mib = null,
 static Fathom.SnmpVariableSet.Load(string! path, Fathom.SnmpMib? mib = null) -> Fathom.SnmpVariableSet!
 static Fathom.UsmEngineCache.DefaultRetention.get -> System.TimeSpan
 static Fathom.VacmAgentExtensions.WithVacm(this Fathom.ISnmpAgent! agent, Fathom.Vacm! vacm) -> Fathom.ISnmpAgent!
+static readonly Fathom.SnmpNotifications.LongestUptime -> System.TimeSpan
 static readonly Fathom.SnmpNotifications.SnmpTrapOid0 -> Fathom.Snmp.Oid
 static readonly Fathom.SnmpNotifications.SysUpTime0 -> Fathom.Snmp.Oid
 virtual Fathom.FathomContainer.DisposeAsync() -> System.Threading.Tasks.ValueTask

@@ -1085,6 +1085,28 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal("down", Text(Run($"Get-SnmpValue {Address} ifAdminStatus.1").Single(), "Value"));   // nothing was sent
     }
 
+    /// <summary>
+    /// A value outside its syntax's range is the same error as one that is not a number at all, for a write and a trap:
+    /// <c>99999999999</c> as an Integer32 escaped as a raw overflow, with no error ID. An uptime TimeTicks cannot carry is
+    /// refused rather than wrapped.
+    /// </summary>
+    [Theory]
+    [InlineData("Set-SnmpValue {0} -Object 1.3.6.1.4.1.99999.7.1.0 -Value 99999999999 -Type Integer -Confirm:$false", "InvalidSnmpValue")]
+    [InlineData("Send-SnmpTrap -Target 127.0.0.1:9 -Notification linkDown -Varbind @{{ 'ifIndex.2' = '99999999999' }} -WhatIf", "InvalidSnmpValue")]
+    [InlineData("Send-SnmpTrap -Target 127.0.0.1:9 -Notification coldStart -Uptime 500d -WhatIf", "UptimeOutOfRange")]
+    public void A_value_or_an_uptime_out_of_range_is_a_named_error(string script, string id)
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript(string.Format(System.Globalization.CultureInfo.InvariantCulture, script, Address));
+
+        try { shell.Invoke(); }
+        catch (RuntimeException terminating) { Assert.StartsWith(id, terminating.ErrorRecord.FullyQualifiedErrorId, StringComparison.Ordinal); return; }
+
+        Assert.True(shell.HadErrors);
+        Assert.StartsWith(id, shell.Streams.Error[0].FullyQualifiedErrorId, StringComparison.Ordinal);
+    }
+
     // ── the context ────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>A session has a root from the start: the empty configuration, realised.</summary>

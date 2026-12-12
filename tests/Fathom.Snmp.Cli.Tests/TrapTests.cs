@@ -89,6 +89,49 @@ public sealed class TrapTests
         Assert.Equal(ColdStart, (await arrived).TrapOid);
     }
 
+    /// <summary>An uptime no duration holds is a usage error, and one TimeTicks cannot carry is refused rather than wrapped.</summary>
+    [Theory]
+    [InlineData("1e300", "--uptime takes a duration")]
+    [InlineData("Infinity", "--uptime takes a duration")]
+    [InlineData("99999999999d", "--uptime takes a duration")]
+    [InlineData("500d", "--uptime is at most")]
+    public async Task An_uptime_out_of_range_is_a_usage_error(string uptime, string said)
+    {
+        (int code, _, string error) = await Cli.RunAsync("trap", "127.0.0.1", "coldStart", "--uptime", uptime, "--what-if");
+
+        Assert.Equal(CliExit.Usage, code);
+        Assert.Contains(said, error, StringComparison.Ordinal);
+    }
+
+    /// <summary>A target the configuration names is sent to as a manager: on 162 unless its address names a port.</summary>
+    [Fact]
+    public async Task A_configured_name_is_a_manager_on_162_unless_its_address_says()
+    {
+        string path = Path.Combine(Directory.CreateTempSubdirectory("fathom-trap-").FullName, "fathom.yaml");
+        await File.WriteAllTextAsync(path, """
+            Fathom:
+              Environments:
+                ops:
+                  Targets:
+                    - { Name: nms-1, Address: 10.0.0.5 }
+                    - { Name: nms-2, Address: "10.0.0.6:1162" }
+            """);
+        try
+        {
+            (int one, string first, string error) = await Cli.RunAsync("trap", "nms-1", "coldStart", "--config", path, "--what-if");
+            Assert.True(one == 0, error);
+            Assert.Equal("what if: send trap coldStart to 10.0.0.5:162", first.Trim());
+
+            (int two, string second, error) = await Cli.RunAsync("trap", "nms-2", "coldStart", "--config", path, "--what-if");
+            Assert.True(two == 0, error);
+            Assert.Equal("what if: send trap coldStart to 10.0.0.6:1162", second.Trim());
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task A_name_that_is_not_a_notification_is_refused()
     {

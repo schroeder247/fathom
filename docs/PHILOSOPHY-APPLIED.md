@@ -1556,6 +1556,14 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   Zabbix keys and a write's confirmation, which name the instance exactly. Rejected: changing `Object.Name` to drop `.0`,
   which would break every file, export and expression that names the instance; and matching a bare name on `StartsWith`
   and the like, whose argument is text, not a name.
+- *A declared target sent a notification is a manager.* Found by the full bug hunt the maintainer asked for: a target's
+  address without a port means an agent's 161, so `fathom trap nms-1` sent where no receiver listens and reported
+  success. A target the configuration declares, used as a notification's destination, takes the manager's port, 162,
+  where its declared address names none, as an address given alone does (`SnmpNotifications.Manager`, read from the
+  target's own configured `Address`, so a port written there stands). Rejected: requiring managers to be declared with
+  `:162`, a rule no one would know until a trap went missing. The same hunt bounded what overflowed or wrapped
+  silently: a duration no `TimeSpan` holds is refused, never thrown (`FathomDuration.FromSeconds`), and an uptime is what
+  TimeTicks carries (`SnmpNotifications.LongestUptime`).
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

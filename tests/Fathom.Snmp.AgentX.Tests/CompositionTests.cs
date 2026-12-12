@@ -140,6 +140,25 @@ public sealed class CompositionTests
             (read.Master!.Agent, read.Master.Listen[0], read.Subagents["ups"].Subtrees[0], read.Subagents["ups"].PingInterval, read.Subagents["ups"].Priority));
     }
 
+    /// <summary>
+    /// A master or a subagent whose every word is a default is still there: <c>Master = new()</c> makes this process a
+    /// master, with net-snmp's socket and timeout, and was dropped from the section as saying nothing.
+    /// </summary>
+    [Fact]
+    public void WithAgentX_keeps_a_master_or_a_subagent_that_says_only_that_it_is_there()
+    {
+        FathomConfiguration configuration = new FathomConfiguration().WithAgentX(agentx =>
+        {
+            agentx.Master = new SnmpAgentXMasterOptions();
+            agentx.Subagents["ups"] = new SnmpAgentXSubagentOptions();
+        });
+
+        var read = new SnmpAgentXOptions();
+        configuration.GetSection("AgentX", typeof(SnmpAgentXOptions)).Bind(read, binder => binder.ErrorOnUnknownConfiguration = true);
+        Assert.NotNull(read.Master);
+        Assert.Equal(("0660", 127), (read.Master.SocketPermissions, read.Subagents["ups"].Priority));
+    }
+
     [Fact]
     public void A_master_naming_no_agent_extends_the_only_one()
     {

@@ -194,12 +194,12 @@ fathom get 127.0.0.1:1161 sysName sysUpTime --community public
 Output (a scope's targets answer together, in whatever order they reply):
 
 ```text
-core-1	sysName.0 = core-1
-core-1	sysUpTimeInstance = 3.04:05:06
-core-2	sysLocation.0 = dc-a, rack 5
-core-1	sysLocation.0 = dc-a, rack 4
-sysName.0 = core-1
-sysUpTimeInstance = 3.04:05:06
+core-1	sysName = core-1
+core-1	sysUpTime = 3.04:05:06.00
+core-2	sysLocation = dc-a, rack 5
+core-1	sysLocation = dc-a, rack 4
+sysName = core-1
+sysUpTime = 3.04:05:06.00
 ```
 
 ### What one file gives you

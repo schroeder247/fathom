@@ -21,7 +21,7 @@ Get-SnmpArpEntry [-Target] <Object> [-Community <string>] [-Timeout <timespan>] 
 
 ## DESCRIPTION
 
-Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Target (the device it came from), Interface (the ifIndex it was learned on), InterfaceName (that interface's ifName, else its ifDescr, read in one request for the interfaces the cache names; empty where the device answers neither), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). The view names the interface, and shows its number only where the device gave no name.
+Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Target (the device it came from), Interface (the ifIndex it was learned on), InterfaceName (that interface's ifName, else its ifDescr, read for just the interfaces the cache names, ifDescr asked apart so a device without ifXTable still answers it; empty where the device answers neither), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). The view names the interface, and shows its number only where the device gave no name.
 
 Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address, not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 

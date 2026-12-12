@@ -22,7 +22,7 @@ Send-SnmpTrap [-Target] <Object> [-Notification] <String> [-Varbind <IDictionary
 
 ## DESCRIPTION
 
-Send-SnmpTrap sends one notification to each manager -Target names: an address, a name in the context, or anything a device cmdlet takes. An address without a port is UDP 162, where managers listen (RFC 3417), not an agent's 161.
+Send-SnmpTrap sends one notification to each manager -Target names: an address, a name in the context, or anything a device cmdlet takes. An address without a port is UDP 162, where managers listen (RFC 3417), not an agent's 161, and so is a name the context declares whose address names no port: a target row's address otherwise means an agent's.
 
 The notification is its snmpTrapOID.0: a NOTIFICATION-TYPE's name, such as `linkDown` or `coldStart`, or the dotted OID of one no loaded MIB defines. A name the MIB defines as anything else, such as `sysName`, is refused. -Varbind is its payload, object names and their values typed by the MIB as Set-SnmpValue types one: an enumeration by its label, an OID by its name. `[ordered]@{}` keeps their order; a value that is already an SnmpValue goes as it is. The sysUpTime.0 it carries is how long this session has been up, unless -Uptime says.
 
@@ -92,7 +92,7 @@ Nothing listens on port 9, so the inform is sent twice and never acknowledged: a
 ## PARAMETERS
 
 ### -Target
-The manager: an address (`host`, `host:port`, `[::1]:162`; port 162 when not given), a name the context declares, or anything a device cmdlet takes as its target. Several are each sent to in turn.
+The manager: an address (`host`, `host:port`, `[::1]:162`; port 162 when not given), a name the context declares (on 162 unless its declared address names a port), or anything a device cmdlet takes as its target. Several are each sent to in turn.
 
 ```yaml
 Type: Object
@@ -137,7 +137,7 @@ Accept wildcard characters: False
 ```
 
 ### -Uptime
-The sender's sysUpTime.0 the notification carries: `42s`, `3d`, `00:10:00`, or a timespan. When not given, how long this session has been up.
+The sender's sysUpTime.0 the notification carries: `42s`, `3d`, `00:10:00`, or a timespan. When not given, how long this session has been up. At most what TimeTicks carries, 2^32 hundredths of a second (about 497 days): a longer one is refused (UptimeOutOfRange) rather than sent wrapped.
 
 ```yaml
 Type: TimeSpan
