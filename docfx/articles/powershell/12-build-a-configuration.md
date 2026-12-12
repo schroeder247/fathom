@@ -127,7 +127,7 @@ while (($ctx.Environments.Targets.Target | Where-Object -FilterScript { -not $_.
 $role = @{ Name = 'role'; Expression = { $_.Tags['role'] } }
 $lldp = @{ Name = 'lldp'; Expression = { $_.Tags['lldp'] } }
 $ctx.Environments.Targets.Target | Format-Table -Property Name, EndPoint, Timeout, $role, $lldp
-Watch-SnmpValue -First 1 -Where 'Value.ToInt64() == 2' -WarningAction SilentlyContinue | Format-Table -Property Target, Object, Value
+Watch-SnmpValue -First 1 -Where 'Value.ToInt64() == 2' -WarningAction SilentlyContinue
 ```
 
 ```Output
@@ -167,7 +167,7 @@ lldp
 
 Target             Object                       Value
 ------             ------                       -----
-core-2             sysName.0                    core-2
+core-2             sysName                      core-2
 ```
 
 ## Next steps

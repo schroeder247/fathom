@@ -22,12 +22,13 @@ Get-SnmpValue -Target core-1 -Object sysName
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
+core-1             sysName                      core-1
 ```
 
-`sysName` is a MIB name. A scalar has one instance, `.0`, so its name reads that instance, and the sample
-names what it read: `sysName.0`. The dotted OID reads the same object, and the sample names it by the MIB all the
-same:
+`sysName` is a MIB name. A scalar has one instance, `.0`, so its name reads that instance. The screen shows the
+scalar by its name, since its one instance says nothing, and the sample keeps the instance it read for a script
+(`$sample.Object.Name` is `sysName.0`). A column is different: its name reads every row, and each row shows its
+instance (`ifDescr.2`). The dotted OID reads the same object, and the sample names it by the MIB all the same:
 
 ```powershell
 Get-SnmpValue -Target core-1 -Object 1.3.6.1.2.1.1.5
@@ -36,7 +37,7 @@ Get-SnmpValue -Target core-1 -Object 1.3.6.1.2.1.1.5
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
+core-1             sysName                      core-1
 ```
 
 The default view shows `Target`, `Object` and `Value`. The sample carries more: `At`, when it was read,
@@ -69,15 +70,16 @@ Get-SnmpValue -Target core-1 -Object sysName, sysDescr, sysUpTime, sysContact, s
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             sysDescr.0                   Fathom lab switch
-core-1             sysUpTimeInstance            3.04:05:06.00
-core-1             sysContact.0                 noc@example.net
-core-1             sysLocation.0                dc-a, rack 4
+core-1             sysName                      core-1
+core-1             sysDescr                     Fathom lab switch
+core-1             sysUpTime                    3.04:05:06.00
+core-1             sysContact                   noc@example.net
+core-1             sysLocation                  dc-a, rack 4
 ```
 
-`sysUpTime`'s instance, `sysUpTime.0`, is reported as `sysUpTimeInstance`: DISMAN-EVENT-MIB defines a node with
-that name at exactly that OID, and the MIB names an object by the deepest node it knows.
+Each scalar shows by its own name. Its sample keeps the name of the instance it read: `sysName.0`, and for
+`sysUpTime.0`, `sysUpTimeInstance`, since DISMAN-EVENT-MIB defines a node with that name at exactly that OID and the MIB
+names an object by the deepest node it knows. In a filter, `Object.Name == "sysUpTime"` names it all the same.
 
 ## The value is typed
 
@@ -102,8 +104,8 @@ Get-SnmpValue -Target core-1 -Object sysName, sysDescr | Where-Object -Property 
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysDescr.0                   Fathom lab switch
-core-1             sysName.0                    core-1
+core-1             sysDescr                     Fathom lab switch
+core-1             sysName                      core-1
 ```
 
 The typed OID is on the object; `Select-Object` reaches it for a CSV:
@@ -166,7 +168,7 @@ $sample.Raw.IsException
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             snmpInPkts.0                 noSuchInstance
+core-1             snmpInPkts                   noSuchInstance
 True
 True
 ```
@@ -184,8 +186,8 @@ Get-SnmpValue @core2 -Object sysName, sysLocation
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-127.0.0.1:1162    sysName.0                    core-2
-127.0.0.1:1162    sysLocation.0                dc-a, rack 5
+127.0.0.1:1162    sysName                      core-2
+127.0.0.1:1162    sysLocation                  dc-a, rack 5
 ```
 
 The `Target` is the address, since nothing named it. A wrong community is answered with silence, as the

@@ -55,17 +55,17 @@ $configuration = Get-FathomContext | New-FathomConfiguration |
     Add-FathomScope -Environment lab -Path dc-a -Watches system
 Set-FathomContext -Properties $configuration
 Start-Sleep -Seconds 3
-(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object | Format-Table Target, Object, Value
+(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object
 (Get-FathomContext).Status | Format-List Polls, Answering, Broken
 ```
 
 ```Output
-Target Object            Value
------- ------            -----
-core-1 sysName.0         core-1
-core-1 sysUpTimeInstance 3.04:05:06
-core-2 sysName.0         core-2
-core-2 sysUpTimeInstance 3.04:05:06
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
+core-1             sysUpTime                    3.04:05:06.00
+core-2             sysName                      core-2
+core-2             sysUpTime                    3.04:05:06.00
 
 
 Polls     : 2

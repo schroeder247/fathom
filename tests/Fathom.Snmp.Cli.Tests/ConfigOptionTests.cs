@@ -70,12 +70,12 @@ public sealed class ConfigOptionTests : IAsyncLifetime
 
         (int code, string output, string error) = await Cli.RunAsync("get", "core-1", "sysName.0", "--config", configuration);
         Assert.Equal(0, code);
-        Assert.Contains("core-1\tsysName.0 = core-1", output, StringComparison.Ordinal);
+        Assert.Contains("core-1\tsysName = core-1", output, StringComparison.Ordinal);
         Assert.Equal("", error);
 
         (code, output, _) = await Cli.RunAsync("walk", "acme/hq", "system", "--config", configuration);
         Assert.Equal(0, code);
-        Assert.Contains("sysDescr.0 = a served switch", output, StringComparison.Ordinal);
+        Assert.Contains("sysDescr = a served switch", output, StringComparison.Ordinal);
 
         (code, _, error) = await Cli.RunAsync("get", "edge-9", "sysName.0", "--config", configuration);
         Assert.Equal(2, code);
@@ -131,7 +131,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
 
         Assert.Equal("", error);
         Assert.Equal(0, code);
-        Assert.Contains("tc\tsysName.0 = core-1", output, StringComparison.Ordinal);
+        Assert.Contains("tc\tsysName = core-1", output, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -268,8 +268,8 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     /// reads one, so the configuration is the context and the address is the device.
     /// </summary>
     [Theory]
-    [InlineData("get", "sysName.0", "sysName.0 = core-1")]
-    [InlineData("walk", "system", "sysName.0 = core-1")]
+    [InlineData("get", "sysName.0", "sysName = core-1")]
+    [InlineData("walk", "system", "sysName = core-1")]
     [InlineData("table", "ifTable", "eth0")]
     [InlineData("export", "system", "zabbix_export")]
     public async Task With_a_configuration_a_host_name_resolves(string verb, string what, string expected)
@@ -428,7 +428,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
         (int code, string output, string error) = await Cli.RunAsync("walk", "acme", "system", "--page-size", "2", "--config", path);
 
         Assert.Equal(6, code);
-        Assert.Contains("core-1\tsysName.0", output, StringComparison.Ordinal);
+        Assert.Contains("core-1\tsysName = ", output, StringComparison.Ordinal);
         Assert.DoesNotContain("dark-1", output, StringComparison.Ordinal);
         Assert.Contains("dark-1", error, StringComparison.Ordinal);
     }
@@ -476,10 +476,10 @@ public sealed class ConfigOptionTests : IAsyncLifetime
                 system: { Objects: [ sysName.0 ], Interval: 00:00:01, Rules: [ { When: 'Object.Name == "sysName.0"', Level: Warning, Message: RULE-FIRED sysName seen } ] }
             """);
 
-        (string output, string error) = await RunBinaryUntilAsync("RULE-FIRED", "sysName.0 = core-1", "watch", "--config", path);
+        (string output, string error) = await RunBinaryUntilAsync("RULE-FIRED", "sysName = core-1", "watch", "--config", path);
 
         Assert.Contains("RULE-FIRED sysName seen: acme/", error, StringComparison.Ordinal);
-        Assert.Contains("core-1\tsysName.0 = core-1", output, StringComparison.Ordinal);
+        Assert.Contains("core-1\tsysName = core-1", output, StringComparison.Ordinal);
         Assert.DoesNotContain("RULE-FIRED", output, StringComparison.Ordinal);
     }
 
@@ -493,7 +493,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     {
         (string output, string error) = await RunBinaryUntilAsync(null, null, "get", $"127.0.0.1:{_device.EndPoint.Port}", "sysName.0");
 
-        Assert.Equal("sysName.0 = core-1", output.Trim());
+        Assert.Equal("sysName = core-1", output.Trim());
         Assert.Equal("", error.Trim());
     }
 

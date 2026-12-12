@@ -27,7 +27,7 @@ dotnet run --project src/Fathom.Snmp.Cli -- get 127.0.0.1:1161 sysName
 Output:
 
 ```text
-sysName.0 = core-1
+sysName = core-1
 ```
 
 Or build once and call the binary; put its folder on your `PATH` and the rest of this page reads as written:
@@ -109,14 +109,15 @@ fathom get 127.0.0.1:1161 sysName sysUpTime sysLocation
 Output:
 
 ```text
-sysName.0 = core-1
-sysUpTimeInstance = 3.04:05:06.00
-sysLocation.0 = dc-a, rack 4
+sysName = core-1
+sysUpTime = 3.04:05:06.00
+sysLocation = dc-a, rack 4
 ```
 
 Every line is the MIB name and the value as the MIB renders it: an enumeration by its label, a `PhysAddress` by
-its DISPLAY-HINT, an OID value by its name. `sysUpTime.0` is named `sysUpTimeInstance` because the MIB has a name
-for that exact instance.
+its DISPLAY-HINT, an OID value by its name. A scalar goes by its own name, its one instance being `.0`; the
+records of `--output json` and `csv` keep the instance's name, which for `sysUpTime.0` is `sysUpTimeInstance` because
+DISMAN-EVENT-MIB names that exact instance.
 
 With `--next`, each object's successor — the object need not exist to have one — in one GETNEXT, as
 `Get-SnmpValue -Next` reads it:
@@ -128,7 +129,7 @@ fathom get 127.0.0.1:1161 sysDescr.0 ifIndex --next
 Output:
 
 ```text
-sysObjectID.0 = linux
+sysObjectID = linux
 ifIndex.1 = 1
 ```
 
@@ -204,7 +205,7 @@ Output:
 
 ```text
 write sysLocation.0 = rack 9 on 127.0.0.1:1161? [y/N] y
-sysLocation.0 = rack 9
+sysLocation = rack 9
 ```
 
 Anything but `y` or `yes` writes nothing (`fathom: nothing written`, exit `0`). `--yes` writes without asking:
@@ -216,7 +217,7 @@ fathom set 127.0.0.1:1161 sysLocation "dc-a, rack 4" ifAdminStatus.2 down --yes
 Output:
 
 ```text
-sysLocation.0 = dc-a, rack 4
+sysLocation = dc-a, rack 4
 ifAdminStatus.2 = down
 ```
 
@@ -447,10 +448,11 @@ of a configuration exports as the configuration says — see [With a configurati
 
 ## Output formats
 
-`--output` writes the same records in the form the reader needs: `text` is the command's own lines (above),
+`--output` writes the same records in the form the reader needs: `text` is the command's own lines (above), a scalar
+by its bare name (`sysName = core-1`, its one instance being `.0`) and a row with its instance (`ifDescr.2 = eth1`),
 `table` aligned columns, `json` one array of objects a program parses, `jsonl` one object a line, written and
 flushed as each arrives (the form for `watch`, and for anything a script reads as it goes), `csv` the same columns with a header,
-quoted as RFC 4180 says. A read's record is its target, the object's name, its OID, its type, the value as the MIB
+quoted as RFC 4180 says. A read's record is its target, the object's name with its instance (`sysName.0`), its OID, its type, the value as the MIB
 renders it, the raw value where the rendering is not it — an enumeration's number, a TimeTicks count — as a
 number, and when it was read:
 
@@ -534,7 +536,7 @@ fathom get core-1 sysName --config samples/Lab/lab.yaml
 Output:
 
 ```text
-core-1	sysName.0 = core-1
+core-1	sysName = core-1
 ```
 
 A scope path reads every target beneath it — the depth is the blast radius:
@@ -546,8 +548,8 @@ fathom walk lab/dc-a sysName --config samples/Lab/lab.yaml
 Output:
 
 ```text
-core-1	sysName.0 = core-1
-core-2	sysName.0 = core-2
+core-1	sysName = core-1
+core-2	sysName = core-2
 ```
 
 `get`, `walk`, `table`, `set` and `probe` take a target's name or a scope's path (`*` is every target); a word the
@@ -681,9 +683,9 @@ fathom: session 1: the master registered 1 of 1 subtree(s)
 ```
 
 ```text
-sysName.0 = edge-1
-upsIdentManufacturer.0 = Acme UPS
-upsEstimatedMinutesRemaining.0 = 42
+sysName = edge-1
+upsIdentManufacturer = Acme UPS
+upsEstimatedMinutesRemaining = 42
 ```
 
 The recording's community guards the subagents' objects too. A master for a long-running service, and a subagent of code

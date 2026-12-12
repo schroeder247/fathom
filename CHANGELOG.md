@@ -362,6 +362,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **A scalar goes by its bare name.** `sysName` has one instance, `.0`, which tells a person nothing, so the shell's
+  views (a sample's Object, a variable set's values, a notification's payload) and the command line's text name a scalar
+  by its own name (`sysName = core-1`, and `sysUpTime` for the instance DISMAN-EVENT-MIB names `sysUpTimeInstance`); a
+  column's row keeps its instance (`ifDescr.2`). In a `When`, `Where` or `Observed` expression, `Object.Name == "sysName"`
+  now names the scalar's one instance, as `"sysName.0"` and the instance's own name do, and `!=` is its opposite; a
+  column's bare name still names no one reading. `Object.Name` itself, JSON, CSV, recordings and Zabbix keys keep the
+  instance. `MibNode.IsScalarInstance(oid)` says whether a reading is a scalar's one instance.
 - **Every object the module writes reads as names and values; what a machine keys on stays on the object.** Every type a
   cmdlet or the `Fathom:` drive writes has a view now: the configuration (each section by name, environments with their
   target counts), effective keys and settings, identities, neighbours, links and ports, USM keys, the tree's levels and
@@ -411,6 +418,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **A query that names a scalar bare keeps its reading.** `env.Where(s => s.Object.Name == "sysDescr")`, as the SDK's
+  own documentation writes one, asked for `sysDescr` and then kept nothing, because the reading is named `sysDescr.0`.
+  It keeps it now, as every expression that names a scalar bare does.
 
 - **A whole number in the configuration's dictionary is a whole number.** `FathomConfiguration.ToDictionary`, and the
   hashtable `Get-FathomConfiguration -AsHashtable` gives, returned every number as a double (`Retries = 1.0`, `"Retries":

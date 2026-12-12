@@ -206,7 +206,7 @@ public sealed class OutputTests : IAsyncLifetime
         (_, string asked, _) = await Cli.RunAsync("get", Address, "sysName.0", "--output", "text");
         (_, string defaulted, _) = await Cli.RunAsync("get", Address, "sysName.0");
 
-        Assert.Equal("sysName.0 = core-1", asked.Trim());
+        Assert.Equal("sysName = core-1", asked.Trim());
         Assert.Equal(asked, defaulted);
     }
 

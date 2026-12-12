@@ -102,8 +102,8 @@ Get-SnmpValue -Target core-1-v3 -Object sysName, sysLocation
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1-v3          sysName.0                    core-1
-core-1-v3          sysLocation.0                dc-a, rack 4
+core-1-v3          sysName                      core-1
+core-1-v3          sysLocation                  dc-a, rack 4
 ```
 
 The agent answers with core-1's values, because those are what it serves. The first exchange discovered the
@@ -142,7 +142,7 @@ agent returned error-status 16 (authorizationError) at index 0
 
 Target             Object                       Value
 ------             ------                       -----
-core-1-v3          sysLocation.0                dc-a, rack 4
+core-1-v3          sysLocation                  dc-a, rack 4
 ```
 
 An agent that should take writes from `operator` says so where it is made —

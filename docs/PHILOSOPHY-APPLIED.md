@@ -1545,6 +1545,17 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   which would hide the node's own `Oid` object that scripts index; making an OID print dotted inside a table cell, which
   the formatter does for no enumerable whatever the type data says (tried, as the types file records for `ToString`); and
   `HelpInfoURI`, since no updatable help is published and a manifest that names one makes `Update-Help` fail.
+- *A scalar goes by its bare name.* Asked by the maintainer ("why do we have to put sysName.0"). Input already took the
+  bare name (a scalar's name reads its one instance); what still said `.0` was the screen and expressions. A scalar's `.0`
+  carries nothing for a person, a column's instance says which row, so views and the CLI's text name a scalar's one
+  instance by the scalar (keyed on the definition and the OID, `MibNode.IsScalarInstance`, not on a name ending `.0`, so
+  `sysUpTimeInstance` shows as `sysUpTime`), and a compiled expression's `Object.Name == "x"` and `!=` also hold when `x`
+  is that scalar, bare or with `.0`. Rewritten where the predicate compiles, not where it parses, so a query's pruning
+  and a Zabbix export read the tree as written (the exporter already strips an instance). That fixed the documented
+  `Where(s => s.Object.Name == "sysDescr")`, which kept nothing. Kept: `Object.Name` itself, JSON, CSV, recordings,
+  Zabbix keys and a write's confirmation, which name the instance exactly. Rejected: changing `Object.Name` to drop `.0`,
+  which would break every file, export and expression that names the instance; and matching a bare name on `StartsWith`
+  and the like, whose argument is text, not a name.
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

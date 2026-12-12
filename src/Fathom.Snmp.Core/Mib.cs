@@ -133,6 +133,15 @@ public sealed record MibNode : IComparable<MibNode>, IComparisonOperators<MibNod
 
     /// <summary>This node as an object reference.</summary>
     public SnmpObjectReference ToSnmpObjectReference() => this;
+
+    /// <summary>
+    /// Whether <paramref name="oid"/> is this scalar's one instance, its <c>.0</c> (RFC 2578 §7.1.12): the reading a
+    /// person names by the scalar's name alone, <c>sysName</c> for <c>sysName.0</c>, and <c>sysUpTime</c> for the OID
+    /// another module names <c>sysUpTimeInstance</c>. Never for a node that is not a scalar: a column's rows are many.
+    /// </summary>
+    /// <param name="oid">The OID a reading was at.</param>
+    public bool IsScalarInstance(Oid oid)
+        => Kind is MibNodeKind.Scalar && oid.Count == Oid.Count + 1 && oid.Arcs[^1] == 0 && oid.StartsWith(Oid);
 }
 
 /// <summary>Turning a MIB selection into the object-reference currency every builder takes.</summary>

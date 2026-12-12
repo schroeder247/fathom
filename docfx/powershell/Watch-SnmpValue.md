@@ -41,8 +41,8 @@ Watch-SnmpValue -First 2 | Sort-Object -Property Target
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-2             sysName.0                    core-2
+core-1             sysName                      core-1
+core-2             sysName                      core-2
 ```
 
 A watch written into the lab's context, then the first two samples the plane produces, one from each switch (sorted, since which arrives first varies).
@@ -50,13 +50,13 @@ A watch written into the lab's context, then the first two samples the plane pro
 ### EXAMPLE 2
 ```powershell
 Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus'); Interval = '1s' } }
-Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value
+Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1
 ```
 
 ```Output
-Target Object         Value
------- ------         -----
-core-1 ifOperStatus.2 down
+Target             Object                       Value
+------             ------                       -----
+core-1             ifOperStatus.2               down
 ```
 
 Only the samples that match: a port whose ifOperStatus is 2. The predicate is the plane's and reads the value as it travelled; the sample's Value in the shell is its label.
@@ -83,7 +83,7 @@ $fired[0].Message
 ```
 
 ```Output
-port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-12T16:32:17.2630797+00:00
+port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-12T21:23:27.5754747+00:00
 ```
 
 A rule on the watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.
@@ -141,8 +141,8 @@ Fathom:
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-2             sysName.0                    core-2
+core-1             sysName                      core-1
+core-2             sysName                      core-2
 ```
 
 The watch of Example 1 as a file says it: the lab's configuration with a `Watches:` section, and the context that follows the file has a plane to read.

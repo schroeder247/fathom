@@ -38,14 +38,14 @@ Invoke-SnmpWalk -Target core-1 -Subtree system
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysDescr.0                   Fathom lab switch
-core-1             sysObjectID.0                linux
-core-1             sysUpTimeInstance            3.04:05:06.00
-core-1             sysContact.0                 noc@example.net
-core-1             sysName.0                    core-1
-core-1             sysLocation.0                dc-a, rack 4
-core-1             sysServices.0                0
-core-1             sysORLastChange.0            00:00:00.00
+core-1             sysDescr                     Fathom lab switch
+core-1             sysObjectID                  linux
+core-1             sysUpTime                    3.04:05:06.00
+core-1             sysContact                   noc@example.net
+core-1             sysName                      core-1
+core-1             sysLocation                  dc-a, rack 4
+core-1             sysServices                  0
+core-1             sysORLastChange              00:00:00.00
 core-1             sysORID.1                    ifMIB
 core-1             sysORID.2                    lldpMIB
 core-1             sysORID.3                    ipMIB

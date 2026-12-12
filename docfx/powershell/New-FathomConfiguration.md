@@ -109,14 +109,14 @@ $configuration = New-FathomConfiguration |
     Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Watches system |
     Out-Null
 Set-FathomContext -Properties $configuration
-Get-SnmpValue -Target core-2 -Object sysName, sysLocation | Format-Table Target, Object, Value
+Get-SnmpValue -Target core-2 -Object sysName, sysLocation
 ```
 
 ```Output
-Target Object        Value
------- ------        -----
-core-2 sysName.0     core-2
-core-2 sysLocation.0 dc-a, rack 5
+Target             Object                       Value
+------             ------                       -----
+core-2             sysName                      core-2
+core-2             sysLocation                  dc-a, rack 5
 ```
 
 The whole builder: an environment, a scope, a Watches entry and two targets written down the pipeline, made the context, and read by name.

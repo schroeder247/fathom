@@ -69,7 +69,7 @@ A sample expression is judged against one reading: what was asked, of which devi
 
 | Member | Type | What it is |
 | --- | --- | --- |
-| `Object.Name` | text | the object's name **with its instance**: `sysName.0`, `ifOperStatus.3`; the dotted OID when no MIB names it |
+| `Object.Name` | text | the object's name **with its instance**: `sysName.0`, `ifOperStatus.3`; the dotted OID when no MIB names it. Compared with `==` or `!=`, a scalar's bare name (`"sysName"`) names its one instance, as the screen shows it |
 | `Object.Oid` | OID | where it lives; `Object.Oid.ToString()` is the dotted text |
 | `Value` | a value | what came back, read with the methods below |
 | `Text` | text | the value as the MIB renders it: an enumeration's label (`down`), a display hint's form |
@@ -97,6 +97,7 @@ Definition != null && Definition.Name == "ifOperStatus" && Text == "down"
 Target == "core-2" && Scope == "dc-a"
 Object.Name.StartsWith("hrProcessorLoad.") && Value.ToInt64() >= 90
 Value.ToString(null).Contains("Linux")
+Object.Name == "sysUpTime" && Value.ToTimeSpan().TotalDays > 365
 Object.Name == "sysUpTime.0" && Value.ToTimeSpan().TotalDays > 365
 Value.Type == "Counter64" && Value.ToUInt64() > 1000000000
 Failure != null
@@ -107,10 +108,13 @@ Failure != null
 `Failure == null && (…)`, so `Value.ToInt64() < 100` does not fire for a device that did not answer. A condition about
 where a reading came from, or about `Failure`, judges failures too.
 
-**A name carries its instance.** `Object.Name == "ifOperStatus"` matches nothing a walk or a poll returns, because each
-reading is one instance (`ifOperStatus.1`, `ifOperStatus.2`, …). For every row of a column, write
+**A name carries its instance, and a scalar may go without it.** A scalar has one instance, `.0`, which the screen
+leaves off, so `Object.Name == "sysUpTime"` holds for the reading `sysUpTime.0`, as `Object.Name == "sysUpTime.0"` does
+(and `!=` is its opposite). A column's rows are many: `Object.Name == "ifOperStatus"` matches nothing a walk or a poll
+returns, because each reading is one row (`ifOperStatus.1`, `ifOperStatus.2`, …). For every row of a column, write
 `Object.Name.StartsWith("ifOperStatus.")`, which a Zabbix export also reads as the column, or
-`Definition.Name == "ifOperStatus"`; for one row, the instance.
+`Definition.Name == "ifOperStatus"`; for one row, the instance. Only `==` and `!=` read a bare name so:
+`Object.Name.StartsWith`, `EndsWith` and `Contains` see the name as it is, instance and all.
 
 ## Operators and literals
 

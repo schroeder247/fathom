@@ -69,7 +69,7 @@ dot1dTpFdbTable
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             dot1dBaseNumPorts.0          noSuchInstance
+core-1             dot1dBaseNumPorts            noSuchInstance
 ```
 
 Beneath a module, a scalar is an item whose value is one GET:
@@ -81,7 +81,7 @@ Get-Item -Path Fathom:\lab\dc-a\core-1\SNMPv2-MIB\sysLocation
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 4
+core-1             sysLocation                  dc-a, rack 4
 ```
 
 and a table is a folder whose items are its rows, one walk. A row from the drive is the row
@@ -113,7 +113,7 @@ tree, its one `Path`. Following the cable is a step to that path:
 ```powershell
 Get-ChildItem -Path Fathom:\lab\dc-a\core-1\neighbors | Format-Table -Property Local, SystemName, PortId, Path
 Push-Location -Path (Get-Item -Path Fathom:\lab\dc-a\core-1\neighbors\core-2).Path
-Get-Item -Path .\SNMPv2-MIB\sysName | Format-Table -Property Target, Object, Value
+Get-Item -Path .\SNMPv2-MIB\sysName
 Pop-Location
 ```
 
@@ -123,9 +123,9 @@ Local          SystemName PortId   Path
 core-1:Gi1/0/1 core-2     Gi1/0/24 Fathom:/lab/dc-a/core-2
 
 
-Target Object    Value
------- ------    -----
-core-2 sysName.0 core-2
+Target Object  Value
+------ ------  -----
+core-2 sysName core-2
 ```
 
 The pipeline is the other way across a cable, and it needs no path: `Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor`

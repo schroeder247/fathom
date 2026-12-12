@@ -542,7 +542,8 @@ public sealed class CmdletTests : IAsyncLifetime
 
     /// <summary>
     /// <b>L7.</b> No view shows an OID as its arcs, <c>{1, 3, 6, 1…}</c> — nor at all: a view names the object
-    /// (<c>sysName</c>), and the OID is the object's, for a script (<see cref="ModuleMetadataTests"/>).
+    /// (<c>sysName</c>, a scalar without its one instance), and the OID is the object's, for a script
+    /// (<see cref="ModuleMetadataTests"/>).
     /// </summary>
     [Theory]
     [InlineData("Get-SnmpMibNode -Name sysName | Format-Table")]
@@ -565,7 +566,8 @@ public sealed class CmdletTests : IAsyncLifetime
 
         Assert.DoesNotContain("{1, 3", shown, StringComparison.Ordinal);
         Assert.DoesNotContain("1.3.6.1.2.1.1.5", shown, StringComparison.Ordinal);
-        Assert.Contains(script.Contains("Get-SnmpValue", StringComparison.Ordinal) ? "sysName.0" : "sysName", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("sysName.0", shown, StringComparison.Ordinal);
+        Assert.Contains("sysName", shown, StringComparison.Ordinal);
     }
 
     /// <summary>

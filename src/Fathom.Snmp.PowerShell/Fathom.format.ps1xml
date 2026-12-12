@@ -87,8 +87,8 @@ Format-List *). Every type a cmdlet or the Fathom: drive writes has a view here 
           <TableRowEntry>
             <TableColumnItems>
               <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
-              <!-- The object's own name, not the reference's ToString: `sysName.0`, never the OID. -->
-              <TableColumnItem><ScriptBlock>$_.Object.Name</ScriptBlock></TableColumnItem>
+              <!-- The object by name, never the OID: a scalar bare (sysName), a column's row with its instance (ifDescr.2). -->
+              <TableColumnItem><ScriptBlock>[Fathom.PowerShell.SnmpSampleView]::ObjectName($_)</ScriptBlock></TableColumnItem>
               <TableColumnItem><PropertyName>Text</PropertyName></TableColumnItem>
             </TableColumnItems>
           </TableRowEntry>
@@ -107,7 +107,7 @@ Format-List *). Every type a cmdlet or the Fathom: drive writes has a view here 
         <ListEntries>
           <ListEntry>
             <ListItems>
-              <ListItem><Label>Object</Label><ScriptBlock>$_.Object.Name</ScriptBlock></ListItem>
+              <ListItem><Label>Object</Label><ScriptBlock>[Fathom.PowerShell.SnmpSampleView]::ObjectName($_)</ScriptBlock></ListItem>
               <ListItem><Label>Value</Label><PropertyName>Text</PropertyName></ListItem>
               <ListItem><Label>Type</Label><ScriptBlock>$_.Raw.Type</ScriptBlock></ListItem>
               <ListItem><PropertyName>At</PropertyName></ListItem>
@@ -723,7 +723,7 @@ Format-List *). Every type a cmdlet or the Fathom: drive writes has a view here 
               <ListItem>
                 <Label>Values</Label>
                 <ScriptBlock>
-                  $shown = @($_.Entries | Select-Object -First 8 | ForEach-Object { '{0} = {1}' -f $_.Name, $_.Value })
+                  $shown = @($_.Entries | Select-Object -First 8 | ForEach-Object { '{0} = {1}' -f [Fathom.PowerShell.SnmpSampleView]::EntryName($_), $_.Value })
                   if ($_.Count -gt 8) { $shown += '... {0} more in .Entries' -f ($_.Count - 8) }
                   $shown -join [Environment]::NewLine
                 </ScriptBlock>
@@ -749,7 +749,7 @@ Format-List *). Every type a cmdlet or the Fathom: drive writes has a view here 
         <TableRowEntries>
           <TableRowEntry>
             <TableColumnItems>
-              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>[Fathom.PowerShell.SnmpSampleView]::EntryName($_)</ScriptBlock></TableColumnItem>
               <TableColumnItem><ScriptBlock>"$($_.Value)"</ScriptBlock></TableColumnItem>
             </TableColumnItems>
           </TableRowEntry>

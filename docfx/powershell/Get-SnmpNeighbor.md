@@ -80,8 +80,8 @@ Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor | Get-SnmpValue -Object sysNa
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-2             sysName.0                    core-2
-core-1             sysName.0                    core-1
+core-2             sysName                      core-2
+core-1             sysName                      core-1
 ```
 
 A neighbour piped onward is the device it names in the context: one cable out is core-2, two cables out is core-1 again.

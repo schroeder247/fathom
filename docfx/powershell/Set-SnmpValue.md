@@ -41,7 +41,7 @@ What if: Performing the operation "Set SNMP value" on target "core-1 sysLocation
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 4
+core-1             sysLocation                  dc-a, rack 4
 ```
 
 The rehearsal: -WhatIf describes the write on the host instead of sending it, so the read that follows still finds rack 4.
@@ -55,7 +55,7 @@ Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 6' -Confirm:
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 6
+core-1             sysLocation                  dc-a, rack 6
 ```
 
 The write itself: the sample is the agent's answer, the value as it now stands on core-1.
@@ -92,8 +92,8 @@ The text `2` travelled as an INTEGER because the MIB says ifAdminStatus is one, 
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysContact.0                 netops@example.net
-core-2             sysContact.0                 netops@example.net
+core-1             sysContact                   netops@example.net
+core-2             sysContact                   netops@example.net
 ```
 
 Every target of the context's tree piped in, each written in turn, the answers sorted by the Target each sample carries.

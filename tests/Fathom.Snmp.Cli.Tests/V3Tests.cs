@@ -55,9 +55,9 @@ public sealed class V3Tests : IAsyncLifetime
     private static readonly string[] Ops = ["--user", "ops", "--auth-protocol", "SHA-256", "--priv-protocol", "AES"];
 
     [Theory]
-    [InlineData("sysName.0 = core-1", "get", "sysName.0")]
-    [InlineData("sysLocation.0 = rack 4", "get", "sysName.0", "--next")]
-    [InlineData("sysName.0 = core-1", "walk", "system")]
+    [InlineData("sysName = core-1", "get", "sysName.0")]
+    [InlineData("sysLocation = rack 4", "get", "sysName.0", "--next")]
+    [InlineData("sysName = core-1", "walk", "system")]
     public async Task Every_read_speaks_v3_as_a_user_with_passphrases_from_the_environment(string expected, params string[] command)
     {
         (int code, string output, string error) = await Cli.RunAsync(CliTerminal.None, Passphrases, [command[0], V3, .. command[1..], .. Ops]);
@@ -72,7 +72,7 @@ public sealed class V3Tests : IAsyncLifetime
         (int code, string output, string error) = await Cli.RunAsync(CliTerminal.None, Passphrases, ["set", V3, "sysLocation.0", "rack 9", "--yes", .. Ops]);
 
         Assert.True(code == 0, error);
-        Assert.Equal("sysLocation.0 = rack 9", output.Trim());
+        Assert.Equal("sysLocation = rack 9", output.Trim());
     }
 
     /// <summary>The level follows from what is given: no protocol is noAuthNoPriv, an authentication protocol alone authNoPriv.</summary>
@@ -84,7 +84,7 @@ public sealed class V3Tests : IAsyncLifetime
         (int code, string output, string error) = await Cli.RunAsync(CliTerminal.None, Passphrases, ["get", V3, "sysName.0", "--user", user, .. protocols]);
 
         Assert.True(code == 0, error);
-        Assert.Equal("sysName.0 = core-1", output.Trim());
+        Assert.Equal("sysName = core-1", output.Trim());
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public sealed class V3Tests : IAsyncLifetime
             CliTerminal.None, Passphrases, ["get", V3, "sysName.0", "--engine-id", "0x" + Convert.ToHexString(EngineId), .. Ops]);
 
         Assert.True(code == 0, error);
-        Assert.Equal("sysName.0 = core-1", output.Trim());
+        Assert.Equal("sysName = core-1", output.Trim());
     }
 
     /// <summary>A user the configuration's Security section declares is used as declared: no protocols, no passphrases on this side.</summary>
@@ -112,7 +112,7 @@ public sealed class V3Tests : IAsyncLifetime
         (int code, string output, string error) = await Cli.RunAsync("get", V3, "sysName.0", "--config", configuration, "--user", "ops");
 
         Assert.True(code == 0, error);
-        Assert.Equal($"{V3}\tsysName.0 = core-1", output.Trim());           // with a configuration, every line names its target
+        Assert.Equal($"{V3}\tsysName = core-1", output.Trim());           // with a configuration, every line names its target
     }
 
     /// <summary>On a terminal with no passphrase in the environment, fathom asks for each one — hidden — and uses it.</summary>
@@ -123,7 +123,7 @@ public sealed class V3Tests : IAsyncLifetime
             Cli.Answering("auth-pass-1234", "priv-pass-1234"), new Dictionary<string, string>(), ["get", V3, "sysName.0", .. Ops]);
 
         Assert.True(code == 0, error);
-        Assert.Equal("sysName.0 = core-1", output.Trim());
+        Assert.Equal("sysName = core-1", output.Trim());
         Assert.Contains("authentication passphrase for ops", error, StringComparison.Ordinal);
         Assert.Contains("privacy passphrase for ops", error, StringComparison.Ordinal);
         Assert.DoesNotContain("auth-pass-1234", error, StringComparison.Ordinal);

@@ -670,7 +670,7 @@ internal sealed partial class CliApp
     }
 
     /// <summary>
-    /// A sample as a record: its text is <c>name = value</c>, the value rendered by its MIB (a PhysAddress by its
+    /// A sample as a record: its text is <c>name = value</c> (a scalar by its bare name), the value rendered by its MIB (a PhysAddress by its
     /// DISPLAY-HINT, an enumeration by its label, an OID by its name), prefixed by the target when the configuration
     /// named it; its columns add the OID, the type, the raw value where the rendering is not it, and when it was read.
     /// </summary>
@@ -678,7 +678,10 @@ internal sealed partial class CliApp
     {
         string name = reach.Mib.Describe(sample.Object.Oid);
         string rendered = reach.Mib.Format(sample);
-        string text = named ? $"{sample.Target}\t{name} = {rendered}" : $"{name} = {rendered}";
+        // The text is for a person, so a scalar is named bare (sysName = core-1): its one instance, .0, says nothing, as the
+        // shell's views name it. The object column -- JSON, CSV, the table -- keeps the instance, for whatever reads it.
+        string shown = sample.Definition is { } scalar && scalar.IsScalarInstance(sample.Object.Oid) ? scalar.Name : name;
+        string text = named ? $"{sample.Target}\t{shown} = {rendered}" : $"{shown} = {rendered}";
         // A number the MIB renders as that number is a number in every format that has them: JSON's 7854, never "7854".
         // Rendered otherwise -- a label, a duration, a hinted string -- the rendering is the value, and what the wire
         // carried is the raw.

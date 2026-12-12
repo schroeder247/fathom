@@ -55,13 +55,13 @@ The lab the examples below run against is described in about_Fathom.
 ### EXAMPLE 1
 ```powershell
 Set-FathomContext -Path ./samples/Lab/lab.yaml
-Get-SnmpValue -Target core-1 -Object sysName | Format-Table -Property Target, Object, Value
+Get-SnmpValue -Target core-1 -Object sysName
 ```
 
 ```Output
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
 ```
 
 The lab's own configuration, read from its file: from here on `core-1` and `core-2` are names every device cmdlet accepts.
@@ -74,7 +74,7 @@ Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name 
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
 Get-Content -Path ./fathom.yaml
 Set-FathomContext -Properties $configuration
-Get-SnmpValue -Target core-1 -Object sysName | Format-Table -Property Target, Object, Value
+Get-SnmpValue -Target core-1 -Object sysName
 ```
 
 ```Output
@@ -92,9 +92,9 @@ Fathom:
           - Address: 127.0.0.1:1162
             Name: core-2
 
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
 ```
 
 The same context without the file: the configuration's verbs write the lab's configuration, whose YAML is the tree `samples/Lab/lab.yaml` holds, and -Properties makes it the context.
@@ -195,14 +195,14 @@ A context piped in is a configuration to build on: the new context starts from t
 ### EXAMPLE 8
 ```powershell
 Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysUpTime -Interval 1s | Set-FathomContext
-Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
+Watch-SnmpValue -First 2 | Sort-Object -Property Target
 ```
 
 ```Output
-Target Object            Value
------- ------            -----
-core-1 sysUpTimeInstance 3.04:05:06
-core-2 sysUpTimeInstance 3.04:05:06
+Target             Object                       Value
+------             ------                       -----
+core-1             sysUpTime                    3.04:05:06.00
+core-2             sysUpTime                    3.04:05:06.00
 ```
 
 A configuration object from the builder verbs, piped in: the file read, a watch added, and the context its plane reads from.

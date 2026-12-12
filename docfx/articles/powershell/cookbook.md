@@ -100,7 +100,7 @@ Get-SnmpValue -Target core-1 -Object sysName
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
+core-1             sysName                      core-1
 ```
 
 ## 3. Read several values in one request
@@ -114,9 +114,9 @@ Get-SnmpValue -Target core-1 -Object sysName, sysLocation, sysUpTime
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             sysLocation.0                dc-a, rack 4
-core-1             sysUpTimeInstance            3.04:05:06.00
+core-1             sysName                      core-1
+core-1             sysLocation                  dc-a, rack 4
+core-1             sysUpTime                    3.04:05:06.00
 ```
 
 ## 4. Use a value as a number, a string or a time
@@ -146,8 +146,8 @@ The context's tree pipes into a read: every target beneath it answers, side by s
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 4
-core-2             sysLocation.0                dc-a, rack 5
+core-1             sysLocation                  dc-a, rack 4
+core-2             sysLocation                  dc-a, rack 5
 ```
 
 ## 6. Read a device the context does not name
@@ -161,7 +161,7 @@ Get-SnmpValue -Target 127.0.0.1:1162 -Object sysName -Community public
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-127.0.0.1:1162    sysName.0                    core-2
+127.0.0.1:1162    sysName                      core-2
 ```
 
 ## 7. Walk a subtree
@@ -173,12 +173,12 @@ Invoke-SnmpWalk -Target core-1 -Subtree system | Select-Object -First 6
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysDescr.0                   Fathom lab switch
-core-1             sysObjectID.0                linux
-core-1             sysUpTimeInstance            3.04:05:06.00
-core-1             sysContact.0                 noc@example.net
-core-1             sysName.0                    core-1
-core-1             sysLocation.0                dc-a, rack 4
+core-1             sysDescr                     Fathom lab switch
+core-1             sysObjectID                  linux
+core-1             sysUpTime                    3.04:05:06.00
+core-1             sysContact                   noc@example.net
+core-1             sysName                      core-1
+core-1             sysLocation                  dc-a, rack 4
 ```
 
 ## 8. Read a table as rows
@@ -270,8 +270,8 @@ What if: Performing the operation "Set SNMP value" on target "core-1 sysLocation
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 7
-core-1             sysLocation.0                dc-a, rack 7
+core-1             sysLocation                  dc-a, rack 7
+core-1             sysLocation                  dc-a, rack 7
 ```
 
 ## 14. What is this object
@@ -322,7 +322,7 @@ Get-SnmpValue -Target core-2 -Object sysName
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-2             sysName.0                    core-2
+core-2             sysName                      core-2
 ```
 
 ## 17. Save the configuration to a file, and open it again
@@ -359,7 +359,7 @@ Fathom:
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
+core-1             sysName                      core-1
 ```
 
 ## 18. What does each device say it is
@@ -445,13 +445,13 @@ $properties = @{
     Watches      = @{ system = @{ Objects = @('sysName'); Interval = '1s' } }
 }
 Set-FathomContext -Properties $properties
-Watch-SnmpValue -First 1 | Format-Table -Property Target, Object, Value
+Watch-SnmpValue -First 1
 ```
 
 ```Output
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
 ```
 
 The same configuration as a file says it:

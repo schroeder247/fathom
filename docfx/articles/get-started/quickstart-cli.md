@@ -31,13 +31,13 @@ fathom get 127.0.0.1:1161 sysName sysUpTime sysLocation
 Output:
 
 ```text
-sysName.0 = core-1
-sysUpTimeInstance = 3.04:05:06.00
-sysLocation.0 = dc-a, rack 4
+sysName = core-1
+sysUpTime = 3.04:05:06.00
+sysLocation = dc-a, rack 4
 ```
 
-Every line is the MIB name and the value as the MIB renders it; `sysUpTime.0` is named `sysUpTimeInstance` because
-the MIB has a name for that exact instance. `--next` reads each object's successor instead.
+Every line is the MIB name and the value as the MIB renders it, a scalar by its own name (its one instance is
+`.0`, which `--output json` keeps). `--next` reads each object's successor instead.
 
 ## 2. Walk
 

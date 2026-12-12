@@ -47,6 +47,59 @@ public sealed class InstanceNamingTests
         Assert.DoesNotContain(read, sample => sample.Value.IsException);
     }
 
+    /// <summary>
+    /// <b>An expression names a scalar as a person does.</b> The screen shows <c>sysName</c> for the scalar's one instance,
+    /// so <c>Object.Name == "sysName"</c> holds for the reading <c>sysName.0</c>, as the instance itself does, whichever way
+    /// round and written as text or as a lambda. A column's bare name still names no one reading: which row is the
+    /// reading's.
+    /// </summary>
+    [Fact]
+    public async Task An_expression_names_a_scalar_by_its_bare_name()
+    {
+        await using ISnmpListener agent = Served().Serve();
+        List<SnmpVariableSample> read = await ReadAsync(agent, "sysName", "sysDescr", "ifOperStatus");
+        string[] Kept(Func<SnmpVariableSample, bool> predicate) => [.. read.Where(predicate).Select(sample => sample.Object.Name)];
+
+        Assert.Equal(["sysName.0"], Kept(FathomPredicates.Compile("Object.Name == \"sysName\"")));
+        Assert.Equal(["sysName.0"], Kept(FathomPredicates.Compile("Object.Name == \"sysName.0\"")));
+        Assert.Equal(["sysName.0"], Kept(FathomPredicates.Compile("\"sysName\" == Object.Name")));
+        Assert.Equal(["sysName.0"], Kept(FathomPredicates.Compile(sample => sample.Object.Name == "sysName")));
+        Assert.Equal(["sysDescr.0", "ifOperStatus.1", "ifOperStatus.2"], Kept(FathomPredicates.Compile("Object.Name != \"sysName\"")));
+        Assert.Empty(Kept(FathomPredicates.Compile("Object.Name == \"ifOperStatus\"")));
+        Assert.Equal(["ifOperStatus.2"], Kept(FathomPredicates.Compile("Object.Name == \"ifOperStatus.2\"")));
+    }
+
+    /// <summary>
+    /// A scalar's instance another module names: DISMAN-EVENT-MIB defines <c>sysUpTimeInstance</c> at <c>sysUpTime.0</c>,
+    /// so the reading is named that; <c>sysUpTime</c>, <c>sysUpTime.0</c> and the instance's own name all name it.
+    /// </summary>
+    [Fact]
+    public async Task A_scalar_named_by_another_module_at_its_instance_is_still_the_scalar()
+    {
+        await using ISnmpListener agent = Served().Serve();
+        SnmpVariableSample uptime = Assert.Single(await ReadAsync(agent, "sysUpTime"));
+
+        Assert.Equal("sysUpTimeInstance", uptime.Object.Name);
+        Assert.True(uptime.Definition!.IsScalarInstance(uptime.Object.Oid));
+        Assert.All(["sysUpTime", "sysUpTime.0", "sysUpTimeInstance"], name => Assert.True(FathomPredicates.Compile($"Object.Name == \"{name}\"")(uptime), name));
+        Assert.False(FathomPredicates.Compile("Object.Name == \"sysName\"")(uptime));
+    }
+
+    /// <summary>A query that names a scalar bare asks for it and keeps its reading, as the documentation writes one.</summary>
+    [Fact]
+    public async Task A_query_that_names_a_scalar_bare_keeps_its_reading()
+    {
+        await using ISnmpListener agent = Served().Serve();
+        await using var exchange = new UdpSnmpExchange();
+        await using ISnmpChannel channel = new SnmpChannel(
+            new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Timeout = TimeSpan.FromSeconds(10), Retries = 0 }, exchange, new BerSnmpCodec())
+            .WithMib(SnmpMib.Default);
+
+        List<SnmpVariableSample> kept = await FathomQuery.Over(channel).Where("Object.Name == \"sysDescr\"").ToListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["sysDescr.0 = a served switch"], kept.Select(sample => $"{sample.Object.Name} = {sample.Value}"));
+    }
+
     [Fact]
     public async Task A_columns_name_reads_every_row()
     {

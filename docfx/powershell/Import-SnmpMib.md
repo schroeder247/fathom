@@ -212,8 +212,8 @@ Get-SnmpValue -Target core-1 -Object sysName, acmeFanChassis
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             acmeFanChassis.0             noSuchObject
+core-1             sysName                      core-1
+core-1             acmeFanChassis               noSuchObject
 ```
 
 An imported name works in a read and names the sample; the lab's switches do not implement ACME-FAN-MIB, so the agent answers noSuchObject.

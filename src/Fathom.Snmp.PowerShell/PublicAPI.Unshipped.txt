@@ -412,6 +412,8 @@ static Fathom.PowerShell.FathomLogRecord.operator !=(Fathom.PowerShell.FathomLog
 static Fathom.PowerShell.FathomLogRecord.operator ==(Fathom.PowerShell.FathomLogRecord? left, Fathom.PowerShell.FathomLogRecord? right) -> bool
 static Fathom.PowerShell.SnmpNotificationView.Notification(System.Management.Automation.PSObject! notification) -> string!
 static Fathom.PowerShell.SnmpNotificationView.Payload(System.Management.Automation.PSObject! notification) -> string!
+static Fathom.PowerShell.SnmpSampleView.EntryName(Fathom.SnmpVariableEntry entry) -> string!
+static Fathom.PowerShell.SnmpSampleView.ObjectName(System.Management.Automation.PSObject! sample) -> string!
 static Fathom.PowerShell.SnmpSampleView.Raw(System.Management.Automation.PSObject! sample) -> Fathom.Snmp.SnmpValue
 static Fathom.PowerShell.SnmpSampleView.Text(System.Management.Automation.PSObject! sample) -> string!
 static Fathom.PowerShell.SnmpSampleView.Value(System.Management.Automation.PSObject! sample) -> object?

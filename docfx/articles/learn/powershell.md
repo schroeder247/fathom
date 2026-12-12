@@ -103,9 +103,9 @@ Get-SnmpValue -Target core-2 -Object sysName, sysLocation, sysUpTime
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-2             sysName.0                    core-2
-core-2             sysLocation.0                dc-a, rack 5
-core-2             sysUpTimeInstance            3.04:05:06.00
+core-2             sysName                      core-2
+core-2             sysLocation                  dc-a, rack 5
+core-2             sysUpTime                    3.04:05:06.00
 ```
 
 `core-2` is a name the context's configuration declares. An address works too: `-Target 127.0.0.1:1162`.
@@ -290,9 +290,9 @@ Invoke-SnmpWalk -Target core-1 -Subtree system | Select-Object -First 3
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysDescr.0                   Fathom lab switch
-core-1             sysObjectID.0                linux
-core-1             sysUpTimeInstance            3.04:05:06.00
+core-1             sysDescr                     Fathom lab switch
+core-1             sysObjectID                  linux
+core-1             sysUpTime                    3.04:05:06.00
 ```
 
 A walk is a stream: `Select-Object -First 3` stops it at the device after the third object, instead of reading the
@@ -382,8 +382,8 @@ Set-FathomContext -Path ./office.yaml
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-sw-1               sysName.0                    core-1
-sw-2               sysName.0                    core-2
+sw-1               sysName                      core-1
+sw-2               sysName                      core-2
 ```
 
 </details>
@@ -473,7 +473,7 @@ What if: Performing the operation "Set SNMP value" on target "core-1 sysLocation
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 9
+core-1             sysLocation                  dc-a, rack 9
 ```
 
 `Set-SnmpValue` asks even when `$ConfirmPreference` hasn't been lowered, because it changes a production device.
@@ -580,16 +580,16 @@ samples.
 
 ```powershell
 Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus'); Interval = '1s' } }
-Watch-SnmpValue -First 4 | Sort-Object -Property Target, Object | Format-Table -Property Target, Object, Value
+Watch-SnmpValue -First 4 | Sort-Object -Property Target, Object
 ```
 
 ```Output
-Target Object         Value
------- ------         -----
-core-1 ifOperStatus.1 up
-core-1 ifOperStatus.2 down
-core-2 ifOperStatus.1 up
-core-2 ifOperStatus.2 up
+Target             Object                       Value
+------             ------                       -----
+core-1             ifOperStatus.1               up
+core-1             ifOperStatus.2               down
+core-2             ifOperStatus.1               up
+core-2             ifOperStatus.2               up
 ```
 
 The watch polls whether anyone reads it or not; `Watch-SnmpValue` reads what it polls as it arrives.
@@ -766,8 +766,8 @@ $failed | Select-Object -Property TargetObject, FullyQualifiedErrorId
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-2             sysName.0                    core-2
+core-1             sysName                      core-1
+core-2             sysName                      core-2
 
 TargetObject          : 127.0.0.1:9
 FullyQualifiedErrorId : SnmpNoAnswer,Fathom.PowerShell.GetSnmpValueCommand

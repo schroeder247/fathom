@@ -77,14 +77,14 @@ The context reads like configuration: a key by its path, a section's children by
 
 ### EXAMPLE 4
 ```powershell
-(Get-FathomContext).Environments | Get-SnmpValue -Object sysName | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
+(Get-FathomContext).Environments | Get-SnmpValue -Object sysName | Sort-Object -Property Target
 ```
 
 ```Output
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
-core-2 sysName.0 core-2
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
+core-2             sysName                      core-2
 ```
 
 The tree pipes into a read: every target node is a device, and each sample carries the name of the target it came from.
@@ -113,7 +113,7 @@ $ctx = Get-FathomContext
 $deadline = (Get-Date).AddSeconds(5)
 while ($ctx.Status.Answering -lt 2 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
 $ctx.Status | Format-List -Property Polls, Answering, Broken
-$ctx.Plane.Current | Sort-Object -Property Target, { $_.Object.Name } | Format-Table -Property Target, Object, @{ Name = 'Value'; Expression = { [string]$_.Value } }
+$ctx.Plane.Current | Sort-Object -Property Target, { $_.Object.Name }
 ```
 
 ```Output
@@ -122,12 +122,12 @@ Answering : 2
 Broken    : 0
 
 
-Target Object            Value
------- ------            -----
-core-1 sysName.0         core-1
-core-1 sysUpTimeInstance 3.04:05:06
-core-2 sysName.0         core-2
-core-2 sysUpTimeInstance 3.04:05:06
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
+core-1             sysUpTime                    3.04:05:06.00
+core-2             sysName                      core-2
+core-2             sysUpTime                    3.04:05:06.00
 ```
 
 A watch written in place starts the plane: Status says both polls answer, and the plane's Current is the latest sample of every object.

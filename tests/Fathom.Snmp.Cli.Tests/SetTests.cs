@@ -39,8 +39,8 @@ public sealed class SetTests : IAsyncLifetime
         (int code, string output, string error) = await Cli.RunAsync("set", Writable, "sysLocation.0", "rack 9", "--community", "private", "--yes");
 
         Assert.True(code == 0, error);
-        Assert.Equal("sysLocation.0 = rack 9", output.Trim());
-        Assert.Equal("sysLocation.0 = rack 9", await LocationAsync());
+        Assert.Equal("sysLocation = rack 9", output.Trim());
+        Assert.Equal("sysLocation = rack 9", await LocationAsync());
     }
 
     /// <summary>An enumeration takes its label, as <c>Set-SnmpValue</c> does; several pairs are one PDU.</summary>
@@ -51,7 +51,7 @@ public sealed class SetTests : IAsyncLifetime
             "set", Writable, "sysContact.0", "noc@example.net", "ifAdminStatus.1", "down", "--community", "private", "--yes");
 
         Assert.True(code == 0, error);
-        Assert.Equal(["sysContact.0 = noc@example.net", "ifAdminStatus.1 = down"], Cli.Lines(output));
+        Assert.Equal(["sysContact = noc@example.net", "ifAdminStatus.1 = down"], Cli.Lines(output));
     }
 
     [Theory]
@@ -65,7 +65,7 @@ public sealed class SetTests : IAsyncLifetime
         Assert.Equal(2, code);
         Assert.Equal("", output);
         Assert.StartsWith("fathom:", error.TrimStart(), StringComparison.Ordinal);
-        Assert.Equal("sysLocation.0 = rack 4", await LocationAsync());
+        Assert.Equal("sysLocation = rack 4", await LocationAsync());
     }
 
     /// <summary>A label the enumeration does not name is refused naming the labels it does.</summary>
@@ -98,7 +98,7 @@ public sealed class SetTests : IAsyncLifetime
         Assert.Equal(2, code);
         Assert.Equal("", output);
         Assert.Contains("--yes", error, StringComparison.Ordinal);
-        Assert.Equal("sysLocation.0 = rack 4", await LocationAsync());
+        Assert.Equal("sysLocation = rack 4", await LocationAsync());
     }
 
     /// <summary>On a terminal, set asks what it is about to write, and <c>y</c> writes it.</summary>
@@ -112,10 +112,10 @@ public sealed class SetTests : IAsyncLifetime
             Cli.Answering(answer), new Dictionary<string, string>(), "set", Writable, "sysLocation.0", "rack 9", "--community", "private");
 
         Assert.True(code == 0, error);
-        Assert.Contains("sysLocation.0 = rack 9", error, StringComparison.Ordinal);      // the question names the write
+        Assert.Contains("sysLocation.0 = rack 9", error, StringComparison.Ordinal);    // the question names the instance it writes
         Assert.Contains("[y/N]", error, StringComparison.Ordinal);
-        Assert.Equal("sysLocation.0 = rack 9", output.Trim());
-        Assert.Equal("sysLocation.0 = rack 9", await LocationAsync());
+        Assert.Equal("sysLocation = rack 9", output.Trim());
+        Assert.Equal("sysLocation = rack 9", await LocationAsync());
     }
 
     /// <summary>Anything but yes — no, an empty line, the end of input — writes nothing; the operator chose, so it exits 0.</summary>
@@ -133,7 +133,7 @@ public sealed class SetTests : IAsyncLifetime
         Assert.Equal(0, code);
         Assert.Equal("", output);
         Assert.Contains("nothing written", error, StringComparison.Ordinal);
-        Assert.Equal("sysLocation.0 = rack 4", await LocationAsync());
+        Assert.Equal("sysLocation = rack 4", await LocationAsync());
     }
 
     /// <summary><c>--what-if</c> says what it would write — the value as the MIB reads it — and sends nothing, terminal or not.</summary>
@@ -147,7 +147,7 @@ public sealed class SetTests : IAsyncLifetime
         Assert.Equal(
             [$"what if: set sysLocation.0 = rack 9 on {Writable}", $"what if: set ifAdminStatus.1 = down on {Writable}"],
             Cli.Lines(output));
-        Assert.Equal("sysLocation.0 = rack 4", await LocationAsync());
+        Assert.Equal("sysLocation = rack 4", await LocationAsync());
     }
 
     /// <summary><c>--what-if</c> still refuses what could never be written: it checks the command, it just does not send it.</summary>

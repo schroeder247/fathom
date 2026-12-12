@@ -92,16 +92,16 @@ Two polls, both answering, nothing broken and nothing failed. `Ticks` grows by o
 `Current` is the latest sample of every object the plane has seen, read without draining anything:
 
 ```powershell
-$ctx.Plane.Current | Sort-Object -Property Target, { $_.Object.Name } | Format-Table -Property Target, Object, Value
+$ctx.Plane.Current | Sort-Object -Property Target, { $_.Object.Name }
 ```
 
 ```Output
-Target Object         Value
------- ------         -----
-core-1 ifOperStatus.1 up
-core-1 ifOperStatus.2 down
-core-2 ifOperStatus.1 up
-core-2 ifOperStatus.2 up
+Target             Object                       Value
+------             ------                       -----
+core-1             ifOperStatus.1               up
+core-1             ifOperStatus.2               down
+core-2             ifOperStatus.1               up
+core-2             ifOperStatus.2               up
 ```
 
 core-1's second port is down. Read `Current` again a moment later and the `At` of each
@@ -113,13 +113,13 @@ sample has moved on.
 until `-First` (or Ctrl+C) stops it. Here, the first sample of a port that is down:
 
 ```powershell
-Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value
+Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1
 ```
 
 ```Output
-Target Object         Value
------- ------         -----
-core-1 ifOperStatus.2 down
+Target             Object                       Value
+------             ------                       -----
+core-1             ifOperStatus.2               down
 ```
 
 The predicate grammar and more examples are on [Watch-SnmpValue](../../powershell/Watch-SnmpValue.md).

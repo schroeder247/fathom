@@ -43,7 +43,7 @@ Get-SnmpValue -Target core-1 -Object sysName
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
+core-1             sysName                      core-1
 ```
 
 One object from core-1, a target the lab's configuration names, printed in the sample's default view of Target, Object and Value.
@@ -57,14 +57,14 @@ Get-SnmpValue -Target core-1 -Object sysName, sysDescr, sysUpTime, sysContact, s
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             sysDescr.0                   Fathom lab switch
-core-1             sysUpTimeInstance            3.04:05:06.00
-core-1             sysContact.0                 noc@example.net
-core-1             sysLocation.0                dc-a, rack 4
+core-1             sysName                      core-1
+core-1             sysDescr                     Fathom lab switch
+core-1             sysUpTime                    3.04:05:06.00
+core-1             sysContact                   noc@example.net
+core-1             sysLocation                  dc-a, rack 4
 ```
 
-Five objects in one GET; `sysUpTime` reads `sysUpTime.0`, which prints as `sysUpTimeInstance` because DISMAN-EVENT-MIB defines a node at exactly that OID and the MIB names an object by the deepest node it knows.
+Five objects in one GET; `sysUpTime` reads `sysUpTime.0`, and the view names a scalar by its own name. Object.Name keeps the instance's name, which for `sysUpTime.0` is `sysUpTimeInstance`, because DISMAN-EVENT-MIB defines a node at exactly that OID and the MIB names an object by the deepest node it knows.
 
 ### EXAMPLE 3
 
@@ -94,10 +94,10 @@ Each Value is already the type it reads as: TimeTicks a timespan, a Counter32 a 
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             sysLocation.0                dc-a, rack 4
-core-2             sysName.0                    core-2
-core-2             sysLocation.0                dc-a, rack 5
+core-1             sysName                      core-1
+core-1             sysLocation                  dc-a, rack 4
+core-2             sysName                      core-2
+core-2             sysLocation                  dc-a, rack 5
 ```
 
 Every target of the context's tree piped in and read side by side, sorted by the Target each sample carries.
@@ -109,10 +109,10 @@ Get-SnmpValue -Target core-1 -Object sysName | Format-List
 ```
 
 ```Output
-Object : sysName.0
+Object : sysName
 Value  : core-1
 Type   : OctetString
-At     : 12/12/2026 16:31:28 +00:00
+At     : 12/12/2026 21:22:37 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString
@@ -129,7 +129,7 @@ Get-SnmpValue -Target 127.0.0.1:1162 -Object sysName
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-127.0.0.1:1162    sysName.0                    core-2
+127.0.0.1:1162    sysName                      core-2
 ```
 
 An address given inline is read with a target built on the spot (v2c, community public), and the sample's Target is the address.
@@ -181,7 +181,7 @@ $failed | ForEach-Object { '{0}: {1}' -f $_.TargetObject, $_.Exception.Message }
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
+core-1             sysName                      core-1
 dark-1: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)
 ```
 
@@ -196,7 +196,7 @@ Get-SnmpValue -Target core-1 -Object sysDescr.0, ifDescr -Next
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysObjectID.0                linux
+core-1             sysObjectID                  linux
 core-1             ifDescr.1                    Gi1/0/1
 ```
 
@@ -211,7 +211,7 @@ Get-SnmpValue -Target core-1 -Object sysUpTime, ifDescr, ifOperStatus -NonRepeat
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysUpTimeInstance            3.04:05:06.00
+core-1             sysUpTime                    3.04:05:06.00
 core-1             ifDescr.1                    Gi1/0/1
 core-1             ifOperStatus.1               up
 core-1             ifDescr.2                    Gi1/0/2
@@ -426,7 +426,7 @@ A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Ti
 ## OUTPUTS
 
 ### Fathom.SnmpVariableSample
-One per object read. The view shows the target, the object by name and its value; Oid is the OID it was read at, dotted, for a script.
+One per object read. The view shows the target, the object by name and its value: a scalar by its bare name (`sysName`), a column's row with its instance (`ifDescr.2`). Object.Name keeps the instance (`sysName.0`), and Oid is the OID it was read at, dotted, for a script.
 
 ## RELATED LINKS
 

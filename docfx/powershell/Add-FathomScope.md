@@ -93,13 +93,13 @@ A path of two segments writes a scope inside a scope, which the context refuses.
 ```powershell
 $configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a -Watches system
 Set-FathomContext -Properties $configuration
-Get-SnmpValue -Target core-1 -Object sysName | Format-Table Target, Object, Value
+Get-SnmpValue -Target core-1 -Object sysName
 ```
 
 ```Output
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
 
 
 Set-FathomContext: the Fathom configuration is not usable:

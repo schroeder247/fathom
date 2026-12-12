@@ -72,9 +72,9 @@ fathom get 127.0.0.1:1162 sysName sysLocation sysUpTime
 Output:
 
 ```text
-sysName.0 = core-2
-sysLocation.0 = dc-a, rack 5
-sysUpTimeInstance = 3.04:05:06.00
+sysName = core-2
+sysLocation = dc-a, rack 5
+sysUpTime = 3.04:05:06.00
 ```
 
 One request carries all three. The uptime is days, then hours, minutes and seconds.
@@ -96,7 +96,7 @@ fathom get 127.0.0.1:1161 sysName.0 --next
 Output:
 
 ```text
-sysLocation.0 = dc-a, rack 4
+sysLocation = dc-a, rack 4
 ```
 
 </details>
@@ -300,8 +300,8 @@ fathom get office/hq sysName --config office.yaml
 Output:
 
 ```text
-sw-1	sysName.0 = core-1
-sw-2	sysName.0 = core-2
+sw-1	sysName = core-1
+sw-2	sysName = core-2
 ```
 
 Each line starts with the target's name in the configuration. The answers arrive in whatever order the switches answer.
@@ -404,9 +404,9 @@ Output:
 
 ```text
 what if: set sysLocation.0 = dc-a, rack 9 on 127.0.0.1:1161
-sysLocation.0 = dc-a, rack 9
-sysLocation.0 = dc-a, rack 9
-sysLocation.0 = dc-a, rack 4
+sysLocation = dc-a, rack 9
+sysLocation = dc-a, rack 9
+sysLocation = dc-a, rack 4
 ```
 
 Without `--yes`, `set` asks on a terminal first. `--what-if` sends nothing.
@@ -449,7 +449,7 @@ fathom get 127.0.0.1:1162 sysName
 Output:
 
 ```text
-sysName.0 = core-2
+sysName = core-2
 ```
 
 In a real shell, set the variable from your secret store, not by typing it. A configuration file can hold the community
@@ -609,8 +609,8 @@ fathom get 127.0.0.1:16100 sysName sysLocation
 Output:
 
 ```text
-sysName.0 = core-2
-sysLocation.0 = dc-a, rack 5
+sysName = core-2
+sysLocation = dc-a, rack 5
 ```
 
 The recording is snmpsim's format, so it's a fixture for any test, and it answers until Ctrl+C.
@@ -687,8 +687,8 @@ echo $?
 Output:
 
 ```text
-127.0.0.1:1161	sysName.0 = core-1
-127.0.0.1:1162	sysName.0 = core-2
+127.0.0.1:1161	sysName = core-1
+127.0.0.1:1162	sysName = core-2
 fathom: 127.0.0.1:9: '127.0.0.1:9' did not answer within 1s; a wrong community or an access list on the agent looks the same as a host that is down: check --community (or FATHOM_COMMUNITY) and which managers the agent allows
 6
 ```

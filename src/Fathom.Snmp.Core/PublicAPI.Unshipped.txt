@@ -977,6 +977,7 @@ Fathom.MibNode.Equals(Fathom.MibNode? other) -> bool
 Fathom.MibNode.Index.get -> System.Collections.Generic.IReadOnlyList<Fathom.SmiIndex!>!
 Fathom.MibNode.Index.init -> void
 Fathom.MibNode.IsObjectType.get -> bool
+Fathom.MibNode.IsScalarInstance(Fathom.Snmp.Oid oid) -> bool
 Fathom.MibNode.Kind.get -> Fathom.MibNodeKind
 Fathom.MibNode.Kind.init -> void
 Fathom.MibNode.MibNode() -> void

@@ -266,7 +266,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
 Add-SnmpTarget -Configuration $configuration -Environment lab -Name core-1 -Address 127.0.0.1:1161 | Out-Null
 Set-FathomContext -Properties $configuration
 (Get-FathomContext).Environments.Targets['core-1'].Target | Format-List Name, EndPoint, Version, Timeout, Retries
-Get-SnmpValue -Target core-1 -Object sysName | Format-Table Target, Object, Value</dev:code>
+Get-SnmpValue -Target core-1 -Object sysName</dev:code>
         <dev:remarks>
           <maml:para>Name     : core-1
 EndPoint : 127.0.0.1:1161
@@ -274,9 +274,9 @@ Version  : V2c
 Timeout  : 00:00:02
 Retries  : 1
 
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1</maml:para>
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1</maml:para>
           <maml:para>A target written with no words of its own takes the environment's: the context composes it with the timeout and retries above, and the read goes out with the environment's community.</maml:para>
         </dev:remarks>
       </command:example>
@@ -632,11 +632,11 @@ core-2 00:00:01       3 {[role, core]}</maml:para>
         </maml:introduction>
         <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomPolicy -Name off -When 'Name == "core-2"' -Effect Deny
 Set-FathomContext -Properties $configuration
-(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName | Format-Table Target, Object, Value</dev:code>
+(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName</dev:code>
         <dev:remarks>
-          <maml:para>Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1</maml:para>
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1</maml:para>
           <maml:para>A Deny policy leaves core-2 out of the context: reading every target reads core-1 alone.</maml:para>
         </dev:remarks>
       </command:example>
@@ -1059,11 +1059,11 @@ Set-FathomContext -Properties $configuration</dev:code>
         </maml:introduction>
         <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a -Watches system
 Set-FathomContext -Properties $configuration
-Get-SnmpValue -Target core-1 -Object sysName | Format-Table Target, Object, Value</dev:code>
+Get-SnmpValue -Target core-1 -Object sysName</dev:code>
         <dev:remarks>
-          <maml:para>Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
 
 Set-FathomContext: the Fathom configuration is not usable:
   • Fathom:Environments:lab:Scopes:dc-a:Watches: names watch 'system', which the configuration does not declare</maml:para>
@@ -1567,15 +1567,15 @@ Get-Content -Path ./fathom.yaml</dev:code>
     Add-FathomScope -Environment lab -Path dc-a -Watches system
 Set-FathomContext -Properties $configuration
 Start-Sleep -Seconds 3
-(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object | Format-Table Target, Object, Value
+(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object
 (Get-FathomContext).Status | Format-List Polls, Answering, Broken</dev:code>
         <dev:remarks>
-          <maml:para>Target Object            Value
------- ------            -----
-core-1 sysName.0         core-1
-core-1 sysUpTimeInstance 3.04:05:06
-core-2 sysName.0         core-2
-core-2 sysUpTimeInstance 3.04:05:06
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
+core-1             sysUpTime                    3.04:05:06.00
+core-2             sysName                      core-2
+core-2             sysUpTime                    3.04:05:06.00
 
 Polls     : 2
 Answering : 2
@@ -1953,12 +1953,12 @@ core-1,127.0.0.1:1161/24,dc-a
 core-2,127.0.0.1:1162/24,dc-a
 '@ | ConvertFrom-Csv | Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Tags role=core | Out-Null
 Set-FathomContext -Properties $configuration
-(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName | Sort-Object -Property Target | Format-Table Target, Object, Value</dev:code>
+(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName | Sort-Object -Property Target</dev:code>
         <dev:remarks>
-          <maml:para>Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
-core-2 sysName.0 core-2</maml:para>
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
+core-2             sysName                      core-2</maml:para>
           <maml:para>Rows with an IP address management system's field names (`hostname`, `primary_ip4`) bind through the aliases, the prefix length is dropped, and the context reads both switches.</maml:para>
         </dev:remarks>
       </command:example>
@@ -1997,12 +1997,12 @@ Get-Content -Path ./fathom.yaml</dev:code>
 Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1b -Address 127.0.0.1:1161 -Community public -Version V1 -Watches system | Out-Null
 Set-FathomContext -Properties $configuration
 Start-Sleep -Seconds 3
-(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object | Format-Table Target, Object, Value</dev:code>
+(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object</dev:code>
         <dev:remarks>
-          <maml:para>Target  Object            Value
-------  ------            -----
-core-1b sysName.0         core-1
-core-1b sysUpTimeInstance 3.04:05:06</maml:para>
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1b            sysName                      core-1
+core-1b            sysUpTime                    3.04:05:06.00</maml:para>
           <maml:para>A second name for core-1's address, with words and a Watches entry of its own: only core-1b is assigned `system`, so it is the only target the plane polls.</maml:para>
         </dev:remarks>
       </command:example>
@@ -4407,12 +4407,12 @@ dc-a</maml:para>
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>(Get-FathomContext).Environments | Get-SnmpValue -Object sysName | Sort-Object -Property Target | Format-Table -Property Target, Object, Value</dev:code>
+        <dev:code>(Get-FathomContext).Environments | Get-SnmpValue -Object sysName | Sort-Object -Property Target</dev:code>
         <dev:remarks>
-          <maml:para>Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
-core-2 sysName.0 core-2</maml:para>
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
+core-2             sysName                      core-2</maml:para>
           <maml:para>The tree pipes into a read: every target node is a device, and each sample carries the name of the target it came from.</maml:para>
         </dev:remarks>
       </command:example>
@@ -4441,18 +4441,18 @@ $ctx = Get-FathomContext
 $deadline = (Get-Date).AddSeconds(5)
 while ($ctx.Status.Answering -lt 2 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
 $ctx.Status | Format-List -Property Polls, Answering, Broken
-$ctx.Plane.Current | Sort-Object -Property Target, { $_.Object.Name } | Format-Table -Property Target, Object, @{ Name = 'Value'; Expression = { [string]$_.Value } }</dev:code>
+$ctx.Plane.Current | Sort-Object -Property Target, { $_.Object.Name }</dev:code>
         <dev:remarks>
           <maml:para>Polls     : 2
 Answering : 2
 Broken    : 0
 
-Target Object            Value
------- ------            -----
-core-1 sysName.0         core-1
-core-1 sysUpTimeInstance 3.04:05:06
-core-2 sysName.0         core-2
-core-2 sysUpTimeInstance 3.04:05:06</maml:para>
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
+core-1             sysUpTime                    3.04:05:06.00
+core-2             sysName                      core-2
+core-2             sysUpTime                    3.04:05:06.00</maml:para>
           <maml:para>A watch written in place starts the plane: Status says both polls answer, and the plane's Current is the latest sample of every object.</maml:para>
         </dev:remarks>
       </command:example>
@@ -5862,8 +5862,8 @@ Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor | Get-SnmpValue -Object sysNa
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-2             sysName.0                    core-2
-core-1             sysName.0                    core-1</maml:para>
+core-2             sysName                      core-2
+core-1             sysName                      core-1</maml:para>
           <maml:para>A neighbour piped onward is the device it names in the context: one cable out is core-2, two cables out is core-1 again.</maml:para>
         </dev:remarks>
       </command:example>
@@ -6587,7 +6587,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
           <maml:name>Fathom.SnmpVariableSample</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>One per object read. The view shows the target, the object by name and its value; Oid is the OID it was read at, dotted, for a script.</maml:para>
+          <maml:para>One per object read. The view shows the target, the object by name and its value: a scalar by its bare name (`sysName`), a column's row with its instance (`ifDescr.2`). Object.Name keeps the instance (`sysName.0`), and Oid is the OID it was read at, dotted, for a script.</maml:para>
         </maml:description>
       </command:returnValue>
     </command:returnValues>
@@ -6605,7 +6605,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1</maml:para>
+core-1             sysName                      core-1</maml:para>
           <maml:para>One object from core-1, a target the lab's configuration names, printed in the sample's default view of Target, Object and Value.</maml:para>
         </dev:remarks>
       </command:example>
@@ -6617,12 +6617,12 @@ core-1             sysName.0                    core-1</maml:para>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             sysDescr.0                   Fathom lab switch
-core-1             sysUpTimeInstance            3.04:05:06.00
-core-1             sysContact.0                 noc@example.net
-core-1             sysLocation.0                dc-a, rack 4</maml:para>
-          <maml:para>Five objects in one GET; `sysUpTime` reads `sysUpTime.0`, which prints as `sysUpTimeInstance` because DISMAN-EVENT-MIB defines a node at exactly that OID and the MIB names an object by the deepest node it knows.</maml:para>
+core-1             sysName                      core-1
+core-1             sysDescr                     Fathom lab switch
+core-1             sysUpTime                    3.04:05:06.00
+core-1             sysContact                   noc@example.net
+core-1             sysLocation                  dc-a, rack 4</maml:para>
+          <maml:para>Five objects in one GET; `sysUpTime` reads `sysUpTime.0`, and the view names a scalar by its own name. Object.Name keeps the instance's name, which for `sysUpTime.0` is `sysUpTimeInstance`, because DISMAN-EVENT-MIB defines a node at exactly that OID and the MIB names an object by the deepest node it knows.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -6650,10 +6650,10 @@ rack 4</maml:para>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             sysLocation.0                dc-a, rack 4
-core-2             sysName.0                    core-2
-core-2             sysLocation.0                dc-a, rack 5</maml:para>
+core-1             sysName                      core-1
+core-1             sysLocation                  dc-a, rack 4
+core-2             sysName                      core-2
+core-2             sysLocation                  dc-a, rack 5</maml:para>
           <maml:para>Every target of the context's tree piped in and read side by side, sorted by the Target each sample carries.</maml:para>
         </dev:remarks>
       </command:example>
@@ -6663,10 +6663,10 @@ core-2             sysLocation.0                dc-a, rack 5</maml:para>
         </maml:introduction>
         <dev:code>Get-SnmpValue -Target core-1 -Object sysName | Format-List</dev:code>
         <dev:remarks>
-          <maml:para>Object : sysName.0
+          <maml:para>Object : sysName
 Value  : core-1
 Type   : OctetString
-At     : 12/12/2026 16:31:28 +00:00
+At     : 12/12/2026 21:22:37 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString</maml:para>
@@ -6681,7 +6681,7 @@ Syntax : DisplayString</maml:para>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-127.0.0.1:1162    sysName.0                    core-2</maml:para>
+127.0.0.1:1162    sysName                      core-2</maml:para>
           <maml:para>An address given inline is read with a target built on the spot (v2c, community public), and the sample's Target is the address.</maml:para>
         </dev:remarks>
       </command:example>
@@ -6727,7 +6727,7 @@ $failed | ForEach-Object { '{0}: {1}' -f $_.TargetObject, $_.Exception.Message }
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
+core-1             sysName                      core-1
 dark-1: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:para>
           <maml:para>A spreadsheet of hosts (`Import-Csv hosts.csv` reads the same rows from a file): each row is read by its Address and named by its Name, and the dark host is one error naming it while core-1 answers.</maml:para>
         </dev:remarks>
@@ -6740,7 +6740,7 @@ dark-1: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:para>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysObjectID.0                linux
+core-1             sysObjectID                  linux
 core-1             ifDescr.1                    Gi1/0/1</maml:para>
           <maml:para>One GETNEXT: the successor of `sysDescr.0`, and the first instance of the `ifDescr` column, as `snmpgetnext` prints them.</maml:para>
         </dev:remarks>
@@ -6753,7 +6753,7 @@ core-1             ifDescr.1                    Gi1/0/1</maml:para>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysUpTimeInstance            3.04:05:06.00
+core-1             sysUpTime                    3.04:05:06.00
 core-1             ifDescr.1                    Gi1/0/1
 core-1             ifOperStatus.1               up
 core-1             ifDescr.2                    Gi1/0/2
@@ -6970,12 +6970,12 @@ core-2 127.0.0.1:1162</maml:para>
         </maml:introduction>
         <dev:code>$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysName -Interval 1s
 Set-FathomContext -Properties $configuration
-Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value</dev:code>
+Watch-SnmpValue -First 2 | Sort-Object -Property Target</dev:code>
         <dev:remarks>
-          <maml:para>Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
-core-2 sysName.0 core-2</maml:para>
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
+core-2             sysName                      core-2</maml:para>
           <maml:para>A file read, written further with a watch, and set as the context: the plane polls both switches.</maml:para>
         </dev:remarks>
       </command:example>
@@ -7412,8 +7412,8 @@ acmePsuWatts               ACME-PSU-MIB         Scalar     Integer32        Read
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             acmeFanChassis.0             noSuchObject</maml:para>
+core-1             sysName                      core-1
+core-1             acmeFanChassis               noSuchObject</maml:para>
           <maml:para>An imported name works in a read and names the sample; the lab's switches do not implement ACME-FAN-MIB, so the agent answers noSuchObject.</maml:para>
         </dev:remarks>
       </command:example>
@@ -7814,14 +7814,14 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysDescr.0                   Fathom lab switch
-core-1             sysObjectID.0                linux
-core-1             sysUpTimeInstance            3.04:05:06.00
-core-1             sysContact.0                 noc@example.net
-core-1             sysName.0                    core-1
-core-1             sysLocation.0                dc-a, rack 4
-core-1             sysServices.0                0
-core-1             sysORLastChange.0            00:00:00.00
+core-1             sysDescr                     Fathom lab switch
+core-1             sysObjectID                  linux
+core-1             sysUpTime                    3.04:05:06.00
+core-1             sysContact                   noc@example.net
+core-1             sysName                      core-1
+core-1             sysLocation                  dc-a, rack 4
+core-1             sysServices                  0
+core-1             sysORLastChange              00:00:00.00
 core-1             sysORID.1                    ifMIB
 core-1             sysORID.2                    lldpMIB
 core-1             sysORID.3                    ipMIB
@@ -8084,12 +8084,12 @@ Get-Content -Path ./fathom.yaml</dev:code>
     Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Watches system |
     Out-Null
 Set-FathomContext -Properties $configuration
-Get-SnmpValue -Target core-2 -Object sysName, sysLocation | Format-Table Target, Object, Value</dev:code>
+Get-SnmpValue -Target core-2 -Object sysName, sysLocation</dev:code>
         <dev:remarks>
-          <maml:para>Target Object        Value
------- ------        -----
-core-2 sysName.0     core-2
-core-2 sysLocation.0 dc-a, rack 5</maml:para>
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-2             sysName                      core-2
+core-2             sysLocation                  dc-a, rack 5</maml:para>
           <maml:para>The whole builder: an environment, a scope, a Watches entry and two targets written down the pipeline, made the context, and read by name.</maml:para>
         </dev:remarks>
       </command:example>
@@ -9461,11 +9461,11 @@ The configuration's Identify section is acted on when a context starts: a config
         <maml:introduction>
         </maml:introduction>
         <dev:code>Set-FathomContext -Path ./samples/Lab/lab.yaml
-Get-SnmpValue -Target core-1 -Object sysName | Format-Table -Property Target, Object, Value</dev:code>
+Get-SnmpValue -Target core-1 -Object sysName</dev:code>
         <dev:remarks>
-          <maml:para>Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1</maml:para>
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1</maml:para>
           <maml:para>The lab's own configuration, read from its file: from here on `core-1` and `core-2` are names every device cmdlet accepts.</maml:para>
         </dev:remarks>
       </command:example>
@@ -9479,7 +9479,7 @@ Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name 
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
 Get-Content -Path ./fathom.yaml
 Set-FathomContext -Properties $configuration
-Get-SnmpValue -Target core-1 -Object sysName | Format-Table -Property Target, Object, Value</dev:code>
+Get-SnmpValue -Target core-1 -Object sysName</dev:code>
         <dev:remarks>
           <maml:para>Fathom:
   Environments:
@@ -9495,9 +9495,9 @@ Get-SnmpValue -Target core-1 -Object sysName | Format-Table -Property Target, Ob
           - Address: 127.0.0.1:1162
             Name: core-2
 
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1</maml:para>
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1</maml:para>
           <maml:para>The same context without the file: the configuration's verbs write the lab's configuration, whose YAML is the tree `samples/Lab/lab.yaml` holds, and -Properties makes it the context.</maml:para>
         </dev:remarks>
       </command:example>
@@ -9594,12 +9594,12 @@ core-2</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysUpTime -Interval 1s | Set-FathomContext
-Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value</dev:code>
+Watch-SnmpValue -First 2 | Sort-Object -Property Target</dev:code>
         <dev:remarks>
-          <maml:para>Target Object            Value
------- ------            -----
-core-1 sysUpTimeInstance 3.04:05:06
-core-2 sysUpTimeInstance 3.04:05:06</maml:para>
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1             sysUpTime                    3.04:05:06.00
+core-2             sysUpTime                    3.04:05:06.00</maml:para>
           <maml:para>A configuration object from the builder verbs, piped in: the file read, a watch added, and the context its plane reads from.</maml:para>
         </dev:remarks>
       </command:example>
@@ -10158,7 +10158,7 @@ Get-SnmpValue -Target core-1 -Object sysLocation</dev:code>
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 4</maml:para>
+core-1             sysLocation                  dc-a, rack 4</maml:para>
           <maml:para>The rehearsal: -WhatIf describes the write on the host instead of sending it, so the read that follows still finds rack 4.</maml:para>
         </dev:remarks>
       </command:example>
@@ -10170,7 +10170,7 @@ core-1             sysLocation.0                dc-a, rack 4</maml:para>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 6</maml:para>
+core-1             sysLocation                  dc-a, rack 6</maml:para>
           <maml:para>The write itself: the sample is the agent's answer, the value as it now stands on core-1.</maml:para>
         </dev:remarks>
       </command:example>
@@ -10203,8 +10203,8 @@ IfIndex IfDescr IfAdminStatus IfOperStatus
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysContact.0                 netops@example.net
-core-2             sysContact.0                 netops@example.net</maml:para>
+core-1             sysContact                   netops@example.net
+core-2             sysContact                   netops@example.net</maml:para>
           <maml:para>Every target of the context's tree piped in, each written in turn, the answers sorted by the Target each sample carries.</maml:para>
         </dev:remarks>
       </command:example>
@@ -10658,8 +10658,8 @@ Watch-SnmpValue -First 2 | Sort-Object -Property Target</dev:code>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-2             sysName.0                    core-2</maml:para>
+core-1             sysName                      core-1
+core-2             sysName                      core-2</maml:para>
           <maml:para>A watch written into the lab's context, then the first two samples the plane produces, one from each switch (sorted, since which arrives first varies).</maml:para>
         </dev:remarks>
       </command:example>
@@ -10668,11 +10668,11 @@ core-2             sysName.0                    core-2</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus'); Interval = '1s' } }
-Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value</dev:code>
+Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1</dev:code>
         <dev:remarks>
-          <maml:para>Target Object         Value
------- ------         -----
-core-1 ifOperStatus.2 down</maml:para>
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1             ifOperStatus.2               down</maml:para>
           <maml:para>Only the samples that match: a port whose ifOperStatus is 2. The predicate is the plane's and reads the value as it travelled; the sample's Value in the shell is its label.</maml:para>
         </dev:remarks>
       </command:example>
@@ -10697,7 +10697,7 @@ Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.2'); Interval
 $samples = Watch-SnmpValue -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message</dev:code>
         <dev:remarks>
-          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-12T16:32:17.2630797+00:00</maml:para>
+          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-12T21:23:27.5754747+00:00</maml:para>
           <maml:para>A rule on the watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
         </dev:remarks>
       </command:example>
@@ -10752,8 +10752,8 @@ Watch-SnmpValue -First 2 | Sort-Object -Property Target</dev:code>
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-2             sysName.0                    core-2</maml:para>
+core-1             sysName                      core-1
+core-2             sysName                      core-2</maml:para>
           <maml:para>The watch of Example 1 as a file says it: the lab's configuration with a `Watches:` section, and the context that follows the file has a plane to read.</maml:para>
         </dev:remarks>
       </command:example>

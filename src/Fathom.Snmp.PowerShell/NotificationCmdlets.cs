@@ -208,12 +208,12 @@ public static class SnmpNotificationView
     /// <param name="notification">The notification, as the shell holds it.</param>
     public static string Notification(PSObject notification) => Notification(Of(notification));
 
-    /// <summary>The payload as the screen shows it: <c>ifIndex.2 = 2; ifAdminStatus.2 = down(2)</c>.</summary>
+    /// <summary>The payload as the screen shows it: <c>ifIndex.2 = 2; ifAdminStatus.2 = down(2)</c>, a scalar by its bare name.</summary>
     /// <param name="notification">The notification, as the shell holds it.</param>
     public static string Payload(PSObject notification)
     {
         SnmpMib mib = Mib;
-        return string.Join("; ", Of(notification).Varbinds.Select(varbind => $"{mib.Describe(varbind.Oid)} = {mib.Format(varbind.Value, mib.Find(varbind.Oid))}"));
+        return string.Join("; ", Of(notification).Varbinds.Select(varbind => $"{SnmpSampleView.Named(mib, varbind.Oid, mib.Describe(varbind.Oid))} = {mib.Format(varbind.Value, mib.Find(varbind.Oid))}"));
     }
 
     internal static string Notification(SnmpNotification notification) => Mib.Describe(notification.TrapOid);

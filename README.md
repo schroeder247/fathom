@@ -136,8 +136,8 @@ Get-SnmpValue -Target core-1 -Object sysName, sysUpTime
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             sysUpTimeInstance            3.04:05:06.00
+core-1             sysName                      core-1
+core-1             sysUpTime                    3.04:05:06.00
 ```
 
 Or with the cmdlets, and no file:
@@ -153,8 +153,8 @@ Get-SnmpValue -Target core-1 -Object sysName, sysUpTime
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             sysUpTimeInstance            3.04:05:06.00
+core-1             sysName                      core-1
+core-1             sysUpTime                    3.04:05:06.00
 ```
 
 What the cmdlets built is the file's configuration, and `Export-FathomConfiguration` writes it back, with the community

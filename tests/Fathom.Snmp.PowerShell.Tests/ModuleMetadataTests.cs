@@ -131,7 +131,7 @@ public sealed class ModuleMetadataTests : IAsyncLifetime
         Dictionary<string, object> written = Written();
         (string Shown, string Hidden, string Held)[] cases =
         [
-            ("(Get-SnmpValue -Target core-1 -Object sysName.0)", "1.3.6.1.2.1.1.5.0", "$it.Oid"),
+            ("(Get-SnmpValue -Target core-1 -Object sysName)", "1.3.6.1.2.1.1.5.0", "$it.Oid"),
             ("(Get-SnmpMibNode -Name sysName)", "1.3.6.1.2.1.1.5", "$it.Oid.Text"),
             ("(ConvertTo-SnmpUsmKey -Passphrase (ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force) -Priv Aes128)", "C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6", "$it.AuthKey"),
             ("$neighbor", "00:1A:2B:00:00:02", "$it.ChassisId"),
@@ -161,7 +161,7 @@ public sealed class ModuleMetadataTests : IAsyncLifetime
         string[] objects =
         [
             .. written.Keys.Select(name => "$" + name),
-            "(Get-SnmpValue -Target core-1 -Object sysName.0)", "(Get-SnmpMibNode -Name ifEntry)", "(Get-SnmpArpEntry -Target core-1)",
+            "(Get-SnmpValue -Target core-1 -Object sysName)", "(Get-SnmpMibNode -Name ifEntry)", "(Get-SnmpArpEntry -Target core-1)",
             "(Get-FathomConfiguration)", "(New-FathomConfiguration)", "(Get-FathomConfiguration -Effective)", "(Get-FathomConfiguration -Target core-1)",
             "(Get-FathomContext)", "(Get-Item -Path Fathom:/lab)", "(Get-Item -Path Fathom:/)", "(Get-FathomContext).Environments.Targets",
             "(Get-ChildItem -Path Fathom:/lab/dc-a)", "$set.Entries", "$link.A",
@@ -174,6 +174,27 @@ public sealed class ModuleMetadataTests : IAsyncLifetime
             Assert.False(rendered.Contains("#ERR", StringComparison.Ordinal), $"{shown}:\n{rendered}");
             Assert.False(string.IsNullOrWhiteSpace(rendered), $"{shown} rendered nothing");
         }
+    }
+
+    /// <summary>
+    /// <b>A scalar is named bare on the screen and keeps its instance on the object.</b> <c>sysName</c> has one instance,
+    /// <c>.0</c>, which tells a person nothing, so a view shows <c>sysName</c>; a column's row keeps its instance
+    /// (<c>ifName.1</c>), which says which row. <c>Object.Name</c> is the instance, for a script.
+    /// </summary>
+    [Fact]
+    public void A_scalar_is_named_bare_on_the_screen_and_keeps_its_instance_on_the_object()
+    {
+        Run(Context.Replace("{ADDRESS}", Address, StringComparison.Ordinal));
+        Collection<PSObject> said = Run("""
+            $scalar = Get-SnmpValue -Target core-1 -Object sysName
+            $row = Get-SnmpValue -Target core-1 -Object ifName
+            $shown = ($scalar, $row | Out-String -Width 200) + ($scalar | Format-List | Out-String -Width 200)
+            $shown -match 'sysName\.0'
+            $shown -match '\bsysName\b'
+            $shown -match 'ifName\.1'
+            $scalar.Object.Name
+            """);
+        Assert.Equal(["False", "True", "True", "sysName.0"], said.Select(value => value.ToString()));
     }
 
     /// <summary>A neighbour cache entry names its interface as an operator knows it, read once for the interfaces the cache names; the number stays on the entry.</summary>

@@ -75,7 +75,7 @@ $configuration = New-FathomConfiguration | Add-FathomEnvironment -Name lab -Comm
 Add-SnmpTarget -Configuration $configuration -Environment lab -Name core-1 -Address 127.0.0.1:1161 | Out-Null
 Set-FathomContext -Properties $configuration
 (Get-FathomContext).Environments.Targets['core-1'].Target | Format-List Name, EndPoint, Version, Timeout, Retries
-Get-SnmpValue -Target core-1 -Object sysName | Format-Table Target, Object, Value
+Get-SnmpValue -Target core-1 -Object sysName
 ```
 
 ```Output
@@ -86,9 +86,9 @@ Timeout  : 00:00:02
 Retries  : 1
 
 
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
 ```
 
 A target written with no words of its own takes the environment's: the context composes it with the timeout and retries above, and the read goes out with the environment's community.

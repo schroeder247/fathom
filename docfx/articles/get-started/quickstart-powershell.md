@@ -52,9 +52,9 @@ Get-SnmpValue -Target core-1 -Object sysName, sysDescr, sysUpTime
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             sysDescr.0                   Fathom lab switch
-core-1             sysUpTimeInstance            3.04:05:06.00
+core-1             sysName                      core-1
+core-1             sysDescr                     Fathom lab switch
+core-1             sysUpTime                    3.04:05:06.00
 ```
 
 A scalar's name reads its one instance, `.0`, and the row says which instance it read. Each row is a

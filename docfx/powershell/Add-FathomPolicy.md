@@ -77,13 +77,13 @@ Two policies over the lab, assigned nowhere and so in force everywhere: both swi
 ```powershell
 $configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomPolicy -Name off -When 'Name == "core-2"' -Effect Deny
 Set-FathomContext -Properties $configuration
-(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName | Format-Table Target, Object, Value
+(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName
 ```
 
 ```Output
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
 ```
 
 A Deny policy leaves core-2 out of the context: reading every target reads core-1 alone.
