@@ -49,19 +49,20 @@ Import-FathomConfiguration -Path ./samples/Lab/lab.yaml
 ```
 
 ```Output
-Exchange     :
-Logging      :
-Security     :
-Mibs         :
-Identify     :
-Policies     : {}
-Environments : {[lab, Fathom.FathomEnvironmentOptions]}
-Channels     : {}
-Receivers    : {}
-Agents       : {}
-Watches      : {}
-Sinks        : {}
-Api          :
+Environments : lab (2 targets)
+Watches      : (none)
+Policies     : (none)
+Users        : (none)
+Channels     : (none)
+Receivers    : (none)
+Agents       : (none)
+Sinks        : (none)
+Mibs         : (none)
+Identify     : (none)
+Logging      : (default)
+Api          : (none)
+Store        : (none)
+AgentX       : (none)
 ```
 
 The lab's configuration: one environment, and every other section empty.
@@ -154,7 +155,7 @@ JSON text, as ConvertTo-Json writes it or a service returns it: read by the fram
 ## PARAMETERS
 
 ### -Path
-The file to read: YAML for `.yaml` and `.yml`, JSON for `.json`, INI for `.ini`, or a key-per-file directory. A relative path is relative to the current location. Over it, as a host lays its own: its environment overlay (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. From the pipeline it binds a string or a file's FullName or PSPath.
+The file to read: YAML for `.yaml` and `.yml`, JSON for `.json`, INI for `.ini`, a PowerShell data file for `.psd1` (the hashtable -Properties takes, parsed and never run), or a key-per-file directory. A relative path is relative to the current location. Over it, as a host lays its own: its environment overlay (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. From the pipeline it binds a string or a file's FullName or PSPath.
 
 ```yaml
 Type: String

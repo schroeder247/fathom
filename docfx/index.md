@@ -77,9 +77,11 @@ Fathom lab core router
 | If you are… | Start at |
 | --- | --- |
 | new here | [Overview](articles/overview.md), then [Install](articles/get-started/install.md) and a quickstart |
-| in **C#** | [Quickstart: C#](articles/get-started/quickstart.md) → [Tutorial: build a monitored environment](articles/tutorial/index.md) |
-| at a **PowerShell** prompt | [Quickstart: PowerShell](articles/get-started/quickstart-powershell.md) → [Fathom for PowerShell](articles/powershell/index.md) |
-| in a **shell** | [Quickstart: the CLI](articles/get-started/quickstart-cli.md) |
+| learning, from the basics to the most advanced | [Learn Fathom](articles/learn/index.md): one path for C#, one for PowerShell, one for the CLI, in levels with exercises |
+| in **C#** | [Quickstart: C#](articles/get-started/quickstart.md) → [Learn Fathom in C#](articles/learn/csharp.md) |
+| at a **PowerShell** prompt | [Quickstart: PowerShell](articles/get-started/quickstart-powershell.md) → [Learn Fathom for PowerShell](articles/learn/powershell.md) |
+| in a **shell** | [Quickstart: the CLI](articles/get-started/quickstart-cli.md) → [Learn the fathom command line](articles/learn/cli.md) |
+| used to **Net-SNMP** | [Coming from Net-SNMP](articles/learn/coming-from-net-snmp.md) |
 | running it as a service | [Run as a service](articles/how-to/run-as-a-service.md) · [Scale an estate](articles/how-to/scale-an-environment.md) |
 | here for one task | [How-to guides](articles/how-to/compose-a-request.md) · [Cookbook](articles/cookbook.md) |
 | after the ideas | [Concepts: the model](articles/concepts/model.md) |

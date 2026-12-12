@@ -198,7 +198,7 @@ internal sealed class AgentXRuntime : IHostedService, ISnmpAgentExtension, IDisp
         foreach ((string name, SnmpAgentXSubagentOptions subagent) in _options.Subagents)
         {
             ISnmpAgent agent = subagent.Agent?.Invoke(provider)
-                ?? new SnmpAgent(SnmpVariableSet.FromJson(File.ReadAllText(subagent.Serves!), mib));
+                ?? new SnmpAgent(SnmpVariableSet.Load(subagent.Serves!, mib));
             _subagents[name] = new SnmpAgentXSubagent(name, agent, subagent, mib, time, loggers, meters)
             {
                 Resilience = provider.GetService<Polly.ResiliencePipelineBuilder>(),

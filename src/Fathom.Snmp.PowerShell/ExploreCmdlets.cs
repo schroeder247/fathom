@@ -9,7 +9,7 @@ namespace Fathom.PowerShell;
 
 /// <summary>What a device says it is, or what every device in the context says: <c>sysObjectID</c>, the enterprise, the modules it implements.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpIdentity", DefaultParameterSetName = "All")]
-[OutputType(typeof(PSObject))]
+[OutputType("Fathom.SnmpIdentityView")]
 public sealed class GetSnmpIdentityCommand : PSCmdlet
 {
     /// <summary>One device, by name in the context; every device when omitted — and the tree composes again with the answers.</summary>
@@ -115,7 +115,7 @@ public sealed class GetSnmpLinkCommand : PSCmdlet
 
 /// <summary>A device's neighbour cache (IP-MIB <c>ipNetToPhysicalTable</c>): which address is at which MAC, on which interface.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpArpEntry")]
-[OutputType(typeof(PSObject))]
+[OutputType("Fathom.SnmpArpEntry")]
 public sealed class GetSnmpArpEntryCommand : SnmpCmdletBase
 {
     /// <inheritdoc/>
@@ -158,7 +158,42 @@ internal static class SnmpArp
             entries.Add(entry);
         }
 
+        // The interface by the name an operator knows it by, read in one request for the interfaces the cache names:
+        // ifName (IF-MIB's ifXTable), else ifDescr. A device that answers neither keeps its interface numbers.
+        Dictionary<int, string> names = InterfaceNames(device, [.. entries.Select(entry => (int)entry.Properties["Interface"].Value).Distinct()], cancellationToken);
+        foreach (PSObject entry in entries)
+            entry.Properties.Add(new PSNoteProperty("InterfaceName", names.GetValueOrDefault((int)entry.Properties["Interface"].Value)));
         return entries;
+    }
+
+    private static Dictionary<int, string> InterfaceNames(ISnmpQueryable device, int[] interfaces, CancellationToken cancellationToken)
+    {
+        var names = new Dictionary<int, string>();
+        if (interfaces.Length == 0) return names;
+        var asked = new List<SnmpObjectReference>();
+        foreach (int index in interfaces)
+        {
+            asked.Add(SnmpMib.Default.Reference($"ifName.{index}"));
+            asked.Add(SnmpMib.Default.Reference($"ifDescr.{index}"));
+        }
+
+        try
+        {
+            foreach (SnmpVariableSample sample in device.GetAsync(asked, cancellationToken).ToBlockingEnumerable(cancellationToken))
+            {
+                if (sample.Failure is not null || sample.Value.IsException || sample.Object.Oid.Count == 0) continue;
+                int index = (int)sample.Object.Oid[^1];
+                string text = sample.Value.As<string>();
+                // ifName first: it is the short name (Gi1/0/1) where ifDescr may be the long one.
+                if (text.Length > 0 && (sample.Object.Name.StartsWith("ifName", StringComparison.Ordinal) || !names.ContainsKey(index))) names[index] = text;
+            }
+        }
+        catch (Exception unread) when (unread is SnmpException or TimeoutException or InvalidOperationException)
+        {
+            // The names are a courtesy: the entries stand without them.
+        }
+
+        return names;
     }
 }
 

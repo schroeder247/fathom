@@ -15,8 +15,39 @@ A sample's Value, Text and Raw are the shell's reading of it (SnmpSampleView): V
 compares (a number, a label, a TimeSpan, text) where the .NET property is the wire value, which the
 shell's own operators cannot compare, sort or sum. A member declared here stands in front of the .NET
 property of the same name, so every sample reads this way, whichever cmdlet or property it came from.
+
+A configuration's Store and AgentX are the sections Fathom's packages read, which the object holds but has no
+property for, since the shell loads neither package (FathomConfigurationView): read as the hashtable a file's
+section is, and written whole.
 -->
 <Types>
+  <Type>
+    <Name>Fathom.FathomConfiguration</Name>
+    <Members>
+      <CodeProperty>
+        <Name>Store</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.FathomConfigurationView</TypeName>
+          <MethodName>Store</MethodName>
+        </GetCodeReference>
+        <SetCodeReference>
+          <TypeName>Fathom.PowerShell.FathomConfigurationView</TypeName>
+          <MethodName>SetStore</MethodName>
+        </SetCodeReference>
+      </CodeProperty>
+      <CodeProperty>
+        <Name>AgentX</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.FathomConfigurationView</TypeName>
+          <MethodName>AgentX</MethodName>
+        </GetCodeReference>
+        <SetCodeReference>
+          <TypeName>Fathom.PowerShell.FathomConfigurationView</TypeName>
+          <MethodName>SetAgentX</MethodName>
+        </SetCodeReference>
+      </CodeProperty>
+    </Members>
+  </Type>
   <Type>
     <Name>Fathom.SnmpVariableSample</Name>
     <Members>
@@ -41,6 +72,12 @@ property of the same name, so every sample reads this way, whichever cmdlet or p
           <MethodName>Raw</MethodName>
         </GetCodeReference>
       </CodeProperty>
+      <!-- The OID the sample was read at, dotted: machine data, so a member to select (Select-Object Target, Oid) and
+           never a column of a view. -->
+      <ScriptProperty>
+        <Name>Oid</Name>
+        <GetScriptBlock>$this.Object.Oid.ToString()</GetScriptBlock>
+      </ScriptProperty>
     </Members>
   </Type>
   <Type>

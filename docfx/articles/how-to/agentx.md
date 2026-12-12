@@ -129,7 +129,7 @@ services.AddSnmpAgentXSubagent("ups", _ => new SnmpAgent(ups), subagent =>
 });
 ```
 
-A capture needs no code — the subagent serves a variable set saved with `set.ToJson()`:
+A capture needs no code — the subagent serves a variable set saved with `set.ToJson()`, or a recording (`.snmprec`) as `fathom snapshot` writes one:
 
 ```yaml
 Fathom:

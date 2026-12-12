@@ -302,8 +302,8 @@ A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Ti
 ### Fathom.Mibs.IfMib+IfEntry (and every compiled row type)
 For a table the context knows as a type, one compiled record per row, with a Target property.
 
-### Fathom.SnmpRow
-For a table with no compiled type, one generic row per row, with Target, Index and a property per column.
+### Fathom.SnmpTableRow
+For a table with no compiled type, one generic row per row (the SDK's Fathom.SnmpRow, its shell type name Fathom.SnmpTableRow first), with Target, Index and a property per column.
 
 ### System.Collections.Generic.IReadOnlyDictionary`2
 With -AsDictionary, for a compiled table: the rows keyed by their typed INDEX.

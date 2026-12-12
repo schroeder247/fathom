@@ -224,7 +224,7 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | Instants stored as UTC ticks | SQLite cannot compare or `ORDER BY` a `DateTimeOffset` at all | `StoreTests` |
 | A cancelled stream still writes what it took | A shutdown that dropped its buffer loses the last minute on every restart | `StoreTests` |
 | No retention rule means nothing is deleted | History lost to a default is not recoverable | `StoreTests` |
-| Twenty-nine cmdlets, every verb approved **at compile time**; the manifest names exactly what compiled | An unapproved verb should not build, rather than warn at import; an export list that drifts is one nobody reviewed | `CmdletTests.The_manifest_exports_exactly_the_compiled_cmdlets` |
+| Thirty-five cmdlets, every verb approved **at compile time**; the manifest names exactly what compiled | An unapproved verb should not build, rather than warn at import; an export list that drifts is one nobody reviewed | `CmdletTests.The_manifest_exports_exactly_the_compiled_cmdlets` |
 | The session's root is its context: one `FathomContext` per runspace, the empty configuration realised from the start, `Set-FathomContext` replacing it, a closed runspace releasing its own | Two hosted sessions, jobs or parallel runspaces must not see or dispose each other's root; the module holds no static state | `CmdletTests.A_fresh_session_has_a_context`, `Two_runspaces_have_their_own_contexts` |
 | The configuration's keys are `Set-FathomContext`'s parameters — `-Environments`, `-Watches`, `-Policies`, `-Sinks`, `-Logging`… — read from the generated JSON contract, typed as the keys are, completed by tab | A parameter list beside the configuration rots; a key added to the graph is a parameter on the next build | `CmdletTests.The_configurations_keys_are_Set_FathomContexts_parameters` |
 | The keys given as parameters realise the very configuration the `-Properties` hashtable does | Five forms of one configuration, still one configuration | `CmdletTests.Keys_given_as_parameters_realise_the_same_configuration_as_the_hashtable` |
@@ -296,11 +296,24 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | A read is minted by the context's channel factory over its one socket set, with its MIB and logging policy | A socket set per invocation runs a busy host out of ports; a read from the shell is the read the tree makes | `SnmpCmdletBase` |
 | `fathom get/walk/table/set/probe/describe/resolve/export`, named for the task and mirroring the module's cmdlets, on System.CommandLine with help and examples per command | Self-explanatory beats familiar: a command and an option say what they do, and one vocabulary serves the shell and the terminal | `CliTests`, `RemovedSpellingTests` |
 | `fathom set` asks on a terminal, `--yes` writes without asking, `--what-if` sends nothing; a script without `--yes` is told about it | It changes a production device, as `Set-SnmpValue`'s High impact says | `SetTests` |
+| `fathom trap` and `Send-SnmpTrap` send a trap or an inform to a manager: the notification by its MIB name, its varbinds typed by the MIB, a manager's address without a port on 162 | An administrator sent a notification from a script with .NET calls, or with Net-SNMP's type letters | `TrapTests`, `CmdletTests.Send_SnmpTrap_types_its_varbinds_by_the_MIB_and_carries_the_uptime_given`, `Send_SnmpTrap_WhatIf_sends_nothing` |
+| An inform nobody acknowledges is no answer: exit code `3`, or the cmdlet's non-terminating `SnmpNoAnswer` | A script must tell an alarm the manager never took from one it did | `TrapTests.An_inform_nobody_acknowledges_exits_with_no_answer`, `CmdletTests.An_inform_nobody_acknowledges_is_a_non_terminating_error` |
+| A name the MIB defines as anything but a notification, a value the MIB cannot hold, and an inform at SNMPv1 are refused before anything is sent | A typo should not page someone with a malformed alarm | `TrapTests.A_name_that_is_not_a_notification_is_refused`, `A_value_the_MIB_cannot_hold_is_refused_before_anything_is_sent`, `An_inform_at_version_1_is_refused`, `CmdletTests.Send_SnmpTrap_refuses_a_name_that_is_not_a_notification` |
 | A v3 passphrase comes from `FATHOM_AUTH_PASSPHRASE`/`FATHOM_PRIV_PASSPHRASE` or a hidden prompt, never an argument | Shell history and the process list keep what is typed on a command line | `V3Tests`, `RemovedSpellingTests` |
 | `--output text\|table\|json\|csv` on every command that answers | A terminal reads text, a program parses JSON, a spreadsheet takes CSV — the same records | `OutputTests` |
 | Exit **1** for a device, **2** for a wrong command | A script must tell "the switch is down" from "I typed it wrong" | `CliTests` |
 | A v3 *agent* — one listener answering both versions | USM is an envelope, not a second agent | `V3ServerTests` |
 | Credentials from a file, a directory, systemd or the kernel keyring | Where secrets live is a deployment's choice, not the SDK's | `UsmUserStoreTests`, `SnmpGraphUsmUserStore` |
+
+## Testing code that uses Fathom
+
+| Capability | The field problem | Evidence |
+|---|---|---|
+| An agent a test controls is a real agent (`FakeSnmpAgent`), served on loopback: the codec, the exchange and the timeout under test are production's | A fake that skips the wire passes tests the real wire fails | `FakeSnmpAgentTests.A_fake_agent_answers_as_the_agent_it_wraps` |
+| Every request it was asked is recorded, answered or declined, in order, as a snapshot | "My code sends one request, not two" is a fact a test should read, not infer | `FakeSnmpAgentTests.It_records_every_request_in_order`, `A_request_it_declines_is_recorded_too`, `Requests_is_a_snapshot` |
+| A flaky target: the next requests declined, the retransmit answered with the same request id | Retry logic is tested only by a target that fails exactly as often as the test says | `FakeSnmpAgentTests.Declining_the_next_requests_is_answered_by_a_retransmit` |
+| A dark target is silence, and silence ends when the test says | A wrong community and a dead host look the same on the wire, and a test should meet both | `FakeSnmpAgentTests.A_silent_agent_is_a_target_that_does_not_answer`, `Silence_ends_when_the_test_says` |
+| A late answer arrives when a fake clock is advanced | A timeout test that waits on the real clock is slow and flaky | `FakeSnmpAgentTests.Latency_answers_late_on_the_given_clock` |
 
 ## Encoding (carried across unchanged)
 

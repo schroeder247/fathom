@@ -9,6 +9,12 @@ a fact about a shell, not about SNMP.
 Without it the default view lists every public property of every object, so one sample prints its whole MIB
 definition across four lines and a table of them is unreadable. That is why a page that shows output has to
 say `| Format-Table Object, Value` — the formatter is doing work the module should have done once, here.
+
+The rule every view keeps: a view is for the person at the prompt, the object is for the script. A view shows names,
+values, states and times — what a person reads and decides on. What a machine keys on stays on the object, never in a
+view: an OID (a sample's Oid, a node's Oid, a notification's TrapOid, an identity's ObjectId), an LLDP chassis ID, a
+USM key, a community, a trace context. Each is still a member a script names or selects (Select-Object Oid, $_.ChassisId,
+Format-List *). Every type a cmdlet or the Fathom: drive writes has a view here (ViewTests holds the module to both).
 -->
 <Configuration>
   <!-- A notification is also the list of its varbinds; the formatter shows a list's items unless told to show the
@@ -19,12 +25,25 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
         <EntrySelectedBy><TypeName>Fathom.SnmpNotification</TypeName></EntrySelectedBy>
         <Expand>CoreOnly</Expand>
       </EnumerableExpansion>
+      <!-- A level of the tree, a module and a variable set are each also the list of what is beneath them; at a prompt
+           each is one row (Get-Item Fathom:/lab), and what is beneath is Get-ChildItem's, or .Entries'. -->
+      <EnumerableExpansion>
+        <EntrySelectedBy>
+          <TypeName>Fathom.FathomEnvironments</TypeName>
+          <TypeName>Fathom.FathomEnvironment</TypeName>
+          <TypeName>Fathom.FathomScope</TypeName>
+          <TypeName>Fathom.FathomTargetNode</TypeName>
+          <TypeName>Fathom.MibModule</TypeName>
+          <TypeName>Fathom.SnmpVariableSet</TypeName>
+        </EntrySelectedBy>
+        <Expand>CoreOnly</Expand>
+      </EnumerableExpansion>
     </EnumerableExpansions>
   </DefaultSettings>
   <ViewDefinitions>
 
-    <!-- A sample: what a read, a walk and the plane all emit, so this is the view an operator sees most. -->
-    <!-- A neighbour cache entry: which device heard it, the address, the MAC it is at, on which interface. -->
+    <!-- A neighbour cache entry: which device heard it, the address, the MAC it is at, on which interface (by its name,
+         the number where the device has none). -->
     <View>
       <Name>Fathom.SnmpArpEntry</Name>
       <ViewSelectedBy>
@@ -35,7 +54,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
           <TableColumnHeader><Label>Target</Label><Width>18</Width></TableColumnHeader>
           <TableColumnHeader><Label>Address</Label><Width>40</Width></TableColumnHeader>
           <TableColumnHeader><Label>PhysicalAddress</Label><Width>17</Width></TableColumnHeader>
-          <TableColumnHeader><Label>Interface</Label><Width>9</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Interface</Label><Width>14</Width></TableColumnHeader>
           <TableColumnHeader><Label>State</Label></TableColumnHeader>
         </TableHeaders>
         <TableRowEntries>
@@ -44,7 +63,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
               <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
               <TableColumnItem><PropertyName>Address</PropertyName></TableColumnItem>
               <TableColumnItem><PropertyName>PhysicalAddress</PropertyName></TableColumnItem>
-              <TableColumnItem><PropertyName>Interface</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.InterfaceName) { $_.InterfaceName } else { $_.Interface }</ScriptBlock></TableColumnItem>
               <TableColumnItem><PropertyName>State</PropertyName></TableColumnItem>
             </TableColumnItems>
           </TableRowEntry>
@@ -52,6 +71,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
       </TableControl>
     </View>
 
+    <!-- A sample: what a read, a walk and the plane all emit, so this is the view an operator sees most. -->
     <View>
       <Name>Fathom.SnmpVariableSample</Name>
       <ViewSelectedBy>
@@ -76,7 +96,8 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
       </TableControl>
     </View>
 
-    <!-- The same sample asked for one at a time: the provenance and the definition are worth seeing then. -->
+    <!-- The same sample asked for one at a time: the provenance and the definition are worth seeing then. Its OID is
+         the object's (Select-Object Oid), not the view's. -->
     <View>
       <Name>Fathom.SnmpVariableSample.List</Name>
       <ViewSelectedBy>
@@ -87,7 +108,6 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
           <ListEntry>
             <ListItems>
               <ListItem><Label>Object</Label><ScriptBlock>$_.Object.Name</ScriptBlock></ListItem>
-              <ListItem><Label>Oid</Label><ScriptBlock>$_.Object.Oid.ToString()</ScriptBlock></ListItem>
               <ListItem><Label>Value</Label><PropertyName>Text</PropertyName></ListItem>
               <ListItem><Label>Type</Label><ScriptBlock>$_.Raw.Type</ScriptBlock></ListItem>
               <ListItem><PropertyName>At</PropertyName></ListItem>
@@ -160,7 +180,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
       </TableControl>
     </View>
 
-    <!-- What the MIB says about an object. -->
+    <!-- What the MIB says about an object, by name: its OID is the node's (.Oid.Text), and Resolve-SnmpName's answer. -->
     <View>
       <Name>Fathom.MibNode</Name>
       <ViewSelectedBy>
@@ -169,7 +189,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
       <TableControl>
         <TableHeaders>
           <TableColumnHeader><Label>Name</Label><Width>26</Width></TableColumnHeader>
-          <TableColumnHeader><Label>Oid</Label><Width>26</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Module</Label><Width>20</Width></TableColumnHeader>
           <TableColumnHeader><Label>Kind</Label><Width>10</Width></TableColumnHeader>
           <TableColumnHeader><Label>Syntax</Label><Width>16</Width></TableColumnHeader>
           <TableColumnHeader><Label>Access</Label></TableColumnHeader>
@@ -178,8 +198,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
           <TableRowEntry>
             <TableColumnItems>
               <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
-              <!-- An Oid enumerates its sub-identifiers, so a column of one renders as {1, 3, 6, 1...}. -->
-              <TableColumnItem><ScriptBlock>$_.Oid.ToString()</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Module</PropertyName></TableColumnItem>
               <TableColumnItem><PropertyName>Kind</PropertyName></TableColumnItem>
               <TableColumnItem><ScriptBlock>$_.SyntaxName ?? $_.Syntax</ScriptBlock></TableColumnItem>
               <TableColumnItem><PropertyName>Access</PropertyName></TableColumnItem>
@@ -200,7 +219,6 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
           <ListEntry>
             <ListItems>
               <ListItem><PropertyName>Name</PropertyName></ListItem>
-              <ListItem><Label>Oid</Label><ScriptBlock>$_.Oid.ToString()</ScriptBlock></ListItem>
               <ListItem><PropertyName>Module</PropertyName></ListItem>
               <ListItem><PropertyName>Kind</PropertyName></ListItem>
               <ListItem><Label>Syntax</Label><ScriptBlock>$_.SyntaxName ?? $_.Syntax</ScriptBlock></ListItem>
@@ -208,6 +226,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
               <ListItem><PropertyName>Units</PropertyName></ListItem>
               <ListItem><PropertyName>DisplayHint</PropertyName></ListItem>
               <ListItem><Label>Enumeration</Label><ScriptBlock>($_.Enumeration | ForEach-Object { '{0}({1})' -f $_.Name, $_.Value }) -join ', '</ScriptBlock></ListItem>
+              <ListItem><Label>Index</Label><ScriptBlock>($_.Index | ForEach-Object Name) -join ', '</ScriptBlock></ListItem>
               <ListItem><PropertyName>Description</PropertyName></ListItem>
             </ListItems>
           </ListEntry>
@@ -241,6 +260,30 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
           </TableRowEntry>
         </TableRowEntries>
       </TableControl>
+    </View>
+
+    <!-- A notification asked for one at a time: when it came and in what, with what it carried. Its community is a
+         secret and its trap OID and trace context are for code (.Community, .TrapOid, .ReceiveContext). -->
+    <View>
+      <Name>Fathom.SnmpNotification.List</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpNotification</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem><PropertyName>Kind</PropertyName></ListItem>
+              <ListItem><PropertyName>Notification</PropertyName></ListItem>
+              <ListItem><PropertyName>Source</PropertyName></ListItem>
+              <ListItem><PropertyName>Version</PropertyName></ListItem>
+              <ListItem><PropertyName>Uptime</PropertyName></ListItem>
+              <ListItem><PropertyName>ReceivedAt</PropertyName></ListItem>
+              <ListItem><PropertyName>Payload</PropertyName></ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
     </View>
 
     <!-- A context: where its configuration came from and whether it holds, the tree it made, how its polls are going.
@@ -293,6 +336,425 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
           </ListEntry>
         </ListEntries>
       </ListControl>
+    </View>
+
+    <!-- A configuration: what each section declares, by name, so a person sees the estate it describes. The graph itself
+         (Format-List *, $configuration.Environments['lab']) is the script's. -->
+    <View>
+      <Name>Fathom.FathomConfiguration</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.FathomConfiguration</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem>
+                <Label>Environments</Label>
+                <ScriptBlock>
+                  $targets = { param($level) $level.Targets.Count + (@($level.Scopes.Values | ForEach-Object { &amp; $targets $_ }) | Measure-Object -Sum).Sum }
+                  $named = $_.Environments.GetEnumerator() | ForEach-Object { '{0} ({1} targets)' -f $_.Key, (&amp; $targets $_.Value) }
+                  if ($named) { $named -join ', ' } else { '(none)' }
+                </ScriptBlock>
+              </ListItem>
+              <ListItem><Label>Watches</Label><ScriptBlock>$n = $_.Watches.Keys -join ', '; if ($n) { $n } else { '(none)' }</ScriptBlock></ListItem>
+              <ListItem><Label>Policies</Label><ScriptBlock>$n = $_.Policies.Keys -join ', '; if ($n) { $n } else { '(none)' }</ScriptBlock></ListItem>
+              <ListItem><Label>Users</Label><ScriptBlock>$n = @($_.Security.Users | ForEach-Object Name) -join ', '; if ($n) { $n } else { '(none)' }</ScriptBlock></ListItem>
+              <ListItem><Label>Channels</Label><ScriptBlock>$n = $_.Channels.Keys -join ', '; if ($n) { $n } else { '(none)' }</ScriptBlock></ListItem>
+              <ListItem><Label>Receivers</Label><ScriptBlock>$n = $_.Receivers.Keys -join ', '; if ($n) { $n } else { '(none)' }</ScriptBlock></ListItem>
+              <ListItem><Label>Agents</Label><ScriptBlock>$n = $_.Agents.Keys -join ', '; if ($n) { $n } else { '(none)' }</ScriptBlock></ListItem>
+              <ListItem><Label>Sinks</Label><ScriptBlock>$n = $_.Sinks.Keys -join ', '; if ($n) { $n } else { '(none)' }</ScriptBlock></ListItem>
+              <ListItem><Label>Mibs</Label><ScriptBlock>$n = @(@($_.Mibs.Directories) + @($_.Mibs.Modules) | Where-Object { $_ }) -join ', '; if ($n) { $n } else { '(none)' }</ScriptBlock></ListItem>
+              <ListItem>
+                <Label>Identify</Label>
+                <ScriptBlock>if ($_.Identify) { '{0}, {1} hop(s) out' -f $(if ($_.Identify.Every) { "every $($_.Identify.Every)" } else { 'at start' }), $_.Identify.Hops } else { '(none)' }</ScriptBlock>
+              </ListItem>
+              <ListItem><Label>Logging</Label><ScriptBlock>if ($_.Logging.Level) { $_.Logging.Level } else { '(default)' }</ScriptBlock></ListItem>
+              <ListItem><Label>Api</Label><ScriptBlock>if ($_.Api) { $_.Api.Path ?? '/' } else { '(none)' }</ScriptBlock></ListItem>
+              <ListItem>
+                <Label>Store</Label>
+                <ScriptBlock>
+                  if ($_.Store) { ($_.Store.GetEnumerator() | ForEach-Object { if ($_.Value -is [System.Collections.IDictionary]) { '{0} ({1})' -f $_.Key, ($_.Value.Keys -join ', ') } else { '{0} = {1}' -f $_.Key, $_.Value } }) -join '; ' } else { '(none)' }
+                </ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>AgentX</Label>
+                <ScriptBlock>
+                  if ($_.AgentX) { ($_.AgentX.GetEnumerator() | ForEach-Object { if ($_.Value -is [System.Collections.IDictionary]) { '{0} ({1})' -f $_.Key, ($_.Value.Keys -join ', ') } else { '{0} = {1}' -f $_.Key, $_.Value } }) -join '; ' } else { '(none)' }
+                </ScriptBlock>
+              </ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+
+    <!-- One key in force and who said it. -->
+    <View>
+      <Name>Fathom.FathomEffectiveValue</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.FathomEffectiveValue</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Key</Label><Width>44</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Value</Label><Width>28</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Source</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Key</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Value</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Source</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- One target's settled word and the level of the tree, or the policy, that settled it. -->
+    <View>
+      <Name>Fathom.FathomEffectiveSetting</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.FathomEffectiveSetting</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Setting</Label><Width>16</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Value</Label><Width>30</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Origin</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Setting</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Value</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Origin</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- What a device is: its maker, its model, what it implements. Its sysObjectID and enterprise number are what the
+         vendor and model were read from (.ObjectId, .Enterprise). -->
+    <View>
+      <Name>Fathom.SnmpIdentityView</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpIdentityView</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Target</Label><Width>18</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Vendor</Label><Width>14</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Model</Label><Width>16</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Modules</Label><Width>28</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Description</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Vendor</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Model</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$_.Modules -join ', '</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Description</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <View>
+      <Name>Fathom.SnmpIdentityView.List</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpIdentityView</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem><PropertyName>Target</PropertyName></ListItem>
+              <ListItem><PropertyName>Vendor</PropertyName></ListItem>
+              <ListItem><PropertyName>Model</PropertyName></ListItem>
+              <ListItem><PropertyName>Description</PropertyName></ListItem>
+              <ListItem><Label>Modules</Label><ScriptBlock>$_.Modules -join ', '</ScriptBlock></ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+
+    <!-- A USM key is a passphrase's equal, whoever holds it authenticates as the user, so the screen says which keys
+         there are and how long, and never the key: $key.AuthKey, or Select-Object AuthKey, PrivKey, when a file needs it. -->
+    <View>
+      <Name>Fathom.SnmpUsmKey</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpUsmKey</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Auth</Label><Width>12</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Priv</Label><Width>8</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Keys</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Auth</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Priv</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>($_.PSObject.Properties | Where-Object Name -Like '*Key' | ForEach-Object { '{0} ({1} bytes, withheld)' -f $_.Name, ($_.Value.Length / 2) }) -join ', '</ScriptBlock></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <View>
+      <Name>Fathom.SnmpUsmKey.List</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpUsmKey</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem><PropertyName>Auth</PropertyName></ListItem>
+              <ListItem><PropertyName>Priv</PropertyName></ListItem>
+              <ListItem><Label>Keys</Label><ScriptBlock>($_.PSObject.Properties | Where-Object Name -Like '*Key' | ForEach-Object { '{0} ({1} bytes, withheld)' -f $_.Name, ($_.Value.Length / 2) }) -join ', '</ScriptBlock></ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+
+    <!-- Who is on a port: the neighbour by its name (its address where it gave none) and its port. The chassis ID is what
+         LLDP keys a neighbour by, and the object's (.ChassisId); it is shown only when the neighbour gave nothing else. -->
+    <View>
+      <Name>Fathom.SnmpNeighbor</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpNeighbor</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Target</Label><Width>18</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Port</Label><Width>14</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Neighbor</Label><Width>20</Width></TableColumnHeader>
+          <TableColumnHeader><Label>NeighborPort</Label><Width>14</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Address</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><ScriptBlock>$_.Local.Target</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.Local.Id) { $_.Local.Id } else { $_.Local.Port }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.SystemName) { $_.SystemName } elseif ($_.ManagementAddresses) { "$($_.ManagementAddresses[0])" } else { $_.ChassisId }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.PortDescription) { $_.PortDescription } else { $_.PortId }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$_.ManagementAddresses -join ', '</ScriptBlock></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <View>
+      <Name>Fathom.SnmpNeighbor.List</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpNeighbor</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem><Label>Target</Label><ScriptBlock>$_.Local.Target</ScriptBlock></ListItem>
+              <ListItem><Label>Port</Label><ScriptBlock>if ($_.Local.Id) { $_.Local.Id } else { $_.Local.Port }</ScriptBlock></ListItem>
+              <ListItem><Label>Neighbor</Label><ScriptBlock>if ($_.SystemName) { $_.SystemName } elseif ($_.ManagementAddresses) { "$($_.ManagementAddresses[0])" } else { $_.ChassisId }</ScriptBlock></ListItem>
+              <ListItem><Label>NeighborPort</Label><PropertyName>PortId</PropertyName></ListItem>
+              <ListItem><PropertyName>PortDescription</PropertyName></ListItem>
+              <ListItem><Label>Addresses</Label><ScriptBlock>$_.ManagementAddresses -join ', '</ScriptBlock></ListItem>
+              <ListItem><PropertyName>SystemDescription</PropertyName></ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+
+    <!-- A cable: the device and port at each end, and what said it is there. -->
+    <View>
+      <Name>Fathom.SnmpLink</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpLink</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>A</Label><Width>28</Width></TableColumnHeader>
+          <TableColumnHeader><Label>B</Label><Width>28</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Source</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><ScriptBlock>"$($_.A)"</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>"$($_.B)"</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Source</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- One end of a cable: the device, the port by its name, and what the port is for. -->
+    <View>
+      <Name>Fathom.SnmpPort</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpPort</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Target</Label><Width>18</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Port</Label><Width>14</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Description</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.Id) { $_.Id } else { $_.Port }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Description</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- A level of the tree, the root, an environment, a scope, as one row: what is directly beneath it, and how many
+         devices in all. What Get-Item Fathom:/lab shows; Get-ChildItem lists the levels and devices themselves. -->
+    <View>
+      <Name>Fathom.FathomScope</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.FathomEnvironments</TypeName>
+        <TypeName>Fathom.FathomEnvironment</TypeName>
+        <TypeName>Fathom.FathomScope</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Name</Label><Width>18</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Scopes</Label><Width>30</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Targets</Label><Width>8</Width><Alignment>Right</Alignment></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><ScriptBlock>if ($_.Name) { $_.Name } else { '(all)' }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>@($_.Scopes | ForEach-Object Name) -join ', '</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$_.Targets.Count</ScriptBlock></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- A device in the tree: where it is, how it is reached, what is watched on it. -->
+    <View>
+      <Name>Fathom.FathomTargetNode</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.FathomTargetNode</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Name</Label><Width>18</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Path</Label><Width>24</Width></TableColumnHeader>
+          <TableColumnHeader><Label>EndPoint</Label><Width>24</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Watches</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><ScriptBlock>$_.Target.Name</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$_.Path.Replace('.', '/')</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>"$($_.Target.EndPoint)"</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>@($_.Watches) -join ', '</ScriptBlock></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- A MIB module: its name and what it defines, counted. Its nodes are Get-SnmpMibNode's, or Get-ChildItem's on the drive. -->
+    <View>
+      <Name>Fathom.MibModule</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.MibModule</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Name</Label><Width>26</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Objects</Label><Width>8</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Tables</Label><Width>7</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Notifications</Label><Width>13</Width><Alignment>Right</Alignment></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Count</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>@($_ | Where-Object Kind -EQ Table).Count</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>@($_ | Where-Object Kind -EQ Notification).Count</ScriptBlock></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <!-- A variable set, a recording, a snapshot, as what it holds: the device, how many, and the first values by name.
+         Every value is .Entries (each Name, Value and Oid), and Get[T]('sysName') reads one. -->
+    <View>
+      <Name>Fathom.SnmpVariableSet</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpVariableSet</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem><Label>Target</Label><ScriptBlock>$_.Target.Name</ScriptBlock></ListItem>
+              <ListItem><Label>Objects</Label><PropertyName>Count</PropertyName></ListItem>
+              <ListItem>
+                <Label>Values</Label>
+                <ScriptBlock>
+                  $shown = @($_.Entries | Select-Object -First 8 | ForEach-Object { '{0} = {1}' -f $_.Name, $_.Value })
+                  if ($_.Count -gt 8) { $shown += '... {0} more in .Entries' -f ($_.Count - 8) }
+                  $shown -join [Environment]::NewLine
+                </ScriptBlock>
+              </ListItem>
+              <ListItem><Label>Failure</Label><ScriptBlock>$_.Failure.Message</ScriptBlock></ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+
+    <!-- One variable of a set, by name. -->
+    <View>
+      <Name>Fathom.SnmpVariableEntry</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpVariableEntry</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Name</Label><Width>30</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Value</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>"$($_.Value)"</ScriptBlock></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
     </View>
 
   </ViewDefinitions>

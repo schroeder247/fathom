@@ -80,9 +80,15 @@ public sealed partial class ConfigurationPairTests
             try { return FathomConfiguration.Bind(section); }
             catch (InvalidOperationException refused) when (refused.Message.Split('\n').Where(line => line.TrimStart().StartsWith('•')).All(line => line.Contains("does not exist", StringComparison.Ordinal)))
             {
-                // Refused for this machine's paths alone: the same strict binder, without the existence check.
+                // Refused for this machine's paths alone: the same strict binder, without the existence check -- the core's
+                // keys bound, and each section a part reads held as the object holds it.
+                var core = new HashSet<string>(FathomConfigurationJson.Default.FathomConfiguration.Properties.Where(key => !key.IsExtensionData).Select(key => key.Name), StringComparer.OrdinalIgnoreCase);
                 var options = new FathomConfiguration();
-                section.Bind(options, binder => binder.ErrorOnUnknownConfiguration = true);
+                new ConfigurationBuilder().AddInMemoryCollection(section.AsEnumerable(makePathsRelative: true)
+                        .Where(key => core.Contains(key.Key.Split(ConfigurationPath.KeyDelimiter)[0])))
+                    .Build().Bind(options, binder => binder.ErrorOnUnknownConfiguration = true);
+                foreach (IConfigurationSection part in section.GetChildren().Where(child => !core.Contains(child.Key)))
+                    options.WithSection(part.Key, part);
                 return options;
             }
             finally { (root as IDisposable)?.Dispose(); }

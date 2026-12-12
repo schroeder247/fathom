@@ -276,14 +276,16 @@ core-1             sysLocation.0                dc-a, rack 7
 
 ## 14. What is this object
 
+The MIB's definition by name: its module, kind, syntax and access. Its OID is the next recipe's.
+
 ```powershell
 Get-SnmpMibNode -Name ifInOctets
 ```
 
 ```Output
-Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-ifInOctets                 1.3.6.1.2.1.2.2.1.10       Column     Counter32        ReadOnly
+Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+ifInOctets                 IF-MIB,RFC1213-MIB   Column     Counter32        ReadOnly
 ```
 
 ## 15. Turn a name into an OID and back
@@ -393,9 +395,9 @@ Get-SnmpLink -Scope lab
 ```
 
 ```Output
-A              B               Source
--              -               ------
-core-1:Gi1/0/1 core-2:Gi1/0/24 lldp
+A                            B                            Source
+-                            -                            ------
+core-1:Gi1/0/1               core-2:Gi1/0/24              lldp
 ```
 
 ## 21. Which address is at which MAC
@@ -405,9 +407,9 @@ Get-SnmpArpEntry -Target core-1
 ```
 
 ```Output
-Target             Address                                  PhysicalAddress   Interface State
-------             -------                                  ---------------   --------- -----
-core-1             10.40.0.9                                001A2B000009              1 Reachable
+Target             Address                                  PhysicalAddress   Interface      State
+------             -------                                  ---------------   ---------      -----
+core-1             10.40.0.9                                001A2B000009      Gi1/0/1        Reachable
 ```
 
 ## 22. Walk the lab as a drive
@@ -477,16 +479,21 @@ Fathom:
 ## 24. Turn an SNMPv3 passphrase into a key
 
 RFC 3414 expands a passphrase to a key before any engine is involved; that key, not the passphrase, is what a
-secret store should hold.
+secret store should hold. Whoever holds it authenticates as the user, so the screen never shows it: the object holds
+it, for the secret store.
 
 ```powershell
 $passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
-ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256 | Format-List
+$key = ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256
+$key
+$key.AuthKey
 ```
 
 ```Output
-Auth    : HmacSha256
-AuthKey : C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6
+Auth         Priv     Keys
+----         ----     ----
+HmacSha256            AuthKey (32 bytes, withheld)
+C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6
 ```
 
 ## 25. Export a monitoring template

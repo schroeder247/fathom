@@ -118,5 +118,7 @@ FathomEnvironments environments = host.Services.GetRequiredService<FathomEnviron
 
 ## Next steps
 
+- [Learn Fathom in C#](../learn/csharp.md) — this quickstart is its first level; seven levels, with exercises, take you
+  to services, agents and extensions.
 - [Tutorial: build a monitored environment](../tutorial/index.md), nine steps from one value to a service with history.
 - [Cookbook](../cookbook.md): every recipe, with the output of a run.

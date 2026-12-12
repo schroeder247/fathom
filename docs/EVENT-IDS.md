@@ -41,6 +41,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Core | 1034 | Information | `FathomLog.NeighborsOutside` | `{Service} leaves {Count} neighbour(s) in none of its Networks: {Addresses}` |
 | Fathom.Snmp.Core | 1035 | Error | `FathomLog.HoldLiftFailed` | `a policy's hold on {Target} ended but the tree could not be routed again; its polls stay as they were until the next change` |
 | Fathom.Snmp.Core | 1036 | Error | `FathomLog.IdentifyPassFailed` | `an identify pass failed; the devices are as the last pass left them, and the next pass runs on the cadence` |
+| Fathom.Snmp.Core | 1037 | Warning | `FathomLog.SectionUnchecked` | `Fathom:{Section} is read by {Package}, which this process does not load; its keys are not checked here` |
 | Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |

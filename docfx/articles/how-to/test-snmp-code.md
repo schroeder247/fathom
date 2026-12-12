@@ -1,7 +1,8 @@
 # Test SNMP code
 
-A test needs a device, a clock and a wire it controls. Fathom gives all three without a mock framework: an
-agent served on loopback is a real device, `TimeProvider` is the clock, and `ISnmpExchange` is the wire.
+A test needs a device, a clock and a wire it controls. Fathom gives all three without a mock framework, and the
+devices are real: an agent Fathom serves on loopback is a real agent, and `FakeSnmpAgent` is one your test controls,
+records and silences. `TimeProvider` is the clock, and `ISnmpExchange` is the wire.
 
 ## Prerequisites
 
@@ -10,6 +11,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `f
 for `MetricCollector<T>`, and `System.Net`, `System.Runtime.CompilerServices`, `System.Diagnostics.Metrics` and
 `Microsoft.Extensions.DependencyInjection`.
 
+- For section 2, the testing package in your test project: `Fathom.Snmp.Testing`, for `FakeSnmpAgent`.
 - **Minimum:** an `SnmpVariableSet`, `values.Serve()` and one channel.
 - **Fits into:** a context over several served agents, and the podman lab for an independent
   implementation — see [Verify a template in Zabbix](verify-in-zabbix.md).
@@ -50,7 +52,39 @@ The device's real tables, real vendor objects and real oddities are then a fixtu
 snmpsim's and LibreNMS's recordings (LibreNMS keeps over a thousand) read the same way. `fathom serve edge-1.snmprec`
 answers as the device from the command line, for anything that is not a .NET test.
 
-## 2. Fake the channel
+## 2. Control the agent
+
+`FakeSnmpAgent` (`Fathom.Snmp.Testing`) answers as the agent or the set it wraps, and records every request it was
+asked. Fake in the framework's sense, as `FakeTimeProvider` is: a working agent your test drives and reads back, served
+on a real socket.
+
+<!-- snippet: test-snmp-code-fake-agent -->
+```csharp
+var fake = new FakeSnmpAgent(values);
+await using ISnmpListener device = fake.Serve();                       // a real agent, on loopback
+
+await factory.Create(device.Target).ReadAsync(["sysName", "sysUpTime"]);
+SnmpMessage asked = fake.Requests[0];                                    // one GetRequest, two varbinds
+```
+
+`Requests` is every request in the order it arrived, as the decoded message: its PDU type, its varbinds, its community.
+A test that asserts the code under test sends one request rather than two reads it there.
+
+A flaky target is one whose first attempts go unanswered. `Decline(count)` declines the next requests and then answers
+again, so the retransmit, the same request sent again, is what gets the answer:
+
+<!-- snippet: test-snmp-code-flaky-target -->
+```csharp
+fake.Decline(2);                                                         // the next two requests go unanswered
+ISnmpChannel channel = factory.Create(device.Target with { Retries = 2 });
+string name = (await channel.ReadAsync(["sysName"])).Get<string>("sysName");   // answered on the second retransmit
+```
+
+`fake.Silent = true` declines every request until it is set back: a target gone dark, or a wrong community, which on
+the wire look the same, as nothing. `fake.Latency` answers late, on the clock the agent was given
+(`new FakeSnmpAgent(agent, clock)`), so with a `FakeTimeProvider` the answer arrives when the test advances it.
+
+## 3. Fake the channel
 
 A node takes any `ISnmpQueryable`, so a class that yields samples is a device that never touches a socket:
 
@@ -81,7 +115,7 @@ await using var node = new FathomTargetNode(new SnmpTarget { Name = "core-1", En
 An `SnmpTwin` is the same thing with state: write samples into it and it answers them, as a channel or
 served — the [Cookbook](../cookbook.md), recipe 23.
 
-## 3. Control time
+## 4. Control time
 
 Every cadence runs on the `TimeProvider` the node was given. Advance a `FakeTimeProvider` and a tick
 happens now:
@@ -100,10 +134,11 @@ SnmpVariableSample first = await next;
 In a container, register the clock before `AddFathom()`: `services.AddSingleton<TimeProvider>(clock)`. The
 retransmit, the breaker's break and the deadline run on the same clock — `tests/Fathom.Snmp.Core.Tests/ResilienceTests.cs`.
 
-## 4. Control the wire
+## 5. Control the wire
 
-`ISnmpExchange` is the socket: bytes in, bytes out. An exchange that stays silent a set number of times is
-a flaky device, and the resilience pipeline is tested against it without a timeout ever elapsing:
+`ISnmpExchange` is the socket: bytes in, bytes out. A flaky target on a real socket is a `FakeSnmpAgent` (section 2);
+an exchange of your own is for a test with no socket at all, or for what no agent sends. One that stays silent a set
+number of times fails the resilience pipeline's attempts without a timeout ever elapsing:
 
 <!-- snippet: test-snmp-code-control-the-wire -->
 ```csharp
@@ -126,7 +161,7 @@ Registered before `AddFathom()`, `services.AddSingleton<ISnmpExchange>(new Silen
 channel the container mints. `FixedRequestIdSource(first: 1)` numbers requests predictably when a test
 asserts on encoded bytes.
 
-## 5. Measure
+## 6. Measure
 
 `MetricCollector<T>` from the framework's metrics testing package reads any instrument the SDK publishes:
 
@@ -139,7 +174,7 @@ using var ticks = new MetricCollector<long>(meters, FathomMetrics.MeterName, "fa
 
 `tests/Fathom.Snmp.Core.Tests/MetricsTests.cs` is the whole pattern.
 
-## 6. Use net-snmp as the oracle
+## 7. Use net-snmp as the oracle
 
 The lab facts in `tests/Fathom.Snmp.Integration.Tests` run against net-snmp agents in podman containers: a
 served set walked by `snmpwalk`, and a real agent read by Fathom, so the serializer is audited against an
@@ -151,7 +186,8 @@ runs them; without the lab they skip.
 - **One device per fact**, served on port 0, disposed with `await using`.
 - **Assert on the model**: a sample's `Object.Name` and `Value`, a status record, a collected measurement.
 - **No sleeps**: advance a `FakeTimeProvider`, or await the stream.
-- **The real socket for the wire, a fake exchange for the faults.**
+- **A real agent for the faults**: `FakeSnmpAgent` declines, goes silent and answers late on a real socket; an
+  exchange of your own is for bytes no agent sends.
 
 ## Next steps
 

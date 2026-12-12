@@ -2,7 +2,7 @@
 
 `fathom` is the SDK at a terminal. Its commands are named for the task and mirror the
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
-reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
+reads rows and columns, `set` writes, `trap` sends a trap or an inform to a manager, `probe` asks whether a device is up and an agent, `describe` says what the
 MIB says of an object, `resolve` turns a name into an OID and back, and `export` writes a monitoring template, and `snapshot` and `serve` record a device and play it back.
 With a configuration, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
 `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
@@ -253,6 +253,66 @@ An object no loaded MIB defines has no syntax to type the value by, so `--type` 
 s x o a t` are taken too). Without it, such an object is refused before anything is sent; with a MIB, `--type` is
 not needed and a disagreeing one is refused.
 
+## trap
+
+`trap` sends a notification to a manager: a trap, or with `--inform` an inform, which the manager acknowledges
+(`Send-SnmpTrap`). The notification is named by the MIB (`linkDown`, `coldStart`) or written as an OID, and its varbinds
+are object–value pairs typed by the MIB, as `set`'s are. An address without a port is the manager's port, 162, not an
+agent's 161:
+
+```text
+fathom trap 127.0.0.1:1162 linkDown ifIndex.2 2 ifAdminStatus.2 down
+```
+
+Output, on stderr; stdout stays empty:
+
+```text
+fathom: trap linkDown sent to 127.0.0.1:1162
+```
+
+A trap is not answered, so sent is all there is to say. `--inform` waits for the acknowledgement, and sends the same
+request again, as `--retries` says, until it comes:
+
+```text
+fathom trap 127.0.0.1:1162 linkUp ifIndex.2 2 --inform
+```
+
+Output:
+
+```text
+fathom: inform linkUp acknowledged by 127.0.0.1:1162
+```
+
+An inform nobody acknowledges exits `3`, no answer, as a read of a dark device does:
+
+```text
+fathom trap 127.0.0.1:9 coldStart --inform --timeout 1s
+```
+
+Output:
+
+```text
+warn: Fathom.SnmpNotificationSender[1501] Inform to 127.0.0.1:9 was never acknowledged after 3 attempt(s); the manager may not have it
+fathom: '127.0.0.1:9' did not acknowledge the inform (3 attempt(s) of 1s)
+```
+
+`--what-if` says what would be sent and where, and sends nothing:
+
+```text
+fathom trap 10.0.0.5 coldStart --what-if
+```
+
+Output:
+
+```text
+what if: send trap coldStart to 10.0.0.5:162
+```
+
+`--uptime 3d` sets the `sysUpTime.0` the notification carries, which is otherwise how long the `fathom` process has
+been up: a fraction of a second. A name the MIB defines as anything but a notification is refused with exit code `2`,
+and so is `--inform` at `--snmp-version 1`, which has no inform. To see what arrives, use a receiver:
+`Receive-SnmpTrap` in PowerShell, or net-snmp's `snmptrapd`.
+
 ## probe
 
 `probe` is `Test-SnmpTarget`: a ping, then one read of `sysName.0` and `sysUpTime.0`, of each target. It answers
@@ -391,8 +451,8 @@ of a configuration exports as the configuration says — see [With a configurati
 `table` aligned columns, `json` one array of objects a program parses, `jsonl` one object a line, written and
 flushed as each arrives (the form for `watch`, and for anything a script reads as it goes), `csv` the same columns with a header,
 quoted as RFC 4180 says. A read's record is its target, the object's name, its OID, its type, the value as the MIB
-renders it, and the raw value where the rendering is not it — an enumeration's number, a TimeTicks count — as a
-number:
+renders it, the raw value where the rendering is not it — an enumeration's number, a TimeTicks count — as a
+number, and when it was read:
 
 ```text
 fathom get 127.0.0.1:1161 sysName ifAdminStatus.1 --output json
@@ -402,8 +462,8 @@ Output:
 
 ```text
 [
-{"target":"127.0.0.1:1161","object":"sysName.0","oid":"1.3.6.1.2.1.1.5.0","type":"OctetString","value":"core-1","raw":null},
-{"target":"127.0.0.1:1161","object":"ifAdminStatus.1","oid":"1.3.6.1.2.1.2.2.1.7.1","type":"Integer","value":"up","raw":1}
+{"target":"127.0.0.1:1161","object":"sysName.0","oid":"1.3.6.1.2.1.1.5.0","type":"OctetString","value":"core-1","raw":null,"at":"2026-12-11T19:27:46.0345202Z"},
+{"target":"127.0.0.1:1161","object":"ifAdminStatus.1","oid":"1.3.6.1.2.1.2.2.1.7.1","type":"Integer","value":"up","raw":1,"at":"2026-12-11T19:27:46.0345202Z"}
 ]
 ```
 
@@ -414,9 +474,9 @@ fathom get 127.0.0.1:1161 sysName ifAdminStatus.1 --output csv
 Output:
 
 ```text
-target,object,oid,type,value,raw
-127.0.0.1:1161,sysName.0,1.3.6.1.2.1.1.5.0,OctetString,core-1,
-127.0.0.1:1161,ifAdminStatus.1,1.3.6.1.2.1.2.2.1.7.1,Integer,up,1
+target,object,oid,type,value,raw,at
+127.0.0.1:1161,sysName.0,1.3.6.1.2.1.1.5.0,OctetString,core-1,,2026-12-11T19:27:46.6151994Z
+127.0.0.1:1161,ifAdminStatus.1,1.3.6.1.2.1.2.2.1.7.1,Integer,up,1,2026-12-11T19:27:46.6151994Z
 ```
 
 ```text
@@ -426,9 +486,9 @@ fathom get 127.0.0.1:1161 sysName ifAdminStatus.1 --output table
 Output:
 
 ```text
-target          object           oid                    type         value   raw
-127.0.0.1:1161  sysName.0        1.3.6.1.2.1.1.5.0      OctetString  core-1
-127.0.0.1:1161  ifAdminStatus.1  1.3.6.1.2.1.2.2.1.7.1  Integer      up      1
+target          object           oid                    type         value   raw  at
+127.0.0.1:1161  sysName.0        1.3.6.1.2.1.1.5.0      OctetString  core-1       2026-12-11T19:27:47.1823081Z
+127.0.0.1:1161  ifAdminStatus.1  1.3.6.1.2.1.2.2.1.7.1  Integer      up      1    2026-12-11T19:27:47.1823081Z
 ```
 
 A table's records are its rows (`index` and the columns), a probe's its findings, `describe`'s the node's facts.
@@ -534,7 +594,7 @@ core-1:Gi1/0/1	core-2:Gi1/0/24
 ```
 
 `watch` runs the configuration's `Watches:` and prints every sample until Ctrl-C — or those a predicate selects, in the
-plane's grammar (`fathom watch 'Object.Name == "ifOperStatus"' --config fathom.yaml`). The lab's configuration declares
+plane's grammar (`fathom watch 'Object.Name.StartsWith("ifOperStatus.")' --config fathom.yaml`). The lab's configuration declares
 no watches, so there it says `watch: the configuration declares no watches; add a Watches: section`.
 
 `export` of a scope writes what the configuration says of it: a host per target and, per watch, a Zabbix template
@@ -814,4 +874,5 @@ fathom completion pwsh >> $PROFILE
 
 - [Quickstart: the CLI](../get-started/quickstart-cli.md)
 - [Verify a template in Zabbix](verify-in-zabbix.md)
+- [Learn the fathom command line](../learn/cli.md) — the same commands as a path, from a first read to scripts, with exercises
 - [PowerShell](../powershell/index.md) — the same commands as cmdlets, with a session context

@@ -125,7 +125,7 @@ A device that does not answer is a non-terminating error, and no template is wri
 
 ### EXAMPLE 5
 ```powershell
-$rule = @{ When = 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
+$rule = @{ When = 'Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
 $configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml |
     Add-FathomWatch -Name ports -Objects ifTable -Interval 30s -Rules $rule |
     Add-FathomScope -Environment lab -Path dc-a -Watches ports

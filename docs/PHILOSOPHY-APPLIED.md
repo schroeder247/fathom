@@ -1468,6 +1468,84 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
 - *A receiver is a cmdlet*: `Receive-SnmpTrap` reads the context's receiver onto the pipeline (`-First`, `-Timeout`),
   where §4 said notifications had none and the traps step read a cursor by hand.
 
+**Decided by the maintainer, 2026-12-11:**
+
+- *The public surface is declared now, and frozen at the first stable release.* Microsoft.CodeAnalysis.PublicApiAnalyzers
+  runs on every library (Directory.Build.targets), and each declares every public member in its
+  PublicAPI.Unshipped.txt, so a change to the surface is a change to a file in the diff, and the build fails while the
+  file and the assembly disagree (RS0016, RS0017). PublicAPI.Shipped.txt stays empty until that release moves the lines
+  into it and sets the package-validation baseline. `./tools/refresh-public-api.ps1` rewrites the files after an
+  intentional change, through the analyzer's own code fix. RS0026 and RS0027 are suggestions until the overloads pass
+  above, which they then hold. The one suppression is RS0041 on `FathomConfigurationJson`, whose generated contract
+  properties System.Text.Json marks nullable-oblivious on purpose.
+- *A caller tests against a real agent; fakes only for what no agent can be made to do.* `Fathom.Snmp.Testing`, a
+  package apart from the SDK, holds `FakeSnmpAgent`: fake in the sense Microsoft's testing packages give the word
+  (`FakeTimeProvider`, `FakeLogger`), a working agent that wraps any `ISnmpAgent` or a variable set, records every
+  request, and declines, falls silent or answers late when the test says, served on a real socket by `Serve()`. It
+  replaces the hand-written exchanges a caller wrote for a flaky or dark target (the census: twenty-two `ISnmpExchange`
+  fakes in this repository's own tests, most of them one of those); the in-process fake exchange first sketched was
+  dropped for it, since a real socket answers more of the question. A second package, `Fathom.Snmp.Testing.Containers`,
+  was built the same day and dropped before it shipped: snmpsim serving the same variables in a container that
+  Testcontainers started, as a control. It worked (the lab's `core-2`, all 62 objects, read the same from both agents),
+  but the real agents in containers are already the lab's (`compose.yaml`, with the agent contract run against the
+  in-process twins every push and against net-snmp nightly), so a caller's control was a third-party dependency for
+  what the lab gives Fathom without one.
+
+**Decided 2026-12-12, fixing what documenting the configuration found:**
+
+- *A section Fathom's own packages claim is read, unchecked, where the package is not added.* `Store` and `AgentX` are
+  listed in the core (`FathomClaimedSection.Known`), with the call that claims each; a process without the package (the
+  command line, the shell) reads a file that holds them and says once that it did not check them (warning 1037), and
+  any other unclaimed section is still refused as the typo it may be. Rejected: the command line and the module adding
+  the packages to check the sections (the store would bring a relational database provider into tools that never open
+  one), and accepting any unclaimed section (a misspelt `Stroe:` would be silently ignored).
+- *A claimed section reads as the core's do.* `AddFathomSection` hands the owner's binder the section through the same
+  view the core binds through, its types read from the owner's options type, so a duration takes its unit and a USM
+  protocol its net-snmp name in every section, the core's and a package's alike.
+- *`Serves` takes a recording.* The format the command line and the shell record a device in is one an agent serves,
+  by its extension (`SnmpVariableSet.Load`), rather than only the JSON no command writes.
+- *Every export runs again.* `Export-FathomConfiguration` writes only formats `Set-FathomContext -Path` reads back: YAML,
+  JSON, INI, a key-per-file directory, and a PowerShell data file (`.psd1`), the hashtable the shell writes, which the
+  module reads by a format it hands the configuration reader (`FathomConfigurationFileFormat`), parsed and never run. The
+  environment file it also wrote was dropped (asked by the maintainer): nothing read one back as a configuration, and a
+  container's secrets are better as a key-per-file directory. Rejected: reading `.env` as a file, since its variables are
+  the process's environment, which every face already lays over the file.
+- *The object carries every section.* Composition is through the configuration object, so the object holds the sections
+  parts beyond the core read (`Store`, `AgentX`, a claimed one) as they were said: JSON extension data on an internal field,
+  written by the generated contract beside the core's keys, filled wherever the core binds, withheld by a secret's name for
+  a reader (asked by the maintainer: "make sure we adhere to the principle everywhere"). A field, because the
+  configuration binder's generator walks internal properties too and cannot bind JSON. A part reads its section with
+  `GetSection(name, type)` and writes it with `WithSection(options, contract)`, through its own generated JSON contract,
+  each key as it differs from the defaults; `WithStore` and `WithAgentX` are those two calls. Values are held as text,
+  except a whole number, a decimal and true or false that read back as the same text, so a file and a chain that say the
+  same section hold the same tree; a duration keeps the form it was written in (`15s` in a file, `00:00:15` from a chain),
+  since the core does not know which of a part's keys are durations. In the shell the object and the hashtable convert
+  both ways, and `Store` and `AgentX` are members of the object (`Fathom.types.ps1xml`), read as a read-only hashtable and
+  set whole, so a change to a copy is refused rather than lost. Rejected: a public property per known section, which would
+  make `Store` a core key the core cannot type; a live, writable hashtable, which needs a write-through dictionary at every
+  depth for what one assignment says; and `Set-FathomContext -Store`, which would need the core to publish its list of
+  packages' sections, where `-Properties` and the hashtable already say it.
+- *A view is for the person, the object is for the script.* Asked by the maintainer: the best view data for the module,
+  machine data on the object and selectable, the default view human-centred, no IDs or hashes in a view, and every
+  view covered. Every type a cmdlet declares (by .NET type or by the type name its shell objects carry) and every type
+  the drive writes has a view in `Fathom.format.ps1xml`; a view shows names, values, states and times, and never an OID,
+  a chassis ID, a USM key, a community or a trace context, each of which stays a member (a sample's dotted `Oid` is
+  added for it). Microsoft's guidance is the basis: a format file defines the default display and does not change what
+  the pipeline carries ([about_Format.ps1xml](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_format.ps1xml),
+  [Formatting File Overview](https://learn.microsoft.com/powershell/scripting/developer/format/formatting-file-overview));
+  a cmdlet declares its output type ([Required Development Guidelines, RC04](https://learn.microsoft.com/powershell/scripting/developer/cmdlet/required-development-guidelines));
+  a type's default property set lives in `PSStandardMembers` ([Defining Default Member Sets](https://learn.microsoft.com/powershell/scripting/developer/cmdlet/defining-default-member-sets-for-objects)),
+  which is how a table row and a compiled record, whose columns are known only when written, get theirs; and the gallery
+  reads the description, project site, license and edition and platform tags from the manifest
+  ([Publishing Guidelines](https://learn.microsoft.com/powershell/gallery/concepts/publishing-guidelines),
+  [Package metadata and the Gallery UI](https://learn.microsoft.com/powershell/gallery/concepts/package-manifest-affecting-ui)).
+  The rule is tested by behaviour, not by reading the XML: each object is rendered with its default view and with
+  Format-List, and the machine value it holds must not appear while the member still returns it; that test found the
+  USM key's Format-List printing the keys, so the key has a list view too. Rejected: a string `Oid` member on a MIB node,
+  which would hide the node's own `Oid` object that scripts index; making an OID print dotted inside a table cell, which
+  the formatter does for no enumerable whatever the type data says (tried, as the types file records for `ToString`); and
+  `HelpInfoURI`, since no updatable help is published and a manifest that names one makes `Update-Help` fail.
+
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,
 `ExploreAsync`'s two loops (the held devices' chassis, the seeds' neighbours), `LinksAsync`, and the module's read of

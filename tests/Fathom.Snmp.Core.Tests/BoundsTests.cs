@@ -93,6 +93,35 @@ public sealed class BoundsTests
         Assert.Contains("Auth is None", refused.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The bounds the schema states hold at start wherever a word is said: an environment's or a scope's Retries and Rate,
+    /// a policy's Set, an agent's Concurrency, a profile's channel. Each was taken before and failed, if at all, on the
+    /// first device it reached.
+    /// </summary>
+    [Theory]
+    [InlineData("Fathom:Environments:lab:Retries", "17", "Fathom:Environments:lab:Retries must be between 0 and 16")]
+    [InlineData("Fathom:Environments:lab:Scopes:dc-a:Rate", "2000000", "Fathom:Environments:lab:Scopes:dc-a:Rate must be at most 1000000")]
+    [InlineData("Fathom:Policies:p:Set:Retries", "40", "Fathom:Policies:p:Set:Retries must be between 0 and 16")]
+    [InlineData("Fathom:Policies:p:Set:InFlight", "0", "Fathom:Policies:p:Set:InFlight must be at least 1")]
+    [InlineData("Fathom:Agents:sim:Concurrency", "0", "Fathom:Agents:sim:Concurrency must be between 1 and 4096")]
+    [InlineData("Fathom:Channels:uplink:Channel:Port", "70000", "Fathom:Channels:uplink:Channel")]
+    public void A_word_outside_its_bounds_is_refused_at_start_where_it_is(string key, string value, string said)
+    {
+        var keys = new Dictionary<string, string?>
+        {
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Address"] = "10.0.0.1",
+            ["Fathom:Policies:p:Set:Timeout"] = "2s",
+            ["Fathom:Agents:sim:Bind"] = "127.0.0.1:0",
+            ["Fathom:Channels:uplink:Address"] = "10.0.0.9",
+            [key] = value,
+        };
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() =>
+            FathomConfiguration.Bind(new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(keys).Build().GetSection("Fathom")));
+
+        Assert.Contains(said, refused.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_bad_exchange_or_channel_word_is_refused_where_it_is()
     {

@@ -68,6 +68,7 @@ Invoke-SnmpWalk
 New-FathomConfiguration
 Receive-SnmpTrap
 Resolve-SnmpName
+Send-SnmpTrap
 Set-FathomContext
 Set-SnmpIdentify
 Set-SnmpValue

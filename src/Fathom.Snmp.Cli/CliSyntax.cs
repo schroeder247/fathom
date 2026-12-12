@@ -170,6 +170,15 @@ internal sealed class CliSyntax
 
     public Option<bool> WhatIf { get; } = new("--what-if") { Description = "Say what would be written, and send nothing." };
 
+    public Option<bool> Inform { get; } = new("--inform") { Description = "Send an inform, which the manager acknowledges, retransmitting as --retries says; exit 3 when none comes." };
+
+    public Option<TimeSpan?> Uptime { get; } = new("--uptime")
+    {
+        Description = "The sender's sysUpTime.0 the notification carries: 42s, 3d, 00:10:00 (default: how long this process has been up).",
+        HelpName = "duration",
+        CustomParser = ParseUptime,
+    };
+
     public Option<CliValueType?> ValueType { get; } = new("--type")
     {
         Description = "The type of a value written to an object no loaded MIB defines: integer (i), unsigned (u), counter32 (c), counter64, gauge, timeticks (t), string (s), hex (x), oid (o) or ipaddress (a). The MIB types every object it defines.",
@@ -202,6 +211,12 @@ internal sealed class CliSyntax
 
     public Argument<string[]> Assignments { get; } = new("object value") { Description = "Pairs of an object and the value to write, typed by the MIB.", Arity = ArgumentArity.OneOrMore };
 
+    public Argument<string> Manager { get; } = new("manager") { Description = "Where to send it: an address (host, host:port, [v6]:port; port 162 unless given), or with a configuration a target's name." };
+
+    public Argument<string> Notification { get; } = new("notification") { Description = "The notification, by its MIB name (linkDown, coldStart) or OID: its snmpTrapOID.0." };
+
+    public Argument<string[]> Payload { get; } = new("object value") { Description = "The notification's varbinds: pairs of an object and its value, typed by the MIB.", Arity = ArgumentArity.ZeroOrMore };
+
     public Argument<string[]> Targets { get; } = new("target") { Description = "Addresses (port 161 unless given), with a configuration target names and scope paths, or - for the targets standard input lists.", Arity = ArgumentArity.OneOrMore };
 
     public Argument<string> Name { get; } = new("name") { Description = "A name (sysName, sysName.0, ifTable) or an OID." };
@@ -210,7 +225,7 @@ internal sealed class CliSyntax
 
     public Argument<string> Neighbor { get; } = new("target") { Description = "A target's name or a scope's path in the configuration." };
 
-    public Argument<string?> Predicate { get; } = new("predicate") { Description = "Which samples to print, as a LINQ predicate over a sample (Object.Name == \"ifOperStatus\").", Arity = ArgumentArity.ZeroOrOne };
+    public Argument<string?> Predicate { get; } = new("predicate") { Description = "Which samples to print, as a LINQ predicate over a sample (Object.Name.StartsWith(\"ifOperStatus.\")).", Arity = ArgumentArity.ZeroOrOne };
 
     public Argument<string?> ExportTarget { get; } = new("target") { Description = "An address to walk, or with a configuration a target or scope (every target when omitted).", Arity = ArgumentArity.ZeroOrOne };
 
@@ -320,6 +335,12 @@ internal sealed class CliSyntax
             "fathom set 10.0.0.1 ifAdminStatus.3 down --community private --yes",
             "fathom set 10.0.0.1 sysContact noc@example.net sysLocation \"rack 9\" --what-if",
             "fathom set 10.0.0.1 1.3.6.1.4.1.9999.1.0 42 --type integer --yes");
+        Command trap = Define("trap", "Send a trap, or with --inform an inform, to a manager: the notification by its MIB name, its varbinds typed by the MIB (Send-SnmpTrap).", verbs.TrapAsync,
+            [Manager, Notification, Payload], [Inform, Uptime, WhatIf, .. reach, Config, Mibs],
+            "fathom trap 10.0.0.5 coldStart",
+            "fathom trap 10.0.0.5 linkDown ifIndex.2 2 ifAdminStatus.2 down",
+            "fathom trap 10.0.0.5:1162 linkUp ifIndex.2 2 --inform --retries 3",
+            "fathom trap 10.0.0.5 coldStart --what-if");
         Command probe = Define("probe", "Is it up, and is it an agent? A ping, then one read (Test-SnmpTarget).", verbs.ProbeAsync,
             [Targets], [.. reach, Config, Mibs, Output],
             "fathom probe 10.0.0.1 10.0.0.2",
@@ -349,7 +370,7 @@ internal sealed class CliSyntax
             [Predicate], [Config, Mibs, Output],
             "fathom watch --config fathom.yaml",
             "fathom watch --config fathom.yaml --output jsonl | jq 'select(.object == \"ifOperStatus.2\")'",
-            "fathom watch 'Object.Name == \"ifOperStatus\"' --config fathom.yaml");
+            "fathom watch 'Object.Name.StartsWith(\"ifOperStatus.\")' --config fathom.yaml");
         Command export = Define("export", "A monitoring template: from what a device implements, or from what the configuration says of a scope (Export-SnmpTemplate).", verbs.ExportAsync,
             [ExportTarget, ExportSubtree], [Format, TemplateName, .. reach, Config, Mibs],
             "fathom export 10.0.0.1 > template.yaml",
@@ -431,13 +452,14 @@ internal sealed class CliSyntax
             if (Read(result, Output) is CliOutputFormat.Json or CliOutputFormat.Table)
                 result.AddError("watch is a stream with no last record, which --output json (one array) and table (aligned to the widest row) wait for: use --output jsonl, csv or text");
         });
-        foreach (Command reaching in new[] { get, walk, table, set, probe, export, snapshot })
+        foreach (Command reaching in new[] { get, walk, table, set, trap, probe, export, snapshot })
             reaching.Validators.Add(CheckSecurity);
         foreach (Argument<string[]> words in new[] { Objects, Targets })
             words.Validators.Add(NoOptions);
-        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor, Recording })
+        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor, Recording, Manager, Notification })
             word.Validators.Add(NoOptions);
         Assignments.Validators.Add(NoOptionsInObjects);
+        Payload.Validators.Add(NoOptionsInObjects);
         Format.AcceptOnlyFromAmong("zabbix", "prometheus");
 
         // What a word may be, for a shell to offer: the enumerated values of the options whose parsers read them, and
@@ -449,7 +471,7 @@ internal sealed class CliSyntax
         Offer(AuthProtocol, [.. Enum.GetNames<AuthProtocol>().Where(name => name != nameof(Snmp.AuthProtocol.None))]);
         Offer(PrivProtocol, [.. Enum.GetNames<PrivProtocol>().Where(name => name != nameof(Snmp.PrivProtocol.None))]);
         Offer(ValueType, [.. ValueTypes.Keys.Where(name => name.Length > 1)]);
-        foreach (Argument named in new Argument[] { Objects, Subtree, Table, Name, Assignments })
+        foreach (Argument named in new Argument[] { Objects, Subtree, Table, Name, Assignments, Notification, Payload })
             named.CompletionSources.Add(context => CliApp.Names(context.WordToComplete));
 
         Command explain = new("help", "Explain a command, with examples: fathom help <command>.");
@@ -459,7 +481,7 @@ internal sealed class CliSyntax
 
         Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom configuration.")
         {
-            get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, export, snapshot, serve, config, mib, completion, explain, complete,
+            get, walk, table, set, trap, probe, describe, resolve, identify, neighbors, links, watch, export, snapshot, serve, config, mib, completion, explain, complete,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
             Removed("bulkget", "bulkget is not a command; use fathom walk --page-size"),
             Removed("translate", "translate is not a command; use fathom resolve"),
@@ -711,6 +733,16 @@ internal sealed class CliSyntax
             return TimeSpan.FromSeconds(seconds);
         if (FathomDuration.TryParse(text) is { } duration) return duration;
         result.AddError($"--timeout takes a duration such as 2s, 500ms or 00:00:02, not '{text}'");
+        return null;
+    }
+
+    private static TimeSpan? ParseUptime(ArgumentResult result)
+    {
+        string text = result.Tokens[0].Value;
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds >= 0)
+            return TimeSpan.FromSeconds(seconds);
+        if (FathomDuration.TryParse(text) is { } duration && duration >= TimeSpan.Zero) return duration;
+        result.AddError($"--uptime takes a duration such as 42s, 3d or 00:10:00, not '{text}'");
         return null;
     }
 

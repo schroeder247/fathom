@@ -1,0 +1,82 @@
+#nullable enable
+const Fathom.Asn.AsnIdentifiers.Counter32 = 65 -> byte
+const Fathom.Asn.AsnIdentifiers.Counter64 = 70 -> byte
+const Fathom.Asn.AsnIdentifiers.EndOfMibView = 130 -> byte
+const Fathom.Asn.AsnIdentifiers.Gauge32 = 66 -> byte
+const Fathom.Asn.AsnIdentifiers.GetBulkRequest = 165 -> byte
+const Fathom.Asn.AsnIdentifiers.GetNextRequest = 161 -> byte
+const Fathom.Asn.AsnIdentifiers.GetRequest = 160 -> byte
+const Fathom.Asn.AsnIdentifiers.InformRequest = 166 -> byte
+const Fathom.Asn.AsnIdentifiers.Integer = 2 -> byte
+const Fathom.Asn.AsnIdentifiers.IpAddress = 64 -> byte
+const Fathom.Asn.AsnIdentifiers.NoSuchInstance = 129 -> byte
+const Fathom.Asn.AsnIdentifiers.NoSuchObject = 128 -> byte
+const Fathom.Asn.AsnIdentifiers.Null = 5 -> byte
+const Fathom.Asn.AsnIdentifiers.ObjectIdentifier = 6 -> byte
+const Fathom.Asn.AsnIdentifiers.OctetString = 4 -> byte
+const Fathom.Asn.AsnIdentifiers.Opaque = 68 -> byte
+const Fathom.Asn.AsnIdentifiers.Report = 168 -> byte
+const Fathom.Asn.AsnIdentifiers.Response = 162 -> byte
+const Fathom.Asn.AsnIdentifiers.Sequence = 48 -> byte
+const Fathom.Asn.AsnIdentifiers.SetRequest = 163 -> byte
+const Fathom.Asn.AsnIdentifiers.TimeTicks = 67 -> byte
+const Fathom.Asn.AsnIdentifiers.TrapV1 = 164 -> byte
+const Fathom.Asn.AsnIdentifiers.TrapV2 = 167 -> byte
+const Fathom.Asn.AsnTag.ConstructedBit = 32 -> byte
+const Fathom.Asn.BerReader.MaxOidArcs = 128 -> int
+Fathom.Asn.AsnClass
+Fathom.Asn.AsnClass.Application = 64 -> Fathom.Asn.AsnClass
+Fathom.Asn.AsnClass.Context = 128 -> Fathom.Asn.AsnClass
+Fathom.Asn.AsnClass.Private = 192 -> Fathom.Asn.AsnClass
+Fathom.Asn.AsnClass.Universal = 0 -> Fathom.Asn.AsnClass
+Fathom.Asn.AsnIdentifiers
+Fathom.Asn.AsnTag
+Fathom.Asn.AsnTag.AsnTag() -> void
+Fathom.Asn.AsnTag.AsnTag(byte Value) -> void
+Fathom.Asn.AsnTag.AsnTag(Fathom.Asn.AsnClass class, bool constructed, byte number) -> void
+Fathom.Asn.AsnTag.Class.get -> Fathom.Asn.AsnClass
+Fathom.Asn.AsnTag.Deconstruct(out byte Value) -> void
+Fathom.Asn.AsnTag.Equals(Fathom.Asn.AsnTag other) -> bool
+Fathom.Asn.AsnTag.IsConstructed.get -> bool
+Fathom.Asn.AsnTag.Number.get -> byte
+Fathom.Asn.AsnTag.Value.get -> byte
+Fathom.Asn.AsnTag.Value.init -> void
+Fathom.Asn.BerException
+Fathom.Asn.BerException.BerException() -> void
+Fathom.Asn.BerException.BerException(string! message) -> void
+Fathom.Asn.BerException.BerException(string! message, System.Exception! innerException) -> void
+Fathom.Asn.BerLength
+Fathom.Asn.BerReader
+Fathom.Asn.BerReader.BerReader() -> void
+Fathom.Asn.BerReader.BerReader(System.ReadOnlySpan<byte> data) -> void
+Fathom.Asn.BerReader.BytesRemaining.get -> int
+Fathom.Asn.BerReader.IsEmpty.get -> bool
+Fathom.Asn.BerReader.ReadConstructed(byte expectedTag) -> Fathom.Asn.BerReader
+Fathom.Asn.BerReader.ReadContent(int length) -> System.ReadOnlySpan<byte>
+Fathom.Asn.BerReader.ReadTlv(out System.ReadOnlySpan<byte> content) -> Fathom.Asn.AsnTag
+Fathom.Asn.BerReader.TryReadHeader(out Fathom.Asn.AsnTag tag, out int length) -> bool
+Fathom.Asn.BerWriter
+Fathom.Asn.BerWriter.BerWriter() -> void
+Fathom.Asn.BerWriter.BerWriter(System.Span<byte> buffer) -> void
+Fathom.Asn.BerWriter.Encoded.get -> System.ReadOnlySpan<byte>
+Fathom.Asn.BerWriter.Length.get -> int
+Fathom.Asn.BerWriter.WriteHeader(byte tag, int contentLength) -> void
+Fathom.Asn.BerWriter.WriteNull(byte tag = 5) -> void
+Fathom.Asn.BerWriter.WriteOctetString(scoped System.ReadOnlySpan<byte> content, byte tag = 4) -> void
+Fathom.Asn.BerWriter.WriteOid(scoped System.ReadOnlySpan<uint> arcs) -> void
+Fathom.Asn.BerWriter.WriteSignedInteger(long value, byte tag = 2) -> void
+Fathom.Asn.BerWriter.WriteUnsignedInteger(ulong value, byte tag) -> void
+override Fathom.Asn.AsnTag.GetHashCode() -> int
+override Fathom.Asn.AsnTag.ToString() -> string!
+static Fathom.Asn.AsnTag.operator !=(Fathom.Asn.AsnTag left, Fathom.Asn.AsnTag right) -> bool
+static Fathom.Asn.AsnTag.operator ==(Fathom.Asn.AsnTag left, Fathom.Asn.AsnTag right) -> bool
+static Fathom.Asn.BerLength.Length(int contentLength) -> int
+static Fathom.Asn.BerLength.Oid(System.ReadOnlySpan<uint> arcs) -> int
+static Fathom.Asn.BerLength.OidContent(System.ReadOnlySpan<uint> arcs) -> int
+static Fathom.Asn.BerLength.SignedIntegerContent(long value) -> int
+static Fathom.Asn.BerLength.Tlv(int contentLength) -> int
+static Fathom.Asn.BerLength.UnsignedIntegerContent(ulong value) -> int
+static Fathom.Asn.BerReader.DecodeOid(System.ReadOnlySpan<byte> content, System.Span<uint> arcs) -> int
+static Fathom.Asn.BerReader.DecodeSignedInteger(System.ReadOnlySpan<byte> content) -> long
+static Fathom.Asn.BerReader.DecodeUnsignedInteger(System.ReadOnlySpan<byte> content) -> ulong
+~override Fathom.Asn.AsnTag.Equals(object obj) -> bool

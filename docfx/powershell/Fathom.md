@@ -97,6 +97,9 @@ The data plane, live: every sample the configuration's watches produce, filtered
 ### [Receive-SnmpTrap](Receive-SnmpTrap.md)
 The traps and informs a receiver hears, as they arrive, until you stop it.
 
+### [Send-SnmpTrap](Send-SnmpTrap.md)
+A trap, or an inform the manager acknowledges, sent to a manager: the notification by its MIB name, its varbinds typed by the MIB.
+
 ## The MIB
 ### [Get-SnmpMibNode](Get-SnmpMibNode.md)
 What the MIB says about one object, or every node beneath a branch.

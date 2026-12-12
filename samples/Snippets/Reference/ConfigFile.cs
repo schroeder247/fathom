@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Threading.Channels;
 using Fathom;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
@@ -204,6 +205,20 @@ internal static class ConfigFile
         return configuration;
     }
 
+    [ConfigurationExample("config-file-receivers")]
+    public static FathomConfiguration Receivers()
+    {
+        #region config-file-receivers
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Receiver("traps", traps =>
+            {
+                traps.WithBind("0.0.0.0:162").WithBuffer(10000, BoundedChannelFullMode.DropOldest);
+                traps.EngineIdFile = "/var/lib/fathom/traps.engine";    // v3 informs: one identity across restarts
+            });
+        #endregion
+        return configuration;
+    }
+
     [ConfigurationExample("config-file-agents")]
     public static FathomConfiguration Agents()
     {
@@ -264,6 +279,56 @@ internal static class ConfigFile
                 .WithSetting("Confidence", "99")
                 .WithSetting("History", "60")
                 .WithSetting("Rates", true));
+        #endregion
+        return configuration;
+    }
+
+    [ConfigurationExample("config-file-api")]
+    public static FathomConfiguration Api()
+    {
+        #region config-file-api
+        FathomConfiguration configuration = new FathomConfiguration()
+            .WithApi(api =>
+            {
+                api.Path = "/snmp";
+                api.Writable = true;                                     // PUT /configuration/{key} writes
+                api.AuthorizationPolicy = "snmp-operators";              // a policy the host defines in code
+            });
+        #endregion
+        return configuration;
+    }
+
+    [ConfigurationExample("config-file-store")]
+    public static FathomConfiguration Store()
+    {
+        #region config-file-store
+        FathomConfiguration configuration = new FathomConfiguration()
+            .WithStore(store =>
+            {
+                store.BatchSize = 500;
+                store.FlushInterval = TimeSpan.FromSeconds(15);
+                store.Retention = TimeSpan.FromDays(30);
+            });
+        #endregion
+        return configuration;
+    }
+
+    [ConfigurationExample("config-file-agentx")]
+    public static FathomConfiguration AgentX()
+    {
+        #region config-file-agentx
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Agent("main", agent => agent.WithBind("0.0.0.0:161").WithServes("captures/main.json").WithCommunity("public"))
+            .WithAgentX(agentx =>
+            {
+                agentx.Master = new SnmpAgentXMasterOptions { Agent = "main" };   // Listen: unix:/var/agentx/master, as snmpd's
+                agentx.Subagents["ups"] = new SnmpAgentXSubagentOptions
+                {
+                    Master = "tcp:snmpd.example.net:705",
+                    Serves = "captures/ups.json",
+                    Subtrees = { "upsMIB" },
+                };
+            });
         #endregion
         return configuration;
     }

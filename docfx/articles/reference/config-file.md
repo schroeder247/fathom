@@ -23,7 +23,7 @@ await using FathomContext context = FathomContext.From(configuration);
 
 `configuration` there is any `IConfiguration`, built as in [Configure from a file](../tutorial/08-configure-from-a-file.md).
 
-Keys are case-insensitive. A duration is written with its unit (`500ms`, `5s`, `2m`, `1h`, `1d`) or as `TimeSpan` text (`00:00:05`), from a file, an environment variable or any other source alike; a number with no unit is refused where it is read, naming the key, because the framework would take `5` as five days. A list is a sequence; a named thing
+Keys are case-insensitive. A duration is written with its unit (`500ms`, `5s`, `2m`, `1h`, `1d`, decimals allowed: `1.5s`) or as `TimeSpan` text (`00:00:05`, `1.00:00:00` for a day), from a file, an environment variable or any other source alike; a number with no unit is refused where it is read, naming the key, because the framework would take `5` as five days. Units are lower case, and zero is written `0` or `00:00:00` (`0s` is refused). The sections other packages claim (`Store`, `AgentX`) read durations the same way. A list is a sequence; a named thing
 (environments, scopes, watches, policies, channels, receivers, agents) is a map whose key is the name, so a
 name declared twice is one entry by construction. The validator walks the whole graph at start: a bad address, a breaker ratio outside 0..1,
 a deadline shorter than one attempt's timeout, a sweep wider than /16, a `Discover` without a `Service` are
@@ -65,6 +65,8 @@ as an empty context.
 | `Identify` | section | none | when the tree asks its devices what they are, below |
 | `Sinks` | map | empty | named sinks: where the data goes, below |
 | `Api` | section | none | the context over HTTP, below |
+| `Store` | section | none | how much history the store keeps; read by `AddFathomStore` ([below](#store)) |
+| `AgentX` | section | none | an AgentX master and subagents; read by `AddSnmpAgentX` ([below](#agentx)) |
 
 # [fathom.yaml](#tab/yaml)
 
@@ -102,12 +104,17 @@ FathomConfiguration configuration = new FathomConfiguration()
 Leaves a device that stopped answering alone for the break instead of asking it every tick. May be said at
 an environment, a scope, a target's `Channel`, a profile's `Channel`, a `Discover`'s `Channel`, a policy's `Set`.
 
-| Key | Type | Default |
-| --- | --- | --- |
-| `FailureRatio` | 0..1 | 0.5 |
-| `MinimumThroughput` | int ≥ 2 | 10 |
-| `SamplingDuration` | duration | 30s |
-| `BreakDuration` | duration | 30s |
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `FailureRatio` | 0..1 | 0.5 | the share of failed exchanges, over the window, that opens the circuit |
+| `MinimumThroughput` | int ≥ 2 | 10 | how many exchanges the window must hold before the ratio counts: a device asked twice is not judged on two |
+| `SamplingDuration` | duration | 30s | the window the ratio is measured over |
+| `BreakDuration` | duration | 30s | how long the circuit stays open before one exchange is let through to probe; an answer closes it, another failure opens it again |
+
+The ratio is judged over the exchanges inside the window, so the window must hold `MinimumThroughput` of them at the
+device's cadence: at one poll a minute the 30-second default holds one, and the breaker never opens. Widen
+`SamplingDuration` to fit (`MinimumThroughput: 3, SamplingDuration: 30m` for a device polled every five minutes). There is no
+breaker at all unless a level states one: an empty `Breaker: {}` turns none on.
 
 `FathomTargetNode.Circuit` and `FathomPollStatus.Broken` say when a target is being left alone.
 
@@ -212,6 +219,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 | Key | Type | Meaning |
 | --- | --- | --- |
+| `Users` | list | the USM users this process authenticates as, and an agent it serves accepts; a target, a scope or a policy names one by its `Name` |
 | `Users[].Name` | string | the USM user name a target's `User` refers to |
 | `Users[].Auth` | net-snmp's `MD5` · `SHA` · `SHA-256` · `SHA-384` · `SHA-512`, or `HmacMd5` · `HmacSha1` · `HmacSha256` · `HmacSha384` · `HmacSha512`; `None` | the authentication protocol, in any case |
 | `Users[].AuthPassword` | string, `[Secret]` | the authentication passphrase, at least 8 octets (RFC 3414 §11.2; a shorter one is refused, naming the row); a key-per-file secret or an environment variable is where it belongs |
@@ -381,9 +389,28 @@ FathomConfiguration configuration = new FathomConfiguration()
 | `Observed` | expression | which samples put the policy in force: a predicate over a sample, in the plane's grammar — `Object.Name == "hrStorageUsed.1" && Value.ToInt64() > 90`. Unset, the policy applies when the tree composes; set, it applies at the device from the sample that matches |
 | `Holds` | duration | how long an observed policy stays in force after its last matching sample — hysteresis, so a device flapping across a line is not re-paced every tick. Zero when unset; an observed `Deny` must state it |
 | `Effect` | `Modify` · `Append` · `Deny` · `Audit` | what happens to a device the condition selects; `Modify` by default |
-| `Set` | section | what `Modify` states: `Community`, `Version`, `User`, `Timeout`, `Retries`, `MaxRepetitions`, `Breaker`, `Deadline`, `InFlight`, `Rate`, `Interval`, `Stagger` |
-| `Add` | section | what `Append` adds: `Tags` (map), `Watches` (names), `Variables` (branches) |
-| `Log` | section | what `Audit` says: `Level`, `Message` |
+| `Set` | section | what `Modify` states, over whatever the tree settled; its keys below |
+| `Add` | section | what `Append` adds to what the device already has; its keys below |
+| `Log` | section | what `Audit` says when a device matches; its keys below |
+
+What `Set` may state, each with the meaning it has on a target, enforced over the tree's word:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Community`, `Version`, `User` | as a target's | the credential the selected devices are spoken to with; a `User` must be one `Security` declares |
+| `Timeout`, `Retries`, `MaxRepetitions`, `Deadline`, `InFlight`, `Rate`, `Breaker` | wire words | the selected devices' channel |
+| `Interval` | duration | how often the selected devices poll, over every watch's own cadence: this is enforcement |
+| `Stagger` | duration | how wide their first ticks spread |
+
+What `Add` adds, and what `Log` says:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Add.Tags` | map | labels added to the device's own; a key the device already has takes the policy's value |
+| `Add.Watches` | list of names | watches in force at the device: "a Cisco device must have `cisco-cpu`" |
+| `Add.Variables` | list | branches the device watches, added to the ones the tree gave it |
+| `Log.Level` | log level | the level the match is logged at; `Information` when unset |
+| `Log.Message` | string | what to say; the policy's and the device's names ride along as properties |
 
 **Order.** The tree settles a device first, nearest winning. The policies in force at it then apply, root
 first: the ones assigned nowhere (by name), then each level's assignments from the environment down to the
@@ -419,7 +446,7 @@ its credential. Every word here cascades to the devices beneath, nearest wins.
 | `Name` | string | what to call it; the map key when unset; stamped on every sample as `Environment` |
 | `Community`, `Version`, `User` | as a target's | the credential every device beneath is spoken to with, unless a level nearer says otherwise |
 | `Timeout`, `Retries`, `MaxRepetitions`, `Deadline`, `InFlight`, `Rate`, `Breaker` | wire words | cascade to every device's channel |
-| `Interval`, `Stagger` | duration | the cadence a watch with none of its own falls back to, and how wide the first ticks spread |
+| `Interval`, `Stagger` | duration | the cadence a watch with none of its own falls back to, and how wide the first ticks spread. With no `Interval` at any level and none in the watch, a watch polls every minute; `Stagger` is 0 |
 | `Exchange` | section | this environment's own socket set, `Bind` to the address that reaches its address space; unset, the context's one set |
 | `Logging` | section | levels for everything beneath |
 | `Variables` | list | branches every device beneath watches |
@@ -484,6 +511,7 @@ reaches a target wherever it sits.
 | `Targets` | list | the scope's targets |
 | `Discover` | section | targets from a service, below |
 | `Policies`, `Watches`, `Exempt` | lists of names | assignments in force beneath this node |
+| `Scopes` | map | refused at start, naming the path to the nested scope: there is one level of sites, and a site holds targets |
 
 # [fathom.yaml](#tab/yaml)
 
@@ -626,7 +654,7 @@ and says so (warning 1029, naming the seed and the targets the environment holds
 | --- | --- | --- |
 | `Address` | string, required | `host`, `host:port`, `[::1]:161`; a name resolves through discovery before the tree composes and re-resolves on the record's period and when the host's addresses change |
 | `Name` | string | what to call it; the address when unset; how `environment.Targets["name"]` finds it |
-| `Version` | `V1` · `V2c` · `V3` | `V2c` when unset |
+| `Version` | `V1` · `V2c` · `V3` | `V2c` when unset, `V3` when a `User` is named; a `V3` target with no user is refused when its channel is built |
 | `Community` | string, `[Secret]` | for v1/v2c; `public` when unset |
 | `User` | string | a USM user's `Name` from `Security`, for v3 |
 | `Timeout`, `Retries`, `MaxRepetitions`, `Deadline`, `InFlight`, `Rate`, `Breaker` | wire words | the target's own, as an environment's or a scope's are; nearest wins |
@@ -649,16 +677,19 @@ On a target the row and its `Channel` are one level: a wire word is said in one 
 (`{ Address: 10.0.0.1, Timeout: 00:00:02 }` and `{ Address: 10.0.0.1, Channel: { Timeout: 00:00:02 } }` mean the
 same), and a word said in both is refused at start, naming both keys.
 
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `Port` | 1..65535 | 161 when unset |
-| `Timeout` | duration | one exchange |
-| `Retries` | 0..16 | retransmits |
-| `MaxRepetitions` | int ≥ 1 | a walk's page size: how many successors each GETBULK step asks for; 25 when no level says; halved for the rest of a walk when the agent answers `tooBig` |
-| `Breaker` | section | as above |
-| `Deadline` | duration | the whole exchange |
-| `InFlight` | int ≥ 1 | outstanding at once |
-| `Rate` | number > 0 | a second |
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `Port` | 1..65535 | 161 | the agent's UDP port; an `Address` that carries its own port (`10.0.0.1:1161`) wins. Said only here, never at an environment or a scope |
+| `Timeout` | duration | 5s | how long one attempt waits for its answer |
+| `Retries` | 0..16 | 2 | how many times an unanswered request is sent again, the same bytes and request id, at once |
+| `MaxRepetitions` | int ≥ 1 | 25 | a walk's page size: how many successors each GETBULK step asks for; halved for the rest of a walk when the agent answers `tooBig` |
+| `Breaker` | section | off | as [above](#breaker): no breaker unless a level states one with at least one key |
+| `Deadline` | duration | none | the longest the whole exchange may take, retries included; no shorter than a `Timeout` said at the same level |
+| `InFlight` | int ≥ 1 | unbounded | how many requests to this device may be outstanding at once; more wait, oldest first |
+| `Rate` | 0.001..1000000 | unbounded | requests a second to this device; more wait, oldest first |
+
+The wire words are the same words wherever they are said (an environment, a scope, a target, a profile, a
+`Discover`, a policy's `Set`), and the nearest level that says one wins; the defaults above apply where no level does.
 
 ## `Channels`
 
@@ -702,6 +733,36 @@ service (`ISnmpNotificationReceiver`). An inform is acknowledged from the socket
 | `Bind` | string, required | | `host`, `host:port`, `[::]:162`; port 162 by default; an unspecified address is one socket per address the host has |
 | `Buffer` | int | unbounded | how many notifications may wait for the reader |
 | `WhenFull` | `Wait` · `DropOldest` · `DropNewest` · `DropWrite` | `Wait` | what to do when the buffer is full; waiting is lossless and still acknowledges informs; `DropNewest` and `DropWrite` both discard the arriving notification; every drop is counted and logged (event 1505) |
+| `EngineId` | hex | minted for the process | this receiver's engine identity: the engine a v3 inform is addressed to, which its sender discovers. A v3 trap needs none, since its sender is the authoritative engine. Unset, and with no `EngineIdFile`, an identity is minted when the process starts: informs are still answered, and their senders discover it again after a restart. Set, its starts are counted (`snmpEngineBoots`, RFC 3414 §2.2) as an agent's are |
+| `EngineIdFile` | path | none | where an engine identity is kept across restarts: alone, one minted there once with its count of starts; beside `EngineId`, that identity's count ([file formats](file-formats.md#engine-state)) |
+| `Enterprise` | number | 99999 | the IANA Private Enterprise Number a minted identity is made under; 99999 is assigned to nobody, right for a lab and wrong for a product of your own |
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: config-file-receivers -->
+```yaml
+Fathom:
+  Receivers:
+    traps:
+      Bind: 0.0.0.0:162
+      Buffer: 10000
+      WhenFull: DropOldest
+      EngineIdFile: /var/lib/fathom/traps.engine   # v3 informs: one identity across restarts
+```
+
+# [C#](#tab/csharp)
+
+<!-- snippet: config-file-receivers -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Receiver("traps", traps =>
+    {
+        traps.WithBind("0.0.0.0:162").WithBuffer(10000, BoundedChannelFullMode.DropOldest);
+        traps.EngineIdFile = "/var/lib/fathom/traps.engine";    // v3 informs: one identity across restarts
+    });
+```
+
+---
 
 ## `Agents`
 
@@ -717,8 +778,8 @@ neither is refused when it binds, naming both ways.
 | `WriteCommunity` | string, `[Secret]` | who may write it, and read it (net-snmp's `rwcommunity`); no community writes when unset, and the read `Community` never does. Like `Community`, it is the word for a request from no listed network: it never writes from a network `Communities` restricts |
 | `WriteCommunities` | map CIDR → community, `[Secret]` | a write community per source network (`rwcommunity ops-rw 10.0.0.0/8`); a request from a network `Communities` or this map lists — the longest prefix across both — writes only with that network's entry here |
 | `WriteUsers` | list of user names | the USM users whose SET it applies (net-snmp's `rwuser`); every other user it serves reads and is refused a write |
-| `Serves` | path | what it answers from: a file `SnmpVariableSet.ToJson()` wrote (below); relative to the working directory; a path that is not there is refused at startup |
-| `Concurrency` | 1..4096 | how many requests it handles at once |
+| `Serves` | path | what it answers from: a recording (`.snmprec`, as `fathom snapshot` and `Export-SnmpSnapshot` write one) or a variable set saved as JSON (below), by its extension; relative to the working directory; a path that is not there is refused at startup |
+| `Concurrency` | 1..4096 | how many requests it handles at once; the machine's processor count when unset |
 | `Communities` | map CIDR → community | a community per source network, longest prefix first; a request from a listed network must carry that network's community |
 | `EngineId` | hex | this engine's identity, which a v3 client discovers and localises every credential against. It must be stable across restarts. Its starts are counted (`snmpEngineBoots`, RFC 3414 §2.2, which replay protection rests on): in `EngineIdFile` when that is given too, otherwise in `fathom-snmp/engines/<EngineId>.state` under the process's state directory — systemd's `STATE_DIRECTORY`, or the account's local application data. An agent that cannot keep the count is refused when it binds, naming `EngineIdFile`; one with USM users and neither key serves v1 and v2c only, and says so (event 1602) |
 | `EngineIdFile` | path | where an engine identity is kept across restarts: alone, one minted there once with its count of starts, for an agent with no fixed one to give; beside `EngineId`, that identity's count |
@@ -762,7 +823,8 @@ FathomConfiguration configuration = new FathomConfiguration()
 ---
 
 **The saved variable set.** `set.ToJson()` writes a variable set — a capture from `SnapshotAsync`, a set built
-by hand — and `SnmpVariableSet.FromJson(json)` reads it back; `Serves` is the second, done for you. One entry
+by hand — and `SnmpVariableSet.FromJson(json)` reads it back; `Serves` reads it for you, or a recording, as
+`SnmpVariableSet.Load(path)` reads either by its extension ([Files and formats](file-formats.md#recordings)). One entry
 per variable: the OID, the MIB's name for it (for a reader; ignored when read), the SMI syntax, and the value
 as invariant text — a number in digits (a `TimeTicks` in hundredths of a second), an address or OID dotted, an
 `OctetString` as its text. Bytes that are not text (a MAC address, an `Opaque`) are written as `Hex` instead.
@@ -787,10 +849,13 @@ a leaf of the one `FathomDataPlane` the container hands out, so every consumer e
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Objects` | list | what to poll, by name or OID |
-| `Interval` | duration | the watch's own cadence, which wins over the tree's; unset, the tree's word, and one minute where the tree says nothing |
+| `Interval` | duration | the watch's own cadence, which wins over the tree's; unset, the nearest tree word (branch, target, scope, environment), and one minute where the tree says nothing. A policy's `Set: Interval` wins over both |
 | `Stagger` | duration | how wide to spread its first ticks |
 | `Where` | expression | which devices, wherever the tree put them — the grammar a policy's `When` is written in |
-| `Rules` | list | `When` (a predicate over a sample, in the plane's `Where(string)` grammar), `Level`, `Message` |
+| `Rules` | list | log lines the watch writes when a sample matches, each with the three keys below |
+| `Rules[].When` | expression | which samples, a predicate over a sample in the plane's grammar ([Expressions](expressions.md)) |
+| `Rules[].Level` | log level | the level the match is logged at; `Information` when unset |
+| `Rules[].Message` | string | what to say; the sample's target, object and value ride along as the log entry's properties |
 
 # [fathom.yaml](#tab/yaml)
 
@@ -889,9 +954,20 @@ FathomConfiguration configuration = new FathomConfiguration()
 | --- | --- | --- |
 | `Kind` | string, required | a registered kind: `log` (always), `store` (`AddFathomStore`), `spikes` (`AddFathomAnalysis`), or one the host registered with `AddFathomSink<TSink>()` |
 | `Where` | expression | which samples, in the plane's grammar; every sample when unset |
-| `Settings` | map | the kind's own words — `Level` for `log`; `BatchSize` (samples per write) and `FlushInterval` (the longest a sample waits in a partial batch; `10s` by default) for `store`, overriding `FathomStoreOptions` for that sink; `Confidence`, `History`, `Rates`, `Level` for `spikes` |
+| `Settings` | map | the kind's own words, below |
 
-A kind nobody registered is a startup failure naming the key. A sink that fails is logged with its name and
+| Kind | Setting | Default | Meaning |
+| --- | --- | --- | --- |
+| `log` | `Level` | `Information` | the level each admitted sample is logged at |
+| `store` | `BatchSize` | the `Store` section's (100) | samples per write, for this sink |
+| `store` | `FlushInterval` | the `Store` section's (10s) | the longest a sample waits in a partial batch; units are read here (`30s`) |
+| `spikes` | `Confidence` | 95 | the confidence, 0 to 100, above which a point is reported |
+| `spikes` | `History` | 30 | how many points of each series the detector keeps as its idea of normal |
+| `spikes` | `Rates` | `false` | judge a counter's rate of change instead of its raw value |
+| `spikes` | `Level` | `Warning` | the level a spike is logged at |
+
+A `store` setting that does not parse is refused naming it. A `log` or `spikes` setting that does not parse falls back
+to its default without a word, so check the spelling. A kind nobody registered is a startup failure naming the key. A sink that fails is logged with its name and
 the plane continues without it. A sink of your own is a class with a `Kind` and a constructor taking its
 name and options (`IFathomSink`, `IFathomSinkKind`), registered with `AddFathomSink<TSink>()`.
 
@@ -908,6 +984,32 @@ plane and the data plane at `Path`.
 | `AuthorizationPolicy` | string | the ASP.NET Core authorization policy the routes that send SNMP or write require; the host's default policy when unset |
 | `AllowAnonymous` | bool | serve those routes to anyone, without authorization (a loopback lab); off by default |
 
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: config-file-api -->
+```yaml
+Fathom:
+  Api:
+    Path: /snmp
+    Writable: true                         # PUT /configuration/{key} writes
+    AuthorizationPolicy: snmp-operators    # a policy the host defines in code
+```
+
+# [C#](#tab/csharp)
+
+<!-- snippet: config-file-api -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .WithApi(api =>
+    {
+        api.Path = "/snmp";
+        api.Writable = true;                                     // PUT /configuration/{key} writes
+        api.AuthorizationPolicy = "snmp-operators";              // a policy the host defines in code
+    });
+```
+
+---
+
 | Route | What it is |
 | --- | --- |
 | `GET /configuration`, `PUT /configuration/{key}` | the configuration, read; written when `Writable` and the host has a context: one `FathomContext.From` built, or a host composed with `builder.AddFathom()` |
@@ -923,26 +1025,126 @@ group, so `app.MapFathom().RequireAuthorization(...)` covers the rest: [Serve th
 ## Sections other parts of Fathom read
 
 The sections above are the core's. A part of Fathom beyond the core keeps its own words in a section of the same
-`Fathom` configuration, which it claims when it is added, so one file says the estate and every part of the process:
+`Fathom` configuration, which it claims when it is added, so one file says the estate and every part of the process.
 
-```yaml
-Fathom:
-  Environments: { lab: { Targets: [ { Name: core-1, Address: 10.0.0.1 } ] } }
-  Store:                       # claimed by AddFathomStore: how much history, how eagerly written
-    BatchSize: 500
-    FlushInterval: 00:00:10
-    Retention: 30.00:00:00     # unset keeps everything
-```
-
-| Section | Claimed by | Keys |
-| --- | --- | --- |
-| `Store` | `AddFathomStore` (`Fathom.Snmp.Store`) | `BatchSize` (samples per write, 100), `FlushInterval` (the longest a sample waits, `00:00:10`), `Retention` (unset: keep everything) |
-
-A claimed section is as strict as the core's: a key its owner does not have is refused naming it. A section no part of
-the process claims is refused too, as the typo it may be, naming it; it is not ignored. A part's own options delegate
+A claimed section is as strict as the core's, and reads durations and protocol names as the core's do: a key its owner
+does not have is refused naming it. A section no part of the process claims is refused too, as the typo it may be,
+naming it, with one exception: a section one of Fathom's own packages claims (`Store`, `AgentX`) is read without being
+checked by a process that has not added that package, so one file serves a service and the command line and the shell
+beside it. Such a process says so once (warning 1037), and the host that adds the package checks the section when it
+starts. A part's own options delegate
 (`AddFathomStore(db, store => store.BatchSize = 1)`) runs over what the file said. A part of your own claims a section
 the same way: mark its options type `[FathomSection("Name")]` and add it with
 `services.AddFathomSection<TOptions>((section, options) => section.Bind(options))`.
+
+The configuration object holds these sections too, as the file said them, so composing through the object never drops
+one: a file read into it, a hashtable cast to it and a chain that wrote it keep `Store` and `AgentX` through
+`ToDictionary`, a context made from it (which hands each section to its package) and an export. In C# a package writes its
+section with its own verb, `WithStore` or `WithAgentX`, over what the object already said, each key as it differs from
+the defaults. A part of your own does the same with two calls: `configuration.GetSection("Name", typeof(TOptions))` to
+bind what is there (durations with their unit, as here) and `configuration.WithSection(options, contract)` to write it back
+through its generated JSON contract. `WithSection("Name", section)` writes one from any configuration, a file's section or
+a hashtable's. In the shell the sections are members of the object: `$configuration.Store` reads as a hashtable, and
+`$configuration.Store = @{ BatchSize = 500 }` writes it whole ([Authoring in PowerShell](#authoring-in-powershell)).
+
+### `Store`
+
+Claimed by `AddFathomStore` (`Fathom.Snmp.Store`): how much history the store keeps, and how eagerly it writes. A `store`
+sink's own `Settings` override `BatchSize` and `FlushInterval` for that sink.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `BatchSize` | int | 100 | how many samples are buffered before one write: a batch is one round trip instead of a hundred |
+| `FlushInterval` | duration | 10s | the longest a sample waits in a partial batch, so a slow plane does not hold an hour of history in memory |
+| `Retention` | duration | none: keep everything | how long a sample is kept; nothing is deleted unless this says, because history lost to a default is not recoverable |
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: config-file-store -->
+```yaml
+Fathom:
+  Store:
+    BatchSize: 500
+    FlushInterval: 00:00:15
+    Retention: 30.00:00:00
+```
+
+# [C#](#tab/csharp)
+
+<!-- snippet: config-file-store -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .WithStore(store =>
+    {
+        store.BatchSize = 500;
+        store.FlushInterval = TimeSpan.FromSeconds(15);
+        store.Retention = TimeSpan.FromDays(30);
+    });
+```
+
+---
+
+### `AgentX`
+
+Claimed by `AddSnmpAgentX` (`Fathom.Snmp.AgentX`): this process as the AgentX master (RFC 2741) other processes'
+subagents register with, the subagents it runs under another master, either, both or neither. The words are net-snmp's
+where it has them ([AgentX](../how-to/agentx.md)).
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `Master` | section | no master | this process as a master: one of its agents, extended by the subtrees subagents register |
+| `Master.Agent` | name | the only agent declared | the agent under `Agents` whose tree subagents extend; its communities, write grants and VACM cover what they serve |
+| `Master.Listen` | list | `unix:/var/agentx/master`; loopback TCP 705 on Windows | where subagents connect, in net-snmp's `agentXSocket` words: `unix:/path` (or the bare path), `tcp:localhost:705`, `tcp:[::1]:705` |
+| `Master.Timeout` | duration, whole seconds 1..255 | 5s | how long a subagent has to answer when neither its session nor its registration says (`agentxDefaultTimeout`) |
+| `Master.SocketPermissions` | octal | `0660` | the permissions a Unix socket is created with; AgentX authenticates no one, so who may open the socket may register subtrees (`agentXPerms`) |
+| `Master.NotificationTargets` | list of names | none | channel profiles under `Channels`, each a manager the subagents' notifications are sent on to (`trap2sink`) |
+| `Subagents` | map | none | the subagents this process runs, each serving an agent into a master, by name |
+| `Subagents.<name>.Master` | string | `unix:/var/agentx/master` | the master to register with, in `agentXSocket` words |
+| `Subagents.<name>.Subtrees` | list | required | the subtrees it registers, by name or OID (`upsMIB`, `1.3.6.1.4.1.99999`) |
+| `Subagents.<name>.Priority` | 1..255 | 127 | between two registrations of one subtree, the master prefers the lower value (RFC 2741 §7.1.4.1) |
+| `Subagents.<name>.Context` | string | the default context | the context its subtrees are registered in |
+| `Subagents.<name>.Serves` | path | none | what it answers from: a recording (`.snmprec`) or a saved variable set ([file formats](file-formats.md#saved-variable-set)), by its extension; code supplies anything richer |
+| `Subagents.<name>.Description` | string | none | how it describes itself to the master (`agentxSessionDescr`) |
+| `Subagents.<name>.ObjectId` | name or OID | none | the object that identifies it to the master |
+| `Subagents.<name>.Timeout` | duration, whole seconds | the master's | how long the master should wait for its answers |
+| `Subagents.<name>.PingInterval` | duration | 15s | how often it asks the master whether it is still there (an AgentX Ping, RFC 2741 §7.1.11), so a master that went away is noticed and reconnected to; never when zero |
+| `Subagents.<name>.MaxReconnectDelay` | duration | 1m | the longest wait between attempts to reach a master it lost; the wait starts at a second and doubles, with jitter, up to this |
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: config-file-agentx -->
+```yaml
+Fathom:
+  Agents:
+    main: { Bind: 0.0.0.0:161, Serves: captures/main.json, Community: public }
+  AgentX:
+    Master: { Agent: main }               # Listen: unix:/var/agentx/master, as snmpd's
+    Subagents:
+      ups:
+        Master: tcp:snmpd.example.net:705
+        Serves: captures/ups.json
+        Subtrees: [ upsMIB ]
+```
+
+# [C#](#tab/csharp)
+
+<!-- snippet: config-file-agentx -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Agent("main", agent => agent.WithBind("0.0.0.0:161").WithServes("captures/main.json").WithCommunity("public"))
+    .WithAgentX(agentx =>
+    {
+        agentx.Master = new SnmpAgentXMasterOptions { Agent = "main" };   // Listen: unix:/var/agentx/master, as snmpd's
+        agentx.Subagents["ups"] = new SnmpAgentXSubagentOptions
+        {
+            Master = "tcp:snmpd.example.net:705",
+            Serves = "captures/ups.json",
+            Subtrees = { "upsMIB" },
+        };
+    });
+```
+
+---
 
 ## How a file is read
 
@@ -950,7 +1152,7 @@ Every face reads a configuration file the same way, the way a host reads its `ap
 `Set-FathomContext -Path`, `Import-FathomConfiguration -Path`, and a host that adds `AddFathomConfiguration(path)` to
 its own builder (`Fathom.Snmp.Configuration`). Farthest to closest, each source winning the keys it holds:
 
-1. The file: YAML (`.yaml`, `.yml`), JSON, INI, or a directory of one file per key.
+1. The file: YAML (`.yaml`, `.yml`), JSON, INI, or a directory of one file per key; in PowerShell, a data file (`.psd1`) too.
 2. Its environment's overlay beside it: `fathom.Production.yaml` for `fathom.yaml`, optional. The environment is named
    by `DOTNET_ENVIRONMENT`, and is `Production` when nothing says otherwise.
 3. The environment's variables: `Fathom__Environments__lab__Timeout=00:00:05`.
@@ -959,6 +1161,74 @@ its own builder (`Fathom.Snmp.Configuration`). Farthest to closest, each source 
 
 Every file is followed: a save reaches the tree without a restart, and a save that does not parse is not taken. The last
 good configuration stays live, and the context says why.
+
+The file is named on each face: `fathom --config <file>` (else the `FATHOM_CONFIG` variable, else `fathom.yaml`,
+`fathom.yml` or `fathom.json` in the `fathom-snmp` folder of the account's application data), `Set-FathomContext -Path`,
+and `AddFathomConfiguration(path)` in a host. An `.env` file is refused (it is not a configuration format), as is an
+extension that names none.
+
+### One key in every source
+
+A key is its path under `Fathom`, and every source spells the same path its own way. A list's items are numbered from
+0; a map's entries are named by their key.
+
+| Source | `Environments` → `lab` → `Timeout` | `Security` → `Users` → item 0 → `AuthPassword` |
+| --- | --- | --- |
+| YAML | `Fathom:` / `Environments:` / `lab:` / `Timeout: 2s`, nested | `Fathom:` / `Security:` / `Users:` / `- AuthPassword: …` |
+| JSON | `{ "Fathom": { "Environments": { "lab": { "Timeout": "2s" } } } }` | `{ "Fathom": { "Security": { "Users": [ { "AuthPassword": "…" } ] } } }` |
+| INI | `[Fathom:Environments:lab]` then `Timeout=2s` | `[Fathom:Security:Users:0]` then `AuthPassword=…` |
+| Environment variable | `Fathom__Environments__lab__Timeout=2s` | `Fathom__Security__Users__0__AuthPassword=…` |
+| Key-per-file (a file in the directory) | a file named `Fathom__Environments__lab__Timeout` holding `2s` | a file named `Fathom__Security__Users__0__AuthPassword` holding the passphrase |
+| PowerShell, in place | `Set-FathomContext -Properties @{ Environments = @{ lab = @{ Timeout = '2s' } } }` | the same hashtable shape, a list as an array |
+
+So a secret is kept out of a file by leaving its key out and putting it in a file of its own, in the directory
+`CREDENTIALS_DIRECTORY` names (systemd's `LoadCredential`, a Docker or Kubernetes secret mount), or in an environment
+variable; the row in the file says everything else about the user. An item replaced from another source is replaced
+key by key: `Fathom__Security__Users__0__AuthPassword` sets that one key of the first user and leaves the others as the
+file says.
+
+How the YAML is read: a key said twice in one mapping is refused; only `true`, `false`, `null`, `~` and an empty value
+mean anything but text, so `on`, `yes` and `1:30` are text (and `1:30` is then read as a duration, an hour and a half);
+an empty sequence (`Objects: []`) and an empty mapping (`Breaker: {}`) say nothing, so an empty `Breaker` turns no breaker
+on. Quote a value that starts with a character YAML treats specially (`'*'`, `'@…'`, a predicate that starts with `!`).
+
+### Authoring in PowerShell
+
+PowerShell writes data as a hashtable, and the configuration is one: the same graph a file holds, without the file's
+`Fathom:` root. `Set-FathomContext -Properties $config` makes it the session's context, a cmdlet's `-Configuration` takes
+it, and `$config | Export-FathomConfiguration -Path ./fathom.yaml` writes it as the YAML a service reads (secrets as `***`
+unless `-IncludeSecret`). It goes through the same binder and validator a file does, so a key the configuration does not
+have is refused naming it.
+
+| The configuration says | A hashtable writes |
+| --- | --- |
+| a section, or an entry of a map (`Environments`, `lab`, `Watches`) | `@{ Environments = @{ lab = @{ … } } }`; a name that is not one plain word is quoted: `'dc-a' = @{ … }` |
+| a list of names | `Objects = @('sysName', 'sysUpTime')` |
+| a list of rows (`Targets`, `Users`, `Variables`) | `Targets = @( @{ Name = 'core-1'; Address = '10.0.0.1' }, @{ … } )`, a row a line when they are long |
+| text | single quotes, `Community = 'public'`; an expression keeps its double quotes inside: `When = 'Tag("role") == "core"'` |
+| a number, a switch | as it is: `Retries = 1`, `FailureRatio = 0.5`, `Follow = $false` |
+| a duration | with its unit, `Timeout = '2s'`, or a `[timespan]` |
+| a secret | its text, or a SecureString or PSCredential, read as the text it holds: `AuthPassword = Get-Secret -Name ops-auth` |
+
+Keys are not case-sensitive, as in a file. A hashtable is the whole configuration: it is not laid over environment
+variables or a credentials directory as a file is, so a script puts a secret in it itself, from a vault, and it is never
+text in a file or the shell's history.
+
+A hashtable can live in a file too: a PowerShell data file (`.psd1`), parsed and never run, so it holds literals only.
+`Set-FathomContext -Path ./fathom.psd1` reads it as it reads YAML, with its overlay, the environment and a credentials
+directory over it, followed as it is saved; `Export-FathomConfiguration -Path ./fathom.psd1` writes one from a session or a
+hashtable. A script that adds what is not a literal reads it first: `$config = Import-PowerShellDataFile ./fathom.psd1`,
+then `$config.Security.Users[0].AuthPassword = Get-Secret -Name ops-auth`, then `Set-FathomContext -Properties $config`. Every recipe of the [configuration cookbook](../configuration-cookbook.md) is
+such a data file beside its YAML, in its PowerShell tab, and `HashtableSampleTests` holds each to its YAML key for key.
+To change one section of the session's context in place, the section is a parameter of its own:
+`Set-FathomContext -Watches @{ system = @{ Objects = @('sysName') } }`.
+
+The object a builder or `New-FathomConfiguration` hands on is the same configuration as its hashtable, and either turns
+into the other: `$configuration | Get-FathomConfiguration -AsHashtable` gives the hashtable (secrets `***` unless
+`-IncludeSecret`), and `New-FathomConfiguration $hashtable` gives the object, so a script edits whichever it holds. The
+sections Fathom's packages read are members of the object, read as the hashtable a file's section is and written whole:
+`$configuration.Store = @{ BatchSize = 500; Retention = '30d' }`, or `$null` to take one away. What is read is a copy,
+so `$configuration.Store.BatchSize = 750` is refused rather than lost; edit it in the hashtable and make the object again.
 
 ## What is in force, and who said it
 
@@ -1001,5 +1271,8 @@ keys: `Fathom__Security__Users__0__AuthPassword`.
 
 ## Next
 
+- [Configuration cookbook](../configuration-cookbook.md): everyday tasks as complete files.
+- [Expressions](expressions.md): what `When`, `Where` and `Observed` can say.
+- [Files and formats](file-formats.md): the files beside the configuration, and what Fathom prints and serves.
 - [The fluent surface](fluent-surface.md): the same graph, written in code.
 - [Run as a service](../how-to/run-as-a-service.md) and [Scale an environment](../how-to/scale-an-environment.md).

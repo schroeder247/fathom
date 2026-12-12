@@ -110,10 +110,9 @@ Get-SnmpValue -Target core-1 -Object sysName | Format-List
 
 ```Output
 Object : sysName.0
-Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 12/04/2026 14:04:57 +00:00
+At     : 12/12/2026 16:31:28 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString
@@ -427,7 +426,7 @@ A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Ti
 ## OUTPUTS
 
 ### Fathom.SnmpVariableSample
-One per object read.
+One per object read. The view shows the target, the object by name and its value; Oid is the OID it was read at, dotted, for a script.
 
 ## RELATED LINKS
 

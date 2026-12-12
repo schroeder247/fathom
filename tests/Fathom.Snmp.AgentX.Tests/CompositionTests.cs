@@ -113,6 +113,33 @@ public sealed class CompositionTests
         }
     }
 
+    /// <summary>
+    /// AgentX's words written on the configuration object (<c>WithAgentX</c>) are the section a file says: each key as it
+    /// differs from AgentX's defaults, a second call over what the first wrote, and read back by AgentX's own binding.
+    /// </summary>
+    [Fact]
+    public void WithAgentX_writes_the_section_on_the_object_as_a_file_says_it()
+    {
+        FathomConfiguration configuration = new FathomConfiguration().WithAgentX(agentx =>
+        {
+            agentx.Master = new SnmpAgentXMasterOptions { Agent = "main" };
+            agentx.Master.Listen.Add("unix:/var/agentx/master");
+            var ups = new SnmpAgentXSubagentOptions { Master = "unix:/var/agentx/master", Serves = "ups.json" };
+            ups.Subtrees.Add("1.3.6.1.2.1.33");
+            agentx.Subagents["ups"] = ups;
+        }).WithAgentX(agentx => agentx.Subagents["ups"].PingInterval = TimeSpan.FromSeconds(30));
+
+        var said = (IReadOnlyDictionary<string, object?>)FathomConfiguration.ToDictionary(configuration)["AgentX"]!;
+        Assert.Equal(["Agent", "Listen"], ((IReadOnlyDictionary<string, object?>)said["Master"]!).Keys.Order(StringComparer.Ordinal));
+        var ups = (IReadOnlyDictionary<string, object?>)((IReadOnlyDictionary<string, object?>)said["Subagents"]!)["ups"]!;
+        Assert.Equal(["Master", "PingInterval", "Serves", "Subtrees"], ups.Keys.Order(StringComparer.Ordinal));
+
+        var read = new SnmpAgentXOptions();
+        configuration.GetSection("AgentX", typeof(SnmpAgentXOptions)).Bind(read, binder => binder.ErrorOnUnknownConfiguration = true);
+        Assert.Equal(("main", "unix:/var/agentx/master", "1.3.6.1.2.1.33", TimeSpan.FromSeconds(30), 127),
+            (read.Master!.Agent, read.Master.Listen[0], read.Subagents["ups"].Subtrees[0], read.Subagents["ups"].PingInterval, read.Subagents["ups"].Priority));
+    }
+
     [Fact]
     public void A_master_naming_no_agent_extends_the_only_one()
     {
@@ -162,6 +189,31 @@ public sealed class CompositionTests
         Assert.Contains("Fathom:AgentX:Subagents:broken:Priority", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Fathom:AgentX:Subagents:broken:ObjectId", refused.Message, StringComparison.Ordinal);
         Assert.Contains("has nothing to serve", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The section's durations are written as the core's are: with their unit.</summary>
+    [Fact]
+    public void The_sections_durations_are_read_with_their_unit()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Fathom:Agents:main:Bind"] = "127.0.0.1:0",
+            ["Fathom:AgentX:Master:Agent"] = "main",
+            ["Fathom:AgentX:Master:Timeout"] = "7s",
+            ["Fathom:AgentX:Subagents:ups:Master"] = "tcp:127.0.0.1:705",
+            ["Fathom:AgentX:Subagents:ups:Subtrees:0"] = "1.3.6.1.4.1.99999",
+            ["Fathom:AgentX:Subagents:ups:Serves"] = "ups.json",
+            ["Fathom:AgentX:Subagents:ups:PingInterval"] = "30s",
+            ["Fathom:AgentX:Subagents:ups:MaxReconnectDelay"] = "2m",
+        }).Build());
+        services.AddSnmpAgentX();
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        SnmpAgentXOptions agentx = provider.GetRequiredService<IOptionsMonitor<SnmpAgentXOptions>>().CurrentValue;
+
+        Assert.Equal(TimeSpan.FromSeconds(7), agentx.Master!.Timeout);
+        Assert.Equal((TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2)), (agentx.Subagents["ups"].PingInterval, agentx.Subagents["ups"].MaxReconnectDelay));
     }
 
     [Fact]

@@ -244,10 +244,14 @@ sysUpTimeInstance = 3.04:05:06
 
 | Face | Start |
 | --- | --- |
-| C# | [Quickstart](docfx/articles/get-started/quickstart.md), then the [tutorial](docfx/articles/tutorial/index.md) |
-| PowerShell | [Quickstart](docfx/articles/get-started/quickstart-powershell.md), then the [learning path](docfx/articles/powershell/index.md) — `Set-FathomContext`, `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget`, `Export-SnmpTemplate` |
-| CLI | [Quickstart](docfx/articles/get-started/quickstart-cli.md), then [every verb](docfx/articles/how-to/cli.md) |
+| C# | [Quickstart](docfx/articles/get-started/quickstart.md), then [Learn Fathom in C#](docfx/articles/learn/csharp.md): seven levels, through the [tutorial](docfx/articles/tutorial/index.md) and the how-to guides |
+| PowerShell | [Quickstart](docfx/articles/get-started/quickstart-powershell.md), then [Learn Fathom for PowerShell](docfx/articles/learn/powershell.md): six levels, through the [numbered steps](docfx/articles/powershell/index.md), to unattended scripts |
+| CLI | [Quickstart](docfx/articles/get-started/quickstart-cli.md), then [Learn the fathom command line](docfx/articles/learn/cli.md): six levels, to scripts that act on exit codes; [every verb](docfx/articles/how-to/cli.md) |
 | A service | [`samples/Service`](samples/Service) and [Run as a service](docfx/articles/how-to/run-as-a-service.md) |
+| A configuration file | [Configuration cookbook](docfx/articles/configuration-cookbook.md): everyday tasks as complete files in [`samples/Configs`](samples/Configs), then [every key](docfx/articles/reference/config-file.md), [expressions](docfx/articles/reference/expressions.md) and [files and formats](docfx/articles/reference/file-formats.md) |
+
+[Learn Fathom](docfx/articles/learn/index.md) sets the three paths side by side, beside the SNMP ideas they share, a
+[Net-SNMP mapping](docfx/articles/learn/coming-from-net-snmp.md) and [the lab](docfx/articles/learn/lab.md).
 
 ## The repository
 
@@ -264,8 +268,9 @@ sysUpTimeInstance = 3.04:05:06
 | `src/Fathom.Snmp.AgentX` | AgentX (RFC 2741): an agent as the master snmpd's subagents register with, and an agent served into another master as a subagent; the AgentX MIB (RFC 2742) |
 | `src/Fathom.Snmp.Analysis` | spikes and change points over the plane with ML.NET, and the `spikes` sink |
 | `src/Fathom.Snmp.AspNetCore` | `MapFathom()`: the control plane and the data plane as minimal API endpoints, where the configuration's `Api` says |
+| `src/Fathom.Snmp.Testing` | a real agent for testing code that uses Fathom: `FakeSnmpAgent`, an agent a test controls, records and silences on loopback |
 | `src/Fathom.Snmp.Configuration.Generator`, `src/Fathom.Snmp.Mib.Generator` | the source generators behind the configuration and MIBs as types (`[MibModule("IF-MIB")]`; the standard modules ship typed in `Fathom.Mibs`) |
-| `samples/` | `Tour`, `Cookbook`, `Configured`, `Service` — each runs with `dotnet run`; its README pairs the code with the output of a run. `Snippets` is the documentation site's C#, compiled: every example on a page is a region there |
+| `samples/` | `Tour`, `Cookbook`, `Configured`, `Service` — each runs with `dotnet run`; its README pairs the code with the output of a run. `Snippets` is the documentation site's C#, compiled: every example on a page is a region there. `Configs` holds the configuration cookbook's files, each read by the build as a host reads it |
 | `tests/` | one project per module; `Fathom.Snmp.Integration.Tests` holds the agent contract (in-process twins every push, real net-snmp nightly) and the lab facts against Zabbix and snmp_exporter (`compose.yaml`, profile `lab`) |
 
 ## Build and test

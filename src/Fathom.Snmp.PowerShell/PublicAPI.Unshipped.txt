@@ -1,0 +1,417 @@
+#nullable enable
+Fathom.PowerShell.AddFathomEnvironmentCommand
+Fathom.PowerShell.AddFathomEnvironmentCommand.AddFathomEnvironmentCommand() -> void
+Fathom.PowerShell.AddFathomEnvironmentCommand.Bind.get -> string?
+Fathom.PowerShell.AddFathomEnvironmentCommand.Bind.set -> void
+Fathom.PowerShell.AddFathomEnvironmentCommand.Community.get -> string?
+Fathom.PowerShell.AddFathomEnvironmentCommand.Community.set -> void
+Fathom.PowerShell.AddFathomEnvironmentCommand.Interval.get -> System.TimeSpan?
+Fathom.PowerShell.AddFathomEnvironmentCommand.Interval.set -> void
+Fathom.PowerShell.AddFathomEnvironmentCommand.Name.get -> string!
+Fathom.PowerShell.AddFathomEnvironmentCommand.Name.set -> void
+Fathom.PowerShell.AddFathomEnvironmentCommand.Retries.get -> int?
+Fathom.PowerShell.AddFathomEnvironmentCommand.Retries.set -> void
+Fathom.PowerShell.AddFathomEnvironmentCommand.Timeout.get -> System.TimeSpan?
+Fathom.PowerShell.AddFathomEnvironmentCommand.Timeout.set -> void
+Fathom.PowerShell.AddFathomEnvironmentCommand.User.get -> string?
+Fathom.PowerShell.AddFathomEnvironmentCommand.User.set -> void
+Fathom.PowerShell.AddFathomEnvironmentCommand.Version.get -> Fathom.Snmp.SnmpVersion?
+Fathom.PowerShell.AddFathomEnvironmentCommand.Version.set -> void
+Fathom.PowerShell.AddFathomPolicyCommand
+Fathom.PowerShell.AddFathomPolicyCommand.Add.get -> System.Collections.Hashtable?
+Fathom.PowerShell.AddFathomPolicyCommand.Add.set -> void
+Fathom.PowerShell.AddFathomPolicyCommand.AddFathomPolicyCommand() -> void
+Fathom.PowerShell.AddFathomPolicyCommand.Effect.get -> Fathom.FathomPolicyEffect
+Fathom.PowerShell.AddFathomPolicyCommand.Effect.set -> void
+Fathom.PowerShell.AddFathomPolicyCommand.Holds.get -> System.TimeSpan?
+Fathom.PowerShell.AddFathomPolicyCommand.Holds.set -> void
+Fathom.PowerShell.AddFathomPolicyCommand.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Fathom.PowerShell.AddFathomPolicyCommand.Level.set -> void
+Fathom.PowerShell.AddFathomPolicyCommand.Message.get -> string?
+Fathom.PowerShell.AddFathomPolicyCommand.Message.set -> void
+Fathom.PowerShell.AddFathomPolicyCommand.Name.get -> string!
+Fathom.PowerShell.AddFathomPolicyCommand.Name.set -> void
+Fathom.PowerShell.AddFathomPolicyCommand.Observed.get -> string?
+Fathom.PowerShell.AddFathomPolicyCommand.Observed.set -> void
+Fathom.PowerShell.AddFathomPolicyCommand.Set.get -> System.Collections.Hashtable?
+Fathom.PowerShell.AddFathomPolicyCommand.Set.set -> void
+Fathom.PowerShell.AddFathomPolicyCommand.When.get -> string?
+Fathom.PowerShell.AddFathomPolicyCommand.When.set -> void
+Fathom.PowerShell.AddFathomScopeCommand
+Fathom.PowerShell.AddFathomScopeCommand.AddFathomScopeCommand() -> void
+Fathom.PowerShell.AddFathomScopeCommand.Community.get -> string?
+Fathom.PowerShell.AddFathomScopeCommand.Community.set -> void
+Fathom.PowerShell.AddFathomScopeCommand.Discover.get -> string?
+Fathom.PowerShell.AddFathomScopeCommand.Discover.set -> void
+Fathom.PowerShell.AddFathomScopeCommand.Environment.get -> string!
+Fathom.PowerShell.AddFathomScopeCommand.Environment.set -> void
+Fathom.PowerShell.AddFathomScopeCommand.Interval.get -> System.TimeSpan?
+Fathom.PowerShell.AddFathomScopeCommand.Interval.set -> void
+Fathom.PowerShell.AddFathomScopeCommand.Networks.get -> string![]?
+Fathom.PowerShell.AddFathomScopeCommand.Networks.set -> void
+Fathom.PowerShell.AddFathomScopeCommand.Path.get -> string!
+Fathom.PowerShell.AddFathomScopeCommand.Path.set -> void
+Fathom.PowerShell.AddFathomScopeCommand.Policies.get -> string![]?
+Fathom.PowerShell.AddFathomScopeCommand.Policies.set -> void
+Fathom.PowerShell.AddFathomScopeCommand.Retries.get -> int?
+Fathom.PowerShell.AddFathomScopeCommand.Retries.set -> void
+Fathom.PowerShell.AddFathomScopeCommand.Timeout.get -> System.TimeSpan?
+Fathom.PowerShell.AddFathomScopeCommand.Timeout.set -> void
+Fathom.PowerShell.AddFathomScopeCommand.User.get -> string?
+Fathom.PowerShell.AddFathomScopeCommand.User.set -> void
+Fathom.PowerShell.AddFathomScopeCommand.Version.get -> Fathom.Snmp.SnmpVersion?
+Fathom.PowerShell.AddFathomScopeCommand.Version.set -> void
+Fathom.PowerShell.AddFathomScopeCommand.Watches.get -> string![]?
+Fathom.PowerShell.AddFathomScopeCommand.Watches.set -> void
+Fathom.PowerShell.AddFathomSinkCommand
+Fathom.PowerShell.AddFathomSinkCommand.AddFathomSinkCommand() -> void
+Fathom.PowerShell.AddFathomSinkCommand.Kind.get -> string!
+Fathom.PowerShell.AddFathomSinkCommand.Kind.set -> void
+Fathom.PowerShell.AddFathomSinkCommand.Name.get -> string!
+Fathom.PowerShell.AddFathomSinkCommand.Name.set -> void
+Fathom.PowerShell.AddFathomSinkCommand.Settings.get -> System.Collections.Hashtable?
+Fathom.PowerShell.AddFathomSinkCommand.Settings.set -> void
+Fathom.PowerShell.AddFathomSinkCommand.Where.get -> string?
+Fathom.PowerShell.AddFathomSinkCommand.Where.set -> void
+Fathom.PowerShell.AddFathomWatchCommand
+Fathom.PowerShell.AddFathomWatchCommand.AddFathomWatchCommand() -> void
+Fathom.PowerShell.AddFathomWatchCommand.Interval.get -> System.TimeSpan?
+Fathom.PowerShell.AddFathomWatchCommand.Interval.set -> void
+Fathom.PowerShell.AddFathomWatchCommand.Name.get -> string!
+Fathom.PowerShell.AddFathomWatchCommand.Name.set -> void
+Fathom.PowerShell.AddFathomWatchCommand.Objects.get -> string![]!
+Fathom.PowerShell.AddFathomWatchCommand.Objects.set -> void
+Fathom.PowerShell.AddFathomWatchCommand.Rules.get -> System.Collections.Hashtable![]?
+Fathom.PowerShell.AddFathomWatchCommand.Rules.set -> void
+Fathom.PowerShell.AddFathomWatchCommand.Stagger.get -> System.TimeSpan?
+Fathom.PowerShell.AddFathomWatchCommand.Stagger.set -> void
+Fathom.PowerShell.AddFathomWatchCommand.Where.get -> string?
+Fathom.PowerShell.AddFathomWatchCommand.Where.set -> void
+Fathom.PowerShell.AddSnmpTargetCommand
+Fathom.PowerShell.AddSnmpTargetCommand.Address.get -> string!
+Fathom.PowerShell.AddSnmpTargetCommand.Address.set -> void
+Fathom.PowerShell.AddSnmpTargetCommand.AddSnmpTargetCommand() -> void
+Fathom.PowerShell.AddSnmpTargetCommand.Community.get -> string?
+Fathom.PowerShell.AddSnmpTargetCommand.Community.set -> void
+Fathom.PowerShell.AddSnmpTargetCommand.Configuration.get -> Fathom.FathomConfiguration!
+Fathom.PowerShell.AddSnmpTargetCommand.Configuration.set -> void
+Fathom.PowerShell.AddSnmpTargetCommand.Environment.get -> string!
+Fathom.PowerShell.AddSnmpTargetCommand.Environment.set -> void
+Fathom.PowerShell.AddSnmpTargetCommand.Name.get -> string!
+Fathom.PowerShell.AddSnmpTargetCommand.Name.set -> void
+Fathom.PowerShell.AddSnmpTargetCommand.Policies.get -> string![]?
+Fathom.PowerShell.AddSnmpTargetCommand.Policies.set -> void
+Fathom.PowerShell.AddSnmpTargetCommand.Scope.get -> string?
+Fathom.PowerShell.AddSnmpTargetCommand.Scope.set -> void
+Fathom.PowerShell.AddSnmpTargetCommand.Tags.get -> object?
+Fathom.PowerShell.AddSnmpTargetCommand.Tags.set -> void
+Fathom.PowerShell.AddSnmpTargetCommand.User.get -> string?
+Fathom.PowerShell.AddSnmpTargetCommand.User.set -> void
+Fathom.PowerShell.AddSnmpTargetCommand.Version.get -> Fathom.Snmp.SnmpVersion?
+Fathom.PowerShell.AddSnmpTargetCommand.Version.set -> void
+Fathom.PowerShell.AddSnmpTargetCommand.Watches.get -> string![]?
+Fathom.PowerShell.AddSnmpTargetCommand.Watches.set -> void
+Fathom.PowerShell.AddSnmpUserCommand
+Fathom.PowerShell.AddSnmpUserCommand.AddSnmpUserCommand() -> void
+Fathom.PowerShell.AddSnmpUserCommand.Auth.get -> Fathom.Snmp.AuthProtocol
+Fathom.PowerShell.AddSnmpUserCommand.Auth.set -> void
+Fathom.PowerShell.AddSnmpUserCommand.AuthKey.get -> System.Security.SecureString?
+Fathom.PowerShell.AddSnmpUserCommand.AuthKey.set -> void
+Fathom.PowerShell.AddSnmpUserCommand.AuthPassword.get -> System.Security.SecureString?
+Fathom.PowerShell.AddSnmpUserCommand.AuthPassword.set -> void
+Fathom.PowerShell.AddSnmpUserCommand.Credential.get -> System.Management.Automation.PSCredential!
+Fathom.PowerShell.AddSnmpUserCommand.Credential.set -> void
+Fathom.PowerShell.AddSnmpUserCommand.Name.get -> string!
+Fathom.PowerShell.AddSnmpUserCommand.Name.set -> void
+Fathom.PowerShell.AddSnmpUserCommand.Priv.get -> Fathom.Snmp.PrivProtocol
+Fathom.PowerShell.AddSnmpUserCommand.Priv.set -> void
+Fathom.PowerShell.AddSnmpUserCommand.PrivKey.get -> System.Security.SecureString?
+Fathom.PowerShell.AddSnmpUserCommand.PrivKey.set -> void
+Fathom.PowerShell.AddSnmpUserCommand.PrivPassword.get -> System.Security.SecureString?
+Fathom.PowerShell.AddSnmpUserCommand.PrivPassword.set -> void
+Fathom.PowerShell.AuthProtocolTransformationAttribute
+Fathom.PowerShell.AuthProtocolTransformationAttribute.AuthProtocolTransformationAttribute() -> void
+Fathom.PowerShell.BlankIsUnsetAttribute
+Fathom.PowerShell.BlankIsUnsetAttribute.BlankIsUnsetAttribute(object? unset) -> void
+Fathom.PowerShell.BlankIsUnsetAttribute.Unset.get -> object?
+Fathom.PowerShell.ConfigurationTransformationAttribute
+Fathom.PowerShell.ConfigurationTransformationAttribute.ConfigurationTransformationAttribute() -> void
+Fathom.PowerShell.ConvertToSnmpUsmKeyCommand
+Fathom.PowerShell.ConvertToSnmpUsmKeyCommand.Auth.get -> Fathom.Snmp.AuthProtocol
+Fathom.PowerShell.ConvertToSnmpUsmKeyCommand.Auth.set -> void
+Fathom.PowerShell.ConvertToSnmpUsmKeyCommand.ConvertToSnmpUsmKeyCommand() -> void
+Fathom.PowerShell.ConvertToSnmpUsmKeyCommand.Passphrase.get -> System.Security.SecureString!
+Fathom.PowerShell.ConvertToSnmpUsmKeyCommand.Passphrase.set -> void
+Fathom.PowerShell.ConvertToSnmpUsmKeyCommand.Priv.get -> Fathom.Snmp.PrivProtocol
+Fathom.PowerShell.ConvertToSnmpUsmKeyCommand.Priv.set -> void
+Fathom.PowerShell.ConvertToSnmpUsmKeyCommand.PrivPassphrase.get -> System.Security.SecureString?
+Fathom.PowerShell.ConvertToSnmpUsmKeyCommand.PrivPassphrase.set -> void
+Fathom.PowerShell.ExportFathomConfigurationCommand
+Fathom.PowerShell.ExportFathomConfigurationCommand.Configuration.get -> Fathom.FathomConfiguration?
+Fathom.PowerShell.ExportFathomConfigurationCommand.Configuration.set -> void
+Fathom.PowerShell.ExportFathomConfigurationCommand.ExportFathomConfigurationCommand() -> void
+Fathom.PowerShell.ExportFathomConfigurationCommand.Format.get -> Fathom.PowerShell.FathomConfigurationFormat?
+Fathom.PowerShell.ExportFathomConfigurationCommand.Format.set -> void
+Fathom.PowerShell.ExportFathomConfigurationCommand.IncludeSecret.get -> System.Management.Automation.SwitchParameter
+Fathom.PowerShell.ExportFathomConfigurationCommand.IncludeSecret.set -> void
+Fathom.PowerShell.ExportFathomConfigurationCommand.NoClobber.get -> System.Management.Automation.SwitchParameter
+Fathom.PowerShell.ExportFathomConfigurationCommand.NoClobber.set -> void
+Fathom.PowerShell.ExportFathomConfigurationCommand.Path.get -> string!
+Fathom.PowerShell.ExportFathomConfigurationCommand.Path.set -> void
+Fathom.PowerShell.ExportSnmpSnapshotCommand
+Fathom.PowerShell.ExportSnmpSnapshotCommand.ExportSnmpSnapshotCommand() -> void
+Fathom.PowerShell.ExportSnmpSnapshotCommand.Path.get -> string!
+Fathom.PowerShell.ExportSnmpSnapshotCommand.Path.set -> void
+Fathom.PowerShell.ExportSnmpSnapshotCommand.Subtree.get -> string!
+Fathom.PowerShell.ExportSnmpSnapshotCommand.Subtree.set -> void
+Fathom.PowerShell.ExportSnmpTemplateCommand
+Fathom.PowerShell.ExportSnmpTemplateCommand.ExportSnmpTemplateCommand() -> void
+Fathom.PowerShell.ExportSnmpTemplateCommand.Format.get -> string!
+Fathom.PowerShell.ExportSnmpTemplateCommand.Format.set -> void
+Fathom.PowerShell.ExportSnmpTemplateCommand.Scope.get -> string!
+Fathom.PowerShell.ExportSnmpTemplateCommand.Scope.set -> void
+Fathom.PowerShell.ExportSnmpTemplateCommand.Subtree.get -> string!
+Fathom.PowerShell.ExportSnmpTemplateCommand.Subtree.set -> void
+Fathom.PowerShell.ExportSnmpTemplateCommand.TemplateName.get -> string?
+Fathom.PowerShell.ExportSnmpTemplateCommand.TemplateName.set -> void
+Fathom.PowerShell.FathomConfigurationCmdlet
+Fathom.PowerShell.FathomConfigurationCmdlet.Configuration.get -> Fathom.FathomConfiguration?
+Fathom.PowerShell.FathomConfigurationCmdlet.Configuration.set -> void
+Fathom.PowerShell.FathomConfigurationFormat
+Fathom.PowerShell.FathomConfigurationFormat.Ini = 2 -> Fathom.PowerShell.FathomConfigurationFormat
+Fathom.PowerShell.FathomConfigurationFormat.Json = 1 -> Fathom.PowerShell.FathomConfigurationFormat
+Fathom.PowerShell.FathomConfigurationFormat.KeyPerFile = 4 -> Fathom.PowerShell.FathomConfigurationFormat
+Fathom.PowerShell.FathomConfigurationFormat.Psd1 = 3 -> Fathom.PowerShell.FathomConfigurationFormat
+Fathom.PowerShell.FathomConfigurationFormat.Yaml = 0 -> Fathom.PowerShell.FathomConfigurationFormat
+Fathom.PowerShell.FathomConfigurationTransformationAttribute
+Fathom.PowerShell.FathomConfigurationTransformationAttribute.FathomConfigurationTransformationAttribute() -> void
+Fathom.PowerShell.FathomConfigurationView
+Fathom.PowerShell.FathomLogRecord
+Fathom.PowerShell.FathomLogRecord.<Clone>$() -> Fathom.PowerShell.FathomLogRecord!
+Fathom.PowerShell.FathomLogRecord.Category.get -> string!
+Fathom.PowerShell.FathomLogRecord.Category.init -> void
+Fathom.PowerShell.FathomLogRecord.Deconstruct(out System.DateTimeOffset Timestamp, out Microsoft.Extensions.Logging.LogLevel Level, out Microsoft.Extensions.Logging.EventId Id, out string! Category, out string! Message, out System.Exception? Exception, out System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string?>>! StructuredState) -> void
+Fathom.PowerShell.FathomLogRecord.Equals(Fathom.PowerShell.FathomLogRecord? other) -> bool
+Fathom.PowerShell.FathomLogRecord.Exception.get -> System.Exception?
+Fathom.PowerShell.FathomLogRecord.Exception.init -> void
+Fathom.PowerShell.FathomLogRecord.FathomLogRecord(System.DateTimeOffset Timestamp, Microsoft.Extensions.Logging.LogLevel Level, Microsoft.Extensions.Logging.EventId Id, string! Category, string! Message, System.Exception? Exception, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string?>>! StructuredState) -> void
+Fathom.PowerShell.FathomLogRecord.Id.get -> Microsoft.Extensions.Logging.EventId
+Fathom.PowerShell.FathomLogRecord.Id.init -> void
+Fathom.PowerShell.FathomLogRecord.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Fathom.PowerShell.FathomLogRecord.Level.init -> void
+Fathom.PowerShell.FathomLogRecord.Message.get -> string!
+Fathom.PowerShell.FathomLogRecord.Message.init -> void
+Fathom.PowerShell.FathomLogRecord.StructuredState.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string?>>!
+Fathom.PowerShell.FathomLogRecord.StructuredState.init -> void
+Fathom.PowerShell.FathomLogRecord.Timestamp.get -> System.DateTimeOffset
+Fathom.PowerShell.FathomLogRecord.Timestamp.init -> void
+Fathom.PowerShell.FathomNameCompleter
+Fathom.PowerShell.FathomNameCompleter.CompleteArgument(string! commandName, string! parameterName, string! wordToComplete, System.Management.Automation.Language.CommandAst! commandAst, System.Collections.IDictionary! fakeBoundParameters) -> System.Collections.Generic.IEnumerable<System.Management.Automation.CompletionResult!>!
+Fathom.PowerShell.FathomNameCompleter.FathomNameCompleter() -> void
+Fathom.PowerShell.FathomProvider
+Fathom.PowerShell.FathomProvider.FathomProvider() -> void
+Fathom.PowerShell.FindSnmpDeviceCommand
+Fathom.PowerShell.FindSnmpDeviceCommand.FindSnmpDeviceCommand() -> void
+Fathom.PowerShell.FindSnmpDeviceCommand.Hops.get -> int
+Fathom.PowerShell.FindSnmpDeviceCommand.Hops.set -> void
+Fathom.PowerShell.GetFathomConfigurationCommand
+Fathom.PowerShell.GetFathomConfigurationCommand.AsHashtable.get -> System.Management.Automation.SwitchParameter
+Fathom.PowerShell.GetFathomConfigurationCommand.AsHashtable.set -> void
+Fathom.PowerShell.GetFathomConfigurationCommand.Configuration.get -> Fathom.FathomConfiguration?
+Fathom.PowerShell.GetFathomConfigurationCommand.Configuration.set -> void
+Fathom.PowerShell.GetFathomConfigurationCommand.Effective.get -> System.Management.Automation.SwitchParameter
+Fathom.PowerShell.GetFathomConfigurationCommand.Effective.set -> void
+Fathom.PowerShell.GetFathomConfigurationCommand.GetFathomConfigurationCommand() -> void
+Fathom.PowerShell.GetFathomConfigurationCommand.IncludeSecret.get -> System.Management.Automation.SwitchParameter
+Fathom.PowerShell.GetFathomConfigurationCommand.IncludeSecret.set -> void
+Fathom.PowerShell.GetFathomConfigurationCommand.Target.get -> string!
+Fathom.PowerShell.GetFathomConfigurationCommand.Target.set -> void
+Fathom.PowerShell.GetFathomContextCommand
+Fathom.PowerShell.GetFathomContextCommand.GetFathomContextCommand() -> void
+Fathom.PowerShell.GetSnmpArpEntryCommand
+Fathom.PowerShell.GetSnmpArpEntryCommand.GetSnmpArpEntryCommand() -> void
+Fathom.PowerShell.GetSnmpIdentityCommand
+Fathom.PowerShell.GetSnmpIdentityCommand.GetSnmpIdentityCommand() -> void
+Fathom.PowerShell.GetSnmpIdentityCommand.Target.get -> string?
+Fathom.PowerShell.GetSnmpIdentityCommand.Target.set -> void
+Fathom.PowerShell.GetSnmpLinkCommand
+Fathom.PowerShell.GetSnmpLinkCommand.GetSnmpLinkCommand() -> void
+Fathom.PowerShell.GetSnmpLinkCommand.Scope.get -> string?
+Fathom.PowerShell.GetSnmpLinkCommand.Scope.set -> void
+Fathom.PowerShell.GetSnmpMibNodeCommand
+Fathom.PowerShell.GetSnmpMibNodeCommand.GetSnmpMibNodeCommand() -> void
+Fathom.PowerShell.GetSnmpMibNodeCommand.Module.get -> string!
+Fathom.PowerShell.GetSnmpMibNodeCommand.Module.set -> void
+Fathom.PowerShell.GetSnmpMibNodeCommand.Name.get -> string!
+Fathom.PowerShell.GetSnmpMibNodeCommand.Name.set -> void
+Fathom.PowerShell.GetSnmpMibNodeCommand.Subtree.get -> string!
+Fathom.PowerShell.GetSnmpMibNodeCommand.Subtree.set -> void
+Fathom.PowerShell.GetSnmpModuleCommand
+Fathom.PowerShell.GetSnmpModuleCommand.GetSnmpModuleCommand() -> void
+Fathom.PowerShell.GetSnmpModuleCommand.Module.get -> string!
+Fathom.PowerShell.GetSnmpModuleCommand.Module.set -> void
+Fathom.PowerShell.GetSnmpNeighborCommand
+Fathom.PowerShell.GetSnmpNeighborCommand.GetSnmpNeighborCommand() -> void
+Fathom.PowerShell.GetSnmpTableCommand
+Fathom.PowerShell.GetSnmpTableCommand.AsDictionary.get -> System.Management.Automation.SwitchParameter
+Fathom.PowerShell.GetSnmpTableCommand.AsDictionary.set -> void
+Fathom.PowerShell.GetSnmpTableCommand.GetSnmpTableCommand() -> void
+Fathom.PowerShell.GetSnmpTableCommand.Table.get -> string!
+Fathom.PowerShell.GetSnmpTableCommand.Table.set -> void
+Fathom.PowerShell.GetSnmpValueCommand
+Fathom.PowerShell.GetSnmpValueCommand.GetSnmpValueCommand() -> void
+Fathom.PowerShell.GetSnmpValueCommand.MaxRepetitions.get -> int
+Fathom.PowerShell.GetSnmpValueCommand.MaxRepetitions.set -> void
+Fathom.PowerShell.GetSnmpValueCommand.Next.get -> System.Management.Automation.SwitchParameter
+Fathom.PowerShell.GetSnmpValueCommand.Next.set -> void
+Fathom.PowerShell.GetSnmpValueCommand.NonRepeaters.get -> int
+Fathom.PowerShell.GetSnmpValueCommand.NonRepeaters.set -> void
+Fathom.PowerShell.GetSnmpValueCommand.Object.get -> string![]!
+Fathom.PowerShell.GetSnmpValueCommand.Object.set -> void
+Fathom.PowerShell.ImportFathomConfigurationCommand
+Fathom.PowerShell.ImportFathomConfigurationCommand.ImportFathomConfigurationCommand() -> void
+Fathom.PowerShell.ImportFathomConfigurationCommand.Json.get -> string!
+Fathom.PowerShell.ImportFathomConfigurationCommand.Json.set -> void
+Fathom.PowerShell.ImportFathomConfigurationCommand.Path.get -> string!
+Fathom.PowerShell.ImportFathomConfigurationCommand.Path.set -> void
+Fathom.PowerShell.ImportFathomConfigurationCommand.Properties.get -> Microsoft.Extensions.Configuration.IConfiguration!
+Fathom.PowerShell.ImportFathomConfigurationCommand.Properties.set -> void
+Fathom.PowerShell.ImportSnmpMibCommand
+Fathom.PowerShell.ImportSnmpMibCommand.ImportSnmpMibCommand() -> void
+Fathom.PowerShell.ImportSnmpMibCommand.LiteralPath.get -> string![]!
+Fathom.PowerShell.ImportSnmpMibCommand.LiteralPath.set -> void
+Fathom.PowerShell.ImportSnmpMibCommand.PassThru.get -> System.Management.Automation.SwitchParameter
+Fathom.PowerShell.ImportSnmpMibCommand.PassThru.set -> void
+Fathom.PowerShell.ImportSnmpMibCommand.Path.get -> string![]!
+Fathom.PowerShell.ImportSnmpMibCommand.Path.set -> void
+Fathom.PowerShell.ImportSnmpMibCommand.Scope.get -> Fathom.MibAssemblyScope
+Fathom.PowerShell.ImportSnmpMibCommand.Scope.set -> void
+Fathom.PowerShell.ImportSnmpSnapshotCommand
+Fathom.PowerShell.ImportSnmpSnapshotCommand.ImportSnmpSnapshotCommand() -> void
+Fathom.PowerShell.ImportSnmpSnapshotCommand.Path.get -> string!
+Fathom.PowerShell.ImportSnmpSnapshotCommand.Path.set -> void
+Fathom.PowerShell.IntervalTransformationAttribute
+Fathom.PowerShell.IntervalTransformationAttribute.Blank.get -> string?
+Fathom.PowerShell.IntervalTransformationAttribute.Blank.set -> void
+Fathom.PowerShell.IntervalTransformationAttribute.IntervalTransformationAttribute() -> void
+Fathom.PowerShell.InvokeSnmpWalkCommand
+Fathom.PowerShell.InvokeSnmpWalkCommand.InvokeSnmpWalkCommand() -> void
+Fathom.PowerShell.InvokeSnmpWalkCommand.Subtree.get -> string!
+Fathom.PowerShell.InvokeSnmpWalkCommand.Subtree.set -> void
+Fathom.PowerShell.MibModuleCompleter
+Fathom.PowerShell.MibModuleCompleter.CompleteArgument(string! commandName, string! parameterName, string! wordToComplete, System.Management.Automation.Language.CommandAst! commandAst, System.Collections.IDictionary! fakeBoundParameters) -> System.Collections.Generic.IEnumerable<System.Management.Automation.CompletionResult!>!
+Fathom.PowerShell.MibModuleCompleter.MibModuleCompleter() -> void
+Fathom.PowerShell.MibNameCompleter
+Fathom.PowerShell.MibNameCompleter.CompleteArgument(string! commandName, string! parameterName, string! wordToComplete, System.Management.Automation.Language.CommandAst! commandAst, System.Collections.IDictionary! fakeBoundParameters) -> System.Collections.Generic.IEnumerable<System.Management.Automation.CompletionResult!>!
+Fathom.PowerShell.MibNameCompleter.MibNameCompleter() -> void
+Fathom.PowerShell.ModuleDependencies
+Fathom.PowerShell.ModuleDependencies.ModuleDependencies() -> void
+Fathom.PowerShell.ModuleDependencies.OnImport() -> void
+Fathom.PowerShell.NewFathomConfigurationCommand
+Fathom.PowerShell.NewFathomConfigurationCommand.NewFathomConfigurationCommand() -> void
+Fathom.PowerShell.NewFathomConfigurationCommand.Properties.get -> Microsoft.Extensions.Configuration.IConfiguration?
+Fathom.PowerShell.NewFathomConfigurationCommand.Properties.set -> void
+Fathom.PowerShell.PrivProtocolTransformationAttribute
+Fathom.PowerShell.PrivProtocolTransformationAttribute.PrivProtocolTransformationAttribute() -> void
+Fathom.PowerShell.ReceiveSnmpTrapCommand
+Fathom.PowerShell.ReceiveSnmpTrapCommand.First.get -> int?
+Fathom.PowerShell.ReceiveSnmpTrapCommand.First.set -> void
+Fathom.PowerShell.ReceiveSnmpTrapCommand.Receiver.get -> string?
+Fathom.PowerShell.ReceiveSnmpTrapCommand.Receiver.set -> void
+Fathom.PowerShell.ReceiveSnmpTrapCommand.ReceiveSnmpTrapCommand() -> void
+Fathom.PowerShell.ReceiveSnmpTrapCommand.Timeout.get -> System.TimeSpan?
+Fathom.PowerShell.ReceiveSnmpTrapCommand.Timeout.set -> void
+Fathom.PowerShell.ResolveSnmpNameCommand
+Fathom.PowerShell.ResolveSnmpNameCommand.Name.get -> string!
+Fathom.PowerShell.ResolveSnmpNameCommand.Name.set -> void
+Fathom.PowerShell.ResolveSnmpNameCommand.ResolveSnmpNameCommand() -> void
+Fathom.PowerShell.SecretTextTransformationAttribute
+Fathom.PowerShell.SecretTextTransformationAttribute.Blank.get -> string?
+Fathom.PowerShell.SecretTextTransformationAttribute.Blank.set -> void
+Fathom.PowerShell.SecretTextTransformationAttribute.SecretTextTransformationAttribute() -> void
+Fathom.PowerShell.SendSnmpTrapCommand
+Fathom.PowerShell.SendSnmpTrapCommand.Inform.get -> System.Management.Automation.SwitchParameter
+Fathom.PowerShell.SendSnmpTrapCommand.Inform.set -> void
+Fathom.PowerShell.SendSnmpTrapCommand.Notification.get -> string!
+Fathom.PowerShell.SendSnmpTrapCommand.Notification.set -> void
+Fathom.PowerShell.SendSnmpTrapCommand.SendSnmpTrapCommand() -> void
+Fathom.PowerShell.SendSnmpTrapCommand.Uptime.get -> System.TimeSpan?
+Fathom.PowerShell.SendSnmpTrapCommand.Uptime.set -> void
+Fathom.PowerShell.SendSnmpTrapCommand.Varbind.get -> System.Collections.IDictionary?
+Fathom.PowerShell.SendSnmpTrapCommand.Varbind.set -> void
+Fathom.PowerShell.SetFathomContextCommand
+Fathom.PowerShell.SetFathomContextCommand.GetDynamicParameters() -> object!
+Fathom.PowerShell.SetFathomContextCommand.Json.get -> string!
+Fathom.PowerShell.SetFathomContextCommand.Json.set -> void
+Fathom.PowerShell.SetFathomContextCommand.PassThru.get -> System.Management.Automation.SwitchParameter
+Fathom.PowerShell.SetFathomContextCommand.PassThru.set -> void
+Fathom.PowerShell.SetFathomContextCommand.Path.get -> string!
+Fathom.PowerShell.SetFathomContextCommand.Path.set -> void
+Fathom.PowerShell.SetFathomContextCommand.Properties.get -> Microsoft.Extensions.Configuration.IConfiguration?
+Fathom.PowerShell.SetFathomContextCommand.Properties.set -> void
+Fathom.PowerShell.SetFathomContextCommand.SetFathomContextCommand() -> void
+Fathom.PowerShell.SetSnmpIdentifyCommand
+Fathom.PowerShell.SetSnmpIdentifyCommand.Every.get -> System.TimeSpan?
+Fathom.PowerShell.SetSnmpIdentifyCommand.Every.set -> void
+Fathom.PowerShell.SetSnmpIdentifyCommand.Hops.get -> int
+Fathom.PowerShell.SetSnmpIdentifyCommand.Hops.set -> void
+Fathom.PowerShell.SetSnmpIdentifyCommand.SetSnmpIdentifyCommand() -> void
+Fathom.PowerShell.SetSnmpValueCommand
+Fathom.PowerShell.SetSnmpValueCommand.Object.get -> string!
+Fathom.PowerShell.SetSnmpValueCommand.Object.set -> void
+Fathom.PowerShell.SetSnmpValueCommand.SetSnmpValueCommand() -> void
+Fathom.PowerShell.SetSnmpValueCommand.Type.get -> Fathom.Snmp.SmiType?
+Fathom.PowerShell.SetSnmpValueCommand.Type.set -> void
+Fathom.PowerShell.SetSnmpValueCommand.Value.get -> string!
+Fathom.PowerShell.SetSnmpValueCommand.Value.set -> void
+Fathom.PowerShell.SnmpCmdletBase
+Fathom.PowerShell.SnmpCmdletBase.Community.get -> string!
+Fathom.PowerShell.SnmpCmdletBase.Community.set -> void
+Fathom.PowerShell.SnmpCmdletBase.Dispose() -> void
+Fathom.PowerShell.SnmpCmdletBase.Retries.get -> int
+Fathom.PowerShell.SnmpCmdletBase.Retries.set -> void
+Fathom.PowerShell.SnmpCmdletBase.Target.get -> object!
+Fathom.PowerShell.SnmpCmdletBase.Target.set -> void
+Fathom.PowerShell.SnmpCmdletBase.Timeout.get -> System.TimeSpan
+Fathom.PowerShell.SnmpCmdletBase.Timeout.set -> void
+Fathom.PowerShell.SnmpCmdletBase.User.get -> string?
+Fathom.PowerShell.SnmpCmdletBase.User.set -> void
+Fathom.PowerShell.SnmpCmdletBase.Version.get -> Fathom.Snmp.SnmpVersion?
+Fathom.PowerShell.SnmpCmdletBase.Version.set -> void
+Fathom.PowerShell.SnmpNotificationView
+Fathom.PowerShell.SnmpReadCmdletBase
+Fathom.PowerShell.SnmpReadCmdletBase.ThrottleLimit.get -> int
+Fathom.PowerShell.SnmpReadCmdletBase.ThrottleLimit.set -> void
+Fathom.PowerShell.SnmpSampleView
+Fathom.PowerShell.SnmpTargetCompleter
+Fathom.PowerShell.SnmpTargetCompleter.CompleteArgument(string! commandName, string! parameterName, string! wordToComplete, System.Management.Automation.Language.CommandAst! commandAst, System.Collections.IDictionary! fakeBoundParameters) -> System.Collections.Generic.IEnumerable<System.Management.Automation.CompletionResult!>!
+Fathom.PowerShell.SnmpTargetCompleter.SnmpTargetCompleter() -> void
+Fathom.PowerShell.TestSnmpTargetCommand
+Fathom.PowerShell.TestSnmpTargetCommand.TestSnmpTargetCommand() -> void
+Fathom.PowerShell.WatchSnmpValueCommand
+Fathom.PowerShell.WatchSnmpValueCommand.First.get -> int?
+Fathom.PowerShell.WatchSnmpValueCommand.First.set -> void
+Fathom.PowerShell.WatchSnmpValueCommand.WatchSnmpValueCommand() -> void
+Fathom.PowerShell.WatchSnmpValueCommand.Where.get -> string?
+Fathom.PowerShell.WatchSnmpValueCommand.Where.set -> void
+override Fathom.PowerShell.AuthProtocolTransformationAttribute.Transform(System.Management.Automation.EngineIntrinsics! engineIntrinsics, object! inputData) -> object!
+override Fathom.PowerShell.BlankIsUnsetAttribute.Transform(System.Management.Automation.EngineIntrinsics! engineIntrinsics, object! inputData) -> object?
+override Fathom.PowerShell.ConfigurationTransformationAttribute.Transform(System.Management.Automation.EngineIntrinsics! engineIntrinsics, object! inputData) -> object!
+override Fathom.PowerShell.FathomConfigurationTransformationAttribute.Transform(System.Management.Automation.EngineIntrinsics! engineIntrinsics, object! inputData) -> object!
+override Fathom.PowerShell.FathomLogRecord.Equals(object? obj) -> bool
+override Fathom.PowerShell.FathomLogRecord.GetHashCode() -> int
+override Fathom.PowerShell.FathomLogRecord.ToString() -> string!
+override Fathom.PowerShell.IntervalTransformationAttribute.Transform(System.Management.Automation.EngineIntrinsics! engineIntrinsics, object! inputData) -> object!
+override Fathom.PowerShell.PrivProtocolTransformationAttribute.Transform(System.Management.Automation.EngineIntrinsics! engineIntrinsics, object! inputData) -> object!
+override Fathom.PowerShell.SecretTextTransformationAttribute.Transform(System.Management.Automation.EngineIntrinsics! engineIntrinsics, object! inputData) -> object!
+static Fathom.PowerShell.FathomConfigurationView.AgentX(System.Management.Automation.PSObject! configuration) -> object?
+static Fathom.PowerShell.FathomConfigurationView.SetAgentX(System.Management.Automation.PSObject! configuration, object? section) -> void
+static Fathom.PowerShell.FathomConfigurationView.SetStore(System.Management.Automation.PSObject! configuration, object? section) -> void
+static Fathom.PowerShell.FathomConfigurationView.Store(System.Management.Automation.PSObject! configuration) -> object?
+static Fathom.PowerShell.FathomLogRecord.operator !=(Fathom.PowerShell.FathomLogRecord? left, Fathom.PowerShell.FathomLogRecord? right) -> bool
+static Fathom.PowerShell.FathomLogRecord.operator ==(Fathom.PowerShell.FathomLogRecord? left, Fathom.PowerShell.FathomLogRecord? right) -> bool
+static Fathom.PowerShell.SnmpNotificationView.Notification(System.Management.Automation.PSObject! notification) -> string!
+static Fathom.PowerShell.SnmpNotificationView.Payload(System.Management.Automation.PSObject! notification) -> string!
+static Fathom.PowerShell.SnmpSampleView.Raw(System.Management.Automation.PSObject! sample) -> Fathom.Snmp.SnmpValue
+static Fathom.PowerShell.SnmpSampleView.Text(System.Management.Automation.PSObject! sample) -> string!
+static Fathom.PowerShell.SnmpSampleView.Value(System.Management.Automation.PSObject! sample) -> object?

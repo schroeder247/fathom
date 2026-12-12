@@ -645,7 +645,7 @@ core-1 sysName.0 core-1</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$configuration = New-FathomConfiguration |
-    Add-FathomPolicy -Name flapping -Observed 'Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
+    Add-FathomPolicy -Name flapping -Observed 'Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
     Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Watches = 'neighbours'; Tags = @{ lldp = 'yes' } }
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml</dev:code>
@@ -653,7 +653,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
           <maml:para>Fathom:
   Policies:
     flapping:
-      Observed: Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2
+      Observed: Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2
       Holds: 00:05:00
       Effect: Audit
       Log:
@@ -1488,7 +1488,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Rules</maml:name>
         <maml:description>
-          <maml:para>Rules on the samples, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.</maml:para>
+          <maml:para>Rules on the samples, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable[]</command:parameterValue>
         <dev:type>
@@ -1588,7 +1588,7 @@ Broken    : 0</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$portDown = @{
-    When    = 'Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2'
+    When    = 'Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2'
     Level   = 'Warning'
     Message = 'port is down'
 }
@@ -1606,7 +1606,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
       Stagger: 00:00:05
       Where: Tag("role") == "core"
       Rules:
-      - When: Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2
+      - When: Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2
         Level: Warning
         Message: port is down</maml:para>
           <maml:para>A whole table every 30 seconds, the first ticks spread over five seconds, at the targets tagged `role=core` only, with a rule that logs a warning for a port whose operational status is down.</maml:para>
@@ -2435,7 +2435,7 @@ AuthKey      : ***</maml:para>
     <maml:description>
       <maml:para>RFC 3414 §2.6 expands an SNMPv3 passphrase to a key before any engine is involved. That key authenticates as the user against every engine, and it is not the words somebody typed and may have typed elsewhere too, so it is what a secret store should hold. ConvertTo-SnmpUsmKey computes it, offline: it sends nothing and needs no context.
 
-It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
+It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. A key is a passphrase's equal, so the screen never shows one: the view says which keys there are and how long, and the object holds them for the file or vault they go to (`$key.AuthKey`, `Select-Object AuthKey, PrivKey`). The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
 
 A passphrase is a secure string, never text on the command line, where the shell's history and a transcript keep what was typed: take it with `Read-Host -AsSecureString` or from a vault. The examples below build theirs from text only so that they run unattended.
 
@@ -2578,7 +2578,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>Fathom.SnmpUsmKey</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>A PSObject: Auth, AuthKey, and with -Priv, Priv and PrivKey. The keys are uppercase hex.</maml:para>
+          <maml:para>A PSObject: Auth, AuthKey, and with -Priv, Priv and PrivKey. The keys are uppercase hex, on the object and never in its view.</maml:para>
         </maml:description>
       </command:returnValue>
     </command:returnValues>
@@ -2593,12 +2593,15 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
-ConvertTo-SnmpUsmKey -Passphrase $passphrase</dev:code>
+$key = ConvertTo-SnmpUsmKey -Passphrase $passphrase
+$key
+$key.AuthKey</dev:code>
         <dev:remarks>
-          <maml:para>      Auth AuthKey
-      ---- -------
-HmacSha256 C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6</maml:para>
-          <maml:para>The authentication key for a passphrase, under HMAC-SHA-256 when no protocol is named.</maml:para>
+          <maml:para>Auth         Priv     Keys
+----         ----     ----
+HmacSha256            AuthKey (32 bytes, withheld)
+C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6</maml:para>
+          <maml:para>The authentication key for a passphrase, under HMAC-SHA-256 when no protocol is named: withheld from the screen, and read from the object.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -2609,10 +2612,9 @@ HmacSha256 C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6</mam
 $privacy = ConvertTo-SecureString -String 'priv-pass' -AsPlainText -Force
 ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha1 -Priv Aes128 -PrivPassphrase $privacy | Format-List</dev:code>
         <dev:remarks>
-          <maml:para>Auth    : HmacSha1
-AuthKey : A41CC3E62D2E6C725FBD4A3CBD3E02D81DDB3916
-Priv    : Aes128
-PrivKey : FF5E085A0EA62531C893B91E7341EE760C10C5F6</maml:para>
+          <maml:para>Auth : HmacSha1
+Priv : Aes128
+Keys : AuthKey (20 bytes, withheld), PrivKey (20 bytes, withheld)</maml:para>
           <maml:para>An authentication key and a privacy key, each from its own passphrase.</maml:para>
         </dev:remarks>
       </command:example>
@@ -2623,11 +2625,13 @@ PrivKey : FF5E085A0EA62531C893B91E7341EE760C10C5F6</maml:para>
         <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
 [pscustomobject]@{ Passphrase = $passphrase; Auth = 'HmacMd5' }, [pscustomobject]@{ Passphrase = $passphrase; Auth = 'HmacSha384' } | ConvertTo-SnmpUsmKey | Format-List</dev:code>
         <dev:remarks>
-          <maml:para>Auth    : HmacMd5
-AuthKey : 2745D1907FDD0B07994B39D40CEFCC8F
+          <maml:para>Auth : HmacMd5
+Priv :
+Keys : AuthKey (16 bytes, withheld)
 
-Auth    : HmacSha384
-AuthKey : C4161562E923745D03F406E7515C1537B2AC196081E0F21848BC552A9287421B8DF7E0257799A2D8D448C101D80A68DF</maml:para>
+Auth : HmacSha384
+Priv :
+Keys : AuthKey (48 bytes, withheld)</maml:para>
           <maml:para>Rows from the pipeline bind by property name: the same passphrase gives a different key under each hash.</maml:para>
         </dev:remarks>
       </command:example>
@@ -2694,14 +2698,14 @@ ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth None</dev:code>
       <command:noun>FathomConfiguration</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Export-FathomConfiguration writes a configuration under a `Fathom:` root. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own. The file's extension says the format, or -Format does:
+      <maml:para>Export-FathomConfiguration writes a configuration to a file it can be run from again: every format it writes, Set-FathomContext -Path and Import-FathomConfiguration read back into the same configuration. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own. The configuration holds the sections Fathom's packages read (`Store`, `AgentX`), so the file has them too. The file's extension says the format, or -Format does:
 
-- YAML (`.yaml`, `.yml`) and JSON (`.json`): the files the SDK, the CLI, Set-FathomContext -Path and Import-FathomConfiguration read.
+- YAML (`.yaml`, `.yml`) and JSON (`.json`), under a `Fathom:` root: the files the SDK, the CLI, a host, Set-FathomContext -Path and Import-FathomConfiguration read.
 - INI (`.ini`): a section per parent key, `Key=value` beneath it, as .NET's INI provider reads it.
-- An environment file (`.env`): one `Fathom__…=value` line per key, as `docker run --env-file` and systemd's EnvironmentFile take them and a host's environment-variable provider reads them. A shell reads the variables, not the file.
+- A PowerShell data file (`.psd1`): the configuration as the hashtable Set-FathomContext -Properties takes, without the `Fathom:` root. Set-FathomContext -Path and Import-FathomConfiguration read it back as they read YAML, and Import-PowerShellDataFile reads it as a hashtable a script can change first. The shell reads it; the CLI and a host read YAML.
 - A key-per-file directory (`-Format KeyPerFile`): one file per key, named `Fathom__…`, as Docker and Kubernetes mount secrets. The directory must be new or empty.
 
-Keys the configuration does not set are left out, and an existing file is overwritten. A value of more than one line cannot be written as INI or an environment file, and is refused naming its key. It writes nothing to the pipeline.
+Keys the configuration does not set are left out, and an existing file is overwritten. A value of more than one line cannot be written as INI, and is refused naming its key. An environment file (`.env`) is not written, because nothing reads one back as a configuration: write YAML, or a key-per-file directory for a container's secrets. It writes nothing to the pipeline.
 
 Every credential the SDK marks as a secret (a community, a v3 user's passphrases and keys, an agent's community per network — the network kept, its community withheld) is written as `***` unless -IncludeSecret is given: a file gets committed, pasted into a ticket and attached to an email, so the safe form is the default, and a file written that way describes the configuration rather than working as one. -IncludeSecret writes the credentials as they are, so the file reads back into the same tree.
 
@@ -2787,7 +2791,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Format</maml:name>
         <maml:description>
-          <maml:para>The format to write: Yaml, Json, Ini, Environment or KeyPerFile. Without it the extension of -Path says it (`.yaml`, `.yml`, `.json`, `.ini`, `.env`); a directory needs `-Format KeyPerFile`.</maml:para>
+          <maml:para>The format to write: Yaml, Json, Ini, Psd1 or KeyPerFile. Without it the extension of -Path says it (`.yaml`, `.yml`, `.json`, `.ini`, `.psd1`); a directory needs `-Format KeyPerFile`.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">FathomConfigurationFormat</command:parameterValue>
         <dev:type>
@@ -2991,19 +2995,37 @@ Interval=00:00:30</maml:para>
         <maml:title>--------- EXAMPLE 6 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Export-FathomConfiguration -Path ./running.env
-Get-Content -Path ./running.env</dev:code>
+        <dev:code>Export-FathomConfiguration -Path ./running.psd1
+Get-Content -Path ./running.psd1</dev:code>
         <dev:remarks>
-          <maml:para>Fathom__Environments__lab__Timeout=00:00:02
-Fathom__Environments__lab__Retries=1
-Fathom__Environments__lab__Community=***
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address=127.0.0.1:1161
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Name=core-1
-Fathom__Environments__lab__Scopes__dc-a__Targets__1__Address=127.0.0.1:1162
-Fathom__Environments__lab__Scopes__dc-a__Targets__1__Name=core-2
-Fathom__Watches__system__Objects__0=sysName
-Fathom__Watches__system__Interval=00:00:30</maml:para>
-          <maml:para>The same configuration as an environment file, for `docker run --env-file`: each key with `:` written `__`, the way a host's environment-variable provider reads it.</maml:para>
+          <maml:para># Fathom configuration, written by Export-FathomConfiguration. Run it again with
+#   Set-FathomContext -Path &lt;this file&gt;
+# or read it, change it in a script, and hand it over:
+#   $config = Import-PowerShellDataFile &lt;this file&gt;; Set-FathomContext -Properties $config
+@{
+    Environments = @{
+        lab = @{
+            Timeout = '00:00:02'
+            Retries = 1
+            Community = '***'
+            Scopes = @{
+                'dc-a' = @{
+                    Targets = @(
+                        @{ Address = '127.0.0.1:1161'; Name = 'core-1' }
+                        @{ Address = '127.0.0.1:1162'; Name = 'core-2' }
+                    )
+                }
+            }
+        }
+    }
+    Watches = @{
+        system = @{
+            Objects = @('sysName')
+            Interval = '00:00:30'
+        }
+    }
+}</maml:para>
+          <maml:para>The same configuration as a PowerShell data file: the hashtable -Properties takes. `Set-FathomContext -Path ./running.psd1` runs it again, as it runs YAML.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -3751,7 +3773,7 @@ Get-Content -Path ./lab-switch.yaml | Where-Object { $_ -match 'template:|key: \
         <maml:title>--------- EXAMPLE 5 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$rule = @{ When = 'Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
+        <dev:code>$rule = @{ When = 'Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
 $configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml |
     Add-FathomWatch -Name ports -Objects ifTable -Interval 30s -Rules $rule |
     Add-FathomScope -Environment lab -Path dc-a -Watches ports
@@ -3951,7 +3973,7 @@ Find-SnmpDevice</dev:code>
     <maml:description>
       <maml:para>Without a switch, Get-FathomConfiguration returns the configuration the context was made from and written to since: a FathomConfiguration, the same object Import-FathomConfiguration returns and the context's Options are, its secrets shown as `***`.
 
-With -AsHashtable it returns the configuration as an ordered hashtable in its own shape: the shape Set-FathomContext -Properties and Import-FathomConfiguration -Properties take, which PowerShell's own cmdlets carry. ConvertTo-Json writes it, ConvertFrom-Json -AsHashtable reads it back, and splatted it is Set-FathomContext's argument list, because that cmdlet's parameters are the configuration's keys. Its secrets are `***` unless -IncludeSecret is given.
+With -AsHashtable it returns the configuration as an ordered hashtable in its own shape: the shape Set-FathomContext -Properties and Import-FathomConfiguration -Properties take, which PowerShell's own cmdlets carry. ConvertTo-Json writes it, ConvertFrom-Json -AsHashtable reads it back, and splatted it is Set-FathomContext's argument list, because that cmdlet's parameters are the configuration's keys. Its secrets are `***` unless -IncludeSecret is given. Given -Configuration, or a configuration on the pipeline, it writes that one instead of the session's: an object New-FathomConfiguration, Import-FathomConfiguration or a builder handed on. The object and the hashtable are one configuration, the sections Fathom's packages read (`Store`, `AgentX`) included, so a script edits whichever it holds and New-FathomConfiguration makes the object again.
 
 With -Effective it returns every key in force, one object per key, each with the source that supplied it: `file &lt;path&gt;` for a JSON or YAML file, `environment variables`, `command line`, `set in place` for a key written into the running context (Set-FathomContext with keys, or the context's Set method), `code` for a context made from a hashtable or an options graph, and `default` for a value nobody said that the configuration's types hold. Where two sources hold a key, the later one wins, as in any .NET configuration, and the one named is the winner.
 
@@ -3979,6 +4001,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:description />
           <dev:type>
             <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Configuration</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomConfiguration</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomConfiguration</maml:name>
           </dev:type>
         </command:parameter>
       </command:syntaxItem>
@@ -4021,6 +4051,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>SwitchParameter</maml:name>
         </dev:type>
       </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByValue)" position="Named" aliases="none">
+        <maml:name>Configuration</maml:name>
+        <maml:description>
+          <maml:para>With -AsHashtable, the configuration to return as a hashtable: an object New-FathomConfiguration, Import-FathomConfiguration or a builder handed on, or a hashtable in its shape. The session's when none is given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">FathomConfiguration</command:parameterValue>
+        <dev:type>
+          <maml:name>FathomConfiguration</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Effective</maml:name>
         <maml:description>
@@ -4053,10 +4093,10 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
     <command:inputTypes>
       <command:inputType>
         <dev:type>
-          <maml:name>None</maml:name>
+          <maml:name>Fathom.FathomConfiguration</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para />
+          <maml:para>With -AsHashtable, a configuration to return as a hashtable.</maml:para>
         </maml:description>
       </command:inputType>
     </command:inputTypes>
@@ -4199,7 +4239,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
   "Environments": {
     "lab": {
       "Timeout": "00:00:02",
-      "Retries": 1.0,
+      "Retries": 1,
       "Community": "***",
       "Scopes": {
         "dc-a": {
@@ -4232,6 +4272,19 @@ Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string
         <dev:remarks>
           <maml:para>core-1</maml:para>
           <maml:para>Splatted, the hashtable is Set-FathomContext's argument list: its keys are the cmdlet's parameters, so the context it sets is the same.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 8 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$configuration = New-FathomConfiguration @{ Store = @{ BatchSize = 500; Retention = '30d' } }
+$hashtable = $configuration | Get-FathomConfiguration -AsHashtable
+$hashtable.Store.BatchSize = 750
+(New-FathomConfiguration $hashtable).Store.BatchSize</dev:code>
+        <dev:remarks>
+          <maml:para>750</maml:para>
+          <maml:para>A configuration object as its hashtable, edited, and made an object again: the store's section goes both ways with the rest.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -4477,7 +4530,7 @@ False</maml:para>
       <command:noun>SnmpArpEntry</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Interface (the ifIndex it was learned on), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). An entry does not say which device it came from; when several devices are piped in, add that yourself (Example 2).
+      <maml:para>Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Target (the device it came from), Interface (the ifIndex it was learned on), InterfaceName (that interface's ifName, else its ifDescr, read in one request for the interfaces the cache names; empty where the device answers neither), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). The view names the interface, and shows its number only where the device gave no name.
 
 Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address, not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
@@ -4629,10 +4682,10 @@ Which target a call addresses, and the lab the examples below run against, are w
     <command:returnValues>
       <command:returnValue>
         <dev:type>
-          <maml:name>System.Management.Automation.PSObject</maml:name>
+          <maml:name>Fathom.SnmpArpEntry</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>One per entry, with the type name Fathom.SnmpArpEntry: Interface, Address, PhysicalAddress, Type, State.</maml:para>
+          <maml:para>One per entry: Target, Interface, InterfaceName, Address, PhysicalAddress, Type, State.</maml:para>
         </maml:description>
       </command:returnValue>
     </command:returnValues>
@@ -4648,25 +4701,23 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:introduction>
         <dev:code>Get-SnmpArpEntry -Target core-1</dev:code>
         <dev:remarks>
-          <maml:para>Target             Address                                  PhysicalAddress   Interface State
-------             -------                                  ---------------   --------- -----
-core-1             10.40.0.9                                001A2B000009              1 Reachable</maml:para>
-          <maml:para>core-1's one cache entry: 10.40.0.9, learned on interface 1.</maml:para>
+          <maml:para>Target             Address                                  PhysicalAddress   Interface      State
+------             -------                                  ---------------   ---------      -----
+core-1             10.40.0.9                                001A2B000009      Gi1/0/1        Reachable</maml:para>
+          <maml:para>core-1's one cache entry: 10.40.0.9, learned on Gi1/0/1.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>foreach ($name in 'core-1', 'core-2') {
-    Get-SnmpArpEntry -Target $name | Select-Object -Property @{ Name = 'Target'; Expression = { $name } }, Address, PhysicalAddress, Interface
-}</dev:code>
+        <dev:code>'core-1', 'core-2' | Get-SnmpArpEntry | Select-Object -Property Target, Address, InterfaceName, Interface</dev:code>
         <dev:remarks>
-          <maml:para>Target Address   PhysicalAddress Interface
------- -------   --------------- ---------
-core-1 10.40.0.9 001A2B000009            1
-core-2 10.40.0.9 001A2B000009            1</maml:para>
-          <maml:para>Both switches' caches, with the device each entry came from added as a column.</maml:para>
+          <maml:para>Target Address   InterfaceName Interface
+------ -------   ------------- ---------
+core-1 10.40.0.9 Gi1/0/1               1
+core-2 10.40.0.9 Gi1/0/24              1</maml:para>
+          <maml:para>Both switches' caches in one list, each entry naming its device, and the interface's number beside its name, selected from the object.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -4787,10 +4838,10 @@ Which target a call addresses, and the lab the examples below run against, are w
     <command:returnValues>
       <command:returnValue>
         <dev:type>
-          <maml:name>System.Management.Automation.PSObject</maml:name>
+          <maml:name>Fathom.SnmpIdentityView</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>One per device, with the type name Fathom.SnmpIdentityView: Target, Model, Vendor, Enterprise, Modules, Description, ObjectId.</maml:para>
+          <maml:para>One per device: Target, Vendor, Model, Modules and Description, which the view shows, and Enterprise and ObjectId, the enterprise number and sysObjectID the vendor and model were read from, which the object holds for a script.</maml:para>
         </maml:description>
       </command:returnValue>
     </command:returnValues>
@@ -4806,21 +4857,10 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:introduction>
         <dev:code>Get-SnmpIdentity</dev:code>
         <dev:remarks>
-          <maml:para>Target      : core-1
-Model       : linux
-Vendor      : netSnmp
-Enterprise  : 8072
-Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
-Description : Fathom lab switch
-ObjectId    : 1.3.6.1.4.1.8072.3.2.10
-
-Target      : core-2
-Model       : linux
-Vendor      : netSnmp
-Enterprise  : 8072
-Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
-Description : Fathom lab switch
-ObjectId    : 1.3.6.1.4.1.8072.3.2.10</maml:para>
+          <maml:para>Target             Vendor         Model            Modules                      Description
+------             ------         -----            -------                      -----------
+core-1             netSnmp        linux            IF-MIB, IP-MIB, LLDP-MIB     Fathom lab switch
+core-2             netSnmp        linux            IF-MIB, IP-MIB, LLDP-MIB     Fathom lab switch</maml:para>
           <maml:para>Both lab switches, each with the modules its sysORTable lists and the vendor and model its sysObjectID names.</maml:para>
         </dev:remarks>
       </command:example>
@@ -4991,9 +5031,9 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:introduction>
         <dev:code>Get-SnmpLink</dev:code>
         <dev:remarks>
-          <maml:para>A              B               Source
--              -               ------
-core-1:Gi1/0/1 core-2:Gi1/0/24 lldp</maml:para>
+          <maml:para>A                            B                            Source
+-                            -                            ------
+core-1:Gi1/0/1               core-2:Gi1/0/24              lldp</maml:para>
           <maml:para>The lab's one cable, heard from both switches and listed once.</maml:para>
         </dev:remarks>
       </command:example>
@@ -5071,7 +5111,7 @@ core-2    0 Gi1/0/24</maml:para>
       <command:noun>SnmpMibNode</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpMibNode looks an object up in the context's MIB — by descriptor (`ifInOctets`) or by dotted OID — and emits the MibNode that defines it: Name, Oid, Module (the module or modules that define it, comma-separated), Kind (Node, Scalar, Table, Row, Column, Notification, ModuleIdentity, ObjectIdentity, ObjectGroup, NotificationGroup, ModuleCompliance or AgentCapabilities), Syntax (the base SMI type), SyntaxName (the textual convention, when the corpus records one), Access, DisplayHint, Units, Description, Enumeration (the named numbers of an enumerated INTEGER), Index (a row's INDEX clause) and Augments. With -Subtree it emits every node beneath a branch, the branch first, in tree order; with -Module every node a module defines, in OID order. No device is involved. The default view is Name, Oid, Kind, Syntax (the textual convention when known, else the base type) and Access; Format-List shows the whole definition, its Units, DisplayHint, Enumeration and Description included. Description is the DESCRIPTION clause of a module Import-SnmpMib read, as one paragraph; the compiled-in standard set carries none until its modules are imported.
+      <maml:para>Get-SnmpMibNode looks an object up in the context's MIB — by descriptor (`ifInOctets`) or by dotted OID — and emits the MibNode that defines it: Name, Oid, Module (the module or modules that define it, comma-separated), Kind (Node, Scalar, Table, Row, Column, Notification, ModuleIdentity, ObjectIdentity, ObjectGroup, NotificationGroup, ModuleCompliance or AgentCapabilities), Syntax (the base SMI type), SyntaxName (the textual convention, when the corpus records one), Access, DisplayHint, Units, Description, Enumeration (the named numbers of an enumerated INTEGER), Index (a row's INDEX clause) and Augments. With -Subtree it emits every node beneath a branch, the branch first, in tree order; with -Module every node a module defines, in OID order. No device is involved. The default view is Name, Module, Kind, Syntax (the textual convention when known, else the base type) and Access; Format-List shows the whole definition, its Units, DisplayHint, Enumeration, Index and Description included. The OID is the node's, not the view's: `$node.Oid.Text` is it dotted, and Resolve-SnmpName answers with it. Description is the DESCRIPTION clause of a module Import-SnmpMib read, as one paragraph; the compiled-in standard set carries none until its modules are imported.
 
 A name or a module no loaded MIB defines is an error record naming it, not an empty result. Import-SnmpMib adds modules; the standard set is compiled in. The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
@@ -5178,10 +5218,10 @@ at all, which is why the MIB is browsed by name and by module rather than naviga
         </maml:introduction>
         <dev:code>Get-SnmpMibNode -Name ifInOctets</dev:code>
         <dev:remarks>
-          <maml:para>Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-ifInOctets                 1.3.6.1.2.1.2.2.1.10       Column     Counter32        ReadOnly</maml:para>
-          <maml:para>One column in the default view: its OID, its kind, its type and its access.</maml:para>
+          <maml:para>Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+ifInOctets                 IF-MIB,RFC1213-MIB   Column     Counter32        ReadOnly</maml:para>
+          <maml:para>One column in the default view: its module, its kind, its type and its access.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -5216,24 +5256,24 @@ lowerLayerDown     7</maml:para>
         </maml:introduction>
         <dev:code>Get-SnmpMibNode -Subtree system</dev:code>
         <dev:remarks>
-          <maml:para>Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-system                     1.3.6.1.2.1.1              Node                        NotAccessible
-sysDescr                   1.3.6.1.2.1.1.1            Scalar     DisplayString    ReadOnly
-sysObjectID                1.3.6.1.2.1.1.2            Scalar     ObjectIdentifier ReadOnly
-sysUpTime                  1.3.6.1.2.1.1.3            Scalar     TimeTicks        ReadOnly
-sysUpTimeInstance          1.3.6.1.2.1.1.3.0          Node                        NotAccessible
-sysContact                 1.3.6.1.2.1.1.4            Scalar     DisplayString    ReadWrite
-sysName                    1.3.6.1.2.1.1.5            Scalar     DisplayString    ReadWrite
-sysLocation                1.3.6.1.2.1.1.6            Scalar     DisplayString    ReadWrite
-sysServices                1.3.6.1.2.1.1.7            Scalar     Integer          ReadOnly
-sysORLastChange            1.3.6.1.2.1.1.8            Scalar     TimeStamp        ReadOnly
-sysORTable                 1.3.6.1.2.1.1.9            Table                       NotAccessible
-sysOREntry                 1.3.6.1.2.1.1.9.1          Row                         NotAccessible
-sysORIndex                 1.3.6.1.2.1.1.9.1.1        Column     Integer          NotAccessible
-sysORID                    1.3.6.1.2.1.1.9.1.2        Column     ObjectIdentifier ReadOnly
-sysORDescr                 1.3.6.1.2.1.1.9.1.3        Column     DisplayString    ReadOnly
-sysORUpTime                1.3.6.1.2.1.1.9.1.4        Column     TimeStamp        ReadOnly</maml:para>
+          <maml:para>Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+system                     SNMPv2-MIB,RFC1213-… Node                        NotAccessible
+sysDescr                   SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadOnly
+sysObjectID                SNMPv2-MIB,RFC1213-… Scalar     ObjectIdentifier ReadOnly
+sysUpTime                  SNMPv2-MIB,RFC1213-… Scalar     TimeTicks        ReadOnly
+sysUpTimeInstance          DISMAN-EVENT-MIB     Node                        NotAccessible
+sysContact                 SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysName                    SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysLocation                SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysServices                SNMPv2-MIB,RFC1213-… Scalar     Integer          ReadOnly
+sysORLastChange            SNMPv2-MIB           Scalar     TimeStamp        ReadOnly
+sysORTable                 SNMPv2-MIB           Table                       NotAccessible
+sysOREntry                 SNMPv2-MIB           Row                         NotAccessible
+sysORIndex                 SNMPv2-MIB           Column     Integer          NotAccessible
+sysORID                    SNMPv2-MIB           Column     ObjectIdentifier ReadOnly
+sysORDescr                 SNMPv2-MIB           Column     DisplayString    ReadOnly
+sysORUpTime                SNMPv2-MIB           Column     TimeStamp        ReadOnly</maml:para>
           <maml:para>The system group, the branch itself first: which objects are writable, which are structural, and the textual convention each scalar is declared with.</maml:para>
         </dev:remarks>
       </command:example>
@@ -5257,13 +5297,13 @@ lldpRemIndex          False</maml:para>
         </maml:introduction>
         <dev:code>Get-SnmpMibNode -Module SNMPv2-MIB | Where-Object -Property Access -EQ -Value ReadWrite</dev:code>
         <dev:remarks>
-          <maml:para>Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-sysContact                 1.3.6.1.2.1.1.4            Scalar     DisplayString    ReadWrite
-sysName                    1.3.6.1.2.1.1.5            Scalar     DisplayString    ReadWrite
-sysLocation                1.3.6.1.2.1.1.6            Scalar     DisplayString    ReadWrite
-snmpEnableAuthenTraps      1.3.6.1.2.1.11.30          Scalar     Integer          ReadWrite
-snmpSetSerialNo            1.3.6.1.6.3.1.1.6.1        Scalar     TestAndIncr      ReadWrite</maml:para>
+          <maml:para>Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+sysContact                 SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysName                    SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysLocation                SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+snmpEnableAuthenTraps      SNMPv2-MIB,RFC1213-… Scalar     Integer          ReadWrite
+snmpSetSerialNo            SNMPv2-MIB           Scalar     TestAndIncr      ReadWrite</maml:para>
           <maml:para>Every object SNMPv2-MIB defines that an agent may let you write, wherever in the tree the module put it.</maml:para>
         </dev:remarks>
       </command:example>
@@ -5273,10 +5313,10 @@ snmpSetSerialNo            1.3.6.1.6.3.1.1.6.1        Scalar     TestAndIncr    
         </maml:introduction>
         <dev:code>'1.3.6.1.2.1.1.5', 'lldpRemSysName' | Get-SnmpMibNode</dev:code>
         <dev:remarks>
-          <maml:para>Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-sysName                    1.3.6.1.2.1.1.5            Scalar     DisplayString    ReadWrite
-lldpRemSysName             1.0.8802.1.1.2.1.4.1.1.9   Column     SnmpAdminString  ReadOnly</maml:para>
+          <maml:para>Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+sysName                    SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+lldpRemSysName             LLDP-MIB             Column     SnmpAdminString  ReadOnly</maml:para>
           <maml:para>A dotted OID and a name piped in together; each resolves to the node that defines it.</maml:para>
         </dev:remarks>
       </command:example>
@@ -5784,14 +5824,9 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:introduction>
         <dev:code>Get-SnmpNeighbor -Target core-1</dev:code>
         <dev:remarks>
-          <maml:para>Local               : core-1:Gi1/0/1
-ChassisId           : 00:1A:2B:00:00:02
-ChassisIdSubtype    : MacAddress
-PortId              : Gi1/0/24
-PortDescription     :
-SystemName          : core-2
-SystemDescription   :
-ManagementAddresses : {127.0.0.1}</maml:para>
+          <maml:para>Target             Port           Neighbor             NeighborPort   Address
+------             ----           --------             ------------   -------
+core-1             Gi1/0/1        core-2               Gi1/0/24       127.0.0.1</maml:para>
           <maml:para>core-1 hears core-2 on its uplink Gi1/0/1, at core-2's port Gi1/0/24, managed at 127.0.0.1.</maml:para>
         </dev:remarks>
       </command:example>
@@ -6141,10 +6176,10 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
       </command:returnValue>
       <command:returnValue>
         <dev:type>
-          <maml:name>Fathom.SnmpRow</maml:name>
+          <maml:name>Fathom.SnmpTableRow</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>For a table with no compiled type, one generic row per row, with Target, Index and a property per column.</maml:para>
+          <maml:para>For a table with no compiled type, one generic row per row (the SDK's Fathom.SnmpRow, its shell type name Fathom.SnmpTableRow first), with Target, Index and a property per column.</maml:para>
         </maml:description>
       </command:returnValue>
       <command:returnValue>
@@ -6552,7 +6587,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
           <maml:name>Fathom.SnmpVariableSample</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>One per object read.</maml:para>
+          <maml:para>One per object read. The view shows the target, the object by name and its value; Oid is the OID it was read at, dotted, for a script.</maml:para>
         </maml:description>
       </command:returnValue>
     </command:returnValues>
@@ -6629,10 +6664,9 @@ core-2             sysLocation.0                dc-a, rack 5</maml:para>
         <dev:code>Get-SnmpValue -Target core-1 -Object sysName | Format-List</dev:code>
         <dev:remarks>
           <maml:para>Object : sysName.0
-Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 12/04/2026 14:04:57 +00:00
+At     : 12/12/2026 16:31:28 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString</maml:para>
@@ -6834,7 +6868,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="PSPath, FullName">
         <maml:name>Path</maml:name>
         <maml:description>
-          <maml:para>The file to read: YAML for `.yaml` and `.yml`, JSON for `.json`, INI for `.ini`, or a key-per-file directory. A relative path is relative to the current location. Over it, as a host lays its own: its environment overlay (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. From the pipeline it binds a string or a file's FullName or PSPath.</maml:para>
+          <maml:para>The file to read: YAML for `.yaml` and `.yml`, JSON for `.json`, INI for `.ini`, a PowerShell data file for `.psd1` (the hashtable -Properties takes, parsed and never run), or a key-per-file directory. A relative path is relative to the current location. Over it, as a host lays its own: its environment overlay (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. From the pipeline it binds a string or a file's FullName or PSPath.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -6894,19 +6928,20 @@ A file written by Export-FathomConfiguration without -IncludeSecret reads back w
         </maml:introduction>
         <dev:code>Import-FathomConfiguration -Path ./samples/Lab/lab.yaml</dev:code>
         <dev:remarks>
-          <maml:para>Exchange     :
-Logging      :
-Security     :
-Mibs         :
-Identify     :
-Policies     : {}
-Environments : {[lab, Fathom.FathomEnvironmentOptions]}
-Channels     : {}
-Receivers    : {}
-Agents       : {}
-Watches      : {}
-Sinks        : {}
-Api          :</maml:para>
+          <maml:para>Environments : lab (2 targets)
+Watches      : (none)
+Policies     : (none)
+Users        : (none)
+Channels     : (none)
+Receivers    : (none)
+Agents       : (none)
+Sinks        : (none)
+Mibs         : (none)
+Identify     : (none)
+Logging      : (default)
+Api          : (none)
+Store        : (none)
+AgentX       : (none)</maml:para>
           <maml:para>The lab's configuration: one environment, and every other section empty.</maml:para>
         </dev:remarks>
       </command:example>
@@ -7287,7 +7322,6 @@ Get-SnmpMibNode -Name acmeFanSpeed | Format-List</dev:code>
 acmeFanChassis
 
 Name        : acmeFanSpeed
-Oid         : 1.3.6.1.4.1.99999.7.2.1.3
 Module      : ACME-FAN-MIB
 Kind        : Column
 Syntax      : Gauge32
@@ -7295,6 +7329,7 @@ Access      : ReadOnly
 Units       : rpm
 DisplayHint :
 Enumeration :
+Index       :
 Description : How fast it turns.</maml:para>
           <maml:para>A vendor module written to the working folder and imported: its names resolve to OIDs, an OID beneath it now has its name rather than `enterprises.99999.7.1`, and its objects carry what the module says of them — UNITS, DESCRIPTION — in Get-SnmpMibNode's list view.</maml:para>
         </dev:remarks>
@@ -7361,11 +7396,11 @@ vendor-mibs</maml:para>
         </maml:introduction>
         <dev:code>Get-SnmpMibNode -Module ACME-PSU-MIB</dev:code>
         <dev:remarks>
-          <maml:para>Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-acmePsu                    1.3.6.1.4.1.99999.8        Node                        NotAccessible
-acmePsuCount               1.3.6.1.4.1.99999.8.1      Scalar     Integer32        ReadOnly
-acmePsuWatts               1.3.6.1.4.1.99999.8.2      Scalar     Integer32        ReadOnly</maml:para>
+          <maml:para>Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+acmePsu                    ACME-PSU-MIB         Node                        NotAccessible
+acmePsuCount               ACME-PSU-MIB         Scalar     Integer32        ReadOnly
+acmePsuWatts               ACME-PSU-MIB         Scalar     Integer32        ReadOnly</maml:para>
           <maml:para>Every node the imported module defines, in OID order.</maml:para>
         </dev:remarks>
       </command:example>
@@ -7900,6 +7935,8 @@ core-2             ifDescr.2                    Gi1/0/23</maml:para>
 
 With no -Properties the configuration is empty. With -Properties it starts from what it is given: a hashtable in the configuration's shape (`@{ Environments = @{ lab = @{ ... } } }`), the current context (`Get-FathomContext | New-FathomConfiguration`, the context's configuration as a writable copy), or another FathomConfiguration. Whatever the form, it passes through the one flattening every configuration goes through and is bound afresh, so the result is always a new object: writing it never changes the context or the configuration it came from. A section that holds no words is dropped on the way, so an environment declared with no words and no scopes does not survive the copy.
 
+The sections Fathom's packages read, `Store` and `AgentX`, are members of the object too, though the shell loads neither package: each reads as the hashtable a file's section is, and is written whole (`$configuration.Store = @{ BatchSize = 500 }`, or `$null` to take it away). What is read is a copy, so a change to it is refused rather than lost; Get-FathomConfiguration -AsHashtable gives the whole configuration as a hashtable to edit, and New-FathomConfiguration makes the object again.
+
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
     <command:syntax>
@@ -7975,19 +8012,20 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         </maml:introduction>
         <dev:code>New-FathomConfiguration</dev:code>
         <dev:remarks>
-          <maml:para>Exchange     :
-Logging      :
-Security     :
-Mibs         :
-Identify     :
-Policies     : {}
-Environments : {}
-Channels     : {}
-Receivers    : {}
-Agents       : {}
-Watches      : {}
-Sinks        : {}
-Api          :</maml:para>
+          <maml:para>Environments : (none)
+Watches      : (none)
+Policies     : (none)
+Users        : (none)
+Channels     : (none)
+Receivers    : (none)
+Agents       : (none)
+Sinks        : (none)
+Mibs         : (none)
+Identify     : (none)
+Logging      : (default)
+Api          : (none)
+Store        : (none)
+AgentX       : (none)</maml:para>
           <maml:para>An empty configuration: every section the configuration has, none of them written yet.</maml:para>
         </dev:remarks>
       </command:example>
@@ -8085,6 +8123,20 @@ Get-Content -Path ./fathom.yaml</dev:code>
       - sysUpTime
       Interval: 00:00:30</maml:para>
           <maml:para>The configuration the builder wrote, as the file says it: Set-FathomContext -Path ./fathom.yaml makes the same context. Written with -IncludeSecret, the file keeps the community and works as it stands.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 6 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$configuration = New-FathomConfiguration
+$configuration.Store = @{ BatchSize = 500; Retention = '30d' }
+$configuration.Store.BatchSize
+$configuration.Store.Retention</dev:code>
+        <dev:remarks>
+          <maml:para>500
+30.00:00:00</maml:para>
+          <maml:para>The store's section, written on the object whole and read back from it: an export, or a context made from the object, carries it to the store.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -8245,32 +8297,29 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 256 } }
-$receiver = (Get-FathomContext).Receivers.Create('traps')
-$sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
-$linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
-$ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
+$manager = (Get-FathomContext).Receivers.Create('traps').EndPoint.ToString()
 $uptime = (Get-SnmpValue -Target core-1 -Object sysUpTime).Value
-$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 } -Uptime $uptime
 Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notification, Uptime, Payload</dev:code>
         <dev:remarks>
           <maml:para>  Kind Notification Uptime     Payload
   ---- ------------ ------     -------
 TrapV2 linkDown     3.04:05:06 ifIndex.2 = 2</maml:para>
-          <maml:para>A receiver on a free loopback port, a trap sent to it as core-1 would send one (its second port went down), and the trap as it arrived. The context declares one receiver, so -Receiver is not needed.</maml:para>
+          <maml:para>A receiver on a free loopback port, a trap sent to it with Send-SnmpTrap as core-1 would send one (its second port went down), and the trap as it arrived. The context declares one receiver, so -Receiver is not needed.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
-$null = [Fathom.SnmpNotifications]::Inform($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+        <dev:code>Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 } -Uptime $uptime
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 } -Uptime $uptime -Inform
 Receive-SnmpTrap -Receiver traps -First 2 -Timeout 5s | Where-Object -Property Kind -EQ -Value InformRequest | Format-List -Property Kind, Notification, Payload</dev:code>
         <dev:remarks>
           <maml:para>Kind         : InformRequest
 Notification : linkDown
 Payload      : ifIndex.2 = 2</maml:para>
-          <maml:para>With the receiver and sender of Example 1: a trap and an inform, both waiting in the receiver's buffer by the time it is read, and only the inform kept.</maml:para>
+          <maml:para>With the receiver of Example 1: a trap and an inform, both waiting in the receiver's buffer by the time it is read, and only the inform kept.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -8300,6 +8349,10 @@ Receive-SnmpTrap -Timeout 1s</dev:code>
       <maml:navigationLink>
         <maml:linkText>Online Version</maml:linkText>
         <maml:uri>https://schroeder247.github.io/fathom/powershell/Receive-SnmpTrap.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Send-SnmpTrap</maml:linkText>
+        <maml:uri>Send-SnmpTrap.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Set-FathomContext</maml:linkText>
@@ -8464,6 +8517,344 @@ enterprises.99999.7.1</maml:para>
   </command:command>
   <command:command>
     <command:details>
+      <command:name>Send-SnmpTrap</command:name>
+      <maml:description>
+        <maml:para>Sends a trap, or with -Inform an inform, to a manager: the notification by its MIB name, its varbinds typed by the MIB.</maml:para>
+      </maml:description>
+      <command:verb>Send</command:verb>
+      <command:noun>SnmpTrap</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Send-SnmpTrap sends one notification to each manager -Target names: an address, a name in the context, or anything a device cmdlet takes. An address without a port is UDP 162, where managers listen (RFC 3417), not an agent's 161.
+
+The notification is its snmpTrapOID.0: a NOTIFICATION-TYPE's name, such as `linkDown` or `coldStart`, or the dotted OID of one no loaded MIB defines. A name the MIB defines as anything else, such as `sysName`, is refused. -Varbind is its payload, object names and their values typed by the MIB as Set-SnmpValue types one: an enumeration by its label, an OID by its name. `[ordered]@{}` keeps their order; a value that is already an SnmpValue goes as it is. The sysUpTime.0 it carries is how long this session has been up, unless -Uptime says.
+
+A trap is sent and not answered. An inform is acknowledged by the manager, and sent again, the same request, as -Retries says until it is (RFC 3413). An inform nobody acknowledges is a non-terminating error, SnmpNoAnswer with the category ConnectionError, as a device that does not answer is. SNMPv1 has no inform, so -Inform at version 1 is refused before anything is sent.
+
+Send-SnmpTrap writes nothing when it succeeds, and -WhatIf says what it would send and where.
+
+Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Send-SnmpTrap</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+          <maml:name>Target</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
+          <dev:type>
+            <maml:name>Object</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+          <maml:name>Notification</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Varbind</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
+          <dev:type>
+            <maml:name>IDictionary</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Uptime</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Inform</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Community</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="TimeoutSeconds">
+          <maml:name>Timeout</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Version</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
+          <dev:type>
+            <maml:name>SnmpVersion</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="UserName">
+          <maml:name>User</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>WhatIf</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Confirm</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Community</maml:name>
+        <maml:description>
+          <maml:para>The community string, for a manager given as an address here; `public` when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="cf">
+        <maml:name>Confirm</maml:name>
+        <maml:description>
+          <maml:para>Asks before sending.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Inform</maml:name>
+        <maml:description>
+          <maml:para>Send an inform, which the manager acknowledges, in place of a trap, which it does not. It is sent again as -Retries says until it is acknowledged.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+        <maml:name>Notification</maml:name>
+        <maml:description>
+          <maml:para>The notification: a NOTIFICATION-TYPE's name (`linkDown`, `coldStart`), or a dotted OID. It is sent as the notification's snmpTrapOID.0.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times an inform is sent again after the first goes unacknowledged; 2 when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+        <maml:name>Target</maml:name>
+        <maml:description>
+          <maml:para>The manager: an address (`host`, `host:port`, `[::1]:162`; port 162 when not given), a name the context declares, or anything a device cmdlet takes as its target. Several are each sent to in turn.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
+        <dev:type>
+          <maml:name>Object</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="TimeoutSeconds">
+        <maml:name>Timeout</maml:name>
+        <maml:description>
+          <maml:para>How long an inform waits for each acknowledgement: seconds (`5`), with a unit (`500ms`, `2s`), or a timespan. A trap waits for nothing.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Uptime</maml:name>
+        <maml:description>
+          <maml:para>The sender's sysUpTime.0 the notification carries: `42s`, `3d`, `00:10:00`, or a timespan. When not given, how long this session has been up.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
+        <maml:name>User</maml:name>
+        <maml:description>
+          <maml:para>For SNMPv3: a user the context declares, by name. Naming one implies -Version V3.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Varbind</maml:name>
+        <maml:description>
+          <maml:para>The notification's varbinds: object names (`ifIndex.2`, `sysLocation`) and their values, typed by the MIB as Set-SnmpValue types a value. `[ordered]@{}` keeps their order. A value that is already an SnmpValue goes as it is, which is the way to send an object no loaded MIB defines.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <dev:type>
+          <maml:name>IDictionary</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
+        <maml:name>Version</maml:name>
+        <maml:description>
+          <maml:para>The protocol version, for a manager given as an address here; v2c when not given. V1 sends an SNMPv1 trap and has no inform; V3 needs -User.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SnmpVersion</command:parameterValue>
+        <dev:type>
+          <maml:name>SnmpVersion</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="wi">
+        <maml:name>WhatIf</maml:name>
+        <maml:description>
+          <maml:para>Shows what would be sent, and where, without sending it.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>System.Object</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A manager, by -Target, from the pipeline.</maml:para>
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>None</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>It writes nothing when it succeeds.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para>A manager that reacts to notifications, or a service that sends them on an event, is the C# side: the SDK's how-to "Traps and informs" shows both.</maml:para>
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 256 } }
+$manager = (Get-FathomContext).Receivers.Create('traps').EndPoint.ToString()
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 }
+Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notification, Payload</dev:code>
+        <dev:remarks>
+          <maml:para>  Kind Notification Payload
+  ---- ------------ -------
+TrapV2 linkDown     ifIndex.2 = 2</maml:para>
+          <maml:para>A receiver on a free loopback port stands in for the manager, and a trap sent to it, as core-1 would send one when its second port goes down, arrives named by the MIB.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$uptime = (Get-SnmpValue -Target core-1 -Object sysUpTime).Value
+$event = [ordered]@{ 'ifIndex.2' = 2; 'ifAdminStatus.2' = 'down' }
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind $event -Uptime $uptime -Inform
+Receive-SnmpTrap -First 1 -Timeout 5s | Format-List -Property Kind, Notification, Uptime, Payload</dev:code>
+        <dev:remarks>
+          <maml:para>Kind         : InformRequest
+Notification : linkDown
+Uptime       : 3.04:05:06
+Payload      : ifIndex.2 = 2; ifAdminStatus.2 = down</maml:para>
+          <maml:para>With the receiver of Example 1: an inform, which the receiver acknowledged, carrying core-1's uptime and two varbinds in the order given, the enumeration written by its label.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Send-SnmpTrap -Target 127.0.0.1 -Notification coldStart -WhatIf</dev:code>
+        <dev:remarks>
+          <maml:para>What if: Performing the operation "Send SNMP trap" on target "127.0.0.1:162 coldStart".</maml:para>
+          <maml:para>An address without a port means the manager's port, 162; -WhatIf says so, and sends nothing.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 4 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Send-SnmpTrap -Target 127.0.0.1:9 -Notification coldStart -Inform -Timeout 1s -Retries 1</dev:code>
+        <dev:remarks>
+          <maml:para>Send-SnmpTrap: '127.0.0.1:9' did not acknowledge the inform (2 attempt(s) of 1s)</maml:para>
+          <maml:para>Nothing listens on port 9, so the inform is sent twice and never acknowledged: a non-terminating error, which -ErrorAction Stop makes stop a script.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Send-SnmpTrap.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Receive-SnmpTrap</maml:linkText>
+        <maml:uri>Receive-SnmpTrap.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-SnmpValue</maml:linkText>
+        <maml:uri>Set-SnmpValue.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Resolve-SnmpName</maml:linkText>
+        <maml:uri>Resolve-SnmpName.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Fathom</maml:linkText>
+        <maml:uri>about_Fathom.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
       <command:name>Set-FathomContext</command:name>
       <maml:description>
         <maml:para>Realise a configuration as the runspace's context, or write keys into the current one in place.</maml:para>
@@ -8474,7 +8865,7 @@ enterprises.99999.7.1</maml:para>
     <maml:description>
       <maml:para>A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane its `Watches:` section declares, its receivers, agents and channel profiles, its MIB. Set-FathomContext is how the configuration gets there.
 
-Given a configuration, it becomes the runspace's context, started, and the previous context ends its polls and is disposed. The configuration is a hashtable through -Properties (the whole tree at once, the same tree a file holds), a configuration object from New-FathomConfiguration or Import-FathomConfiguration, a context through the pipeline, or a YAML or JSON file with a `Fathom:` root through -Path. A file is followed: save it, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A configuration that cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's context, untouched.
+Given a configuration, it becomes the runspace's context, started, and the previous context ends its polls and is disposed. The configuration is a hashtable through -Properties (the whole tree at once, the same tree a file holds), a configuration object from New-FathomConfiguration or Import-FathomConfiguration, a context through the pipeline, or a file through -Path: YAML or JSON with a `Fathom:` root, INI, a key-per-file directory, or a PowerShell data file (`.psd1`) holding the hashtable -Properties takes. A file is followed: save it, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A configuration that cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's context, untouched.
 
 Given only keys (-Environments, -Watches, -Security and the rest are the configuration's own top-level sections, offered by tab completion), the *current* context is written in place: the keys go into its configuration, validated as the configuration would then stand, and everything bound to it follows. `$ctx = Get-FathomContext; Set-FathomContext -Watches @{ ... }` leaves `$ctx` the same object, now with a plane. A key replaces that whole section and leaves the other sections as they were — on a context made from a hashtable or a configuration: the users a -Security key gives are the users, and nothing of the ones before stays. On a context that follows a file (-Path), a key is layered over the file instead: its named entries (an environment, a watch, a channel profile) are added to the file's section, and the file's own entries stay (see [step 9 of the guide](../articles/powershell/09-config-files.md)). A list is never layered item by item, because its items have no names to layer by: the list a key gives (a scope's Targets, Security's Users) is the whole list at that place, and the file's items there are hidden, so one item can never take another's words — or its credentials. Keys given beside a configuration apply to the new context the same way; a configuration piped in brings its own sections, so only the keys named on the command line are applied to it. A key the configuration does not have, or a value its validation refuses, is refused naming the key, and nothing changes.
 
@@ -8953,7 +9344,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="PSPath, FullName">
         <maml:name>Path</maml:name>
         <maml:description>
-          <maml:para>A file with a `Fathom:` root in any format .NET's configuration reads: YAML (`.yaml`, `.yml`), JSON, INI (`.ini`), or a key-per-file directory. Over it, as a host lays its own: the file's environment overlay beside it (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. Every file is followed with the framework's own reload, so a save reaches the tree without a restart. From the pipeline it binds a file's FullName or PSPath.</maml:para>
+          <maml:para>A file with a `Fathom:` root in any format .NET's configuration reads: YAML (`.yaml`, `.yml`), JSON, INI (`.ini`), or a key-per-file directory; or a PowerShell data file (`.psd1`) holding the hashtable -Properties takes, parsed and never run. Over it, as a host lays its own: the file's environment overlay beside it (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. Every file is followed with the framework's own reload, so a save reaches the tree without a restart. From the pipeline it binds a file's FullName or PSPath.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -10306,7 +10697,7 @@ Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.2'); Interval
 $samples = Watch-SnmpValue -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message</dev:code>
         <dev:remarks>
-          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-04T14:04:48.8645250+00:00</maml:para>
+          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-12T16:32:17.2630797+00:00</maml:para>
           <maml:para>A rule on the watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
         </dev:remarks>
       </command:example>

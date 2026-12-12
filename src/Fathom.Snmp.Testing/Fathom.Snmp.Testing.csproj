@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Testing code that uses Fathom against real agents: a fake agent is a working agent a test controls and reads back,
+    served on loopback by the same engine production reads, so the codec, the exchange, the retransmit and the timeout
+    under test are the real ones. Its own package because only a test project should carry it; it references no test
+    framework and asserts nothing (docs/PHILOSOPHY-APPLIED.md §7.3, decided 2026-12-11).
+  -->
+  <PropertyGroup>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Snmp.Testing</AssemblyName>
+    <Description>Real SNMP agents for testing code that uses Fathom: an agent a test controls, records and silences, served on loopback.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+  </ItemGroup>
+</Project>

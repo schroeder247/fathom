@@ -203,6 +203,9 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     /// <summary>The target this invocation addresses.</summary>
     protected SnmpTarget Device => Resolve(Target);
 
+    /// <summary>The port an address given without one means: an agent's, 161; a manager's, 162, for a cmdlet that sends to one.</summary>
+    private protected virtual int AddressPort => SnmpAddress.DefaultPort;
+
     /// <summary>A channel to it, minted by the context.</summary>
     protected ISnmpChannel Open() => Context.Channels.Create(Device);
 
@@ -230,7 +233,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         string address => Override(new SnmpTarget
         {
             Name = address,
-            EndPoint = ParseAddress(address),
+            EndPoint = ParseAddress(address, AddressPort),
             Community = Community,
             Timeout = Timeout,
         }),
@@ -260,11 +263,11 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
 
     // An address is checked where it is given, so a name the context does not hold and no host answers to is
     // refused before anything is sent, as the name it most likely is -- not as a DNS failure at the first read.
-    private static System.Net.EndPoint ParseAddress(string address)
+    private static System.Net.EndPoint ParseAddress(string address, int port)
     {
         try
         {
-            System.Net.EndPoint endpoint = SnmpAddress.Parse(address);
+            System.Net.EndPoint endpoint = SnmpAddress.Parse(address, port);
             if (endpoint is System.Net.DnsEndPoint host) SnmpAddress.ResolveHost(host.Host);
             return endpoint;
         }
@@ -826,6 +829,7 @@ public sealed class InvokeSnmpWalkCommand : SnmpReadCmdletBase
 ///   <code>(Get-SnmpTable core-1 ifTable -AsDictionary)[3].IfDescr</code>
 /// </example>
 [Cmdlet(VerbsCommon.Get, "SnmpTable")]
+[OutputType(SnmpRowView.TypeName)]
 [OutputType(typeof(PSObject))]
 public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
 {

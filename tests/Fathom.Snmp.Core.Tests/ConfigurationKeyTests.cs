@@ -198,6 +198,31 @@ public sealed class ConfigurationKeyTests
         }
     }
 
+    /// <summary>
+    /// <b>A recording serves as a capture does.</b> <c>Serves: core-1.snmprec</c> names what <c>fathom snapshot</c> and
+    /// <c>Export-SnmpSnapshot</c> write, so a device recorded from the command line is served with no code and no conversion.
+    /// </summary>
+    [Fact]
+    public async Task An_agent_serves_the_recording_its_configuration_names()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"fathom-serves-{Guid.NewGuid():N}.snmprec");
+        Served("from-a-recording").SaveSnmprec(path);
+        try
+        {
+            await using FathomContext context = FathomContext.From(
+                new FathomConfiguration().Agent("sim", a => a.WithBind("127.0.0.1:0").WithServes(path)));
+            await context.StartAsync();
+
+            ISnmpListener sim = context.Agents.Create("sim");
+            ISnmpChannel channel = context.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint });
+            Assert.Equal("from-a-recording", (await channel.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     /// <summary>A file that is not there is a configuration problem, refused before anything binds, naming the key.</summary>
     [Fact]
     public void An_agent_serving_a_file_that_is_not_there_is_refused_naming_the_key()

@@ -78,7 +78,7 @@ Assigned to the scope `dc-a`, the entry is polled at both switches: the plane ho
 ### EXAMPLE 3
 ```powershell
 $portDown = @{
-    When    = 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2'
+    When    = 'Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2'
     Level   = 'Warning'
     Message = 'port is down'
 }
@@ -98,7 +98,7 @@ Fathom:
       Stagger: 00:00:05
       Where: Tag("role") == "core"
       Rules:
-      - When: Object.Name == "ifOperStatus" && Value.ToInt64() == 2
+      - When: Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2
         Level: Warning
         Message: port is down
 ```
@@ -198,7 +198,7 @@ Accept wildcard characters: False
 ```
 
 ### -Rules
-Rules on the samples, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" && Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.
+Rules on the samples, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.
 
 ```yaml
 Type: Hashtable[]

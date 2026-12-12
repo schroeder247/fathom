@@ -34,9 +34,9 @@ Get-SnmpLink
 ```
 
 ```Output
-A              B               Source
--              -               ------
-core-1:Gi1/0/1 core-2:Gi1/0/24 lldp
+A                            B                            Source
+-                            -                            ------
+core-1:Gi1/0/1               core-2:Gi1/0/24              lldp
 ```
 
 The lab's one cable, heard from both switches and listed once.

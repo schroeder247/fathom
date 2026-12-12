@@ -6,6 +6,79 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **The configuration object is the whole configuration, the packages' sections included.** `FathomConfiguration` now
+  holds the sections parts beyond the core read (`Store`, `AgentX`, and any a part claims with `AddFathomSection`) as the
+  configuration said them, so composing through the object never drops one: a file bound into it, a hashtable cast to it
+  and a chain that wrote it keep them through `ToDictionary`, `ToJson`, a rebind, an export, and a context made from the
+  object, which hands each section to its package. A secret in one, by its name, is withheld for a reader as the core's
+  are. In C#, `WithStore` (Fathom.Snmp.Store) and `WithAgentX` (Fathom.Snmp.AgentX) write their section over what the
+  object said, each key as it differs from the defaults, and a part of your own does the same with
+  `configuration.GetSection(name, typeof(TOptions))` and `configuration.WithSection(options, contract)`;
+  `WithSection(name, section)` writes one from any configuration. In the shell the object and its hashtable turn into
+  each other: `Get-FathomConfiguration -AsHashtable` takes a configuration from the pipeline (`$configuration |
+  Get-FathomConfiguration -AsHashtable`), and `New-FathomConfiguration $hashtable` makes the object again; `$configuration.Store`
+  and `$configuration.AgentX` read each section as a hashtable and are set whole. The `Store` and `AgentX` examples of the
+  configuration reference are shown in C# beside their YAML and held to it by `ConfigurationPairTests`.
+
+- **Every exported configuration runs again, a PowerShell data file among them.** `Export-FathomConfiguration -Path
+  fathom.psd1` writes the configuration as the hashtable `-Properties` takes, and `Set-FathomContext -Path` and
+  `Import-FathomConfiguration -Path` read a `.psd1` back as they read YAML: its overlay beside it, the environment and a
+  credentials directory over it, followed as it is saved. A data file is parsed and never run, as
+  `Import-PowerShellDataFile` reads one: an expression or a command in it is refused. The session's own export now carries
+  the sections other packages claim (`Store`, `AgentX`), which it left out, and a file that does not parse says why
+  ("…: Could not parse the YAML at line 3"), where it named only the file. `FathomConfigurationFile.Read` and
+  `AddFathomConfiguration` take further formats by extension (`FathomConfigurationFileFormat`), which is how the module
+  adds `.psd1`. Every format is held to a round trip: written, read back, the same configuration.
+- **A configuration authored as a PowerShell hashtable, documented beside the file formats.** The configuration reference
+  says how each part of the configuration is written as a hashtable (maps, lists of names, lists of rows, text and the
+  expressions in it, durations, secrets from a vault as a SecureString), that a hashtable is the whole configuration with no
+  environment or credentials layered over it, and how a `.psd1` data file holds one. Every recipe of the configuration
+  cookbook but the file overlay is also a `.psd1` in `samples/Configs`, shown in a PowerShell tab beside its YAML, and
+  `HashtableSampleTests` reads each as a script does and holds it to its YAML key for key.
+- **The configuration, documented for using every feature.** A configuration cookbook (`docfx/articles/configuration-cookbook.md`)
+  of everyday tasks as complete files in `samples/Configs`: monitoring the core, SNMPv3 with the passphrases in a
+  credentials directory, customers whose networks overlap, sweeps and LLDP mapping, standards as policies, alerts and
+  closer polling while something is wrong, maintenance windows, traps, history and anomalies, fragile devices, a large
+  estate, vendor MIBs, logging, a stand-in agent, AgentX, HTTP, and one file per stage. Each says what it needs beyond the
+  file and how to run and check it on each face, and `SampleConfigurationTests` reads every file as a host does. Two new
+  references: [Expressions](docfx/articles/reference/expressions.md), every member a `When`, `Where` or `Observed` can name,
+  with quoting and refusals, its examples compiled by `ExpressionReferenceTests`; and
+  [Files and formats](docfx/articles/reference/file-formats.md), every file and output beside the configuration (saved
+  variable sets, recordings, MIB sources and the compiled cache, engine state, credentials, the CLI's records, templates,
+  HTTP payloads, the store's table, telemetry names), its example files read by `FileFormatTests`. The configuration
+  reference gains the defaults of every wire word, the `Receivers` engine keys, a policy's `Set`, `Add` and `Log` keys, a
+  rule's keys, the `Store` and `AgentX` sections, each source's spelling of one key, and the breaker window that must hold
+  `MinimumThroughput` exchanges; `ConfigurationReferenceTests` fails on any key of the schema or of a claimed section that
+  is not a row in its section's table.
+- **Traps and informs from the shell and the command line: `Send-SnmpTrap` and `fathom trap`.** The notification by
+  its MIB name (`linkDown`) or OID, its varbinds as object–value pairs typed by the MIB as `Set-SnmpValue` and `fathom
+  set` type a value, the uptime optional. `-Inform` and `--inform` wait for the manager's acknowledgement, sent again as
+  the retries say; one nobody acknowledges is the cmdlet's non-terminating `SnmpNoAnswer`, and exit code `3`. A
+  manager's address without a port is UDP 162 (`SnmpAddress.NotificationPort`), and `-WhatIf` and `--what-if` say what
+  would be sent and where. Step 6 of the PowerShell guide and `Receive-SnmpTrap`'s examples send with it, where they
+  called the SDK's .NET types from the prompt.
+- **A real agent for testing code that uses Fathom: `Fathom.Snmp.Testing`.** `FakeSnmpAgent` wraps any agent or
+  variable set, records every request, and declines the next requests, falls silent or answers late on a given clock
+  when the test says, served on a real socket by `Serve()`: a flaky target's retransmit and a dark target's timeout are
+  tested on production's codec and exchange, with no exchange written by hand. "Test SNMP code" shows it
+  (docs/PHILOSOPHY-APPLIED.md §7.3).
+- **Every library declares its public surface.** Microsoft.CodeAnalysis.PublicApiAnalyzers runs on the thirteen
+  libraries, the PowerShell module's assembly among them, and each lists every public member in its
+  `PublicAPI.Unshipped.txt`, so a change to the surface shows in the diff and a build fails while a file and its
+  assembly disagree. `PublicAPI.Shipped.txt` stays empty until the first stable release freezes the surface.
+  `tools/refresh-public-api.ps1` rewrites the files after an intentional change, through the analyzer's own code fix
+  (CONTRIBUTING.md, "The gate"; docs/PHILOSOPHY-APPLIED.md §7.3).
+- **Three learning paths take a reader from the basics to the most advanced, one for each face** (`docfx/articles/learn/`,
+  docs/DOCS-PLAN.md §8). The C# path has seven levels, from a first read to serving agents and extending Fathom; the
+  PowerShell path six, ending with scripts that run unattended; the CLI path six, ending with scripts that act on exit
+  codes, and a quick reference. Each level says what it teaches, which sections to read in order, exercises against the
+  lab with a hint or a solution, and a list to check yourself against. The PowerShell path's solutions run against the
+  lab in `DocumentationExampleTests`, and the PowerShell and CLI paths send no one to C#. Beside them: SNMP and Fathom's
+  words with no code, with the C# member, cmdlet and command for each task; Net-SNMP's tools and options set beside
+  Fathom's, with what differs and what is not built; and the lab, including a recording to serve from a release with no
+  checkout. `LearningPathTests` fails on a link from a path to a heading that is gone, and on an administrator's path
+  that links to C#. Step 11 of the PowerShell guide compares two reads with the shell's own `Compare-Object`, the counters
+  left out by their type, where it built `SnmpVariableSet`s with the SDK's .NET types.
 - **A host an application builds has a context of its own.** `builder.AddFathom()` on a `HostApplicationBuilder` or a
   `WebApplicationBuilder` composes the SDK over the host's own `Fathom` configuration, with a writable layer over it, and
   registers `FathomContext.Over(host)`: the context over that host, borrowed, so it never starts, stops or disposes it.
@@ -289,6 +362,37 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **Every object the module writes reads as names and values; what a machine keys on stays on the object.** Every type a
+  cmdlet or the `Fathom:` drive writes has a view now: the configuration (each section by name, environments with their
+  target counts), effective keys and settings, identities, neighbours, links and ports, USM keys, the tree's levels and
+  devices, MIB modules, variable sets and their entries, and a notification's list view. No view shows an OID, an LLDP
+  chassis ID, a USM key, a community or a trace context; each is still a member to select. A sample's list view and a
+  MIB node's views no longer show the OID (a sample gains a dotted `Oid` member; a node's is `.Oid.Text`, and
+  `Resolve-SnmpName` answers with it). `ConvertTo-SnmpUsmKey` shows which keys there are and how long, never the key,
+  which is `$key.AuthKey`. An ARP entry names its interface (`InterfaceName`, from `ifName` or `ifDescr`, read in one
+  request), and `Get-SnmpModule`'s record leaves its OIDs (`sysObjectID`) out of the default view. Cmdlets that write
+  shell objects declare the type name they carry (`[OutputType("Fathom.SnmpArpEntry")]`, `Fathom.SnmpIdentityView`,
+  `Fathom.SnmpUsmKey`, `Fathom.SnmpTableRow`) rather than `PSObject`. The manifest's description and tags say what the
+  module does for the gallery. `ModuleMetadataTests` holds every declared and drive type to a view, every view to
+  rendering without an error, every view to keeping the machine data off the screen while the object keeps it, and the
+  manifest to the gallery's metadata and an exact export list.
+- **One file serves a service and the tools beside it.** A section one of Fathom's own packages claims (`Store`,
+  `AgentX`) is read without being checked by a process that has not added the package: `fathom config validate`,
+  `fathom --config`, `Set-FathomContext -Path`. Each says so once (warning 1037), where before it refused the whole file
+  as holding an unknown section; the host that adds the package checks the section as before, and any other unclaimed
+  section is still refused as the typo it may be.
+- **An agent serves a recording.** `Agents: <name>: Serves` and `AgentX: Subagents: <name>: Serves` take a `.snmprec`
+  recording, as `fathom snapshot` and `Export-SnmpSnapshot` write one, as well as a variable set saved as JSON, by the
+  file's extension; `SnmpVariableSet.Load(path)` reads either. Before, a device recorded from the command line or the
+  shell could be served only by `fathom serve`, or after converting it in code.
+- **The schema is every section the code reads.** `docs/fathom.schema.json` describes `Store` and `AgentX` beside the
+  core's sections, no longer offers `Scopes` inside a scope (refused at start), and no longer admits `0s` (refused by the
+  binder) or a bare number for a duration.
+- **The Zabbix export reads a rule written to fire in Fathom.** `Object.Name.StartsWith("ifOperStatus.")`, the form that
+  matches in Fathom's own plane, where a sample's name carries its instance, exports as the same trigger prototype the
+  bare column name does. The CLI's `watch` help, `Add-FathomWatch`'s, `Add-FathomPolicy`'s and `Export-SnmpTemplate`'s
+  examples use it, where `Object.Name == "ifOperStatus"` exported but never matched a sample.
+
 - **Two .NET release lines: the latest LTS and the latest STS.** The SDK packages target both .NET 10 (the LTS) and .NET 11 (the STS), each built against its own runtime and its own Microsoft.Extensions, ASP.NET Core, EF Core and `System.*` packages: 10.0.16 for .NET 10, 11.0.1 for .NET 11, the December 2026 servicing releases and their security fixes. A consumer on .NET 10 is never handed an 11.0 package. Where .NET 11 adds an API the code uses it on that build (`JsonSerializerOptions.GetTypeInfo<T>()`). The command line and the PowerShell module stay on the LTS, which is what PowerShell 7.6 runs and what a self-contained folder carries: the release ships runtime 10.0.16, whose notice, now with ICU's, `THIRD-PARTY-NOTICES.md` reproduces. As a .NET tool the command line rolls forward, so a machine with only .NET 11 runs it. The repository builds with the .NET 11 SDK and runs every library test on both runtimes; the analysers are 11.0's, and the language stays C# 14, the LTS's.
 - **Every package is at its latest release:** the dotnet/extensions packages (Resilience, Telemetry, Compliance, ServiceDiscovery) 11.1.0, Polly 8.7, PowerShell 7.6.11, System.CommandLine 3.0.1, YamlDotNet 18.1.1, System.Linq.Dynamic.Core 1.8.0, ML.NET 6.0, NuGet.Packaging 8.0.1, xunit.v3 4.0.4. No package the solution restores has a known vulnerability. Roslyn is the one held back on purpose: the MIB compiler uses 5.0, the version PowerShell 7.6 loads.
 - **`fathom get --next` over a scope goes past a device that does not answer**, as `get` does: what answered is printed, the dark device is named on stderr, and the exit code is the partial one, where the GETNEXT loop ended on the first device that failed.
@@ -308,6 +412,23 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A whole number in the configuration's dictionary is a whole number.** `FathomConfiguration.ToDictionary`, and the
+  hashtable `Get-FathomConfiguration -AsHashtable` gives, returned every number as a double (`Retries = 1.0`, `"Retries":
+  1.0` from `ConvertTo-Json`): a conditional of a long and a double is a double. A whole number is now a long.
+
+- **A claimed section reads durations as the core's do.** `Store: FlushInterval: 10s` and `AgentX: Master: Timeout: 5s`
+  were refused, since the sections other packages claim read only `TimeSpan` text; every claimed section now reads
+  units, net-snmp's protocol names, and refuses a bare number naming its key.
+- **The bounds the schema states hold at start.** `Retries` (0–16) and `Rate` (at most 1000000) on an environment or a
+  scope, a policy's `Set` (`Retries`, `InFlight`, `Rate`, `Breaker`), an agent's `Concurrency` (1–4096) and a channel
+  profile's `Channel` (`Port`, `Retries`, …) are refused naming the key, where they were taken and failed, if at all, on
+  the first device they reached.
+- **`fathom export <scope> --format prometheus --template-name x`** names the module `x`, as it does for a device; it
+  used the scope's name whatever was given.
+
+- **The CLI pages show what a run prints.** A read's record in `json`, `csv` and `table` ends with `at`, when it was
+  read, and a target that does not answer says that a wrong community or an access list looks the same; the output
+  formats section and the CLI quickstart showed the shorter forms.
 - **A module read across a scope leaves out a target that could not be read, and asks it once.** A scope's
   `SnapshotAsync<TSnapshot>` bound a dark target from nothing: it was in the answer as an empty module, which reads like
   a device with nothing to say. And each table was walked across the whole scope, so the scope waited on the dark target
@@ -782,6 +903,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **`Export-FathomConfiguration` no longer writes an environment file.** `.env` and `-Format Environment` are gone: nothing
+  read one back as a configuration, so it was the one export that could not be run again. Write YAML (or `-Format
+  KeyPerFile` for a container's secrets); a `.env` path is refused, saying so.
 - **A text predicate reads a tag with `Tag(name)`; a lookup on the tag map is refused.** System.Linq.Dynamic.Core 1.8 allows a dictionary's lookups only on the BCL's mutable and read-only dictionaries, so `Tags.ContainsKey("core")` and `Tags["core"]` in a `Where`, a `When` or a cmdlet's condition no longer parse; the refusal says to write `Tag("core") != null` or `Tag("core") == "yes"`, which every page already did. A lambda in C# is unaffected.
 - **Metric tags carry Fathom's namespace, as the spans' already did.** `node`, `target`, `operation`, `agent` and `usm.counter` are now `fathom.node`, `fathom.target`, `fathom.operation`, `fathom.agent` and `fathom.usm.counter`. The same concept was `node` on a metric and `fathom.node` on its span, and an unprefixed `target` collides with other libraries' tags in a shared backend. `error.type` is unchanged. Dashboards that filter on the old tags need the new names.
 - **`Varbind` is no longer ordered.** It sorted by OID but compared equal by OID and value, so two bindings of one OID with different values were neither ordered nor equal, and a `SortedSet<Varbind>` kept only one. Sort by the key instead: `varbinds.OrderBy(v => v.Oid)`.
