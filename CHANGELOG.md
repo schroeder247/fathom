@@ -33,7 +33,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   words with no code, with the C# member, cmdlet and command for each task; Net-SNMP's tools and options set beside
   Fathom's, with what differs and what is not built; and the lab, including a recording to serve from a release with no
   checkout. `LearningPathTests` fails on a link from a path to a heading that is gone, and on an administrator's path
-  that links to C#.
+  that links to C#. Step 11 of the PowerShell guide compares two reads with the shell's own `Compare-Object`, the counters
+  left out by their type, where it built `SnmpVariableSet`s with the SDK's .NET types.
 - **A host an application builds has a context of its own.** `builder.AddFathom()` on a `HostApplicationBuilder` or a
   `WebApplicationBuilder` composes the SDK over the host's own `Fathom` configuration, with a writable layer over it, and
   registers `FathomContext.Over(host)`: the context over that host, borrowed, so it never starts, stops or disposes it.
