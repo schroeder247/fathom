@@ -6517,6 +6517,7 @@ static Fathom.SnmpVariableSet.From(System.Collections.Generic.IEnumerable<Fathom
 static Fathom.SnmpVariableSet.From<TGroup>(TGroup group, Fathom.SnmpMib? mib = null, Fathom.Snmp.SnmpTarget? target = null) -> Fathom.SnmpVariableSet!
 static Fathom.SnmpVariableSet.From<TRow>(System.Collections.Generic.IEnumerable<TRow>! rows, Fathom.SnmpMib? mib = null, Fathom.Snmp.SnmpTarget? target = null) -> Fathom.SnmpVariableSet!
 static Fathom.SnmpVariableSet.FromJson(string! json, Fathom.SnmpMib? mib = null, Fathom.Snmp.SnmpTarget? target = null) -> Fathom.SnmpVariableSet!
+static Fathom.SnmpVariableSet.Load(string! path, Fathom.SnmpMib? mib = null) -> Fathom.SnmpVariableSet!
 static Fathom.UsmEngineCache.DefaultRetention.get -> System.TimeSpan
 static Fathom.VacmAgentExtensions.WithVacm(this Fathom.ISnmpAgent! agent, Fathom.Vacm! vacm) -> Fathom.ISnmpAgent!
 static readonly Fathom.SnmpNotifications.SnmpTrapOid0 -> Fathom.Snmp.Oid

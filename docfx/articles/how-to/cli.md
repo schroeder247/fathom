@@ -594,7 +594,7 @@ core-1:Gi1/0/1	core-2:Gi1/0/24
 ```
 
 `watch` runs the configuration's `Watches:` and prints every sample until Ctrl-C — or those a predicate selects, in the
-plane's grammar (`fathom watch 'Object.Name == "ifOperStatus"' --config fathom.yaml`). The lab's configuration declares
+plane's grammar (`fathom watch 'Object.Name.StartsWith("ifOperStatus.")' --config fathom.yaml`). The lab's configuration declares
 no watches, so there it says `watch: the configuration declares no watches; add a Watches: section`.
 
 `export` of a scope writes what the configuration says of it: a host per target and, per watch, a Zabbix template

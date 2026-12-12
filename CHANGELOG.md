@@ -333,6 +333,23 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **One file serves a service and the tools beside it.** A section one of Fathom's own packages claims (`Store`,
+  `AgentX`) is read without being checked by a process that has not added the package: `fathom config validate`,
+  `fathom --config`, `Set-FathomContext -Path`. Each says so once (warning 1037), where before it refused the whole file
+  as holding an unknown section; the host that adds the package checks the section as before, and any other unclaimed
+  section is still refused as the typo it may be.
+- **An agent serves a recording.** `Agents: <name>: Serves` and `AgentX: Subagents: <name>: Serves` take a `.snmprec`
+  recording, as `fathom snapshot` and `Export-SnmpSnapshot` write one, as well as a variable set saved as JSON, by the
+  file's extension; `SnmpVariableSet.Load(path)` reads either. Before, a device recorded from the command line or the
+  shell could be served only by `fathom serve`, or after converting it in code.
+- **The schema is every section the code reads.** `docs/fathom.schema.json` describes `Store` and `AgentX` beside the
+  core's sections, no longer offers `Scopes` inside a scope (refused at start), and no longer admits `0s` (refused by the
+  binder) or a bare number for a duration.
+- **The Zabbix export reads a rule written to fire in Fathom.** `Object.Name.StartsWith("ifOperStatus.")`, the form that
+  matches in Fathom's own plane, where a sample's name carries its instance, exports as the same trigger prototype the
+  bare column name does. The CLI's `watch` help, `Add-FathomWatch`'s, `Add-FathomPolicy`'s and `Export-SnmpTemplate`'s
+  examples use it, where `Object.Name == "ifOperStatus"` exported but never matched a sample.
+
 - **Two .NET release lines: the latest LTS and the latest STS.** The SDK packages target both .NET 10 (the LTS) and .NET 11 (the STS), each built against its own runtime and its own Microsoft.Extensions, ASP.NET Core, EF Core and `System.*` packages: 10.0.16 for .NET 10, 11.0.1 for .NET 11, the December 2026 servicing releases and their security fixes. A consumer on .NET 10 is never handed an 11.0 package. Where .NET 11 adds an API the code uses it on that build (`JsonSerializerOptions.GetTypeInfo<T>()`). The command line and the PowerShell module stay on the LTS, which is what PowerShell 7.6 runs and what a self-contained folder carries: the release ships runtime 10.0.16, whose notice, now with ICU's, `THIRD-PARTY-NOTICES.md` reproduces. As a .NET tool the command line rolls forward, so a machine with only .NET 11 runs it. The repository builds with the .NET 11 SDK and runs every library test on both runtimes; the analysers are 11.0's, and the language stays C# 14, the LTS's.
 - **Every package is at its latest release:** the dotnet/extensions packages (Resilience, Telemetry, Compliance, ServiceDiscovery) 11.1.0, Polly 8.7, PowerShell 7.6.11, System.CommandLine 3.0.1, YamlDotNet 18.1.1, System.Linq.Dynamic.Core 1.8.0, ML.NET 6.0, NuGet.Packaging 8.0.1, xunit.v3 4.0.4. No package the solution restores has a known vulnerability. Roslyn is the one held back on purpose: the MIB compiler uses 5.0, the version PowerShell 7.6 loads.
 - **`fathom get --next` over a scope goes past a device that does not answer**, as `get` does: what answered is printed, the dark device is named on stderr, and the exit code is the partial one, where the GETNEXT loop ended on the first device that failed.
@@ -351,6 +368,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **A claimed section reads durations as the core's do.** `Store: FlushInterval: 10s` and `AgentX: Master: Timeout: 5s`
+  were refused, since the sections other packages claim read only `TimeSpan` text; every claimed section now reads
+  units, net-snmp's protocol names, and refuses a bare number naming its key.
+- **The bounds the schema states hold at start.** `Retries` (0–16) and `Rate` (at most 1000000) on an environment or a
+  scope, a policy's `Set` (`Retries`, `InFlight`, `Rate`, `Breaker`), an agent's `Concurrency` (1–4096) and a channel
+  profile's `Channel` (`Port`, `Retries`, …) are refused naming the key, where they were taken and failed, if at all, on
+  the first device they reached.
+- **`fathom export <scope> --format prometheus --template-name x`** names the module `x`, as it does for a device; it
+  used the scope's name whatever was given.
 
 - **The CLI pages show what a run prints.** A read's record in `json`, `csv` and `table` ends with `at`, when it was
   read, and a target that does not answer says that a wrong community or an access list looks the same; the output

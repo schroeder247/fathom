@@ -1491,6 +1491,20 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   in-process twins every push and against net-snmp nightly), so a caller's control was a third-party dependency for
   what the lab gives Fathom without one.
 
+**Decided 2026-12-12, fixing what documenting the configuration found:**
+
+- *A section Fathom's own packages claim is read, unchecked, where the package is not added.* `Store` and `AgentX` are
+  listed in the core (`FathomClaimedSection.Known`), with the call that claims each; a process without the package (the
+  command line, the shell) reads a file that holds them and says once that it did not check them (warning 1037), and
+  any other unclaimed section is still refused as the typo it may be. Rejected: the command line and the module adding
+  the packages to check the sections (the store would bring a relational database provider into tools that never open
+  one), and accepting any unclaimed section (a misspelt `Stroe:` would be silently ignored).
+- *A claimed section reads as the core's do.* `AddFathomSection` hands the owner's binder the section through the same
+  view the core binds through, its types read from the owner's options type, so a duration takes its unit and a USM
+  protocol its net-snmp name in every section, the core's and a package's alike.
+- *`Serves` takes a recording.* The format the command line and the shell record a device in is one an agent serves,
+  by its extension (`SnmpVariableSet.Load`), rather than only the JSON no command writes.
+
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,
 `ExploreAsync`'s two loops (the held devices' chassis, the seeds' neighbours), `LinksAsync`, and the module's read of

@@ -15,9 +15,9 @@ reads and writes beside the configuration (recordings, captures, MIBs, engine st
 **Check a file before you run it.** `fathom config validate --config file.yaml` exits `0` for a configuration that
 composes, and `2` with each problem and the key it is at. Check it where it will run: a file whose secrets come from a
 credentials directory validates with that directory named (`CREDENTIALS_DIRECTORY=/etc/fathom/credentials fathom config
-validate --config file.yaml`), and one that binds an interface validates on the host that has it. The command checks the
-core's sections; a file that also holds `Store` or `AgentX` is checked by the host that adds those packages, which refuses
-a bad one when it starts. `fathom config show --config file.yaml` prints every key in
+validate --config file.yaml`), and one that binds an interface validates on the host that has it. A file that also holds
+`Store` or `AgentX` validates too: the command reads those sections without checking them, since it does not load the
+packages that own them, and says so in a warning; the host that adds the package checks them when it starts. `fathom config show --config file.yaml` prints every key in
 force and where it came from; `fathom config show --target core-e1 --config file.yaml` prints one device's settled words
 and the level (or the policy) that settled each. In PowerShell, `Set-FathomContext -Path ./file.yaml` refuses a bad file
 the same way, and `Get-FathomConfiguration -Target core-e1` shows one device's words.
@@ -35,8 +35,6 @@ only to stay short; [One key in every source](reference/config-file.md#one-key-i
 
 **Your editor can check as you type.** Each file opens with `# yaml-language-server: $schema=../../docs/fathom.schema.json`,
 which the YAML extensions of VS Code and other editors read: keys complete, and a misspelt one is marked before you save.
-The schema covers the core's sections, so the two files that also use a package's section (`Store`, `AgentX`) leave the
-line out.
 
 ## Which recipe for which task
 
@@ -359,7 +357,7 @@ Fathom:
 ```
 
 - **Know this:** a sample's `Object.Name` carries its instance (`ifOperStatus.3`), so a rule for any port reads `Object.Name.StartsWith("ifOperStatus.")`; `== "ifOperStatus"` matches nothing. A rule speaks on every poll while it matches.
-- **Where it goes:** a rule's message is a log entry under the category `Fathom.Rules`, on whatever providers the host logs to.
+- **Where it goes:** a rule's message is a log entry under the category `Fathom.Rules`, on whatever providers the host logs to. `fathom export corp --format zabbix --config samples/Configs/alert-on-trouble.yaml` writes the same rules and the observed policy as Zabbix triggers.
 
 ## A maintenance window
 
@@ -429,6 +427,8 @@ Ninety days of interface history, and a log entry for anything unusual in it.
 
 <!-- sample: keep-history.yaml -->
 ```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
 # Keep ninety days of interface history and log anything unusual in it. The store and the spike detector are
 # packages a host adds in code (AddFathomStore with its database, AddFathomAnalysis); this file says what they keep.
 Fathom:
@@ -444,10 +444,10 @@ Fathom:
     interfaces:
       Interval: 1m
       Objects: [ ifHCInOctets, ifHCOutOctets, ifOperStatus ]
-  Store:                              # claimed by AddFathomStore; durations here as hh:mm:ss
+  Store:                              # read by AddFathomStore; checked by the host that adds it
     BatchSize: 500
-    FlushInterval: 00:00:15
-    Retention: 90.00:00:00            # unset keeps everything
+    FlushInterval: 15s
+    Retention: 90d                    # unset keeps everything
   Sinks:
     history:
       Kind: store                     # every sample the plane carries
@@ -458,7 +458,7 @@ Fathom:
 ```
 
 - **Beyond the file:** the host adds the store with its database, `AddFathomStore(db => db.UseSqlite("Data Source=history.db"))`, and the spike detector with `AddFathomAnalysis()`. The store's table is described in [Files and formats](reference/file-formats.md#the-history-store).
-- **Know this:** the `Store` section reads durations as `TimeSpan` text (`00:00:15`, `90.00:00:00`), not with units. A `store` sink's own `Settings` override `BatchSize` and `FlushInterval` for that sink.
+- **Know this:** a `store` sink's own `Settings` override `BatchSize` and `FlushInterval` for that sink. `fathom config validate` and `Set-FathomContext` read the `Store` section without checking it, and say so; the host that adds the store checks it.
 
 ## Fragile devices
 
@@ -625,27 +625,27 @@ Fathom:
 
 ## Serve a stand-in
 
-What a device answered, captured once, answered again from this host to whatever still polls it; who reads and who
+What a device answered, recorded once, answered again from this host to whatever still polls it; who reads and who
 writes is decided by the network a request comes from.
 
 <!-- sample: serve-a-stand-in.yaml -->
 ```yaml
 # yaml-language-server: $schema=../../docs/fathom.schema.json
 #
-# Serve a stand-in for a device being replaced: what it answered, captured once, answered again from this host to
+# Serve a stand-in for a device being replaced: what it answered, recorded once, answered again from this host to
 # whatever still polls it. Who reads and who writes is decided by the network a request comes from.
 Fathom:
   Agents:
     stand-in:
       Bind: 0.0.0.0:16100               # a port of its own; 161 needs the privilege to bind below 1024
-      Serves: captures/core-e1.json     # a variable set saved as JSON, relative to the working directory
+      Serves: captures/core-e1.snmprec  # what fathom snapshot recorded; relative to the working directory
       Community: lab-ro                 # anyone not listed below reads with this
       Communities: { 10.0.0.0/8: ops-ro }
       WriteCommunities: { 10.10.0.0/16: ops-rw }   # only this network writes, and only with this
       Concurrency: 32
 ```
 
-- **Beyond the file:** the capture, a variable set saved as JSON ([Files and formats](reference/file-formats.md#saved-variable-set)). Without a host, `fathom snapshot 10.10.0.1 --community corp-ro --out core-e1.snmprec` records the device and `fathom serve core-e1.snmprec --listen 0.0.0.0:16100 --community lab-ro` answers as it, with no configuration.
+- **Beyond the file:** the recording: `fathom snapshot 10.10.0.1 --community corp-ro --out captures/core-e1.snmprec`, or `Export-SnmpSnapshot`, while the device is still there ([Recordings](reference/file-formats.md#recordings)). A variable set saved as JSON serves the same way. Without a host, `fathom serve captures/core-e1.snmprec --listen 0.0.0.0:16100 --community lab-ro` answers from the same file, with no configuration.
 
 ## AgentX
 
@@ -654,21 +654,23 @@ subagent. The subagents' notifications go on to the network management station.
 
 <!-- sample: agentx.yaml -->
 ```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
 # Make this process the AgentX master snmpd's subagents register with, and serve a UPS into another host's snmpd
 # as a subagent. The subagents' notifications go on to the network management station.
 Fathom:
   Agents:
     main:
       Bind: 0.0.0.0:161
-      Serves: captures/main.json
+      Serves: captures/main.snmprec      # a recording; a saved variable set (.json) serves the same way
       Community: public
   Channels:
     nms: { Address: 10.0.0.50:162, Community: traps }   # where notifications go on to
-  AgentX:                               # claimed by AddSnmpAgentX; durations here as hh:mm:ss
+  AgentX:                               # read by AddSnmpAgentX; checked by the host that adds it
     Master:
       Agent: main
       Listen: [ unix:/var/agentx/master, tcp:127.0.0.1:705 ]
-      Timeout: 00:00:05
+      Timeout: 5s
       NotificationTargets: [ nms ]
     Subagents:
       ups:
@@ -679,7 +681,6 @@ Fathom:
 ```
 
 - **Beyond the file:** the host adds `AddSnmpAgentX()`. The other host's snmpd listens for subagents (`master agentx` and `agentXSocket tcp:0.0.0.0:705` in its `snmpd.conf`). [AgentX](how-to/agentx.md) walks through both sides.
-- **Know this:** the `AgentX` section reads durations as `TimeSpan` text (`00:00:05`), not with units.
 
 ## Dashboards over HTTP
 

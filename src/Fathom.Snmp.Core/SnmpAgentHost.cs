@@ -54,7 +54,7 @@ internal sealed class SnmpAgentHostFactory(
     {
         try
         {
-            return SnmpVariableSet.FromJson(File.ReadAllText(path), mib);
+            return SnmpVariableSet.Load(path, mib);
         }
         catch (FormatException refused)
         {

@@ -109,7 +109,8 @@ where a reading came from, or about `Failure`, judges failures too.
 
 **A name carries its instance.** `Object.Name == "ifOperStatus"` matches nothing a walk or a poll returns, because each
 reading is one instance (`ifOperStatus.1`, `ifOperStatus.2`, …). For every row of a column, write
-`Object.Name.StartsWith("ifOperStatus.")` or `Definition.Name == "ifOperStatus"`; for one row, the instance.
+`Object.Name.StartsWith("ifOperStatus.")`, which a Zabbix export also reads as the column, or
+`Definition.Name == "ifOperStatus"`; for one row, the instance.
 
 ## Operators and literals
 

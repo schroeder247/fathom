@@ -66,6 +66,12 @@ public sealed class ConfigurationSchemaTests
         var reached = new SortedDictionary<string, Type>(StringComparer.Ordinal);
         Reach(typeof(FathomConfiguration), reached);
 
+        // The sections Fathom's own packages claim ([FathomSection]: Store, AgentX) sit beside the core's in the same file,
+        // so an editor knows them too: each a property of the root, its options type reached as the core's are.
+        SortedDictionary<string, Type> claimed = Claimed();
+        foreach (Type options in claimed.Values)
+            if (reached.TryAdd(options.Name, options)) Reach(options, reached);
+
         var text = new StringBuilder();
         text.AppendLine("{");
         text.AppendLine("  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",");
@@ -74,7 +80,7 @@ public sealed class ConfigurationSchemaTests
         text.AppendLine("  \"type\": \"object\",");
         text.AppendLine("  \"properties\": {");
         text.AppendLine("    \"Fathom\": {");
-        Body(text, typeof(FathomConfiguration), indent: 6);
+        Body(text, typeof(FathomConfiguration), indent: 6, claimed);
         text.AppendLine("    }");
         text.AppendLine("  },");
         text.AppendLine("  \"$defs\": {");
@@ -106,24 +112,44 @@ public sealed class ConfigurationSchemaTests
         }
     }
 
-    // One options type as a schema object: its properties, their types, and their bounds.
-    private static void Body(StringBuilder text, Type options, int indent)
+    // The options types Fathom's packages claim a section with, by the section's name.
+    private static SortedDictionary<string, Type> Claimed()
+    {
+        var claimed = new SortedDictionary<string, Type>(StringComparer.Ordinal);
+        foreach (string path in Directory.EnumerateFiles(AppContext.BaseDirectory, "Fathom.Snmp*.dll").Where(path => !Path.GetFileNameWithoutExtension(path).EndsWith(".Tests", StringComparison.Ordinal)))
+        {
+            Type[] types;
+            try { types = Assembly.Load(AssemblyName.GetAssemblyName(path)).GetTypes(); }
+            catch (ReflectionTypeLoadException partial) { types = [.. partial.Types.OfType<Type>()]; }
+            foreach (Type type in types)
+                if (type.GetCustomAttribute<FathomSectionAttribute>() is { } section) claimed[section.Name] = type;
+        }
+
+        return claimed;
+    }
+
+    // One options type as a schema object: its properties, their types, and their bounds. A scope's own Scopes is left
+    // out: it binds only so that a scope inside a scope is refused naming its path, and an editor should mark it as the
+    // start does.
+    private static void Body(StringBuilder text, Type options, int indent, SortedDictionary<string, Type>? claimed = null)
     {
         string pad = new(' ', indent);
         text.AppendLine($"{pad}\"type\": \"object\",");
         text.AppendLine($"{pad}\"additionalProperties\": false,");
         text.AppendLine($"{pad}\"properties\": {{");
 
-        PropertyInfo[] properties = [.. options
+        (string Name, string Shape)[] properties = [.. options
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(property => property.GetIndexParameters().Length == 0)
+            .Where(property => !(options.Name == "FathomScopeOptions" && property.Name == "Scopes"))
+            .Select(property => (Name: property.Name, Shape: Shape(property)))
+            .Concat((claimed ?? []).Select(section => (Name: section.Key, Shape: $"\"$ref\": \"#/$defs/{section.Value.Name}\"")))
             .OrderBy(property => property.Name, StringComparer.Ordinal)];
 
         for (int i = 0; i < properties.Length; i++)
         {
-            PropertyInfo property = properties[i];
-            text.Append($"{pad}  \"{property.Name}\": {{ ");
-            text.Append(Shape(property));
+            text.Append($"{pad}  \"{properties[i].Name}\": {{ ");
+            text.Append(properties[i].Shape);
             text.AppendLine(i == properties.Length - 1 ? " }" : " },");
         }
 
@@ -141,7 +167,7 @@ public sealed class ConfigurationSchemaTests
         else if (type == typeof(bool)) parts.Add("\"type\": \"boolean\"");
         else if (type == typeof(int) || type == typeof(long) || type == typeof(uint)) parts.Add("\"type\": \"integer\"");
         else if (type == typeof(double)) parts.Add("\"type\": \"number\"");
-        else if (type == typeof(TimeSpan)) parts.Add("\"type\": \"string\", \"pattern\": \"^(0|\\\\d+(\\\\.\\\\d+)?(ms|s|m|h|d)|(\\\\d+\\\\.)?\\\\d{1,2}:\\\\d{2}(:\\\\d{2}(\\\\.\\\\d+)?)?)$\"");   // a unit (500ms, 5s, 2m, 1h, 1d), a time span, or zero: never a bare number
+        else if (type == typeof(TimeSpan)) parts.Add("\"type\": \"string\", \"pattern\": \"^(0|([0-9]*[1-9][0-9]*(\\\\.[0-9]+)?|[0-9]+\\\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\\\.[0-9]+)?)?)$\"");   // a positive number with its unit (500ms, 1.5s, 2m, 1h, 1d), a time span, or zero: never a bare number, never 0s
         else if (type.IsEnum) parts.Add($"\"enum\": [{string.Join(", ", Enum.GetNames(type).Select(name => $"\"{name}\""))}]");
         else if (Dictionary(type) is { } valued) parts.Add($"\"type\": \"object\", \"additionalProperties\": {{ \"$ref\": \"#/$defs/{valued.Name}\" }}");
         else if (Element(type) is { } element) parts.Add(element == typeof(string)

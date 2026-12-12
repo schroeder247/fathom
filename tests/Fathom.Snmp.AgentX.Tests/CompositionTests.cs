@@ -164,6 +164,31 @@ public sealed class CompositionTests
         Assert.Contains("has nothing to serve", refused.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>The section's durations are written as the core's are: with their unit.</summary>
+    [Fact]
+    public void The_sections_durations_are_read_with_their_unit()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Fathom:Agents:main:Bind"] = "127.0.0.1:0",
+            ["Fathom:AgentX:Master:Agent"] = "main",
+            ["Fathom:AgentX:Master:Timeout"] = "7s",
+            ["Fathom:AgentX:Subagents:ups:Master"] = "tcp:127.0.0.1:705",
+            ["Fathom:AgentX:Subagents:ups:Subtrees:0"] = "1.3.6.1.4.1.99999",
+            ["Fathom:AgentX:Subagents:ups:Serves"] = "ups.json",
+            ["Fathom:AgentX:Subagents:ups:PingInterval"] = "30s",
+            ["Fathom:AgentX:Subagents:ups:MaxReconnectDelay"] = "2m",
+        }).Build());
+        services.AddSnmpAgentX();
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        SnmpAgentXOptions agentx = provider.GetRequiredService<IOptionsMonitor<SnmpAgentXOptions>>().CurrentValue;
+
+        Assert.Equal(TimeSpan.FromSeconds(7), agentx.Master!.Timeout);
+        Assert.Equal((TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2)), (agentx.Subagents["ups"].PingInterval, agentx.Subagents["ups"].MaxReconnectDelay));
+    }
+
     [Fact]
     public void A_key_the_section_does_not_have_is_refused_naming_it()
     {

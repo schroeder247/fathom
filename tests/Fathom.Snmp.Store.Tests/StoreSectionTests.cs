@@ -49,8 +49,24 @@ public sealed class StoreSectionTests
         Assert.Contains("Fathom:Store:BatchSize", Assert.Throws<OptionsValidationException>(() => zero.Services.GetRequiredService<FathomSampleStore>()).Message, StringComparison.Ordinal);
     }
 
-    /// <summary>Without the store, its section is no part's: refused as the typo it may be, naming it.</summary>
+    /// <summary>
+    /// Without the store, its section is still the store's: a context that has not added it (the command line's, the shell's)
+    /// reads the file and leaves the section unchecked, so one file serves the service and the tools beside it.
+    /// </summary>
     [Fact]
-    public void Without_the_store_its_section_is_refused()
-        => Assert.Contains("'Store'", Assert.Throws<InvalidOperationException>(() => FathomContext.From(File(("BatchSize", "250")))).Message, StringComparison.Ordinal);
+    public async Task Without_the_store_its_section_is_read_unchecked()
+    {
+        await using FathomContext without = FathomContext.From(File(("BatchSize", "250")));
+        Assert.Equal("core-1", Assert.Single(without.Environments.Targets).Name);
+    }
+
+    /// <summary>The store's durations are written as the core's are: with their unit.</summary>
+    [Fact]
+    public async Task The_stores_durations_are_read_with_their_unit()
+    {
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await using FathomContext context = FathomContext.From(File(("FlushInterval", "15s"), ("Retention", "90d")), services => services.AddFathomStore(db => db.UseSqlite(connection)));
+        FathomStoreOptions said = context.Services.GetRequiredService<FathomSampleStore>().Options;
+        Assert.Equal((TimeSpan.FromSeconds(15), TimeSpan.FromDays(90)), (said.FlushInterval, said.Retention));
+    }
 }

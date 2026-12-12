@@ -26,6 +26,22 @@ public class TriggerTranslationTests
     private static string Translate(Expression<Func<SnmpVariableSample, bool>> when)
         => ZabbixTriggers.Translate(when, Template, Items).Expression;
 
+    /// <summary>
+    /// <b>A rule written to fire in Fathom exports as the same trigger.</b> In the plane a sample's name carries its
+    /// instance (<c>ifOperStatus.2</c>), so a rule about every row reads <c>Object.Name.StartsWith("ifOperStatus.")</c>;
+    /// the exporter reads that as the column, exactly as it reads the bare name, while a prefix that is not one column
+    /// (<c>"if"</c>) still names nothing.
+    /// </summary>
+    [Fact]
+    public void A_column_named_by_its_instances_prefix_exports_as_the_column()
+    {
+        Assert.Equal(
+            Translate(s => s.Object.Name == "ifOperStatus" && s.Value.ToInt64() == 2),
+            Translate(s => s.Object.Name.StartsWith("ifOperStatus.") && s.Value.ToInt64() == 2));
+
+        Assert.Throws<InvalidOperationException>(() => Translate(s => s.Object.Name.StartsWith("if") && s.Value.ToInt64() == 2));
+    }
+
     // ── F1: the operand order must not change what the rule means ──────────────────────────────────
 
     /// <summary>

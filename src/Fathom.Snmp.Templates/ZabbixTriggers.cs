@@ -102,13 +102,19 @@ public static class ZabbixTriggers
                     return truth ? "1=1" : "1=0";
 
                 default:
-                    throw new InvalidOperationException($"a trigger cannot say '{node}': it compares the value (Value.ToInt64() > 90, Value.ToString().Contains(\"x\")), names the object (Object.Name == \"x\"), and joins with &&, ||, !");
+                    throw new InvalidOperationException($"a trigger cannot say '{node}': it compares the value (Value.ToInt64() > 90, Value.ToString().Contains(\"x\")), names the object (Object.Name == \"x\", or Object.Name.StartsWith(\"x.\") for every row), and joins with &&, ||, !");
             }
         }
 
-        // `Object.Name == "x"`: the one comparison that is not about the value. Returns the name, or null.
+        // `Object.Name == "x"`, or `Object.Name.StartsWith("x.")` for every instance of x: the one comparison that is not
+        // about the value. Returns the name, or null. The prefix is the form that matches in Fathom's own plane, where a
+        // sample's name carries its instance (`ifOperStatus.2`), so a rule written to fire there exports as the same
+        // trigger the bare name does.
         private static string? Selector(Expression node)
         {
+            if (node is MethodCallExpression { Method.Name: "StartsWith", Object: { } named } prefix && IsObjectName(named) && Ordinal(prefix.Arguments)
+                && prefix.Arguments[0] is ConstantExpression { Value: string column } && column.Length > 1 && column[^1] == '.')
+                return column[..^1];
             if (node is not BinaryExpression { NodeType: ExpressionType.Equal } equal) return null;
             if (IsObjectName(equal.Left) && equal.Right is ConstantExpression { Value: string name }) return name;
             if (IsObjectName(equal.Right) && equal.Left is ConstantExpression { Value: string other }) return other;

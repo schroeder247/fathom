@@ -23,7 +23,7 @@ await using FathomContext context = FathomContext.From(configuration);
 
 `configuration` there is any `IConfiguration`, built as in [Configure from a file](../tutorial/08-configure-from-a-file.md).
 
-Keys are case-insensitive. A duration is written with its unit (`500ms`, `5s`, `2m`, `1h`, `1d`, decimals allowed: `1.5s`) or as `TimeSpan` text (`00:00:05`, `1.00:00:00` for a day), from a file, an environment variable or any other source alike; a number with no unit is refused where it is read, naming the key, because the framework would take `5` as five days. Units are lower case, and zero is written `0` or `00:00:00` (`0s` is refused). The sections other packages claim (`Store`, `AgentX`) read `TimeSpan` text only: `00:00:10`, not `10s`. A list is a sequence; a named thing
+Keys are case-insensitive. A duration is written with its unit (`500ms`, `5s`, `2m`, `1h`, `1d`, decimals allowed: `1.5s`) or as `TimeSpan` text (`00:00:05`, `1.00:00:00` for a day), from a file, an environment variable or any other source alike; a number with no unit is refused where it is read, naming the key, because the framework would take `5` as five days. Units are lower case, and zero is written `0` or `00:00:00` (`0s` is refused). The sections other packages claim (`Store`, `AgentX`) read durations the same way. A list is a sequence; a named thing
 (environments, scopes, watches, policies, channels, receivers, agents) is a map whose key is the name, so a
 name declared twice is one entry by construction. The validator walks the whole graph at start: a bad address, a breaker ratio outside 0..1,
 a deadline shorter than one attempt's timeout, a sweep wider than /16, a `Discover` without a `Service` are
@@ -65,6 +65,8 @@ as an empty context.
 | `Identify` | section | none | when the tree asks its devices what they are, below |
 | `Sinks` | map | empty | named sinks: where the data goes, below |
 | `Api` | section | none | the context over HTTP, below |
+| `Store` | section | none | how much history the store keeps; read by `AddFathomStore` ([below](#store)) |
+| `AgentX` | section | none | an AgentX master and subagents; read by `AddSnmpAgentX` ([below](#agentx)) |
 
 # [fathom.yaml](#tab/yaml)
 
@@ -776,7 +778,7 @@ neither is refused when it binds, naming both ways.
 | `WriteCommunity` | string, `[Secret]` | who may write it, and read it (net-snmp's `rwcommunity`); no community writes when unset, and the read `Community` never does. Like `Community`, it is the word for a request from no listed network: it never writes from a network `Communities` restricts |
 | `WriteCommunities` | map CIDR → community, `[Secret]` | a write community per source network (`rwcommunity ops-rw 10.0.0.0/8`); a request from a network `Communities` or this map lists — the longest prefix across both — writes only with that network's entry here |
 | `WriteUsers` | list of user names | the USM users whose SET it applies (net-snmp's `rwuser`); every other user it serves reads and is refused a write |
-| `Serves` | path | what it answers from: a file `SnmpVariableSet.ToJson()` wrote (below); relative to the working directory; a path that is not there is refused at startup |
+| `Serves` | path | what it answers from: a recording (`.snmprec`, as `fathom snapshot` and `Export-SnmpSnapshot` write one) or a variable set saved as JSON (below), by its extension; relative to the working directory; a path that is not there is refused at startup |
 | `Concurrency` | 1..4096 | how many requests it handles at once; the machine's processor count when unset |
 | `Communities` | map CIDR → community | a community per source network, longest prefix first; a request from a listed network must carry that network's community |
 | `EngineId` | hex | this engine's identity, which a v3 client discovers and localises every credential against. It must be stable across restarts. Its starts are counted (`snmpEngineBoots`, RFC 3414 §2.2, which replay protection rests on): in `EngineIdFile` when that is given too, otherwise in `fathom-snmp/engines/<EngineId>.state` under the process's state directory — systemd's `STATE_DIRECTORY`, or the account's local application data. An agent that cannot keep the count is refused when it binds, naming `EngineIdFile`; one with USM users and neither key serves v1 and v2c only, and says so (event 1602) |
@@ -821,7 +823,8 @@ FathomConfiguration configuration = new FathomConfiguration()
 ---
 
 **The saved variable set.** `set.ToJson()` writes a variable set — a capture from `SnapshotAsync`, a set built
-by hand — and `SnmpVariableSet.FromJson(json)` reads it back; `Serves` is the second, done for you. One entry
+by hand — and `SnmpVariableSet.FromJson(json)` reads it back; `Serves` reads it for you, or a recording, as
+`SnmpVariableSet.Load(path)` reads either by its extension ([Files and formats](file-formats.md#recordings)). One entry
 per variable: the OID, the MIB's name for it (for a reader; ignored when read), the SMI syntax, and the value
 as invariant text — a number in digits (a `TimeTicks` in hundredths of a second), an address or OID dotted, an
 `OctetString` as its text. Bytes that are not text (a MAC address, an `Opaque`) are written as `Hex` instead.
@@ -1024,8 +1027,12 @@ group, so `app.MapFathom().RequireAuthorization(...)` covers the rest: [Serve th
 The sections above are the core's. A part of Fathom beyond the core keeps its own words in a section of the same
 `Fathom` configuration, which it claims when it is added, so one file says the estate and every part of the process.
 
-A claimed section is as strict as the core's: a key its owner does not have is refused naming it. A section no part of
-the process claims is refused too, as the typo it may be, naming it; it is not ignored. A part's own options delegate
+A claimed section is as strict as the core's, and reads durations and protocol names as the core's do: a key its owner
+does not have is refused naming it. A section no part of the process claims is refused too, as the typo it may be,
+naming it, with one exception: a section one of Fathom's own packages claims (`Store`, `AgentX`) is read without being
+checked by a process that has not added that package, so one file serves a service and the command line and the shell
+beside it. Such a process says so once (warning 1037), and the host that adds the package checks the section when it
+starts. A part's own options delegate
 (`AddFathomStore(db, store => store.BatchSize = 1)`) runs over what the file said. A part of your own claims a section
 the same way: mark its options type `[FathomSection("Name")]` and add it with
 `services.AddFathomSection<TOptions>((section, options) => section.Bind(options))`.
@@ -1069,7 +1076,7 @@ where it has them ([AgentX](../how-to/agentx.md)).
 | `Subagents.<name>.Subtrees` | list | required | the subtrees it registers, by name or OID (`upsMIB`, `1.3.6.1.4.1.99999`) |
 | `Subagents.<name>.Priority` | 1..255 | 127 | between two registrations of one subtree, the master prefers the lower value (RFC 2741 §7.1.4.1) |
 | `Subagents.<name>.Context` | string | the default context | the context its subtrees are registered in |
-| `Subagents.<name>.Serves` | path | none | what it answers from: a saved variable set ([file formats](file-formats.md#saved-variable-set)); code supplies anything richer |
+| `Subagents.<name>.Serves` | path | none | what it answers from: a recording (`.snmprec`) or a saved variable set ([file formats](file-formats.md#saved-variable-set)), by its extension; code supplies anything richer |
 | `Subagents.<name>.Description` | string | none | how it describes itself to the master (`agentxSessionDescr`) |
 | `Subagents.<name>.ObjectId` | name or OID | none | the object that identifies it to the master |
 | `Subagents.<name>.Timeout` | duration, whole seconds | the master's | how long the master should wait for its answers |

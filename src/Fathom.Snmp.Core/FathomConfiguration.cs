@@ -715,9 +715,9 @@ public sealed class SnmpSecurityOptions
 /// <summary>One USM user: who to authenticate as, and with what.</summary>
 /// <remarks>
 /// The passphrases are <see cref="SecretAttribute">secrets</see>: they are sealed the moment they leave this
-/// row and never held as strings. A deployment that would rather not put them in a file at all points
-/// <c>AddSnmpUsers</c> at an <see cref="IUsmUserStore"/> instead — a directory, systemd credentials, a
-/// keyring — and the rest of the graph is unchanged.
+/// row and never held as strings. A deployment that would rather not put them in a file at all registers an
+/// <see cref="IUsmUserStore"/> instead — <c>UsmUsers.FromDirectory</c>, <c>UsmUsers.FromSystemdCredentials</c>,
+/// <c>KeyringUsmUserStore</c> — and the rest of the graph is unchanged.
 /// </remarks>
 public sealed class SnmpUserOptions
 {
@@ -791,7 +791,8 @@ public sealed class SnmpAgentOptions : IFathomNamedOptions
     public IList<string> WriteUsers { get; } = [];
 
     /// <summary>
-    /// What it serves, as a file: a variable set saved as JSON (<see cref="SnmpVariableSet.ToJson"/>) — a
+    /// What it serves, as a file: a recording (<c>.snmprec</c>, as <c>fathom snapshot</c> writes one) or a variable set
+    /// saved as JSON (<see cref="SnmpVariableSet.ToJson"/>), by its extension (<see cref="SnmpVariableSet.Load"/>) — a
     /// capture served as a simulator. Relative to the working directory. Code supplies anything richer
     /// (<c>AddSnmpAgent</c>); an agent is given one or the other.
     /// </summary>

@@ -38,6 +38,8 @@ public static class FathomSectionServiceCollectionExtensions
     /// The owner binds its own type in <paramref name="bind"/> — <c>(section, options) =&gt; section.Bind(options,
     /// binder =&gt; binder.ErrorOnUnknownConfiguration = true)</c> — because binding is generated at the call that names
     /// the type, and only the owner's call does; the core supplies where the section is, the claim, and the reload. The
+    /// section it is handed reads as the core's own do: a duration with its unit (<c>10s</c>, <c>2m</c>), a USM protocol
+    /// by net-snmp's name, and a bare number for a duration refused with its key. The
     /// returned builder is the framework's, for what the owner adds: <c>ValidateOnStart()</c>, a validator, a default.
     /// </remarks>
     /// <typeparam name="TOptions">The owner's options, marked with the section they are.</typeparam>
@@ -66,13 +68,13 @@ public static class FathomSectionServiceCollectionExtensions
         }
 
         services.AddSingleton(new FathomClaimedSection(name, typeof(TOptions)));
-        services.AddSingleton<IConfigureOptions<TOptions>>(provider => new ConfigureNamedOptions<TOptions>(Options.DefaultName, options => bind(Section(provider, name), options)));
+        services.AddSingleton<IConfigureOptions<TOptions>>(provider => new ConfigureNamedOptions<TOptions>(Options.DefaultName, options => bind(FathomClaimedSection.Typed(Section(provider, name), typeof(TOptions)), options)));
         services.AddSingleton<IOptionsChangeTokenSource<TOptions>>(provider => new ConfigurationChangeTokenSource<TOptions>(Options.DefaultName, Section(provider, name)));
         return services.AddOptions<TOptions>();
     }
 
     // The part's section of the Fathom section the core reads: the one AddFathom registered by name, else the host's.
-    private static IConfiguration Section(IServiceProvider provider, string name)
+    private static IConfigurationSection Section(IServiceProvider provider, string name)
     {
         IConfiguration fathom = provider.GetKeyedService<IConfiguration>(FathomConfiguration.Section)
             ?? (IConfiguration?)provider.GetService<IConfiguration>()?.GetSection(FathomConfiguration.Section)
@@ -104,7 +106,60 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
     /// walked beside the configuration as it is bound, so no list of them exists to fall behind the graph.
     /// </remarks>
     public static IConfiguration Unclaimed(IConfiguration section, IEnumerable<string> claimed)
-        => new BoundView(section, new HashSet<string>(claimed, StringComparer.OrdinalIgnoreCase));
+        => new BoundView(section, new HashSet<string>(claimed.Concat(Known.Keys), StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The sections Fathom's own packages claim, each with the call that claims it. A process that has not added the
+    /// package — the command line, the shell, a host that does not keep history — reads a file that holds the section
+    /// without refusing it, so one file serves a service and the tools beside it, and says the section is not checked
+    /// there (<see cref="Unchecked"/>). Any other section no part of the process claims is still refused as the typo it
+    /// may be.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Store"] = "Fathom.Snmp.Store's AddFathomStore",
+        ["AgentX"] = "Fathom.Snmp.AgentX's AddSnmpAgentX",
+    };
+
+    /// <summary>The known sections <paramref name="section"/> holds that nothing in this process claimed, each with the package that reads it.</summary>
+    public static IEnumerable<(string Section, string Package)> Unchecked(IConfiguration section, IEnumerable<string> claimed)
+    {
+        var claims = new HashSet<string>(claimed, StringComparer.OrdinalIgnoreCase);
+        foreach (IConfigurationSection child in section.GetChildren())
+            if (Known.TryGetValue(child.Key, out string? package) && !claims.Contains(child.Key)) yield return (child.Key, package);
+    }
+
+    /// <summary>
+    /// Bind the core's part of <paramref name="section"/>, strictly, and note each known section it holds that nothing in
+    /// this process claimed, for the tree to say when it composes (event 1037). Noted rather than logged here: the host's
+    /// logging is filtered by this very configuration, so it cannot be asked for while the configuration is being bound.
+    /// </summary>
+    public static void Bind(IConfiguration section, FathomConfiguration graph, IEnumerable<string> claimed, FathomUncheckedSections noted)
+    {
+        string[] claims = [.. claimed];
+        Unclaimed(section, claims).Bind(graph, binder => binder.ErrorOnUnknownConfiguration = true);
+        noted.Note(Unchecked(section, claims));
+    }
+
+    /// <summary>
+    /// A claimed section as its owner binds it: every duration read as an operator writes one, every USM protocol by
+    /// net-snmp's name, as the core's own sections are. Which keys are durations is read from the owner's options type,
+    /// a property at a time as the configuration is walked.
+    /// </summary>
+    public static IConfiguration Typed(IConfigurationSection section, Type options) => new Bound(section, options, Reflected);
+
+    // The type of what a key holds beneath a value of the owner's type: a property's, a list's element, a map's value.
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "an owner's options are bound by the configuration binder's generated code, which keeps every property it binds; a property it does not keep is one it does not bind, and has no value to read")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "as above: the properties read here are the ones the owner's generated binder keeps")]
+    private static Type? Reflected(Type? type, string key)
+    {
+        if (type is null) return null;
+        Type held = Nullable.GetUnderlyingType(type) ?? type;
+        if (held == typeof(string)) return null;
+        if (held.IsArray) return held.GetElementType();
+        if (held.IsGenericType && typeof(System.Collections.IEnumerable).IsAssignableFrom(held)) return held.GetGenericArguments()[^1];
+        return held.GetProperty(key, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase)?.PropertyType;
+    }
 
     private sealed class BoundView(IConfiguration section, HashSet<string> claimed) : IConfiguration
     {
@@ -123,8 +178,10 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
     }
 
     // One section of the graph, with the type the graph gives it: a duration where that type is a TimeSpan.
-    private sealed class Bound(IConfigurationSection section, Type? type) : IConfigurationSection
+    private sealed class Bound(IConfigurationSection section, Type? type, Func<Type?, string, Type?>? child = null) : IConfigurationSection
     {
+        private readonly Func<Type?, string, Type?> _child = child ?? Child;
+
         public string Key => section.Key;
 
         public string Path => section.Path;
@@ -144,17 +201,18 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
             set => section[key] = value;
         }
 
-        public IEnumerable<IConfigurationSection> GetChildren() => section.GetChildren().Select(child => new Bound(child, Child(type, child.Key)));
+        public IEnumerable<IConfigurationSection> GetChildren() => section.GetChildren().Select(beneath => new Bound(beneath, _child(type, beneath.Key), _child));
 
         public IChangeToken GetReloadToken() => section.GetReloadToken();
 
-        public IConfigurationSection GetSection(string key) => Beneath(section, type, key);
+        public IConfigurationSection GetSection(string key) => Beneath(section, type, key, _child);
 
         /// <summary>The section a key names beneath <paramref name="from"/>, a segment at a time, so each carries its type.</summary>
-        public static Bound Beneath(IConfiguration from, Type? type, string key)
+        public static Bound Beneath(IConfiguration from, Type? type, string key, Func<Type?, string, Type?>? child = null)
         {
-            foreach (string segment in key.Split(ConfigurationPath.KeyDelimiter)) type = Child(type, segment);
-            return new Bound(from.GetSection(key), type);
+            child ??= Child;
+            foreach (string segment in key.Split(ConfigurationPath.KeyDelimiter)) type = child(type, segment);
+            return new Bound(from.GetSection(key), type, child);
         }
 
         /// <summary>The type of what a key holds beneath a value of <paramref name="type"/>: a property's, or an element's.</summary>
@@ -190,5 +248,29 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
                     $"{written.Path}: '{text}' is a number with no unit. Write {text}s for seconds (or a unit of its own: 500ms, 5m, 1h, 2d), or a time span such as 00:00:05; a bare number would be read as {text} days.")
                 : text;
         }
+    }
+}
+
+/// <summary>
+/// The sections of Fathom's own packages the configuration holds and this process does not read, noted as the
+/// configuration is bound and said once by the tree when it composes (event 1037).
+/// </summary>
+internal sealed class FathomUncheckedSections
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _noted = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _said = new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Threading.Lock _gate = new();
+
+    public void Note(IEnumerable<(string Section, string Package)> sections)
+    {
+        foreach ((string section, string package) in sections) _noted[section] = package;
+    }
+
+    /// <summary>Say each noted section not said before.</summary>
+    public void Say(Microsoft.Extensions.Logging.ILogger log)
+    {
+        using System.Threading.Lock.Scope held = _gate.EnterScope();
+        foreach ((string section, string package) in _noted.OrderBy(noted => noted.Key, StringComparer.Ordinal))
+            if (_said.Add(section)) FathomLog.SectionUnchecked(log, section, package);
     }
 }

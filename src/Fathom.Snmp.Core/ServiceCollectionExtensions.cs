@@ -91,8 +91,8 @@ public static class FathomServiceCollectionExtensions
         // of them to forget. Strict: a key the graph does not have is refused naming it.
         // A section another part of Fathom claimed (AddFathomSection) is that part's to bind; the core binds the rest.
         services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, section));
-        Validated(services.AddOptions<FathomConfiguration>().Configure<IEnumerable<FathomClaimedSection>>((graph, claimed) =>
-            FathomClaimedSection.Unclaimed(section, claimed.Select(claim => claim.Name)).Bind(graph, binder => binder.ErrorOnUnknownConfiguration = true)));
+        Validated(services.AddOptions<FathomConfiguration>().Configure<IEnumerable<FathomClaimedSection>, FathomUncheckedSections>((graph, claimed, noted) =>
+            FathomClaimedSection.Bind(section, graph, claimed.Select(claim => claim.Name), noted)));
         // The configuration itself, by its name, so every node the tree composes holds its own live section --
         // and [FromKeyedServices("Fathom")] IConfiguration injects it.
         services.TryAddKeyedSingleton(FathomConfiguration.Section, section);
@@ -173,12 +173,12 @@ public static class FathomServiceCollectionExtensions
         {
             services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(provider =>
                 new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, provider.GetRequiredService<IConfiguration>()));
-            Validated(services.AddOptions<FathomConfiguration>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>>((graph, root, claimed) =>
-                FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name))
-                    .Bind(graph, binder => binder.ErrorOnUnknownConfiguration = true)));
+            Validated(services.AddOptions<FathomConfiguration>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>, FathomUncheckedSections>((graph, root, claimed, noted) =>
+                FathomClaimedSection.Bind(root.GetSection(FathomConfiguration.Section), graph, claimed.Select(claim => claim.Name), noted)));
             services.TryAddKeyedSingleton<IConfiguration>(FathomConfiguration.Section, (provider, _) => provider.GetRequiredService<IConfiguration>().GetSection(FathomConfiguration.Section));
         }
 
+        services.TryAddSingleton<FathomUncheckedSections>();
         services.AddSnmpOptionsGraph();
         services.AddSnmpMib(mib);
 
@@ -291,10 +291,12 @@ public static class FathomServiceCollectionExtensions
             ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
 
             IOptionsMonitor<FathomConfiguration> options = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
+            FathomConfiguration bound = options.CurrentValue;
+            if (loggers is not null) provider.GetRequiredService<FathomUncheckedSections>().Say(loggers.CreateLogger(FathomConfiguration.Section));
             FathomDiscovery discovery = provider.GetRequiredService<FathomDiscovery>();
             SnmpMibSource corpus = provider.GetRequiredService<SnmpMibSource>();
             FathomEnvironments root = FathomEnvironmentComposition.Compose(
-                options.CurrentValue,
+                bound,
                 corpus.Current,
                 // Minted through the factory, so a v3 target gets the USM envelope and every registered
                 // decorator applies -- the tree and a caller asking the factory by name get the same channel.

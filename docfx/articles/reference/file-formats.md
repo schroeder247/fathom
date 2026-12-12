@@ -9,8 +9,8 @@ reads it, where it lives, and its exact shape, so a script can produce one or pa
 | File or output | Written by | Read by | Section |
 | --- | --- | --- | --- |
 | configuration (`.yaml`, `.yml`, `.json`, `.ini`, a key-per-file directory) | you; `Export-FathomConfiguration` | every face, every host | [Configuration files](#configuration-files) |
-| saved variable set (`.json`) | the SDK's `SnmpVariableSet.ToJson()` | an agent's `Serves`, an AgentX subagent's `Serves` | [Saved variable set](#saved-variable-set) |
-| recording (`.snmprec`) | `fathom snapshot`, `Export-SnmpSnapshot`; snmpsim; LibreNMS's test data | `fathom serve`, `Import-SnmpSnapshot` | [Recordings](#recordings) |
+| saved variable set (`.json`) | the SDK's `SnmpVariableSet.ToJson()` | an agent's or an AgentX subagent's `Serves`; `SnmpVariableSet.Load` | [Saved variable set](#saved-variable-set) |
+| recording (`.snmprec`) | `fathom snapshot`, `Export-SnmpSnapshot`; snmpsim; LibreNMS's test data | `fathom serve`, `Import-SnmpSnapshot`, an agent's or an AgentX subagent's `Serves` | [Recordings](#recordings) |
 | MIB module (`.mib`, `.txt`, `.my`, `.smi`, or none) | vendors and standards bodies | `Mibs`, `--mibs`, `fathom mib import`, `Import-SnmpMib` | [MIB modules](#mib-modules) |
 | compiled MIB assembly (a `.dll`, `manifest.json`, `manifest.sig`) and signing keys | `fathom mib import`, `fathom mib build`, `fathom mib key`, `Import-SnmpMib`, a host at start | every face | [Compiled MIB assemblies](#compiled-mib-assemblies) |
 | engine state (`.state`) | a v3 agent or receiver, at every start | the same, at its next start | [Engine state](#engine-state) |
@@ -43,8 +43,8 @@ environment file, a key that cannot be a file name in a key-per-file directory (
 `Communities` map uses as its key), a key-per-file directory that is not empty, and an existing file under `-NoClobber`.
 The files are UTF-8 without a byte-order mark. The sections other packages claim (`Store`, `AgentX`) are not exported.
 
-**The schema.** `docs/fathom.schema.json` describes the core's sections for an editor; it is generated from the options
-types ([The schema, for your editor](config-file.md#the-schema-for-your-editor)).
+**The schema.** `docs/fathom.schema.json` describes every section for an editor, the core's and those Fathom's packages
+claim (`Store`, `AgentX`); it is generated from the options types ([The schema, for your editor](config-file.md#the-schema-for-your-editor)).
 
 ## Saved variable set
 
@@ -89,14 +89,15 @@ names are case-sensitive and strict: an unknown or repeated property is refused 
 refused names why: `not a saved variable set: …`, or `'<oid>': '<value>' is not a <Type>: …`; an agent serving it adds
 `agent '<name>' cannot serve <path>:` in front.
 
-No command writes this file. A recording is the form the command line and the shell write
-(`fathom snapshot`, `Export-SnmpSnapshot`), and `fathom serve` answers from a recording directly.
+No command writes this file: the command line and the shell record a device as a recording (`fathom snapshot`,
+`Export-SnmpSnapshot`), which `Serves` takes as well, by its `.snmprec` extension.
 
 ## Recordings
 
 snmpsim's `.snmprec` format: one variable a line, `OID|TAG|VALUE`, the tag the value's BER type number. `fathom snapshot`
 and `Export-SnmpSnapshot` write one (beneath `internet`, `1.3.6.1`, unless a subtree is named); `fathom serve` and
-`Import-SnmpSnapshot` read one, as do snmpsim and LibreNMS, whose test data holds thousands.
+`Import-SnmpSnapshot` read one, as do an agent's `Serves` and an AgentX subagent's, snmpsim, and LibreNMS, whose test
+data holds thousands.
 
 <!-- format: snmprec -->
 ```text
@@ -321,8 +322,9 @@ with an item prototype per column (`<column>[{#SNMPINDEX}]`), and a value map pe
 from its name, so exporting again gives the same UUIDs and an import updates rather than duplicates. Exported for a
 scope, it adds a template per watch, with a trigger per rule and per observed policy, and a host per target, in a host group named for its environment, with its SNMP interface and its tags; the
 community and v3 passphrases are macros (`{$SNMP_COMMUNITY}`, `{$SNMPV3_AUTHPASS}`, `{$SNMPV3_PRIVPASS}`) of the secret
-type, never the values. A trigger compares the value, names an object whole (`Object.Name == "ifOperStatus.2"`) and joins with
-`&&`, `||` and `!`; a rule or an observed policy it cannot say refuses the export, naming the rule's key.
+type, never the values. A trigger compares the value, names an object (`Object.Name == "ifOperStatus.2"` for one row,
+`Object.Name.StartsWith("ifOperStatus.")` for every row, as the rule is written to fire in Fathom) and joins with `&&`,
+`||` and `!`; a rule or an observed policy it cannot say refuses the export, naming the rule's key.
 
 **Prometheus.** A module for snmp_exporter's generator (`generator.yml`, not `snmp.yml`): `modules: <name>: walk:` with
 the OIDs of the scalars and tables, and `lookups:` where a table has an index and a description column. Run the generator

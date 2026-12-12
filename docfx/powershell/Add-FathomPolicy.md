@@ -91,7 +91,7 @@ A Deny policy leaves core-2 out of the context: reading every target reads core-
 ### EXAMPLE 4
 ```powershell
 $configuration = New-FathomConfiguration |
-    Add-FathomPolicy -Name flapping -Observed 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
+    Add-FathomPolicy -Name flapping -Observed 'Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
     Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Watches = 'neighbours'; Tags = @{ lldp = 'yes' } }
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
@@ -101,7 +101,7 @@ Get-Content -Path ./fathom.yaml
 Fathom:
   Policies:
     flapping:
-      Observed: Object.Name == "ifOperStatus" && Value.ToInt64() == 2
+      Observed: Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2
       Holds: 00:05:00
       Effect: Audit
       Log:

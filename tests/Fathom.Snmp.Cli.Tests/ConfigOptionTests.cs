@@ -213,6 +213,18 @@ public sealed class ConfigOptionTests : IAsyncLifetime
         Assert.Contains("lookup: ifDescr", output, StringComparison.Ordinal);
     }
 
+    /// <summary>A scope's Prometheus module takes its name from --template-name, as a device's does; the scope's name otherwise.</summary>
+    [Fact]
+    public async Task A_prometheus_scope_export_is_named_by_template_name()
+    {
+        (int named, string output, _) = await Cli.RunAsync("export", "acme", "--config", Configuration(".yaml"), "--format", "prometheus", "--template-name", "acme_switches");
+        (int unnamed, string fallback, _) = await Cli.RunAsync("export", "acme", "--config", Configuration(".yaml"), "--format", "prometheus");
+
+        Assert.Equal((0, 0), (named, unnamed));
+        Assert.Contains("  acme_switches:", output, StringComparison.Ordinal);
+        Assert.Contains("  acme:", fallback, StringComparison.Ordinal);
+    }
+
     /// <summary>The commands that read the configuration's tree say they need one, naming <c>--config</c>.</summary>
     [Theory]
     [InlineData("identify")]

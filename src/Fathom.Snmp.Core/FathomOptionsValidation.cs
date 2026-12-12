@@ -76,9 +76,15 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
             problems.Add($"Fathom:Identify:Hops: {identify.Hops} is outside 1 to 16; an exploration follows at least one cable and at most sixteen");
 
         foreach ((string profileName, SnmpChannelProfileOptions profile) in options.Channels)
-            Breaker($"Fathom:Channels:{profileName}:Channel", profile.Channel?.Breaker, profile.Channel?.Deadline, profile.Channel?.Timeout, problems);
+        {
+            // A profile's channel holds to a target's bounds (Port, Retries, Rate, ...), checked at start as a row's is.
+            if (profile.Channel is { } channel) Leaf($"Fathom:Channels:{profileName}:Channel", new SnmpChannelOptionsValidator().Validate(null, channel), problems);
+            Breaker($"Fathom:Channels:{profileName}:Channel", profile.Channel?.Breaker, profile.Channel?.Deadline, profile.Channel?.Timeout, problems, ranges: false);
+        }
         foreach ((string agentName, SnmpAgentOptions agent) in options.Agents)
         {
+            if (agent.Concurrency is { } concurrency and (< 1 or > 4096))
+                problems.Add($"Fathom:Agents:{agentName}:Concurrency must be between 1 and 4096, not {concurrency}");
             foreach (string network in agent.Communities.Keys)
                 if (!System.Net.IPNetwork.TryParse(network, out _)) problems.Add($"Fathom:Agents:{agentName}:Communities: '{network}' is not a network in CIDR notation");
             foreach (string network in agent.WriteCommunities.Keys)
@@ -87,7 +93,19 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
             // A capture that is not there is a typo in a path, and it should stop a deployment with the path to it
             // rather than leave an agent with nothing to answer from at the first request.
             if (agent.Serves is { Length: > 0 } serves && !File.Exists(serves))
-                problems.Add($"Fathom:Agents:{agentName}:Serves: '{serves}' does not exist; it names a variable set saved as JSON (SnmpVariableSet.ToJson)");
+                problems.Add($"Fathom:Agents:{agentName}:Serves: '{serves}' does not exist; it names a recording (.snmprec) or a variable set saved as JSON (SnmpVariableSet.ToJson)");
+        }
+
+        // A policy's wire words are a target's, so they hold to a target's bounds: a Set that says 40 retries or no
+        // requests in flight is refused where it is written, not discovered on the devices it selects.
+        foreach ((string policyName, FathomPolicyOptions policy) in options.Policies)
+        {
+            if (policy.Set is not { } set) continue;
+            string here = $"Fathom:Policies:{policyName}:Set";
+            if (set.InFlight is { } inFlight and < 1) problems.Add($"{here}:InFlight must be at least 1, not {inFlight}");
+            if (set.Rate is { } rate and <= 0) problems.Add($"{here}:Rate must be positive, not {rate}");
+            Ranges(here, set.Retries, set.Rate, problems);
+            Breaker(here, set.Breaker, set.Deadline, set.Timeout, problems);
         }
 
         // Compiled here rather than trusted: a condition that does not parse, a user nothing declares and an
@@ -151,12 +169,21 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         catch (ArgumentException failure) { problems.Add($"{here}:When: {failure.Message}"); }
     }
 
+    // The bounds a channel's Retries and Rate carry ([Range] on SnmpChannelOptions), for a level or a policy that says
+    // them outside a Channel block, where no generated validator reaches.
+    private static void Ranges(string here, int? retries, double? rate, List<string> problems)
+    {
+        if (retries is { } count and (< 0 or > 16)) problems.Add($"{here}:Retries must be between 0 and 16, not {count}");
+        if (rate is { } fast and > 1_000_000) problems.Add($"{here}:Rate must be at most 1000000 a second, not {fast}");
+    }
+
     /// <summary>One level of the tree — an environment or a scope — its own words, its rows, and the levels beneath.</summary>
     private static void Level(string here, IFathomScopeWords level, FathomConfiguration configuration, List<string> problems)
     {
         if (level.InFlight is { } inFlight and < 1) problems.Add($"{here}:InFlight must be at least 1, not {inFlight}");
         if (level.MaxRepetitions is { } page and < 1) problems.Add($"{here}:MaxRepetitions must be at least 1, not {page}; a page of nothing walks nowhere");
         if (level.Rate is { } rate and <= 0) problems.Add($"{here}:Rate must be positive, not {rate}");
+        Ranges(here, level.Retries, level.Rate, problems);
         if (level.Interval is { } cadence && cadence <= TimeSpan.Zero) problems.Add($"{here}:Interval: {cadence} is not a cadence; it must be positive");
         if (level.Discover is { Service: { Length: > 0 } service } && System.Net.IPNetwork.TryParse(service, out System.Net.IPNetwork network))
         {

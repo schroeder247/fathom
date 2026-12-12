@@ -3,6 +3,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -13,7 +14,8 @@ namespace Fathom.Core.Tests;
 /// beyond the core (the store, a directory, the server) claims its section of <c>Fathom</c> where it is added, with
 /// <c>AddFathomSection</c>, and binds its own options from it through the options pattern; the core binds the rest. So
 /// one file says both, and strictness holds on both sides: a typo in the core's keys and a typo in the claimed section
-/// are each refused naming the key, and a section that no part of the process claims is refused as the typo it may be.
+/// are each refused naming the key, and a section that no part of the process claims is refused as the typo it may be —
+/// unless one of Fathom's own packages claims it, which a process without that package reads unchecked and says so.
 /// </summary>
 public sealed class SectionClaimTests
 {
@@ -60,6 +62,48 @@ public sealed class SectionClaimTests
         IConfigurationRoot ownerTypo = File(("Fathom:Archive:Pth", "/var/fathom"));
         await using ServiceProvider owner = Archive(new ServiceCollection().AddFathom(ownerTypo.GetSection("Fathom"))).BuildServiceProvider();
         Assert.Contains("'Pth'", Assert.Throws<InvalidOperationException>(() => owner.GetRequiredService<IOptions<ArchiveOptions>>().Value).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A claimed section reads a duration as the core's sections do — with its unit, at any depth of the owner's type — and
+    /// refuses a bare number naming its key, rather than the framework reading <c>5</c> as five days.
+    /// </summary>
+    [Fact]
+    public async Task A_claimed_section_reads_a_duration_with_its_unit_as_the_cores_do()
+    {
+        IConfigurationRoot file = File(("Fathom:Archive:Every", "15s"), ("Fathom:Archive:Tiers:cold:After", "30d"));
+        await using ServiceProvider provider = Archive(new ServiceCollection().AddFathom(file.GetSection("Fathom"))).BuildServiceProvider();
+        ArchiveOptions archive = provider.GetRequiredService<IOptions<ArchiveOptions>>().Value;
+        Assert.Equal((TimeSpan.FromSeconds(15), TimeSpan.FromDays(30)), (archive.Every, archive.Tiers["cold"].After));
+
+        IConfigurationRoot bare = File(("Fathom:Archive:Every", "5"));
+        await using ServiceProvider refusing = Archive(new ServiceCollection().AddFathom(bare.GetSection("Fathom"))).BuildServiceProvider();
+        Assert.Contains("Fathom:Archive:Every: '5' is a number with no unit", Assert.Throws<InvalidOperationException>(() => refusing.GetRequiredService<IOptions<ArchiveOptions>>().Value).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A section one of Fathom's own packages claims (<c>Store</c>, <c>AgentX</c>) is read where that package is not added —
+    /// the command line, the shell — so one file serves a service and the tools beside it, and is said once as unchecked
+    /// there (event 1037). A section no package claims is still refused as the typo it may be.
+    /// </summary>
+    [Fact]
+    public async Task A_section_a_fathom_package_claims_is_read_unchecked_where_the_package_is_not_added()
+    {
+        var log = new Microsoft.Extensions.Logging.Testing.FakeLoggerProvider();
+        IConfigurationRoot file = File(("Fathom:Store:BatchSize", "250"), ("Fathom:AgentX:Master:Agent", "main"));
+        await using ServiceProvider provider = new ServiceCollection().AddLogging(logging => logging.AddProvider(log)).AddFathom(file.GetSection("Fathom")).BuildServiceProvider();
+
+        Assert.Equal("127.0.0.1:1161", provider.GetRequiredService<IOptions<FathomConfiguration>>().Value.Environments["lab"].Targets[0].Address);
+        Assert.Single(provider.GetRequiredService<FathomEnvironments>().Targets);                          // the tree composes, and says so
+        string[] said = [.. log.Collector.GetSnapshot().Where(record => record.Id.Id == 1037).Select(record => record.Message).Order(StringComparer.Ordinal)];
+        Assert.Equal(
+            ["Fathom:AgentX is read by Fathom.Snmp.AgentX's AddSnmpAgentX, which this process does not load; its keys are not checked here",
+             "Fathom:Store is read by Fathom.Snmp.Store's AddFathomStore, which this process does not load; its keys are not checked here"],
+            said);
+
+        IConfigurationRoot misspelt = File(("Fathom:Stroe:BatchSize", "250"));
+        await using ServiceProvider refusing = new ServiceCollection().AddFathom(misspelt.GetSection("Fathom")).BuildServiceProvider();
+        Assert.Contains("'Stroe'", Assert.Throws<InvalidOperationException>(() => refusing.GetRequiredService<IOptions<FathomConfiguration>>().Value).Message, StringComparison.Ordinal);
     }
 
     /// <summary>In a host the section is the host's own <c>Fathom</c>, layered as the host layers it, and followed as it reloads.</summary>
@@ -119,6 +163,15 @@ public sealed class ArchiveOptions
     public string Path { get; set; } = string.Empty;
 
     public int Keep { get; set; }
+
+    public TimeSpan Every { get; set; }
+
+    public IDictionary<string, ArchiveTier> Tiers { get; } = new Dictionary<string, ArchiveTier>(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class ArchiveTier
+{
+    public TimeSpan? After { get; set; }
 }
 
 public sealed class Unmarked

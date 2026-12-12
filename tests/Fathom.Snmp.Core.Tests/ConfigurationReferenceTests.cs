@@ -45,6 +45,10 @@ public sealed partial class ConfigurationReferenceTests
         ["SnmpTargetOptions"] = "## `Targets`",
         ["SnmpUserOptions"] = "## `Security`",
         ["SnmpVariableOptions"] = "### `Variables`",
+        ["FathomStoreOptions"] = "### `Store`",
+        ["SnmpAgentXOptions"] = "### `AgentX`",
+        ["SnmpAgentXMasterOptions"] = "### `AgentX`",
+        ["SnmpAgentXSubagentOptions"] = "### `AgentX`",
     };
 
     [Fact]

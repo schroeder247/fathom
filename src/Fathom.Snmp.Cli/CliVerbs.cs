@@ -519,7 +519,7 @@ internal sealed partial class CliApp
         if (at.Source is IFathomScope scope)
         {
             ISnmpTemplateExporter planned = format == "prometheus"
-                ? new PrometheusTemplateExporter(scope.Name)
+                ? new PrometheusTemplateExporter(template ?? scope.Name)                   // --template-name names the module, as it does for a device
                 : new ZabbixTemplateExporter(template ?? "Fathom");
             await _out.WriteLineAsync(planned.Export(scope, reach.Context.Options, reach.Mib)).ConfigureAwait(false);
             return CliExit.Done;

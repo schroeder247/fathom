@@ -645,7 +645,7 @@ core-1 sysName.0 core-1</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$configuration = New-FathomConfiguration |
-    Add-FathomPolicy -Name flapping -Observed 'Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
+    Add-FathomPolicy -Name flapping -Observed 'Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
     Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Watches = 'neighbours'; Tags = @{ lldp = 'yes' } }
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml</dev:code>
@@ -653,7 +653,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
           <maml:para>Fathom:
   Policies:
     flapping:
-      Observed: Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2
+      Observed: Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2
       Holds: 00:05:00
       Effect: Audit
       Log:
@@ -1488,7 +1488,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Rules</maml:name>
         <maml:description>
-          <maml:para>Rules on the samples, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.</maml:para>
+          <maml:para>Rules on the samples, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable[]</command:parameterValue>
         <dev:type>
@@ -1588,7 +1588,7 @@ Broken    : 0</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$portDown = @{
-    When    = 'Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2'
+    When    = 'Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2'
     Level   = 'Warning'
     Message = 'port is down'
 }
@@ -1606,7 +1606,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
       Stagger: 00:00:05
       Where: Tag("role") == "core"
       Rules:
-      - When: Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2
+      - When: Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2
         Level: Warning
         Message: port is down</maml:para>
           <maml:para>A whole table every 30 seconds, the first ticks spread over five seconds, at the targets tagged `role=core` only, with a rule that logs a warning for a port whose operational status is down.</maml:para>
@@ -3751,7 +3751,7 @@ Get-Content -Path ./lab-switch.yaml | Where-Object { $_ -match 'template:|key: \
         <maml:title>--------- EXAMPLE 5 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$rule = @{ When = 'Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
+        <dev:code>$rule = @{ When = 'Object.Name.StartsWith("ifOperStatus.") &amp;&amp; Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
 $configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml |
     Add-FathomWatch -Name ports -Objects ifTable -Interval 30s -Rules $rule |
     Add-FathomScope -Environment lab -Path dc-a -Watches ports

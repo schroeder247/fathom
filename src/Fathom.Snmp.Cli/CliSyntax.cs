@@ -225,7 +225,7 @@ internal sealed class CliSyntax
 
     public Argument<string> Neighbor { get; } = new("target") { Description = "A target's name or a scope's path in the configuration." };
 
-    public Argument<string?> Predicate { get; } = new("predicate") { Description = "Which samples to print, as a LINQ predicate over a sample (Object.Name == \"ifOperStatus\").", Arity = ArgumentArity.ZeroOrOne };
+    public Argument<string?> Predicate { get; } = new("predicate") { Description = "Which samples to print, as a LINQ predicate over a sample (Object.Name.StartsWith(\"ifOperStatus.\")).", Arity = ArgumentArity.ZeroOrOne };
 
     public Argument<string?> ExportTarget { get; } = new("target") { Description = "An address to walk, or with a configuration a target or scope (every target when omitted).", Arity = ArgumentArity.ZeroOrOne };
 
@@ -370,7 +370,7 @@ internal sealed class CliSyntax
             [Predicate], [Config, Mibs, Output],
             "fathom watch --config fathom.yaml",
             "fathom watch --config fathom.yaml --output jsonl | jq 'select(.object == \"ifOperStatus.2\")'",
-            "fathom watch 'Object.Name == \"ifOperStatus\"' --config fathom.yaml");
+            "fathom watch 'Object.Name.StartsWith(\"ifOperStatus.\")' --config fathom.yaml");
         Command export = Define("export", "A monitoring template: from what a device implements, or from what the configuration says of a scope (Export-SnmpTemplate).", verbs.ExportAsync,
             [ExportTarget, ExportSubtree], [Format, TemplateName, .. reach, Config, Mibs],
             "fathom export 10.0.0.1 > template.yaml",
