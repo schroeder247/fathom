@@ -62,6 +62,8 @@ Agents       : {}
 Watches      : {}
 Sinks        : {}
 Api          :
+Store        :
+AgentX       :
 ```
 
 The lab's configuration: one environment, and every other section empty.

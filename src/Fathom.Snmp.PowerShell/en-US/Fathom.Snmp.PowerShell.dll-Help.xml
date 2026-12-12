@@ -2694,7 +2694,7 @@ ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth None</dev:code>
       <command:noun>FathomConfiguration</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Export-FathomConfiguration writes a configuration to a file it can be run from again: every format it writes, Set-FathomContext -Path and Import-FathomConfiguration read back into the same configuration. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own, with the sections other packages claim (`Store`, `AgentX`) beside it. The file's extension says the format, or -Format does:
+      <maml:para>Export-FathomConfiguration writes a configuration to a file it can be run from again: every format it writes, Set-FathomContext -Path and Import-FathomConfiguration read back into the same configuration. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own. The configuration holds the sections Fathom's packages read (`Store`, `AgentX`), so the file has them too. The file's extension says the format, or -Format does:
 
 - YAML (`.yaml`, `.yml`) and JSON (`.json`), under a `Fathom:` root: the files the SDK, the CLI, a host, Set-FathomContext -Path and Import-FathomConfiguration read.
 - INI (`.ini`): a section per parent key, `Key=value` beneath it, as .NET's INI provider reads it.
@@ -3969,7 +3969,7 @@ Find-SnmpDevice</dev:code>
     <maml:description>
       <maml:para>Without a switch, Get-FathomConfiguration returns the configuration the context was made from and written to since: a FathomConfiguration, the same object Import-FathomConfiguration returns and the context's Options are, its secrets shown as `***`.
 
-With -AsHashtable it returns the configuration as an ordered hashtable in its own shape: the shape Set-FathomContext -Properties and Import-FathomConfiguration -Properties take, which PowerShell's own cmdlets carry. ConvertTo-Json writes it, ConvertFrom-Json -AsHashtable reads it back, and splatted it is Set-FathomContext's argument list, because that cmdlet's parameters are the configuration's keys. Its secrets are `***` unless -IncludeSecret is given.
+With -AsHashtable it returns the configuration as an ordered hashtable in its own shape: the shape Set-FathomContext -Properties and Import-FathomConfiguration -Properties take, which PowerShell's own cmdlets carry. ConvertTo-Json writes it, ConvertFrom-Json -AsHashtable reads it back, and splatted it is Set-FathomContext's argument list, because that cmdlet's parameters are the configuration's keys. Its secrets are `***` unless -IncludeSecret is given. Given -Configuration, or a configuration on the pipeline, it writes that one instead of the session's: an object New-FathomConfiguration, Import-FathomConfiguration or a builder handed on. The object and the hashtable are one configuration, the sections Fathom's packages read (`Store`, `AgentX`) included, so a script edits whichever it holds and New-FathomConfiguration makes the object again.
 
 With -Effective it returns every key in force, one object per key, each with the source that supplied it: `file &lt;path&gt;` for a JSON or YAML file, `environment variables`, `command line`, `set in place` for a key written into the running context (Set-FathomContext with keys, or the context's Set method), `code` for a context made from a hashtable or an options graph, and `default` for a value nobody said that the configuration's types hold. Where two sources hold a key, the later one wins, as in any .NET configuration, and the one named is the winner.
 
@@ -3997,6 +3997,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:description />
           <dev:type>
             <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Configuration</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomConfiguration</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomConfiguration</maml:name>
           </dev:type>
         </command:parameter>
       </command:syntaxItem>
@@ -4039,6 +4047,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>SwitchParameter</maml:name>
         </dev:type>
       </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByValue)" position="Named" aliases="none">
+        <maml:name>Configuration</maml:name>
+        <maml:description>
+          <maml:para>With -AsHashtable, the configuration to return as a hashtable: an object New-FathomConfiguration, Import-FathomConfiguration or a builder handed on, or a hashtable in its shape. The session's when none is given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">FathomConfiguration</command:parameterValue>
+        <dev:type>
+          <maml:name>FathomConfiguration</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Effective</maml:name>
         <maml:description>
@@ -4071,10 +4089,10 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
     <command:inputTypes>
       <command:inputType>
         <dev:type>
-          <maml:name>None</maml:name>
+          <maml:name>Fathom.FathomConfiguration</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para />
+          <maml:para>With -AsHashtable, a configuration to return as a hashtable.</maml:para>
         </maml:description>
       </command:inputType>
     </command:inputTypes>
@@ -4217,7 +4235,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
   "Environments": {
     "lab": {
       "Timeout": "00:00:02",
-      "Retries": 1.0,
+      "Retries": 1,
       "Community": "***",
       "Scopes": {
         "dc-a": {
@@ -4250,6 +4268,19 @@ Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string
         <dev:remarks>
           <maml:para>core-1</maml:para>
           <maml:para>Splatted, the hashtable is Set-FathomContext's argument list: its keys are the cmdlet's parameters, so the context it sets is the same.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 8 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$configuration = New-FathomConfiguration @{ Store = @{ BatchSize = 500; Retention = '30d' } }
+$hashtable = $configuration | Get-FathomConfiguration -AsHashtable
+$hashtable.Store.BatchSize = 750
+(New-FathomConfiguration $hashtable).Store.BatchSize</dev:code>
+        <dev:remarks>
+          <maml:para>750</maml:para>
+          <maml:para>A configuration object as its hashtable, edited, and made an object again: the store's section goes both ways with the rest.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -6924,7 +6955,9 @@ Receivers    : {}
 Agents       : {}
 Watches      : {}
 Sinks        : {}
-Api          :</maml:para>
+Api          :
+Store        :
+AgentX       :</maml:para>
           <maml:para>The lab's configuration: one environment, and every other section empty.</maml:para>
         </dev:remarks>
       </command:example>
@@ -7918,6 +7951,8 @@ core-2             ifDescr.2                    Gi1/0/23</maml:para>
 
 With no -Properties the configuration is empty. With -Properties it starts from what it is given: a hashtable in the configuration's shape (`@{ Environments = @{ lab = @{ ... } } }`), the current context (`Get-FathomContext | New-FathomConfiguration`, the context's configuration as a writable copy), or another FathomConfiguration. Whatever the form, it passes through the one flattening every configuration goes through and is bound afresh, so the result is always a new object: writing it never changes the context or the configuration it came from. A section that holds no words is dropped on the way, so an environment declared with no words and no scopes does not survive the copy.
 
+The sections Fathom's packages read, `Store` and `AgentX`, are members of the object too, though the shell loads neither package: each reads as the hashtable a file's section is, and is written whole (`$configuration.Store = @{ BatchSize = 500 }`, or `$null` to take it away). What is read is a copy, so a change to it is refused rather than lost; Get-FathomConfiguration -AsHashtable gives the whole configuration as a hashtable to edit, and New-FathomConfiguration makes the object again.
+
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
     <command:syntax>
@@ -8005,7 +8040,9 @@ Receivers    : {}
 Agents       : {}
 Watches      : {}
 Sinks        : {}
-Api          :</maml:para>
+Api          :
+Store        :
+AgentX       :</maml:para>
           <maml:para>An empty configuration: every section the configuration has, none of them written yet.</maml:para>
         </dev:remarks>
       </command:example>
@@ -8103,6 +8140,20 @@ Get-Content -Path ./fathom.yaml</dev:code>
       - sysUpTime
       Interval: 00:00:30</maml:para>
           <maml:para>The configuration the builder wrote, as the file says it: Set-FathomContext -Path ./fathom.yaml makes the same context. Written with -IncludeSecret, the file keeps the community and works as it stands.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 6 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$configuration = New-FathomConfiguration
+$configuration.Store = @{ BatchSize = 500; Retention = '30d' }
+$configuration.Store.BatchSize
+$configuration.Store.Retention</dev:code>
+        <dev:remarks>
+          <maml:para>500
+30.00:00:00</maml:para>
+          <maml:para>The store's section, written on the object whole and read back from it: an export, or a context made from the object, carries it to the store.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>

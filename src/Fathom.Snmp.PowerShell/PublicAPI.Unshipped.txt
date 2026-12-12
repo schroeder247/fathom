@@ -185,6 +185,7 @@ Fathom.PowerShell.FathomConfigurationFormat.Psd1 = 3 -> Fathom.PowerShell.Fathom
 Fathom.PowerShell.FathomConfigurationFormat.Yaml = 0 -> Fathom.PowerShell.FathomConfigurationFormat
 Fathom.PowerShell.FathomConfigurationTransformationAttribute
 Fathom.PowerShell.FathomConfigurationTransformationAttribute.FathomConfigurationTransformationAttribute() -> void
+Fathom.PowerShell.FathomConfigurationView
 Fathom.PowerShell.FathomLogRecord
 Fathom.PowerShell.FathomLogRecord.<Clone>$() -> Fathom.PowerShell.FathomLogRecord!
 Fathom.PowerShell.FathomLogRecord.Category.get -> string!
@@ -216,6 +217,8 @@ Fathom.PowerShell.FindSnmpDeviceCommand.Hops.set -> void
 Fathom.PowerShell.GetFathomConfigurationCommand
 Fathom.PowerShell.GetFathomConfigurationCommand.AsHashtable.get -> System.Management.Automation.SwitchParameter
 Fathom.PowerShell.GetFathomConfigurationCommand.AsHashtable.set -> void
+Fathom.PowerShell.GetFathomConfigurationCommand.Configuration.get -> Fathom.FathomConfiguration?
+Fathom.PowerShell.GetFathomConfigurationCommand.Configuration.set -> void
 Fathom.PowerShell.GetFathomConfigurationCommand.Effective.get -> System.Management.Automation.SwitchParameter
 Fathom.PowerShell.GetFathomConfigurationCommand.Effective.set -> void
 Fathom.PowerShell.GetFathomConfigurationCommand.GetFathomConfigurationCommand() -> void
@@ -401,6 +404,10 @@ override Fathom.PowerShell.FathomLogRecord.ToString() -> string!
 override Fathom.PowerShell.IntervalTransformationAttribute.Transform(System.Management.Automation.EngineIntrinsics! engineIntrinsics, object! inputData) -> object!
 override Fathom.PowerShell.PrivProtocolTransformationAttribute.Transform(System.Management.Automation.EngineIntrinsics! engineIntrinsics, object! inputData) -> object!
 override Fathom.PowerShell.SecretTextTransformationAttribute.Transform(System.Management.Automation.EngineIntrinsics! engineIntrinsics, object! inputData) -> object!
+static Fathom.PowerShell.FathomConfigurationView.AgentX(System.Management.Automation.PSObject! configuration) -> object?
+static Fathom.PowerShell.FathomConfigurationView.SetAgentX(System.Management.Automation.PSObject! configuration, object? section) -> void
+static Fathom.PowerShell.FathomConfigurationView.SetStore(System.Management.Automation.PSObject! configuration, object? section) -> void
+static Fathom.PowerShell.FathomConfigurationView.Store(System.Management.Automation.PSObject! configuration) -> object?
 static Fathom.PowerShell.FathomLogRecord.operator !=(Fathom.PowerShell.FathomLogRecord? left, Fathom.PowerShell.FathomLogRecord? right) -> bool
 static Fathom.PowerShell.FathomLogRecord.operator ==(Fathom.PowerShell.FathomLogRecord? left, Fathom.PowerShell.FathomLogRecord? right) -> bool
 static Fathom.PowerShell.SnmpNotificationView.Notification(System.Management.Automation.PSObject! notification) -> string!

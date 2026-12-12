@@ -297,4 +297,39 @@ internal static class ConfigFile
         #endregion
         return configuration;
     }
+
+    [ConfigurationExample("config-file-store")]
+    public static FathomConfiguration Store()
+    {
+        #region config-file-store
+        FathomConfiguration configuration = new FathomConfiguration()
+            .WithStore(store =>
+            {
+                store.BatchSize = 500;
+                store.FlushInterval = TimeSpan.FromSeconds(15);
+                store.Retention = TimeSpan.FromDays(30);
+            });
+        #endregion
+        return configuration;
+    }
+
+    [ConfigurationExample("config-file-agentx")]
+    public static FathomConfiguration AgentX()
+    {
+        #region config-file-agentx
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Agent("main", agent => agent.WithBind("0.0.0.0:161").WithServes("captures/main.json").WithCommunity("public"))
+            .WithAgentX(agentx =>
+            {
+                agentx.Master = new SnmpAgentXMasterOptions { Agent = "main" };   // Listen: unix:/var/agentx/master, as snmpd's
+                agentx.Subagents["ups"] = new SnmpAgentXSubagentOptions
+                {
+                    Master = "tcp:snmpd.example.net:705",
+                    Serves = "captures/ups.json",
+                    Subtrees = { "upsMIB" },
+                };
+            });
+        #endregion
+        return configuration;
+    }
 }

@@ -1037,6 +1037,16 @@ starts. A part's own options delegate
 the same way: mark its options type `[FathomSection("Name")]` and add it with
 `services.AddFathomSection<TOptions>((section, options) => section.Bind(options))`.
 
+The configuration object holds these sections too, as the file said them, so composing through the object never drops
+one: a file read into it, a hashtable cast to it and a chain that wrote it keep `Store` and `AgentX` through
+`ToDictionary`, a context made from it (which hands each section to its package) and an export. In C# a package writes its
+section with its own verb, `WithStore` or `WithAgentX`, over what the object already said, each key as it differs from
+the defaults. A part of your own does the same with two calls: `configuration.GetSection("Name", typeof(TOptions))` to
+bind what is there (durations with their unit, as here) and `configuration.WithSection(options, contract)` to write it back
+through its generated JSON contract. `WithSection("Name", section)` writes one from any configuration, a file's section or
+a hashtable's. In the shell the sections are members of the object: `$configuration.Store` reads as a hashtable, and
+`$configuration.Store = @{ BatchSize = 500 }` writes it whole ([Authoring in PowerShell](#authoring-in-powershell)).
+
 ### `Store`
 
 Claimed by `AddFathomStore` (`Fathom.Snmp.Store`): how much history the store keeps, and how eagerly it writes. A `store`
@@ -1048,14 +1058,31 @@ sink's own `Settings` override `BatchSize` and `FlushInterval` for that sink.
 | `FlushInterval` | duration | 10s | the longest a sample waits in a partial batch, so a slow plane does not hold an hour of history in memory |
 | `Retention` | duration | none: keep everything | how long a sample is kept; nothing is deleted unless this says, because history lost to a default is not recoverable |
 
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: config-file-store -->
 ```yaml
 Fathom:
-  Environments: { lab: { Targets: [ { Name: core-1, Address: 10.0.0.1 } ] } }
   Store:
     BatchSize: 500
-    FlushInterval: 00:00:10
+    FlushInterval: 00:00:15
     Retention: 30.00:00:00
 ```
+
+# [C#](#tab/csharp)
+
+<!-- snippet: config-file-store -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .WithStore(store =>
+    {
+        store.BatchSize = 500;
+        store.FlushInterval = TimeSpan.FromSeconds(15);
+        store.Retention = TimeSpan.FromDays(30);
+    });
+```
+
+---
 
 ### `AgentX`
 
@@ -1083,6 +1110,9 @@ where it has them ([AgentX](../how-to/agentx.md)).
 | `Subagents.<name>.PingInterval` | duration | 15s | how often it asks the master whether it is still there (an AgentX Ping, RFC 2741 §7.1.11), so a master that went away is noticed and reconnected to; never when zero |
 | `Subagents.<name>.MaxReconnectDelay` | duration | 1m | the longest wait between attempts to reach a master it lost; the wait starts at a second and doubles, with jitter, up to this |
 
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: config-file-agentx -->
 ```yaml
 Fathom:
   Agents:
@@ -1095,6 +1125,26 @@ Fathom:
         Serves: captures/ups.json
         Subtrees: [ upsMIB ]
 ```
+
+# [C#](#tab/csharp)
+
+<!-- snippet: config-file-agentx -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Agent("main", agent => agent.WithBind("0.0.0.0:161").WithServes("captures/main.json").WithCommunity("public"))
+    .WithAgentX(agentx =>
+    {
+        agentx.Master = new SnmpAgentXMasterOptions { Agent = "main" };   // Listen: unix:/var/agentx/master, as snmpd's
+        agentx.Subagents["ups"] = new SnmpAgentXSubagentOptions
+        {
+            Master = "tcp:snmpd.example.net:705",
+            Serves = "captures/ups.json",
+            Subtrees = { "upsMIB" },
+        };
+    });
+```
+
+---
 
 ## How a file is read
 
@@ -1172,6 +1222,13 @@ then `$config.Security.Users[0].AuthPassword = Get-Secret -Name ops-auth`, then 
 such a data file beside its YAML, in its PowerShell tab, and `HashtableSampleTests` holds each to its YAML key for key.
 To change one section of the session's context in place, the section is a parameter of its own:
 `Set-FathomContext -Watches @{ system = @{ Objects = @('sysName') } }`.
+
+The object a builder or `New-FathomConfiguration` hands on is the same configuration as its hashtable, and either turns
+into the other: `$configuration | Get-FathomConfiguration -AsHashtable` gives the hashtable (secrets `***` unless
+`-IncludeSecret`), and `New-FathomConfiguration $hashtable` gives the object, so a script edits whichever it holds. The
+sections Fathom's packages read are members of the object, read as the hashtable a file's section is and written whole:
+`$configuration.Store = @{ BatchSize = 500; Retention = '30d' }`, or `$null` to take one away. What is read is a copy,
+so `$configuration.Store.BatchSize = 750` is refused rather than lost; edit it in the hashtable and make the object again.
 
 ## What is in force, and who said it
 

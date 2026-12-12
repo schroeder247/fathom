@@ -21,7 +21,7 @@ Export-FathomConfiguration [-Path] <String> [-Configuration <FathomConfiguration
 
 ## DESCRIPTION
 
-Export-FathomConfiguration writes a configuration to a file it can be run from again: every format it writes, Set-FathomContext -Path and Import-FathomConfiguration read back into the same configuration. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own, with the sections other packages claim (`Store`, `AgentX`) beside it. The file's extension says the format, or -Format does:
+Export-FathomConfiguration writes a configuration to a file it can be run from again: every format it writes, Set-FathomContext -Path and Import-FathomConfiguration read back into the same configuration. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own. The configuration holds the sections Fathom's packages read (`Store`, `AgentX`), so the file has them too. The file's extension says the format, or -Format does:
 
 - YAML (`.yaml`, `.yml`) and JSON (`.json`), under a `Fathom:` root: the files the SDK, the CLI, a host, Set-FathomContext -Path and Import-FathomConfiguration read.
 - INI (`.ini`): a section per parent key, `Key=value` beneath it, as .NET's INI provider reads it.

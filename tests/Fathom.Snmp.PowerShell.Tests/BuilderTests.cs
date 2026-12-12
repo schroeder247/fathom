@@ -436,7 +436,8 @@ public sealed class BuilderTests : IAsyncLifetime
 
     /// <summary>
     /// The session's own export carries the sections other packages claim (<c>Store</c>, <c>AgentX</c>), which the session
-    /// reads but the core does not bind, so a file taken from a session runs again whole; and the file reads back.
+    /// reads but the core does not bind, so a file taken from a session runs again whole; and the file reads back. The
+    /// session's configuration object holds them, so the export needs nothing beside it.
     /// </summary>
     [Theory]
     [InlineData("fathom.yaml")]
@@ -465,6 +466,63 @@ public sealed class BuilderTests : IAsyncLifetime
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// <b>The object and the hashtable are one configuration, both ways</b>, the packages' sections included: an object
+    /// written as a hashtable, edited, and made an object again is the configuration the edit says; and an object read from
+    /// a file and exported again keeps what the file said.
+    /// </summary>
+    [Fact]
+    public void An_object_and_its_hashtable_are_one_configuration_both_ways()
+    {
+        Collection<PSObject> said = Run($$"""
+            $configuration = New-FathomConfiguration @{
+                Environments = @{ lab = @{ Targets = @( @{ Name = 'core-1'; Address = '{{_core1.EndPoint}}' } ) } }
+                Store = @{ BatchSize = 500; Retention = '30d' }
+            }
+            $hashtable = $configuration | Get-FathomConfiguration -AsHashtable
+            $hashtable.Store.BatchSize = 750
+            $again = New-FathomConfiguration $hashtable
+            $again.Store.BatchSize
+            $again.Store.Retention
+            $again.Environments['lab'].Targets[0].Name
+            """);
+        Assert.Equal(["750", "30.00:00:00", "core-1"], said.Select(value => value.ToString()));      // the shell reads '30d' as the duration it is
+
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string first = Path.Combine(folder, "first.yaml"), second = Path.Combine(folder, "second.psd1");
+            File.WriteAllText(first, $"Fathom:\n  Environments:\n    lab:\n      Targets:\n        - Name: core-1\n          Address: {_core1.EndPoint}\n  AgentX:\n    Master:\n      Agent: main\n");
+            Run($"Import-FathomConfiguration -Path '{first}' | Export-FathomConfiguration -Path '{second}'");
+            Assert.Equal("main", Run($"(Import-FathomConfiguration -Path '{second}').AgentX.Master.Agent").Single().ToString());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A package's section on the object in the shell: read as the hashtable a file's section is, set whole, taken away with
+    /// <c>$null</c> — and a change to what was read is refused out loud, since it is a copy nobody keeps.
+    /// </summary>
+    [Fact]
+    public void A_packages_section_on_the_object_reads_as_a_hashtable_and_is_set_whole()
+    {
+        Collection<PSObject> said = Run("""
+            $configuration = New-FathomConfiguration
+            $configuration.Store = @{ BatchSize = 500; FlushInterval = '15s' }
+            $configuration.AgentX = @{ Master = @{ Agent = 'main'; Listen = @('unix:/var/agentx/master') } }
+            $configuration.Store.BatchSize
+            $configuration.AgentX.Master.Listen[0]
+            try { $configuration.Store.BatchSize = 1; 'changed' } catch { 'refused' }
+            $configuration.Store = $null
+            $null -eq $configuration.Store
+            ($configuration | Get-FathomConfiguration -AsHashtable).Contains('AgentX')
+            """);
+        Assert.Equal(["500", "unix:/var/agentx/master", "refused", "True", "True"], said.Select(value => value.ToString()));
     }
 
     /// <summary>

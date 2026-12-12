@@ -661,10 +661,8 @@ public sealed class ExportFathomConfigurationCommand : PSCmdlet
         if (!ShouldProcess(path, IncludeSecret ? "Write the configuration, credentials included" : "Write the configuration, credentials redacted")) return;
         try
         {
-            // The session's own configuration carries the sections other packages claim (Store, AgentX), read but not bound
-            // by the core; a configuration object holds only the core's.
-            IConfiguration? claimed = Configuration is null ? FathomContexts.Current(System.Management.Automation.Runspaces.Runspace.DefaultRunspace) : null;
-            FathomConfigurationFiles.Write(configuration, path, Format ?? FathomConfigurationFiles.FormatOf(path), IncludeSecret.IsPresent, claimed);
+            // The object is the whole configuration: the sections other packages read (Store, AgentX) are held on it too.
+            FathomConfigurationFiles.Write(configuration, path, Format ?? FathomConfigurationFiles.FormatOf(path), IncludeSecret.IsPresent);
         }
         catch (Exception refused) when (refused is ArgumentException or IOException or FormatException)
         {
@@ -749,6 +747,15 @@ public sealed class GetFathomConfigurationCommand : PSCmdlet
     [Parameter(ParameterSetName = "Hashtable")]
     public SwitchParameter IncludeSecret { get; set; }
 
+    /// <summary>
+    /// With <c>-AsHashtable</c>, the configuration to write as one — an object <c>New-FathomConfiguration</c> or a builder
+    /// made, or one <c>Import-FathomConfiguration</c> read — rather than the session's: the object and the hashtable are
+    /// one configuration, so a script edits whichever it holds and hands it on.
+    /// </summary>
+    [Parameter(ParameterSetName = "Hashtable", ValueFromPipeline = true)]
+    [FathomConfigurationTransformation]
+    public FathomConfiguration? Configuration { get; set; }
+
     /// <summary>Every key in force, with the source that supplied it.</summary>
     [Parameter(Mandatory = true, ParameterSetName = "Effective")]
     [Parameter(ParameterSetName = "Target")]
@@ -762,6 +769,12 @@ public sealed class GetFathomConfigurationCommand : PSCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
+        if (ParameterSetName == "Hashtable" && Configuration is not null)
+        {
+            WriteObject(Hashtable(Configuration));
+            return;
+        }
+
         FathomContext context = FathomContexts.Current(System.Management.Automation.Runspaces.Runspace.DefaultRunspace);
         switch (ParameterSetName)
         {
@@ -780,15 +793,17 @@ public sealed class GetFathomConfigurationCommand : PSCmdlet
                 WriteObject(context.GetEffectiveConfiguration(), enumerateCollection: true);
                 break;
             case "Hashtable":
-                WriteObject(FathomConfigurationFiles.Ordered(IncludeSecret
-                    ? FathomConfiguration.ToDictionary(context.Options)
-                    : FathomConfiguration.ToRedactedDictionary(context.Options)));
+                WriteObject(Hashtable(context.Options));
                 break;
             default:
                 WriteObject(context.Options);
                 break;
         }
     }
+
+    private object? Hashtable(FathomConfiguration configuration) => FathomConfigurationFiles.Ordered(IncludeSecret
+        ? FathomConfiguration.ToDictionary(configuration)
+        : FathomConfiguration.ToRedactedDictionary(configuration));
 }
 
 /// <summary>The formats a configuration is written in, each one <c>Set-FathomContext -Path</c> reads back.</summary>
@@ -861,13 +876,11 @@ internal static class FathomConfigurationFiles
     /// <param name="path">The file, or for <see cref="FathomConfigurationFormat.KeyPerFile"/> the directory.</param>
     /// <param name="format">The format.</param>
     /// <param name="includeSecret">Whether the credentials are written as they are.</param>
-    /// <param name="claimed">Sections other packages claim (<c>Store</c>, <c>AgentX</c>), as the session's configuration holds them, written beside the core's.</param>
-    public static void Write(FathomConfiguration configuration, string path, FathomConfigurationFormat format, bool includeSecret, IConfiguration? claimed = null)
+    public static void Write(FathomConfiguration configuration, string path, FathomConfigurationFormat format, bool includeSecret)
     {
-        IReadOnlyDictionary<string, object?> core = includeSecret
+        IReadOnlyDictionary<string, object?> said = includeSecret
             ? FathomConfiguration.ToDictionary(configuration)
             : FathomConfiguration.ToRedactedDictionary(configuration);
-        IReadOnlyDictionary<string, object?> said = claimed is null ? core : WithClaimed(core, claimed);
         var whole = new Dictionary<string, object?> { [FathomConfiguration.Section] = said };
         switch (format)
         {
@@ -889,29 +902,6 @@ internal static class FathomConfigurationFiles
             default:
                 throw new ArgumentOutOfRangeException(nameof(format), format, "not a format the configuration is written in");
         }
-    }
-
-    // The core's dictionary, and beside it each section of the session's configuration the graph does not hold -- a section
-    // a package claims, read but not bound by the core -- as its keys say it: a list where the keys are 0, 1, 2.
-    private static Dictionary<string, object?> WithClaimed(IReadOnlyDictionary<string, object?> core, IConfiguration fathom)
-    {
-        var whole = new Dictionary<string, object?>(core, StringComparer.OrdinalIgnoreCase);
-        foreach (IConfigurationSection section in fathom.GetChildren())
-            if (!whole.ContainsKey(section.Key) && typeof(FathomConfiguration).GetProperty(section.Key, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase) is null
-                && Raw(section) is { } value)
-                whole[section.Key] = value;
-        return whole;
-    }
-
-    private static object? Raw(IConfigurationSection section)
-    {
-        IConfigurationSection[] children = [.. section.GetChildren()];
-        if (children.Length == 0) return section.Value;
-        if (children.Select((child, i) => child.Key == i.ToString(System.Globalization.CultureInfo.InvariantCulture)).All(index => index))
-            return children.Select(Raw).ToList();
-        var map = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        foreach (IConfigurationSection child in children) map[child.Key] = Raw(child);
-        return map;
     }
 
     /// <summary>The configuration's dictionary as the shell's own ordered hashtables and arrays.</summary>

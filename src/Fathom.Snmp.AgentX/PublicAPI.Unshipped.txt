@@ -8,6 +8,7 @@ const Fathom.SnmpAgentXTelemetryNames.Sessions = "fathom.agentx.sessions" -> str
 const Fathom.SnmpAgentXTelemetryNames.TagPdu = "fathom.agentx.pdu" -> string!
 const Fathom.SnmpAgentXTelemetryNames.TagSubagent = "fathom.agentx.subagent" -> string!
 const Fathom.SnmpAgentXTelemetryNames.Timeouts = "fathom.agentx.timeouts" -> string!
+Fathom.SnmpAgentXConfigurationExtensions
 Fathom.SnmpAgentXMaster
 Fathom.SnmpAgentXMaster.Agent.get -> string?
 Fathom.SnmpAgentXMaster.Endpoints.get -> System.Collections.Generic.IReadOnlyList<System.Net.EndPoint!>!
@@ -113,6 +114,7 @@ override Fathom.SnmpAgentXSession.Equals(object? obj) -> bool
 override Fathom.SnmpAgentXSession.GetHashCode() -> int
 override Fathom.SnmpAgentXSession.ToString() -> string!
 override Fathom.SnmpAgentXSubagent.StopAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+static Fathom.SnmpAgentXConfigurationExtensions.WithAgentX(this Fathom.FathomConfiguration! configuration, System.Action<Fathom.SnmpAgentXOptions!>! configure) -> Fathom.FathomConfiguration!
 static Fathom.SnmpAgentXRegistration.operator !=(Fathom.SnmpAgentXRegistration? left, Fathom.SnmpAgentXRegistration? right) -> bool
 static Fathom.SnmpAgentXRegistration.operator ==(Fathom.SnmpAgentXRegistration? left, Fathom.SnmpAgentXRegistration? right) -> bool
 static Fathom.SnmpAgentXServiceCollectionExtensions.AddAgentXMaster(this Fathom.ISnmpAgentBuilder! builder, System.Action<Fathom.SnmpAgentXMasterOptions!>? configure = null) -> Fathom.ISnmpAgentBuilder!

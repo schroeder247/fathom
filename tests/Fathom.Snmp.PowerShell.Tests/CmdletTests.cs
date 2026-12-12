@@ -1137,7 +1137,7 @@ public sealed class CmdletTests : IAsyncLifetime
             .Select(p => (ParameterMetadata)p.BaseObject)
             .ToDictionary(p => p.Name, p => p.ParameterType);
 
-        string[] keys = [.. FathomConfigurationJson.Default.FathomConfiguration.Properties.Select(p => p.Name)];
+        string[] keys = [.. FathomConfigurationJson.Default.FathomConfiguration.Properties.Where(p => !p.IsExtensionData).Select(p => p.Name)];
         Assert.All(keys, key => Assert.Contains(key, parameters.Keys));
         Assert.Equal(typeof(IDictionary), parameters["Environments"]);
         Assert.Equal(typeof(IDictionary), parameters["Watches"]);

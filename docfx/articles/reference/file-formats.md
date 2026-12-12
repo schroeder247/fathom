@@ -342,7 +342,7 @@ null values are written.
 
 | Route | Returns |
 | --- | --- |
-| `GET /configuration` | the configuration as nested objects with the configuration's own key names, secrets as `***` |
+| `GET /configuration` | the configuration as nested objects with the configuration's own key names, the packages' sections (`Store`, `AgentX`) included, secrets as `***` |
 | `PUT /configuration/{key}` | a JSON value for the key, its parts separated by `/`: `204`; `405` unless `Api: Writable`; `400` with the reason when the write is refused |
 | `GET /environments` | `[ { "name", "targets", "scopes": [ … ] } ]` |
 | `GET /targets`, `GET /environments/{env}/targets`, `GET /targets/{name}` | `{ "name", "address", "version", "tags": { … }, "identity": { "objectId", "model", "vendor", "enterprise", "modules" } }`, `identity` `null` until identified; never a credential |

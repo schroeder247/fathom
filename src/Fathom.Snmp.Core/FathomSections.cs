@@ -137,8 +137,71 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
     public static void Bind(IConfiguration section, FathomConfiguration graph, IEnumerable<string> claimed, FathomUncheckedSections noted)
     {
         string[] claims = [.. claimed];
-        Unclaimed(section, claims).Bind(graph, binder => binder.ErrorOnUnknownConfiguration = true);
+        Bind(section, graph, claims);
         noted.Note(Unchecked(section, claims));
+    }
+
+    /// <summary>
+    /// Bind the core's part of <paramref name="section"/> strictly, and hold each section a part reads (claimed here, or one
+    /// of <see cref="Known"/>) on the graph as it was said (<see cref="FathomConfiguration.Parts"/>), so the one object
+    /// carries the whole configuration. A section held replaces the one the graph held by that name, and leaves the others,
+    /// as a second bind over the same graph layers.
+    /// </summary>
+    public static void Bind(IConfiguration section, FathomConfiguration graph, IEnumerable<string> claimed)
+    {
+        var claims = new HashSet<string>(claimed.Concat(Known.Keys), StringComparer.OrdinalIgnoreCase);
+        new BoundView(section, claims).Bind(graph, binder => binder.ErrorOnUnknownConfiguration = true);
+        foreach (IConfigurationSection part in section.GetChildren().Where(child => claims.Contains(child.Key)))
+            Hold(graph, part.Key, Said(part));
+    }
+
+    /// <summary>Hold a part's section on the graph, or let it go when it says nothing.</summary>
+    public static void Hold(FathomConfiguration graph, string name, System.Text.Json.Nodes.JsonNode? said)
+    {
+        graph.Parts?.Remove(name);                                                        // by any case: the map ignores it
+        if (said is not null)
+        {
+            using var parsed = System.Text.Json.JsonDocument.Parse(said.ToJsonString());
+            (graph.Parts ??= new Dictionary<string, System.Text.Json.JsonElement>(StringComparer.OrdinalIgnoreCase))[name] = parsed.RootElement.Clone();
+        }
+        else if (graph.Parts is { Count: 0 })
+        {
+            graph.Parts = null;
+        }
+    }
+
+    /// <summary>
+    /// A section as a JSON tree, as it was said: a list where its keys are 0, 1, 2; a map otherwise; and a value as text,
+    /// except a whole number, a decimal and true or false, which are held as what they read as, so a file and a fluent
+    /// chain that say the same section hold the same tree. Nothing for a section that says nothing.
+    /// </summary>
+    public static System.Text.Json.Nodes.JsonNode? Said(IConfiguration section)
+    {
+        IConfigurationSection[] children = [.. section.GetChildren()];
+        if (children.Length == 0) return (section as IConfigurationSection)?.Value is { } value ? Plain(value) : null;
+        if (children.Select((child, index) => child.Key == index.ToString(System.Globalization.CultureInfo.InvariantCulture)).All(indexed => indexed))
+        {
+            System.Text.Json.Nodes.JsonNode?[] items = [.. children.Select(Said).Where(item => item is not null)];
+            return items.Length == 0 ? null : new System.Text.Json.Nodes.JsonArray(items);
+        }
+
+        var map = new System.Text.Json.Nodes.JsonObject();
+        foreach (IConfigurationSection child in children)
+            if (Said(child) is { } said) map[child.Key] = said;
+        return map.Count == 0 ? null : map;
+    }
+
+    // A value as text, or as the number or truth it reads as when it reads back as the very same text.
+    private static System.Text.Json.Nodes.JsonValue Plain(string text)
+    {
+        System.Globalization.CultureInfo invariant = System.Globalization.CultureInfo.InvariantCulture;
+        if (long.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign, invariant, out long whole) && whole.ToString(invariant) == text)
+            return System.Text.Json.Nodes.JsonValue.Create(whole);
+        if (double.TryParse(text, System.Globalization.NumberStyles.Float, invariant, out double real) && double.IsFinite(real) && real.ToString(invariant) == text)
+            return System.Text.Json.Nodes.JsonValue.Create(real);
+        if (bool.TryParse(text, out bool truth) && (text == "true" || text == "false" || text == bool.TrueString || text == bool.FalseString))
+            return System.Text.Json.Nodes.JsonValue.Create(truth);
+        return System.Text.Json.Nodes.JsonValue.Create(text);
     }
 
     /// <summary>
@@ -146,7 +209,7 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
     /// net-snmp's name, as the core's own sections are. Which keys are durations is read from the owner's options type,
     /// a property at a time as the configuration is walked.
     /// </summary>
-    public static IConfiguration Typed(IConfigurationSection section, Type options) => new Bound(section, options, Reflected);
+    public static IConfigurationSection Typed(IConfigurationSection section, Type options) => new Bound(section, options, Reflected);
 
     // The type of what a key holds beneath a value of the owner's type: a property's, a list's element, a map's value.
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "an owner's options are bound by the configuration binder's generated code, which keeps every property it binds; a property it does not keep is one it does not bind, and has no value to read")]
@@ -221,7 +284,7 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
                 ? contract.Kind switch
                 {
                     System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object
-                        => contract.Properties.FirstOrDefault(property => string.Equals(property.Name, key, StringComparison.OrdinalIgnoreCase))?.PropertyType,
+                        => contract.Properties.FirstOrDefault(property => !property.IsExtensionData && string.Equals(property.Name, key, StringComparison.OrdinalIgnoreCase))?.PropertyType,
                     System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Dictionary or System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Enumerable
                         => contract.ElementType,
                     _ => null,

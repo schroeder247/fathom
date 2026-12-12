@@ -5161,6 +5161,7 @@ static Fathom.FathomConfigurationExtensions.Environment(this Fathom.FathomConfig
 static Fathom.FathomConfigurationExtensions.Exempt(this Fathom.SnmpTargetOptions! target, params System.Collections.Generic.IEnumerable<string!>! policies) -> Fathom.SnmpTargetOptions!
 static Fathom.FathomConfigurationExtensions.Exempt(this Fathom.SnmpVariableOptions! variable, params System.Collections.Generic.IEnumerable<string!>! policies) -> Fathom.SnmpVariableOptions!
 static Fathom.FathomConfigurationExtensions.Exempt<T>(this T! words, params System.Collections.Generic.IEnumerable<string!>! policies) -> T!
+static Fathom.FathomConfigurationExtensions.GetSection(this Fathom.FathomConfiguration! configuration, string! name, System.Type? options = null) -> Microsoft.Extensions.Configuration.IConfigurationSection!
 static Fathom.FathomConfigurationExtensions.Modify(this Fathom.FathomPolicyOptions! policy, System.Action<Fathom.FathomPolicySetOptions!>! set) -> Fathom.FathomPolicyOptions!
 static Fathom.FathomConfigurationExtensions.Observing(this Fathom.FathomPolicyOptions! policy, string! condition) -> Fathom.FathomPolicyOptions!
 static Fathom.FathomConfigurationExtensions.Observing(this Fathom.FathomPolicyOptions! policy, System.Func<Fathom.SnmpVariableSample!, bool>! condition) -> Fathom.FathomPolicyOptions!
@@ -5225,6 +5226,8 @@ static Fathom.FathomConfigurationExtensions.WithPort(this Fathom.SnmpChannelOpti
 static Fathom.FathomConfigurationExtensions.WithProvider(this Fathom.FathomLoggingOptions! logging, string! alias, Microsoft.Extensions.Logging.LogLevel level) -> Fathom.FathomLoggingOptions!
 static Fathom.FathomConfigurationExtensions.WithRate<T>(this T! words, double perSecond) -> T!
 static Fathom.FathomConfigurationExtensions.WithRetries<T>(this T! words, int retries) -> T!
+static Fathom.FathomConfigurationExtensions.WithSection(this Fathom.FathomConfiguration! configuration, string! name, Microsoft.Extensions.Configuration.IConfiguration! section) -> Fathom.FathomConfiguration!
+static Fathom.FathomConfigurationExtensions.WithSection<TOptions>(this Fathom.FathomConfiguration! configuration, TOptions! options, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TOptions!>! contract) -> Fathom.FathomConfiguration!
 static Fathom.FathomConfigurationExtensions.WithSecurity(this Fathom.FathomConfiguration! configuration, System.Action<Fathom.SnmpSecurityOptions!>! configure) -> Fathom.FathomConfiguration!
 static Fathom.FathomConfigurationExtensions.WithServes(this Fathom.SnmpAgentOptions! agent, string! path) -> Fathom.SnmpAgentOptions!
 static Fathom.FathomConfigurationExtensions.WithSetting(this Fathom.FathomSinkOptions! sink, string! key, bool value) -> Fathom.FathomSinkOptions!
@@ -6551,6 +6554,7 @@ virtual Fathom.SnmpChannelDecorator.WalkAsync(Fathom.SnmpObjectReference root, S
 ~Fathom.FathomConfigurationJson.AuthProtocol.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.Snmp.AuthProtocol>
 ~Fathom.FathomConfigurationJson.Boolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<bool>
 ~Fathom.FathomConfigurationJson.BoundedChannelFullMode.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Threading.Channels.BoundedChannelFullMode>
+~Fathom.FathomConfigurationJson.DictionaryStringJsonElement.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>>
 ~Fathom.FathomConfigurationJson.Double.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<double>
 ~Fathom.FathomConfigurationJson.FathomApiOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomApiOptions>
 ~Fathom.FathomConfigurationJson.FathomBreakerOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomBreakerOptions>
@@ -6583,6 +6587,7 @@ virtual Fathom.SnmpChannelDecorator.WalkAsync(Fathom.SnmpObjectReference root, S
 ~Fathom.FathomConfigurationJson.IListSnmpVariableOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IList<Fathom.SnmpVariableOptions>>
 ~Fathom.FathomConfigurationJson.IListString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IList<string>>
 ~Fathom.FathomConfigurationJson.Int32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int>
+~Fathom.FathomConfigurationJson.JsonElement.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.JsonElement>
 ~Fathom.FathomConfigurationJson.LogLevel.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Microsoft.Extensions.Logging.LogLevel>
 ~Fathom.FathomConfigurationJson.NullableDouble.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<double?>
 ~Fathom.FathomConfigurationJson.NullableInt32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int?>

@@ -24,6 +24,8 @@ New-FathomConfiguration emits a FathomConfiguration — the configuration, the s
 
 With no -Properties the configuration is empty. With -Properties it starts from what it is given: a hashtable in the configuration's shape (`@{ Environments = @{ lab = @{ ... } } }`), the current context (`Get-FathomContext | New-FathomConfiguration`, the context's configuration as a writable copy), or another FathomConfiguration. Whatever the form, it passes through the one flattening every configuration goes through and is bound afresh, so the result is always a new object: writing it never changes the context or the configuration it came from. A section that holds no words is dropped on the way, so an environment declared with no words and no scopes does not survive the copy.
 
+The sections Fathom's packages read, `Store` and `AgentX`, are members of the object too, though the shell loads neither package: each reads as the hashtable a file's section is, and is written whole (`$configuration.Store = @{ BatchSize = 500 }`, or `$null` to take it away). What is read is a copy, so a change to it is refused rather than lost; Get-FathomConfiguration -AsHashtable gives the whole configuration as a hashtable to edit, and New-FathomConfiguration makes the object again.
+
 The lab the examples below run against is described in about_Fathom.
 
 ## EXAMPLES
@@ -47,6 +49,8 @@ Agents       : {}
 Watches      : {}
 Sinks        : {}
 Api          :
+Store        :
+AgentX       :
 ```
 
 An empty configuration: every section the configuration has, none of them written yet.
@@ -150,6 +154,21 @@ Fathom:
 ```
 
 The configuration the builder wrote, as the file says it: Set-FathomContext -Path ./fathom.yaml makes the same context. Written with -IncludeSecret, the file keeps the community and works as it stands.
+
+### EXAMPLE 6
+```powershell
+$configuration = New-FathomConfiguration
+$configuration.Store = @{ BatchSize = 500; Retention = '30d' }
+$configuration.Store.BatchSize
+$configuration.Store.Retention
+```
+
+```Output
+500
+30.00:00:00
+```
+
+The store's section, written on the object whole and read back from it: an export, or a context made from the object, carries it to the store.
 
 ## PARAMETERS
 

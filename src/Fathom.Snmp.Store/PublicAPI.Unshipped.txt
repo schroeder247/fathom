@@ -6,6 +6,7 @@ Fathom.FathomSampleStore.Options.get -> Fathom.FathomStoreOptions!
 Fathom.FathomSampleStore.ReadAsync(System.Linq.Expressions.Expression<System.Func<Fathom.SampleRecord!, bool>!>? where = null, Fathom.SnmpMib? mib = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
 Fathom.FathomSampleStore.WriteAsync(System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Fathom.FathomSampleStore.Written.get -> long
+Fathom.FathomStoreConfigurationExtensions
 Fathom.FathomStoreDbContext
 Fathom.FathomStoreDbContext.FathomStoreDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Fathom.FathomStoreDbContext!>! options) -> void
 Fathom.FathomStoreDbContext.Samples.get -> Microsoft.EntityFrameworkCore.DbSet<Fathom.SampleRecord!>!
@@ -48,6 +49,7 @@ override Fathom.FathomStoreDbContext.OnModelCreating(Microsoft.EntityFrameworkCo
 override Fathom.FathomStoreOptions.Equals(object? obj) -> bool
 override Fathom.FathomStoreOptions.GetHashCode() -> int
 override Fathom.FathomStoreOptions.ToString() -> string!
+static Fathom.FathomStoreConfigurationExtensions.WithStore(this Fathom.FathomConfiguration! configuration, System.Action<Fathom.FathomStoreOptions!>! configure) -> Fathom.FathomConfiguration!
 static Fathom.FathomStoreOptions.operator !=(Fathom.FathomStoreOptions? left, Fathom.FathomStoreOptions? right) -> bool
 static Fathom.FathomStoreOptions.operator ==(Fathom.FathomStoreOptions? left, Fathom.FathomStoreOptions? right) -> bool
 static Fathom.FathomStoreServiceCollectionExtensions.AddFathomStore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Microsoft.EntityFrameworkCore.DbContextOptionsBuilder!>! database, System.Action<Fathom.FathomStoreOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

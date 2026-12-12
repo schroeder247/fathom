@@ -6,6 +6,20 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **The configuration object is the whole configuration, the packages' sections included.** `FathomConfiguration` now
+  holds the sections parts beyond the core read (`Store`, `AgentX`, and any a part claims with `AddFathomSection`) as the
+  configuration said them, so composing through the object never drops one: a file bound into it, a hashtable cast to it
+  and a chain that wrote it keep them through `ToDictionary`, `ToJson`, a rebind, an export, and a context made from the
+  object, which hands each section to its package. A secret in one, by its name, is withheld for a reader as the core's
+  are. In C#, `WithStore` (Fathom.Snmp.Store) and `WithAgentX` (Fathom.Snmp.AgentX) write their section over what the
+  object said, each key as it differs from the defaults, and a part of your own does the same with
+  `configuration.GetSection(name, typeof(TOptions))` and `configuration.WithSection(options, contract)`;
+  `WithSection(name, section)` writes one from any configuration. In the shell the object and its hashtable turn into
+  each other: `Get-FathomConfiguration -AsHashtable` takes a configuration from the pipeline (`$configuration |
+  Get-FathomConfiguration -AsHashtable`), and `New-FathomConfiguration $hashtable` makes the object again; `$configuration.Store`
+  and `$configuration.AgentX` read each section as a hashtable and are set whole. The `Store` and `AgentX` examples of the
+  configuration reference are shown in C# beside their YAML and held to it by `ConfigurationPairTests`.
+
 - **Every exported configuration runs again, a PowerShell data file among them.** `Export-FathomConfiguration -Path
   fathom.psd1` writes the configuration as the hashtable `-Properties` takes, and `Set-FathomContext -Path` and
   `Import-FathomConfiguration -Path` read a `.psd1` back as they read YAML: its overlay beside it, the environment and a
@@ -383,6 +397,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **A whole number in the configuration's dictionary is a whole number.** `FathomConfiguration.ToDictionary`, and the
+  hashtable `Get-FathomConfiguration -AsHashtable` gives, returned every number as a double (`Retries = 1.0`, `"Retries":
+  1.0` from `ConvertTo-Json`): a conditional of a long and a double is a double. A whole number is now a long.
 
 - **A claimed section reads durations as the core's do.** `Store: FlushInterval: 10s` and `AgentX: Master: Timeout: 5s`
   were refused, since the sections other packages claim read only `TimeSpan` text; every claimed section now reads

@@ -84,6 +84,24 @@ public sealed partial class FathomConfiguration
 
     /// <summary>What wraps every channel this context mints.</summary>
     internal List<Func<ISnmpChannel, ISnmpChannel>> ChannelDecorators { get; } = [];
+
+    /// <summary>
+    /// <b>The sections parts beyond the core read</b> — <c>Store</c>, <c>AgentX</c>, any a part claims with
+    /// <c>AddFathomSection</c> — held as the configuration said them and written beside the core's keys, so the one object
+    /// carries the whole configuration: a file read into it, a hashtable cast to it and a fluent chain that wrote it leave
+    /// by every exit (<see cref="ToDictionary"/>, a context, an export) with those sections still in them. Internal, and
+    /// extension data rather than a key: the core does not know the parts' types, so a part reads its section with
+    /// <see cref="FathomConfigurationExtensions.GetSection"/> and writes it with <c>WithSection</c>. A field, because the
+    /// configuration binder's generator walks every property of the type it binds, internal ones included, and has no
+    /// binding for JSON; the JSON contract, which writes it, reads fields it is told to.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonExtensionData]
+    [System.Text.Json.Serialization.JsonInclude]
+    internal Dictionary<string, System.Text.Json.JsonElement>? Parts;
+
+    /// <summary>A part's section as this configuration holds it, as a tree of its own; <see langword="null"/> when it holds none.</summary>
+    internal System.Text.Json.Nodes.JsonNode? Part(string name)
+        => Parts is not null && Parts.TryGetValue(name, out System.Text.Json.JsonElement held) ? System.Text.Json.Nodes.JsonNode.Parse(held.GetRawText()) : null;
 }
 
 /// <summary>

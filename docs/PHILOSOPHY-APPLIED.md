@@ -1510,6 +1510,21 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   environment file it also wrote was dropped (asked by the maintainer): nothing read one back as a configuration, and a
   container's secrets are better as a key-per-file directory. Rejected: reading `.env` as a file, since its variables are
   the process's environment, which every face already lays over the file.
+- *The object carries every section.* Composition is through the configuration object, so the object holds the sections
+  parts beyond the core read (`Store`, `AgentX`, a claimed one) as they were said: JSON extension data on an internal field,
+  written by the generated contract beside the core's keys, filled wherever the core binds, withheld by a secret's name for
+  a reader (asked by the maintainer: "make sure we adhere to the principle everywhere"). A field, because the
+  configuration binder's generator walks internal properties too and cannot bind JSON. A part reads its section with
+  `GetSection(name, type)` and writes it with `WithSection(options, contract)`, through its own generated JSON contract,
+  each key as it differs from the defaults; `WithStore` and `WithAgentX` are those two calls. Values are held as text,
+  except a whole number, a decimal and true or false that read back as the same text, so a file and a chain that say the
+  same section hold the same tree; a duration keeps the form it was written in (`15s` in a file, `00:00:15` from a chain),
+  since the core does not know which of a part's keys are durations. In the shell the object and the hashtable convert
+  both ways, and `Store` and `AgentX` are members of the object (`Fathom.types.ps1xml`), read as a read-only hashtable and
+  set whole, so a change to a copy is refused rather than lost. Rejected: a public property per known section, which would
+  make `Store` a core key the core cannot type; a live, writable hashtable, which needs a write-through dictionary at every
+  depth for what one assignment says; and `Set-FathomContext -Store`, which would need the core to publish its list of
+  packages' sections, where `-Properties` and the hashtable already say it.
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

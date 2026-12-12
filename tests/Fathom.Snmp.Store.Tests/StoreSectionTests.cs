@@ -69,4 +69,43 @@ public sealed class StoreSectionTests
         FathomStoreOptions said = context.Services.GetRequiredService<FathomSampleStore>().Options;
         Assert.Equal((TimeSpan.FromSeconds(15), TimeSpan.FromDays(90)), (said.FlushInterval, said.Retention));
     }
+
+    /// <summary>
+    /// The store's words written on the configuration object (<c>WithStore</c>) are the section a file says: over what the
+    /// object already held, each key as it differs from the store's defaults, and handed to the store by a context made
+    /// from the object, as a file's section is.
+    /// </summary>
+    [Fact]
+    public async Task WithStore_writes_the_section_on_the_object_and_a_context_hands_it_to_the_store()
+    {
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        FathomConfiguration configuration = FathomConfiguration.Bind(File(("Retention", "30d")).GetSection("Fathom"))
+            .WithStore(store => store.BatchSize = 500);
+
+        var said = (IReadOnlyDictionary<string, object?>)FathomConfiguration.ToDictionary(configuration)["Store"]!;
+        Assert.Equal(["BatchSize", "Retention"], said.Keys.Order(StringComparer.Ordinal));          // FlushInterval is its default, and says nothing
+        Assert.Equal(500L, said["BatchSize"]);
+
+        await using FathomContext context = FathomContext.From(configuration, services => services.AddFathomStore(db => db.UseSqlite(connection)));
+        FathomStoreOptions kept = context.Services.GetRequiredService<FathomSampleStore>().Options;
+        Assert.Equal((500, TimeSpan.FromDays(30), TimeSpan.FromSeconds(10)), (kept.BatchSize, kept.Retention, kept.FlushInterval));
+    }
+
+    /// <summary>Every word of the store survives the object: each set on it, written, and read back the same.</summary>
+    [Fact]
+    public void Every_store_word_written_on_the_object_reads_back_the_same()
+    {
+        var chosen = new FathomStoreOptions { BatchSize = 7, FlushInterval = TimeSpan.FromSeconds(3), Retention = TimeSpan.FromHours(5) };
+        System.Reflection.PropertyInfo[] words = typeof(FathomStoreOptions).GetProperties();
+        Assert.All(words, word => Assert.NotEqual(word.GetValue(new FathomStoreOptions()), word.GetValue(chosen)));   // a new word is chosen here too
+
+        FathomConfiguration configuration = new FathomConfiguration().WithStore(store =>
+        {
+            foreach (System.Reflection.PropertyInfo word in words) word.SetValue(store, word.GetValue(chosen));
+        });
+
+        var read = new FathomStoreOptions();
+        configuration.GetSection("Store", typeof(FathomStoreOptions)).Bind(read, binder => binder.ErrorOnUnknownConfiguration = true);
+        Assert.Equal(chosen, read);
+    }
 }

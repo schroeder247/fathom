@@ -46,8 +46,9 @@ public sealed partial class FathomConfiguration
         var options = new FathomConfiguration();
         // Strict: a key the graph does not have is a typo, and the framework's own switch refuses it naming
         // the key -- so `Objcets:` fails here rather than watching nothing. A section another part claimed is that
-        // part's to bind (CONVENTIONS §2b), so the core binds the rest.
-        FathomClaimedSection.Unclaimed(section, claimed).Bind(options, binder => binder.ErrorOnUnknownConfiguration = true);
+        // part's to bind (CONVENTIONS §2b), so the core binds the rest -- and holds that section as it was said, so the
+        // object carries the whole configuration to every exit.
+        FathomClaimedSection.Bind(section, options, claimed);
 
         // Checked here, not at the first poll. An unparseable endpoint or a variable with no OidPrefix is a
         // typo, and a typo should stop a deployment starting -- with the path to it -- rather than make one
@@ -220,8 +221,9 @@ public sealed partial class FathomConfiguration
     {
         IReadOnlyDictionary<string, object?> withheld = redactor is null ? ToRedactedDictionary(configuration) : ToRedactedDictionary(configuration, redactor);
         var view = new FathomConfiguration();
-        // Unvalidated: a withheld key ("***" where hex was) is not a configuration to compose, only to read.
-        ToConfiguration((System.Collections.IDictionary)withheld).Bind(view, binder => binder.ErrorOnUnknownConfiguration = true);
+        // Unvalidated: a withheld key ("***" where hex was) is not a configuration to compose, only to read. The parts'
+        // sections the configuration holds are held by the view too.
+        FathomClaimedSection.Bind(ToConfiguration((System.Collections.IDictionary)withheld), view, Origin(configuration).Parts?.Select(part => part.Key) ?? []);
         Views.AddOrUpdate(view, new View(Origin(configuration), Shape(view)));
         return view;
     }
@@ -261,6 +263,16 @@ public sealed partial class FathomConfiguration
     {
         foreach (JsonPropertyInfo property in info.Properties)
         {
+            // The parts' sections are held as said, so no type marks their secrets: a key is withheld by its name, as the
+            // marks every model registers name them (IsSecretKey) -- a Password beneath Store is withheld as one beneath Security.
+            if (property.IsExtensionData && property.Get is { } held)
+            {
+                property.Get = owner => held(owner) is Dictionary<string, JsonElement> parts
+                    ? parts.ToDictionary(part => part.Key, part => Element(Withheld(JsonNode.Parse(part.Value.GetRawText()), part.Key, mask)), StringComparer.OrdinalIgnoreCase)
+                    : null;
+                continue;
+            }
+
             if (property.AttributeProvider?.GetCustomAttributes(typeof(SecretAttribute), inherit: true)
                 is not [SecretAttribute mark] || property.Get is not { } read) continue;
 
@@ -285,6 +297,22 @@ public sealed partial class FathomConfiguration
             };
         }
     }
+
+    private static JsonElement Element(JsonNode? node)
+    {
+        using var parsed = JsonDocument.Parse(node?.ToJsonString() ?? "null");
+        return parsed.RootElement.Clone();
+    }
+
+    // A part's section with every value a secret's name reads withheld, the rest copied as it is.
+    private static JsonNode? Withheld(JsonNode? node, string? path, Func<string, string> mask) => node switch
+    {
+        JsonObject map => new JsonObject(map.Select(entry => KeyValuePair.Create(entry.Key, Withheld(entry.Value, path is null ? entry.Key : ConfigurationPath.Combine(path, entry.Key), mask)))),
+        JsonArray list => new JsonArray([.. list.Select((item, index) => Withheld(item, ConfigurationPath.Combine(path ?? string.Empty, index.ToString(System.Globalization.CultureInfo.InvariantCulture)), mask))]),
+        JsonValue value when path is not null && IsSecretKey(path) => JsonValue.Create(mask(value.ToString())),
+        { } other => other.DeepClone(),
+        null => null,
+    };
 
     /// <summary>What a classified key is replaced by — a marker an operator reads as "withheld", not a value.</summary>
     private const string Redaction = "***";
@@ -330,14 +358,15 @@ public sealed partial class FathomConfiguration
     public static FathomConfiguration Bind(System.Collections.IDictionary configuration) => Bind(ToConfiguration(configuration));
 
     // A JSON tree as plain dictionaries, lists and values; nothing empty survives.
-    private static object? Plain(JsonNode? node) => node switch
+    internal static object? Plain(JsonNode? node) => node switch
     {
         JsonObject o => o.Select(p => (p.Key, Value: Plain(p.Value))).Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase) is { Count: > 0 } d ? d : null,
         JsonArray a => a.Select(Plain).Where(v => v is not null).ToList() is { Count: > 0 } l ? l : null,
         JsonValue v => v.GetValueKind() switch
         {
             JsonValueKind.String => v.GetValue<string>(),
-            JsonValueKind.Number => v.TryGetValue(out long whole) ? whole : v.GetValue<double>(),
+            // Boxed apiece: a conditional of long and double is a double, and gave every whole number back as one.
+            JsonValueKind.Number => v.TryGetValue(out long whole) ? (object)whole : v.GetValue<double>(),
             JsonValueKind.True => true,
             JsonValueKind.False => false,
             _ => null,
