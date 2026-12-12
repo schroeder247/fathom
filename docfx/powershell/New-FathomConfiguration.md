@@ -36,21 +36,20 @@ New-FathomConfiguration
 ```
 
 ```Output
-Exchange     :
-Logging      :
-Security     :
-Mibs         :
-Identify     :
-Policies     : {}
-Environments : {}
-Channels     : {}
-Receivers    : {}
-Agents       : {}
-Watches      : {}
-Sinks        : {}
-Api          :
-Store        :
-AgentX       :
+Environments : (none)
+Watches      : (none)
+Policies     : (none)
+Users        : (none)
+Channels     : (none)
+Receivers    : (none)
+Agents       : (none)
+Sinks        : (none)
+Mibs         : (none)
+Identify     : (none)
+Logging      : (default)
+Api          : (none)
+Store        : (none)
+AgentX       : (none)
 ```
 
 An empty configuration: every section the configuration has, none of them written yet.

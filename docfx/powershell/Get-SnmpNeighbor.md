@@ -39,14 +39,9 @@ Get-SnmpNeighbor -Target core-1
 ```
 
 ```Output
-Local               : core-1:Gi1/0/1
-ChassisId           : 00:1A:2B:00:00:02
-ChassisIdSubtype    : MacAddress
-PortId              : Gi1/0/24
-PortDescription     :
-SystemName          : core-2
-SystemDescription   :
-ManagementAddresses : {127.0.0.1}
+Target             Port           Neighbor             NeighborPort   Address
+------             ----           --------             ------------   -------
+core-1             Gi1/0/1        core-2               Gi1/0/24       127.0.0.1
 ```
 
 core-1 hears core-2 on its uplink Gi1/0/1, at core-2's port Gi1/0/24, managed at 127.0.0.1.

@@ -23,7 +23,7 @@ ConvertTo-SnmpUsmKey [-Passphrase] <SecureString> [[-Auth] <AuthProtocol>] [-Pri
 
 RFC 3414 §2.6 expands an SNMPv3 passphrase to a key before any engine is involved. That key authenticates as the user against every engine, and it is not the words somebody typed and may have typed elsewhere too, so it is what a secret store should hold. ConvertTo-SnmpUsmKey computes it, offline: it sends nothing and needs no context.
 
-It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
+It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. A key is a passphrase's equal, so the screen never shows one: the view says which keys there are and how long, and the object holds them for the file or vault they go to (`$key.AuthKey`, `Select-Object AuthKey, PrivKey`). The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
 
 A passphrase is a secure string, never text on the command line, where the shell's history and a transcript keep what was typed: take it with `Read-Host -AsSecureString` or from a vault. The examples below build theirs from text only so that they run unattended.
 
@@ -34,16 +34,19 @@ The lab the examples below run against is described in about_Fathom.
 ### EXAMPLE 1
 ```powershell
 $passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
-ConvertTo-SnmpUsmKey -Passphrase $passphrase
+$key = ConvertTo-SnmpUsmKey -Passphrase $passphrase
+$key
+$key.AuthKey
 ```
 
 ```Output
-      Auth AuthKey
-      ---- -------
-HmacSha256 C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6
+Auth         Priv     Keys
+----         ----     ----
+HmacSha256            AuthKey (32 bytes, withheld)
+C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6
 ```
 
-The authentication key for a passphrase, under HMAC-SHA-256 when no protocol is named.
+The authentication key for a passphrase, under HMAC-SHA-256 when no protocol is named: withheld from the screen, and read from the object.
 
 ### EXAMPLE 2
 ```powershell
@@ -53,10 +56,9 @@ ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha1 -Priv Aes128 -PrivPa
 ```
 
 ```Output
-Auth    : HmacSha1
-AuthKey : A41CC3E62D2E6C725FBD4A3CBD3E02D81DDB3916
-Priv    : Aes128
-PrivKey : FF5E085A0EA62531C893B91E7341EE760C10C5F6
+Auth : HmacSha1
+Priv : Aes128
+Keys : AuthKey (20 bytes, withheld), PrivKey (20 bytes, withheld)
 ```
 
 An authentication key and a privacy key, each from its own passphrase.
@@ -68,11 +70,13 @@ $passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
 ```
 
 ```Output
-Auth    : HmacMd5
-AuthKey : 2745D1907FDD0B07994B39D40CEFCC8F
+Auth : HmacMd5
+Priv :
+Keys : AuthKey (16 bytes, withheld)
 
-Auth    : HmacSha384
-AuthKey : C4161562E923745D03F406E7515C1537B2AC196081E0F21848BC552A9287421B8DF7E0257799A2D8D448C101D80A68DF
+Auth : HmacSha384
+Priv :
+Keys : AuthKey (48 bytes, withheld)
 ```
 
 Rows from the pipeline bind by property name: the same passphrase gives a different key under each hash.
@@ -190,7 +194,7 @@ A row with a Passphrase property, and optionally Auth, Priv and PrivPassphrase.
 ## OUTPUTS
 
 ### Fathom.SnmpUsmKey
-A PSObject: Auth, AuthKey, and with -Priv, Priv and PrivKey. The keys are uppercase hex.
+A PSObject: Auth, AuthKey, and with -Priv, Priv and PrivKey. The keys are uppercase hex, on the object and never in its view.
 
 ## NOTES
 

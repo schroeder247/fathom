@@ -114,7 +114,6 @@ Get-SnmpMibNode -Name acmeFanSpeed | Format-List
 acmeFanChassis
 
 Name        : acmeFanSpeed
-Oid         : 1.3.6.1.4.1.99999.7.2.1.3
 Module      : ACME-FAN-MIB
 Kind        : Column
 Syntax      : Gauge32
@@ -122,6 +121,7 @@ Access      : ReadOnly
 Units       : rpm
 DisplayHint :
 Enumeration :
+Index       :
 Description : How fast it turns.
 ```
 
@@ -194,11 +194,11 @@ Get-SnmpMibNode -Module ACME-PSU-MIB
 ```
 
 ```Output
-Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-acmePsu                    1.3.6.1.4.1.99999.8        Node                        NotAccessible
-acmePsuCount               1.3.6.1.4.1.99999.8.1      Scalar     Integer32        ReadOnly
-acmePsuWatts               1.3.6.1.4.1.99999.8.2      Scalar     Integer32        ReadOnly
+Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+acmePsu                    ACME-PSU-MIB         Node                        NotAccessible
+acmePsuCount               ACME-PSU-MIB         Scalar     Integer32        ReadOnly
+acmePsuWatts               ACME-PSU-MIB         Scalar     Integer32        ReadOnly
 ```
 
 Every node the imported module defines, in OID order.

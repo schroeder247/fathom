@@ -2435,7 +2435,7 @@ AuthKey      : ***</maml:para>
     <maml:description>
       <maml:para>RFC 3414 §2.6 expands an SNMPv3 passphrase to a key before any engine is involved. That key authenticates as the user against every engine, and it is not the words somebody typed and may have typed elsewhere too, so it is what a secret store should hold. ConvertTo-SnmpUsmKey computes it, offline: it sends nothing and needs no context.
 
-It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
+It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. A key is a passphrase's equal, so the screen never shows one: the view says which keys there are and how long, and the object holds them for the file or vault they go to (`$key.AuthKey`, `Select-Object AuthKey, PrivKey`). The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
 
 A passphrase is a secure string, never text on the command line, where the shell's history and a transcript keep what was typed: take it with `Read-Host -AsSecureString` or from a vault. The examples below build theirs from text only so that they run unattended.
 
@@ -2578,7 +2578,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>Fathom.SnmpUsmKey</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>A PSObject: Auth, AuthKey, and with -Priv, Priv and PrivKey. The keys are uppercase hex.</maml:para>
+          <maml:para>A PSObject: Auth, AuthKey, and with -Priv, Priv and PrivKey. The keys are uppercase hex, on the object and never in its view.</maml:para>
         </maml:description>
       </command:returnValue>
     </command:returnValues>
@@ -2593,12 +2593,15 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
-ConvertTo-SnmpUsmKey -Passphrase $passphrase</dev:code>
+$key = ConvertTo-SnmpUsmKey -Passphrase $passphrase
+$key
+$key.AuthKey</dev:code>
         <dev:remarks>
-          <maml:para>      Auth AuthKey
-      ---- -------
-HmacSha256 C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6</maml:para>
-          <maml:para>The authentication key for a passphrase, under HMAC-SHA-256 when no protocol is named.</maml:para>
+          <maml:para>Auth         Priv     Keys
+----         ----     ----
+HmacSha256            AuthKey (32 bytes, withheld)
+C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6</maml:para>
+          <maml:para>The authentication key for a passphrase, under HMAC-SHA-256 when no protocol is named: withheld from the screen, and read from the object.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -2609,10 +2612,9 @@ HmacSha256 C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6</mam
 $privacy = ConvertTo-SecureString -String 'priv-pass' -AsPlainText -Force
 ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha1 -Priv Aes128 -PrivPassphrase $privacy | Format-List</dev:code>
         <dev:remarks>
-          <maml:para>Auth    : HmacSha1
-AuthKey : A41CC3E62D2E6C725FBD4A3CBD3E02D81DDB3916
-Priv    : Aes128
-PrivKey : FF5E085A0EA62531C893B91E7341EE760C10C5F6</maml:para>
+          <maml:para>Auth : HmacSha1
+Priv : Aes128
+Keys : AuthKey (20 bytes, withheld), PrivKey (20 bytes, withheld)</maml:para>
           <maml:para>An authentication key and a privacy key, each from its own passphrase.</maml:para>
         </dev:remarks>
       </command:example>
@@ -2623,11 +2625,13 @@ PrivKey : FF5E085A0EA62531C893B91E7341EE760C10C5F6</maml:para>
         <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
 [pscustomobject]@{ Passphrase = $passphrase; Auth = 'HmacMd5' }, [pscustomobject]@{ Passphrase = $passphrase; Auth = 'HmacSha384' } | ConvertTo-SnmpUsmKey | Format-List</dev:code>
         <dev:remarks>
-          <maml:para>Auth    : HmacMd5
-AuthKey : 2745D1907FDD0B07994B39D40CEFCC8F
+          <maml:para>Auth : HmacMd5
+Priv :
+Keys : AuthKey (16 bytes, withheld)
 
-Auth    : HmacSha384
-AuthKey : C4161562E923745D03F406E7515C1537B2AC196081E0F21848BC552A9287421B8DF7E0257799A2D8D448C101D80A68DF</maml:para>
+Auth : HmacSha384
+Priv :
+Keys : AuthKey (48 bytes, withheld)</maml:para>
           <maml:para>Rows from the pipeline bind by property name: the same passphrase gives a different key under each hash.</maml:para>
         </dev:remarks>
       </command:example>
@@ -4526,7 +4530,7 @@ False</maml:para>
       <command:noun>SnmpArpEntry</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Interface (the ifIndex it was learned on), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). An entry does not say which device it came from; when several devices are piped in, add that yourself (Example 2).
+      <maml:para>Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Target (the device it came from), Interface (the ifIndex it was learned on), InterfaceName (that interface's ifName, else its ifDescr, read in one request for the interfaces the cache names; empty where the device answers neither), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). The view names the interface, and shows its number only where the device gave no name.
 
 Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address, not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
@@ -4678,10 +4682,10 @@ Which target a call addresses, and the lab the examples below run against, are w
     <command:returnValues>
       <command:returnValue>
         <dev:type>
-          <maml:name>System.Management.Automation.PSObject</maml:name>
+          <maml:name>Fathom.SnmpArpEntry</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>One per entry, with the type name Fathom.SnmpArpEntry: Interface, Address, PhysicalAddress, Type, State.</maml:para>
+          <maml:para>One per entry: Target, Interface, InterfaceName, Address, PhysicalAddress, Type, State.</maml:para>
         </maml:description>
       </command:returnValue>
     </command:returnValues>
@@ -4697,25 +4701,23 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:introduction>
         <dev:code>Get-SnmpArpEntry -Target core-1</dev:code>
         <dev:remarks>
-          <maml:para>Target             Address                                  PhysicalAddress   Interface State
-------             -------                                  ---------------   --------- -----
-core-1             10.40.0.9                                001A2B000009              1 Reachable</maml:para>
-          <maml:para>core-1's one cache entry: 10.40.0.9, learned on interface 1.</maml:para>
+          <maml:para>Target             Address                                  PhysicalAddress   Interface      State
+------             -------                                  ---------------   ---------      -----
+core-1             10.40.0.9                                001A2B000009      Gi1/0/1        Reachable</maml:para>
+          <maml:para>core-1's one cache entry: 10.40.0.9, learned on Gi1/0/1.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>foreach ($name in 'core-1', 'core-2') {
-    Get-SnmpArpEntry -Target $name | Select-Object -Property @{ Name = 'Target'; Expression = { $name } }, Address, PhysicalAddress, Interface
-}</dev:code>
+        <dev:code>'core-1', 'core-2' | Get-SnmpArpEntry | Select-Object -Property Target, Address, InterfaceName, Interface</dev:code>
         <dev:remarks>
-          <maml:para>Target Address   PhysicalAddress Interface
------- -------   --------------- ---------
-core-1 10.40.0.9 001A2B000009            1
-core-2 10.40.0.9 001A2B000009            1</maml:para>
-          <maml:para>Both switches' caches, with the device each entry came from added as a column.</maml:para>
+          <maml:para>Target Address   InterfaceName Interface
+------ -------   ------------- ---------
+core-1 10.40.0.9 Gi1/0/1               1
+core-2 10.40.0.9 Gi1/0/24              1</maml:para>
+          <maml:para>Both switches' caches in one list, each entry naming its device, and the interface's number beside its name, selected from the object.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -4836,10 +4838,10 @@ Which target a call addresses, and the lab the examples below run against, are w
     <command:returnValues>
       <command:returnValue>
         <dev:type>
-          <maml:name>System.Management.Automation.PSObject</maml:name>
+          <maml:name>Fathom.SnmpIdentityView</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>One per device, with the type name Fathom.SnmpIdentityView: Target, Model, Vendor, Enterprise, Modules, Description, ObjectId.</maml:para>
+          <maml:para>One per device: Target, Vendor, Model, Modules and Description, which the view shows, and Enterprise and ObjectId, the enterprise number and sysObjectID the vendor and model were read from, which the object holds for a script.</maml:para>
         </maml:description>
       </command:returnValue>
     </command:returnValues>
@@ -4855,21 +4857,10 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:introduction>
         <dev:code>Get-SnmpIdentity</dev:code>
         <dev:remarks>
-          <maml:para>Target      : core-1
-Model       : linux
-Vendor      : netSnmp
-Enterprise  : 8072
-Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
-Description : Fathom lab switch
-ObjectId    : 1.3.6.1.4.1.8072.3.2.10
-
-Target      : core-2
-Model       : linux
-Vendor      : netSnmp
-Enterprise  : 8072
-Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
-Description : Fathom lab switch
-ObjectId    : 1.3.6.1.4.1.8072.3.2.10</maml:para>
+          <maml:para>Target             Vendor         Model            Modules                      Description
+------             ------         -----            -------                      -----------
+core-1             netSnmp        linux            IF-MIB, IP-MIB, LLDP-MIB     Fathom lab switch
+core-2             netSnmp        linux            IF-MIB, IP-MIB, LLDP-MIB     Fathom lab switch</maml:para>
           <maml:para>Both lab switches, each with the modules its sysORTable lists and the vendor and model its sysObjectID names.</maml:para>
         </dev:remarks>
       </command:example>
@@ -5040,9 +5031,9 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:introduction>
         <dev:code>Get-SnmpLink</dev:code>
         <dev:remarks>
-          <maml:para>A              B               Source
--              -               ------
-core-1:Gi1/0/1 core-2:Gi1/0/24 lldp</maml:para>
+          <maml:para>A                            B                            Source
+-                            -                            ------
+core-1:Gi1/0/1               core-2:Gi1/0/24              lldp</maml:para>
           <maml:para>The lab's one cable, heard from both switches and listed once.</maml:para>
         </dev:remarks>
       </command:example>
@@ -5120,7 +5111,7 @@ core-2    0 Gi1/0/24</maml:para>
       <command:noun>SnmpMibNode</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpMibNode looks an object up in the context's MIB — by descriptor (`ifInOctets`) or by dotted OID — and emits the MibNode that defines it: Name, Oid, Module (the module or modules that define it, comma-separated), Kind (Node, Scalar, Table, Row, Column, Notification, ModuleIdentity, ObjectIdentity, ObjectGroup, NotificationGroup, ModuleCompliance or AgentCapabilities), Syntax (the base SMI type), SyntaxName (the textual convention, when the corpus records one), Access, DisplayHint, Units, Description, Enumeration (the named numbers of an enumerated INTEGER), Index (a row's INDEX clause) and Augments. With -Subtree it emits every node beneath a branch, the branch first, in tree order; with -Module every node a module defines, in OID order. No device is involved. The default view is Name, Oid, Kind, Syntax (the textual convention when known, else the base type) and Access; Format-List shows the whole definition, its Units, DisplayHint, Enumeration and Description included. Description is the DESCRIPTION clause of a module Import-SnmpMib read, as one paragraph; the compiled-in standard set carries none until its modules are imported.
+      <maml:para>Get-SnmpMibNode looks an object up in the context's MIB — by descriptor (`ifInOctets`) or by dotted OID — and emits the MibNode that defines it: Name, Oid, Module (the module or modules that define it, comma-separated), Kind (Node, Scalar, Table, Row, Column, Notification, ModuleIdentity, ObjectIdentity, ObjectGroup, NotificationGroup, ModuleCompliance or AgentCapabilities), Syntax (the base SMI type), SyntaxName (the textual convention, when the corpus records one), Access, DisplayHint, Units, Description, Enumeration (the named numbers of an enumerated INTEGER), Index (a row's INDEX clause) and Augments. With -Subtree it emits every node beneath a branch, the branch first, in tree order; with -Module every node a module defines, in OID order. No device is involved. The default view is Name, Module, Kind, Syntax (the textual convention when known, else the base type) and Access; Format-List shows the whole definition, its Units, DisplayHint, Enumeration, Index and Description included. The OID is the node's, not the view's: `$node.Oid.Text` is it dotted, and Resolve-SnmpName answers with it. Description is the DESCRIPTION clause of a module Import-SnmpMib read, as one paragraph; the compiled-in standard set carries none until its modules are imported.
 
 A name or a module no loaded MIB defines is an error record naming it, not an empty result. Import-SnmpMib adds modules; the standard set is compiled in. The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
@@ -5227,10 +5218,10 @@ at all, which is why the MIB is browsed by name and by module rather than naviga
         </maml:introduction>
         <dev:code>Get-SnmpMibNode -Name ifInOctets</dev:code>
         <dev:remarks>
-          <maml:para>Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-ifInOctets                 1.3.6.1.2.1.2.2.1.10       Column     Counter32        ReadOnly</maml:para>
-          <maml:para>One column in the default view: its OID, its kind, its type and its access.</maml:para>
+          <maml:para>Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+ifInOctets                 IF-MIB,RFC1213-MIB   Column     Counter32        ReadOnly</maml:para>
+          <maml:para>One column in the default view: its module, its kind, its type and its access.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -5265,24 +5256,24 @@ lowerLayerDown     7</maml:para>
         </maml:introduction>
         <dev:code>Get-SnmpMibNode -Subtree system</dev:code>
         <dev:remarks>
-          <maml:para>Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-system                     1.3.6.1.2.1.1              Node                        NotAccessible
-sysDescr                   1.3.6.1.2.1.1.1            Scalar     DisplayString    ReadOnly
-sysObjectID                1.3.6.1.2.1.1.2            Scalar     ObjectIdentifier ReadOnly
-sysUpTime                  1.3.6.1.2.1.1.3            Scalar     TimeTicks        ReadOnly
-sysUpTimeInstance          1.3.6.1.2.1.1.3.0          Node                        NotAccessible
-sysContact                 1.3.6.1.2.1.1.4            Scalar     DisplayString    ReadWrite
-sysName                    1.3.6.1.2.1.1.5            Scalar     DisplayString    ReadWrite
-sysLocation                1.3.6.1.2.1.1.6            Scalar     DisplayString    ReadWrite
-sysServices                1.3.6.1.2.1.1.7            Scalar     Integer          ReadOnly
-sysORLastChange            1.3.6.1.2.1.1.8            Scalar     TimeStamp        ReadOnly
-sysORTable                 1.3.6.1.2.1.1.9            Table                       NotAccessible
-sysOREntry                 1.3.6.1.2.1.1.9.1          Row                         NotAccessible
-sysORIndex                 1.3.6.1.2.1.1.9.1.1        Column     Integer          NotAccessible
-sysORID                    1.3.6.1.2.1.1.9.1.2        Column     ObjectIdentifier ReadOnly
-sysORDescr                 1.3.6.1.2.1.1.9.1.3        Column     DisplayString    ReadOnly
-sysORUpTime                1.3.6.1.2.1.1.9.1.4        Column     TimeStamp        ReadOnly</maml:para>
+          <maml:para>Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+system                     SNMPv2-MIB,RFC1213-… Node                        NotAccessible
+sysDescr                   SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadOnly
+sysObjectID                SNMPv2-MIB,RFC1213-… Scalar     ObjectIdentifier ReadOnly
+sysUpTime                  SNMPv2-MIB,RFC1213-… Scalar     TimeTicks        ReadOnly
+sysUpTimeInstance          DISMAN-EVENT-MIB     Node                        NotAccessible
+sysContact                 SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysName                    SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysLocation                SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysServices                SNMPv2-MIB,RFC1213-… Scalar     Integer          ReadOnly
+sysORLastChange            SNMPv2-MIB           Scalar     TimeStamp        ReadOnly
+sysORTable                 SNMPv2-MIB           Table                       NotAccessible
+sysOREntry                 SNMPv2-MIB           Row                         NotAccessible
+sysORIndex                 SNMPv2-MIB           Column     Integer          NotAccessible
+sysORID                    SNMPv2-MIB           Column     ObjectIdentifier ReadOnly
+sysORDescr                 SNMPv2-MIB           Column     DisplayString    ReadOnly
+sysORUpTime                SNMPv2-MIB           Column     TimeStamp        ReadOnly</maml:para>
           <maml:para>The system group, the branch itself first: which objects are writable, which are structural, and the textual convention each scalar is declared with.</maml:para>
         </dev:remarks>
       </command:example>
@@ -5306,13 +5297,13 @@ lldpRemIndex          False</maml:para>
         </maml:introduction>
         <dev:code>Get-SnmpMibNode -Module SNMPv2-MIB | Where-Object -Property Access -EQ -Value ReadWrite</dev:code>
         <dev:remarks>
-          <maml:para>Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-sysContact                 1.3.6.1.2.1.1.4            Scalar     DisplayString    ReadWrite
-sysName                    1.3.6.1.2.1.1.5            Scalar     DisplayString    ReadWrite
-sysLocation                1.3.6.1.2.1.1.6            Scalar     DisplayString    ReadWrite
-snmpEnableAuthenTraps      1.3.6.1.2.1.11.30          Scalar     Integer          ReadWrite
-snmpSetSerialNo            1.3.6.1.6.3.1.1.6.1        Scalar     TestAndIncr      ReadWrite</maml:para>
+          <maml:para>Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+sysContact                 SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysName                    SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysLocation                SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+snmpEnableAuthenTraps      SNMPv2-MIB,RFC1213-… Scalar     Integer          ReadWrite
+snmpSetSerialNo            SNMPv2-MIB           Scalar     TestAndIncr      ReadWrite</maml:para>
           <maml:para>Every object SNMPv2-MIB defines that an agent may let you write, wherever in the tree the module put it.</maml:para>
         </dev:remarks>
       </command:example>
@@ -5322,10 +5313,10 @@ snmpSetSerialNo            1.3.6.1.6.3.1.1.6.1        Scalar     TestAndIncr    
         </maml:introduction>
         <dev:code>'1.3.6.1.2.1.1.5', 'lldpRemSysName' | Get-SnmpMibNode</dev:code>
         <dev:remarks>
-          <maml:para>Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-sysName                    1.3.6.1.2.1.1.5            Scalar     DisplayString    ReadWrite
-lldpRemSysName             1.0.8802.1.1.2.1.4.1.1.9   Column     SnmpAdminString  ReadOnly</maml:para>
+          <maml:para>Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+sysName                    SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+lldpRemSysName             LLDP-MIB             Column     SnmpAdminString  ReadOnly</maml:para>
           <maml:para>A dotted OID and a name piped in together; each resolves to the node that defines it.</maml:para>
         </dev:remarks>
       </command:example>
@@ -5833,14 +5824,9 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:introduction>
         <dev:code>Get-SnmpNeighbor -Target core-1</dev:code>
         <dev:remarks>
-          <maml:para>Local               : core-1:Gi1/0/1
-ChassisId           : 00:1A:2B:00:00:02
-ChassisIdSubtype    : MacAddress
-PortId              : Gi1/0/24
-PortDescription     :
-SystemName          : core-2
-SystemDescription   :
-ManagementAddresses : {127.0.0.1}</maml:para>
+          <maml:para>Target             Port           Neighbor             NeighborPort   Address
+------             ----           --------             ------------   -------
+core-1             Gi1/0/1        core-2               Gi1/0/24       127.0.0.1</maml:para>
           <maml:para>core-1 hears core-2 on its uplink Gi1/0/1, at core-2's port Gi1/0/24, managed at 127.0.0.1.</maml:para>
         </dev:remarks>
       </command:example>
@@ -6190,10 +6176,10 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
       </command:returnValue>
       <command:returnValue>
         <dev:type>
-          <maml:name>Fathom.SnmpRow</maml:name>
+          <maml:name>Fathom.SnmpTableRow</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>For a table with no compiled type, one generic row per row, with Target, Index and a property per column.</maml:para>
+          <maml:para>For a table with no compiled type, one generic row per row (the SDK's Fathom.SnmpRow, its shell type name Fathom.SnmpTableRow first), with Target, Index and a property per column.</maml:para>
         </maml:description>
       </command:returnValue>
       <command:returnValue>
@@ -6601,7 +6587,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
           <maml:name>Fathom.SnmpVariableSample</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>One per object read.</maml:para>
+          <maml:para>One per object read. The view shows the target, the object by name and its value; Oid is the OID it was read at, dotted, for a script.</maml:para>
         </maml:description>
       </command:returnValue>
     </command:returnValues>
@@ -6678,10 +6664,9 @@ core-2             sysLocation.0                dc-a, rack 5</maml:para>
         <dev:code>Get-SnmpValue -Target core-1 -Object sysName | Format-List</dev:code>
         <dev:remarks>
           <maml:para>Object : sysName.0
-Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 12/04/2026 14:04:57 +00:00
+At     : 12/12/2026 16:31:28 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString</maml:para>
@@ -6943,21 +6928,20 @@ A file written by Export-FathomConfiguration without -IncludeSecret reads back w
         </maml:introduction>
         <dev:code>Import-FathomConfiguration -Path ./samples/Lab/lab.yaml</dev:code>
         <dev:remarks>
-          <maml:para>Exchange     :
-Logging      :
-Security     :
-Mibs         :
-Identify     :
-Policies     : {}
-Environments : {[lab, Fathom.FathomEnvironmentOptions]}
-Channels     : {}
-Receivers    : {}
-Agents       : {}
-Watches      : {}
-Sinks        : {}
-Api          :
-Store        :
-AgentX       :</maml:para>
+          <maml:para>Environments : lab (2 targets)
+Watches      : (none)
+Policies     : (none)
+Users        : (none)
+Channels     : (none)
+Receivers    : (none)
+Agents       : (none)
+Sinks        : (none)
+Mibs         : (none)
+Identify     : (none)
+Logging      : (default)
+Api          : (none)
+Store        : (none)
+AgentX       : (none)</maml:para>
           <maml:para>The lab's configuration: one environment, and every other section empty.</maml:para>
         </dev:remarks>
       </command:example>
@@ -7338,7 +7322,6 @@ Get-SnmpMibNode -Name acmeFanSpeed | Format-List</dev:code>
 acmeFanChassis
 
 Name        : acmeFanSpeed
-Oid         : 1.3.6.1.4.1.99999.7.2.1.3
 Module      : ACME-FAN-MIB
 Kind        : Column
 Syntax      : Gauge32
@@ -7346,6 +7329,7 @@ Access      : ReadOnly
 Units       : rpm
 DisplayHint :
 Enumeration :
+Index       :
 Description : How fast it turns.</maml:para>
           <maml:para>A vendor module written to the working folder and imported: its names resolve to OIDs, an OID beneath it now has its name rather than `enterprises.99999.7.1`, and its objects carry what the module says of them — UNITS, DESCRIPTION — in Get-SnmpMibNode's list view.</maml:para>
         </dev:remarks>
@@ -7412,11 +7396,11 @@ vendor-mibs</maml:para>
         </maml:introduction>
         <dev:code>Get-SnmpMibNode -Module ACME-PSU-MIB</dev:code>
         <dev:remarks>
-          <maml:para>Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-acmePsu                    1.3.6.1.4.1.99999.8        Node                        NotAccessible
-acmePsuCount               1.3.6.1.4.1.99999.8.1      Scalar     Integer32        ReadOnly
-acmePsuWatts               1.3.6.1.4.1.99999.8.2      Scalar     Integer32        ReadOnly</maml:para>
+          <maml:para>Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+acmePsu                    ACME-PSU-MIB         Node                        NotAccessible
+acmePsuCount               ACME-PSU-MIB         Scalar     Integer32        ReadOnly
+acmePsuWatts               ACME-PSU-MIB         Scalar     Integer32        ReadOnly</maml:para>
           <maml:para>Every node the imported module defines, in OID order.</maml:para>
         </dev:remarks>
       </command:example>
@@ -8028,21 +8012,20 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         </maml:introduction>
         <dev:code>New-FathomConfiguration</dev:code>
         <dev:remarks>
-          <maml:para>Exchange     :
-Logging      :
-Security     :
-Mibs         :
-Identify     :
-Policies     : {}
-Environments : {}
-Channels     : {}
-Receivers    : {}
-Agents       : {}
-Watches      : {}
-Sinks        : {}
-Api          :
-Store        :
-AgentX       :</maml:para>
+          <maml:para>Environments : (none)
+Watches      : (none)
+Policies     : (none)
+Users        : (none)
+Channels     : (none)
+Receivers    : (none)
+Agents       : (none)
+Sinks        : (none)
+Mibs         : (none)
+Identify     : (none)
+Logging      : (default)
+Api          : (none)
+Store        : (none)
+AgentX       : (none)</maml:para>
           <maml:para>An empty configuration: every section the configuration has, none of them written yet.</maml:para>
         </dev:remarks>
       </command:example>
@@ -10714,7 +10697,7 @@ Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.2'); Interval
 $samples = Watch-SnmpValue -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message</dev:code>
         <dev:remarks>
-          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-04T14:04:48.8645250+00:00</maml:para>
+          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-12T16:32:17.2630797+00:00</maml:para>
           <maml:para>A rule on the watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
         </dev:remarks>
       </command:example>

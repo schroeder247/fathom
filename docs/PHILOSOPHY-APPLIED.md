@@ -1525,6 +1525,26 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   make `Store` a core key the core cannot type; a live, writable hashtable, which needs a write-through dictionary at every
   depth for what one assignment says; and `Set-FathomContext -Store`, which would need the core to publish its list of
   packages' sections, where `-Properties` and the hashtable already say it.
+- *A view is for the person, the object is for the script.* Asked by the maintainer: the best view data for the module,
+  machine data on the object and selectable, the default view human-centred, no IDs or hashes in a view, and every
+  view covered. Every type a cmdlet declares (by .NET type or by the type name its shell objects carry) and every type
+  the drive writes has a view in `Fathom.format.ps1xml`; a view shows names, values, states and times, and never an OID,
+  a chassis ID, a USM key, a community or a trace context, each of which stays a member (a sample's dotted `Oid` is
+  added for it). Microsoft's guidance is the basis: a format file defines the default display and does not change what
+  the pipeline carries ([about_Format.ps1xml](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_format.ps1xml),
+  [Formatting File Overview](https://learn.microsoft.com/powershell/scripting/developer/format/formatting-file-overview));
+  a cmdlet declares its output type ([Required Development Guidelines, RC04](https://learn.microsoft.com/powershell/scripting/developer/cmdlet/required-development-guidelines));
+  a type's default property set lives in `PSStandardMembers` ([Defining Default Member Sets](https://learn.microsoft.com/powershell/scripting/developer/cmdlet/defining-default-member-sets-for-objects)),
+  which is how a table row and a compiled record, whose columns are known only when written, get theirs; and the gallery
+  reads the description, project site, license and edition and platform tags from the manifest
+  ([Publishing Guidelines](https://learn.microsoft.com/powershell/gallery/concepts/publishing-guidelines),
+  [Package metadata and the Gallery UI](https://learn.microsoft.com/powershell/gallery/concepts/package-manifest-affecting-ui)).
+  The rule is tested by behaviour, not by reading the XML: each object is rendered with its default view and with
+  Format-List, and the machine value it holds must not appear while the member still returns it; that test found the
+  USM key's Format-List printing the keys, so the key has a list view too. Rejected: a string `Oid` member on a MIB node,
+  which would hide the node's own `Oid` object that scripts index; making an OID print dotted inside a table cell, which
+  the formatter does for no enumerable whatever the type data says (tried, as the types file records for `ToString`); and
+  `HelpInfoURI`, since no updatable help is published and a manifest that names one makes `Update-Help` fail.
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

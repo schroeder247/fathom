@@ -540,13 +540,16 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal("name at 1.3.6.1.2.1.1.5", got[5].BaseObject);
     }
 
-    /// <summary><b>L7.</b> Every view that shows an OID shows it dotted — never as the arcs <c>{1, 3, 6, 1…}</c>.</summary>
+    /// <summary>
+    /// <b>L7.</b> No view shows an OID as its arcs, <c>{1, 3, 6, 1…}</c> — nor at all: a view names the object
+    /// (<c>sysName</c>), and the OID is the object's, for a script (<see cref="ModuleMetadataTests"/>).
+    /// </summary>
     [Theory]
     [InlineData("Get-SnmpMibNode -Name sysName | Format-Table")]
     [InlineData("Get-SnmpMibNode -Name sysName | Format-List")]
     [InlineData("Get-SnmpValue {0} sysName.0 | Format-List")]
     [InlineData("Get-SnmpValue {0} sysName.0 | Format-Table")]
-    public void Every_view_shows_an_oid_dotted(string script)
+    public void No_view_shows_an_oid_as_its_arcs_or_at_all(string script)
     {
         // The module as Import-Module loads it -- the manifest, with its format and types files -- not the bare
         // assembly the other tests import, because a view is the manifest's.
@@ -561,7 +564,8 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error));
 
         Assert.DoesNotContain("{1, 3", shown, StringComparison.Ordinal);
-        Assert.Contains(script.Contains("Get-SnmpValue", StringComparison.Ordinal) ? "sysName.0" : "1.3.6.1.2.1.1.5", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("1.3.6.1.2.1.1.5", shown, StringComparison.Ordinal);
+        Assert.Contains(script.Contains("Get-SnmpValue", StringComparison.Ordinal) ? "sysName.0" : "sysName", shown, StringComparison.Ordinal);
     }
 
     /// <summary>

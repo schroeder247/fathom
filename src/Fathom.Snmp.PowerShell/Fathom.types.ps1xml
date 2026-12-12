@@ -72,6 +72,12 @@ section is, and written whole.
           <MethodName>Raw</MethodName>
         </GetCodeReference>
       </CodeProperty>
+      <!-- The OID the sample was read at, dotted: machine data, so a member to select (Select-Object Target, Oid) and
+           never a column of a view. -->
+      <ScriptProperty>
+        <Name>Oid</Name>
+        <GetScriptBlock>$this.Object.Oid.ToString()</GetScriptBlock>
+      </ScriptProperty>
     </Members>
   </Type>
   <Type>

@@ -135,11 +135,13 @@ Failure
 Object
 Scope
 Target
+Oid
 3
 ```
 
 A read returns a sample. `Value` is what you compare, sort and sum: a number, a label such as `up`, a time, or text.
-`Text` is the value as the screen shows it, and `Raw` as the agent sent it. Cast `Value` to the type a script needs:
+`Text` is the value as the screen shows it, and `Raw` as the agent sent it. `Oid` is the numeric address it was read
+at, for a script or another tool: the screen shows the name instead. Cast `Value` to the type a script needs:
 `[string]`, `[long]` or `[timespan]`.
 
 </details>
@@ -631,21 +633,10 @@ Get-SnmpNeighbor -Target core-2 | Format-Table -Property Local, SystemName, Port
 ```
 
 ```Output
-Target      : core-1
-Model       : linux
-Vendor      : netSnmp
-Enterprise  : 8072
-Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
-Description : Fathom lab switch
-ObjectId    : 1.3.6.1.4.1.8072.3.2.10
-
-Target      : core-2
-Model       : linux
-Vendor      : netSnmp
-Enterprise  : 8072
-Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
-Description : Fathom lab switch
-ObjectId    : 1.3.6.1.4.1.8072.3.2.10
+Target             Vendor         Model            Modules                      Description
+------             ------         -----            -------                      -----------
+core-1             netSnmp        linux            IF-MIB, IP-MIB, LLDP-MIB     Fathom lab switch
+core-2             netSnmp        linux            IF-MIB, IP-MIB, LLDP-MIB     Fathom lab switch
 
 
 Local           SystemName PortId

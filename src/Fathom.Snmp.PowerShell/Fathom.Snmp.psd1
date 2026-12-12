@@ -5,16 +5,19 @@
 @{
     RootModule        = 'Fathom.Snmp.PowerShell.dll'
 
-    # How the SDK's own types look at a prompt. The module owns the views; the SDK knows nothing about them.
+    # How the SDK's own types look at a prompt: a view for every type a cmdlet or the Fathom: drive writes, each showing
+    # what a person reads (names, values, states) and leaving what a machine keys on (OIDs, chassis IDs, USM keys) to the
+    # object. The module owns the views; the SDK knows nothing about them.
     FormatsToProcess  = @('Fathom.format.ps1xml')
 
-    # Members the shell adds to the SDK's types: an Oid's dotted Text.
+    # Members the shell adds to the SDK's types: a sample's comparable Value, Text and Raw and its dotted Oid, an Oid's
+    # dotted Text, a notification's name and payload, a configuration's Store and AgentX sections.
     TypesToProcess    = @('Fathom.types.ps1xml')
     ModuleVersion     = '0.1.0'
     GUID              = 'f47b0f2e-4d3a-4c5a-9c1e-6a2f7c8d1b30'
     Author            = 'Fathom contributors'
     Copyright         = '(c) 2026 Fathom contributors. MPL-2.0. Provided as is, without warranty; use at your own risk.'
-    Description       = 'SNMP for PowerShell — read, walk, tabulate, write, and export what a device implements.'
+    Description       = 'SNMP for PowerShell 7: read, walk and tabulate devices by MIB name, write values, send and receive traps and informs, follow LLDP neighbours and ARP caches, and keep a whole estate (environments, scopes, watches, policies, SNMPv3 users) in one configuration written as YAML, JSON or a hashtable. Exports what a device implements as a template, and records a device for a stand-in agent. Output reads as names and values; OIDs and keys stay on the objects for scripts.'
     # The module is built for .NET 10, which PowerShell runs from 7.6 on; 7.4 and 7.5 cannot load it.
     PowerShellVersion = '7.6'
     # PowerShell 7 only: Windows PowerShell 5.1 runs on .NET Framework, which cannot load a .NET 10 assembly.
@@ -65,7 +68,8 @@
 
     PrivateData = @{
         PSData = @{
-            Tags         = @('SNMP', 'Networking', 'Monitoring', 'MIB', 'PSEdition_Core', 'Windows', 'Linux', 'MacOS')
+            # The gallery filters by edition and platform tags; the rest are what an administrator searches for.
+            Tags         = @('SNMP', 'SNMPv3', 'MIB', 'Traps', 'LLDP', 'Networking', 'NetworkMonitoring', 'Monitoring', 'PSEdition_Core', 'Windows', 'Linux', 'MacOS')
             LicenseUri   = 'https://www.mozilla.org/en-US/MPL/2.0/'
             ProjectUri   = 'https://github.com/schroeder247/fathom'
             ReleaseNotes = 'https://github.com/schroeder247/fathom/blob/main/CHANGELOG.md'

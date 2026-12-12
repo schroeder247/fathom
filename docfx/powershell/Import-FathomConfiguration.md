@@ -49,21 +49,20 @@ Import-FathomConfiguration -Path ./samples/Lab/lab.yaml
 ```
 
 ```Output
-Exchange     :
-Logging      :
-Security     :
-Mibs         :
-Identify     :
-Policies     : {}
-Environments : {[lab, Fathom.FathomEnvironmentOptions]}
-Channels     : {}
-Receivers    : {}
-Agents       : {}
-Watches      : {}
-Sinks        : {}
-Api          :
-Store        :
-AgentX       :
+Environments : lab (2 targets)
+Watches      : (none)
+Policies     : (none)
+Users        : (none)
+Channels     : (none)
+Receivers    : (none)
+Agents       : (none)
+Sinks        : (none)
+Mibs         : (none)
+Identify     : (none)
+Logging      : (default)
+Api          : (none)
+Store        : (none)
+AgentX       : (none)
 ```
 
 The lab's configuration: one environment, and every other section empty.

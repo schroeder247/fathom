@@ -829,6 +829,7 @@ public sealed class InvokeSnmpWalkCommand : SnmpReadCmdletBase
 ///   <code>(Get-SnmpTable core-1 ifTable -AsDictionary)[3].IfDescr</code>
 /// </example>
 [Cmdlet(VerbsCommon.Get, "SnmpTable")]
+[OutputType(SnmpRowView.TypeName)]
 [OutputType(typeof(PSObject))]
 public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
 {

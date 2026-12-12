@@ -362,6 +362,20 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **Every object the module writes reads as names and values; what a machine keys on stays on the object.** Every type a
+  cmdlet or the `Fathom:` drive writes has a view now: the configuration (each section by name, environments with their
+  target counts), effective keys and settings, identities, neighbours, links and ports, USM keys, the tree's levels and
+  devices, MIB modules, variable sets and their entries, and a notification's list view. No view shows an OID, an LLDP
+  chassis ID, a USM key, a community or a trace context; each is still a member to select. A sample's list view and a
+  MIB node's views no longer show the OID (a sample gains a dotted `Oid` member; a node's is `.Oid.Text`, and
+  `Resolve-SnmpName` answers with it). `ConvertTo-SnmpUsmKey` shows which keys there are and how long, never the key,
+  which is `$key.AuthKey`. An ARP entry names its interface (`InterfaceName`, from `ifName` or `ifDescr`, read in one
+  request), and `Get-SnmpModule`'s record leaves its OIDs (`sysObjectID`) out of the default view. Cmdlets that write
+  shell objects declare the type name they carry (`[OutputType("Fathom.SnmpArpEntry")]`, `Fathom.SnmpIdentityView`,
+  `Fathom.SnmpUsmKey`, `Fathom.SnmpTableRow`) rather than `PSObject`. The manifest's description and tags say what the
+  module does for the gallery. `ModuleMetadataTests` holds every declared and drive type to a view, every view to
+  rendering without an error, every view to keeping the machine data off the screen while the object keeps it, and the
+  manifest to the gallery's metadata and an exact export list.
 - **One file serves a service and the tools beside it.** A section one of Fathom's own packages claims (`Store`,
   `AgentX`) is read without being checked by a process that has not added the package: `fathom config validate`,
   `fathom --config`, `Set-FathomContext -Path`. Each says so once (warning 1037), where before it refused the whole file
