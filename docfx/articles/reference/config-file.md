@@ -1142,6 +1142,36 @@ mean anything but text, so `on`, `yes` and `1:30` are text (and `1:30` is then r
 an empty sequence (`Objects: []`) and an empty mapping (`Breaker: {}`) say nothing, so an empty `Breaker` turns no breaker
 on. Quote a value that starts with a character YAML treats specially (`'*'`, `'@…'`, a predicate that starts with `!`).
 
+### Authoring in PowerShell
+
+PowerShell writes data as a hashtable, and the configuration is one: the same graph a file holds, without the file's
+`Fathom:` root. `Set-FathomContext -Properties $config` makes it the session's context, a cmdlet's `-Configuration` takes
+it, and `$config | Export-FathomConfiguration -Path ./fathom.yaml` writes it as the YAML a service reads (secrets as `***`
+unless `-IncludeSecret`). It goes through the same binder and validator a file does, so a key the configuration does not
+have is refused naming it.
+
+| The configuration says | A hashtable writes |
+| --- | --- |
+| a section, or an entry of a map (`Environments`, `lab`, `Watches`) | `@{ Environments = @{ lab = @{ … } } }`; a name that is not one plain word is quoted: `'dc-a' = @{ … }` |
+| a list of names | `Objects = @('sysName', 'sysUpTime')` |
+| a list of rows (`Targets`, `Users`, `Variables`) | `Targets = @( @{ Name = 'core-1'; Address = '10.0.0.1' }, @{ … } )`, a row a line when they are long |
+| text | single quotes, `Community = 'public'`; an expression keeps its double quotes inside: `When = 'Tag("role") == "core"'` |
+| a number, a switch | as it is: `Retries = 1`, `FailureRatio = 0.5`, `Follow = $false` |
+| a duration | with its unit, `Timeout = '2s'`, or a `[timespan]` |
+| a secret | its text, or a SecureString or PSCredential, read as the text it holds: `AuthPassword = Get-Secret -Name ops-auth` |
+
+Keys are not case-sensitive, as in a file. A hashtable is the whole configuration: it is not laid over environment
+variables or a credentials directory as a file is, so a script puts a secret in it itself, from a vault, and it is never
+text in a file or the shell's history.
+
+A hashtable can live in a file too: a PowerShell data file (`.psd1`), which `Import-PowerShellDataFile` reads without
+running anything in it. A data file holds literals only, so a script reads it and then adds what is not a literal:
+`$config = Import-PowerShellDataFile ./fathom.psd1`, then `$config.Security.Users[0].AuthPassword = Get-Secret -Name ops-auth`,
+then `Set-FathomContext -Properties $config`. Every recipe of the [configuration cookbook](../configuration-cookbook.md) is
+such a data file beside its YAML, in its PowerShell tab, and `HashtableSampleTests` holds each to its YAML key for key.
+To change one section of the session's context in place, the section is a parameter of its own:
+`Set-FathomContext -Watches @{ system = @{ Objects = @('sysName') } }`.
+
 ## What is in force, and who said it
 
 The configuration a process runs is every source laid over the next — a file, environment variables, a key-per-file

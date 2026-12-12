@@ -6,6 +6,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **A configuration authored as a PowerShell hashtable, documented beside the file formats.** The configuration reference
+  says how each part of the configuration is written as a hashtable (maps, lists of names, lists of rows, text and the
+  expressions in it, durations, secrets from a vault as a SecureString), that a hashtable is the whole configuration with no
+  environment or credentials layered over it, and how a `.psd1` data file holds one. Every recipe of the configuration
+  cookbook but the file overlay is also a `.psd1` in `samples/Configs`, shown in a PowerShell tab beside its YAML, and
+  `HashtableSampleTests` reads each as a script does and holds it to its YAML key for key.
 - **The configuration, documented for using every feature.** A configuration cookbook (`docfx/articles/configuration-cookbook.md`)
   of everyday tasks as complete files in `samples/Configs`: monitoring the core, SNMPv3 with the passphrases in a
   credentials directory, customers whose networks overlap, sweeps and LLDP mapping, standards as policies, alerts and

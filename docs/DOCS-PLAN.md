@@ -239,7 +239,8 @@ Variable names in every example, always the same: `mib` (an `SnmpMib`), `target`
       and shown with `Get-Content`: the YAML is the example's `Output`, so `DocumentationExampleTests` holds it to the
       cmdlets. A page that reads a file (`Set-FathomContext -Path`) also shows the cmdlets that build the same context.
     - **Sample files** (2026-12-12) — `configuration-cookbook.md` shows complete files from `samples/Configs`, headed
-      `<!-- sample: name.yaml -->`, as files rather than as pairs: a file is what an administrator copies, and a C# twin of a
+      `<!-- sample: name.yaml -->`, each in a tab beside the same recipe as a PowerShell data file (`<!-- sample: name.psd1 -->`),
+      the hashtable a script hands `Set-FathomContext -Properties`; files rather than pairs: a file is what an administrator copies, and a C# twin of a
       whole production file teaches nothing the reference's pairs do not. Each section's C# is beside its YAML in
       `reference/config-file.md`, and `SampleConfigurationTests` holds every file to the host's reader (§7).
     - **Names, not instances.** A face says what it means: `sysName`, `ifDescr`, `ifTable` — a name means every instance
@@ -405,6 +406,9 @@ The reader must be able to SEE the components and use each one at the smallest l
   objects resolved by the MIB), allowing only a path or an interface the test machine lacks and a secret the file leaves
   to a credentials directory; and fails on a file `configuration-cookbook.md` does not show word for word under
   `<!-- sample: name.yaml -->`. `FATHOM_WRITE_SNIPPETS=1` writes the page's copies.
+- `HashtableSampleTests` (`tests/Fathom.Snmp.PowerShell.Tests`) reads each `samples/Configs/*.psd1` as a script does
+  (`Import-PowerShellDataFile`, then `-Properties`' own transformation) and fails on a key or a value that differs from
+  the YAML beside it, a duration compared by the time it means.
 - `ExpressionReferenceTests` (`tests/Fathom.Snmp.Core.Tests`) compiles every expression `reference/expressions.md` lists
   under `<!-- expressions: target -->` and `<!-- expressions: sample -->`, through a policy's and a rule's `When`.
 - `FileFormatTests` (`tests/Fathom.Snmp.Core.Tests`) reads each example file `reference/file-formats.md` heads with

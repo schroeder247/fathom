@@ -29,4 +29,8 @@ and how to run and check it; [the configuration file](../../docfx/articles/refer
 | `http.yaml` | the estate over HTTP for dashboards |
 | `overlay/` | one file for every stage, and a stage's differences beside it |
 
-The build reads every file here as a host does (`SampleConfigurationTests`), so each works as written.
+Beside each YAML but the overlay, a `.psd1` is the same recipe as a PowerShell hashtable, for a script:
+`Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/monitor-the-core.psd1)`.
+
+The build reads every YAML here as a host does (`SampleConfigurationTests`) and every data file as a script does,
+key for key against its YAML (`HashtableSampleTests`), so each works as written.

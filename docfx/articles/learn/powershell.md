@@ -323,7 +323,9 @@ rest and throwing it away.
 3. [SNMP and Fathom: The words Fathom adds](snmp-and-fathom.md#the-words-fathom-adds), and
    [The configuration file](../reference/config-file.md): read the YAML, skip the C# tabs.
 4. The [configuration cookbook](../configuration-cookbook.md): [Before you start](../configuration-cookbook.md#before-you-start),
-   then the recipe closest to your estate; [Expressions](../reference/expressions.md) when a file selects by a condition.
+   then the recipe closest to your estate, in its PowerShell tab: the same configuration as a hashtable, which
+   [Authoring in PowerShell](../reference/config-file.md#authoring-in-powershell) explains; [Expressions](../reference/expressions.md)
+   when a file selects by a condition.
 
 ### Try it
 

@@ -18,8 +18,10 @@ namespace Fathom.Core.Tests;
 /// capture), an interface address an environment's socket set binds and this host lacks, and a secret a file rightly leaves
 /// out, which a credentials directory supplies at a real start and a stand-in supplies here.
 /// <para>
-/// <c>docfx/articles/configuration-cookbook.md</c> shows each file under <c>&lt;!-- sample: name.yaml --&gt;</c>, its licence
-/// header left out, and the two may not differ: <c>FATHOM_WRITE_SNIPPETS=1</c> writes the page's fences from the files.
+/// <c>docfx/articles/configuration-cookbook.md</c> shows each file under <c>&lt;!-- sample: name.yaml --&gt;</c>, and each
+/// recipe's PowerShell data file under <c>&lt;!-- sample: name.psd1 --&gt;</c>, its licence header left out, and the two may
+/// not differ: <c>FATHOM_WRITE_SNIPPETS=1</c> writes the page's fences from the files. That a data file is the same
+/// configuration as its YAML is <c>HashtableSampleTests</c>' to hold, in the module's tests, where the shell reads it.
 /// </para>
 /// </summary>
 public sealed partial class SampleConfigurationTests
@@ -79,13 +81,15 @@ public sealed partial class SampleConfigurationTests
         bool write = Environment.GetEnvironmentVariable("FATHOM_WRITE_SNIPPETS") == "1";
         var problems = new List<string>();
 
-        foreach (string sample in Files())
+        // Each YAML, and each PowerShell data file beside one: the same recipe as a hashtable.
+        foreach (string sample in Files().Concat(DataFiles()))
         {
+            string language = sample.EndsWith(".psd1", StringComparison.Ordinal) ? "powershell" : "yaml";
             string shown = Shown(File.ReadAllText(Path.Combine(Folder, sample)).ReplaceLineEndings("\n"));
-            Match fence = new Regex($"<!-- sample: {Regex.Escape(sample)} -->\\n```yaml\\n(?<yaml>(?:(?!```).*\\n)*?)```").Match(page);
+            Match fence = new Regex($"<!-- sample: {Regex.Escape(sample)} -->\\n```{language}\\n(?<yaml>(?:(?!```).*\\n)*?)```").Match(page);
             if (!fence.Success)
             {
-                problems.Add($"{sample}: the cookbook does not show it (<!-- sample: {sample} --> and a yaml fence under it)");
+                problems.Add($"{sample}: the cookbook does not show it (<!-- sample: {sample} --> and a {language} fence under it)");
                 continue;
             }
 
@@ -103,6 +107,11 @@ public sealed partial class SampleConfigurationTests
         if (write) File.WriteAllText(Page, page);
         Assert.True(problems.Count == 0, "the cookbook and its files disagree:\n  " + string.Join("\n  ", problems));
     }
+
+    private static IEnumerable<string> DataFiles()
+        => Directory.EnumerateFiles(Folder, "*.psd1", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(Folder, path).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal);
 
     // A sample as the page shows it: without the licence header every file in the repository opens with.
     private static string Shown(string text)
@@ -162,6 +171,6 @@ public sealed partial class SampleConfigurationTests
     [GeneratedRegex(@"^(?<base>[^.]+)\.(?<environment>[A-Z][A-Za-z]+)\.yaml$")]
     private static partial Regex OverlayName();
 
-    [GeneratedRegex(@"<!-- sample: (?<name>[A-Za-z0-9./-]+\.yaml) -->")]
+    [GeneratedRegex(@"<!-- sample: (?<name>[A-Za-z0-9./-]+\.(?:yaml|psd1)) -->")]
     private static partial Regex Marker();
 }
