@@ -154,6 +154,8 @@
       href: powershell/13-explore-the-drive.md
 - name: Cookbook
   href: cookbook.md
+- name: Configuration cookbook
+  href: configuration-cookbook.md
 - name: Reference
   items:
     - name: The fluent surface
@@ -162,6 +164,10 @@
       href: reference/feature-catalog.md
     - name: The configuration file
       href: reference/config-file.md
+    - name: Expressions
+      href: reference/expressions.md
+    - name: Files and formats
+      href: reference/file-formats.md
     - name: MIBs as types
       href: reference/mibs-as-types.md
     - name: Analysis and sinks

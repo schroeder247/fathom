@@ -322,6 +322,8 @@ rest and throwing it away.
    [13. Explore the drive](../powershell/13-explore-the-drive.md).
 3. [SNMP and Fathom: The words Fathom adds](snmp-and-fathom.md#the-words-fathom-adds), and
    [The configuration file](../reference/config-file.md): read the YAML, skip the C# tabs.
+4. The [configuration cookbook](../configuration-cookbook.md): [Before you start](../configuration-cookbook.md#before-you-start),
+   then the recipe closest to your estate; [Expressions](../reference/expressions.md) when a file selects by a condition.
 
 ### Try it
 

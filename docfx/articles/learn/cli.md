@@ -248,6 +248,8 @@ CSV has a header, so a spreadsheet opens it as it is. The log and any message go
 2. [SNMP and Fathom: The words Fathom adds](snmp-and-fathom.md#the-words-fathom-adds).
 3. [The configuration file](../reference/config-file.md): read the YAML, skip the C# tabs, and read
    [How a file is read](../reference/config-file.md#how-a-file-is-read).
+4. The [configuration cookbook](../configuration-cookbook.md): [Before you start](../configuration-cookbook.md#before-you-start),
+   then the recipe closest to your estate; [Expressions](../reference/expressions.md) when a file selects by a condition.
 
 ### Try it
 

@@ -166,6 +166,8 @@ LINQ. The lab has one dark port.
    and [What is in force, and who said it](../reference/config-file.md#what-is-in-force-and-who-said-it); skim the rest.
 3. [Composition](../concepts/composition.md): the same graph by hand and through the container.
 4. [Inject devices into an app](../how-to/inject-devices.md).
+5. The [configuration cookbook](../configuration-cookbook.md), for the files your service's operators will write, and
+   [Files and formats](../reference/file-formats.md) for the files beside them.
 
 ### Try it
 

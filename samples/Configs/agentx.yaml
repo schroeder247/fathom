@@ -1,0 +1,25 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# Make this process the AgentX master snmpd's subagents register with, and serve a UPS into another host's snmpd
+# as a subagent. The subagents' notifications go on to the network management station.
+Fathom:
+  Agents:
+    main:
+      Bind: 0.0.0.0:161
+      Serves: captures/main.json
+      Community: public
+  Channels:
+    nms: { Address: 10.0.0.50:162, Community: traps }   # where notifications go on to
+  AgentX:                               # claimed by AddSnmpAgentX; durations here as hh:mm:ss
+    Master:
+      Agent: main
+      Listen: [ unix:/var/agentx/master, tcp:127.0.0.1:705 ]
+      Timeout: 00:00:05
+      NotificationTargets: [ nms ]
+    Subagents:
+      ups:
+        Master: tcp:snmpd.example.net:705
+        Serves: captures/ups.json
+        Subtrees: [ upsMIB ]
+        Description: the UPS, served into the building's snmpd

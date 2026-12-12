@@ -1,0 +1,34 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Monitor several customers whose networks overlap. Each customer is an environment: its own address space, reached
+# from its own interface, with its own credentials. acme's 10.0.0.1 and globex's 10.0.0.1 are two devices.
+Fathom:
+  Security:
+    Users:
+      - { Name: globex-mon, Auth: SHA, Priv: AES }    # passphrases from the credentials directory, as snmpv3.yaml
+  Environments:
+    acme:
+      Exchange: { Bind: 192.0.2.10 }                  # acme's management network is reached from this interface
+      Community: acme-ro
+      Watches: [ sla ]                                # acme's contract: the interfaces every minute
+      Scopes:
+        hq:
+          Targets:
+            - { Name: core-1, Address: 10.0.0.1 }
+            - { Name: core-2, Address: 10.0.0.2 }
+    globex:
+      Exchange: { Bind: 198.51.100.10 }
+      User: globex-mon
+      Scopes:
+        dc:
+          Targets:
+            - { Name: core-1, Address: 10.0.0.1 }     # the same address as acme's core-1: another device
+  Watches:
+    system:                                           # every device of every customer
+      Objects: [ sysName, sysUpTime ]
+    sla:                                              # only where assigned
+      Interval: 1m
+      Objects: [ ifHCInOctets, ifHCOutOctets, ifOperStatus ]

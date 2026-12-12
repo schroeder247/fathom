@@ -6,6 +6,21 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **The configuration, documented for using every feature.** A configuration cookbook (`docfx/articles/configuration-cookbook.md`)
+  of everyday tasks as complete files in `samples/Configs`: monitoring the core, SNMPv3 with the passphrases in a
+  credentials directory, customers whose networks overlap, sweeps and LLDP mapping, standards as policies, alerts and
+  closer polling while something is wrong, maintenance windows, traps, history and anomalies, fragile devices, a large
+  estate, vendor MIBs, logging, a stand-in agent, AgentX, HTTP, and one file per stage. Each says what it needs beyond the
+  file and how to run and check it on each face, and `SampleConfigurationTests` reads every file as a host does. Two new
+  references: [Expressions](docfx/articles/reference/expressions.md), every member a `When`, `Where` or `Observed` can name,
+  with quoting and refusals, its examples compiled by `ExpressionReferenceTests`; and
+  [Files and formats](docfx/articles/reference/file-formats.md), every file and output beside the configuration (saved
+  variable sets, recordings, MIB sources and the compiled cache, engine state, credentials, the CLI's records, templates,
+  HTTP payloads, the store's table, telemetry names), its example files read by `FileFormatTests`. The configuration
+  reference gains the defaults of every wire word, the `Receivers` engine keys, a policy's `Set`, `Add` and `Log` keys, a
+  rule's keys, the `Store` and `AgentX` sections, each source's spelling of one key, and the breaker window that must hold
+  `MinimumThroughput` exchanges; `ConfigurationReferenceTests` fails on any key of the schema or of a claimed section that
+  is not a row in its section's table.
 - **Traps and informs from the shell and the command line: `Send-SnmpTrap` and `fathom trap`.** The notification by
   its MIB name (`linkDown`) or OID, its varbinds as object–value pairs typed by the MIB as `Set-SnmpValue` and `fathom
   set` type a value, the uptime optional. `-Inform` and `--inform` wait for the manager's acknowledgement, sent again as

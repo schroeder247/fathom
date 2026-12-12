@@ -54,8 +54,8 @@ different question:
 | Kind | Answers | Where |
 | --- | --- | --- |
 | Quickstarts and tutorials | "Show me, step by step." | The quickstarts for [C#](../get-started/quickstart.md), [PowerShell](../get-started/quickstart-powershell.md) and [the CLI](../get-started/quickstart-cli.md); the [C# tutorial](../tutorial/index.md); the numbered [PowerShell steps](../powershell/index.md) |
-| How-to guides and recipes | "How do I do this task?" | The how-to guides, from [Compose a request](../how-to/compose-a-request.md) on; the [C# cookbook](../cookbook.md) and the [PowerShell cookbook](../powershell/cookbook.md) |
-| Reference | "What exactly does this take and return?" | The [API reference](../../api/index.md), the [cmdlet reference](../../powershell/Fathom.md) and `Get-Help`, [every CLI command](../how-to/cli.md) and `fathom help`, and [the configuration file](../reference/config-file.md) |
+| How-to guides and recipes | "How do I do this task?" | The how-to guides, from [Compose a request](../how-to/compose-a-request.md) on; the [C# cookbook](../cookbook.md), the [PowerShell cookbook](../powershell/cookbook.md) and the [configuration cookbook](../configuration-cookbook.md) |
+| Reference | "What exactly does this take and return?" | The [API reference](../../api/index.md), the [cmdlet reference](../../powershell/Fathom.md) and `Get-Help`, [every CLI command](../how-to/cli.md) and `fathom help`, [the configuration file](../reference/config-file.md), [expressions](../reference/expressions.md) and [files and formats](../reference/file-formats.md) |
 | Concepts | "Why does it work this way?" | [SNMP and Fathom, in plain words](snmp-and-fathom.md) for every reader; the [concept pages](../concepts/components.md) for C# |
 
 When something fails, read [Troubleshoot](../how-to/troubleshoot.md) and [Errors and exceptions](../reference/errors.md);

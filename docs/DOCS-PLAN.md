@@ -97,7 +97,9 @@ docfx/
       cookbook.md                       recipes, one task each, run against the lab
     reference/
       fluent-surface.md                 the chain tables (was sdk/index.md)
-      config-file.md                    the YAML schema, every key, types, env-var indirection
+      config-file.md                    the YAML schema, every key, types, defaults, refusals, each source's spelling of a key
+      expressions.md                    the text grammar of When / Where / Observed / a rule's When: target and sample members, quoting, refusals
+      file-formats.md                   every file and output beside the configuration: variable sets, recordings, MIBs and their cache, engine state, credentials, CLI records, templates, HTTP, the store, telemetry
       errors.md
       diagnostics.md
       rfc-conformance.md                (generated from docs/)
@@ -107,6 +109,7 @@ docfx/
       coverage.md                       (generated from docs/)
       feature-catalog.md                every feature → the page that teaches it
     cookbook.md                         recipes; first rungs first; every recipe a usage-only snippet
+    configuration-cookbook.md           everyday tasks as complete configuration files (samples/Configs), each with what it needs beyond the file and how to run and check it
   powershell/                           platyPS cmdlet pages (unchanged location)
   api/                                  generated
 ```
@@ -235,6 +238,10 @@ Variable names in every example, always the same: `mib` (an `SnmpMib`), `target`
     - **PowerShell pages** — the configuration built with the cmdlets, then written with `Export-FathomConfiguration`
       and shown with `Get-Content`: the YAML is the example's `Output`, so `DocumentationExampleTests` holds it to the
       cmdlets. A page that reads a file (`Set-FathomContext -Path`) also shows the cmdlets that build the same context.
+    - **Sample files** (2026-12-12) — `configuration-cookbook.md` shows complete files from `samples/Configs`, headed
+      `<!-- sample: name.yaml -->`, as files rather than as pairs: a file is what an administrator copies, and a C# twin of a
+      whole production file teaches nothing the reference's pairs do not. Each section's C# is beside its YAML in
+      `reference/config-file.md`, and `SampleConfigurationTests` holds every file to the host's reader (§7).
     - **Names, not instances.** A face says what it means: `sysName`, `ifDescr`, `ifTable` — a name means every instance
       it names — and writes an instance (`ifDescr.3`) only when it means that one row.
 
@@ -390,6 +397,19 @@ The reader must be able to SEE the components and use each one at the smallest l
   warning or error that opens no bullet on the page's three lists of failures (marked `<!-- failures: logged and thrown -->`,
   `logged, not thrown` and `quietly degraded`), on an id filed as both thrown and not thrown, and on a list naming an id
   nothing declares. Which list an event belongs on is the writer's call, made by reading its call site.
+- `ConfigurationReferenceTests` (`tests/Fathom.Snmp.Core.Tests`) fails on a key of the schema that is not the first cell of a
+  table row under its section's heading in `reference/config-file.md`, and on a key of a section another package claims
+  (`[FathomSection]`: `Store`, `AgentX`) that is not a row under that section's `###` heading.
+- `SampleConfigurationTests` (`tests/Fathom.Snmp.Core.Tests`) reads every file under `samples/Configs` as a host does (the
+  YAML provider, `AddFathom()` with the packages that claim sections, every validator, the composed tree, each watch's
+  objects resolved by the MIB), allowing only a path or an interface the test machine lacks and a secret the file leaves
+  to a credentials directory; and fails on a file `configuration-cookbook.md` does not show word for word under
+  `<!-- sample: name.yaml -->`. `FATHOM_WRITE_SNIPPETS=1` writes the page's copies.
+- `ExpressionReferenceTests` (`tests/Fathom.Snmp.Core.Tests`) compiles every expression `reference/expressions.md` lists
+  under `<!-- expressions: target -->` and `<!-- expressions: sample -->`, through a policy's and a rule's `When`.
+- `FileFormatTests` (`tests/Fathom.Snmp.Core.Tests`) reads each example file `reference/file-formats.md` heads with
+  `<!-- format: name -->` with the product's reader (a variable set, a recording, which must also write back as shown,
+  an engine state file, a credential).
 - `LearningPathTests` (`tests/Fathom.Snmp.Core.Tests`) resolves every link on the pages under `learn/` to a file and, with
   an anchor, to one of that file's headings, so a renamed heading a path sends readers to fails the build; and fails when
   the PowerShell or the CLI path links to a page that holds C# (§8).

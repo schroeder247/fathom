@@ -1,0 +1,22 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# yaml-language-server: $schema=../../../docs/fathom.schema.json
+#
+# One file for every stage, and a second beside it for one stage's differences. This is the file production runs;
+# fathom.Staging.yaml is read over it where DOTNET_ENVIRONMENT is Staging.
+Fathom:
+  Logging:
+    Level: Warning
+  Environments:
+    corp:
+      Community: corp-ro
+      Interval: 1m
+      Scopes:
+        dc-east:
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1 }
+            - { Name: core-e2, Address: 10.10.0.2 }
+  Watches:
+    system:
+      Objects: [ sysName, sysUpTime ]

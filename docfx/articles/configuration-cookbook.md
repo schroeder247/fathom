@@ -1,0 +1,772 @@
+# Configuration cookbook
+
+Each recipe is an everyday task as one complete configuration file. The files are in
+[`samples/Configs`](https://github.com/schroeder247/fathom/tree/main/samples/Configs): copy one, change the names, addresses
+and credentials, and run it. The build reads every file the way a host reads it (the product's YAML reader, the strict
+binder, every validator, the composed tree, each watch's object names resolved), so each one works as written.
+
+What every key means, its default and what it refuses, is in [The configuration file](reference/config-file.md). The
+strings in `When`, `Where`, `Observed` and a rule's `When` are in [Expressions](reference/expressions.md). The files Fathom
+reads and writes beside the configuration (recordings, captures, MIBs, engine state) are in
+[Files and formats](reference/file-formats.md).
+
+## Before you start
+
+**Check a file before you run it.** `fathom config validate --config file.yaml` exits `0` for a configuration that
+composes, and `2` with each problem and the key it is at. Check it where it will run: a file whose secrets come from a
+credentials directory validates with that directory named (`CREDENTIALS_DIRECTORY=/etc/fathom/credentials fathom config
+validate --config file.yaml`), and one that binds an interface validates on the host that has it. The command checks the
+core's sections; a file that also holds `Store` or `AgentX` is checked by the host that adds those packages, which refuses
+a bad one when it starts. `fathom config show --config file.yaml` prints every key in
+force and where it came from; `fathom config show --target core-e1 --config file.yaml` prints one device's settled words
+and the level (or the policy) that settled each. In PowerShell, `Set-FathomContext -Path ./file.yaml` refuses a bad file
+the same way, and `Get-FathomConfiguration -Target core-e1` shows one device's words.
+
+**Where a file runs.** Polling runs on every face: `fathom watch --config file.yaml` prints every sample as it arrives,
+`Set-FathomContext -Path ./file.yaml` then `Watch-SnmpValue` streams them into the shell, and a host polls from the moment it
+starts. What listens or serves (receivers, agents, AgentX, the HTTP API) and what keeps data (sinks, the store) runs in a
+host: the generic host of [Run as a service](how-to/run-as-a-service.md), reading the file with
+`AddFathomConfiguration(path)` and composing with `AddFathom()`. Each recipe says what it needs beyond the file.
+
+**Secrets stay out of the file.** A passphrase or a community is a file of its own in the directory `CREDENTIALS_DIRECTORY`
+names (systemd's `LoadCredential`, a Docker or Kubernetes secret mount), or an environment variable, named for its key:
+`Fathom__Security__Users__0__AuthPassword`. Every face reads both over the file. The recipes write communities inline
+only to stay short; [One key in every source](reference/config-file.md#one-key-in-every-source) has the spelling for each.
+
+**Your editor can check as you type.** Each file opens with `# yaml-language-server: $schema=../../docs/fathom.schema.json`,
+which the YAML extensions of VS Code and other editors read: keys complete, and a misspelt one is marked before you save.
+The schema covers the core's sections, so the two files that also use a package's section (`Store`, `AgentX`) leave the
+line out.
+
+## Which recipe for which task
+
+| Task | Recipe | Sections it uses |
+| --- | --- | --- |
+| Poll a set of switches, some objects more often than others | [Monitor the core](#monitor-the-core) | `Environments`, `Scopes`, `Targets`, `Watches` |
+| Move devices to SNMPv3 with the passphrases outside the file | [Move a site to SNMPv3](#move-a-site-to-snmpv3) | `Security`, `User` |
+| Monitor customers whose networks overlap | [Customers with overlapping networks](#customers-with-overlapping-networks) | `Environments`, `Exchange` |
+| Monitor a subnet without listing it | [Discover a subnet](#discover-a-subnet) | `Discover`, `Breaker` |
+| Find devices by following cables from a seed | [Map the network](#map-the-network) | `Identify`, `Discover: lldp://` |
+| Enforce rules on every device, wherever it is declared | [Hold the estate to standards](#hold-the-estate-to-standards) | `Policies`, `Exempt` |
+| Warn when a value crosses a line, and poll faster while it does | [Alert on trouble](#alert-on-trouble) | `Rules`, `Observed` |
+| Pause a site or a device without deleting it | [A maintenance window](#a-maintenance-window) | a `Deny` policy |
+| Receive traps and informs | [Receive traps](#receive-traps) | `Receivers` |
+| Keep history and spot unusual values | [Keep history](#keep-history) | `Store`, `Sinks` |
+| Be gentle with slow links and old agents | [Fragile devices](#fragile-devices) | wire words, `Breaker` |
+| Poll thousands of devices from one process | [A large estate](#a-large-estate) | `Exchange`, `Stagger`, `Breaker` |
+| Read vendor objects by name | [Vendor MIBs](#vendor-mibs) | `Mibs` |
+| Log quietly, and loudly where it helps | [Logging for a service](#logging-for-a-service) | `Logging` |
+| Answer as a device that is being replaced | [Serve a stand-in](#serve-a-stand-in) | `Agents` |
+| Extend snmpd, or be extended by its subagents | [AgentX](#agentx) | `Agents`, `Channels`, `AgentX` |
+| Give dashboards the estate over HTTP | [Dashboards over HTTP](#dashboards-over-http) | `Api` |
+| Keep one file for every stage, and each stage's differences beside it | [One file per stage](#one-file-per-stage) | an overlay file |
+
+## Monitor the core
+
+Two data centres' core and distribution switches: every device's name and uptime every five minutes, and the core's
+interfaces every thirty seconds. A watch with a `Where` selects by tag wherever a device sits, so a new core switch needs
+only `role: core` on its row.
+
+<!-- sample: monitor-the-core.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Monitor the core: the core and distribution switches of two data centres. Every device reports its name and
+# uptime every five minutes; the core's interfaces are read every thirty seconds.
+Fathom:
+  Environments:
+    corp:
+      Community: corp-ro              # better kept out of the file: see snmpv3.yaml for how
+      Timeout: 2s
+      Retries: 1
+      Interval: 5m                    # a watch with no cadence of its own polls every five minutes
+      Stagger: 1m                     # and its first polls spread across a minute, so they never land together
+      Scopes:
+        dc-east:
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1, Tags: { role: core } }
+            - { Name: core-e2, Address: 10.10.0.2, Tags: { role: core } }
+            - { Name: dist-e1, Address: 10.10.1.1, Tags: { role: distribution } }
+        dc-west:
+          Targets:
+            - { Name: core-w1, Address: 10.20.0.1, Tags: { role: core } }
+            - { Name: dist-w1, Address: 10.20.1.1, Tags: { role: distribution } }
+  Watches:
+    system:                           # assigned nowhere and selecting nothing: every device
+      Objects: [ sysName, sysUpTime, sysDescr ]
+    core-interfaces:
+      Where: Tag("role") == "core"    # the devices tagged core, wherever they sit
+      Interval: 30s
+      Objects: [ ifDescr, ifOperStatus, ifHCInOctets, ifHCOutOctets, ifInErrors ]
+```
+
+- **Run it:** `fathom watch --config samples/Configs/monitor-the-core.yaml`, or `Set-FathomContext -Path ./samples/Configs/monitor-the-core.yaml` and then `Watch-SnmpValue`.
+- **Check it:** `fathom config show --target core-e1 --config samples/Configs/monitor-the-core.yaml` shows `Interval` from `environment corp` and the 2-second `Timeout`.
+
+## Move a site to SNMPv3
+
+The user is declared without its passphrases, and every device of one site is spoken to as that user; another site keeps
+its v2c community, because a scope's own words win over the environment's.
+
+<!-- sample: snmpv3.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Move a data centre to SNMPv3, with the passphrases outside the file. The user is declared here without them;
+# each passphrase is a file of its own in the directory CREDENTIALS_DIRECTORY names (systemd's LoadCredential, a
+# Docker or Kubernetes secret), named for its key:
+#
+#   Fathom__Security__Users__0__AuthPassword
+#   Fathom__Security__Users__0__PrivPassword
+#
+# or an environment variable of the same name. A site that still speaks v2c keeps its community.
+Fathom:
+  Security:
+    Users:
+      - Name: monitor
+        Auth: SHA-256                 # net-snmp's names, or HmacSha256; at least 8 characters each passphrase
+        Priv: AES-256
+  Environments:
+    corp:
+      Scopes:
+        dc-east:
+          User: monitor               # every device here is spoken to as monitor, which means v3
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1 }
+            - { Name: core-e2, Address: 10.10.0.2 }
+        plant:
+          Community: plant-ro         # still v2c: a scope's own words win over the environment's
+          Targets:
+            - { Name: ups-1, Address: 10.30.9.20 }
+  Watches:
+    system:
+      Objects: [ sysName, sysUpTime ]
+```
+
+- **Beyond the file:** the two passphrases, at least 8 characters each. Under systemd, `LoadCredential=Fathom__Security__Users__0__AuthPassword:/etc/fathom/monitor-auth` (and the same for `PrivPassword`) in the unit; in a container, the secrets mounted in one directory and `CREDENTIALS_DIRECTORY` naming it. An environment variable of the same name works too, but stays in the shell's environment and history.
+- **Check it:** `fathom config show --config samples/Configs/snmpv3.yaml` lists the passphrases as `***` with the source each came from; `fathom config show --target core-e1 …` shows `Version V3` and `User monitor`.
+
+## Customers with overlapping networks
+
+A managed service provider's estate: each customer is an environment, its own address space reached from its own
+interface, so acme's `10.0.0.1` and globex's `10.0.0.1` are two devices. A watch assigned to one environment polls only
+there.
+
+<!-- sample: customers.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Monitor several customers whose networks overlap. Each customer is an environment: its own address space, reached
+# from its own interface, with its own credentials. acme's 10.0.0.1 and globex's 10.0.0.1 are two devices.
+Fathom:
+  Security:
+    Users:
+      - { Name: globex-mon, Auth: SHA, Priv: AES }    # passphrases from the credentials directory, as snmpv3.yaml
+  Environments:
+    acme:
+      Exchange: { Bind: 192.0.2.10 }                  # acme's management network is reached from this interface
+      Community: acme-ro
+      Watches: [ sla ]                                # acme's contract: the interfaces every minute
+      Scopes:
+        hq:
+          Targets:
+            - { Name: core-1, Address: 10.0.0.1 }
+            - { Name: core-2, Address: 10.0.0.2 }
+    globex:
+      Exchange: { Bind: 198.51.100.10 }
+      User: globex-mon
+      Scopes:
+        dc:
+          Targets:
+            - { Name: core-1, Address: 10.0.0.1 }     # the same address as acme's core-1: another device
+  Watches:
+    system:                                           # every device of every customer
+      Objects: [ sysName, sysUpTime ]
+    sla:                                              # only where assigned
+      Interval: 1m
+      Objects: [ ifHCInOctets, ifHCOutOctets, ifOperStatus ]
+```
+
+- **Beyond the file:** the host holds both addresses (`192.0.2.10`, `198.51.100.10`) on the interfaces that route to each customer's network; elsewhere the socket set cannot bind them ("Cannot assign requested address"). globex's passphrases come from the credentials directory.
+- **Run it:** `fathom get acme sysName --config samples/Configs/customers.yaml` reads every device of acme alone; `acme/hq` narrows it to one site.
+
+## Discover a subnet
+
+A branch office's management subnet, with no device listed: every address is a target, tagged with where it came from, so
+a policy or a watch can select the swept devices later. Most addresses hold nothing, so each waits a second, is not
+retried, and after two silent polls is left alone for an hour.
+
+<!-- sample: discover-a-subnet.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Monitor a branch office without listing its devices: every address of its management subnet is a target, tagged
+# with where it came from. Most addresses hold nothing, so each waits a second, is not retried, and once silent is
+# left alone for an hour; a device that answers is polled as a listed one is.
+Fathom:
+  Environments:
+    corp:
+      Scopes:
+        leeds:
+          Discover:
+            Service: 10.60.4.0/24             # one target per host address; IPv4, no wider than /16
+            Community: branch-ro
+            Tags: { site: leeds, source: sweep }
+            Channel:
+              Timeout: 1s
+              Retries: 0
+              Breaker: { FailureRatio: 1, MinimumThroughput: 2, SamplingDuration: 5m, BreakDuration: 1h }   # two silent polls, then an hour's rest
+  Watches:
+    system:
+      Objects: [ sysName, sysObjectID, sysUpTime ]
+```
+
+- **Know this:** a sweep is IPv4 and no wider than a `/16`. The breaker's window is five minutes so that it holds two polls a minute apart: the 30-second default would never hold two, and the breaker would never open.
+- **Check it:** `fathom identify corp/leeds --config samples/Configs/discover-a-subnet.yaml` says which addresses answered and what each is.
+
+## Map the network
+
+Fathom asks each device what it is (`sysObjectID`, `sysORTable`), reads the seed's LLDP neighbours, and makes each
+neighbour whose management address is inside `10.0.0.0/8` a target; then it reads theirs, three cables out, and looks again
+every six hours.
+
+<!-- sample: map-the-network.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Map the network from one seed: Fathom asks each device what it is, follows its LLDP neighbours three cables out,
+# and makes every neighbour inside the company's address space a target. It looks again every six hours.
+Fathom:
+  Identify:
+    Hops: 3                           # how far out from each seed; 1 to 16
+    Every: 6h                         # unset, once at start
+  Environments:
+    corp:
+      Community: corp-ro
+      Scopes:
+        dc-east:
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1 }      # the seed
+          Discover:
+            Service: lldp://core-e1
+            Networks: [ 10.0.0.0/8 ]                    # required for a neighbour source: how wide it may reach
+            Tags: { source: lldp }
+  Watches:
+    system:
+      Objects: [ sysName, sysObjectID ]
+```
+
+- **Run it:** a host explores when it starts and on `Identify: Every`. In PowerShell, `Set-FathomContext -Path ./samples/Configs/map-the-network.yaml` and then `Find-SnmpDevice -Hops 3`; on the command line, `fathom neighbors corp/dc-east --config …` lists who is on each port.
+- **Know this:** `Networks` is required for an `lldp://` source: `Hops` says how far an exploration walks, never how wide, so the file says the width.
+
+## Hold the estate to standards
+
+Rules that hold wherever a device is declared, because a policy selects by what a device is, not where it sits: no SNMPv1
+anywhere, the core on SNMPv3, Cisco devices with their CPU watched, and a warning for anything still monitored in the
+quarantine range. The lab is exempt from the first.
+
+<!-- sample: standards.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Hold the estate to standards, wherever a device is declared: no SNMPv1, the core on SNMPv3, Cisco devices with
+# their CPU watched, and a warning for anything still monitored in the quarantine range. The lab is exempt from
+# the first rule.
+Fathom:
+  Security:
+    Users:
+      - { Name: monitor, Auth: SHA-256, Priv: AES }   # passphrases from the credentials directory, as snmpv3.yaml
+  Policies:
+    no-v1:                                          # assigned nowhere: in force everywhere
+      When: Version == "V1"
+      Effect: Deny                                  # a denied device is held and never asked
+    core-is-v3:
+      When: Tag("role") == "core"
+      Effect: Modify
+      Set: { User: monitor }
+    cisco-cpu:
+      When: Tag("vendor") == "cisco"
+      Effect: Append
+      Add: { Watches: [ cisco-cpu ], Tags: { detail: full } }
+    quarantine:
+      When: In("10.99.0.0/16")
+      Effect: Audit
+      Log: { Level: Warning, Message: a device in the quarantine range is still monitored }
+  Environments:
+    corp:
+      Community: corp-ro
+      Scopes:
+        dc-east:
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1, Tags: { role: core, vendor: cisco } }
+            - { Name: edge-e9, Address: 10.99.3.7 }
+        lab:
+          Exempt: [ no-v1 ]                         # the lab keeps its v1 test devices
+          Targets:
+            - { Name: old-ups, Address: 10.40.9.1, Version: V1 }
+  Watches:
+    system:
+      Objects: [ sysName, sysUpTime ]
+    cisco-cpu:                                      # in force where the policy appends it
+      Objects: [ 1.3.6.1.4.1.9.9.109.1.1.1.1.8 ]    # cpmCPUTotal5minRev, by OID: no Cisco MIB needed
+```
+
+- **Check it:** `fathom config show --target core-e1 --config samples/Configs/standards.yaml` shows `User monitor` with the origin `policy core-is-v3`. `edge-e9` is logged at the audit's level, and `old-ups` is polled, since the lab is exempt.
+- **Know this:** a policy assigned nowhere is in force everywhere; assigned (`Policies: [name]` on a node), it is in force only beneath that node, and the nearest assignment speaks last.
+
+## Alert on trouble
+
+A warning for every port that is down and every server above 90% CPU, and a closer look while a port is down: that device
+is polled every ten seconds until ten minutes after the port comes back.
+
+<!-- sample: alert-on-trouble.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Say when something is wrong, and look closer while it is: a warning for every port that is down and every server
+# above 90% CPU, and a device with a port down polled every ten seconds until ten minutes after it comes back.
+Fathom:
+  Environments:
+    corp:
+      Community: corp-ro
+      Scopes:
+        dc-east:
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1 }
+            - { Name: srv-e1, Address: 10.10.5.1, Tags: { role: server } }
+  Watches:
+    ports:
+      Interval: 1m
+      Objects: [ ifOperStatus ]
+      Rules:
+        - When: Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2
+          Level: Warning
+          Message: a port is down
+    cpu:
+      Where: Tag("role") == "server"
+      Interval: 1m
+      Objects: [ hrProcessorLoad ]
+      Rules:
+        - When: Object.Name.StartsWith("hrProcessorLoad.") && Value.ToInt64() > 90
+          Level: Warning
+          Message: a processor above 90%
+  Policies:
+    closer-while-down:
+      Observed: Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2
+      Holds: 10m                      # in force until ten minutes after the last sample that matched
+      Effect: Modify
+      Set: { Interval: 10s }          # every watch at that device, every ten seconds
+```
+
+- **Know this:** a sample's `Object.Name` carries its instance (`ifOperStatus.3`), so a rule for any port reads `Object.Name.StartsWith("ifOperStatus.")`; `== "ifOperStatus"` matches nothing. A rule speaks on every poll while it matches.
+- **Where it goes:** a rule's message is a log entry under the category `Fathom.Rules`, on whatever providers the host logs to.
+
+## A maintenance window
+
+Stop polling a site, or one device, for its window without taking it out of the file: assign a `Deny` policy for the window
+and remove the line after. A running host follows the file, so the save is the switch.
+
+<!-- sample: maintenance-window.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Stop polling a site during its maintenance window without taking it out of the file. Assign the policy to the
+# site for the window and remove the line after; a saved file reaches a running process without a restart.
+Fathom:
+  Policies:
+    maintenance:
+      Effect: Deny                    # no When: every device where it is assigned
+  Environments:
+    corp:
+      Community: corp-ro
+      Scopes:
+        dc-east:
+          Policies: [ maintenance ]   # dc-east is in its window
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1 }
+            - { Name: core-e2, Address: 10.10.0.2 }
+        dc-west:
+          Targets:
+            - { Name: core-w1, Address: 10.20.0.1 }
+            - { Name: core-w2, Address: 10.20.0.2, Policies: [ maintenance ] }   # one device alone
+  Watches:
+    system:
+      Objects: [ sysName, sysUpTime ]
+```
+
+- **Know this:** a denied device stays in the tree and is never asked. A policy with no `When` selects every device where it is assigned, so this one is in force only on `dc-east` and on `core-w2`.
+
+## Receive traps
+
+The estate's traps and informs on port 162: a buffer for a storm that drops the oldest rather than blocking the socket,
+and an engine identity kept across restarts, which a v3 inform is addressed to.
+
+<!-- sample: receive-traps.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Receive the estate's traps and informs on port 162: a buffer for a storm that drops the oldest rather than
+# blocking, and an engine identity kept across restarts, which v3 informs are addressed to. The user is the one v3
+# senders authenticate as.
+Fathom:
+  Security:
+    Users:
+      - { Name: trapper, Auth: SHA-256, Priv: AES }   # passphrases from the credentials directory, as snmpv3.yaml
+  Receivers:
+    estate:
+      Bind: 0.0.0.0:162               # every IPv4 address of the host; below 1024 needs the privilege to bind it
+      Buffer: 50000
+      WhenFull: DropOldest            # every drop is counted and logged
+      EngineIdFile: /var/lib/fathom/estate.engine
+```
+
+- **Beyond the file:** the privilege to bind a port below 1024 (on Linux, `CAP_NET_BIND_SERVICE`), the folder `/var/lib/fathom` writable by the service, and the user's passphrases. v3 senders send as `trapper` with them.
+- **Run it:** a host opens the receiver when it starts. In PowerShell, `Set-FathomContext -Path ./samples/Configs/receive-traps.yaml` and then `Receive-SnmpTrap`, which reads the one receiver the file declares. `fathom trap` and `Send-SnmpTrap` send a test notification to it.
+
+## Keep history
+
+Ninety days of interface history, and a log entry for anything unusual in it.
+
+<!-- sample: keep-history.yaml -->
+```yaml
+# Keep ninety days of interface history and log anything unusual in it. The store and the spike detector are
+# packages a host adds in code (AddFathomStore with its database, AddFathomAnalysis); this file says what they keep.
+Fathom:
+  Environments:
+    corp:
+      Community: corp-ro
+      Scopes:
+        dc-east:
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1 }
+            - { Name: core-e2, Address: 10.10.0.2 }
+  Watches:
+    interfaces:
+      Interval: 1m
+      Objects: [ ifHCInOctets, ifHCOutOctets, ifOperStatus ]
+  Store:                              # claimed by AddFathomStore; durations here as hh:mm:ss
+    BatchSize: 500
+    FlushInterval: 00:00:15
+    Retention: 90.00:00:00            # unset keeps everything
+  Sinks:
+    history:
+      Kind: store                     # every sample the plane carries
+    unusual:
+      Kind: spikes
+      Where: Object.Name.StartsWith("ifHC")
+      Settings: { Confidence: 99, History: 60, Rates: true, Level: Warning }
+```
+
+- **Beyond the file:** the host adds the store with its database, `AddFathomStore(db => db.UseSqlite("Data Source=history.db"))`, and the spike detector with `AddFathomAnalysis()`. The store's table is described in [Files and formats](reference/file-formats.md#the-history-store).
+- **Know this:** the `Store` section reads durations as `TimeSpan` text (`00:00:15`, `90.00:00:00`), not with units. A `store` sink's own `Settings` override `BatchSize` and `FlushInterval` for that sink.
+
+## Fragile devices
+
+Small branches over thin links, and old agents wherever they are: each exchange waits longer but never too long, few
+requests go at once, and a device that stops answering is left alone for two minutes instead of being asked every tick.
+
+<!-- sample: fragile-devices.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Be gentle with devices that cannot take much: small branches over thin links, and old agents wherever they are.
+# Each exchange waits longer but never too long, few requests go at once, and a device that stops answering is
+# left alone for two minutes instead of being asked every tick.
+Fathom:
+  Environments:
+    corp:
+      Community: corp-ro
+      Scopes:
+        branches:
+          Timeout: 4s                 # a long round trip: wait longer for each answer
+          Retries: 1
+          Deadline: 10s               # but no more than ten seconds for one exchange, retries included
+          InFlight: 2                 # two requests at a time per device
+          Rate: 5                     # five a second at most
+          MaxRepetitions: 10          # smaller walk pages for agents with small buffers
+          Breaker:
+            FailureRatio: 0.5         # half of the exchanges failed ...
+            MinimumThroughput: 6      # ... of at least six ...
+            SamplingDuration: 10m     # ... in the last ten minutes (wide enough to hold six polls a minute apart) ...
+            BreakDuration: 2m         # ... so leave the device alone for two minutes, then try one
+          Targets:
+            - { Name: br-york, Address: 10.61.0.1 }
+            - { Name: br-hull, Address: 10.62.0.1, Tags: { agent: legacy } }
+  Policies:
+    old-agents:                       # by tag, wherever the device sits
+      When: Tag("agent") == "legacy"
+      Set: { MaxRepetitions: 5, InFlight: 1 }
+  Watches:
+    system:
+      Objects: [ sysName, sysUpTime ]
+```
+
+- **Check it:** `fathom config show --target br-hull --config samples/Configs/fragile-devices.yaml` shows `MaxRepetitions 5` from `policy old-agents` and `Timeout 4s` from the scope.
+- **Know this:** a `Deadline` bounds the whole exchange, retries included, and may not be shorter than a `Timeout` said at the same level.
+
+## A large estate
+
+Thousands of devices from one process: a wider socket set, more exchanges in flight, each watch's first polls spread
+across most of its interval, and a breaker so a dark device costs one timeout every half hour instead of one every poll.
+
+<!-- sample: large-estate.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Poll thousands of devices from one process: a wider socket set, more exchanges in flight, polls spread across
+# most of each interval, and a breaker so dark devices cost nothing. Each region is a swept range here; the same
+# words hold for ranges listed by a service or a directory.
+Fathom:
+  Exchange:
+    Sockets: 8                        # receive loops; spreads a burst of replies across cores
+    InFlight: 65536                   # exchanges outstanding at once, across the process
+    Queue: 16384                      # how many may wait for a slot before one is refused
+    ReceiveBuffer: 16777216           # bytes asked of the kernel per socket; it caps what it gives
+  Environments:
+    estate:
+      Community: estate-ro
+      Timeout: 3s
+      Retries: 1
+      Interval: 5m
+      Stagger: 4m                     # spread each watch's first polls across four of its five minutes
+      Breaker: { FailureRatio: 1, MinimumThroughput: 3, SamplingDuration: 30m, BreakDuration: 30m }   # three silent polls: rest half an hour
+      Scopes:
+        region-1: { Discover: { Service: 10.1.0.0/22, Tags: { region: "1" } } }
+        region-2: { Discover: { Service: 10.2.0.0/22, Tags: { region: "2" } } }
+        region-3: { Discover: { Service: 10.3.0.0/22, Tags: { region: "3" } } }
+  Watches:
+    health:
+      Objects: [ sysUpTime ]
+    interfaces:
+      Interval: 15m
+      Objects: [ ifHCInOctets, ifHCOutOctets, ifOperStatus ]
+```
+
+- **Beyond the file:** the kernel caps a socket's receive buffer (on Linux, `net.core.rmem_max`); raise it to match `ReceiveBuffer`. [Scale an environment](how-to/scale-an-environment.md) has the measurements.
+
+## Vendor MIBs
+
+The vendors' MIB files beside the built-in ones, compiled so their tables are types, and followed, so a file dropped in
+later is read without a restart.
+
+<!-- sample: vendor-mibs.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Read vendor objects by name: the vendors' MIB files are loaded beside the built-in ones, compiled so their tables
+# are types, and followed, so a file dropped in later is read without a restart.
+Fathom:
+  Mibs:
+    Directories:
+      - /opt/mibs/cisco                 # a vendor's download, unpacked
+      - /opt/mibs/juniper/**/*.txt      # a glob: every .txt beneath
+    NetSnmpDirectories: true            # net-snmp's own directories too, where snmpd's MIBs already are
+    Settle: 5s                          # wait for a copy to finish before reading it
+  Environments:
+    corp:
+      Community: corp-ro
+      Scopes:
+        dc-east:
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1, Tags: { vendor: cisco } }
+            - { Name: edge-e1, Address: 10.10.2.1, Tags: { vendor: juniper } }
+  Watches:
+    cisco-cpu:
+      Where: Tag("vendor") == "cisco"
+      Objects: [ cpmCPUTotal5minRev ]   # CISCO-PROCESS-MIB
+    juniper-cpu:
+      Where: Tag("vendor") == "juniper"
+      Objects: [ jnxOperatingCPU ]      # JUNIPER-MIB
+```
+
+- **Beyond the file:** the MIB files at those paths. A directory that is not there is refused at start, naming its key.
+- **Check it:** `fathom describe cpmCPUTotal5minRev --config samples/Configs/vendor-mibs.yaml` says what the name is; `fathom mib list` shows each compiled module and whether it is current. The compiled cache is described in [Files and formats](reference/file-formats.md#compiled-mib-assemblies).
+
+## Logging for a service
+
+Warnings, and the watches' own rules, on every provider; everything else held and written only when a poll beneath fails;
+and every datagram of one troubled site while it is investigated.
+
+<!-- sample: logging.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Run quietly and say a lot only when it helps: warnings and the watches' own rules on every provider, everything
+# else held and written only when a poll fails, and every datagram of one site while it is investigated.
+Fathom:
+  Logging:
+    Level: Warning                    # Fathom's own categories, on every provider
+    Kinds: { Rules: Information }     # a watch's rules speak at their own level
+    Buffer: Debug                     # held, and written when a poll beneath fails; the host needs AddGlobalBuffer
+  Environments:
+    corp:
+      Community: corp-ro
+      Scopes:
+        dc-east:
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1 }
+        troubled:
+          Logging:
+            Kinds: { Wire: Debug }            # every datagram to and from this site
+            Providers: { Console: Warning }   # but not on the console
+          Targets:
+            - { Name: br-leeds, Address: 10.60.0.1 }
+  Watches:
+    ports:
+      Objects: [ ifOperStatus ]
+      Rules:
+        - When: Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2
+          Level: Information
+          Message: a port is down
+```
+
+- **Beyond the file:** `Buffer` needs the host's `AddGlobalBuffer`, as the service sample's host has.
+- **Know this:** a category is `Fathom.{Kind}.{environment}.{scope}.{target}`, and the longest prefix wins, so a scope's `Logging` speaks for everything beneath it. A rule at `Information` is filtered by a root `Level: Warning` unless `Kinds` lets `Rules` through, as here.
+
+## Serve a stand-in
+
+What a device answered, captured once, answered again from this host to whatever still polls it; who reads and who
+writes is decided by the network a request comes from.
+
+<!-- sample: serve-a-stand-in.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Serve a stand-in for a device being replaced: what it answered, captured once, answered again from this host to
+# whatever still polls it. Who reads and who writes is decided by the network a request comes from.
+Fathom:
+  Agents:
+    stand-in:
+      Bind: 0.0.0.0:16100               # a port of its own; 161 needs the privilege to bind below 1024
+      Serves: captures/core-e1.json     # a variable set saved as JSON, relative to the working directory
+      Community: lab-ro                 # anyone not listed below reads with this
+      Communities: { 10.0.0.0/8: ops-ro }
+      WriteCommunities: { 10.10.0.0/16: ops-rw }   # only this network writes, and only with this
+      Concurrency: 32
+```
+
+- **Beyond the file:** the capture, a variable set saved as JSON ([Files and formats](reference/file-formats.md#saved-variable-set)). Without a host, `fathom snapshot 10.10.0.1 --community corp-ro --out core-e1.snmprec` records the device and `fathom serve core-e1.snmprec --listen 0.0.0.0:16100 --community lab-ro` answers as it, with no configuration.
+
+## AgentX
+
+This process as the AgentX master snmpd's subagents register with, and a UPS served into another host's snmpd as a
+subagent. The subagents' notifications go on to the network management station.
+
+<!-- sample: agentx.yaml -->
+```yaml
+# Make this process the AgentX master snmpd's subagents register with, and serve a UPS into another host's snmpd
+# as a subagent. The subagents' notifications go on to the network management station.
+Fathom:
+  Agents:
+    main:
+      Bind: 0.0.0.0:161
+      Serves: captures/main.json
+      Community: public
+  Channels:
+    nms: { Address: 10.0.0.50:162, Community: traps }   # where notifications go on to
+  AgentX:                               # claimed by AddSnmpAgentX; durations here as hh:mm:ss
+    Master:
+      Agent: main
+      Listen: [ unix:/var/agentx/master, tcp:127.0.0.1:705 ]
+      Timeout: 00:00:05
+      NotificationTargets: [ nms ]
+    Subagents:
+      ups:
+        Master: tcp:snmpd.example.net:705
+        Serves: captures/ups.json
+        Subtrees: [ upsMIB ]
+        Description: the UPS, served into the building's snmpd
+```
+
+- **Beyond the file:** the host adds `AddSnmpAgentX()`. The other host's snmpd listens for subagents (`master agentx` and `agentXSocket tcp:0.0.0.0:705` in its `snmpd.conf`). [AgentX](how-to/agentx.md) walks through both sides.
+- **Know this:** the `AgentX` section reads durations as `TimeSpan` text (`00:00:05`), not with units.
+
+## Dashboards over HTTP
+
+The tree, reads through it, and the data plane as server-sent events, for a dashboard or a script.
+
+<!-- sample: http.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Give dashboards the estate over HTTP: the tree, reads through it, and the data plane as server-sent events. Every
+# route that sends SNMP needs the host's authorization policy, defined in code.
+Fathom:
+  Environments:
+    corp:
+      Community: corp-ro
+      Scopes:
+        dc-east:
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1 }
+  Watches:
+    interfaces:
+      Interval: 1m
+      Objects: [ ifHCInOctets, ifHCOutOctets, ifOperStatus ]
+  Api:
+    Path: /snmp                         # where the routes are
+    Plane: true                         # GET /snmp/plane streams every sample
+    Writable: false                     # PUT /snmp/configuration/{key} is refused
+    AuthorizationPolicy: snmp-readers
+```
+
+- **Beyond the file:** an ASP.NET Core host that calls `app.MapFathom()` and registers authorization with a policy named `snmp-readers`; a host without authorization cannot mount the routes that send SNMP. [Serve the context over HTTP](how-to/serve-over-http.md) has the routes; their payloads are in [Files and formats](reference/file-formats.md#the-http-api).
+
+## One file per stage
+
+One file every stage runs, and beside it a file for one stage's differences, laid over it key by key. The overlay is
+named for the stage, and read where `DOTNET_ENVIRONMENT` (or `ASPNETCORE_ENVIRONMENT`) names it: `Production` when nothing
+does.
+
+<!-- sample: overlay/fathom.yaml -->
+```yaml
+# yaml-language-server: $schema=../../../docs/fathom.schema.json
+#
+# One file for every stage, and a second beside it for one stage's differences. This is the file production runs;
+# fathom.Staging.yaml is read over it where DOTNET_ENVIRONMENT is Staging.
+Fathom:
+  Logging:
+    Level: Warning
+  Environments:
+    corp:
+      Community: corp-ro
+      Interval: 1m
+      Scopes:
+        dc-east:
+          Targets:
+            - { Name: core-e1, Address: 10.10.0.1 }
+            - { Name: core-e2, Address: 10.10.0.2 }
+  Watches:
+    system:
+      Objects: [ sysName, sysUpTime ]
+```
+
+<!-- sample: overlay/fathom.Staging.yaml -->
+```yaml
+# yaml-language-server: $schema=../../../docs/fathom.schema.json
+#
+# Staging's differences from fathom.yaml, laid over it key by key: what this says wins, and what it does not say
+# stays as fathom.yaml says it. A map entry (an environment, a scope) is added by name; a list item is replaced by
+# its position, so a second scope is clearer than editing the first scope's targets.
+Fathom:
+  Logging:
+    Level: Debug
+  Environments:
+    corp:
+      Community: staging-ro
+      Interval: 5m
+      Scopes:
+        staging-lab:
+          Targets:
+            - { Name: lab-sw1, Address: 10.250.0.1 }
+```
+
+- **Check it:** `DOTNET_ENVIRONMENT=Staging fathom config show --config samples/Configs/overlay/fathom.yaml` shows `Community` from the staging file and the targets of both scopes.
+- **Know this:** a map entry (an environment, a scope, a watch) is added or changed by name; a list item is replaced by its position, so the overlay adds a scope rather than editing the first scope's targets.
+
+## Next steps
+
+- [The configuration file](reference/config-file.md): every key, its default, and what it refuses.
+- [Expressions](reference/expressions.md): what `When`, `Where` and `Observed` can say.
+- [Files and formats](reference/file-formats.md): recordings, captures, MIBs, outputs.
+- [Run as a service](how-to/run-as-a-service.md): the host these files run in.

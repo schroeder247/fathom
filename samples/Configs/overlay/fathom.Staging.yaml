@@ -1,0 +1,19 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# yaml-language-server: $schema=../../../docs/fathom.schema.json
+#
+# Staging's differences from fathom.yaml, laid over it key by key: what this says wins, and what it does not say
+# stays as fathom.yaml says it. A map entry (an environment, a scope) is added by name; a list item is replaced by
+# its position, so a second scope is clearer than editing the first scope's targets.
+Fathom:
+  Logging:
+    Level: Debug
+  Environments:
+    corp:
+      Community: staging-ro
+      Interval: 5m
+      Scopes:
+        staging-lab:
+          Targets:
+            - { Name: lab-sw1, Address: 10.250.0.1 }

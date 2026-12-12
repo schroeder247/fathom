@@ -1,0 +1,18 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Receive the estate's traps and informs on port 162: a buffer for a storm that drops the oldest rather than
+# blocking, and an engine identity kept across restarts, which v3 informs are addressed to. The user is the one v3
+# senders authenticate as.
+Fathom:
+  Security:
+    Users:
+      - { Name: trapper, Auth: SHA-256, Priv: AES }   # passphrases from the credentials directory, as snmpv3.yaml
+  Receivers:
+    estate:
+      Bind: 0.0.0.0:162               # every IPv4 address of the host; below 1024 needs the privilege to bind it
+      Buffer: 50000
+      WhenFull: DropOldest            # every drop is counted and logged
+      EngineIdFile: /var/lib/fathom/estate.engine
