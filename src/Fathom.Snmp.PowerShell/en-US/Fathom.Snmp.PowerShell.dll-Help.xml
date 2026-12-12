@@ -2694,14 +2694,14 @@ ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth None</dev:code>
       <command:noun>FathomConfiguration</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Export-FathomConfiguration writes a configuration under a `Fathom:` root. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own. The file's extension says the format, or -Format does:
+      <maml:para>Export-FathomConfiguration writes a configuration to a file it can be run from again: every format it writes, Set-FathomContext -Path and Import-FathomConfiguration read back into the same configuration. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own, with the sections other packages claim (`Store`, `AgentX`) beside it. The file's extension says the format, or -Format does:
 
-- YAML (`.yaml`, `.yml`) and JSON (`.json`): the files the SDK, the CLI, Set-FathomContext -Path and Import-FathomConfiguration read.
+- YAML (`.yaml`, `.yml`) and JSON (`.json`), under a `Fathom:` root: the files the SDK, the CLI, a host, Set-FathomContext -Path and Import-FathomConfiguration read.
 - INI (`.ini`): a section per parent key, `Key=value` beneath it, as .NET's INI provider reads it.
-- An environment file (`.env`): one `Fathom__…=value` line per key, as `docker run --env-file` and systemd's EnvironmentFile take them and a host's environment-variable provider reads them. A shell reads the variables, not the file.
+- A PowerShell data file (`.psd1`): the configuration as the hashtable Set-FathomContext -Properties takes, without the `Fathom:` root. Set-FathomContext -Path and Import-FathomConfiguration read it back as they read YAML, and Import-PowerShellDataFile reads it as a hashtable a script can change first. The shell reads it; the CLI and a host read YAML.
 - A key-per-file directory (`-Format KeyPerFile`): one file per key, named `Fathom__…`, as Docker and Kubernetes mount secrets. The directory must be new or empty.
 
-Keys the configuration does not set are left out, and an existing file is overwritten. A value of more than one line cannot be written as INI or an environment file, and is refused naming its key. It writes nothing to the pipeline.
+Keys the configuration does not set are left out, and an existing file is overwritten. A value of more than one line cannot be written as INI, and is refused naming its key. An environment file (`.env`) is not written, because nothing reads one back as a configuration: write YAML, or a key-per-file directory for a container's secrets. It writes nothing to the pipeline.
 
 Every credential the SDK marks as a secret (a community, a v3 user's passphrases and keys, an agent's community per network — the network kept, its community withheld) is written as `***` unless -IncludeSecret is given: a file gets committed, pasted into a ticket and attached to an email, so the safe form is the default, and a file written that way describes the configuration rather than working as one. -IncludeSecret writes the credentials as they are, so the file reads back into the same tree.
 
@@ -2787,7 +2787,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Format</maml:name>
         <maml:description>
-          <maml:para>The format to write: Yaml, Json, Ini, Environment or KeyPerFile. Without it the extension of -Path says it (`.yaml`, `.yml`, `.json`, `.ini`, `.env`); a directory needs `-Format KeyPerFile`.</maml:para>
+          <maml:para>The format to write: Yaml, Json, Ini, Psd1 or KeyPerFile. Without it the extension of -Path says it (`.yaml`, `.yml`, `.json`, `.ini`, `.psd1`); a directory needs `-Format KeyPerFile`.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">FathomConfigurationFormat</command:parameterValue>
         <dev:type>
@@ -2991,19 +2991,37 @@ Interval=00:00:30</maml:para>
         <maml:title>--------- EXAMPLE 6 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Export-FathomConfiguration -Path ./running.env
-Get-Content -Path ./running.env</dev:code>
+        <dev:code>Export-FathomConfiguration -Path ./running.psd1
+Get-Content -Path ./running.psd1</dev:code>
         <dev:remarks>
-          <maml:para>Fathom__Environments__lab__Timeout=00:00:02
-Fathom__Environments__lab__Retries=1
-Fathom__Environments__lab__Community=***
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address=127.0.0.1:1161
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Name=core-1
-Fathom__Environments__lab__Scopes__dc-a__Targets__1__Address=127.0.0.1:1162
-Fathom__Environments__lab__Scopes__dc-a__Targets__1__Name=core-2
-Fathom__Watches__system__Objects__0=sysName
-Fathom__Watches__system__Interval=00:00:30</maml:para>
-          <maml:para>The same configuration as an environment file, for `docker run --env-file`: each key with `:` written `__`, the way a host's environment-variable provider reads it.</maml:para>
+          <maml:para># Fathom configuration, written by Export-FathomConfiguration. Run it again with
+#   Set-FathomContext -Path &lt;this file&gt;
+# or read it, change it in a script, and hand it over:
+#   $config = Import-PowerShellDataFile &lt;this file&gt;; Set-FathomContext -Properties $config
+@{
+    Environments = @{
+        lab = @{
+            Timeout = '00:00:02'
+            Retries = 1
+            Community = '***'
+            Scopes = @{
+                'dc-a' = @{
+                    Targets = @(
+                        @{ Address = '127.0.0.1:1161'; Name = 'core-1' }
+                        @{ Address = '127.0.0.1:1162'; Name = 'core-2' }
+                    )
+                }
+            }
+        }
+    }
+    Watches = @{
+        system = @{
+            Objects = @('sysName')
+            Interval = '00:00:30'
+        }
+    }
+}</maml:para>
+          <maml:para>The same configuration as a PowerShell data file: the hashtable -Properties takes. `Set-FathomContext -Path ./running.psd1` runs it again, as it runs YAML.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -6834,7 +6852,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="PSPath, FullName">
         <maml:name>Path</maml:name>
         <maml:description>
-          <maml:para>The file to read: YAML for `.yaml` and `.yml`, JSON for `.json`, INI for `.ini`, or a key-per-file directory. A relative path is relative to the current location. Over it, as a host lays its own: its environment overlay (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. From the pipeline it binds a string or a file's FullName or PSPath.</maml:para>
+          <maml:para>The file to read: YAML for `.yaml` and `.yml`, JSON for `.json`, INI for `.ini`, a PowerShell data file for `.psd1` (the hashtable -Properties takes, parsed and never run), or a key-per-file directory. A relative path is relative to the current location. Over it, as a host lays its own: its environment overlay (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. From the pipeline it binds a string or a file's FullName or PSPath.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -8813,7 +8831,7 @@ Payload      : ifIndex.2 = 2; ifAdminStatus.2 = down</maml:para>
     <maml:description>
       <maml:para>A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane its `Watches:` section declares, its receivers, agents and channel profiles, its MIB. Set-FathomContext is how the configuration gets there.
 
-Given a configuration, it becomes the runspace's context, started, and the previous context ends its polls and is disposed. The configuration is a hashtable through -Properties (the whole tree at once, the same tree a file holds), a configuration object from New-FathomConfiguration or Import-FathomConfiguration, a context through the pipeline, or a YAML or JSON file with a `Fathom:` root through -Path. A file is followed: save it, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A configuration that cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's context, untouched.
+Given a configuration, it becomes the runspace's context, started, and the previous context ends its polls and is disposed. The configuration is a hashtable through -Properties (the whole tree at once, the same tree a file holds), a configuration object from New-FathomConfiguration or Import-FathomConfiguration, a context through the pipeline, or a file through -Path: YAML or JSON with a `Fathom:` root, INI, a key-per-file directory, or a PowerShell data file (`.psd1`) holding the hashtable -Properties takes. A file is followed: save it, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A configuration that cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's context, untouched.
 
 Given only keys (-Environments, -Watches, -Security and the rest are the configuration's own top-level sections, offered by tab completion), the *current* context is written in place: the keys go into its configuration, validated as the configuration would then stand, and everything bound to it follows. `$ctx = Get-FathomContext; Set-FathomContext -Watches @{ ... }` leaves `$ctx` the same object, now with a plane. A key replaces that whole section and leaves the other sections as they were — on a context made from a hashtable or a configuration: the users a -Security key gives are the users, and nothing of the ones before stays. On a context that follows a file (-Path), a key is layered over the file instead: its named entries (an environment, a watch, a channel profile) are added to the file's section, and the file's own entries stay (see [step 9 of the guide](../articles/powershell/09-config-files.md)). A list is never layered item by item, because its items have no names to layer by: the list a key gives (a scope's Targets, Security's Users) is the whole list at that place, and the file's items there are hidden, so one item can never take another's words — or its credentials. Keys given beside a configuration apply to the new context the same way; a configuration piped in brings its own sections, so only the keys named on the command line are applied to it. A key the configuration does not have, or a value its validation refuses, is refused naming the key, and nothing changes.
 
@@ -9292,7 +9310,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="PSPath, FullName">
         <maml:name>Path</maml:name>
         <maml:description>
-          <maml:para>A file with a `Fathom:` root in any format .NET's configuration reads: YAML (`.yaml`, `.yml`), JSON, INI (`.ini`), or a key-per-file directory. Over it, as a host lays its own: the file's environment overlay beside it (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. Every file is followed with the framework's own reload, so a save reaches the tree without a restart. From the pipeline it binds a file's FullName or PSPath.</maml:para>
+          <maml:para>A file with a `Fathom:` root in any format .NET's configuration reads: YAML (`.yaml`, `.yml`), JSON, INI (`.ini`), or a key-per-file directory; or a PowerShell data file (`.psd1`) holding the hashtable -Properties takes, parsed and never run. Over it, as a host lays its own: the file's environment overlay beside it (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. Every file is followed with the framework's own reload, so a save reaches the tree without a restart. From the pipeline it binds a file's FullName or PSPath.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>

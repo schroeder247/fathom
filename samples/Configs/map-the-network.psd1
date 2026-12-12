@@ -4,9 +4,11 @@
 # Map the network from one seed: Fathom asks each device what it is, follows its LLDP neighbours three cables out,
 # and makes every neighbour inside the company's address space a target. It looks again every six hours.
 #
-# map-the-network.yaml, as a hashtable. A script reads it and hands it over:
+# map-the-network.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/map-the-network.psd1)
+#   Set-FathomContext -Path ./samples/Configs/map-the-network.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/map-the-network.psd1; Set-FathomContext -Properties $config
 @{
     Identify = @{
         Hops = 3    # how far out from each seed; 1 to 16

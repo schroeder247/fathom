@@ -11,7 +11,8 @@ namespace Fathom.PowerShell.Tests;
 /// <b>Each recipe written as a hashtable is the same configuration as its YAML.</b> PowerShell writes data as a hashtable,
 /// and a script authors Fathom's configuration that way: in place, or kept in a <c>.psd1</c> data file beside the YAML in
 /// <c>samples/Configs</c>, read with <c>Import-PowerShellDataFile</c> and handed to <c>Set-FathomContext -Properties</c>.
-/// Each data file is read here as that script and that parameter read it, and its every key compared with the YAML's, a
+/// Each data file is read here as that script and that parameter read it, and as <c>Set-FathomContext -Path</c> reads it, and
+/// its every key compared with the YAML's, a
 /// duration by the time it means (<c>'2s'</c> is <c>00:00:02</c>), so a recipe's two forms cannot say different things.
 /// The YAML itself is held to the host's reader by the core's <c>SampleConfigurationTests</c>.
 /// </summary>
@@ -46,14 +47,23 @@ public sealed class HashtableSampleTests
         // As a host reads the YAML: the product's reader, the Fathom section.
         IConfiguration file = new ConfigurationBuilder().SetBasePath(Path.GetDirectoryName(yaml)!).AddYamlFile(Path.GetFileName(yaml)).Build().GetSection("Fathom");
 
-        Dictionary<string, string> fromHashtable = Keys(hashtable), fromFile = Keys(file);
+        Differ(sample, "the hashtable", Keys(hashtable), Keys(file));
+
+        // As -Path reads it: the configuration reader with the module's data-file format, the YAML read the same way.
+        using var read = (IDisposable)FathomConfigurationFiles.Read(Path.Combine(Folder, sample), reloadOnChange: false);
+        using var readYaml = (IDisposable)FathomConfigurationFiles.Read(yaml, reloadOnChange: false);
+        Differ(sample, "the file", Keys(((IConfigurationRoot)read).GetSection("Fathom")), Keys(((IConfigurationRoot)readYaml).GetSection("Fathom")));
+    }
+
+    private static void Differ(string sample, string how, Dictionary<string, string> fromData, Dictionary<string, string> fromFile)
+    {
         string[] differ =
         [
-            .. fromFile.Where(key => !fromHashtable.TryGetValue(key.Key, out string? value) || !Same(key.Value, value))
-                .Select(key => $"{key.Key}: the YAML says '{key.Value}', the hashtable {(fromHashtable.TryGetValue(key.Key, out string? value) ? $"'{value}'" : "nothing")}"),
-            .. fromHashtable.Keys.Where(key => !fromFile.ContainsKey(key)).Select(key => $"{key}: the hashtable says '{fromHashtable[key]}', the YAML nothing"),
+            .. fromFile.Where(key => !fromData.TryGetValue(key.Key, out string? value) || !Same(key.Value, value))
+                .Select(key => $"{key.Key}: the YAML says '{key.Value}', {how} {(fromData.TryGetValue(key.Key, out string? value) ? $"'{value}'" : "nothing")}"),
+            .. fromData.Keys.Where(key => !fromFile.ContainsKey(key)).Select(key => $"{key}: {how} says '{fromData[key]}', the YAML nothing"),
         ];
-        Assert.True(differ.Length == 0, $"samples/Configs/{sample} and its YAML differ:\n  " + string.Join("\n  ", differ));
+        Assert.True(differ.Length == 0, $"samples/Configs/{sample}, read as {how}, and its YAML differ:\n  " + string.Join("\n  ", differ));
     }
 
     // Every key with a value, as a path under the graph's root, compared without regard to case as the binder compares.

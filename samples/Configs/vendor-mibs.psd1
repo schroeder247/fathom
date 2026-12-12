@@ -4,9 +4,11 @@
 # Read vendor objects by name: the vendors' MIB files are loaded beside the built-in ones, compiled so their tables
 # are types, and followed, so a file dropped in later is read without a restart.
 #
-# vendor-mibs.yaml, as a hashtable. A script reads it and hands it over:
+# vendor-mibs.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/vendor-mibs.psd1)
+#   Set-FathomContext -Path ./samples/Configs/vendor-mibs.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/vendor-mibs.psd1; Set-FathomContext -Properties $config
 @{
     Mibs = @{
         Directories = @(

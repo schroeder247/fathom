@@ -21,14 +21,14 @@ Export-FathomConfiguration [-Path] <String> [-Configuration <FathomConfiguration
 
 ## DESCRIPTION
 
-Export-FathomConfiguration writes a configuration under a `Fathom:` root. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own. The file's extension says the format, or -Format does:
+Export-FathomConfiguration writes a configuration to a file it can be run from again: every format it writes, Set-FathomContext -Path and Import-FathomConfiguration read back into the same configuration. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own, with the sections other packages claim (`Store`, `AgentX`) beside it. The file's extension says the format, or -Format does:
 
-- YAML (`.yaml`, `.yml`) and JSON (`.json`): the files the SDK, the CLI, Set-FathomContext -Path and Import-FathomConfiguration read.
+- YAML (`.yaml`, `.yml`) and JSON (`.json`), under a `Fathom:` root: the files the SDK, the CLI, a host, Set-FathomContext -Path and Import-FathomConfiguration read.
 - INI (`.ini`): a section per parent key, `Key=value` beneath it, as .NET's INI provider reads it.
-- An environment file (`.env`): one `Fathom__…=value` line per key, as `docker run --env-file` and systemd's EnvironmentFile take them and a host's environment-variable provider reads them. A shell reads the variables, not the file.
+- A PowerShell data file (`.psd1`): the configuration as the hashtable Set-FathomContext -Properties takes, without the `Fathom:` root. Set-FathomContext -Path and Import-FathomConfiguration read it back as they read YAML, and Import-PowerShellDataFile reads it as a hashtable a script can change first. The shell reads it; the CLI and a host read YAML.
 - A key-per-file directory (`-Format KeyPerFile`): one file per key, named `Fathom__…`, as Docker and Kubernetes mount secrets. The directory must be new or empty.
 
-Keys the configuration does not set are left out, and an existing file is overwritten. A value of more than one line cannot be written as INI or an environment file, and is refused naming its key. It writes nothing to the pipeline.
+Keys the configuration does not set are left out, and an existing file is overwritten. A value of more than one line cannot be written as INI, and is refused naming its key. An environment file (`.env`) is not written, because nothing reads one back as a configuration: write YAML, or a key-per-file directory for a container's secrets. It writes nothing to the pipeline.
 
 Every credential the SDK marks as a secret (a community, a v3 user's passphrases and keys, an agent's community per network — the network kept, its community withheld) is written as `***` unless -IncludeSecret is given: a file gets committed, pasted into a ticket and attached to an email, so the safe form is the default, and a file written that way describes the configuration rather than working as one. -IncludeSecret writes the credentials as they are, so the file reads back into the same tree.
 
@@ -164,23 +164,41 @@ With no -Configuration, the session's own configuration; the extension chooses I
 
 ### EXAMPLE 6
 ```powershell
-Export-FathomConfiguration -Path ./running.env
-Get-Content -Path ./running.env
+Export-FathomConfiguration -Path ./running.psd1
+Get-Content -Path ./running.psd1
 ```
 
 ```Output
-Fathom__Environments__lab__Timeout=00:00:02
-Fathom__Environments__lab__Retries=1
-Fathom__Environments__lab__Community=***
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address=127.0.0.1:1161
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Name=core-1
-Fathom__Environments__lab__Scopes__dc-a__Targets__1__Address=127.0.0.1:1162
-Fathom__Environments__lab__Scopes__dc-a__Targets__1__Name=core-2
-Fathom__Watches__system__Objects__0=sysName
-Fathom__Watches__system__Interval=00:00:30
+# Fathom configuration, written by Export-FathomConfiguration. Run it again with
+#   Set-FathomContext -Path <this file>
+# or read it, change it in a script, and hand it over:
+#   $config = Import-PowerShellDataFile <this file>; Set-FathomContext -Properties $config
+@{
+    Environments = @{
+        lab = @{
+            Timeout = '00:00:02'
+            Retries = 1
+            Community = '***'
+            Scopes = @{
+                'dc-a' = @{
+                    Targets = @(
+                        @{ Address = '127.0.0.1:1161'; Name = 'core-1' }
+                        @{ Address = '127.0.0.1:1162'; Name = 'core-2' }
+                    )
+                }
+            }
+        }
+    }
+    Watches = @{
+        system = @{
+            Objects = @('sysName')
+            Interval = '00:00:30'
+        }
+    }
+}
 ```
 
-The same configuration as an environment file, for `docker run --env-file`: each key with `:` written `__`, the way a host's environment-variable provider reads it.
+The same configuration as a PowerShell data file: the hashtable -Properties takes. `Set-FathomContext -Path ./running.psd1` runs it again, as it runs YAML.
 
 ### EXAMPLE 7
 ```powershell
@@ -232,7 +250,7 @@ Accept wildcard characters: False
 ```
 
 ### -Format
-The format to write: Yaml, Json, Ini, Environment or KeyPerFile. Without it the extension of -Path says it (`.yaml`, `.yml`, `.json`, `.ini`, `.env`); a directory needs `-Format KeyPerFile`.
+The format to write: Yaml, Json, Ini, Psd1 or KeyPerFile. Without it the extension of -Path says it (`.yaml`, `.yml`, `.json`, `.ini`, `.psd1`); a directory needs `-Format KeyPerFile`.
 
 ```yaml
 Type: FathomConfigurationFormat

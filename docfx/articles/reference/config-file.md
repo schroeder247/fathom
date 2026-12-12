@@ -1102,7 +1102,7 @@ Every face reads a configuration file the same way, the way a host reads its `ap
 `Set-FathomContext -Path`, `Import-FathomConfiguration -Path`, and a host that adds `AddFathomConfiguration(path)` to
 its own builder (`Fathom.Snmp.Configuration`). Farthest to closest, each source winning the keys it holds:
 
-1. The file: YAML (`.yaml`, `.yml`), JSON, INI, or a directory of one file per key.
+1. The file: YAML (`.yaml`, `.yml`), JSON, INI, or a directory of one file per key; in PowerShell, a data file (`.psd1`) too.
 2. Its environment's overlay beside it: `fathom.Production.yaml` for `fathom.yaml`, optional. The environment is named
    by `DOTNET_ENVIRONMENT`, and is `Production` when nothing says otherwise.
 3. The environment's variables: `Fathom__Environments__lab__Timeout=00:00:05`.
@@ -1164,10 +1164,11 @@ Keys are not case-sensitive, as in a file. A hashtable is the whole configuratio
 variables or a credentials directory as a file is, so a script puts a secret in it itself, from a vault, and it is never
 text in a file or the shell's history.
 
-A hashtable can live in a file too: a PowerShell data file (`.psd1`), which `Import-PowerShellDataFile` reads without
-running anything in it. A data file holds literals only, so a script reads it and then adds what is not a literal:
-`$config = Import-PowerShellDataFile ./fathom.psd1`, then `$config.Security.Users[0].AuthPassword = Get-Secret -Name ops-auth`,
-then `Set-FathomContext -Properties $config`. Every recipe of the [configuration cookbook](../configuration-cookbook.md) is
+A hashtable can live in a file too: a PowerShell data file (`.psd1`), parsed and never run, so it holds literals only.
+`Set-FathomContext -Path ./fathom.psd1` reads it as it reads YAML, with its overlay, the environment and a credentials
+directory over it, followed as it is saved; `Export-FathomConfiguration -Path ./fathom.psd1` writes one from a session or a
+hashtable. A script that adds what is not a literal reads it first: `$config = Import-PowerShellDataFile ./fathom.psd1`,
+then `$config.Security.Users[0].AuthPassword = Get-Secret -Name ops-auth`, then `Set-FathomContext -Properties $config`. Every recipe of the [configuration cookbook](../configuration-cookbook.md) is
 such a data file beside its YAML, in its PowerShell tab, and `HashtableSampleTests` holds each to its YAML key for key.
 To change one section of the session's context in place, the section is a parameter of its own:
 `Set-FathomContext -Watches @{ system = @{ Objects = @('sysName') } }`.

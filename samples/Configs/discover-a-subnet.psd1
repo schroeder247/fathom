@@ -5,9 +5,11 @@
 # with where it came from. Most addresses hold nothing, so each waits a second, is not retried, and once silent is
 # left alone for an hour; a device that answers is polled as a listed one is.
 #
-# discover-a-subnet.yaml, as a hashtable. A script reads it and hands it over:
+# discover-a-subnet.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/discover-a-subnet.psd1)
+#   Set-FathomContext -Path ./samples/Configs/discover-a-subnet.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/discover-a-subnet.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{

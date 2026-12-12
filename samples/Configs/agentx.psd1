@@ -4,9 +4,11 @@
 # Make this process the AgentX master snmpd's subagents register with, and serve a UPS into another host's snmpd
 # as a subagent. The subagents' notifications go on to the network management station.
 #
-# agentx.yaml, as a hashtable. A script reads it and hands it over:
+# agentx.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/agentx.psd1)
+#   Set-FathomContext -Path ./samples/Configs/agentx.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/agentx.psd1; Set-FathomContext -Properties $config
 @{
     Agents = @{
         main = @{

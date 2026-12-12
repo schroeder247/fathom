@@ -5,9 +5,11 @@
 # most of each interval, and a breaker so dark devices cost nothing. Each region is a swept range here; the same
 # words hold for ranges listed by a service or a directory.
 #
-# large-estate.yaml, as a hashtable. A script reads it and hands it over:
+# large-estate.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/large-estate.psd1)
+#   Set-FathomContext -Path ./samples/Configs/large-estate.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/large-estate.psd1; Set-FathomContext -Properties $config
 @{
     Exchange = @{
         Sockets = 8    # receive loops; spreads a burst of replies across cores

@@ -35,8 +35,8 @@ only to stay short; [One key in every source](reference/config-file.md#one-key-i
 
 **In PowerShell, a hashtable is the same configuration.** Every recipe but the last is also a PowerShell data file beside
 its YAML (`monitor-the-core.psd1`), in the PowerShell tab: the same graph as a hashtable, without the file's `Fathom:`
-root. `Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/monitor-the-core.psd1)` makes it the
-session's context. A script builds or changes one as it builds any hashtable, adds a secret from a vault (a SecureString
+root. `Set-FathomContext -Path ./samples/Configs/monitor-the-core.psd1` makes it the session's context, as the YAML does, and
+`Export-FathomConfiguration -Path ./mine.psd1` writes a session's configuration back as one. A script builds or changes one as it builds any hashtable, adds a secret from a vault (a SecureString
 from `Get-Secret` or `Read-Host -AsSecureString` is read as the text it holds), and `Export-FathomConfiguration -Path
 fathom.yaml` writes it as the YAML a service reads. [Authoring in PowerShell](reference/config-file.md#authoring-in-powershell)
 has the rules, and the build holds each data file to its YAML key for key.
@@ -115,9 +115,11 @@ Fathom:
 # Monitor the core: the core and distribution switches of two data centres. Every device reports its name and
 # uptime every five minutes; the core's interfaces are read every thirty seconds.
 #
-# monitor-the-core.yaml, as a hashtable. A script reads it and hands it over:
+# monitor-the-core.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/monitor-the-core.psd1)
+#   Set-FathomContext -Path ./samples/Configs/monitor-the-core.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/monitor-the-core.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{
@@ -214,7 +216,8 @@ Fathom:
 #   $config.Security.Users[0].PrivPassword = Get-Secret -Name monitor-priv
 #   Set-FathomContext -Properties $config
 #
-# A site that still speaks v2c keeps its community.
+# Set-FathomContext -Path ./samples/Configs/snmpv3.psd1 reads it as a file, with a credentials directory over it as the
+# YAML has. A site that still speaks v2c keeps its community.
 #
 @{
     Security = @{
@@ -302,9 +305,11 @@ Fathom:
 # Monitor several customers whose networks overlap. Each customer is an environment: its own address space, reached
 # from its own interface, with its own credentials. acme's 10.0.0.1 and globex's 10.0.0.1 are two devices.
 #
-# customers.yaml, as a hashtable. A script reads it and hands it over:
+# customers.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/customers.psd1)
+#   Set-FathomContext -Path ./samples/Configs/customers.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/customers.psd1; Set-FathomContext -Properties $config
 @{
     Security = @{
         Users = @(
@@ -390,9 +395,11 @@ Fathom:
 # with where it came from. Most addresses hold nothing, so each waits a second, is not retried, and once silent is
 # left alone for an hour; a device that answers is polled as a listed one is.
 #
-# discover-a-subnet.yaml, as a hashtable. A script reads it and hands it over:
+# discover-a-subnet.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/discover-a-subnet.psd1)
+#   Set-FathomContext -Path ./samples/Configs/discover-a-subnet.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/discover-a-subnet.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{
@@ -467,9 +474,11 @@ Fathom:
 # Map the network from one seed: Fathom asks each device what it is, follows its LLDP neighbours three cables out,
 # and makes every neighbour inside the company's address space a target. It looks again every six hours.
 #
-# map-the-network.yaml, as a hashtable. A script reads it and hands it over:
+# map-the-network.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/map-the-network.psd1)
+#   Set-FathomContext -Path ./samples/Configs/map-the-network.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/map-the-network.psd1; Set-FathomContext -Properties $config
 @{
     Identify = @{
         Hops = 3    # how far out from each seed; 1 to 16
@@ -563,9 +572,11 @@ Fathom:
 # their CPU watched, and a warning for anything still monitored in the quarantine range. The lab is exempt from
 # the first rule.
 #
-# standards.yaml, as a hashtable. A script reads it and hands it over:
+# standards.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/standards.psd1)
+#   Set-FathomContext -Path ./samples/Configs/standards.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/standards.psd1; Set-FathomContext -Properties $config
 @{
     Security = @{
         Users = @(
@@ -673,9 +684,11 @@ Fathom:
 # Say when something is wrong, and look closer while it is: a warning for every port that is down and every server
 # above 90% CPU, and a device with a port down polled every ten seconds until ten minutes after it comes back.
 #
-# alert-on-trouble.yaml, as a hashtable. A script reads it and hands it over:
+# alert-on-trouble.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/alert-on-trouble.psd1)
+#   Set-FathomContext -Path ./samples/Configs/alert-on-trouble.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/alert-on-trouble.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{
@@ -773,9 +786,11 @@ Fathom:
 # Stop polling a site during its maintenance window without taking it out of the file. Assign the policy to the
 # site for the window and remove the line after; a saved file reaches a running process without a restart.
 #
-# maintenance-window.yaml, as a hashtable. A script reads it and hands it over:
+# maintenance-window.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/maintenance-window.psd1)
+#   Set-FathomContext -Path ./samples/Configs/maintenance-window.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/maintenance-window.psd1; Set-FathomContext -Properties $config
 @{
     Policies = @{
         maintenance = @{
@@ -844,9 +859,11 @@ Fathom:
 # blocking, and an engine identity kept across restarts, which v3 informs are addressed to. The user is the one v3
 # senders authenticate as.
 #
-# receive-traps.yaml, as a hashtable. A script reads it and hands it over:
+# receive-traps.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/receive-traps.psd1)
+#   Set-FathomContext -Path ./samples/Configs/receive-traps.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/receive-traps.psd1; Set-FathomContext -Properties $config
 @{
     Security = @{
         Users = @(
@@ -914,9 +931,11 @@ Fathom:
 # Keep ninety days of interface history and log anything unusual in it. The store and the spike detector are
 # packages a host adds in code (AddFathomStore with its database, AddFathomAnalysis); this file says what they keep.
 #
-# keep-history.yaml, as a hashtable. A script reads it and hands it over:
+# keep-history.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/keep-history.psd1)
+#   Set-FathomContext -Path ./samples/Configs/keep-history.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/keep-history.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{
@@ -1006,9 +1025,11 @@ Fathom:
 # Each exchange waits longer but never too long, few requests go at once, and a device that stops answering is
 # left alone for two minutes instead of being asked every tick.
 #
-# fragile-devices.yaml, as a hashtable. A script reads it and hands it over:
+# fragile-devices.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/fragile-devices.psd1)
+#   Set-FathomContext -Path ./samples/Configs/fragile-devices.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/fragile-devices.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{
@@ -1095,9 +1116,11 @@ Fathom:
 # most of each interval, and a breaker so dark devices cost nothing. Each region is a swept range here; the same
 # words hold for ranges listed by a service or a directory.
 #
-# large-estate.yaml, as a hashtable. A script reads it and hands it over:
+# large-estate.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/large-estate.psd1)
+#   Set-FathomContext -Path ./samples/Configs/large-estate.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/large-estate.psd1; Set-FathomContext -Properties $config
 @{
     Exchange = @{
         Sockets = 8    # receive loops; spreads a burst of replies across cores
@@ -1175,9 +1198,11 @@ Fathom:
 # Read vendor objects by name: the vendors' MIB files are loaded beside the built-in ones, compiled so their tables
 # are types, and followed, so a file dropped in later is read without a restart.
 #
-# vendor-mibs.yaml, as a hashtable. A script reads it and hands it over:
+# vendor-mibs.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/vendor-mibs.psd1)
+#   Set-FathomContext -Path ./samples/Configs/vendor-mibs.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/vendor-mibs.psd1; Set-FathomContext -Properties $config
 @{
     Mibs = @{
         Directories = @(
@@ -1265,9 +1290,11 @@ Fathom:
 # Run quietly and say a lot only when it helps: warnings and the watches' own rules on every provider, everything
 # else held and written only when a poll fails, and every datagram of one site while it is investigated.
 #
-# logging.yaml, as a hashtable. A script reads it and hands it over:
+# logging.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/logging.psd1)
+#   Set-FathomContext -Path ./samples/Configs/logging.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/logging.psd1; Set-FathomContext -Properties $config
 @{
     Logging = @{
         Level = 'Warning'    # Fathom's own categories, on every provider
@@ -1340,9 +1367,11 @@ Fathom:
 # Serve a stand-in for a device being replaced: what it answered, recorded once, answered again from this host to
 # whatever still polls it. Who reads and who writes is decided by the network a request comes from.
 #
-# serve-a-stand-in.yaml, as a hashtable. A script reads it and hands it over:
+# serve-a-stand-in.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/serve-a-stand-in.psd1)
+#   Set-FathomContext -Path ./samples/Configs/serve-a-stand-in.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/serve-a-stand-in.psd1; Set-FathomContext -Properties $config
 @{
     Agents = @{
         'stand-in' = @{
@@ -1403,9 +1432,11 @@ Fathom:
 # Make this process the AgentX master snmpd's subagents register with, and serve a UPS into another host's snmpd
 # as a subagent. The subagents' notifications go on to the network management station.
 #
-# agentx.yaml, as a hashtable. A script reads it and hands it over:
+# agentx.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/agentx.psd1)
+#   Set-FathomContext -Path ./samples/Configs/agentx.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/agentx.psd1; Set-FathomContext -Properties $config
 @{
     Agents = @{
         main = @{
@@ -1478,9 +1509,11 @@ Fathom:
 # Give dashboards the estate over HTTP: the tree, reads through it, and the data plane as server-sent events. Every
 # route that sends SNMP needs the host's authorization policy, defined in code.
 #
-# http.yaml, as a hashtable. A script reads it and hands it over:
+# http.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/http.psd1)
+#   Set-FathomContext -Path ./samples/Configs/http.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/http.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{

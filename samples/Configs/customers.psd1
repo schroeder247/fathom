@@ -4,9 +4,11 @@
 # Monitor several customers whose networks overlap. Each customer is an environment: its own address space, reached
 # from its own interface, with its own credentials. acme's 10.0.0.1 and globex's 10.0.0.1 are two devices.
 #
-# customers.yaml, as a hashtable. A script reads it and hands it over:
+# customers.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/customers.psd1)
+#   Set-FathomContext -Path ./samples/Configs/customers.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/customers.psd1; Set-FathomContext -Properties $config
 @{
     Security = @{
         Users = @(

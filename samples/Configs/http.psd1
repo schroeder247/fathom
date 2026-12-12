@@ -4,9 +4,11 @@
 # Give dashboards the estate over HTTP: the tree, reads through it, and the data plane as server-sent events. Every
 # route that sends SNMP needs the host's authorization policy, defined in code.
 #
-# http.yaml, as a hashtable. A script reads it and hands it over:
+# http.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/http.psd1)
+#   Set-FathomContext -Path ./samples/Configs/http.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/http.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{

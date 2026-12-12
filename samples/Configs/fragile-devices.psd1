@@ -5,9 +5,11 @@
 # Each exchange waits longer but never too long, few requests go at once, and a device that stops answering is
 # left alone for two minutes instead of being asked every tick.
 #
-# fragile-devices.yaml, as a hashtable. A script reads it and hands it over:
+# fragile-devices.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/fragile-devices.psd1)
+#   Set-FathomContext -Path ./samples/Configs/fragile-devices.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/fragile-devices.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{

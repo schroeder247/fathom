@@ -4,9 +4,11 @@
 # Stop polling a site during its maintenance window without taking it out of the file. Assign the policy to the
 # site for the window and remove the line after; a saved file reaches a running process without a restart.
 #
-# maintenance-window.yaml, as a hashtable. A script reads it and hands it over:
+# maintenance-window.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/maintenance-window.psd1)
+#   Set-FathomContext -Path ./samples/Configs/maintenance-window.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/maintenance-window.psd1; Set-FathomContext -Properties $config
 @{
     Policies = @{
         maintenance = @{

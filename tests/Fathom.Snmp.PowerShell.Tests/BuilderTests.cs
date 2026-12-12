@@ -332,6 +332,7 @@ public sealed class BuilderTests : IAsyncLifetime
     [InlineData("fathom.yaml", "")]
     [InlineData("fathom.json", "")]
     [InlineData("fathom.ini", "")]
+    [InlineData("fathom.psd1", "")]
     [InlineData("secrets", "-Format KeyPerFile")]
     public void The_sessions_configuration_exports_in_every_format_and_reads_back(string name, string format)
     {
@@ -355,23 +356,110 @@ public sealed class BuilderTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// An environment file is the configuration as <c>docker run --env-file</c> and systemd's <c>EnvironmentFile</c> take
-    /// it — <c>Fathom__…=value</c>, the keys a host's environment-variable provider reads — redacted unless asked.
+    /// An environment file is not written: no face reads one back as a configuration, so it would be an export that cannot
+    /// be run again. The refusal names what to write instead, and nothing is written.
     /// </summary>
     [Fact]
-    public void An_environment_file_is_the_configuration_as_variables()
+    public void An_environment_file_is_refused_naming_what_reads_back()
     {
         string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
         try
         {
             string path = Path.Combine(folder, "fathom.env");
             Run(Plan);
-            Run($"$configuration | Export-FathomConfiguration -Path '{path}'");
-            string[] lines = File.ReadAllLines(path);
+            using var shell = System.Management.Automation.PowerShell.Create();
+            shell.Runspace = _runspace;
+            shell.AddScript($"$configuration | Export-FathomConfiguration -Path '{path}'");
+            shell.Invoke();
 
-            Assert.Contains("Fathom__Environments__lab__Community=***", lines);
-            Assert.Contains("Fathom__Environments__lab__Scopes__hq__Targets__0__Name=core-1", lines);
-            Assert.All(lines, line => Assert.Matches("^Fathom__[^=]+=", line));
+            ErrorRecord refused = Assert.Single(shell.Streams.Error);
+            Assert.Contains("an environment file is not a configuration that reads back", refused.Exception.Message, StringComparison.Ordinal);
+            Assert.Contains(".yaml", refused.Exception.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A data file is the hashtable a script writes: <c>Import-PowerShellDataFile</c> reads it as it is, the configuration's
+    /// own shape with no <c>Fathom</c> root, its secrets redacted unless asked, and <c>-Properties</c> takes it.
+    /// </summary>
+    [Fact]
+    public void A_data_file_is_the_hashtable_a_script_reads()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "fathom.psd1");
+            Run(Plan);
+            Run($"$configuration | Export-FathomConfiguration -Path '{path}'");
+
+            Collection<PSObject> said = Run($"$data = Import-PowerShellDataFile -Path '{path}'; $data.Environments.lab.Community; $data.Environments.lab.Scopes.hq.Targets[0].Name; $data.Watches.ports.Rules[0].When");
+            Assert.Equal(["***", "core-1", "Object.Name == \"ifOperStatus\" && Value.ToInt64() == 2"], said.Select(value => value.ToString()));
+            Assert.IsType<System.Collections.Hashtable>(Run($"Import-PowerShellDataFile -Path '{path}'").Single().BaseObject);
+            Assert.StartsWith("# Fathom configuration", File.ReadAllText(path), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A data file is parsed, never run: one that holds an expression or a command is refused, as
+    /// <c>Import-PowerShellDataFile</c> refuses one, and what it held is not done.
+    /// </summary>
+    [Fact]
+    public void A_data_file_that_holds_a_command_is_refused_and_never_run()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "fathom.psd1"), done = Path.Combine(folder, "done");
+            File.WriteAllText(path, $"@{{ Environments = @{{ lab = @{{ Community = $(New-Item -Path '{done}') }} }} }}");
+            using var shell = System.Management.Automation.PowerShell.Create();
+            shell.Runspace = _runspace;
+            shell.AddScript($"Set-FathomContext -Path '{path}'");
+            shell.Invoke();
+
+            Assert.Contains("a data file holds literals only", Assert.Single(shell.Streams.Error).Exception.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(done));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// The session's own export carries the sections other packages claim (<c>Store</c>, <c>AgentX</c>), which the session
+    /// reads but the core does not bind, so a file taken from a session runs again whole; and the file reads back.
+    /// </summary>
+    [Theory]
+    [InlineData("fathom.yaml")]
+    [InlineData("fathom.psd1")]
+    public void The_sessions_export_carries_the_sections_other_packages_claim(string name)
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, name);
+            Run($$"""
+                Set-FathomContext -Properties @{
+                    Environments = @{ lab = @{ Targets = @( @{ Name = 'core-1'; Address = '{{_core1.EndPoint}}'; Community = 'public' } ) } }
+                    Store = @{ BatchSize = 500; FlushInterval = '15s' }
+                }
+                """);
+            Run($"Export-FathomConfiguration -Path '{path}'");
+            Run($"Set-FathomContext -Path '{path}'");
+
+            Dictionary<string, string> store = Run("Get-FathomConfiguration -Effective | Where-Object Key -like 'Store:*'")
+                .ToDictionary(row => Text(row, "Key"), row => Text(row, "Value"));
+            Assert.Equal("500", store["Store:BatchSize"]);
+            Assert.Equal(TimeSpan.FromSeconds(15), FathomDuration.TryParse(store["Store:FlushInterval"]));
         }
         finally
         {

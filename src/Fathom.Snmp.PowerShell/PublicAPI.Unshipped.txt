@@ -178,10 +178,10 @@ Fathom.PowerShell.FathomConfigurationCmdlet
 Fathom.PowerShell.FathomConfigurationCmdlet.Configuration.get -> Fathom.FathomConfiguration?
 Fathom.PowerShell.FathomConfigurationCmdlet.Configuration.set -> void
 Fathom.PowerShell.FathomConfigurationFormat
-Fathom.PowerShell.FathomConfigurationFormat.Environment = 3 -> Fathom.PowerShell.FathomConfigurationFormat
 Fathom.PowerShell.FathomConfigurationFormat.Ini = 2 -> Fathom.PowerShell.FathomConfigurationFormat
 Fathom.PowerShell.FathomConfigurationFormat.Json = 1 -> Fathom.PowerShell.FathomConfigurationFormat
 Fathom.PowerShell.FathomConfigurationFormat.KeyPerFile = 4 -> Fathom.PowerShell.FathomConfigurationFormat
+Fathom.PowerShell.FathomConfigurationFormat.Psd1 = 3 -> Fathom.PowerShell.FathomConfigurationFormat
 Fathom.PowerShell.FathomConfigurationFormat.Yaml = 0 -> Fathom.PowerShell.FathomConfigurationFormat
 Fathom.PowerShell.FathomConfigurationTransformationAttribute
 Fathom.PowerShell.FathomConfigurationTransformationAttribute.FathomConfigurationTransformationAttribute() -> void

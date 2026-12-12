@@ -27,21 +27,25 @@ Read by extension: `.yaml` and `.yml` by Fathom's own YAML reader, `.json` and `
 as one file per key. Beside the file, an optional overlay named for the stage (`fathom.Staging.yaml` for `fathom.yaml`) is
 laid over it, then environment variables, then the directory `CREDENTIALS_DIRECTORY` names, each winning the keys it holds
 ([How a file is read](config-file.md#how-a-file-is-read), with each source's spelling of a key). The root must be `Fathom:`;
-a file without it is refused, naming what its root holds. An `.env` file is refused when read: its variables are set in the
+a file without it is refused, naming what its root holds. In PowerShell, a data file (`.psd1`) is read too, by `Set-FathomContext -Path` and
+`Import-FathomConfiguration -Path`, laid over and followed as a YAML file is. An `.env` file is refused when read: its variables are set in the
 environment of the process that reads the configuration.
 
 The YAML reader reads the first document, refuses a key said twice in one mapping, and reads only `true`, `false`, `null`,
 `~` and an empty value as anything but text. A file's encoding is found from its byte-order mark, UTF-8 when there is none.
 
-**What `Export-FathomConfiguration` writes.** The configuration under a `Fathom:` root, in the format its `-Path`'s
-extension names (`.yaml`, `.yml`, `.json`, `.ini`, `.env`) or `-Format` says (`KeyPerFile` for a directory). A secret
+**What `Export-FathomConfiguration` writes.** A file to run again: every format it writes, `Set-FathomContext -Path` reads back
+into the same configuration. YAML, JSON and INI under a `Fathom:` root, a PowerShell data file (`.psd1`) as the hashtable
+`-Properties` takes, or a key-per-file directory, as its `-Path`'s extension names (`.yaml`, `.yml`, `.json`, `.ini`,
+`.psd1`) or `-Format` says (`KeyPerFile` for a directory). An environment file is not written, since nothing reads one
+back as a configuration. A secret
 (every `Community`, `WriteCommunity`, `Communities`, `WriteCommunities`, `AuthPassword`, `PrivPassword`, `AuthKey`,
 `PrivKey`) is written as `***` unless `-IncludeSecret` asks for it; then, on Linux and macOS, the file is made readable by
 its owner alone (`0600`, a directory `0700`). Empty sections are left out, a list's items are numbered from 0 in the
-flat formats, and a switch is `True` or `False`. Refused, naming the key: a value of more than one line in INI or an
-environment file, a key that cannot be a file name in a key-per-file directory (a network such as `10.0.0.0/8`, which a
+flat formats, and a switch is `True` or `False`. Refused, naming the key: a value of more than one line in INI, a key that cannot be a file name in a key-per-file directory (a network such as `10.0.0.0/8`, which a
 `Communities` map uses as its key), a key-per-file directory that is not empty, and an existing file under `-NoClobber`.
-The files are UTF-8 without a byte-order mark. The sections other packages claim (`Store`, `AgentX`) are not exported.
+The files are UTF-8 without a byte-order mark. The session's own configuration is written with the sections other
+packages claim (`Store`, `AgentX`); a configuration object holds only the core's.
 
 **The schema.** `docs/fathom.schema.json` describes every section for an editor, the core's and those Fathom's packages
 claim (`Store`, `AgentX`); it is generated from the options types ([The schema, for your editor](config-file.md#the-schema-for-your-editor)).

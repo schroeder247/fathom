@@ -6,6 +6,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Every exported configuration runs again, a PowerShell data file among them.** `Export-FathomConfiguration -Path
+  fathom.psd1` writes the configuration as the hashtable `-Properties` takes, and `Set-FathomContext -Path` and
+  `Import-FathomConfiguration -Path` read a `.psd1` back as they read YAML: its overlay beside it, the environment and a
+  credentials directory over it, followed as it is saved. A data file is parsed and never run, as
+  `Import-PowerShellDataFile` reads one: an expression or a command in it is refused. The session's own export now carries
+  the sections other packages claim (`Store`, `AgentX`), which it left out, and a file that does not parse says why
+  ("…: Could not parse the YAML at line 3"), where it named only the file. `FathomConfigurationFile.Read` and
+  `AddFathomConfiguration` take further formats by extension (`FathomConfigurationFileFormat`), which is how the module
+  adds `.psd1`. Every format is held to a round trip: written, read back, the same configuration.
 - **A configuration authored as a PowerShell hashtable, documented beside the file formats.** The configuration reference
   says how each part of the configuration is written as a hashtable (maps, lists of names, lists of rows, text and the
   expressions in it, durations, secrets from a vault as a SecureString), that a hashtable is the whole configuration with no
@@ -862,6 +871,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **`Export-FathomConfiguration` no longer writes an environment file.** `.env` and `-Format Environment` are gone: nothing
+  read one back as a configuration, so it was the one export that could not be run again. Write YAML (or `-Format
+  KeyPerFile` for a container's secrets); a `.env` path is refused, saying so.
 - **A text predicate reads a tag with `Tag(name)`; a lookup on the tag map is refused.** System.Linq.Dynamic.Core 1.8 allows a dictionary's lookups only on the BCL's mutable and read-only dictionaries, so `Tags.ContainsKey("core")` and `Tags["core"]` in a `Where`, a `When` or a cmdlet's condition no longer parse; the refusal says to write `Tag("core") != null` or `Tag("core") == "yes"`, which every page already did. A lambda in C# is unaffected.
 - **Metric tags carry Fathom's namespace, as the spans' already did.** `node`, `target`, `operation`, `agent` and `usm.counter` are now `fathom.node`, `fathom.target`, `fathom.operation`, `fathom.agent` and `fathom.usm.counter`. The same concept was `node` on a metric and `fathom.node` on its span, and an unprefixed `target` collides with other libraries' tags in a shared backend. `error.type` is unchanged. Dashboards that filter on the old tags need the new names.
 - **`Varbind` is no longer ordered.** It sorted by OID but compared equal by OID and value, so two bindings of one OID with different values were neither ordered nor equal, and a `SortedSet<Varbind>` kept only one. Sort by the key instead: `varbinds.OrderBy(v => v.Oid)`.

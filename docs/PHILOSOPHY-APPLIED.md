@@ -1504,6 +1504,12 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   protocol its net-snmp name in every section, the core's and a package's alike.
 - *`Serves` takes a recording.* The format the command line and the shell record a device in is one an agent serves,
   by its extension (`SnmpVariableSet.Load`), rather than only the JSON no command writes.
+- *Every export runs again.* `Export-FathomConfiguration` writes only formats `Set-FathomContext -Path` reads back: YAML,
+  JSON, INI, a key-per-file directory, and a PowerShell data file (`.psd1`), the hashtable the shell writes, which the
+  module reads by a format it hands the configuration reader (`FathomConfigurationFileFormat`), parsed and never run. The
+  environment file it also wrote was dropped (asked by the maintainer): nothing read one back as a configuration, and a
+  container's secrets are better as a key-per-file directory. Rejected: reading `.env` as a file, since its variables are
+  the process's environment, which every face already lays over the file.
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

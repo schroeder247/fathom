@@ -4,9 +4,11 @@
 # Serve a stand-in for a device being replaced: what it answered, recorded once, answered again from this host to
 # whatever still polls it. Who reads and who writes is decided by the network a request comes from.
 #
-# serve-a-stand-in.yaml, as a hashtable. A script reads it and hands it over:
+# serve-a-stand-in.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/serve-a-stand-in.psd1)
+#   Set-FathomContext -Path ./samples/Configs/serve-a-stand-in.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/serve-a-stand-in.psd1; Set-FathomContext -Properties $config
 @{
     Agents = @{
         'stand-in' = @{

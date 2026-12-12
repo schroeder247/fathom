@@ -4,9 +4,11 @@
 # Say when something is wrong, and look closer while it is: a warning for every port that is down and every server
 # above 90% CPU, and a device with a port down polled every ten seconds until ten minutes after it comes back.
 #
-# alert-on-trouble.yaml, as a hashtable. A script reads it and hands it over:
+# alert-on-trouble.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/alert-on-trouble.psd1)
+#   Set-FathomContext -Path ./samples/Configs/alert-on-trouble.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/alert-on-trouble.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{

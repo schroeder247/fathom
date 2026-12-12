@@ -1,5 +1,6 @@
 #nullable enable
 Fathom.FathomConfigurationFile
+Fathom.FathomConfigurationFileFormat
 Fathom.YamlConfigurationExtensions
 Fathom.YamlConfigurationProvider
 Fathom.YamlConfigurationProvider.YamlConfigurationProvider(Fathom.YamlConfigurationSource! source) -> void
@@ -14,10 +15,13 @@ override Fathom.YamlConfigurationSource.Build(Microsoft.Extensions.Configuration
 override Fathom.YamlStreamConfigurationProvider.Load(System.IO.Stream! stream) -> void
 override Fathom.YamlStreamConfigurationSource.Build(Microsoft.Extensions.Configuration.IConfigurationBuilder! builder) -> Microsoft.Extensions.Configuration.IConfigurationProvider!
 static Fathom.FathomConfigurationFile.AddFathomConfiguration(this Microsoft.Extensions.Configuration.IConfigurationBuilder! builder, string! path, bool reloadOnChange = true) -> Microsoft.Extensions.Configuration.IConfigurationBuilder!
+static Fathom.FathomConfigurationFile.AddFathomConfiguration(this Microsoft.Extensions.Configuration.IConfigurationBuilder! builder, string! path, bool reloadOnChange, System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.FathomConfigurationFileFormat!>! formats) -> Microsoft.Extensions.Configuration.IConfigurationBuilder!
 static Fathom.FathomConfigurationFile.Read(string! path, bool reloadOnChange = true) -> Microsoft.Extensions.Configuration.IConfigurationRoot!
+static Fathom.FathomConfigurationFile.Read(string! path, bool reloadOnChange, System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.FathomConfigurationFileFormat!>! formats) -> Microsoft.Extensions.Configuration.IConfigurationRoot!
 static Fathom.YamlConfigurationExtensions.AddYamlFile(this Microsoft.Extensions.Configuration.IConfigurationBuilder! builder, Microsoft.Extensions.FileProviders.IFileProvider? provider, string! path, bool optional, bool reloadOnChange) -> Microsoft.Extensions.Configuration.IConfigurationBuilder!
 static Fathom.YamlConfigurationExtensions.AddYamlFile(this Microsoft.Extensions.Configuration.IConfigurationBuilder! builder, string! path) -> Microsoft.Extensions.Configuration.IConfigurationBuilder!
 static Fathom.YamlConfigurationExtensions.AddYamlFile(this Microsoft.Extensions.Configuration.IConfigurationBuilder! builder, string! path, bool optional) -> Microsoft.Extensions.Configuration.IConfigurationBuilder!
 static Fathom.YamlConfigurationExtensions.AddYamlFile(this Microsoft.Extensions.Configuration.IConfigurationBuilder! builder, string! path, bool optional, bool reloadOnChange) -> Microsoft.Extensions.Configuration.IConfigurationBuilder!
 static Fathom.YamlConfigurationExtensions.AddYamlFile(this Microsoft.Extensions.Configuration.IConfigurationBuilder! builder, System.Action<Fathom.YamlConfigurationSource!>? configureSource) -> Microsoft.Extensions.Configuration.IConfigurationBuilder!
 static Fathom.YamlConfigurationExtensions.AddYamlStream(this Microsoft.Extensions.Configuration.IConfigurationBuilder! builder, System.IO.Stream! stream) -> Microsoft.Extensions.Configuration.IConfigurationBuilder!
+virtual Fathom.FathomConfigurationFileFormat.Invoke(Microsoft.Extensions.FileProviders.IFileProvider! files, string! path, bool optional, bool reloadOnChange) -> Microsoft.Extensions.Configuration.FileConfigurationSource!

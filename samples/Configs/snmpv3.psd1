@@ -10,7 +10,8 @@
 #   $config.Security.Users[0].PrivPassword = Get-Secret -Name monitor-priv
 #   Set-FathomContext -Properties $config
 #
-# A site that still speaks v2c keeps its community.
+# Set-FathomContext -Path ./samples/Configs/snmpv3.psd1 reads it as a file, with a credentials directory over it as the
+# YAML has. A site that still speaks v2c keeps its community.
 #
 @{
     Security = @{

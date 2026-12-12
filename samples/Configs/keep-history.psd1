@@ -4,9 +4,11 @@
 # Keep ninety days of interface history and log anything unusual in it. The store and the spike detector are
 # packages a host adds in code (AddFathomStore with its database, AddFathomAnalysis); this file says what they keep.
 #
-# keep-history.yaml, as a hashtable. A script reads it and hands it over:
+# keep-history.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/keep-history.psd1)
+#   Set-FathomContext -Path ./samples/Configs/keep-history.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/keep-history.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{

@@ -4,9 +4,11 @@
 # Run quietly and say a lot only when it helps: warnings and the watches' own rules on every provider, everything
 # else held and written only when a poll fails, and every datagram of one site while it is investigated.
 #
-# logging.yaml, as a hashtable. A script reads it and hands it over:
+# logging.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/logging.psd1)
+#   Set-FathomContext -Path ./samples/Configs/logging.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/logging.psd1; Set-FathomContext -Properties $config
 @{
     Logging = @{
         Level = 'Warning'    # Fathom's own categories, on every provider

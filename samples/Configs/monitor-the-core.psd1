@@ -4,9 +4,11 @@
 # Monitor the core: the core and distribution switches of two data centres. Every device reports its name and
 # uptime every five minutes; the core's interfaces are read every thirty seconds.
 #
-# monitor-the-core.yaml, as a hashtable. A script reads it and hands it over:
+# monitor-the-core.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
 #
-#   Set-FathomContext -Properties (Import-PowerShellDataFile ./samples/Configs/monitor-the-core.psd1)
+#   Set-FathomContext -Path ./samples/Configs/monitor-the-core.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/monitor-the-core.psd1; Set-FathomContext -Properties $config
 @{
     Environments = @{
         corp = @{
