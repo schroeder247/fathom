@@ -14,6 +14,7 @@ page may describe a proposal that was never built.
 | [DOCS-PLAN.md](DOCS-PLAN.md) | The contract for every page under `docfx/` and for the README |
 | [SERVER-DESIGN.md](SERVER-DESIGN.md) | A proposal for a Fathom server, from research passes |
 | [SECURITY-TOOLING.md](SECURITY-TOOLING.md) | Research on security testing tools, dated |
+| [RFC-GAPS.md](RFC-GAPS.md) | The RFC gaps, ranked by what they block, with the native shape for each |
 | [REVIEW-0.1.0-alpha.2.md](REVIEW-0.1.0-alpha.2.md) | The functional review of 0.1.0-alpha.2 and its findings, dated |
 
 User and contributor documentation is in [`docs/`](../docs/) and on the documentation site (`docfx/`).

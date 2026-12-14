@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **A benchmark project for the hot paths.** `benchmarks/Fathom.Snmp.Benchmarks` measures BER encode and parse, the v3
+  envelope at authPriv and a GETBULK walk over loopback with BenchmarkDotNet, and `benchmarks/README.md` records the
+  first baseline.
 - **A host an application builds has a context of its own.** `builder.AddFathom()` on a `HostApplicationBuilder` or a
   `WebApplicationBuilder` composes the SDK over the host's own `Fathom` configuration, with a writable layer over it, and
   registers `FathomContext.Over(host)`: the context over that host, borrowed, so it never starts, stops or disposes it.
