@@ -177,4 +177,5 @@ The DI verbs write the same graph, so a verb and a file compose in either order.
 | `SnmpMib` → `MibSubtree` → `MibModule` → `MibNode` | `Reference` · `Find` · `Describe` · `Subtree` · `With(nodes)` · `Modules[name]` · `Identity` | [The MIB and names](../concepts/mib-and-names.md) |
 | `SnmpNotificationBuilder` (`SnmpNotifications.Trap(oid)` / `Inform(oid)`) | `Add` · `WithUptime` · `WithCommunity` · `WithVersion` · `Build` · `SendAsync` | [Traps and informs](../how-to/traps-and-informs.md) |
 | `ISnmpAgent` | `WithVacm(vacm)` · `Serve(bind, ...)` | [Serve an agent](../how-to/serve-an-agent.md) |
+| `ISnmpNotificationSender` / `SnmpNotificationSenderCollection` | `WithVacm(vacm)` | [Control access](../how-to/access-control.md) |
 | `Vacm` / `VacmView` | `AddCommunity` · `AddUser` · `AddView` · `AddContext` · `Exclude` · `Grant` · `ResolveSubtreesWith` · `Include` · `Exclude` | [Control access](../how-to/access-control.md) |

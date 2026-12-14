@@ -78,4 +78,16 @@ internal static class AccessControl
             .Grant("admins", readView: "all", context: "tenant-", contextMatch: VacmContextMatch.Prefix, securityModel: 3);
         #endregion
     }
+
+    public static async Task NotifyAsync(ISnmpNotificationSender sender)
+    {
+        #region access-control-notify
+        Vacm vacm = new Vacm()
+            .AddCommunity("traps", "nms")
+            .AddView("events", "1.3.6.1.6.3.1.1.5", "1.3.6.1.2.1.2")                                   // the standard traps, the interfaces
+            .Grant("nms", notifyView: "events");
+        bool sent = await sender.WithVacm(vacm).Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3")).SendAsync();   // false: withheld or unacknowledged
+        #endregion
+        Console.WriteLine(sent);
+    }
 }
