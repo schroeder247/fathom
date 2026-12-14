@@ -228,7 +228,9 @@ Composed first (its section's `Order` is 10), so a target may name a user declar
 **When the tree asks its devices what they are.** Declared, the host identifies every device when it starts
 — `sysObjectID`, `sysORTable` — follows every `Discover: lldp://…` this many hops out, and asks again on
 `Every` when one is given. Those are the only times the identifying reads happen: a query never sends them,
-and a policy's `Implements(...)` reads what the last pass recorded on the target.
+and a policy's `Implements(...)` reads what the last pass recorded on the target. `Implements` takes a module
+(`Implements("LLDP-MIB")`) or one of its groups or compliances (`Implements("ifCompliance3")`). A compliance the
+device claims also claims the groups it mandates, and a module the device lists claims all of them.
 
 # [fathom.yaml](#tab/yaml)
 
@@ -378,7 +380,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `When` | expression | which devices: a predicate over the target — `Tag("role") == "core"`, `Name.StartsWith("edge-")`, `In("10.0.0.0/8")`, `ResolvedEndPoint.Port == 161`, `Version == "V3"`. Every device when unset |
+| `When` | expression | which devices: a predicate over the target — `Tag("role") == "core"`, `Name.StartsWith("edge-")`, `In("10.0.0.0/8")`, `ResolvedEndPoint.Port == 161`, `Version == "V3"`, `Implements("ifCompliance3")`. Every device when unset |
 | `Observed` | expression | which samples put the policy in force: a predicate over a sample, in the plane's grammar — `Object.Name == "hrStorageUsed.1" && Value.ToInt64() > 90`. Unset, the policy applies when the tree composes; set, it applies at the device from the sample that matches |
 | `Holds` | duration | how long an observed policy stays in force after its last matching sample — hysteresis, so a device flapping across a line is not re-paced every tick. Zero when unset; an observed `Deny` must state it |
 | `Effect` | `Modify` · `Append` · `Deny` · `Audit` | what happens to a device the condition selects; `Modify` by default |

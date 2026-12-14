@@ -232,6 +232,10 @@ nothing. The interface's
 `[MibConformance]` attribute carries the group's name, OID, module and members, which `MibConformances.Of<T>()`
 returns.
 
+A policy selects by the same names in text: `When: Implements("ifCompliance3")` picks the devices that claimed the
+compliance when they were identified, and `Implements("ifGeneralInformationGroup")` picks those that claimed the group
+or a compliance that mandates it.
+
 ## The module names what arrives
 
 A typed read needs no MIB: on the wire the OID is the object's name, and the handle carries the OID, the type and
