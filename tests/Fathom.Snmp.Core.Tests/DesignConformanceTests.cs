@@ -19,7 +19,7 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// The suite validates the design against the general C# design philosophy (Part IX.7; applied in <c>docs/PHILOSOPHY-APPLIED.md</c>): one test per
+/// The suite validates the design against the general C# design philosophy (Part IX.7; applied in <c>design/PHILOSOPHY-APPLIED.md</c>): one test per
 /// rule, named as the sentence it enforces, failing with the members that break it. A rule the build already
 /// makes an error (CS8425, CA1848, CS1591, IDE1006 …) is not repeated here; a rule that needs the running
 /// program (a validated container) or a whole-assembly view (event ids) is.

@@ -8,7 +8,7 @@
     <RootNamespace>Fathom</RootNamespace>
     <AssemblyName>Fathom.Snmp.Templates</AssemblyName>
     <!-- Both exporters serialise Dictionary<string, object> graphs through YamlDotNet's reflection serializer,
-         which is not AOT-compatible (IL3050). The recorded gap (docs/PHILOSOPHY-APPLIED.md §7.1):
+         which is not AOT-compatible (IL3050). The recorded gap (design/PHILOSOPHY-APPLIED.md §7.1):
          typed models, JSON for Zabbix, YamlDotNet's static serializer for
          Prometheus. This opt-out is deleted by that work. -->
     <IsAotCompatible>false</IsAotCompatible>

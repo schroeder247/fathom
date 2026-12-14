@@ -7,7 +7,7 @@ namespace Fathom;
 /// <summary>
 /// <b>A series' count, mean, spread and extremes, as a value that adds.</b> Two partials -- two nodes, two partitions,
 /// two windows -- combine with <c>+</c> into what one pass over both would have said, in any grouping and any order
-/// (docs/SERVER-DESIGN.md §8).
+/// (design/SERVER-DESIGN.md §8).
 /// </summary>
 /// <remarks>
 /// <para>

@@ -362,7 +362,7 @@ The reader must be able to SEE the components and use each one at the smallest l
 - `HelpTests` (`tests/Fathom.Snmp.PowerShell.Tests`) fails while the help `./tools/build-help.ps1` committed under
   `src/Fathom.Snmp.PowerShell/en-US` differs from `docfx/powershell`: each cmdlet's synopsis and example count,
   each example's code word for word and free of markdown fences, and `about_Fathom`.
-- `DocumentationClaimsTests` (`tests/Fathom.Snmp.Core.Tests`) reads every `.md` under `docs/` and `docfx/` (not
+- `DocumentationClaimsTests` (`tests/Fathom.Snmp.Core.Tests`) reads every `.md` under `docs/`, `design/` and `docfx/` (not
   `_site`, not an archive folder) and fails on a test a page claims as evidence ("verified by", "pinned by",
   "tested by", "proven by", "covered by") that no test file names, and on a `src/…` or `tests/…`
   `file.cs:line` citation to a missing file or past the end of one.

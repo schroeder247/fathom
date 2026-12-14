@@ -9,7 +9,7 @@ using Xunit;
 namespace Fathom.Wire.Tests;
 
 /// <summary>
-/// The wire tier against the general C# design philosophy (Part IX.7; applied in <c>docs/PHILOSOPHY-APPLIED.md</c>) — the rows that are not already
+/// The wire tier against the general C# design philosophy (Part IX.7; applied in <c>design/PHILOSOPHY-APPLIED.md</c>) — the rows that are not already
 /// build errors. Same shape as the core's <c>DesignConformanceTests</c>; this assembly has no DI surface.
 /// </summary>
 public sealed class DesignConformanceTests

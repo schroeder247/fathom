@@ -11,7 +11,7 @@ namespace Fathom.Core.Tests;
 /// <b>Chunks by count, or by time, whichever comes first.</b> The BCL's <c>Chunk</c> cuts a stream by count alone, so a
 /// quiet stream held its last few samples until more arrived; a writer -- the store, a sink that ships rows in bulk --
 /// needs them out within an interval too, and never loses what it took to a cancellation. It was a private loop in the
-/// store; now it is the samples' own operator (docs/SERVER-DESIGN.md §14, phase 0a).
+/// store; now it is the samples' own operator (design/SERVER-DESIGN.md §14, phase 0a).
 /// </summary>
 public sealed class ChunkTests
 {

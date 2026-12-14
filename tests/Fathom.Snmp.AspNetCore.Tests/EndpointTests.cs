@@ -175,7 +175,7 @@ public sealed class EndpointTests
     /// <summary>
     /// A server composed with <c>builder.AddFathom()</c> writes its own configuration over HTTP: the context over its host
     /// is the one the API writes through, so a <c>PUT</c> changes what the host runs -- where such a host used to answer
-    /// 409, having no writable configuration (docs/SERVER-DESIGN.md §13).
+    /// 409, having no writable configuration (design/SERVER-DESIGN.md §13).
     /// </summary>
     [Fact]
     public async Task A_host_composed_with_AddFathom_on_its_builder_writes_its_configuration_over_http()

@@ -59,8 +59,8 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
 
 ## Where the design is written down
 
-The general contract is `docs/CONVENTIONS.md` and `docs/PHILOSOPHY.md`; every decision and the principle it
-applied is `docs/PHILOSOPHY-APPLIED.md`; what exists, each entry naming its test, is `docs/FEATURES.md`.
+The general contract is `docs/CONVENTIONS.md` and `docs/PHILOSOPHY.md`; what exists, each entry naming its test,
+is `docs/FEATURES.md`.
 
 ## Next
 

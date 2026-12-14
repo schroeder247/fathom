@@ -12,7 +12,7 @@ namespace Fathom;
 /// <c>Fathom</c> configuration as the host layers it; <c>builder.AddFathom()</c> also lays the context's writable layer
 /// over it and registers the <see cref="FathomContext"/> over the built host, borrowed — so the API's configuration
 /// write, a shell attached to the host, and code holding the context write one configuration, through one provider
-/// (docs/SERVER-DESIGN.md §13).
+/// (design/SERVER-DESIGN.md §13).
 /// </summary>
 public static class FathomHostApplicationBuilderExtensions
 {

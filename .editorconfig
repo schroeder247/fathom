@@ -64,7 +64,7 @@ dotnet_diagnostic.CA2231.severity = error
 dotnet_diagnostic.CA1859.severity = error
 dotnet_diagnostic.CA2263.severity = error
 
-# --- the general document's set (the general philosophy's IX.7, applied in docs/PHILOSOPHY-APPLIED.md), at error. AnalysisLevel is latest-all,
+# --- the general document's set (the general philosophy's IX.7, applied in design/PHILOSOPHY-APPLIED.md), at error. AnalysisLevel is latest-all,
 #     so most of these are already enabled; listing them pins the severity when the SDK's default moves. ---
 
 # guards (VII.1): throw helpers, every public argument validated. `?? throw` in expression position is the

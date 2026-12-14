@@ -12,7 +12,7 @@ namespace Fathom.Core.Tests;
 /// boxed or captured as <see langword="object"/> is a diagnostic, and the scoped
 /// <see cref="System.Threading.Lock.EnterScope"/> cannot be forgotten the way a bare monitor can.
 /// <para>
-/// <c>docs/PHILOSOPHY-APPLIED.md:1142</c> records this gap as <b>four fields</b> and "a type change only",
+/// <c>design/PHILOSOPHY-APPLIED.md:1142</c> records this gap as <b>four fields</b> and "a type change only",
 /// naming <c>UsmEngine._refreshGate</c>, <c>KeyringUsmUserStore._gate</c>, <c>FathomSecrets.Gate</c> and
 /// <c>UsmUserStores._gate</c>. There are <b>thirteen</b>, holding thirty <c>lock</c> statements, across
 /// <c>Fathom.Snmp.Core</c> (nine), <c>Fathom.Snmp.Wire</c> (three) and <c>Fathom.Snmp.Ldap</c> (one). The four it names are

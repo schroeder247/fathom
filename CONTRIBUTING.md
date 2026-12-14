@@ -12,7 +12,8 @@ Security problems never go in an issue; see [SECURITY.md](SECURITY.md).
 
 [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) is the design contract every change follows, and
 [`docs/PHILOSOPHY.md`](docs/PHILOSOPHY.md) holds the five audits a design is reviewed against (Collection, Native,
-Census, Vocabulary, Flow). [`docs/PHILOSOPHY-APPLIED.md`](docs/PHILOSOPHY-APPLIED.md) records every decision already
+Census, Vocabulary, Flow). The maintainers' working design notes live in [`design/`](design/): they are not
+user documentation, but [`design/PHILOSOPHY-APPLIED.md`](design/PHILOSOPHY-APPLIED.md) records every decision already
 taken, with its reason — check it before re-opening one. In short:
 
 - **Investigate what .NET already provides before writing a mechanism**; hand-rolling is the last resort, and then
@@ -141,7 +142,7 @@ the agents are reachable at their own addresses whatever the engine or OS. See
 
 ## Documentation
 
-[`docs/DOCS-PLAN.md`](docs/DOCS-PLAN.md) is binding for every page under `docfx/` and for the README: the site map,
+[`design/DOCS-PLAN.md`](design/DOCS-PLAN.md) is binding for every page under `docfx/` and for the README: the site map,
 the vocabulary, and the page rules (every identifier defined on the page, simplest example first, every example
 followed by its output). Read it before adding or moving a page.
 
@@ -168,7 +169,7 @@ FATHOM_WRITE_SNIPPETS=1 dotnet test --project tests/Fathom.Snmp.Core.Tests
 
 `SnippetTests` fails on a fence that differs from its region, a marker that names no region, and a region no page
 shows. The few fences that cannot be regions are listed, with the reason, in
-[docs/DOCS-PLAN.md §4](docs/DOCS-PLAN.md).
+[design/DOCS-PLAN.md §4](design/DOCS-PLAN.md).
 
 **The cmdlet pages are the module's `Get-Help`.** After editing anything under `docfx/powershell/`, run
 `./tools/build-help.ps1` (PowerShell 7.6+, with platyPS:

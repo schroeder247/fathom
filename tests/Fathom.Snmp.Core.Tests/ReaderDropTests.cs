@@ -19,7 +19,7 @@ namespace Fathom.Core.Tests;
 /// wait -- the schedule is the contract (PHILOSOPHY-APPLIED §5.3). The same rule says the drop is counted. It was not:
 /// the buffer was made without the channel's item-dropped callback, the one place a discard is seen, so a sink that fell
 /// behind -- the history, the rules -- lost samples and nothing anywhere said so. Found by the server design's review
-/// (docs/SERVER-DESIGN.md §5).
+/// (design/SERVER-DESIGN.md §5).
 /// </summary>
 public sealed class ReaderDropTests
 {

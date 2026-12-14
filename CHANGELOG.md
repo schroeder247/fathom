@@ -13,7 +13,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the host's whole; what is in force names the host's own sources beneath the layer. `PUT /configuration/{key}` writes
   through it in such a host, where it answered `409`; a change to the host's own configuration that would not compose is
   refused and said (event 1027) from the host's start. `FathomContext.Over` refuses a host composed with
-  `services.AddFathom()`, naming the fix (docs/SERVER-DESIGN.md §13, phase 0a).
+  `services.AddFathom()`, naming the fix (design/SERVER-DESIGN.md §13, phase 0a).
 - **AgentX (RFC 2741), both ways: `Fathom.Snmp.AgentX`.** A Fathom agent is the master that net-snmp's subagents, and
   any other, register with, and a Fathom agent can be served into another master as a subagent.
   - `AddAgentXMaster()` on an agent's builder, or `Fathom:AgentX:Master`, makes the agent the master. Subagents connect
@@ -132,7 +132,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `size` samples, and what a quiet stream holds goes when `interval` passes on the given clock, so a writer never sits
   on its last few; when the stream ends, faults or is cancelled, the chunk it holds goes first and the fault or the
   cancellation after it. It was the store's private batching loop, and the store now writes through it
-  (docs/SERVER-DESIGN.md §14, phase 0a).
+  (design/SERVER-DESIGN.md §14, phase 0a).
 - **One environment for every contributor.** The repository's `compose.yaml` defines a `workspace` container (the
   pinned .NET SDK, PowerShell 7.6, net-snmp's tools) that the new dev container opens in VS Code, JetBrains,
   Codespaces or the `devcontainer` CLI, and, under the profile `lab`, the real systems the lab tests against:
@@ -211,7 +211,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Eight more design-conformance facts:** every clock read goes through a `TimeProvider`; every text value speaks both
   encodings; every buildable collection takes a collection expression; every keyed indexer has a lookup that does not
   throw; every open class is one its assembly derives from; no public mutable collections; no static state but frozen
-  snapshots and weak identity; every layer is trimmable. `docs/PHILOSOPHY-APPLIED.md` §7 is rewritten against today's
+  snapshots and weak identity; every layer is trimmable. `design/PHILOSOPHY-APPLIED.md` §7 is rewritten against today's
   code, with the register of the five audits run for wave 5.
 - **A name means every instance it names.** `sysName` reads `sysName.0`; `ifDescr` reads every row's `ifDescr`;
   `ifTable` and `system` read what they hold — in a read, a cmdlet, the CLI and a configured watch alike, because
@@ -289,6 +289,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **Internal design notes moved out of the user documentation.** The decision log, the server proposal, the docs
+  plan, the security tooling research and the alpha.2 review now live in `design/`, which the README and the
+  documentation site no longer link; `docs/` holds only user and contributor pages.
 - **Two .NET release lines: the latest LTS and the latest STS.** The SDK packages target both .NET 10 (the LTS) and .NET 11 (the STS), each built against its own runtime and its own Microsoft.Extensions, ASP.NET Core, EF Core and `System.*` packages: 10.0.16 for .NET 10, 11.0.1 for .NET 11, the December 2026 servicing releases and their security fixes. A consumer on .NET 10 is never handed an 11.0 package. Where .NET 11 adds an API the code uses it on that build (`JsonSerializerOptions.GetTypeInfo<T>()`). The command line and the PowerShell module stay on the LTS, which is what PowerShell 7.6 runs and what a self-contained folder carries: the release ships runtime 10.0.16, whose notice, now with ICU's, `THIRD-PARTY-NOTICES.md` reproduces. As a .NET tool the command line rolls forward, so a machine with only .NET 11 runs it. The repository builds with the .NET 11 SDK and runs every library test on both runtimes; the analysers are 11.0's, and the language stays C# 14, the LTS's.
 - **Every package is at its latest release:** the dotnet/extensions packages (Resilience, Telemetry, Compliance, ServiceDiscovery) 11.1.0, Polly 8.7, PowerShell 7.6.11, System.CommandLine 3.0.1, YamlDotNet 18.1.1, System.Linq.Dynamic.Core 1.8.0, ML.NET 6.0, NuGet.Packaging 8.0.1, xunit.v3 4.0.4. No package the solution restores has a known vulnerability. Roslyn is the one held back on purpose: the MIB compiler uses 5.0, the version PowerShell 7.6 loads.
 - **`fathom get --next` over a scope goes past a device that does not answer**, as `get` does: what answered is printed, the dark device is named on stderr, and the exit code is the partial one, where the GETNEXT loop ended on the first device that failed.
@@ -584,7 +587,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `fathom.plane.dropped` on the hosted plane, and the reader says so on its own side -- event 1032 when it falls
   behind, 1033 with how many it lost once it has caught up, never a line per sample. A plane takes the logger for
   them (`new FathomDataPlane(monitor, logger)`, `FathomDataPlane.Watching(root, watches, logger)`); the hosted plane is
-  given the `Fathom.Polls` category. Found by the server design's review (`docs/SERVER-DESIGN.md` §5).
+  given the `Fathom.Polls` category. Found by the server design's review (`design/SERVER-DESIGN.md` §5).
 - Composition's section dispatch was a switch statement, which C# does not check for a missing case, so the
   guarantee its comments described -- a new configuration section does not compile without an arm -- never held;
   `Identify`, `Sinks` and `Api` had none. It is a switch expression now, where CS8509 makes it hold.
@@ -963,7 +966,7 @@ Install as for 0.1.0-alpha.1 below, with `0.1.0-alpha.6` in the file names.
 passes today's format gate, so its assets were not re-published. Use 0.1.0-alpha.6 or later; the notes below say
 what it carried.
 
-Fixes the low-severity findings of the functional review ([docs/REVIEW-0.1.0-alpha.2.md](docs/REVIEW-0.1.0-alpha.2.md))
+Fixes the low-severity findings of the functional review ([design/REVIEW-0.1.0-alpha.2.md](design/REVIEW-0.1.0-alpha.2.md))
 and the last logging gap, each with tests written first; new protocol verbs checked against Net-SNMP 5.9.5.
 
 ## Added
@@ -1038,7 +1041,7 @@ Install as for 0.1.0-alpha.1 below, with `0.1.0-alpha.5` in the file names.
 
 # Fathom 0.1.0-alpha.4
 
-Fixes the medium-severity findings of the functional review ([docs/REVIEW-0.1.0-alpha.2.md](docs/REVIEW-0.1.0-alpha.2.md))
+Fixes the medium-severity findings of the functional review ([design/REVIEW-0.1.0-alpha.2.md](design/REVIEW-0.1.0-alpha.2.md))
 and the gap alpha.3 left, each with tests written first; interoperation checked against Net-SNMP 5.9.5.
 
 ## Fixed
@@ -1088,7 +1091,7 @@ Install as for 0.1.0-alpha.1 below, with `0.1.0-alpha.4` in the file names.
 # Fathom 0.1.0-alpha.3
 
 Fixes the six high-severity defects the functional review of alpha.2 found
-([docs/REVIEW-0.1.0-alpha.2.md](docs/REVIEW-0.1.0-alpha.2.md)), each with tests written first, and checked
+([design/REVIEW-0.1.0-alpha.2.md](design/REVIEW-0.1.0-alpha.2.md)), each with tests written first, and checked
 against Net-SNMP 5.9.5 where the defect was about interoperation.
 
 ## Fixed
@@ -1136,7 +1139,7 @@ Install as for 0.1.0-alpha.1 below, with `0.1.0-alpha.2` in the file names.
 
 ## Known issues found by the functional review
 
-The full list, tested against Net-SNMP 5.9.5, is in [docs/REVIEW-0.1.0-alpha.2.md](docs/REVIEW-0.1.0-alpha.2.md).
+The full list, tested against Net-SNMP 5.9.5, is in [design/REVIEW-0.1.0-alpha.2.md](design/REVIEW-0.1.0-alpha.2.md).
 The ones to know before using this alpha:
 
 - **Security, Fathom's own agent:** a community given to `SnmpAgent` can also write; an authPriv user is

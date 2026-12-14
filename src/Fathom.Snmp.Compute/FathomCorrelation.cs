@@ -7,7 +7,7 @@ namespace Fathom;
 
 /// <summary>
 /// <b>How two series move together, as a value that adds.</b> Partials over any split of the pairs combine with
-/// <c>+</c> into the correlation of all of them (docs/SERVER-DESIGN.md §8: historically over the rollups, live along a
+/// <c>+</c> into the correlation of all of them (design/SERVER-DESIGN.md §8: historically over the rollups, live along a
 /// topology edge).
 /// </summary>
 /// <remarks>
