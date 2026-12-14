@@ -326,7 +326,7 @@ public static class FathomEnvironmentComposition
             string here = $"Fathom:Environments:{key}";
             IConfiguration section = context.Configuration.GetSection(ConfigurationPath.Combine("Environments", key));
             ImmutableList<Level> levels = [new Level(environment.Policies, environment.Exempt, here, environment.Interval, environment.Stagger, $"environment {name}")];
-            List<IFathomNode> children = Children(environment, name, key, name, here, section, SnmpReach.Of(environment, $"environment {name}"), Branches([], environment.Variables, section, here), levels, [environment.Watches], context, leaf);
+            List<IFathomNode> children = Children(environment, [], name, key, name, here, section, SnmpReach.Of(environment, $"environment {name}"), Branches([], environment.Variables, section, here), levels, [environment.Watches], context, leaf);
             environments.Add(new FathomEnvironment(children, Overrides(environment.Interval, environment.Stagger), context.Mib, name, section));
         }
 
@@ -336,6 +336,7 @@ public static class FathomEnvironmentComposition
     /// <summary>The scopes, rows and discovered rows beneath one level, each settled with the words the level cascades.</summary>
     private static List<IFathomNode> Children(
         IFathomScopeWords level,
+        IReadOnlyList<ScopeKey> carried,
         string environment,
         string environmentKey,
         string path,
@@ -350,16 +351,14 @@ public static class FathomEnvironmentComposition
     {
         List<IFathomNode> children = [];
 
-        foreach ((string key, FathomScopeOptions scope) in level.Scopes)
+        foreach ((string key, FathomScopeOptions scope, IConfiguration scopeSection, string scopeHere, IReadOnlyList<ScopeKey> below) in Arrange(level.Scopes, carried, section, here))
         {
             string name = scope.Name ?? key;
-            string scopeHere = $"{here}:Scopes:{key}";
             string origin = $"scope {Path(path, name).Replace('.', '/')}";
-            IConfiguration scopeSection = section.GetSection(ConfigurationPath.Combine("Scopes", key));
             children.Add(FathomScope.Of(
                 name,
                 Children(
-                    scope, environment, environmentKey, Path(path, name), scopeHere, scopeSection,
+                    scope, below, environment, environmentKey, Path(path, name), scopeHere, scopeSection,
                     SnmpReach.Of(scope, origin).Over(reach),
                     Branches(variables, scope.Variables, scopeSection, scopeHere),
                     levels.Add(new Level(scope.Policies, scope.Exempt, scopeHere, scope.Interval, scope.Stagger, origin)),
@@ -391,6 +390,44 @@ public static class FathomEnvironmentComposition
         }
 
         return children;
+    }
+
+    /// <summary>
+    /// A scope key as it was written, with the part of its path still to descend: <c>east/rack-3</c> under an
+    /// environment is <c>rack-3</c> still to place once the walk is inside <c>east</c>.
+    /// </summary>
+    /// <param name="Rest">The path left to descend, its segments separated by <see cref="FathomScopePath.Separator"/>.</param>
+    /// <param name="Scope">The scope the key declares.</param>
+    /// <param name="Section">The section the key was written in.</param>
+    /// <param name="Here">Where the key is in the configuration, for a problem to name.</param>
+    internal readonly record struct ScopeKey(string Rest, FathomScopeOptions Scope, IConfiguration Section, string Here);
+
+    /// <summary>
+    /// <b>A scope's name is its path.</b> The scopes beneath one level, each with the keys that belong further down:
+    /// <c>Scopes: { east: {...}, east/rack-3: {...} }</c> composes exactly as <c>east</c> holding <c>rack-3</c>, so a
+    /// deep tree is written flat. A level a path passes through but nobody declared says nothing and costs nothing,
+    /// as an undeclared word does; it is there so the tree has the shape the paths describe. Levels keep the order
+    /// the configuration lists their keys in, a level appearing where its first key does.
+    /// </summary>
+    private static List<(string Key, FathomScopeOptions Scope, IConfiguration Section, string Here, IReadOnlyList<ScopeKey> Below)> Arrange(
+        IDictionary<string, FathomScopeOptions> declared, IReadOnlyList<ScopeKey> carried, IConfiguration section, string here)
+    {
+        IEnumerable<ScopeKey> keys = declared
+            .Select(pair => new ScopeKey(pair.Key, pair.Value, section.GetSection(ConfigurationPath.Combine("Scopes", pair.Key)), $"{here}:Scopes:{pair.Key}"))
+            .Concat(carried);
+
+        return [.. keys
+            .GroupBy(key => FathomScopePath.Head(key.Rest), StringComparer.OrdinalIgnoreCase)
+            .Select(level =>
+            {
+                ScopeKey? own = level.Cast<ScopeKey?>().FirstOrDefault(key => !FathomScopePath.IsPath(key!.Value.Rest));
+                List<ScopeKey> below = [.. level
+                    .Where(key => FathomScopePath.IsPath(key.Rest))
+                    .Select(key => key with { Rest = FathomScopePath.Tail(key.Rest) })];
+                return own is { } declaredHere
+                    ? (level.Key, declaredHere.Scope, declaredHere.Section, declaredHere.Here, (IReadOnlyList<ScopeKey>)below)
+                    : (level.Key, new FathomScopeOptions(), section.GetSection(ConfigurationPath.Combine("Scopes", level.Key)), $"{here}:Scopes:{level.Key}", below);
+            })];
     }
 
     /// <summary>One row, settled; <see langword="null"/> when a policy denies it or the device was already composed in this address space.</summary>

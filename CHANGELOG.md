@@ -292,6 +292,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **A scope may hold scopes, and a scope's key may be its path.** `Scopes: { dc-a/rack-4: {...} }` is the scope
+  `rack-4` inside `dc-a`, composed exactly as the nested form, so a deep tree is written flat; a level a path passes
+  through need not be declared. A scope inside a scope was refused at start and is now a level of the tree. One path
+  names one scope: declaring it both ways, or a path with an empty segment, is refused naming where.
 - **Internal design notes moved out of the user documentation.** The decision log, the server proposal, the docs
   plan, the security tooling research and the alpha.2 review now live in `design/`, which the README and the
   documentation site no longer link; `docs/` holds only user and contributor pages.

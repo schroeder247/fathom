@@ -175,6 +175,20 @@ internal static class ConfigFile
         return configuration;
     }
 
+    [ConfigurationExample("config-file-scope-paths")]
+    public static FathomConfiguration ScopePaths()
+    {
+        #region config-file-scope-paths
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Environment("lab", lab => lab
+                .Scope("dc-a", dc => dc.WithInterval(TimeSpan.FromSeconds(30)))
+                .Scope("dc-a/rack-4", rack => rack                                   // the scope rack-4, inside dc-a
+                    .WithTimeout(TimeSpan.FromSeconds(1))
+                    .Target("core-1", "10.0.4.1")));
+        #endregion
+        return configuration;
+    }
+
     [ConfigurationExample("config-file-variables")]
     public static FathomConfiguration Variables()
     {

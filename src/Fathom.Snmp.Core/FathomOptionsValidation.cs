@@ -41,15 +41,10 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
             if (environment.Exchange is { } own) Exchange($"{here}:Exchange", own, problems);
             Level(here, environment, options, problems);
 
-            // One level of grouping: environment, then site, then target. A site is where a target lives --
-            // one answer per target, which is what a tree can hold. Anything finer or cross-cutting (rack,
-            // role, vendor) is a tag or a policy, because a target cannot sit in two branches
-            // (PHILOSOPHY-APPLIED §5.9q: "there should not be scopes inside of scopes").
-            foreach ((string siteKey, FathomScopeOptions site) in environment.Scopes)
-                foreach (string nested in site.Scopes.Keys)
-                    problems.Add(
-                        $"{here}:Scopes:{siteKey}:Scopes:{nested}: a scope cannot hold scopes; an environment holds sites and a site holds targets. "
-                        + "Group finer than a site with a tag (Tags: { rack: b12 }) or a policy, which select a target wherever it sits.");
+            // A scope is named by its path, so one path is one scope: written twice -- as east/rack-3 and as rack-3
+            // inside east -- it would be two rows for one level, and which spoke last would be an accident of order.
+            Dictionary<string, string> paths = new(StringComparer.OrdinalIgnoreCase);
+            ScopePaths(here, string.Empty, environment.Scopes, paths, problems);
         }
 
         // A file the corpus is read from is a fact about this machine, checked where every other fault is: a
@@ -187,6 +182,26 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         for (int i = 0; i < level.Variables.Count; i++) Variable($"{here}:Variables:{i}", level.Variables[i], configuration, problems);
 
         foreach ((string key, FathomScopeOptions scope) in level.Scopes) Level($"{here}:Scopes:{key}", scope, configuration, problems);
+    }
+
+    // Every scope path beneath one level, each segment a name: an empty segment (east//rack-3, /east, east/) is a
+    // typo that would otherwise compose a scope with no name.
+    private static void ScopePaths(string here, string prefix, IDictionary<string, FathomScopeOptions> scopes, Dictionary<string, string> paths, List<string> problems)
+    {
+        foreach ((string key, FathomScopeOptions scope) in scopes)
+        {
+            string at = $"{here}:Scopes:{key}";
+            if (FathomScopePath.Segments(key).Any(string.IsNullOrWhiteSpace))
+            {
+                problems.Add($"{at}: a scope path is names separated by '{FathomScopePath.Separator}', and '{key}' has an empty one");
+                continue;
+            }
+
+            string path = prefix.Length == 0 ? key : $"{prefix}{FathomScopePath.Separator}{key}";
+            if (!paths.TryAdd(path, at))
+                problems.Add($"{at}: the scope '{path}' is already declared at {paths[path]}; a path names one scope, so say it once");
+            ScopePaths(at, path, scope.Scopes, paths, problems);
+        }
     }
 
     // A name assigned here must be a name the configuration declares: an assignment of nothing is a typo, and the
