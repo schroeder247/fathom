@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1
 # This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
 #
 # The fathom command line as a container image: the release's own self-contained Linux program, for the platform being
 # built, in /usr/lib/fathom-snmp as the Linux packages install it, on Microsoft's runtime-deps image -- what a self-contained

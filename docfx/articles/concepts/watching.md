@@ -1,3 +1,10 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+SPDX-FileCopyrightText: 2026 Fathom contributors
+SPDX-License-Identifier: MPL-2.0
+-->
 # How watching works
 
 Watching is polling that the tree does for you. You hand a node a plan, and from then on the node reads on a

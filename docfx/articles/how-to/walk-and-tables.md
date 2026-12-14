@@ -1,3 +1,10 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+SPDX-FileCopyrightText: 2026 Fathom contributors
+SPDX-License-Identifier: MPL-2.0
+-->
 # Walk a subtree and read tables
 
 A walk streams a subtree; a table is that walk shaped into rows by the MIB; a typed row is the same row as

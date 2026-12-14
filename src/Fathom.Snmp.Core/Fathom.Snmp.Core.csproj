@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     The SDK core: the composite, and the leaves that reach the wire beneath it. The composition algebra was
     built and proved first, alone, which is the whole reason for the rebuild — everything since arrives as an
     implementation of an interface defined here, never as a change to the shape.

@@ -1,3 +1,10 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+SPDX-FileCopyrightText: 2026 Fathom contributors
+SPDX-License-Identifier: MPL-2.0
+-->
 # The MIB and names
 
 SNMP speaks in OIDs; people speak in names. The corpus of names is `SnmpMib`, and this page explains what it

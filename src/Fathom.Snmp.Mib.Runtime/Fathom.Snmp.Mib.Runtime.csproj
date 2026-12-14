@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     Compiling MIB text into assemblies at run time: the same emitter the source generator runs (linked, never
     copied), Roslyn in memory, an audit of what the assembly references, and a signed manifest. A package of its
     own because Roslyn is ~10 MB: the core loads compiled MIB assemblies without it (MibTypes.Compose), and only a

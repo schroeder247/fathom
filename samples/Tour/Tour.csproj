@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     A runnable tour of the composite: three agents served in this process, a deployment written as YAML and
     bound to the one options graph, then every verb the tree has — indexers, Where, merged reads, a walk, a
     snapshot, a table, and a live poll that shows the policy cascade. `dotnet run` prints what it sees.

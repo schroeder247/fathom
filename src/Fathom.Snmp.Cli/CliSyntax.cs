@@ -1,5 +1,8 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+// SPDX-FileCopyrightText: 2026 Fathom contributors
+// SPDX-License-Identifier: MPL-2.0
 using System.CommandLine;
 using System.CommandLine.Help;
 using System.CommandLine.Invocation;
@@ -457,7 +460,7 @@ internal sealed class CliSyntax
         explain.SetAction(verbs.HelpAsync);
         Examples[explain] = ["fathom help walk"];
 
-        Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom configuration.")
+        Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom configuration. Open source under MPL-2.0, provided as is, without warranty: use at your own risk.")
         {
             get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, export, snapshot, serve, config, mib, completion, explain, complete,
             Removed("getnext", "getnext is not a command; use fathom get --next"),

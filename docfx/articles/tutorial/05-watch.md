@@ -1,3 +1,10 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+SPDX-FileCopyrightText: 2026 Fathom contributors
+SPDX-License-Identifier: MPL-2.0
+-->
 # 5. Watch the environment
 
 A plan is what to poll and how often. `Observe` sends it down the tree, every level refines it, every

@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     Templates are a consumer-facing tier over the SDK, not part of it: exporting what a device implements to
     Zabbix or Prometheus is a thing you do WITH Fathom. Keeping it a separate package is what keeps a YAML
     serializer out of the core's dependency graph.

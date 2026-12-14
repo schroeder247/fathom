@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     Fathom as a service: the worker-service shape the host gives every long-running .NET process, with the
     configuration in appsettings.json, secrets as files, systemd's readiness and journald levels on Linux and the
     service control manager on Windows. Nothing here is Fathom's: AddSystemd and AddWindowsService are

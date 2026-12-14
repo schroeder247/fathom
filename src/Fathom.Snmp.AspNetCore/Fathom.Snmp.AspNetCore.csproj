@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     The context over HTTP: MapFathom() mounts the control plane (the configuration, the tree, identify, explore)
     and the data plane (one stream of server-sent events) in an ASP.NET Core host, where the configuration says. A
     separate package because a consumer without a web host should not carry one.

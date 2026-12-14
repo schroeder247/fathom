@@ -1,3 +1,9 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
+#
 # The contributor's container, and the one CI runs the lab facts in: Microsoft's .NET dev-container image for the
 # latest STS (PowerShell, git, a non-root `vscode` user), with the .NET it carries brought to the current servicing
 # release from Microsoft's own images, which are rebuilt the day a release ships where the dev-container image lags:

@@ -67,7 +67,7 @@
     "globalMetadata": {
       "_appName": "Fathom",
       "_appTitle": "Fathom \u2014 a typed SNMP SDK for .NET",
-      "_appFooter": "Fathom \u00b7 open source under MPL-2.0 \u00b7 provided as is, without warranty \u2014 use at your own risk \u00b7 every example on this site is a passing test",
+      "_appFooter": "Fathom \u00b7 open source under MPL-2.0 \u00b7 provided as is, without warranty \u2014 use at your own risk \u00b7 every example on this site is a passing test \u00b7 an independent project, not affiliated with, endorsed by or sponsored by Zabbix LLC, the Net-SNMP project or any vendor it works with; Zabbix is a registered trademark of Zabbix LLC",
       "_enableSearch": true,
       "_disableContribution": true
     },

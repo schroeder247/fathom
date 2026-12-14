@@ -1,6 +1,9 @@
 #
 # This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
 #
 @{
     RootModule        = 'Fathom.Snmp.PowerShell.dll'
@@ -14,7 +17,7 @@
     GUID              = 'f47b0f2e-4d3a-4c5a-9c1e-6a2f7c8d1b30'
     Author            = 'Fathom contributors'
     Copyright         = '(c) 2026 Fathom contributors. MPL-2.0. Provided as is, without warranty; use at your own risk.'
-    Description       = 'SNMP for PowerShell — read, walk, tabulate, write, and export what a device implements.'
+    Description       = 'SNMP for PowerShell — read, walk, tabulate, write, and export what a device implements. Provided as is, without warranty: use at your own risk. An independent project, not affiliated with, endorsed by or sponsored by Zabbix LLC, the Net-SNMP project or any vendor it works with; Zabbix is a registered trademark of Zabbix LLC.'
     # The module is built for .NET 10, which PowerShell runs from 7.6 on; 7.4 and 7.5 cannot load it.
     PowerShellVersion = '7.6'
     # PowerShell 7 only: Windows PowerShell 5.1 runs on .NET Framework, which cannot load a .NET 10 assembly.
@@ -65,7 +68,7 @@
     PrivateData = @{
         PSData = @{
             Tags         = @('SNMP', 'Networking', 'Monitoring', 'MIB', 'PSEdition_Core', 'Windows', 'Linux', 'MacOS')
-            LicenseUri   = 'https://www.mozilla.org/en-US/MPL/2.0/'
+            LicenseUri   = 'https://github.com/schroeder247/fathom/blob/main/LICENSE'
             ProjectUri   = 'https://github.com/schroeder247/fathom'
             ReleaseNotes = 'https://github.com/schroeder247/fathom/blob/main/CHANGELOG.md'
             # 0.1.0-alpha.6 as PowerShell spells a pre-release: letters and digits, no dot.

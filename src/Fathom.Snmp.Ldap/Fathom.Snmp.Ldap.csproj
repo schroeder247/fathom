@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     The estate, from the directory. An organisation's OU tree already IS the hierarchy Fathom composes over —
     environment, scope, device — so this package renders the configuration from a DIT rather than inventing a
     second place to describe the same estate. A separate package because a consumer without a directory

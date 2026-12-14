@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     The configuration story, all the way down: a YAML configuration using every section of the options graph,
     read through IConfiguration, bound to FathomConfiguration, composed into the tree, and then every
     named thing the configuration declares — a channel, a receiver, an agent — asked for by name. `dotnet run`

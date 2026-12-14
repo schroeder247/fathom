@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     AgentX (RFC 2741): the protocol one agent uses to serve subtrees that live in other processes. Both roles, over
     the same codec: Fathom's agent as the MASTER that net-snmp's subagents (snmpd -X, a vendor daemon) register
     with, and any ISnmpAgent as a SUBAGENT of another master (snmpd). A separate package because an agent that

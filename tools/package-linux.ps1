@@ -1,6 +1,9 @@
 #
 # This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
 #
 <#
 .SYNOPSIS
@@ -167,8 +170,15 @@ try {
     # as it stands.
     Copy-Item -Path (Join-Path $installer 'copyright') -Destination (Join-Path $legal 'copyright')
     # Each licence's own text, for Arch, which keeps a package's uncommon licences in /usr/share/licenses/<package> beside
-    # its notices (namcap's licensepkg counts one file per licence): tools/licenses, the texts the notices are rendered from.
-    $licenceTexts = @(Get-ChildItem (Join-Path $root 'tools' 'licenses') -Filter '*.txt' -File | Sort-Object Name)
+    # its notices (namcap's licensepkg counts one file per licence): LICENSES/<id>.txt, the texts the notices are rendered
+    # from, for every licence THIRD-PARTY-NOTICES.md's SPDX tag names (ThirdPartyNoticesTests holds it to what ships)
+    # but Fathom's own, which the package carries as LICENSE.
+    # REUSE-IgnoreStart
+    $noticesTag = [regex]::Match((Get-Content -Raw (Join-Path $root 'THIRD-PARTY-NOTICES.md')), '(?m)^SPDX-License-Identifier: (?<value>[^\r\n]+)').Groups['value'].Value
+    if (-not $noticesTag) { throw 'THIRD-PARTY-NOTICES.md has no SPDX-License-Identifier line, which names the licences it reproduces' }
+    # REUSE-IgnoreEnd
+    $licenceTexts = @($noticesTag -split ' AND ' | Where-Object { $_ -ne 'MPL-2.0' } |
+        ForEach-Object { Get-Item -LiteralPath (Join-Path $root 'LICENSES' "$_.txt") } | Sort-Object Name)
     $null = New-Item -ItemType Directory -Force -Path (Join-Path $legal 'licenses')
     Copy-Item -Path $licenceTexts.FullName -Destination (Join-Path $legal 'licenses')
 
@@ -256,13 +266,13 @@ try {
     }
 
     # The AUR's fathom-snmp-bin, which downloads the tarballs from the GitHub release: their sums are this folder's. The
-    # licence texts the Arch packages carry come from the repository at the release's tag, as tools/licenses holds them
+    # licence texts the Arch packages carry come from the repository at the release's tag, as LICENSES holds them
     # here. Its install script is the fathom-snmp package's post_remove, wrapped as nfpm wraps it for that package's .INSTALL.
     $sha256 = @{}
     foreach ($arch in $cliTarballs.Keys) {
         $sha256[$arch] = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $Release $cliTarballs[$arch])).Hash.ToLowerInvariant()
     }
-    $licenceSources = ($licenceTexts | ForEach-Object { "`"fathom-snmp-`${_version}-$($_.Name)::`${url}/raw/v`${_version}/tools/licenses/$($_.Name)`"" }) -join "`n        "
+    $licenceSources = ($licenceTexts | ForEach-Object { "`"fathom-snmp-`${_version}-$($_.Name)::`${url}/raw/v`${_version}/LICENSES/$($_.Name)`"" }) -join "`n        "
     $licenceSums = ($licenceTexts | ForEach-Object { "'$((Get-FileHash -Algorithm SHA256 -Path $_.FullName).Hash.ToLowerInvariant())'" }) -join "`n            "
     $pkgbuild = (Get-Content -Raw (Join-Path $installer 'PKGBUILD.in')).ReplaceLineEndings("`n").
         Replace('@VERSION@', $Version).

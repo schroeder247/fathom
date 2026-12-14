@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
 """Generate schema/fathom-openldap.ldif from schema/fathom-adlds.ldif.
 
 The two directories Fathom supports spell a schema differently and must not drift, so one is written and the
@@ -14,7 +19,14 @@ SYNTAX = {
     "2.5.5.8": ("1.3.6.1.4.1.1466.115.121.1.7", "booleanMatch", None),
 }
 
-HEADER = """# Fathom's attributes and classes for OpenLDAP (and any server that takes cn=config schema).
+# REUSE-IgnoreStart (the licence header the generated file carries)
+HEADER = """# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
+#
+# Fathom's attributes and classes for OpenLDAP (and any server that takes cn=config schema).
 #
 # GENERATED from schema/fathom-adlds.ldif by tools/generate-openldap-schema.py -- do not edit by hand. The
 # two directories Fathom supports must agree about what its own words are, so one file is written and the
@@ -41,6 +53,7 @@ dn: cn=fathom,cn=schema,cn=config
 objectClass: olcSchemaConfig
 cn: fathom
 """
+# REUSE-IgnoreEnd
 
 
 def quote(text: str) -> str:

@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     The server's calculation, as values: aggregates that add, so a partial computed on one node, one partition or
     one window combines with any other (docs/SERVER-DESIGN.md §5, §8). It references no infrastructure — no store,
     no cluster, no web — so the same arithmetic runs in-process, in the shell, in a test and inside a grain. Its one

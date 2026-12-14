@@ -1,6 +1,9 @@
 <!--
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+SPDX-FileCopyrightText: 2026 Fathom contributors
+SPDX-License-Identifier: MPL-2.0
 
 Evaluated AFTER each project body: the conditions here read what the project declared about itself.
 -->
@@ -28,6 +31,10 @@ Evaluated AFTER each project body: the conditions here read what the project dec
   <ItemGroup Condition="'$(EnablePackageValidation)' == 'true'">
     <ApiCompatExcludeAttributesFile Include="$(MSBuildThisFileDirectory)ApiCompatExcludedAttributes.txt" />
   </ItemGroup>
+  <!-- Every package's description ends with the warranty and trademark notice (Directory.Build.props). -->
+  <PropertyGroup Condition="'$(Description)' != '' and '$(IsTestProject)' != 'true' and '$(IsPackable)' != 'false'">
+    <Description>$(Description) $(FathomNotice)</Description>
+  </PropertyGroup>
   <!-- The repository's README on every library's package page: what Fathom is, how to install it, where the docs are. -->
   <ItemGroup Condition="'$(IsPackable)' != 'false' and '$(IsTestProject)' != 'true' and '$(OutputType)' != 'Exe' and '$(IsRoslynComponent)' != 'true'">
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="" Visible="false" />

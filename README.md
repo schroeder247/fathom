@@ -1,3 +1,10 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+SPDX-FileCopyrightText: 2026 Fathom contributors
+SPDX-License-Identifier: MPL-2.0
+-->
 # Fathom
 
 [![CI](https://github.com/schroeder247/fathom/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/schroeder247/fathom/actions/workflows/ci.yml)
@@ -11,7 +18,8 @@
 > **Status: alpha — expect breaking changes.** Fathom is open source under the
 > [Mozilla Public License 2.0](LICENSE), provided **as is**, without warranty of any kind; **use it at your own
 > risk.** Try it against a lab agent before you point it at production devices — a write (`Set-SnmpValue`, a SET
-> from the SDK) changes a device's live configuration.
+> from the SDK) changes a device's live configuration. Fathom is an independent project, not affiliated with, endorsed
+> by or sponsored by Zabbix LLC, the Net-SNMP project or any vendor whose devices or software it works with.
 
 *To fathom* — to measure the depth of, and to understand.
 
@@ -296,7 +304,15 @@ a deliberate edit. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
 ## License
 
-[Mozilla Public License 2.0](LICENSE) — every source file carries the SPDX header.
+[Mozilla Public License 2.0](LICENSE). Every file states its licence and copyright — in its header, or in
+[`REUSE.toml`](REUSE.toml) when it cannot carry one — and [`reuse lint`](https://reuse.software/spec-3.3/) checks it;
+`LICENSES/` holds every licence text. What Fathom ships of other people's work (MIB text, libraries, the .NET runtime)
+is under their own licences, reproduced in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Fathom is provided **"as is", without warranty of any kind**, and you use it **at your own risk**: the authors are not
-liable for any outage, data loss or misconfiguration that results from using it.
+liable for any outage, data loss or misconfiguration that results from using it (the
+[LICENSE](LICENSE)'s sections 6 and 7 are the binding terms).
+
+Fathom is an independent project, not affiliated with, endorsed by or sponsored by Zabbix LLC, the Net-SNMP project or
+any vendor whose devices or software it works with. Zabbix is a registered trademark of Zabbix LLC. Other product names
+are the trademarks of their owners and are used only to identify what Fathom works with.

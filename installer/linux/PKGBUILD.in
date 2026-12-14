@@ -1,5 +1,8 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
 #
 # fathom-snmp-bin for the AUR: the fathom command line from the GitHub release, unchanged -- the self-contained folder the
 # linux-x64 or linux-arm64 tarball holds, in /usr/lib/fathom-snmp with /usr/bin/fathom a link to its apphost, as the fathom-snmp

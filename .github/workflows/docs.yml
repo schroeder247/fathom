@@ -1,3 +1,9 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
+#
 # Documentation that only builds on an author's laptop is documentation nobody can trust to be current.
 # This job builds the DocFX site the same way CI builds the solution, and publishes it to GitHub Pages.
 #

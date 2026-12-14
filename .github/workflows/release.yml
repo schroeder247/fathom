@@ -1,5 +1,8 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
 #
 # A tag v<version> publishes a GitHub release of exactly what the packages workflow assembles: the PowerShell module,
 # the CLI for each platform, the bundles, the NuGet packages and the .NET tool, the MSIs, the deb, rpm and Arch

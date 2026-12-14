@@ -1,6 +1,9 @@
 <!--
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+SPDX-FileCopyrightText: 2026 Fathom contributors
+SPDX-License-Identifier: MPL-2.0
 -->
 # Contributing to Fathom
 
@@ -48,10 +51,11 @@ With Podman, `podman compose` needs a compose provider (`docker-compose` or `pod
 
 ## The gate
 
-Every commit keeps this green — the same three steps CI runs:
+Every commit keeps this green — the same steps CI runs:
 
 ```bash
 dotnet build Fathom.slnx -warnaserror && dotnet test --solution Fathom.slnx && dotnet format Fathom.slnx --verify-no-changes
+pipx run --spec reuse==6.3.0 reuse lint
 ```
 
 - `-warnaserror` covers analyzer and MSBuild diagnostics too; a clean build has zero warnings.
@@ -100,8 +104,27 @@ the SPDX expression of what that installer installs or that package holds:
 FATHOM_WRITE_NOTICES=1 dotnet test --project tests/Fathom.Snmp.Core.Tests
 ```
 
-Review the diff. A licence no component was under before needs its text in `tools/licenses` (its README says where
-from), and the test names it. The MIB text's section above the marker is written by hand.
+Review the diff. A licence no component was under before needs its text in `LICENSES/<SPDX id>.txt`, and the test names
+it; the file's own SPDX tag then names it too, and the test holds the tag to what ships. The MIB text's section above
+the marker is written by hand.
+
+`LICENSES/` is the [REUSE](https://reuse.software/spec-3.3/) folder: the text of every licence a file in the repository
+is under, and the texts the notices and the Arch packages are rendered from. The shipped components' copyright notices
+are their own (each `.nuspec`'s `copyright`), printed beside them, so those texts carry none:
+
+| File | Source |
+| --- | --- |
+| `MPL-2.0.txt` | `LICENSE`, unchanged |
+| `Apache-2.0.txt` | <https://www.apache.org/licenses/LICENSE-2.0.txt>, unchanged |
+| `BSD-3-Clause.txt` | [spdx/license-list-data@cc4fe1ac](https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/BSD-3-Clause.txt), without the copyright placeholder line |
+| `MIT.txt` | [spdx/license-list-data@cc4fe1ac](https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt), without the title and the copyright placeholder line |
+| `MIT-CMU.txt` | [spdx/license-list-data@cc4fe1ac](https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT-CMU.txt), without the copyright placeholder line and the optional first paragraph |
+| `CC0-1.0.txt` | `reuse download CC0-1.0` (the SPDX list): the lab's IANA module, which IANA publishes under CC0 ([licensing terms](https://www.iana.org/help/licensing-terms)) |
+| `LicenseRef-ISOC-Full-Copyright-Statement.txt` | RFC 3418 §9, unchanged: the terms of the lab's MIB modules from RFCs published before November 2008, which the IETF Trust's BSD grant does not cover |
+| `LicenseRef-RFC-Unlimited-Distribution.txt` | RFC 1213's status: the only terms that RFC, which a test fixture excerpts, states |
+
+Apache-2.0 and MPL-2.0 are in every Debian system's `/usr/share/common-licenses`, so the copyright file refers to those
+rather than repeating them.
 
 ## Where a test belongs
 
@@ -184,7 +207,9 @@ CS1591 is an error). To preview the site, install the DocFX version `.github/wor
 - Branch from `main`; keep one change per pull request, with a description of what and why.
 - Fill in the pull request template's conventions checklist.
 - Make sure the gate passes locally; CI runs it again, and the Docs workflow builds the site.
-- Match the surrounding code's style. Every new source file carries the MPL-2.0 SPDX header the others have.
+- Match the surrounding code's style. Every new file carries the licence header the others have (MPL-2.0's Exhibit A
+  and the SPDX tags); a file that cannot hold a comment is covered in [`REUSE.toml`](REUSE.toml), and `reuse lint`
+  passes. A third party's file states that party's copyright and licence, never Fathom's.
 - Update [CHANGELOG.md](CHANGELOG.md) for a user-visible change, and the documentation page that teaches it.
 
 ## Licensing

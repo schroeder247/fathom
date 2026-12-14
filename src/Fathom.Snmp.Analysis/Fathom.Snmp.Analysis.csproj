@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     Analysis over the stream, with ML.NET: a consumer of the data plane, never a member of it. The plane hands
     over measurements (Fathom.Snmp.Core: FathomAnalysis); this package scores them. A separate package because a
     consumer who does not score should not carry ML.NET.

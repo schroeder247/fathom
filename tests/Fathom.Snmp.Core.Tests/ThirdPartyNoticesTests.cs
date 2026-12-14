@@ -1,5 +1,8 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+// SPDX-FileCopyrightText: 2026 Fathom contributors
+// SPDX-License-Identifier: MPL-2.0
 using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
@@ -28,7 +31,7 @@ namespace Fathom.Core.Tests;
 /// </summary>
 /// <remarks>
 /// <c>FATHOM_WRITE_NOTICES=1</c> renders both files, as the other derived files are re-rendered; a licence with no text in
-/// <c>tools/licenses</c> fails the render, naming it. The .NET runtime is the one component the gate cannot read: the
+/// <c>LICENSES</c> (the REUSE folder) fails the render, naming it. The .NET runtime is the one component the gate cannot read: the
 /// command line carries it only once <c>tools/release.ps1</c> publishes it self-contained, so its licence and copyright are
 /// the ones its runtime pack states (MIT; its <c>LICENSE.TXT</c> and its <c>.nuspec</c>), its notice is the one the packages
 /// built with it carry, and the release script checks the runtime pack's own notice against this file before anything
@@ -40,7 +43,7 @@ public sealed partial class ThirdPartyNoticesTests
 
     private const string CopyrightFile = "installer/linux/copyright";
 
-    private const string Marker = "<!-- Everything below is rendered by ThirdPartyNoticesTests from what the release ships (FATHOM_WRITE_NOTICES=1): change the test or tools/licenses, not the text. -->";
+    private const string Marker = "<!-- Everything below is rendered by ThirdPartyNoticesTests from what the release ships (FATHOM_WRITE_NOTICES=1): change the test or LICENSES, not the text. -->";
 
     // Fathom's own copyright holders, as LICENSE's header names them.
     private const string FathomCopyright = "2026 Fathom contributors";
@@ -70,6 +73,12 @@ public sealed partial class ThirdPartyNoticesTests
         int marker = notices.IndexOf(Marker, StringComparison.Ordinal);
         Assert.True(marker >= 0, $"{NoticesFile} has lost its marker; the text above it is written by hand, the rest rendered:\n  {Marker}");
         string written = notices[..(marker + Marker.Length)] + "\n";
+        // The file's own SPDX tag (REUSE) names Fathom's licence and every licence whose text it reproduces, which
+        // tools/package-linux.ps1 reads to choose the texts an Arch package carries.
+        // REUSE-IgnoreStart
+        string tag = "SPDX-License-Identifier: " + Expression(shipment.Licences(part: null));
+        // REUSE-IgnoreEnd
+        Assert.True(written.Contains("\n" + tag + "\n", StringComparison.Ordinal), $"{NoticesFile}'s header has lost its SPDX tag, or names other licences than it reproduces; it should read:\n  {tag}");
 
         (string Path, string Text)[] rendered =
         [
@@ -345,8 +354,8 @@ public sealed partial class ThirdPartyNoticesTests
 
     private static string LicenceText(string licence)
     {
-        string path = Path.Combine(Repository.Root, "tools", "licenses", licence + ".txt");
-        Assert.True(File.Exists(path), $"a shipped component is under {licence}, which has no text in tools/licenses: add {licence}.txt (see its README)");
+        string path = Path.Combine(Repository.Root, "LICENSES", licence + ".txt");
+        Assert.True(File.Exists(path), $"a shipped component is under {licence}, which has no text in LICENSES: add {licence}.txt (see CONTRIBUTING.md)");
         return File.ReadAllText(path).ReplaceLineEndings("\n").Trim('\n');
     }
 

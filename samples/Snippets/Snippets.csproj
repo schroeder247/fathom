@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     The C# of the documentation site, compiled. Every ```csharp fence under docfx/ headed by a snippet
     marker naming a region is that #region here (or in another sample), word for word; SnippetTests compares
     them (docs/DOCS-PLAN.md §4). One file per page, in the page's folder, one method per example: the

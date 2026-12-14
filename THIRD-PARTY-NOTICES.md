@@ -1,5 +1,11 @@
 <!--
-The notices below are third parties' texts, reproduced as their licences require. Fathom itself is MPL-2.0 (LICENSE).
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+SPDX-FileCopyrightText: 2026 Fathom contributors
+SPDX-License-Identifier: MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU
+Fathom's own words here are MPL-2.0 (LICENSE). The notices below are third parties' texts, reproduced as their licences
+require, under the other licences the tag names: ThirdPartyNoticesTests holds the tag to what the release ships.
 -->
 # Third-party notices
 
@@ -513,7 +519,7 @@ OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-<!-- Everything below is rendered by ThirdPartyNoticesTests from what the release ships (FATHOM_WRITE_NOTICES=1): change the test or tools/licenses, not the text. -->
+<!-- Everything below is rendered by ThirdPartyNoticesTests from what the release ships (FATHOM_WRITE_NOTICES=1): change the test or LICENSES, not the text. -->
 
 ## Libraries and the .NET runtime
 

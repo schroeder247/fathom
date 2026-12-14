@@ -1,3 +1,9 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
+#
 # A systemd unit for the Service sample. Type=notify: the host tells systemd when the tree is composed and
 # the polls are running (READY=1), and when it is stopping; WatchdogSec keeps a hung process from looking
 # alive. LoadCredential drops a secret where AddKeyPerFile reads it as Fathom__Environments__site__Scopes__lab__Targets__0__Community.

@@ -1,6 +1,9 @@
 <!--
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+SPDX-FileCopyrightText: 2026 Fathom contributors
+SPDX-License-Identifier: MPL-2.0
 
 CONTRIBUTORS: read docs/CONVENTIONS.md before adding code — it is the binding design contract
 (investigate built-ins before hand-rolling · design around the protocol · decorators + DI · handlers vs events).
@@ -34,6 +37,10 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
          maps each PDB to the commit), the symbols as a .snupkg beside each package, and a CI build that is
          deterministic in its paths, so the same commit builds the same bytes anywhere. -->
     <Authors>Fathom contributors</Authors>
+    <Copyright>Copyright (c) 2026 Fathom contributors</Copyright>
+    <!-- The LICENSE's disclaimer of warranty (MPL-2.0 sections 6 and 7) and the trademark notice, which
+         Directory.Build.targets adds to every package's description, as the README and the manifest carry them. -->
+    <FathomNotice>Provided as is, without warranty of any kind: use at your own risk. An independent project, not affiliated with, endorsed by or sponsored by Zabbix LLC, the Net-SNMP project or any vendor Fathom works with; Zabbix is a registered trademark of Zabbix LLC.</FathomNotice>
     <RepositoryUrl>https://github.com/schroeder247/fathom</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://schroeder247.github.io/fathom/</PackageProjectUrl>

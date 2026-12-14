@@ -1,0 +1,159 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
+#
+# Licence and copyright for the files that cannot carry a comment, that a generator or a test writes whole, or that are
+# third parties' texts under their own terms; every other file carries the header itself. `reuse lint` (REUSE
+# Specification 3.3, https://reuse.software/spec-3.3/) checks that every file is covered, in CI and in CONTRIBUTING.md.
+version = 1
+
+# Fathom's own files that take no comment, or whose first line is not theirs to choose: JSON, lock and solution files,
+# the analyzers' and API tools' lists, the cmdlet pages and the landing page (YAML front matter comes first), the help
+# compiled from them, the pages and tables tests render (docs/EVENT-IDS.md, the mirrored reference pages, the corpus
+# index's other columns), the issue and pull request templates (copied into every issue), the sample configurations
+# the documentation binds, golden files and fuzzing reproducers compared byte for byte.
+[[annotations]]
+path = [
+    "**/*.json",
+    "**/*.json.in",
+    "**/packages.lock.json",
+    "Fathom.slnx",
+    "ApiCompatExcludedAttributes.txt",
+    "**/BannedSymbols.txt",
+    "**/PublicAPI.*.txt",
+    ".github/ISSUE_TEMPLATE/*.md",
+    ".github/pull_request_template.md",
+    "docfx/index.md",
+    "docfx/powershell/*.md",
+    "docfx/articles/reference/coverage.md",
+    "docfx/articles/reference/rfc-conformance.md",
+    "docs/EVENT-IDS.md",
+    "src/Fathom.Snmp.PowerShell/en-US/*",
+    "samples/Configured/environment.yaml",
+    "samples/Tour/fathom.yaml",
+    "tests/Fathom.Snmp.Templates.Tests/Golden/**",
+    "tests/Fathom.Snmp.Wire.Tests/Corpus/**/*.bin",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Fathom contributors"
+SPDX-License-Identifier = "MPL-2.0"
+
+# The rendered Debian copyright file and the built-in corpus's index: Fathom's own, and the MIB text whose terms
+# THIRD-PARTY-NOTICES.md reproduces (the index's DESCRIPTION column is taken from tools/mib-descriptions).
+[[annotations]]
+path = "installer/linux/copyright"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Fathom contributors"
+SPDX-License-Identifier = "MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND MIT AND MIT-CMU"
+
+[[annotations]]
+path = "src/Fathom.Snmp.Core/Resources/mib-index.tsv"
+precedence = "override"
+SPDX-FileCopyrightText = [
+    "2026 Fathom contributors",
+    "IETF Trust and the persons identified as authors of the code (the IETF modules in tools/mib-descriptions)",
+    "Carnegie Mellon University, The Regents of the University of California, Networks Associates Technology, Inc., and net-snmp's other copyright holders (net-snmp COPYING)",
+]
+SPDX-License-Identifier = "MPL-2.0 AND BSD-3-Clause AND MIT-CMU AND MIT"
+
+# The MIB text the corpus's descriptions come from, copied unchanged (tools/mib-descriptions/README.md). The IETF modules
+# carry the IETF Trust's grant, the Revised BSD License of the Trust's Legal Provisions (section 4.c), in their own text.
+[[annotations]]
+path = [
+    "tools/mib-descriptions/ENTITY-MIB.txt",
+    "tools/mib-descriptions/IANA-ENTITY-MIB.txt",
+    "tools/mib-descriptions/UUID-TC-MIB.txt",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2013 IETF Trust and the persons identified as authors of the code"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "tools/mib-descriptions/IPV6-*.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 IETF Trust and the persons identified as authors of the code"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = ["tools/mib-descriptions/OSPFV3-MIB.txt", "tools/mib-descriptions/SNMP-TSM-MIB.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2009 IETF Trust and the persons identified as authors of the code"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "tools/mib-descriptions/SNMP-TLS-TM-MIB.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2010-2011 IETF Trust and the persons identified as authors of the code"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "tools/mib-descriptions/SNMP-USM-HMAC-SHA2-MIB.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2016 IETF Trust and the persons identified as authors of the code"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "tools/mib-descriptions/VRRPV3-MIB.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2012 IETF Trust and the persons identified as authors of the code"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+# net-snmp's own modules, under its COPYING, whose parts THIRD-PARTY-NOTICES.md reproduces in full.
+[[annotations]]
+path = [
+    "tools/mib-descriptions/LM-SENSORS-MIB.txt",
+    "tools/mib-descriptions/NET-SNMP-*.txt",
+    "tools/mib-descriptions/UCD-*.txt",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Carnegie Mellon University, The Regents of the University of California, Networks Associates Technology, Inc., and net-snmp's other copyright holders (net-snmp COPYING)"
+SPDX-License-Identifier = "MIT-CMU AND BSD-3-Clause AND MIT"
+
+# The lab's MIBs, for the snmp_exporter generator only (nothing ships them), from net-snmp v5.9.4, which carries them
+# without their RFCs' notices: the modules of RFCs published before November 2008 are under the Internet Society's Full
+# Copyright Statement, not the IETF Trust's BSD grant, and IANA publishes its registries under CC0.
+[[annotations]]
+path = "tests/Fathom.Snmp.Integration.Tests/lab/mibs/IF-MIB.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2000 The Internet Society (RFC 2863)"
+SPDX-License-Identifier = "LicenseRef-ISOC-Full-Copyright-Statement"
+
+[[annotations]]
+path = "tests/Fathom.Snmp.Integration.Tests/lab/mibs/SNMPv2-MIB.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2002 The Internet Society (RFC 3418)"
+SPDX-License-Identifier = "LicenseRef-ISOC-Full-Copyright-Statement"
+
+[[annotations]]
+path = "tests/Fathom.Snmp.Integration.Tests/lab/mibs/SNMPv2-SMI.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "1999 The Internet Society (RFC 2578)"
+SPDX-License-Identifier = "LicenseRef-ISOC-Full-Copyright-Statement"
+
+[[annotations]]
+path = "tests/Fathom.Snmp.Integration.Tests/lab/mibs/SNMPv2-TC.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "1999 The Internet Society (RFC 2579)"
+SPDX-License-Identifier = "LicenseRef-ISOC-Full-Copyright-Statement"
+
+[[annotations]]
+path = "tests/Fathom.Snmp.Integration.Tests/lab/mibs/SNMPv2-CONF.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "1999 The Internet Society (RFC 2580)"
+SPDX-License-Identifier = "LicenseRef-ISOC-Full-Copyright-Statement"
+
+[[annotations]]
+path = "tests/Fathom.Snmp.Integration.Tests/lab/mibs/IANAifType-MIB.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "Internet Assigned Numbers Authority (IANA)"
+SPDX-License-Identifier = "CC0-1.0"
+
+# A test fixture excerpting RFC 1213's MIB-II, its definitions the RFC's own; its comments are Fathom's. RFC 1213 (1991)
+# predates the Internet Society's copyright statements and states only that its distribution is unlimited.
+[[annotations]]
+path = "tests/Fathom.Snmp.Core.Tests/Mibs/RFC1213-MIB.mib"
+precedence = "override"
+SPDX-FileCopyrightText = ["1991 K. McCloghrie and M. Rose, editors (RFC 1213)", "2026 Fathom contributors"]
+SPDX-License-Identifier = "LicenseRef-RFC-Unlimited-Distribution AND MPL-2.0"

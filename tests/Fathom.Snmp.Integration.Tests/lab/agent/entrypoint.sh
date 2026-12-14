@@ -1,4 +1,10 @@
 #!/bin/sh
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
+#
 # Write snmpd.conf from the environment, then run snmpd in the foreground.
 #
 #   SYSNAME   what sysName.0 answers (every agent's differs, so a reading proves which agent answered)

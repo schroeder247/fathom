@@ -1,3 +1,9 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
+#
 # The large tier: Fathom against real systems -- net-snmp agents, a Zabbix stack, Prometheus's snmp_exporter
 # built by its own generator -- started from the repository's compose.yaml, with the facts run in the same
 # workspace container a contributor's dev container is. Too slow for every push, so nightly, on demand, and

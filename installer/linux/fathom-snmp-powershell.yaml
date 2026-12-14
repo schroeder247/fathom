@@ -1,5 +1,8 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
 #
 # fathom-snmp-powershell: the PowerShell module, for every user of the machine. Managed code only, so one package serves
 # every architecture (deb all, rpm noarch, Arch any). It stands alone: the module carries its own assemblies and needs
@@ -130,7 +133,7 @@ contents:
     file_info:
       mode: 0644
   # Each licence's own text beside them, as Arch keeps a package's uncommon licences (namcap's licensepkg counts a file
-  # for each): the texts the notices are rendered from, tools/licenses.
+  # for each): the texts the notices are rendered from, in LICENSES.
   - src: ${FATHOM_STAGING}/legal/licenses/*.txt
     dst: /usr/share/licenses/fathom-snmp-powershell/
     packager: archlinux

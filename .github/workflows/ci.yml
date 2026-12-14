@@ -1,3 +1,9 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
+#
 # The suite has to run somewhere other than an author's laptop, or "green" is a claim about one machine.
 # What this workflow encodes:
 #
@@ -62,6 +68,12 @@ jobs:
       - name: Formatting is a build gate
         if: matrix.os == 'ubuntu-latest'
         run: dotnet format Fathom.slnx --verify-no-changes --no-restore
+
+      # Every file states its licence and copyright, in its header or in REUSE.toml, and LICENSES/ holds the text of
+      # every licence one names (REUSE Specification 3.3, https://reuse.software); the tool is pinned, from PyPI via pipx.
+      - name: Every file states its licence (REUSE)
+        if: matrix.os == 'ubuntu-latest'
+        run: pipx run --spec reuse==6.3.0 reuse lint
 
       - name: Test
         # Coverage once, on Linux: it shows what no test reaches, which is where the next test belongs.

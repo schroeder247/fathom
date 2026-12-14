@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# SPDX-FileCopyrightText: 2026 Fathom contributors
+# SPDX-License-Identifier: MPL-2.0
+#
 # Run every lab fact against the lab compose.yaml starts. From the workspace container (the dev container, or
 # `docker compose exec workspace tests/Fathom.Snmp.Integration.Tests/lab/test.sh`), or from any machine that
 # reaches the lab's addresses. Arguments go to the test host, e.g. --filter-class '*Zabbix*' or --report-trx.

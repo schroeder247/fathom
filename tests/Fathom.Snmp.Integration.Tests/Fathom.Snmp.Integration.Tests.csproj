@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
+    This Source Code Form is subject to the terms of the Mozilla Public
+    License, v. 2.0. If a copy of the MPL was not distributed with this
+    file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    SPDX-FileCopyrightText: 2026 Fathom contributors
+    SPDX-License-Identifier: MPL-2.0
+  -->
+  <!--
     Two tiers in one project. The AgentContract runs against in-process twins of the lab on every run, so the
     gate pins those 6. The same contract against the lab's real agents, and the facts only a real network or
     another implementation can settle (a subnet sweep, net-snmp's traps, Zabbix, snmp_exporter), are opt-in

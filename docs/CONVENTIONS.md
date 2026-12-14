@@ -1,3 +1,10 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+SPDX-FileCopyrightText: 2026 Fathom contributors
+SPDX-License-Identifier: MPL-2.0
+-->
 # Fathom conventions (for contributors)
 
 > Sibling document: [PHILOSOPHY.md](PHILOSOPHY.md) — the five design audits (Collection, Native, Census, Vocabulary, Flow) that review whether a design is *right*; this file governs how code is *written*.
