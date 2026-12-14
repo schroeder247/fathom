@@ -55,6 +55,13 @@ public interface ISnmpReachWords : ISnmpWireWords
 
     /// <summary>The USM user, by the name the security section gives it. Naming one means v3.</summary>
     string? User { get; set; }
+
+    /// <summary>
+    /// The named resilience pipelines (the configuration's <c>Resilience</c> section) every exchange with the devices
+    /// beneath is made through, outermost first. Like every reach word the nearest level that says it wins, the
+    /// whole list; one that says nothing inherits the level above's.
+    /// </summary>
+    IList<string> Resilience { get; }
 }
 
 /// <summary>

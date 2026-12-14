@@ -56,7 +56,7 @@ public class OptionsGraphTests
             // The declared Order, which is the one thing a schema cannot derive: security before the
             // policies and targets that name its users, MIBs before the names looked up in them.
             [FathomConfigurationSection.Security, FathomConfigurationSection.Mibs, FathomConfigurationSection.Identify, FathomConfigurationSection.Policies,
-             FathomConfigurationSection.Environments, FathomConfigurationSection.Channels, FathomConfigurationSection.Receivers,
+             FathomConfigurationSection.Resilience, FathomConfigurationSection.Environments, FathomConfigurationSection.Channels, FathomConfigurationSection.Receivers,
              FathomConfigurationSection.Agents, FathomConfigurationSection.Watches, FathomConfigurationSection.Sinks, FathomConfigurationSection.Api],
             FathomConfigurationSections.InOrder);
 

@@ -112,6 +112,9 @@ public sealed class FathomPolicySetOptions : ISnmpReachWords
     public string? User { get; set; }
 
     /// <inheritdoc/>
+    public IList<string> Resilience { get; } = [];
+
+    /// <inheritdoc/>
     public TimeSpan? Timeout { get; set; }
 
     /// <inheritdoc/>
@@ -279,7 +282,7 @@ public static class FathomPolicies
         if (observed is not null)
         {
             if (policy.Effect is FathomPolicyEffect.Modify && (set.Community is not null || set.Version is not null || set.User is not null
-                || set.Timeout is not null || set.Retries is not null || set.MaxRepetitions is not null || set.Breaker is not null || set.Deadline is not null || set.InFlight is not null || set.Rate is not null))
+                || set.Timeout is not null || set.Retries is not null || set.MaxRepetitions is not null || set.Breaker is not null || set.Deadline is not null || set.InFlight is not null || set.Rate is not null || set.Resilience.Count > 0))
                 throw new InvalidOperationException($"{here}: an observed policy may modify the cadence only (Interval, Stagger); a credential or a wire word is settled when the device is composed");
             if (policy.Effect is FathomPolicyEffect.Append && policy.Add is { } add && (add.Tags.Count > 0 || add.Variables.Count > 0))
                 throw new InvalidOperationException($"{here}: an observed policy may append watches only; a label or a branch is settled when the device is composed");
@@ -479,6 +482,7 @@ public static class FathomPolicies
             Deadline = set.Deadline ?? target.Deadline,
             InFlight = set.InFlight ?? target.InFlight,
             Rate = set.Rate ?? target.Rate,
+            Resilience = set.Resilience ?? target.Resilience,
         };
     }
 

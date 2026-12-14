@@ -61,6 +61,9 @@ public sealed partial class FathomConfiguration
     /// <inheritdoc cref="FathomPolicyOptions"/>
     public IDictionary<string, FathomPolicyOptions> Policies { get; } = new Dictionary<string, FathomPolicyOptions>(StringComparer.OrdinalIgnoreCase);
 
+    /// <inheritdoc cref="FathomResilienceOptions"/>
+    public IDictionary<string, FathomResilienceOptions> Resilience { get; } = new Dictionary<string, FathomResilienceOptions>(StringComparer.OrdinalIgnoreCase);
+
     /// <inheritdoc cref="FathomEnvironmentOptions"/>
     public IDictionary<string, FathomEnvironmentOptions> Environments { get; } = new Dictionary<string, FathomEnvironmentOptions>(StringComparer.OrdinalIgnoreCase);
 
@@ -277,6 +280,9 @@ public sealed class FathomEnvironmentOptions : IFathomScopeWords, IFathomNamedOp
     /// <inheritdoc/>
     public string? User { get; set; }
 
+    /// <inheritdoc/>
+    public IList<string> Resilience { get; } = [];
+
     /// <summary>
     /// This environment's own sockets, when its address space needs them: bound to the address that reaches
     /// it (<c>Bind: 10.200.1.5</c>), sized for it. Unset, the environment shares the context's one socket set.
@@ -359,6 +365,9 @@ public sealed class FathomScopeOptions : IFathomScopeWords, IFathomNamedOptions
 
     /// <inheritdoc/>
     public string? User { get; set; }
+
+    /// <inheritdoc/>
+    public IList<string> Resilience { get; } = [];
 
     /// <inheritdoc/>
     public FathomLoggingOptions? Logging { get; set; }
@@ -477,6 +486,9 @@ public sealed class SnmpTargetOptions : ISnmpReachWords
 
     /// <summary>The USM user, for v3.</summary>
     public string? User { get; set; }
+
+    /// <inheritdoc/>
+    public IList<string> Resilience { get; } = [];
 
     /// <inheritdoc/>
     public TimeSpan? Timeout { get; set; }

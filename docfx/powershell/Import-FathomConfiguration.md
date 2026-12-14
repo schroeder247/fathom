@@ -55,6 +55,7 @@ Security     :
 Mibs         :
 Identify     :
 Policies     : {}
+Resilience   : {}
 Environments : {[lab, Fathom.FathomEnvironmentOptions]}
 Channels     : {}
 Receivers    : {}

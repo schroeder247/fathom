@@ -4149,6 +4149,7 @@ Deadline                       default
 InFlight                       default
 Rate                           default
 Breaker                        default
+Resilience                     default
 Interval                       default
 Stagger                        default</maml:para>
           <maml:para>core-1's settled words: its timeout is its scope's, the nearer of the two levels that say one; its retries and community are the environment's; what nobody says is the default.</maml:para>
@@ -6901,6 +6902,7 @@ Security     :
 Mibs         :
 Identify     :
 Policies     : {}
+Resilience   : {}
 Environments : {[lab, Fathom.FathomEnvironmentOptions]}
 Channels     : {}
 Receivers    : {}
@@ -7982,6 +7984,7 @@ Security     :
 Mibs         :
 Identify     :
 Policies     : {}
+Resilience   : {}
 Environments : {}
 Channels     : {}
 Receivers    : {}
