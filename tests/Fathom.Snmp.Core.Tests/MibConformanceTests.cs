@@ -231,6 +231,28 @@ public sealed class MibConformanceTests
         Assert.False(core.TryAs(out IfMib.IIfStackGroup2? _));
     }
 
+    /// <summary>
+    /// A device whose <c>sysORTable</c> says nothing is learned from the reads the tree already makes: once an object a
+    /// group collects has answered, the device implements the group, and a compliance once every object group it
+    /// mandates has. Nothing extra is asked.
+    /// </summary>
+    [Fact]
+    public async Task A_device_that_lists_nothing_implements_what_it_has_answered()
+    {
+        await using ISnmpListener agent = IdentityTests.Twin("core-1")
+            .With(SnmpVariableSet.From([new Varbind(IfMib.IfNumber.Instance.ToOid(), SnmpValue.Integer(4))], SnmpMib.Default)).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        IFathomTargetNode core = context.Environments["lab"].Targets["core-1"];
+        Assert.False(core.Implements<IfMib.IIfGeneralInformationGroup>());
+
+        await core.GetAsync(["ifNumber.0"]).ToListAsync();
+
+        Assert.True(core.Implements<IfMib.IIfGeneralInformationGroup>());                // ifNumber is one of its objects
+        Assert.True(core.Implements<IfMib.IIfCompliance3>());                             // its one object group; the notification group is sent, not read
+        Assert.False(core.Implements<IfMib.IIfStackGroup2>());                            // nothing of it has answered
+        Assert.False(core.Implements<IfMib.IIfCompliance2>());                            // ifStackGroup2 and ifCounterDiscontinuityGroup have not
+    }
+
     private static SnmpDeviceIdentity Identify(Oid claimed)
     {
         SnmpMib mib = SnmpMib.Default;

@@ -84,12 +84,29 @@ public static class MibConformances
         return target.Identity is { } identity && Claims(identity, Of<T>(), SnmpMib.Default);
     }
 
-    /// <inheritdoc cref="Implements{T}(SnmpTarget)"/>
+    /// <summary>
+    /// Whether the device implements <typeparamref name="T"/>: what it claimed when it was identified, as
+    /// <see cref="Implements{T}(SnmpTarget)"/> reads it, or what it has answered since. A group a node's reads have had
+    /// an object of answered is one the device implements, and a compliance is implemented once every group it mandates
+    /// is, so a device whose <c>sysORTable</c> is empty is learned from the reads the tree already makes.
+    /// </summary>
+    /// <typeparam name="T">A generated conformance interface: <c>IfMib.IIfGeneralInformationGroup</c>.</typeparam>
     /// <param name="node">The target node.</param>
     public static bool Implements<T>(this IFathomTargetNode node) where T : class, IMibConformance
     {
         ArgumentNullException.ThrowIfNull(node);
-        return node.Target.Implements<T>();
+        if (node.Target.Implements<T>()) return true;
+        while (node is FathomDecoratedTargetNode decorated) node = decorated.Undecorated;
+        return node is FathomTargetNode { Answered: { } answered } && Answers(answered, Of<T>(), SnmpMib.Default);
+    }
+
+    // A group is answered for once any object it collects has been; a compliance once every object group it mandates
+    // is. A notification group is sent, never read, so reads cannot answer for it and it does not hold a compliance back.
+    private static bool Answers(SnmpAnsweredObjects answered, MibConformanceAttribute stated, SnmpMib mib)
+    {
+        if (mib.Find(stated.Oid) is not { Kind: MibNodeKind.ModuleCompliance }) return stated.Members.Any(answered.Contains);
+        MibNode[] groups = [.. stated.Members.Select(mib.Find).OfType<MibNode>().Where(group => group.Kind is MibNodeKind.ObjectGroup)];
+        return groups.Length > 0 && groups.All(group => group.Members.Any(answered.Contains));
     }
 
     /// <summary>
@@ -131,5 +148,60 @@ public static class MibConformances
         }
 
         return false;
+    }
+}
+
+/// <summary>
+/// <b>What a device has answered for</b>, by object: kept by its target node as its reads pass, so the groups a device
+/// implements are learned from the reads the SDK already makes, also from a device whose <c>sysORTable</c> says nothing.
+/// One set add per object the first time it answers; after that a lookup.
+/// </summary>
+internal sealed class SnmpAnsweredObjects
+{
+    private readonly ConcurrentDictionary<string, byte> _objects = new(StringComparer.Ordinal);
+
+    /// <summary>Whether the device has answered <paramref name="name"/> with a value.</summary>
+    /// <param name="name">The object's descriptor.</param>
+    public bool Contains(string name) => _objects.ContainsKey(name);
+
+    /// <summary>Note a sample: a value for an object type the MIB defines is that object answered.</summary>
+    /// <param name="sample">The sample, named.</param>
+    public SnmpVariableSample Note(SnmpVariableSample sample)
+    {
+        if (sample is { Failure: null, Definition: { Kind: MibNodeKind.Scalar or MibNodeKind.Column } definition } && !sample.Value.IsException)
+            _objects.TryAdd(definition.Name, 0);
+        return sample;
+    }
+
+    /// <summary>Reads through <paramref name="source"/>, noted here; a channel stays a channel.</summary>
+    /// <param name="source">What the node reads through, already naming by its MIB.</param>
+    public ISnmpQueryable Over(ISnmpQueryable source) => source switch
+    {
+        ISnmpChannel channel => new Channel(channel, this),
+        _ => new Queryable(source, this),
+    };
+
+    private sealed class Channel(ISnmpChannel inner, SnmpAnsweredObjects answered) : SnmpChannelDecorator(inner)
+    {
+        public override IAsyncEnumerable<SnmpVariableSample> GetAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
+            => Inner.GetAsync(objects, cancellationToken).Select(answered.Note);
+
+        public override IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken cancellationToken = default)
+            => Inner.WalkAsync(root, cancellationToken).Select(answered.Note);
+
+        public override IAsyncEnumerable<SnmpVariableSample> GetNextAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
+            => Inner.GetNextAsync(objects, cancellationToken).Select(answered.Note);
+
+        public override IAsyncEnumerable<SnmpVariableSample> GetBulkAsync(IReadOnlyList<SnmpObjectReference> objects, int nonRepeaters, int maxRepetitions, CancellationToken cancellationToken = default)
+            => Inner.GetBulkAsync(objects, nonRepeaters, maxRepetitions, cancellationToken).Select(answered.Note);
+    }
+
+    private sealed class Queryable(ISnmpQueryable inner, SnmpAnsweredObjects answered) : ISnmpQueryable
+    {
+        public IAsyncEnumerable<SnmpVariableSample> GetAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
+            => inner.GetAsync(objects, cancellationToken).Select(answered.Note);
+
+        public IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken cancellationToken = default)
+            => inner.WalkAsync(root, cancellationToken).Select(answered.Note);
     }
 }

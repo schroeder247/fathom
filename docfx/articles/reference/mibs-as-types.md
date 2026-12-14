@@ -210,7 +210,10 @@ everything else, and each one becomes an interface on the module's class:
 - The module's `Client` implements all of them.
 
 A device says what it implements when the tree identifies it: its `sysORTable` lists the module, the group, or a
-compliance that mandates the group. That answer is already on the target, so asking is free:
+compliance that mandates the group. Many devices leave that table empty, so a target node also learns from the reads
+it already makes. Once an object a group collects has answered, the device implements that group, and once every object
+group a compliance mandates has answered, it implements the compliance. Notification groups don't count here, because
+they're sent rather than read. Either way the answer is already there, so asking is free:
 
 <!-- snippet: mibs-as-types-conformance -->
 ```csharp
@@ -224,7 +227,8 @@ if (core.TryAs(out IfMib.IIfGeneralInformationGroup? interfaces))               
 ```
 
 `TryAs` mints the client over the target's own channel, borrowed as `GetClient` does, and only when the device
-implements the interface. A device that has not been identified yet implements nothing. The interface's
+implements the interface. A device that has not been identified, and has not answered anything yet, implements
+nothing. The interface's
 `[MibConformance]` attribute carries the group's name, OID, module and members, which `MibConformances.Of<T>()`
 returns.
 
