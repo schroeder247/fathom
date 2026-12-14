@@ -33,6 +33,11 @@ internal static class MibIndexCells
         _ => MibNodeKind.Node,          // a bare OBJECT IDENTIFIER, or a macro this reader does not know
     };
 
+    /// <summary>The <c>objects</c> column, or a parsed clause in its form: names, comma-joined; empty when the cell is.</summary>
+    /// <param name="cell">The cell.</param>
+    public static List<string> Names(string? cell)
+        => string.IsNullOrEmpty(cell) ? [] : [.. cell!.Split(',').Select(name => name.Trim()).Where(name => name.Length > 0)];
+
     /// <summary>The <c>access</c> column — MAX-ACCESS.</summary>
     /// <param name="access">The cell.</param>
     public static SmiAccess Access(string? access) => access switch

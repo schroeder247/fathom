@@ -19,7 +19,8 @@ public sealed partial class CorpusDescriptionTests
     private static string Vendored => Path.Combine(Repository.Root, "tools", "mib-descriptions");
 
     private const string Header =
-        "# The built-in corpus. Columns 1-14 are the corpus as it ships; column 15 (description) is derived from the MIB text\n"
+        "# The built-in corpus. Columns 1-14 are the corpus as it ships (a group's and a compliance's objects filled from the module\n"
+        + "# texts by MibConformanceTests, FATHOM_MIB_SOURCE=<dir>); column 15 (description) is derived from the MIB text\n"
         + "# in tools/mib-descriptions by CorpusDescriptionTests (FATHOM_WRITE_CORPUS=1) - do not edit. Fields:\n"
         + "# name oid modules kind syntax tc enums access units displayhint index augments objects defval description\n";
 

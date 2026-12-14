@@ -30,13 +30,14 @@ internal static class MibModuleEmitter
     }
 
     internal readonly record struct Entry(
-        string Name, string Oid, string Modules, string Kind, string Syntax, string Tc, string Enums, string Access, string Units, string Hint, string Index, string Augments)
+        string Name, string Oid, string Modules, string Kind, string Syntax, string Tc, string Enums, string Access, string Units, string Hint, string Index, string Augments, string Objects = "")
     {
         public bool IsScalar => Kind == "scalar";
         public bool IsColumn => Kind == "column";
         public bool IsTable => Kind == "table";
         public bool IsRow => Kind == "row";
         public bool IsIdentity => Kind == "identity";
+        public bool IsConformance => Kind is "group" or "notification-group" or "compliance";
         public bool Accessible => Access is "read-only" or "read-write" or "read-create";
         public string Parent => Oid.AsSpan().LastIndexOf('.') is var dot and > 0 ? Oid[..dot] : string.Empty;
         public uint Arc => uint.TryParse(Oid[(Oid.AsSpan().LastIndexOf('.') + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out uint arc) ? arc : uint.MaxValue;
@@ -67,7 +68,7 @@ internal static class MibModuleEmitter
             if (line.Length == 0 || line[0] == '#') continue;
             string[] f = line.Split('\t');
             if (f.Length < 5 || f[0].Length == 0) continue;
-            entries.Add(new Entry(f[0], f[1], f[2], f[3], f[4], At(f, 5), At(f, 6), At(f, 7), At(f, 8), At(f, 9), At(f, 10), At(f, 11)));
+            entries.Add(new Entry(f[0], f[1], f[2], f[3], f[4], At(f, 5), At(f, 6), At(f, 7), At(f, 8), At(f, 9), At(f, 10), At(f, 11), At(f, 12)));
         }
 
         return entries.ToImmutable();
@@ -148,7 +149,8 @@ internal static class MibModuleEmitter
                 numbers = SmiParser.NamedNumbers(convention);
             }
             string enums = string.Join(",", numbers.Select(n => $"{n.Value.ToString(CultureInfo.InvariantCulture)}={n.Name}"));
-            yield return new Entry(raw.Name, oid, raw.Module, kind, syntax, tc, enums, Access(raw.Access), raw.Units ?? string.Empty, string.Empty, raw.Index ?? string.Empty, raw.Augments ?? string.Empty);
+            yield return new Entry(raw.Name, oid, raw.Module, kind, syntax, tc, enums, Access(raw.Access), raw.Units ?? string.Empty, string.Empty, raw.Index ?? string.Empty, raw.Augments ?? string.Empty,
+                raw.Members ?? raw.MandatoryGroups ?? string.Empty);
         }
 
         static string Access(SmiAccess access) => access switch
@@ -460,6 +462,17 @@ internal static class MibModuleEmitter
             text.AppendLine();
         }
 
+        // RFC 2580: a group is what an implementation answers for, a compliance the groups it must. Each is an interface
+        // the Client implements, its members the Client's own reads of the group's objects, so a device read through the
+        // client IS what it implements, and a selection names the interface. Named here, before the client lists them.
+        List<(Entry Node, string Type)> conformance = [.. mine.Where(e => e.IsConformance).Select(e => (e, Unique("I" + Pascal(e.Name), taken)))];
+        var contract = new Dictionary<string, List<string>>(StringComparer.Ordinal);   // object or table name -> the client's reads of it
+        void Contract(string name, string signature)
+        {
+            if (!contract.TryGetValue(name, out List<string>? reads)) contract[name] = reads = [];
+            reads.Add(signature);
+        }
+
         // The module as a client, as a gRPC service compiles to its client: one target's channel, the module's objects
         // read as methods, and what arrives named by the module. It is a channel (MibClient is a decorator), so the
         // methods below are conveniences over the typed reads every channel already has, and nothing more.
@@ -474,7 +487,7 @@ internal static class MibModuleEmitter
 
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}/// <summary><b>{Doc(hook.Module)} as a client</b>: one target's channel, the module's objects read as methods, and what arrives named by the module.</summary>");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}{GeneratedCode}");
-            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}public sealed partial class Client : global::Fathom.MibClient, global::Fathom.IMibClient<Client>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}public sealed partial class Client : global::Fathom.MibClient, global::Fathom.IMibClient<Client>{string.Concat(conformance.Select(c => $", {hook.Name}.{c.Type}"))}");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}{{");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>A client over <paramref name=\"channel\"/>, which then names what arrives with this module as well as with whatever it named with before.</summary>");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <param name=\"channel\">The target's channel; the client owns it from here.</param>");
@@ -491,7 +504,9 @@ internal static class MibModuleEmitter
                 text.AppendLine();
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>Read <c>{Doc(e.Name)}</c> — {Readable(e.Syntax, e.Tc)}{Units(e)}.</summary>");
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <param name=\"cancellationToken\">A cancellation token, which reaches the socket.</param>");
-                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public global::System.Threading.Tasks.ValueTask<{Qualified(TypeOf(e, enumOf))}> {Method(propertyOf[e.Name])}({Ct})");
+                string read = $"global::System.Threading.Tasks.ValueTask<{Qualified(TypeOf(e, enumOf))}> {Method(propertyOf[e.Name])}({Ct})";
+                Contract(e.Name, read);
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public {read}");
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.GetValueAsync(this, {hook.Name}.{propertyOf[e.Name]}, cancellationToken);");
             }
             foreach ((string property, string groupType) in clientGroups)
@@ -502,21 +517,27 @@ internal static class MibModuleEmitter
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public global::System.Threading.Tasks.ValueTask<{hook.Name}.{groupType}> {Method(property)}({Ct})");
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.GetValueAsync(this, {hook.Name}.{property}, cancellationToken);");
             }
+            var tableNamed = mine.Where(e => e.IsTable && propertyOf.ContainsKey(e.Name)).ToDictionary(e => propertyOf[e.Name], e => e.Name, StringComparer.Ordinal);
             foreach ((string property, string rowType, string? keyType, string? parameters, string? arguments, string[] parameterDocs) in clientTables)
             {
                 text.AppendLine();
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>Read <see cref=\"{hook.Name}.{property}\"/>{(keyType is null ? ", its rows in index order" : ", its rows by INDEX")}.</summary>");
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <param name=\"cancellationToken\">A cancellation token, which reaches the socket.</param>");
-                text.AppendLine(keyType is null
-                    ? $"{inner}    public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<{hook.Name}.{rowType}>> {Method(property)}({Ct})"
-                    : $"{inner}    public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyDictionary<{keyType}, {hook.Name}.{rowType}>> {Method(property)}({Ct})");
+                string readTable = keyType is null
+                    ? $"global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<{hook.Name}.{rowType}>> {Method(property)}({Ct})"
+                    : $"global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyDictionary<{keyType}, {hook.Name}.{rowType}>> {Method(property)}({Ct})";
+                string? tableName = tableNamed.TryGetValue(property, out string? named) ? named : null;
+                if (tableName is not null) Contract(tableName, readTable);
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public {readTable}");
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.TableAsync(this, {hook.Name}.{property}, cancellationToken);");
                 if (parameters is null) continue;
                 text.AppendLine();
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>Read one row of <see cref=\"{hook.Name}.{property}\"/>, by its INDEX.</summary>");
                 foreach (string doc in parameterDocs) text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    {doc}");
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <param name=\"cancellationToken\">A cancellation token, which reaches the socket.</param>");
-                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public global::System.Threading.Tasks.ValueTask<{hook.Name}.{rowType}> {Method(rowType)}({parameters}, {Ct})");
+                string readRow = $"global::System.Threading.Tasks.ValueTask<{hook.Name}.{rowType}> {Method(rowType)}({parameters}, {Ct})";
+                if (tableName is not null) Contract(tableName, readRow);
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public {readRow}");
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.RowAsync(this, {hook.Name}.{rowType}.Key({arguments}), cancellationToken);");
             }
             text.AppendLine();
@@ -526,6 +547,50 @@ internal static class MibModuleEmitter
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpSnapshot.SnapshotAsync<{hook.Name}.Snapshot>(this, cancellationToken);");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}}}");
             text.AppendLine();
+        }
+
+        // The conformance interfaces themselves. A group lists the client's reads of what it collects (a column read
+        // through its table, once); a compliance inherits the groups of this module it mandates.
+        foreach ((Entry node, string type) in conformance)
+        {
+            string[] named = [.. node.Objects.Split(',').Select(name => name.Trim()).Where(name => name.Length > 0)];
+            var bases = new List<string> { "global::Fathom.IMibConformance" };
+            var reads = new List<string>();
+            if (node.Kind == "compliance")
+            {
+                bases.AddRange(named.Select(name => conformance.FirstOrDefault(c => c.Node.Kind != "compliance" && c.Node.Name == name).Type).Where(t => t is not null));
+            }
+            else
+            {
+                foreach (string name in named)
+                    if (ReadThrough(name) is { } key && contract.TryGetValue(key, out List<string>? found))
+                        foreach (string read in found) if (!reads.Contains(read)) reads.Add(read);
+            }
+
+            string what = node.Kind switch { "compliance" => "MODULE-COMPLIANCE", "notification-group" => "NOTIFICATION-GROUP", _ => "OBJECT-GROUP" };
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}/// <summary><c>{Doc(node.Name)}</c> ({what}, RFC 2580): {(node.Kind == "compliance" ? "the groups an implementation must have" : "what an implementation answers for")}, as the client reads it.</summary>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}{GeneratedCode}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}[global::Fathom.MibConformance({Lit(node.Name)}, {Lit(node.Oid)}, {Lit(hook.Module)}, typeof({hook.Name}.Client){string.Concat(named.Select(name => ", " + Lit(name)))})]");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}public interface {type} : {string.Join(", ", bases)}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}{{");
+            foreach (string read in reads)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>The client's read, as <see cref=\"{hook.Name}.Client\"/> declares it.</summary>");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    {read};");
+            }
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}}}");
+            text.AppendLine();
+        }
+
+        // What a group member is read through: a scalar itself, a column or a row its table.
+        string? ReadThrough(string name)
+        {
+            Entry? found = mine.Where(e => e.Name == name).Select(e => (Entry?)e).FirstOrDefault();
+            if (found is not { } entry) return null;
+            if (entry.IsScalar || entry.IsTable) return entry.Name;
+            string rowOid = entry.IsRow ? entry.Oid : entry.IsColumn ? entry.Parent : string.Empty;
+            Entry? row = mine.Where(e => e.IsRow && e.Oid == rowOid).Select(e => (Entry?)e).FirstOrDefault();
+            return row is { } r ? mine.Where(e => e.IsTable && e.Oid == r.Parent).Select(e => e.Name).FirstOrDefault() : null;
         }
 
         // Last, so the handles it lists are initialised before it. The nodes are a lambda, so they are built when a MIB

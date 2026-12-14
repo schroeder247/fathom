@@ -263,7 +263,9 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
         _channel = channel ?? throw new ArgumentNullException(nameof(channel));
         // Known by its MIB, a target reads names by it whatever its source -- a twin or a stand-in answers sysName as a
         // device does. The source itself stays what the node closes and whose breaker it reports.
-        _reads = mib is null ? channel : channel.Knowing(mib);
+        // And what it answers is noted as it passes, so what the device implements is learned from the reads the node
+        // already makes (MibConformances.Implements<T>), also when its sysORTable says nothing.
+        _reads = mib is null ? channel : Answered.Over(channel.Knowing(mib));
         Wire = channel as ISnmpChannel;
         _clock = clock ?? TimeProvider.System;
         _variables = new Lazy<SnmpVariableScopeCollection>(() => new SnmpVariableScopeCollection(Children.OfType<ISnmpVariableScope>(), Mib));
@@ -282,6 +284,9 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
     /// client minted from this node borrows (<see cref="MibClients.GetClient{TClient}(IFathomTargetNode)"/>).
     /// </summary>
     internal ISnmpChannel? Wire { get; init; }
+
+    /// <summary>The objects the device has answered for through this node's reads: what <see cref="MibConformances"/> infers groups from.</summary>
+    internal SnmpAnsweredObjects Answered { get; } = new();
 
     private readonly FathomMetrics? _metrics;
 

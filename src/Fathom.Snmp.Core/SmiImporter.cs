@@ -173,6 +173,7 @@ public static class SmiImporter
                 Enumeration = labels,
                 Index = MibIndexCells.Index(d.Index),
                 Augments = d.Augments,
+                Members = MibIndexCells.Names(d.Members ?? d.MandatoryGroups),
             });
         }
         return nodes.Values.ToList();
