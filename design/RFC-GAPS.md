@@ -12,7 +12,7 @@ blocks a deployment some users need, **Low** is completeness.
 
 | Rank | Gap | RFC | Weight | What it blocks | Native shape to reach for |
 | ---: | --- | --- | --- | --- | --- |
-| 1 | Conformance clauses are not parsed: OBJECTS, NOTIFICATIONS, MANDATORY-GROUPS, GROUP, SUPPORTS, VARIATION | 2580 §3–§6 | High | MIBs as interfaces (`Implements<T>`), compliance checks | Generated interfaces; interface inheritance for MANDATORY-GROUPS |
+| 1 | ~~Conformance clauses are not parsed~~ Done (PRs 9–11): OBJECTS, NOTIFICATIONS, MANDATORY-GROUPS, GROUP, INCLUDES. Left: compliance OBJECT refinements, VARIATION | 2580 §3–§6 | Low | MIBs as interfaces (`Implements<T>`), compliance checks | Generated interfaces; interface inheritance for MANDATORY-GROUPS |
 | 2 | RowStatus lifecycle: createAndGo, createAndWait, active, notInService, destroy; `noCreation`, `inconsistentValue` | 2579 §2.6, 3416 §4.2.5 | High | Every writable table: creating a row through SET | A row state machine over the variable set, committed as one SET |
 | 3 | VACM access selection: contextName (`noSuchContext`), securityModel and securityLevel dimensions, view masks | 3415 §3.2, §2.5 | High | A multi-tenant agent; least-privilege v3 | `FrozenDictionary` keyed by the access tuple; masks as a span compare |
 | 4 | Notify view not enforced on outgoing notifications | 3413 §3.3.1, 3415 | Medium | Filtering what a receiver may see | A sender decorator over `ISnmpNotificationSender` |

@@ -274,6 +274,8 @@ public static partial class SmiParser
             {
                 MibNodeKind.ObjectGroup or MibNodeKind.NotificationGroup or MibNodeKind.Notification
                     => (Names(MembersClause().Matches(macroBody).Select(match => match.Groups["members"].Value)), null, null),
+                MibNodeKind.AgentCapabilities
+                    => (Names(IncludesClause().Matches(macroBody).Select(match => match.Groups["groups"].Value)), null, null),
                 MibNodeKind.ModuleCompliance
                     => (null, Names(MandatoryGroupsClause().Matches(macroBody).Select(match => match.Groups["groups"].Value)),
                         Names(GroupClause().Matches(macroBody).Select(match => match.Groups["group"].Value))),
@@ -542,6 +544,10 @@ public static partial class SmiParser
     [GeneratedRegex(@"\b(?:OBJECTS|NOTIFICATIONS)\s*\{(?<members>[^}]*)\}")]
     private static partial Regex MembersClause();
 
+    // RFC 2580 §6.5.1: the groups an AGENT-CAPABILITIES statement says the agent implements, one clause per SUPPORTS.
+    [GeneratedRegex(@"\bINCLUDES\s*\{(?<groups>[^}]*)\}")]
+    private static partial Regex IncludesClause();
+
     // RFC 2580 §5.4.2: the groups a MODULE-COMPLIANCE requires; one clause per MODULE it names.
     [GeneratedRegex(@"\bMANDATORY-GROUPS\s*\{(?<groups>[^}]*)\}")]
     private static partial Regex MandatoryGroupsClause();
@@ -577,7 +583,10 @@ public static partial class SmiParser
 /// </param>
 /// <param name="Augments">The row this row AUGMENTS (RFC 2578 §7.8), whose INDEX it shares.</param>
 /// <param name="Description">The DESCRIPTION clause (RFC 2578 §7.3), as one paragraph, when the definition carries one.</param>
-/// <param name="Members">An OBJECT-GROUP's OBJECTS or a NOTIFICATION-GROUP's NOTIFICATIONS (RFC 2580 §3.1, §4.1), comma-joined in order.</param>
+/// <param name="Members">
+/// An OBJECT-GROUP's OBJECTS or a NOTIFICATION-GROUP's NOTIFICATIONS (RFC 2580 §3.1, §4.1), a NOTIFICATION-TYPE's OBJECTS,
+/// or an AGENT-CAPABILITIES statement's INCLUDES groups across its SUPPORTS clauses (§6.5.1), comma-joined in order.
+/// </param>
 /// <param name="MandatoryGroups">A MODULE-COMPLIANCE's MANDATORY-GROUPS (RFC 2580 §5.4.2), every MODULE clause's, comma-joined.</param>
 /// <param name="ConditionalGroups">A MODULE-COMPLIANCE's GROUP refinements (RFC 2580 §5.4.3): required only where their DESCRIPTION's condition holds.</param>
 public sealed record SmiRawDefinition(string Name, string Module, string Anchor, IReadOnlyList<uint> SubIds, MibNodeKind Kind, string? Syntax, SmiAccess Access, string? SyntaxTypeName, string? Units = null, string? Index = null, string? Augments = null, string? Description = null, string? Members = null, string? MandatoryGroups = null, string? ConditionalGroups = null);
