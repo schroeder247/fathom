@@ -172,13 +172,13 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
     public string[]? Policies { get; set; }
-    /// <summary>A service to discover targets from: <c>10.40.0.0/22</c>, <c>lldp://core-1</c>, a hostname.</summary>
+    /// <summary>A service to discover targets from: <c>10.40.0.0/22</c>, <c>lldp://core-1</c>, <c>ospf://core-1</c>, a hostname.</summary>
     [Parameter]
     public string? Discover { get; set; }
 
     /// <summary>
     /// The networks a <c>-Discover</c> source may discover into, in CIDR notation — <c>10.0.0.0/8</c>, or
-    /// <c>0.0.0.0/0</c> and <c>::/0</c> together for every address there is — membership is per family. A neighbour source (<c>lldp://</c>) must name at least one:
+    /// <c>0.0.0.0/0</c> and <c>::/0</c> together for every address there is — membership is per family. A neighbour source (<c>lldp://</c>, <c>ospf://</c>, <c>bgp://</c>, <c>isis://</c>) must name at least one:
     /// it is the one source with no extent of its own, so what it reaches is stated here rather than found out.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]

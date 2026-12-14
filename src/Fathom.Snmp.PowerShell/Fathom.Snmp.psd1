@@ -42,6 +42,7 @@
         'Import-FathomConfiguration',
         'Get-SnmpIdentity',
         'Get-SnmpNeighbor',
+        'Get-SnmpRoutingNeighbor',
         'Get-SnmpLink',
         'Get-SnmpArpEntry',
         'Find-SnmpDevice',

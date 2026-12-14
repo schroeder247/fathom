@@ -59,10 +59,19 @@ Select-String -Path ./lab-switch.yaml -Pattern 'discovery_rules|name: \w+Table$|
       snmp_oid: discovery[{#SNMPVALUE},1.3.6.1.2.1.2.2.1.1]
       name: ipNetToPhysicalTable
       snmp_oid: discovery[{#SNMPVALUE},1.3.6.1.2.1.4.35.1.4]
+      name: ospfNbrTable
+      snmp_oid: discovery[{#SNMPVALUE},1.3.6.1.2.1.14.10.1.1]
+      name: bgpPeerTable
+      snmp_oid: discovery[{#SNMPVALUE},1.3.6.1.2.1.15.3.1.1]
+      name: isisISAdjTable
+      snmp_oid: discovery[{#SNMPVALUE},1.3.6.1.2.1.138.1.6.1.1.2]
+      name: isisISAdjIPAddrTable
+      snmp_oid: discovery[{#SNMPVALUE},1.3.6.1.2.1.138.1.6.3.1.2]
 ```
 
-Three tables on a lab switch: `sysORTable`, `ifTable`, and IP-MIB's `ipNetToPhysicalTable` (its ARP cache).
-LLDP-MIB is registered outside mib-2, under `1.0.8802`, so its tables are not in this walk.
+Seven tables on a lab switch: `sysORTable`, `ifTable`, IP-MIB's `ipNetToPhysicalTable` (its ARP cache), and
+the routing tables it answers as a router -- its OSPF neighbours, BGP peers, and IS-IS adjacencies with their
+addresses. LLDP-MIB is registered outside mib-2, under `1.0.8802`, so its tables are not in this walk.
 
 ## Choose the format
 

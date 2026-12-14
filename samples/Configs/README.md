@@ -15,6 +15,7 @@ and how to run and check it; [the configuration file](../../docfx/articles/refer
 | `customers.yaml` | customers whose networks overlap, each reached from its own interface |
 | `discover-a-subnet.yaml` | every address of a subnet a target, silent ones left alone |
 | `map-the-network.yaml` | follow LLDP neighbours from a seed, inside one address space |
+| `follow-the-routing.yaml` | follow OSPF neighbours and BGP peers from the core routers, inside one address space |
 | `standards.yaml` | policies: no v1, the core on v3, an extra watch for Cisco, an audit |
 | `alert-on-trouble.yaml` | warn when a port is down or a CPU is high, and poll faster while it is |
 | `maintenance-window.yaml` | stop polling a site or a device without deleting it |

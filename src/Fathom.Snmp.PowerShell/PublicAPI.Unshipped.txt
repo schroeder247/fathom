@@ -252,6 +252,10 @@ Fathom.PowerShell.GetSnmpModuleCommand.Module.get -> string!
 Fathom.PowerShell.GetSnmpModuleCommand.Module.set -> void
 Fathom.PowerShell.GetSnmpNeighborCommand
 Fathom.PowerShell.GetSnmpNeighborCommand.GetSnmpNeighborCommand() -> void
+Fathom.PowerShell.GetSnmpRoutingNeighborCommand
+Fathom.PowerShell.GetSnmpRoutingNeighborCommand.GetSnmpRoutingNeighborCommand() -> void
+Fathom.PowerShell.GetSnmpRoutingNeighborCommand.Protocol.get -> Fathom.SnmpRoutingProtocol?
+Fathom.PowerShell.GetSnmpRoutingNeighborCommand.Protocol.set -> void
 Fathom.PowerShell.GetSnmpTableCommand
 Fathom.PowerShell.GetSnmpTableCommand.AsDictionary.get -> System.Management.Automation.SwitchParameter
 Fathom.PowerShell.GetSnmpTableCommand.AsDictionary.set -> void

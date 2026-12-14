@@ -54,6 +54,8 @@
       href: Get-SnmpIdentity.md
     - name: Get-SnmpNeighbor
       href: Get-SnmpNeighbor.md
+    - name: Get-SnmpRoutingNeighbor
+      href: Get-SnmpRoutingNeighbor.md
     - name: Get-SnmpLink
       href: Get-SnmpLink.md
     - name: Get-SnmpArpEntry

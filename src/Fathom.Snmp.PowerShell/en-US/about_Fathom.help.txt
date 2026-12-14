@@ -20,8 +20,8 @@ The configuration         New-FathomConfiguration, Add-FathomEnvironment, Add-Fa
                           Import-FathomConfiguration
 Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue,
                           Test-SnmpTarget
-Explore the network       Get-SnmpIdentity, Get-SnmpNeighbor, Get-SnmpLink,
-                          Get-SnmpArpEntry, Find-SnmpDevice, and the Fathom: drive
+Explore the network       Get-SnmpIdentity, Get-SnmpNeighbor, Get-SnmpRoutingNeighbor,
+                          Get-SnmpLink, Get-SnmpArpEntry, Find-SnmpDevice, and the Fathom: drive
 Watch and listen          Watch-SnmpValue, Receive-SnmpTrap, Send-SnmpTrap
 The MIB                   Get-SnmpMibNode, Resolve-SnmpName, Import-SnmpMib
 Credentials and templates ConvertTo-SnmpUsmKey, Export-SnmpTemplate
@@ -33,7 +33,7 @@ Every example in the cmdlet reference and the PowerShell cookbook runs against t
 dotnet run --project samples/Lab
 Set-FathomContext -Path ./samples/Lab/lab.yaml
 
-The lab is two switches on loopback, core-1 on 127.0.0.1:1161 and core-2 on 127.0.0.1:1162, community public, in the environment lab, scope dc-a. Each answers SNMPv2-MIB, IF-MIB, LLDP-MIB and IP-MIB, says over LLDP that its first port is cabled to the other, and holds one ARP entry. The examples on a page run in order, so a later example may build on an earlier one.
+The lab is two switches on loopback, core-1 on 127.0.0.1:1161 and core-2 on 127.0.0.1:1162, community public, in the environment lab, scope dc-a. Each answers SNMPv2-MIB, IF-MIB, LLDP-MIB and IP-MIB, says over LLDP that its first port is cabled to the other, and holds one ARP entry. They route too: OSPF and IS-IS to each other across the cable, iBGP between their loopbacks 10.255.0.1 and 10.255.0.2 in AS 64512, and core-1 has two upstream BGP sessions, one established and one not (OSPF-MIB, BGP4-MIB, ISIS-MIB). The examples on a page run in order, so a later example may build on an earlier one.
 
 ## ONE CONTEXT PER RUNSPACE
 A runspace has exactly one context (FathomContext), from the moment anything asks for it: the empty configuration, realised — no targets, no plane, the standard MIB. Get-FathomContext returns it; Set-FathomContext replaces it with a configuration (a hashtable through -Properties, a JSON or YAML file through -Path) or writes keys into it in place. Everything a cmdlet does goes through that context: the channel it reads with is minted by the context's channel factory over the context's one socket set, deserialised through the context's MIB, under the context's logging policy — so a read from the prompt is the same read the context's own polls make. The module holds no state of its own; what a runspace has, its context has.
@@ -57,16 +57,18 @@ The device cmdlets — Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpMo
    declares under that name, at whatever depth: its address, version,
    community or v3 user, timeout and retries all come from the configuration.
    -Community, -Timeout, -Version and -User given beside a name override
-   the configuration's words for that call only (Get-SnmpNeighbor and
-   Get-SnmpArpEntry read through the tree's node and ignore them).
+   the configuration's words for that call only (Get-SnmpNeighbor,
+   Get-SnmpRoutingNeighbor and Get-SnmpArpEntry read through the tree's
+   node and ignore them).
 2. An address. 'host', 'host:port', '10.0.0.1', '[::1]:161'. A target is
    built on the spot: -Version (v2c when not given), -Community (public
    when not given), -Timeout (5s when not given; -TimeoutSeconds is its
    alias), two retries. For SNMPv3 give -User, the name of a user the
    context's Security section declares; passphrases are never parameters.
 3. A target, a node of the tree or a neighbour, from the pipeline. An
-   SnmpTarget, an SnmpNeighbor from Get-SnmpNeighbor, or an
-   IFathomTargetNode: (Get-FathomContext).Environments | Get-SnmpValue -Object
+   SnmpTarget, an SnmpNeighbor from Get-SnmpNeighbor, an
+   SnmpRoutingNeighbor from Get-SnmpRoutingNeighbor (the router at its
+   address), or an IFathomTargetNode: (Get-FathomContext).Environments | Get-SnmpValue -Object
    sysName reads every target of the tree, and each sample carries the
    Target it came from. Pipe the environments or a scope: one target node
    piped alone is enumerated by PowerShell into its branches and reads

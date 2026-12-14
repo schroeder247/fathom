@@ -186,7 +186,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     {
         PSObject { BaseObject: PSCustomObject } => null,
         PSObject wrapped => Several(wrapped.BaseObject),
-        string or SnmpTarget or IFathomTargetNode or SnmpNeighbor => null,
+        string or SnmpTarget or IFathomTargetNode or SnmpNeighbor or SnmpRoutingNeighbor => null,
         System.Collections.IList many => many.Cast<object>(),
         _ => null,
     };
@@ -232,6 +232,18 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         SnmpNeighbor neighbor => throw new UnusableTargetException(
             $"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the context and reports no management address",
             "NeighborNotManaged", ErrorCategory.ObjectNotFound, neighbor),
+        // A routing neighbour: the router at the address the protocol reaches it at -- on an unnumbered OSPF link, at its
+        // router id, by custom a loopback address. Never an IS-IS system id, which IPAddress would read as one.
+        SnmpRoutingNeighbor routing when Reached(routing) is { } at => new SnmpTarget
+        {
+            Name = routing.RouterId ?? at.ToString(),
+            EndPoint = new System.Net.IPEndPoint(at, SnmpAddress.DefaultPort),
+            Community = Community,
+            Timeout = Timeout,
+        },
+        SnmpRoutingNeighbor routing => throw new UnusableTargetException(
+            $"{SnmpRouting.Word(routing.Protocol)} neighbour '{routing.RouterId}' of {routing.Target} reports no address to reach it at",
+            "NeighborNotAddressed", ErrorCategory.ObjectNotFound, routing),
         string name when Context.Environments.TryGet(name, out IFathomTargetNode? node) => Override(Declared(node)),
         string address => Override(new SnmpTarget
         {
@@ -244,6 +256,10 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         // [pscustomobject], and equally a directory's computer object or a record a script's own class declares.
         _ => FromRow(PSObject.AsPSObject(target)),
     };
+
+    private static System.Net.IPAddress? Reached(SnmpRoutingNeighbor neighbor)
+        => neighbor.Address
+            ?? (neighbor.Protocol is not SnmpRoutingProtocol.Isis && System.Net.IPAddress.TryParse(neighbor.RouterId, out System.Net.IPAddress? id) ? id : null);
 
     /// <summary>The columns a row may name its device by, in the order they are trusted.</summary>
     private static readonly string[] AddressColumns = ["Target", "Address", "ComputerName", "DNSHostName", "HostName", "IPAddress", "Host", "Name"];

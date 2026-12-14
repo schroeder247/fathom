@@ -6,6 +6,20 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Routing neighbours: who a router talks OSPF, BGP and IS-IS to, and discovery that follows them.** The SDK's
+  `RoutingNeighborsAsync` (on any `ISnmpQueryable`), the module's `Get-SnmpRoutingNeighbor` (with `-Protocol`, and a
+  view that shows the protocol as routers print it and the neighbour by its router id) and the CLI's `fathom routing`
+  (with `--protocol`) read `ospfNbrTable`, `bgpPeerTable` and `isisISAdjTable` with its addresses, every state: an
+  `SnmpRoutingNeighbor` is the reporting router, the protocol, the neighbour's router id (an IS-IS system id as
+  `0102.5500.0002`), the address the protocol reaches it at, the MIB's word for the state, whether it is up, and a BGP
+  peer's AS. `Discover: { Service: ospf://core-1 }` — `bgp://`, `isis://`, and `*` for every device in the scope —
+  explores like `lldp://`: neighbours that are up become targets at their address (an unnumbered OSPF neighbour at its
+  router id), bounded by `Networks` (required, as for LLDP), one target per router id, and a router the tree holds is
+  known by the router id it reports as its own. OSPF-MIB, BGP4-MIB and ISIS-MIB are compiled in as typed modules
+  (`OspfMib`, `Bgp4Mib`, `IsisMib`). The lab's two switches route too, the cookbook has *Follow the routing* with
+  `follow-the-routing.yaml` and `.psd1`, and an `SnmpRoutingNeighbor` piped to any device cmdlet is the router at its
+  address. Not read: OSPFv3, BGP over IPv6 and EIGRP, which live in newer or vendor MIBs.
+
 - **The configuration object is the whole configuration, the packages' sections included.** `FathomConfiguration` now
   holds the sections parts beyond the core read (`Store`, `AgentX`, and any a part claims with `AddFathomSection`) as the
   configuration said them, so composing through the object never drops one: a file bound into it, a hashtable cast to it

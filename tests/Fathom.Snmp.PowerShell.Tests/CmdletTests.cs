@@ -383,6 +383,24 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Contains("Import-SnmpMib", refused.Exception.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A routing neighbour piped to a device cmdlet is the router at its address; an IS-IS adjacency that reports none is
+    /// refused naming it -- its system id is never taken for an address, though <c>0102.0304.0506</c> parses as one.
+    /// </summary>
+    [Fact]
+    public void A_piped_IS_IS_neighbour_without_an_address_is_refused_not_read_as_one()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("[Fathom.SnmpRoutingNeighbor]::new('core-1', 'Isis', '0102.0304.0506', $null, 'up', $true, $null) | Get-SnmpValue -Object sysName -Timeout 1s -Retries 0");
+
+        Assert.Empty(shell.Invoke());
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.Equal("NeighborNotAddressed", refused.FullyQualifiedErrorId.Split(',')[0]);
+        Assert.Contains("isis neighbour '0102.0304.0506' of core-1 reports no address", refused.Exception.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>The pipeline is the point: a cmdlet's output is objects, deserialised on reception, so the shell's own verbs compose on names.</summary>
     [Fact]
     public void The_output_composes_with_the_shell()

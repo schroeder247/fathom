@@ -170,7 +170,7 @@ public sealed class FathomDiscovery : IDisposable
             EndPoint[] endpoints;
             // A neighbour source is learned by exploring the tree (FathomEnvironments.ExploreAsync), not resolved
             // here: the resolver has no device to ask. Until then it names nothing, which composes as nothing.
-            if (service.StartsWith(FathomEnvironments.NeighborScheme, StringComparison.OrdinalIgnoreCase)) return false;
+            if (FathomEnvironments.IsNeighborSource(service)) return false;
             if (SnmpNetworkEndpoints.TryParse(service, out IPNetwork network))
             {
                 // A network is swept here, not resolved: it names every address in it, and never changes.

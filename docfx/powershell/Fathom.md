@@ -81,6 +81,9 @@ What a device says it is — its sysObjectID, vendor and the modules it implemen
 ### [Get-SnmpNeighbor](Get-SnmpNeighbor.md)
 Who is on each port of a device, over LLDP, and how they are reached.
 
+### [Get-SnmpRoutingNeighbor](Get-SnmpRoutingNeighbor.md)
+Who a router talks routing to: its OSPF neighbours, BGP peers and IS-IS adjacencies, every state.
+
 ### [Get-SnmpLink](Get-SnmpLink.md)
 The cables between the devices of a scope.
 

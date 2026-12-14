@@ -187,8 +187,8 @@ public static class FathomConfigurationExtensions
         => Set(configuration, o => configure(o.Logging ??= new FathomLoggingOptions()));
 
     /// <summary>
-    /// Ask every device what it is when the host starts, follow each <c>lldp://</c> seed <paramref name="hops"/>
-    /// cables out, and ask again <paramref name="every"/> so often — writes <c>Identify</c>.
+    /// Ask every device what it is when the host starts, follow each neighbour source's seed (<c>lldp://</c>, <c>ospf://</c>,
+    /// <c>bgp://</c>, <c>isis://</c>) <paramref name="hops"/> hops out, and ask again <paramref name="every"/> so often — writes <c>Identify</c>.
     /// </summary>
     /// <param name="configuration">The configuration.</param>
     /// <param name="every">How often to ask again; once, at start, when <see langword="null"/>.</param>
@@ -459,7 +459,7 @@ public static class FathomConfigurationExtensions
 
     /// <summary>
     /// The networks this source may discover into — <c>"10.0.0.0/8"</c>, or <c>"0.0.0.0/0"</c> for every address
-    /// there is. A neighbour source (<c>lldp://</c>) must name at least one: it is the one source with no extent
+    /// there is. A neighbour source (<c>lldp://</c>, <c>ospf://</c>, <c>bgp://</c>, <c>isis://</c>) must name at least one: it is the one source with no extent
     /// of its own, so the configuration states its reach rather than the estate deciding it.
     /// </summary>
     public static FathomDiscoverOptions WithNetworks(this FathomDiscoverOptions discover, params IEnumerable<string> networks)

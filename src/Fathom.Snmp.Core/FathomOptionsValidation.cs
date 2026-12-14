@@ -201,12 +201,12 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
                 problems.Add($"{here}:Discover:Networks: '{space}' is not a network in CIDR notation");
 
         // A neighbour source is the one source with no extent of its own: a sweep is a prefix, the Services:
-        // section is a list somebody wrote, a hostname is one device, but lldp:// follows whatever the devices
-        // advertise. So it must say where it may discover into, and saying nothing is refused here rather than at
+        // section is a list somebody wrote, a hostname is one device, but lldp://, ospf://, bgp:// and isis:// follow
+        // whatever the devices advertise. So it must say where it may discover into, and saying nothing is refused here rather than at
         // the first pass -- a configuration whose reach nobody can predict should not start. Asking for every
         // address there is stays available, as something a configuration asks for out loud.
         if (level.Discover is { Service: { Length: > 0 } neighbours } discovery
-            && neighbours.StartsWith(FathomEnvironments.NeighborScheme, StringComparison.OrdinalIgnoreCase)
+            && FathomEnvironments.IsNeighborSource(neighbours)
             && discovery.Networks.Count == 0)
             problems.Add($"{here}:Discover:Networks: a neighbour source ('{neighbours}') must name the networks it may discover into, in CIDR notation; '0.0.0.0/0' and '::/0' together ask for every address there is, and '0.0.0.0/0' alone leaves out a neighbour that advertises only IPv6");
         Breaker(here, level.Breaker, level.Deadline, level.Timeout, problems);

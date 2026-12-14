@@ -53,6 +53,7 @@ which the YAML extensions of VS Code and other editors read: keys complete, and 
 | Monitor customers whose networks overlap | [Customers with overlapping networks](#customers-with-overlapping-networks) | `Environments`, `Exchange` |
 | Monitor a subnet without listing it | [Discover a subnet](#discover-a-subnet) | `Discover`, `Breaker` |
 | Find devices by following cables from a seed | [Map the network](#map-the-network) | `Identify`, `Discover: lldp://` |
+| Find routers by following the routing from the core | [Follow the routing](#follow-the-routing) | `Identify`, `Discover: ospf://`, `bgp://` |
 | Enforce rules on every device, wherever it is declared | [Hold the estate to standards](#hold-the-estate-to-standards) | `Policies`, `Exempt` |
 | Warn when a value crosses a line, and poll faster while it does | [Alert on trouble](#alert-on-trouble) | `Rules`, `Observed` |
 | Pause a site or a device without deleting it | [A maintenance window](#a-maintenance-window) | a `Deny` policy |
@@ -509,6 +510,100 @@ Fathom:
 
 - **Run it:** a host explores when it starts and on `Identify: Every`. In PowerShell, `Set-FathomContext -Path ./samples/Configs/map-the-network.yaml` and then `Find-SnmpDevice -Hops 3`; on the command line, `fathom neighbors corp/dc-east --config …` lists who is on each port.
 - **Know this:** `Networks` is required for an `lldp://` source: `Hops` says how far an exploration walks, never how wide, so the file says the width.
+
+## Follow the routing
+
+Where the cables are not the map — a routed backbone, sites joined over a provider — the routing is. Fathom reads the
+core routers' OSPF neighbours and makes each router OSPF is up with (at `twoWay` or beyond) a target at the address OSPF
+reaches it at, four routers out; and core-r1's `established` BGP peers inside `10.0.0.0/8`, so the providers' routers on
+the far end of eBGP stay out. `isis://` follows IS-IS adjacencies the same way.
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- sample: follow-the-routing.yaml -->
+```yaml
+# yaml-language-server: $schema=../../docs/fathom.schema.json
+#
+# Follow the routing from the core: Fathom reads the core routers' OSPF neighbours, four routers out, and makes every
+# router OSPF is up with inside the backbone a target; and the core's BGP peers inside the company's address space too,
+# so the providers' routers on the other end of eBGP stay out. It looks again every six hours.
+Fathom:
+  Identify:
+    Hops: 4                           # how far out from each seed; 1 to 16
+    Every: 6h                         # unset, once at start
+  Environments:
+    corp:
+      Community: corp-ro
+      Scopes:
+        backbone:
+          Targets:
+            - { Name: core-r1, Address: 10.255.0.1 }     # the seeds: the core routers, at their loopbacks
+            - { Name: core-r2, Address: 10.255.0.2 }
+          Discover:
+            Service: ospf://*                           # every router the environment holds, each hop
+            Networks: [ 10.0.0.0/8 ]                    # required for a neighbour source: how wide it may reach
+            Tags: { source: ospf }
+        peers:
+          Discover:
+            Service: bgp://core-r1                      # established sessions only
+            Networks: [ 10.0.0.0/8 ]                    # an eBGP peer in a provider's space is left out, and said
+            Tags: { source: bgp }
+  Watches:
+    system:
+      Objects: [ sysName, sysObjectID ]
+```
+
+# [PowerShell](#tab/powershell)
+
+<!-- sample: follow-the-routing.psd1 -->
+```powershell
+# Follow the routing from the core: Fathom reads the core routers' OSPF neighbours, four routers out, and makes every
+# router OSPF is up with inside the backbone a target; and the core's BGP peers inside the company's address space too,
+# so the providers' routers on the other end of eBGP stay out. It looks again every six hours.
+#
+# follow-the-routing.yaml, as a hashtable. Set-FathomContext reads it as it reads the YAML, or a script reads it, changes it, and
+# hands it over:
+#
+#   Set-FathomContext -Path ./samples/Configs/follow-the-routing.psd1
+#   $config = Import-PowerShellDataFile ./samples/Configs/follow-the-routing.psd1; Set-FathomContext -Properties $config
+@{
+    Identify = @{
+        Hops = 4    # how far out from each seed; 1 to 16
+        Every = '6h'    # unset, once at start
+    }
+    Environments = @{
+        corp = @{
+            Community = 'corp-ro'
+            Scopes = @{
+                backbone = @{
+                    Targets = @(
+                        @{ Name = 'core-r1'; Address = '10.255.0.1' }    # the seeds: the core routers, at their loopbacks
+                        @{ Name = 'core-r2'; Address = '10.255.0.2' }
+                    )
+                    Discover = @{
+                        Service = 'ospf://*'    # every router the environment holds, each hop
+                        Networks = @('10.0.0.0/8')    # required for a neighbour source: how wide it may reach
+                        Tags = @{ source = 'ospf' }
+                    }
+                }
+                peers = @{
+                    Discover = @{
+                        Service = 'bgp://core-r1'    # established sessions only
+                        Networks = @('10.0.0.0/8')    # an eBGP peer in a provider's space is left out, and said
+                        Tags = @{ source = 'bgp' }
+                    }
+                }
+            }
+        }
+    }
+    Watches = @{ system = @{ Objects = @('sysName', 'sysObjectID') } }
+}
+```
+
+---
+
+- **Run it:** in PowerShell, `Set-FathomContext -Path ./samples/Configs/follow-the-routing.yaml` and then `Find-SnmpDevice -Hops 4`, or `Get-SnmpRoutingNeighbor core-r1` to see what it would follow; on the command line, `fathom routing corp --config …` lists every router's neighbours.
+- **Know this:** a router the tree already holds is recognised by its own router id, whatever address its neighbour reaches it at, so a core router held at its loopback is not found again at a link address. A BGP peer that is not established, or an OSPF neighbour stuck below `twoWay`, is not followed: it names an address, not a router that answers.
 
 ## Hold the estate to standards
 

@@ -358,6 +358,43 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// <b><c>routing &lt;target&gt;</c> prints who the router talks routing to</b>, as <c>Get-SnmpRoutingNeighbor</c>
+    /// returns them: the protocol, the neighbour's router id, its address, the state and a BGP peer's AS; <c>--protocol</c>
+    /// reads one, and a word that is not one is a usage error naming the three.
+    /// </summary>
+    [Fact]
+    public async Task Routing_of_a_target_prints_its_routing_neighbours()
+    {
+        await using ISnmpListener router = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysDescr = "a served router", SysName = "edge-1", SysObjectID = Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), SysUpTime = TimeSpan.FromMinutes(1) })
+            .With(SnmpVariableSet.From([new OspfMib.OspfNbrEntry { Index = Oid.Parse("10.40.0.2.0"), OspfNbrIpAddr = System.Net.IPAddress.Parse("10.40.0.2"), OspfNbrRtrId = System.Net.IPAddress.Parse("10.255.0.2"), OspfNbrState = OspfMib.OspfNbrStateValue.Full }]))
+            .With(SnmpVariableSet.From([new Bgp4Mib.BgpPeerEntry { Index = Oid.Parse("192.0.2.1"), BgpPeerIdentifier = System.Net.IPAddress.Parse("192.0.2.1"), BgpPeerState = Bgp4Mib.BgpPeerStateValue.Established, BgpPeerRemoteAddr = System.Net.IPAddress.Parse("192.0.2.1"), BgpPeerRemoteAs = 64500 }]))
+            .Serve();
+        string path = Path.Combine(_folder, "routing.yaml");
+        File.WriteAllText(path, $$"""
+            Fathom:
+              Environments:
+                acme:
+                  Targets:
+                    - { Name: edge-1, Address: "127.0.0.1:{{router.EndPoint.Port}}" }
+            """);
+
+        (int code, string output, string error) = await Cli.RunAsync("routing", "edge-1", "--config", path);
+
+        Assert.Equal("", error);
+        Assert.Equal(0, code);
+        Assert.Contains("ospf\t10.255.0.2\t10.40.0.2\tfull", output, StringComparison.Ordinal);
+        Assert.Contains("bgp\t192.0.2.1\t192.0.2.1\testablished\tAS 64500", output, StringComparison.Ordinal);
+
+        (code, output, _) = await Cli.RunAsync("routing", "edge-1", "--protocol", "BGP", "--output", "csv", "--config", path);
+        Assert.Equal(0, code);
+        Assert.Equal(["target,protocol,neighbor,address,state,up,remote_as", "edge-1,bgp,192.0.2.1,192.0.2.1,established,true,64500"], output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+        (code, _, error) = await Cli.RunAsync("routing", "edge-1", "--protocol", "eigrp", "--config", path);
+        Assert.Equal(2, code);
+        Assert.Contains("--protocol takes ospf, bgp or isis, not 'eigrp'", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// <c>get</c> over a scope with a dark device prints what answered, names the dark one on stderr and exits 1: the
     /// read goes on past the device that failed, where it used to end on it, and the failure is never printed as a value
     /// (PHILOSOPHY-APPLIED §7.3).

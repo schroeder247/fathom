@@ -102,7 +102,7 @@ public sealed class FathomEnvironments : FathomScope
     private IAsyncDisposable? _owned;
     private IDisposable? _following;
 
-    /// <summary>The scheme a <c>Discover</c> uses to name a seed device whose LLDP neighbours become targets: <c>lldp://core-1</c>, or <c>lldp://*</c> for every device already in the scope.</summary>
+    /// <summary>The scheme a <c>Discover</c> uses to name a seed device whose LLDP neighbours become targets: <c>lldp://core-1</c>, or <c>lldp://*</c> for every device already in the scope. The routing protocols' schemes are <see cref="SnmpRouting.Scheme"/>'s.</summary>
     public const string NeighborScheme = "lldp://";
 
     /// <summary>
@@ -185,9 +185,11 @@ public sealed class FathomEnvironments : FathomScope
         => Children.OfType<FathomEnvironment>().SelectMany(environment => environment.TargetNodes.Select(node => (node, SnmpSnapshot.Origin(environment.Name, node.Target.Name))));
 
     /// <summary>
-    /// <b>Explore: identify every device, then follow the cables.</b> For every scope whose <c>Discover</c> names
-    /// a neighbour source (<c>lldp://core-1</c>, or <c>lldp://*</c> for every device in the scope), the seed's LLDP
-    /// neighbours' management addresses become that scope's discovered targets, and the tree composes again.
+    /// <b>Explore: identify every device, then follow the cables and the routing.</b> For every scope whose
+    /// <c>Discover</c> names a neighbour source (<c>lldp://core-1</c>, or <c>lldp://*</c> for every device in the scope),
+    /// the seed's LLDP neighbours' management addresses become that scope's discovered targets, and the tree composes
+    /// again; an <c>ospf://</c>, <c>bgp://</c> or <c>isis://</c> source does the same with the routers the seed's routing
+    /// protocol is up with (<see cref="SnmpRouting"/>), each at the address the protocol reaches it at.
     /// One hop per pass; <paramref name="hops"/> passes reach that many cables out, and <c>Discover:Networks</c>
     /// says how wide it may reach — a neighbour advertising an address in none of them does not become a target,
     /// and a neighbour source naming no network at all is refused when the configuration binds, rather than
@@ -210,7 +212,8 @@ public sealed class FathomEnvironments : FathomScope
             {
                 string service = discover.Service;
                 if (!TryGetValue(environment, out FathomEnvironment? scope)) continue;
-                string seed = service[NeighborScheme.Length..];
+                bool routing = SnmpRouting.TryParseScheme(service, out SnmpRoutingProtocol protocol);
+                string seed = service[(routing ? SnmpRouting.Scheme(protocol) : NeighborScheme).Length..];
                 FathomTargetNode[] seeds = seed is "*"
                     ? scope.TargetNodes
                     : [.. scope.TargetNodes.Where(node => string.Equals(node.Target.Name, seed, StringComparison.OrdinalIgnoreCase))];
@@ -218,70 +221,53 @@ public sealed class FathomEnvironments : FathomScope
                     FathomLog.SeedUnknown(Log, service, environment, string.Join(", ", scope.TargetNodes.Select(node => node.Target.Name).Order(StringComparer.OrdinalIgnoreCase)));
 
                 // What the tree already holds, apart from what this source itself found before: a neighbour that is
-                // one of those is the device it already is -- the same name (the sysName LLDP reports), or the same
-                // address and port it would be read at -- and is not discovered a second time under its address.
+                // one of those is the device it already is -- the same name (the sysName LLDP reports), the same
+                // identity (a chassis id, a router id), or the same address and port it would be read at -- and is
+                // not discovered a second time under its address.
                 int port = discover.Channel?.Port is > 0 and var given ? given : SnmpAddress.DefaultPort;
                 HashSet<string> ours = [.. (Learned(service) ?? []).OfType<System.Net.IPEndPoint>().Select(e => new System.Net.IPEndPoint(e.Address, port).ToString())];
                 SnmpTarget[] held = [.. TargetNodes.Select(node => node.Target).Where(target => !(target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) && ours.Contains(at.ToString())))];
-                HashSet<string> heldNames = new(held.Select(target => target.Name), StringComparer.OrdinalIgnoreCase);
                 HashSet<string> heldAt = [.. held.Select(target => target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) ? at.ToString() : null).OfType<string>()];
 
-                // And the chassis each held device says it is: LLDP reports a neighbour by its chassis id, which stays
-                // the same whatever the device is named here and whichever of its addresses a neighbour advertises. One
-                // read across every held device, through the tree: a device without LLDP, or not answering, claims none.
-                HashSet<string> heldChassis = new(StringComparer.Ordinal);
-                IFathomScope holding = Where(target => held.Contains(target));
-                await using (holding.ConfigureAwait(false))
-                {
-                    foreach (IGrouping<string, SnmpVariableSample> said in await SnmpSnapshot.PerOriginAsync(holding.GetAsync(SnmpTopology.ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
-                        if (SnmpTopology.Chassis(SnmpVariableSet.From(said)) is { } chassis) heldChassis.Add(ChassisKey(chassis.Id, chassis.Subtype));
-                }
-
-                var reachedChassis = new HashSet<string>(StringComparer.Ordinal);
-
-                // What every seed hears, read across the seeds at once; taken seed by seed, so the first to hear a chassis
+                // What every seed hears, read across the seeds at once; taken seed by seed, so the first to hear a device
                 // is the one it is reached from. A seed that does not answer is said, and the rest are still followed.
                 HashSet<SnmpTarget> seeded = [.. seeds.Select(node => node.Target)];
+                IFathomScope holding = Where(target => held.Contains(target));
                 IFathomScope seeding = scope.Where(seeded.Contains);
-                IReadOnlyDictionary<string, SnmpTopology.Heard> hearing;
-                await using (seeding.ConfigureAwait(false)) hearing = await SnmpTopology.HeardAsync(seeding, cancellationToken).ConfigureAwait(false);
+                List<Reachable> heard;
+                await using (holding.ConfigureAwait(false))
+                await using (seeding.ConfigureAwait(false))
+                {
+                    heard = routing
+                        ? await HeardOverRoutingAsync(protocol, scope, seeds, seeding, holding, cancellationToken).ConfigureAwait(false)
+                        : await HeardOverLldpAsync(scope, seeds, seeding, holding, new HashSet<string>(held.Select(target => target.Name), StringComparer.OrdinalIgnoreCase), cancellationToken).ConfigureAwait(false);
+                }
+
                 // Where this source may discover into. Identify:Hops bounds how far out an exploration walks and
                 // never how wide, and a neighbour advertises whatever address it likes -- a provider's edge, a
-                // handset, somebody else's lab -- so one seed reaches as far as its estate speaks LLDP. Every
-                // other source states its own extent (a sweep is a prefix, the Services: section is a list
-                // somebody wrote, a hostname is one device); a neighbour source states it here, and the graph
-                // validator refuses one that does not, so this is never empty for an lldp:// source and what is
-                // scanned is what the configuration says. No ceiling stands behind it: a number nobody chose
-                // would make "scan the estate" mean "scan some of it" without saying which part. IPNetwork parses
-                // the words and answers membership; the validator already refused any that do not parse, so
-                // Parse cannot throw here.
+                // handset, somebody else's lab, an eBGP peer in another company -- so one seed reaches as far as its
+                // estate speaks LLDP or routes. Every other source states its own extent (a sweep is a prefix, the
+                // Services: section is a list somebody wrote, a hostname is one device); a neighbour source states it
+                // here, and the graph validator refuses one that does not, so this is never empty for a neighbour
+                // source and what is scanned is what the configuration says. No ceiling stands behind it: a number
+                // nobody chose would make "scan the estate" mean "scan some of it" without saying which part.
+                // IPNetwork parses the words and answers membership; the validator already refused any that do not
+                // parse, so Parse cannot throw here.
                 System.Net.IPNetwork[] networks = [.. discover.Networks.Select(System.Net.IPNetwork.Parse)];
                 List<string> outside = [];
 
                 var reached = new List<System.Net.EndPoint>();
-                foreach (FathomTargetNode node in seeds)
+                var reachedIdentity = new HashSet<string>(StringComparer.Ordinal);
+                foreach (Reachable one in heard)
                 {
-                    if (!hearing.TryGetValue(SnmpSnapshot.Origin(scope.Name, node.Target.Name), out SnmpTopology.Heard heard)) continue;
-                    if (heard.Failure is { } failure)
+                    if (one.Identity is not null && !reachedIdentity.Add(one.Identity)) continue;     // one target per device, however many seeds hear it
+                    foreach (System.Net.IPAddress address in one.Addresses.OrderBy(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1).Take(1))
                     {
-                        FathomLog.IdentifyFailed(Log, failure, node.Path);
-                        continue;
-                    }
-
-                    foreach (SnmpNeighbor neighbor in heard.Neighbors)
-                    {
-                        if (neighbor.SystemName is { Length: > 0 } name && heldNames.Contains(name)) continue;
-                        string? chassis = neighbor.ChassisId.Length > 0 ? ChassisKey(neighbor.ChassisId, neighbor.ChassisIdSubtype) : null;
-                        if (chassis is not null && heldChassis.Contains(chassis)) continue;              // the device it already is
-                        if (chassis is not null && !reachedChassis.Add(chassis)) continue;               // one target per chassis, however many seeds hear it
-                        foreach (System.Net.IPAddress address in neighbor.ManagementAddresses.OrderBy(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1).Take(1))
-                        {
-                            if (heldAt.Contains(new System.Net.IPEndPoint(address, port).ToString())) continue;
-                            // An address in none of this source's networks is not this scope's device,
-                            // whatever a neighbour advertises: not followed, and said once at the end.
-                            if (networks.Length > 0 && !networks.Any(space => space.Contains(address))) { outside.Add(address.ToString()); continue; }
-                            reached.Add(new System.Net.IPEndPoint(address, 0));
-                        }
+                        if (heldAt.Contains(new System.Net.IPEndPoint(address, port).ToString())) continue;
+                        // An address in none of this source's networks is not this scope's device,
+                        // whatever a neighbour advertises: not followed, and said once at the end.
+                        if (networks.Length > 0 && !networks.Any(space => space.Contains(address))) { outside.Add(address.ToString()); continue; }
+                        reached.Add(new System.Net.IPEndPoint(address, 0));
                     }
                 }
 
@@ -319,7 +305,7 @@ public sealed class FathomEnvironments : FathomScope
         ArgumentNullException.ThrowIfNull(configuration);
         foreach ((string key, FathomEnvironmentOptions environment) in configuration.Environments)
             foreach (IFathomScopeWords level in Descend(environment))
-                if (level.Discover is { Service: { } service } discover && service.StartsWith(NeighborScheme, StringComparison.OrdinalIgnoreCase))
+                if (level.Discover is { Service: { } service } discover && IsNeighborSource(service))
                     yield return (environment.Name ?? key, discover);
 
         static IEnumerable<IFathomScopeWords> Descend(IFathomScopeWords level)
@@ -329,6 +315,88 @@ public sealed class FathomEnvironments : FathomScope
                 foreach (IFathomScopeWords deeper in Descend(scope)) yield return deeper;
         }
     }
+
+    /// <summary>A device a seed hears: who it is (a chassis id, a router id; <see langword="null"/> when it does not say), and where it may be reached.</summary>
+    private readonly record struct Reachable(string? Identity, IReadOnlyList<System.Net.IPAddress> Addresses);
+
+    /// <summary>
+    /// The devices the seeds hear over LLDP, seed by seed, without the ones the tree already holds: a neighbour whose
+    /// system name is a held target's name, or whose chassis id a held device claims, is the device it already is.
+    /// </summary>
+    private async ValueTask<List<Reachable>> HeardOverLldpAsync(FathomEnvironment scope, FathomTargetNode[] seeds, IFathomScope seeding, IFathomScope holding, HashSet<string> heldNames, CancellationToken cancellationToken)
+    {
+        // The chassis each held device says it is: LLDP reports a neighbour by its chassis id, which stays the same
+        // whatever the device is named here and whichever of its addresses a neighbour advertises. One read across every
+        // held device, through the tree: a device without LLDP, or not answering, claims none.
+        HashSet<string> heldChassis = new(StringComparer.Ordinal);
+        foreach (IGrouping<string, SnmpVariableSample> said in await SnmpSnapshot.PerOriginAsync(holding.GetAsync(SnmpTopology.ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
+            if (SnmpTopology.Chassis(SnmpVariableSet.From(said)) is { } chassis) heldChassis.Add(ChassisKey(chassis.Id, chassis.Subtype));
+
+        IReadOnlyDictionary<string, SnmpTopology.Heard> hearing = await SnmpTopology.HeardAsync(seeding, cancellationToken).ConfigureAwait(false);
+        List<Reachable> heard = [];
+        foreach (FathomTargetNode node in seeds)
+        {
+            if (!hearing.TryGetValue(SnmpSnapshot.Origin(scope.Name, node.Target.Name), out SnmpTopology.Heard answer)) continue;
+            if (answer.Failure is { } failure)
+            {
+                FathomLog.IdentifyFailed(Log, failure, node.Path);
+                continue;
+            }
+
+            foreach (SnmpNeighbor neighbor in answer.Neighbors)
+            {
+                if (neighbor.SystemName is { Length: > 0 } name && heldNames.Contains(name)) continue;
+                string? chassis = neighbor.ChassisId.Length > 0 ? ChassisKey(neighbor.ChassisId, neighbor.ChassisIdSubtype) : null;
+                if (chassis is not null && heldChassis.Contains(chassis)) continue;              // the device it already is
+                heard.Add(new Reachable(chassis, neighbor.ManagementAddresses));
+            }
+        }
+
+        return heard;
+    }
+
+    /// <summary>
+    /// The routers the seeds talk a routing protocol to, seed by seed: only neighbours that are one
+    /// (<see cref="SnmpRoutingNeighbor.Up"/>) -- a BGP peer that never came up names an address somebody once typed --
+    /// and without the ones the tree already holds, which a held device's own router id (<c>ospfRouterId</c>,
+    /// <c>bgpIdentifier</c>, <c>isisSysID</c>) says. A neighbour is reached at the address the protocol speaks to; an
+    /// OSPF neighbour on an unnumbered link, which has none, at its router id, which is by custom a loopback address.
+    /// </summary>
+    private async ValueTask<List<Reachable>> HeardOverRoutingAsync(SnmpRoutingProtocol protocol, FathomEnvironment scope, FathomTargetNode[] seeds, IFathomScope seeding, IFathomScope holding, CancellationToken cancellationToken)
+    {
+        string word = SnmpRouting.Word(protocol);
+        HashSet<string> heldIds = new(StringComparer.OrdinalIgnoreCase);
+        foreach (IGrouping<string, SnmpVariableSample> said in await SnmpSnapshot.PerOriginAsync(holding.GetAsync(SnmpRouting.Asked(protocol), cancellationToken), cancellationToken).ConfigureAwait(false))
+            if (SnmpRouting.RouterId(protocol, SnmpVariableSet.From(said)) is { } id) heldIds.Add(id);
+
+        IReadOnlyDictionary<string, SnmpRouting.Heard> hearing = await SnmpRouting.HeardAsync(seeding, protocol, cancellationToken).ConfigureAwait(false);
+        List<Reachable> heard = [];
+        foreach (FathomTargetNode node in seeds)
+        {
+            if (!hearing.TryGetValue(SnmpSnapshot.Origin(scope.Name, node.Target.Name), out SnmpRouting.Heard answer)) continue;
+            if (answer.Failure is { } failure)
+            {
+                FathomLog.IdentifyFailed(Log, failure, node.Path);
+                continue;
+            }
+
+            foreach (SnmpRoutingNeighbor neighbor in answer.Neighbors)
+            {
+                if (!neighbor.Up) continue;
+                if (neighbor.RouterId is { } id && heldIds.Contains(id)) continue;                 // the device it already is
+                System.Net.IPAddress? address = neighbor.Address
+                    ?? (protocol is not SnmpRoutingProtocol.Isis && System.Net.IPAddress.TryParse(neighbor.RouterId, out System.Net.IPAddress? loopback) ? loopback : null);
+                heard.Add(new Reachable(neighbor.RouterId is { } named ? $"{word}:{named}" : null, address is null ? [] : [address]));
+            }
+        }
+
+        return heard;
+    }
+
+    /// <summary>Whether a <c>Discover</c> service is a neighbour source, learned by exploring the tree: <c>lldp://</c>, <c>ospf://</c>, <c>bgp://</c> or <c>isis://</c>.</summary>
+    /// <param name="service">The service.</param>
+    public static bool IsNeighborSource(string? service)
+        => service?.StartsWith(NeighborScheme, StringComparison.OrdinalIgnoreCase) is true || SnmpRouting.TryParseScheme(service, out _);
 
     private static string ChassisKey(string id, Fathom.Mibs.LldpMib.LldpChassisIdSubtype subtype) => $"{(int)subtype}:{id}";
 

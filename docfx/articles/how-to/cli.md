@@ -4,7 +4,7 @@
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
 reads rows and columns, `set` writes, `trap` sends a trap or an inform to a manager, `probe` asks whether a device is up and an agent, `describe` says what the
 MIB says of an object, `resolve` turns a name into an OID and back, and `export` writes a monitoring template, and `snapshot` and `serve` record a device and play it back.
-With a configuration, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
+With a configuration, `identify`, `neighbors`, `routing`, `links` and `watch` work over its tree, and `config show` and
 `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
 
@@ -582,6 +582,38 @@ Output:
 
 ```text
 core-1:Gi1/0/1	core-2	Gi1/0/24	127.0.0.1
+```
+
+`routing` is who a router talks routing to, each protocol from its standard MIB — the protocol, the neighbour's router
+id (an IS-IS system id as routers print it), the address the protocol reaches it at, the state, and a BGP peer's AS.
+Every state is listed, since a peer that is down is the one worth seeing; `--protocol ospf`, `bgp` or `isis` reads one:
+
+```text
+fathom routing core-1 --config samples/Lab/lab.yaml
+```
+
+Output:
+
+```text
+ospf	10.255.0.2	10.40.0.2	full
+bgp	10.255.0.2	10.255.0.2	established	AS 64512
+bgp	192.0.2.1	192.0.2.1	established	AS 64500
+bgp	-	198.51.100.1	active	AS 64501
+isis	0102.5500.0002	10.40.0.2	up
+```
+
+A scope lists each target's under its name, and `--output csv` or `table` gives every column, `up` among them:
+
+```text
+fathom routing lab --protocol ospf --config samples/Lab/lab.yaml --output table
+```
+
+Output:
+
+```text
+target  protocol  neighbor    address    state  up    remote_as
+core-1  ospf      10.255.0.2  10.40.0.2  full   true
+core-2  ospf      10.255.0.1  10.40.0.1  full   true
 ```
 
 `links` is the cables between a scope's targets:

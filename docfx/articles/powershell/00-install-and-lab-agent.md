@@ -59,6 +59,7 @@ Get-SnmpLink
 Get-SnmpMibNode
 Get-SnmpModule
 Get-SnmpNeighbor
+Get-SnmpRoutingNeighbor
 Get-SnmpTable
 Get-SnmpValue
 Import-FathomConfiguration

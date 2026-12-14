@@ -66,7 +66,7 @@ Get-SnmpModule -Target core-1 -Module TCP-MIB
 ```
 
 ```Output
-Get-SnmpModule: 'TCP-MIB' is in the MIB by name, but not compiled to types; import its .mib file with Import-SnmpMib to compile it (compiled: BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB, IF-MIB, IP-MIB, LLDP-MIB, SNMPv2-MIB)
+Get-SnmpModule: 'TCP-MIB' is in the MIB by name, but not compiled to types; import its .mib file with Import-SnmpMib to compile it (compiled: BGP4-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB, IF-MIB, IP-MIB, ISIS-MIB, LLDP-MIB, OSPF-MIB, SNMPv2-MIB)
 ```
 
 TCP-MIB is in the shipped MIB by name but not compiled to types, so it is refused rather than answered with an empty object.

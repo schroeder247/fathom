@@ -193,6 +193,13 @@ internal sealed class CliSyntax
         DefaultValueFactory = _ => "zabbix",
     };
 
+    public Option<SnmpRoutingProtocol?> Protocol { get; } = new("--protocol")
+    {
+        Description = "One routing protocol: ospf, bgp or isis (default: every protocol).",
+        HelpName = "ospf|bgp|isis",
+        CustomParser = ParseProtocol,
+    };
+
     public Option<string?> TemplateName { get; } = new("--template-name")
     {
         Description = "The template's name (default: Fathom for a scope, the target for a Zabbix device, its sysName for Prometheus).",
@@ -362,6 +369,10 @@ internal sealed class CliSyntax
             [Neighbor], [Config, Mibs, Output],
             "fathom neighbors core-1 --config fathom.yaml",
             "fathom neighbors acme/hq --config fathom.yaml");
+        Command routing = Define("routing", "Who each router talks routing to: OSPF neighbours, BGP peers, IS-IS adjacencies (Get-SnmpRoutingNeighbor).", verbs.RoutingAsync,
+            [Neighbor], [Protocol, Config, Mibs, Output],
+            "fathom routing core-1 --config fathom.yaml",
+            "fathom routing acme/hq --protocol bgp --config fathom.yaml --output csv");
         Command links = Define("links", "The cables between a scope's targets (Get-SnmpLink).", verbs.LinksAsync,
             [Scope], [Config, Mibs, Output],
             "fathom links --config fathom.yaml",
@@ -438,7 +449,7 @@ internal sealed class CliSyntax
             [Line], [Position]);
         complete.Hidden = true;
 
-        foreach (Command needsConfiguration in new[] { identify, neighbors, links, watch, show, validate })
+        foreach (Command needsConfiguration in new[] { identify, neighbors, routing, links, watch, show, validate })
             needsConfiguration.Validators.Add(result => RequireConfiguration(result));
         export.Validators.Add(result =>
         {
@@ -471,6 +482,7 @@ internal sealed class CliSyntax
         Offer(AuthProtocol, [.. Enum.GetNames<AuthProtocol>().Where(name => name != nameof(Snmp.AuthProtocol.None))]);
         Offer(PrivProtocol, [.. Enum.GetNames<PrivProtocol>().Where(name => name != nameof(Snmp.PrivProtocol.None))]);
         Offer(ValueType, [.. ValueTypes.Keys.Where(name => name.Length > 1)]);
+        Offer(Protocol, [.. SnmpRouting.Protocols.Select(SnmpRouting.Word)]);
         foreach (Argument named in new Argument[] { Objects, Subtree, Table, Name, Assignments, Notification, Payload })
             named.CompletionSources.Add(context => CliApp.Names(context.WordToComplete));
 
@@ -481,7 +493,7 @@ internal sealed class CliSyntax
 
         Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom configuration.")
         {
-            get, walk, table, set, trap, probe, describe, resolve, identify, neighbors, links, watch, export, snapshot, serve, config, mib, completion, explain, complete,
+            get, walk, table, set, trap, probe, describe, resolve, identify, neighbors, routing, links, watch, export, snapshot, serve, config, mib, completion, explain, complete,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
             Removed("bulkget", "bulkget is not a command; use fathom walk --page-size"),
             Removed("translate", "translate is not a command; use fathom resolve"),
@@ -722,6 +734,15 @@ internal sealed class CliSyntax
         // The letters are case-sensitive, as snmpset's are; the names are not.
         if (ValueTypes.TryGetValue(text.Length == 1 ? text : text.ToLowerInvariant(), out CliValueType type)) return type;
         result.AddError($"--type takes integer, unsigned, counter32, counter64, gauge, timeticks, string, hex, oid or ipaddress (or snmpset's i, u, c, s, x, o, a, t), not '{text}'");
+        return null;
+    }
+
+    private static SnmpRoutingProtocol? ParseProtocol(ArgumentResult result)
+    {
+        string text = result.Tokens[0].Value;
+        foreach (SnmpRoutingProtocol protocol in SnmpRouting.Protocols)
+            if (string.Equals(text, SnmpRouting.Word(protocol), StringComparison.OrdinalIgnoreCase)) return protocol;
+        result.AddError($"--protocol takes ospf, bgp or isis, not '{text}'");
         return null;
     }
 

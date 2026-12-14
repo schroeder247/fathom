@@ -428,20 +428,34 @@ internal sealed partial class CliApp
     {
         await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Neighbor), cancellationToken).ConfigureAwait(false);
         await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["target", "port", "neighbor", "neighbor_port", "management_addresses"]);
+        return await PerTargetAsync(reach, at, output, device => device.NeighborsAsync(cancellationToken), WriteAsync).ConfigureAwait(false);
+    }, cancellationToken);
+
+    /// <summary><c>routing</c>: who each router talks routing to, read off the router itself, as <c>Get-SnmpRoutingNeighbor</c> reads them.</summary>
+    internal Task<int> RoutingAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
+    {
+        SnmpRoutingProtocol? protocol = parse.GetValue(_syntax.Protocol);
+        await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Neighbor), cancellationToken).ConfigureAwait(false);
+        await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["target", "protocol", "neighbor", "address", "state", "up", "remote_as"]);
+        return await PerTargetAsync(reach, at, output, device => device.RoutingNeighborsAsync(protocol, cancellationToken), WriteAsync).ConfigureAwait(false);
+    }, cancellationToken);
+
+    // One device's list, or a scope's, each target's under its name. Every target of a scope is asked at once and each
+    // answers for itself: one that does not is named with why, and the rest are still listed.
+    private async Task<int> PerTargetAsync<T>(CliReach reach, CliSource at, CliRecordWriter output, Func<ISnmpQueryable, ValueTask<IReadOnlyList<T>>> read, Func<CliRecordWriter, string, IReadOnlyList<T>, Task> write)
+    {
         bool many = at.Source is IFathomScope and not IFathomTargetNode;
         if (!many)
         {
-            await WriteAsync(output, at.Targets.Count > 0 ? at.Targets[0].Name : string.Empty, await at.Source.NeighborsAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+            await write(output, at.Targets.Count > 0 ? at.Targets[0].Name : string.Empty, await read(at.Source).ConfigureAwait(false)).ConfigureAwait(false);
             return CliExit.Done;
         }
 
-        // A scope lists each of its targets' under its name. Every target is asked at once and each answers for
-        // itself: one that does not is named with why, and the rest are still listed.
-        (string Target, IReadOnlyList<SnmpNeighbor>? Neighbors, SnmpException? Failure)[] heard = await Task.WhenAll(((IFathomScope)at.Source).Targets.Select(async node =>
+        (string Target, IReadOnlyList<T>? Listed, SnmpException? Failure)[] heard = await Task.WhenAll(((IFathomScope)at.Source).Targets.Select(async node =>
         {
             try
             {
-                return (node.Target.Name, (IReadOnlyList<SnmpNeighbor>?)await node.NeighborsAsync(cancellationToken).ConfigureAwait(false), (SnmpException?)null);
+                return (node.Target.Name, (IReadOnlyList<T>?)await read(node).ConfigureAwait(false), (SnmpException?)null);
             }
             catch (SnmpException failure)
             {
@@ -449,16 +463,30 @@ internal sealed partial class CliApp
             }
         })).ConfigureAwait(false);
 
-        foreach ((string target, IReadOnlyList<SnmpNeighbor>? neighbors, SnmpException? failure) in heard)
+        foreach ((string target, IReadOnlyList<T>? listed, SnmpException? failure) in heard)
         {
             if (failure is not null) await _error.WriteLineAsync($"fathom: {target}: {reach.Explain(failure, target)}").ConfigureAwait(false);
-            if (neighbors is null) continue;
+            if (listed is null) continue;
             await output.CommentAsync($"# {target}").ConfigureAwait(false);
-            await WriteAsync(output, target, neighbors).ConfigureAwait(false);
+            await write(output, target, listed).ConfigureAwait(false);
         }
 
         return CliExit.Of(heard.Count(one => one.Failure is null), [.. heard.Select(one => one.Failure).OfType<Exception>()]);
-    }, cancellationToken);
+    }
+
+    private static async Task WriteAsync(CliRecordWriter output, string target, IReadOnlyList<SnmpRoutingNeighbor> neighbors)
+    {
+        foreach (SnmpRoutingNeighbor neighbor in neighbors)
+        {
+            string protocol = SnmpRouting.Word(neighbor.Protocol);
+            string address = neighbor.Address?.ToString() ?? string.Empty;
+            string remoteAs = neighbor.RemoteAs?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            string up = neighbor.Up ? "true" : "false";
+            await output.WriteAsync(new CliRecord(
+                $"{protocol}\t{neighbor.RouterId ?? "-"}\t{(address.Length > 0 ? address : "-")}\t{neighbor.State}{(remoteAs.Length > 0 ? $"\tAS {remoteAs}" : "")}",
+                target, protocol, neighbor.RouterId ?? string.Empty, address, neighbor.State, up, remoteAs)).ConfigureAwait(false);
+        }
+    }
 
     private static async Task WriteAsync(CliRecordWriter output, string target, IReadOnlyList<SnmpNeighbor> neighbors)
     {

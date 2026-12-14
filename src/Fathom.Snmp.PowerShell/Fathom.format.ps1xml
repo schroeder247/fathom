@@ -580,6 +580,59 @@ Format-List *). Every type a cmdlet or the Fathom: drive writes has a view here 
       </ListControl>
     </View>
 
+    <!-- A routing neighbour: who the router talks a protocol to, where, and how far they have got. The protocol as
+         routers print it; the neighbour by its router id, which is how a network engineer names a router. -->
+    <View>
+      <Name>Fathom.SnmpRoutingNeighbor</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpRoutingNeighbor</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Target</Label><Width>18</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Protocol</Label><Width>8</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Neighbor</Label><Width>16</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Address</Label><Width>16</Width></TableColumnHeader>
+          <TableColumnHeader><Label>State</Label><Width>12</Width></TableColumnHeader>
+          <TableColumnHeader><Label>AS</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>switch ($_.Protocol) { 'Ospf' { 'OSPF' } 'Bgp' { 'BGP' } 'Isis' { 'IS-IS' } default { "$($_.Protocol)" } }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>RouterId</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Address</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>State</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>RemoteAs</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
+    <View>
+      <Name>Fathom.SnmpRoutingNeighbor.List</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpRoutingNeighbor</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem><PropertyName>Target</PropertyName></ListItem>
+              <ListItem><Label>Protocol</Label><ScriptBlock>switch ($_.Protocol) { 'Ospf' { 'OSPF' } 'Bgp' { 'BGP' } 'Isis' { 'IS-IS' } default { "$($_.Protocol)" } }</ScriptBlock></ListItem>
+              <ListItem><Label>Neighbor</Label><PropertyName>RouterId</PropertyName></ListItem>
+              <ListItem><PropertyName>Address</PropertyName></ListItem>
+              <ListItem><PropertyName>State</PropertyName></ListItem>
+              <ListItem><PropertyName>Up</PropertyName></ListItem>
+              <ListItem><Label>AS</Label><PropertyName>RemoteAs</PropertyName></ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+
     <!-- A cable: the device and port at each end, and what said it is there. -->
     <View>
       <Name>Fathom.SnmpLink</Name>

@@ -499,8 +499,8 @@ A request that can't work is refused before anything is sent, with exit code `2`
 
 ### Read
 
-1. [Use the CLI: With a configuration](../how-to/cli.md#with-a-configuration), for `identify`, `neighbors`, `links` and
-   `watch`, and [export](../how-to/cli.md#export).
+1. [Use the CLI: With a configuration](../how-to/cli.md#with-a-configuration), for `identify`, `neighbors`, `routing`,
+   `links` and `watch`, and [export](../how-to/cli.md#export).
 2. [Record a device, and play it back](../how-to/cli.md#record-a-device-and-play-it-back), and
    [What a configuration logs](../how-to/cli.md#what-a-configuration-logs).
 3. [trap](../how-to/cli.md#trap): a notification to a manager.
@@ -807,6 +807,7 @@ fathom get core-1 sysName --config fathom.yaml            # a target by name
 fathom get lab/dc-a sysName --config fathom.yaml          # every target of a scope
 fathom identify --config fathom.yaml                      # what every target is
 fathom neighbors core-1 --config fathom.yaml              # who is on each port
+fathom routing core-1 --config fathom.yaml                # OSPF neighbours, BGP peers, IS-IS adjacencies
 fathom links --config fathom.yaml                         # the cables between targets
 fathom watch --config fathom.yaml --output jsonl          # poll the configuration's watches
 fathom config validate --config fathom.yaml               # does it compose?

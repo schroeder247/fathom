@@ -119,6 +119,7 @@ Every task has a C# member, a cmdlet and a `fathom` command, and the command's h
 | Load a vendor's MIB | `Mibs:` in the configuration | `Import-SnmpMib` | `fathom mib import` |
 | Say what each device is | `IdentifyAsync` | `Get-SnmpIdentity` | `fathom identify` |
 | Find who is on each port, and the cables between devices | `NeighborsAsync`, `LinksAsync` | `Get-SnmpNeighbor`, `Get-SnmpLink` | `fathom neighbors`, `fathom links` |
+| Find who a router routes with: OSPF, BGP, IS-IS | `RoutingNeighborsAsync` | `Get-SnmpRoutingNeighbor` | `fathom routing` |
 | Poll on an interval | `Observe`, and the configuration's plane | `Watch-SnmpValue` | `fathom watch` |
 | Write a Zabbix or Prometheus template | `ZabbixTemplateExporter`, `PrometheusTemplateExporter` | `Export-SnmpTemplate` | `fathom export` |
 | Record a device, and read a recording | `SnapshotAsync` | `Export-SnmpSnapshot`, `Import-SnmpSnapshot` | `fathom snapshot`, `fathom serve` |

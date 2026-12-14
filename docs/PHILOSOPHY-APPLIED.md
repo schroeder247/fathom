@@ -1573,6 +1573,20 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   to live, so a name is looked up again on a fixed period (`HostRefresh`, five minutes) as well as on `NetworkChange`.
   Kept: the framework's resolver for the `Services:` section, and its laziness, so a resolver that cannot be built
   fails resolutions and not the host.
+- *The routing is a neighbour source, as the cables are.* Asked by the maintainer ("Do things that make sense for
+  routing. Like routing neighbors and protocols that make sense"). Read: OSPF, BGP and IS-IS, the three whose standard
+  MIBs every router family answers (OSPF-MIB, BGP4-MIB, ISIS-MIB) — not OSPFv3 (its neighbours are link-local
+  addresses, reachable only through the interface), BGP over IPv6 or EIGRP (vendor MIBs), nor RIP, and not route
+  tables, which are a walk of every prefix a router knows. A routing neighbour is the same query shape as an LLDP one:
+  one device's read (`RoutingNeighborsAsync`), and the scope's own walk for exploration, so a dark seed is one failure
+  among the answers (§5.9ai). Exploration follows only neighbours that are up — a BGP peer that never came up names an
+  address somebody typed, not a router — and identifies a router by its router id, the routing world's chassis id:
+  stable across links, so a router held at its loopback is not found again at a link address. `Networks` stays
+  required, and matters more here: an eBGP peer is somebody else's router by design. The record keeps every state,
+  since a peer that is down is the one an operator wants to see; the PowerShell view names the neighbour by its router
+  id, which is how network engineers name routers (a view is chosen case by case), and keeps `Up` for the list view. An IS-IS
+  system id is read as bytes, never as text, and never taken for an address: `0102.0304.0506` parses as an IPv4
+  address in .NET.
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

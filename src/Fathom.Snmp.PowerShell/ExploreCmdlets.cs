@@ -88,6 +88,28 @@ public sealed class GetSnmpNeighborCommand : SnmpCmdletBase
     }
 }
 
+/// <summary>Who a router talks routing to: its OSPF neighbours, BGP peers and IS-IS adjacencies, every state.</summary>
+[Cmdlet(VerbsCommon.Get, "SnmpRoutingNeighbor")]
+[OutputType(typeof(SnmpRoutingNeighbor))]
+public sealed class GetSnmpRoutingNeighborCommand : SnmpCmdletBase
+{
+    /// <summary>One protocol, <c>Ospf</c>, <c>Bgp</c> or <c>Isis</c>; every protocol when omitted.</summary>
+    [Parameter]
+    public SnmpRoutingProtocol? Protocol { get; set; }
+
+    /// <inheritdoc/>
+    protected override void ProcessTarget()
+    {
+        object target = Target is PSObject wrapped ? wrapped.BaseObject : Target;
+        ISnmpQueryable device = target is string name && Context.Environments.TryGet(name, out IFathomTargetNode? node) ? node : Open();
+        // Non-terminating, like every read: one dark router in a piped list must not end the read of the rest.
+        CancellationToken stopping = StoppingToken;
+        SnmpRoutingProtocol? protocol = Protocol;
+        if (!TryRun(async () => await device.RoutingNeighborsAsync(protocol, stopping).ConfigureAwait(false), out IReadOnlyList<SnmpRoutingNeighbor>? neighbors)) return;
+        foreach (SnmpRoutingNeighbor neighbor in neighbors) WriteObject(neighbor);
+    }
+}
+
 /// <summary>The cables between the devices of a scope: every device's neighbours joined to the scope's own devices.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpLink")]
 [OutputType(typeof(SnmpLink))]
@@ -191,7 +213,7 @@ internal static class SnmpArp
     }
 }
 
-/// <summary>Follow the cables: identify every device, and make each <c>lldp://</c> seed's neighbours targets, that many hops out.</summary>
+/// <summary>Follow the cables and the routing: identify every device, and make each neighbour source's neighbours (<c>lldp://</c>, <c>ospf://</c>, <c>bgp://</c>, <c>isis://</c>) targets, that many hops out.</summary>
 [Cmdlet(VerbsCommon.Find, "SnmpDevice")]
 [OutputType(typeof(SnmpTarget))]
 public sealed class FindSnmpDeviceCommand : PSCmdlet
