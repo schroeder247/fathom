@@ -24,7 +24,7 @@ Add-FathomScope [-Environment] <string> [-Path] <string> [-Community <string>] [
 
 Add-FathomScope writes the scope that -Path names under the environment -Environment names, and hands the configuration on. The environment is made on the way when the configuration does not have it yet.
 
-The cmdlet accepts a path of several segments (`dc-a/rack-4`; `\` and `:` separate segments too) and writes a scope inside a scope for it, but the context does not compose one: Set-FathomContext refuses a configuration in which a scope holds scopes. To group targets more finely than a scope, give them a tag (Add-SnmpTarget -Tags) and select on it with a policy (Add-FathomPolicy -When).
+The cmdlet accepts a path of several segments (`dc-a/rack-4`; `\` and `:` separate segments too) and writes a scope inside a scope for it: the targets beneath take the nearest level's words. To group targets across scopes, give them a tag (Add-SnmpTarget -Tags) and select on it with a policy (Add-FathomPolicy -When).
 
 The scope holds the same words an environment does — community, version, v3 user, timeout, retries, interval — and the targets beneath inherit them, the nearest level's word taking precedence. -Watches and -Policies assign entries of the configuration's `Watches:` and `Policies:` sections, by name, to every target beneath; the names must be declared in the configuration (Add-FathomWatch, Add-FathomPolicy) by the time it becomes the context, or Set-FathomContext refuses it naming the one that is missing. -Discover makes the scope find its targets instead of listing them.
 
@@ -80,14 +80,15 @@ Two scopes: core-2, under `dc-b`, takes that scope's timeout and retries, while 
 ```powershell
 $configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a/rack-4 -Timeout 1s
 Set-FathomContext -Properties $configuration
+Get-ChildItem -Path Fathom:\lab\dc-a -Name
 ```
 
 ```Output
-Set-FathomContext: the Fathom configuration is not usable:
-  • Fathom:Environments:lab:Scopes:dc-a:Scopes:rack-4: a scope cannot hold scopes; an environment holds sites and a site holds targets. Group finer than a site with a tag (Tags: { rack: b12 }) or a policy, which select a target wherever it sits.
+rack-4
+core-1
 ```
 
-A path of two segments writes a scope inside a scope, which the context refuses.
+A path of two segments writes a scope inside a scope, and the context composes it as a folder under `dc-a` on the `Fathom:` drive, beside the target `dc-a` already held.
 
 ### EXAMPLE 4
 ```powershell
@@ -158,7 +159,7 @@ Accept wildcard characters: False
 ```
 
 ### -Path
-The scope's name under the environment: `dc-a`. Writing a scope the configuration already has adds to it. A path of several segments (`dc-a/rack-4`; `/`, `\` and `:` all separate segments) is written as a scope inside a scope, which Set-FathomContext refuses.
+The scope's name under the environment: `dc-a`. Writing a scope the configuration already has adds to it. A path of several segments (`dc-a/rack-4`; `/`, `\` and `:` all separate segments) is written as a scope inside a scope.
 
 ```yaml
 Type: String

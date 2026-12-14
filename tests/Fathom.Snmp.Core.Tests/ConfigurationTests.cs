@@ -130,14 +130,13 @@ public class ConfigurationTests
     }
 
     /// <summary>
-    /// <b>One level of sites.</b> An environment holds sites and a site holds targets; a scope inside a scope
-    /// is refused where the configuration says it, because a target cannot sit in two branches and anything finer
-    /// than a site (a hall, a rack, a role) is a tag or a policy, which select a target wherever it sits.
+    /// <b>A scope may hold scopes.</b> A site, a hall, a rack: the tree is as deep as the deployment is, each level's
+    /// words cascading to the next, and the nearest level that speaks has the last word.
     /// </summary>
     [Fact]
-    public void A_scope_inside_a_scope_is_refused_where_the_configuration_says_it()
+    public async Task A_scope_inside_a_scope_is_a_level_of_the_tree()
     {
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => Tree("""
+        await using IFathomNode environment = Tree("""
         {
           "Fathom": {
             "Environments": {
@@ -147,6 +146,7 @@ public class ConfigurationTests
                     "Interval": "00:00:30",
                     "Scopes": {
                       "eu-west": {
+                        "Stagger": "00:00:02",
                         "Targets": [
                           {
                             "Address": "10.0.0.1"
@@ -160,10 +160,118 @@ public class ConfigurationTests
             }
           }
         }
+        """);
+
+        IFathomNode eu = Assert.Single(environment.Children);
+        IFathomNode west = Assert.Single(eu.Children);
+        Assert.Equal(("eu", "eu-west"), (Name(eu), Name(west)));
+        Assert.Equal(TimeSpan.FromSeconds(30), eu.PollOverrides?.Interval);
+        Assert.Equal(TimeSpan.FromSeconds(2), west.PollOverrides?.Stagger);
+        Assert.Equal("10.0.0.1", Name(Assert.Single(west.Children)));
+    }
+
+    /// <summary>
+    /// <b>A scope is named by its path.</b> <c>eu/eu-west</c> is the scope <c>eu-west</c> inside <c>eu</c>, so a deep
+    /// tree is written flat, each level once, and composes exactly as the nested form does. A level the path passes
+    /// through but nobody declared (<c>apac</c> and <c>apac/sg</c> here) says nothing and costs nothing.
+    /// </summary>
+    [Fact]
+    public async Task A_path_key_composes_the_same_tree_as_the_nesting()
+    {
+        await using IFathomNode environment = Tree("""
+        {
+          "Fathom": {
+            "Environments": {
+              "lab": {
+                "Scopes": {
+                  "eu": {
+                    "Interval": "00:00:30"
+                  },
+                  "eu/eu-west": {
+                    "Stagger": "00:00:02",
+                    "Targets": [
+                      {
+                        "Address": "10.0.0.1"
+                      }
+                    ]
+                  },
+                  "apac/sg/rack-1": {
+                    "Targets": [
+                      {
+                        "Address": "10.0.1.1"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+        """);
+
+        Assert.Equal(["apac", "eu"], environment.Children.Select(Name));                    // the configuration lists keys in order
+        IFathomNode eu = environment.Children[1];
+        IFathomNode west = Assert.Single(eu.Children);
+        Assert.Equal("eu-west", Name(west));
+        Assert.Equal(TimeSpan.FromSeconds(30), eu.PollOverrides?.Interval);
+        Assert.Equal(TimeSpan.FromSeconds(2), west.PollOverrides?.Stagger);
+        Assert.Equal("10.0.0.1", Name(Assert.Single(west.Children)));
+
+        IFathomNode apac = environment.Children[0];
+        Assert.Null(apac.PollOverrides);                                                     // declared by nobody: says nothing
+        IFathomNode rack = Assert.Single(Assert.Single(apac.Children).Children);
+        Assert.Equal("rack-1", Name(rack));
+        Assert.Equal("10.0.1.1", Name(Assert.Single(rack.Children)));
+    }
+
+    /// <summary>One path names one scope: written both as a path and nested, it is refused naming both places.</summary>
+    [Fact]
+    public void A_scope_declared_twice_is_refused_naming_both_places()
+    {
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => Tree("""
+        {
+          "Fathom": {
+            "Environments": {
+              "lab": {
+                "Scopes": {
+                  "eu": {
+                    "Scopes": {
+                      "eu-west": {}
+                    }
+                  },
+                  "eu/eu-west": {}
+                }
+              }
+            }
+          }
+        }
         """));
 
-        Assert.Contains("Fathom:Environments:lab:Scopes:eu:Scopes:eu-west", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("a scope cannot hold scopes", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("the scope 'eu/eu-west' is already declared at Fathom:Environments:lab:Scopes:eu:Scopes:eu-west", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A path with an empty segment names no scope, and is refused where it is written.</summary>
+    [Theory]
+    [InlineData("eu//eu-west")]
+    [InlineData("/eu")]
+    [InlineData("eu/")]
+    public void A_path_with_an_empty_segment_is_refused(string key)
+    {
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => Tree($$"""
+        {
+          "Fathom": {
+            "Environments": {
+              "lab": {
+                "Scopes": {
+                  "{{key}}": {}
+                }
+              }
+            }
+          }
+        }
+        """));
+
+        Assert.Contains($"Fathom:Environments:lab:Scopes:{key}: a scope path is names separated by '/'", refused.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A small deployment need not invent a scope; a target may sit straight under the root.</summary>

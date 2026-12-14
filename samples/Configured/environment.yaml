@@ -51,7 +51,7 @@ Fathom:
       Stagger: 00:00:01               # spread the scopes' first ticks across one second
 
       Scopes:
-        east:                     # a site: it holds targets, never another scope
+        east:                     # a site; a scope may hold scopes, keyed by path (east/rack-3)
           Interval: 00:00:01      # east polls every second
           Stagger: 00:00:01       # and spreads its own children across a second
           Variables:              # ADDED to whatever the levels above watch: "which objects does this device

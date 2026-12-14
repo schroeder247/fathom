@@ -777,6 +777,13 @@ complete while the configuration was not. And a policy states connection facts o
 a target polls is a statement about a plan travelling down to it, which is exactly what the tree is for.
 `PolicyTests` pins the selection, the precedence, the credential, the refusals, the round trip and the wire.
 
+**Revisited 2026-12-14: a scope may hold scopes, and its key is its path.** The ban on nesting was there because
+nesting had been standing in for *grouping*. With policies and tags carrying the cross-cutting facts, nesting is left
+with only *positioning* (a hall, a rack), which is a tree's own job, and the maintainer asked for depth without
+the YAML growing deeper. So the validator no longer refuses a scope inside a scope, and a key under `Scopes` may be
+a path (`dc-a/rack-4`), arranged into the tree at composition. One path names one scope; writing it twice is the
+refusal now. `ConfigurationTests.A_path_key_composes_the_same_tree_as_the_nesting` holds it.
+
 ### 5.9g Logging policy is a word at a level (general VIII.1, VII.2, III.4)
 
 The maintainer, 2026-09-07: "logging and error handling are paramount… determine logging policies as part of the

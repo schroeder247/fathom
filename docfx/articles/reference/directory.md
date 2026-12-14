@@ -64,8 +64,8 @@ Fathom:
 ---
 
 The first relative name under the base is an environment and the second is a site; an entry that carries an
-address is a device in that site. The configuration holds one level of sites, so an OU deeper than a site is not
-a level of it: its words and assignments are **folded** onto every device beneath it — the OUs from just
+address is a device in that site. The directory maps one level of sites, so an OU deeper than a site is not
+a level of the tree: its words and assignments are **folded** onto every device beneath it — the OUs from just
 under the site down to the device, nearest last, so the nearest word still wins exactly as a deeper level
 would have — and the OUs between the site and the device become the device's `ou` label (`dc-a`, or
 `floor2/switches` two OUs down), which a policy or a filter selects on: `Tag("ou") == "dc-a"`. A device directly under the base sits
