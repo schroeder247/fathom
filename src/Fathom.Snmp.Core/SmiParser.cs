@@ -268,13 +268,25 @@ public static partial class SmiParser
             // corpus's own form, entries comma-joined in the clause's order, IMPLIED where the module says it.
             Match index = IndexClause().Match(macroBody);
             Match augments = AugmentsClause().Match(macroBody);
+            // The conformance a module states (RFC 2580): a group's members, a compliance's mandatory and conditional
+            // groups. Read in this same pass, so what a device implements is generated from the compile it already has.
+            (string? members, string? mandatory, string? conditional) = kind switch
+            {
+                MibNodeKind.ObjectGroup or MibNodeKind.NotificationGroup or MibNodeKind.Notification
+                    => (Names(MembersClause().Matches(macroBody).Select(match => match.Groups["members"].Value)), null, null),
+                MibNodeKind.ModuleCompliance
+                    => (null, Names(MandatoryGroupsClause().Matches(macroBody).Select(match => match.Groups["groups"].Value)),
+                        Names(GroupClause().Matches(macroBody).Select(match => match.Groups["group"].Value))),
+                _ => ((string?)null, (string?)null, (string?)null),
+            };
             defs.Add(new SmiRawDefinition(name, moduleName, anchor, subs, kind, syntax, access, typeName,
                 units.Success ? units.Groups["units"].Value : null,
                 index.Success ? string.Join(",", index.Groups["index"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(entry => WhiteSpace().Replace(entry, " "))) : null,
                 augments.Success ? augments.Groups["row"].Value : null,
                 // The text an operator reads, as one paragraph: a module lays it out over indented lines, and
                 // that layout is the file's, not the meaning's.
-                description.Success ? WhiteSpace().Replace(description.Groups["text"].Value, " ").Trim() : null));
+                description.Success ? WhiteSpace().Replace(description.Groups["text"].Value, " ").Trim() : null,
+                members, mandatory, conditional));
         }
 
         foreach (Match m in PlainOid().Matches(clean))
@@ -525,6 +537,25 @@ public static partial class SmiParser
     private static partial Regex IndexClause();
     [GeneratedRegex(@"\bAUGMENTS\s*\{\s*(?<row>[A-Za-z][\w-]*)\s*\}")]
     private static partial Regex AugmentsClause();
+
+    // RFC 2580 §3.1, §4.1: the objects an OBJECT-GROUP collects, the notifications a NOTIFICATION-GROUP does.
+    [GeneratedRegex(@"\b(?:OBJECTS|NOTIFICATIONS)\s*\{(?<members>[^}]*)\}")]
+    private static partial Regex MembersClause();
+
+    // RFC 2580 §5.4.2: the groups a MODULE-COMPLIANCE requires; one clause per MODULE it names.
+    [GeneratedRegex(@"\bMANDATORY-GROUPS\s*\{(?<groups>[^}]*)\}")]
+    private static partial Regex MandatoryGroupsClause();
+
+    // RFC 2580 §5.4.3: a GROUP refinement, a group that is conditionally required. Not the tail of OBJECT-GROUP.
+    [GeneratedRegex(@"(?<![\w-])GROUP\s+(?<group>[A-Za-z][\w-]*)")]
+    private static partial Regex GroupClause();
+
+    // A clause's names, comma-joined in its order, as the corpus writes INDEX: null when it names none.
+    private static string? Names(IEnumerable<string> lists)
+    {
+        string joined = string.Join(",", lists.SelectMany(list => list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
+        return joined.Length == 0 ? null : joined;
+    }
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhiteSpace();
 }
@@ -546,7 +577,10 @@ public static partial class SmiParser
 /// </param>
 /// <param name="Augments">The row this row AUGMENTS (RFC 2578 §7.8), whose INDEX it shares.</param>
 /// <param name="Description">The DESCRIPTION clause (RFC 2578 §7.3), as one paragraph, when the definition carries one.</param>
-public sealed record SmiRawDefinition(string Name, string Module, string Anchor, IReadOnlyList<uint> SubIds, MibNodeKind Kind, string? Syntax, SmiAccess Access, string? SyntaxTypeName, string? Units = null, string? Index = null, string? Augments = null, string? Description = null);
+/// <param name="Members">An OBJECT-GROUP's OBJECTS or a NOTIFICATION-GROUP's NOTIFICATIONS (RFC 2580 §3.1, §4.1), comma-joined in order.</param>
+/// <param name="MandatoryGroups">A MODULE-COMPLIANCE's MANDATORY-GROUPS (RFC 2580 §5.4.2), every MODULE clause's, comma-joined.</param>
+/// <param name="ConditionalGroups">A MODULE-COMPLIANCE's GROUP refinements (RFC 2580 §5.4.3): required only where their DESCRIPTION's condition holds.</param>
+public sealed record SmiRawDefinition(string Name, string Module, string Anchor, IReadOnlyList<uint> SubIds, MibNodeKind Kind, string? Syntax, SmiAccess Access, string? SyntaxTypeName, string? Units = null, string? Index = null, string? Augments = null, string? Description = null, string? Members = null, string? MandatoryGroups = null, string? ConditionalGroups = null);
 
 /// <summary>One information module as parsed: its name (from its own header), the modules its IMPORTS clause references, and its definitions.</summary>
 /// <param name="Name">The module name — the identifier before <c>DEFINITIONS</c>, or the source name for a headerless fragment.</param>

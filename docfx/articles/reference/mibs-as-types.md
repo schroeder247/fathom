@@ -197,6 +197,37 @@ A table's typed rows hold the columns its module declares; a walk of the table o
 untyped read that takes a name — `fans.TableAsync("acmeFanTable")`, `fans.ReadAsync(["acmeFanChassis.0"])` — resolves it
 with the MIB the client names with, its module included, as a read on a target resolves with the tree's.
 
+## A module's groups are interfaces
+
+RFC 2580 says what an implementation of a module is: each OBJECT-GROUP collects the objects an implementation answers
+for, and each MODULE-COMPLIANCE names the groups it must have. The compiler reads these clauses in the same pass as
+everything else, and each one becomes an interface on the module's class:
+
+- A group is an interface whose members are the client's own reads of its objects. `IfMib.IIfGeneralInformationGroup`
+  has `GetIfTableAsync()`, `GetIfNumberAsync()` and the others.
+- A compliance is an interface that inherits the groups it mandates, so `IfMib.IIfCompliance3` is both
+  `IIfGeneralInformationGroup` and `ILinkUpDownNotificationsGroup`.
+- The module's `Client` implements all of them.
+
+A device says what it implements when the tree identifies it: its `sysORTable` lists the module, the group, or a
+compliance that mandates the group. That answer is already on the target, so asking is free:
+
+<!-- snippet: mibs-as-types-conformance -->
+```csharp
+IFathomTargetNode core = context.Environments.Targets["core-1"];
+bool compliant = core.Implements<IfMib.IIfCompliance3>();                         // what the device said when it was identified
+if (core.TryAs(out IfMib.IIfGeneralInformationGroup? interfaces))                 // IF-MIB's client, as the group it implements
+{
+    await using var lent = (IfMib.Client)interfaces;
+    return await interfaces.GetIfNumberAsync();
+}
+```
+
+`TryAs` mints the client over the target's own channel, borrowed as `GetClient` does, and only when the device
+implements the interface. A device that has not been identified yet implements nothing. The interface's
+`[MibConformance]` attribute carries the group's name, OID, module and members, which `MibConformances.Of<T>()`
+returns.
+
 ## The module names what arrives
 
 A typed read needs no MIB: on the wire the OID is the object's name, and the handle carries the OID, the type and

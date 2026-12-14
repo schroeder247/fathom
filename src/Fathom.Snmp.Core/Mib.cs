@@ -88,6 +88,14 @@ public sealed record MibNode : IComparable<MibNode>, IComparisonOperators<MibNod
     public string? Augments { get; init; }
 
     /// <summary>
+    /// <b>What this node names, by RFC 2580's conformance clauses</b> (and RFC 2578 §8's): an OBJECT-GROUP's objects,
+    /// a NOTIFICATION-GROUP's notifications, a NOTIFICATION-TYPE's varbinds, and a MODULE-COMPLIANCE's mandatory
+    /// groups. Empty for every other kind. This is what a device that implements a group answers for, and what a
+    /// compliance's interface inherits.
+    /// </summary>
+    public IReadOnlyList<string> Members { get; init; } = [];
+
+    /// <summary>
     /// <b>Whether this object would accept <paramref name="value"/></b> — RFC 3416 §4.2.5(6)'s question,
     /// asked of the thing that knows the answer.
     /// </summary>
