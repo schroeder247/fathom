@@ -401,6 +401,45 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Contains("isis neighbour '0102.0304.0506' of core-1 reports no address", refused.Exception.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A routing neighbour that lost its type on the way (here Select-Object *) is still read as one: never as the row
+    /// whose Target column names the router that reported it, which would read that router once per neighbour.
+    /// </summary>
+    [Fact]
+    public void A_routing_neighbour_that_lost_its_type_is_still_read_as_one()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("[Fathom.SnmpRoutingNeighbor]::new('core-1', 'Isis', '0102.0304.0506', $null, 'up', $true, $null) | Select-Object -Property * | Get-SnmpValue -Object sysName -Timeout 1s -Retries 0");
+
+        Assert.Empty(shell.Invoke());
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.Equal("NeighborNotAddressed", refused.FullyQualifiedErrorId.Split(',')[0]);
+    }
+
+    /// <summary>A piped routing neighbour is reached at an address, so it takes this call's words as an address does: -User among them.</summary>
+    [Fact]
+    public void A_piped_routing_neighbour_takes_the_call_s_words()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("[Fathom.SnmpRoutingNeighbor]::new('core-1', 'Ospf', '10.255.0.9', [ipaddress]'192.0.2.9', 'full', $true, $null) | Get-SnmpValue -Object sysName -User nosuch");
+
+        string said;
+        try
+        {
+            shell.Invoke();
+            said = string.Join("; ", shell.Streams.Error.Select(e => e.ToString()));
+        }
+        catch (RuntimeException thrown)
+        {
+            said = thrown.Message;
+        }
+
+        Assert.Contains("'nosuch' is not a user the context declares", said, StringComparison.Ordinal);
+    }
+
     /// <summary>The pipeline is the point: a cmdlet's output is objects, deserialised on reception, so the shell's own verbs compose on names.</summary>
     [Fact]
     public void The_output_composes_with_the_shell()

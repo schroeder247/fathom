@@ -37,6 +37,7 @@ public sealed class FathomDiscovery : IDisposable
     private readonly Func<ServiceEndpointResolver> _resolve;
     private ServiceEndpointResolver? _resolver;
     private int _asked;                                                     // refreshes asked for and not yet begun, the running one included
+    private volatile bool _disposed;                                        // set first by Dispose: what fires after it starts nothing
     private readonly IOptionsMonitor<FathomConfiguration> _options;
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, IReadOnlyList<EndPoint>> _endpoints = new(StringComparer.OrdinalIgnoreCase);
@@ -98,6 +99,7 @@ public sealed class FathomDiscovery : IDisposable
     // pool, not the callback's thread: the network-change and file-watch threads are the framework's.
     private void RefreshSoon()
     {
+        if (_disposed) return;                                                // a timer or an event that fired as it was disposed
         if (Interlocked.Increment(ref _asked) == 1) Fire(Task.Run(RefreshingAsync));
     }
 
@@ -168,6 +170,7 @@ public sealed class FathomDiscovery : IDisposable
         try
         {
             EndPoint[] endpoints;
+            bool moved = false;
             // A neighbour source is learned by exploring the tree (FathomEnvironments.ExploreAsync), not resolved
             // here: the resolver has no device to ask. Until then it names nothing, which composes as nothing.
             if (FathomEnvironments.IsNeighborSource(service)) return false;
@@ -179,17 +182,26 @@ public sealed class FathomDiscovery : IDisposable
             else
             {
                 ServiceEndpointSource source = await Resolver.GetEndpointsAsync(service, cancellationToken).ConfigureAwait(false);
-                endpoints = [.. await LookedUpAsync(source.Endpoints.Select(endpoint => endpoint.EndPoint), cancellationToken).ConfigureAwait(false)];
+                EndPoint[] given = [.. source.Endpoints.Select(endpoint => endpoint.EndPoint)];
+                if (given is [DnsEndPoint named] && string.Equals(named.Host, service, StringComparison.OrdinalIgnoreCase))
+                {
+                    // The name the resolver hands on as itself -- a bare host name, a target's address: every address it
+                    // answers is a device's.
+                    endpoints = await LookedUpAsync(named, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    (endpoints, moved) = await ListedAsync(given, cancellationToken).ConfigureAwait(false);
+                }
                 // Followed: the source's token fires once, when what it resolved to changes -- a configuration
                 // reload -- and that is a resolution again, with a fresh token to follow.
                 IDisposable following = source.ChangeToken.RegisterChangeCallback(state => Fire(ChangedAsync((string)state!)), service);
                 _following.AddOrUpdate(service, following, (_, previous) => { previous.Dispose(); return following; });
+                if (_disposed) { following.Dispose(); return false; }               // disposed while it resolved: follow nothing
             }
 
             FathomLog.Discovered(_logger, service, endpoints.Length);
-            bool changed = !_endpoints.TryGetValue(service, out IReadOnlyList<EndPoint>? before) || !before.SequenceEqual(endpoints);
-            _endpoints[service] = endpoints;
-            return changed;
+            return Remember(service, endpoints) | moved;
         }
 #pragma warning disable CA1031 // a name that will not resolve leaves the last known endpoints in place, and says so
         catch (Exception failure) when (failure is not OperationCanceledException)
@@ -200,25 +212,52 @@ public sealed class FathomDiscovery : IDisposable
         }
     }
 
-    // A name the resolver hands on as itself -- a bare hostname, or one the Services: section lists -- looked up by the
-    // operating system, every address it answers a device's; an address passes through. A name that does not resolve
-    // throws, which the caller logs, leaving what the name resolved to last.
-    private static async Task<List<EndPoint>> LookedUpAsync(IEnumerable<EndPoint> endpoints, CancellationToken cancellationToken)
+    // What a service resolved to, kept; whether that is a change.
+    private bool Remember(string key, EndPoint[] endpoints)
     {
-        var found = new List<EndPoint>();
-        foreach (EndPoint endpoint in endpoints)
+        bool changed = !_endpoints.TryGetValue(key, out IReadOnlyList<EndPoint>? before) || !before.SequenceEqual(endpoints);
+        _endpoints[key] = endpoints;
+        return changed;
+    }
+
+    // A Services: list, as targets. A name it lists is a target of its own, named by that name: each looked up on its own,
+    // all at once, and what each answered kept under the name, which is where Resolve finds it -- so the channel built for
+    // it needs no lookup of its own, and a name whose server is down for a while keeps the address it had. A name that has
+    // never resolved is left out, and said: composed, its channel would have to look it up, and fail the tree's
+    // composition with it. One name that does not resolve fails no other, and the list follows its configuration still.
+    private async Task<(EndPoint[] Endpoints, bool Moved)> ListedAsync(EndPoint[] listed, CancellationToken cancellationToken)
+    {
+        int moved = 0;
+        bool[] keep = await Task.WhenAll(listed.Select(async endpoint =>
         {
-            if (endpoint is not DnsEndPoint named)
+            if (endpoint is not DnsEndPoint named) return true;
+            try
             {
-                found.Add(endpoint);
-                continue;
+                if (Remember(named.Host, await LookedUpAsync(named, cancellationToken).ConfigureAwait(false))) Interlocked.Exchange(ref moved, 1);
+                return true;
             }
+            catch (Exception failure) when (failure is System.Net.Sockets.SocketException or ArgumentException)
+            {
+                FathomLog.DiscoveryFailed(_logger, failure, named.Host);
+                return _endpoints.ContainsKey(named.Host);
+            }
+        })).ConfigureAwait(false);
+        return ([.. listed.Where((_, i) => keep[i])], moved != 0);
+    }
 
-            IPAddress[] addresses = await Dns.GetHostAddressesAsync(named.Host, named.AddressFamily, cancellationToken).ConfigureAwait(false);
-            found.AddRange(addresses.Select(address => new IPEndPoint(address, named.Port)));
-        }
-
-        return found;
+    // A host name, looked up by the operating system, every address it answers a device's. In a fixed order -- IPv4
+    // first, then by the address's bytes -- because a server that rotates its records answers the same set in another
+    // order, and that is no change: it must not recompose the tree, nor move a target to another of its addresses. A
+    // name that does not resolve throws, as does one that resolves to nothing, which the caller logs, leaving what the
+    // name resolved to last.
+    private static async Task<EndPoint[]> LookedUpAsync(DnsEndPoint named, CancellationToken cancellationToken)
+    {
+        IPAddress[] addresses = await Dns.GetHostAddressesAsync(named.Host, named.AddressFamily, cancellationToken).ConfigureAwait(false);
+        if (addresses.Length == 0) throw new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.HostNotFound);
+        return [.. addresses
+            .OrderBy(address => address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1)
+            .ThenBy(address => Convert.ToHexString(address.GetAddressBytes()), StringComparer.Ordinal)
+            .Select(address => new IPEndPoint(address, named.Port))];
     }
 
     // Work started from a callback: its failures are the resolver's, already logged; nothing awaits it.
@@ -267,6 +306,7 @@ public sealed class FathomDiscovery : IDisposable
     /// <summary>Stop following: the network, the configuration, the period, and every source's change token. The resolver is the container's.</summary>
     public void Dispose()
     {
+        _disposed = true;
         _period.Dispose();
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
         _documentChanges?.Dispose();

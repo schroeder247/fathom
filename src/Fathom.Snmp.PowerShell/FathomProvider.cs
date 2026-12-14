@@ -151,7 +151,7 @@ public sealed class FathomProvider : NavigationCmdletProvider
                 if (context.Mib.Modules.TryGetValue(module, out MibModule? known)) yield return new ModuleLocation(context, node, known);
         }
 
-        private static readonly string[] Standard = ["SNMPv2-MIB", "IF-MIB", "IP-MIB", "LLDP-MIB", "BRIDGE-MIB", "ENTITY-MIB", "HOST-RESOURCES-MIB"];
+        private static readonly string[] Standard = ["SNMPv2-MIB", "IF-MIB", "IP-MIB", "LLDP-MIB", "BRIDGE-MIB", "ENTITY-MIB", "HOST-RESOURCES-MIB", "OSPF-MIB", "BGP4-MIB", "ISIS-MIB"];
     }
 
     private sealed class ModuleLocation(FathomContext context, IFathomTargetNode node, MibModule module) : Location(module.Name, true)

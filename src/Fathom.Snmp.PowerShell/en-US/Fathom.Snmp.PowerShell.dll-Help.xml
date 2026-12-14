@@ -862,7 +862,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Discover</maml:name>
         <maml:description>
-          <maml:para>Where the scope's targets come from when it does not list them: a network in CIDR notation to sweep (`10.40.0.0/22`), a hostname, or a neighbour's cables (`lldp://core-1`). Written as the scope's `Discover:` section, with the -Community, -Version and -User of the same call.</maml:para>
+          <maml:para>Where the scope's targets come from when it does not list them: a network in CIDR notation to sweep (`10.40.0.0/22`), a hostname, a neighbour's cables (`lldp://core-1`), or the routers a seed routes with (`ospf://core-1`, `bgp://core-1`, `isis://core-1`). Written as the scope's `Discover:` section, with the -Community, -Version and -User of the same call.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -892,7 +892,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Networks</maml:name>
         <maml:description>
-          <maml:para>The networks a -Discover source may discover into, in CIDR notation (`10.0.0.0/8`); `0.0.0.0/0` and `::/0` together are every address there is (membership is per family, so `0.0.0.0/0` alone leaves out an IPv6-only neighbour). A discovered address in none of them does not become a target. A neighbour source (`lldp://`) must name at least one, and a configuration that names none is refused when it binds: every other source states its own extent — a sweep is a prefix, a hostname is one device — so a neighbour's cables are the one source that has to say what they reach.</maml:para>
+          <maml:para>The networks a -Discover source may discover into, in CIDR notation (`10.0.0.0/8`); `0.0.0.0/0` and `::/0` together are every address there is (membership is per family, so `0.0.0.0/0` alone leaves out an IPv6-only neighbour). A discovered address in none of them does not become a target. A neighbour source (`lldp://`, `ospf://`, `bgp://`, `isis://`) must name at least one, and a configuration that names none is refused when it binds: every other source states its own extent — a sweep is a prefix, a hostname is one device — so a neighbour's cables or routing are the one source that has to say what they reach.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
@@ -3223,7 +3223,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor or SnmpRoutingNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -3590,7 +3590,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor or SnmpRoutingNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -3669,6 +3669,14 @@ Which target a call addresses, and the lab the examples below run against, are w
         </dev:type>
         <maml:description>
           <maml:para>A neighbour another device heard: the device at the other end of the cable.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.SnmpRoutingNeighbor</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A routing neighbour, from Get-SnmpRoutingNeighbor: the router at its address.</maml:para>
         </maml:description>
       </command:inputType>
     </command:inputTypes>
@@ -4644,7 +4652,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor or SnmpRoutingNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -5393,7 +5401,7 @@ Get-SnmpMibNode: no loaded module is called 'NO-SUCH-MIB'; the corpus holds 105 
     <maml:description>
       <maml:para>Get-SnmpModule reads every object a MIB module defines from a device — one GET for the module's scalars and one walk per table — into the module's compiled `Snapshot`, the object the SDK's `SnapshotAsync&lt;TSnapshot&gt;` returns in C#: every scalar a typed property, every table a dictionary of its compiled rows keyed by their typed INDEX, in index order. From there it is plain objects: `$m.IfTable[3].IfDescr` is a property read, never a request.
 
-A module is compiled when the SDK ships it typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB) or Import-SnmpMib compiled it. A module has no generic shape — Invoke-SnmpWalk is the explorer for a subtree — so a module the MIB knows only by name is refused with the error `MibModuleNotCompiled`, saying to import its file, and a name no loaded module has is refused with `UnknownMibModule`.
+A module is compiled when the SDK ships it typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB, OSPF-MIB, BGP4-MIB, ISIS-MIB) or Import-SnmpMib compiled it. A module has no generic shape — Invoke-SnmpWalk is the explorer for a subtree — so a module the MIB knows only by name is refused with the error `MibModuleNotCompiled`, saying to import its file, and a name no loaded module has is refused with `UnknownMibModule`.
 
 The snapshot carries the Target it came from; several targets piped in are read side by side, at most -ThrottleLimit at once. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
     </maml:description>
@@ -5500,7 +5508,7 @@ The snapshot carries the Target it came from; several targets piped in are read 
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), a routing neighbour from Get-SnmpRoutingNeighbor (the router at its address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -5579,6 +5587,14 @@ The snapshot carries the Target it came from; several targets piped in are read 
         </dev:type>
         <maml:description>
           <maml:para>A neighbour heard over LLDP, from Get-SnmpNeighbor.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.SnmpRoutingNeighbor</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A routing neighbour, from Get-SnmpRoutingNeighbor: the router at its address.</maml:para>
         </maml:description>
       </command:inputType>
       <command:inputType>
@@ -5759,7 +5775,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor or SnmpRoutingNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -5828,6 +5844,14 @@ Which target a call addresses, and the lab the examples below run against, are w
         </dev:type>
         <maml:description>
           <maml:para>A neighbour another device heard: the device at the other end of the cable.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.SnmpRoutingNeighbor</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A routing neighbour, from Get-SnmpRoutingNeighbor: the router at its address.</maml:para>
         </maml:description>
       </command:inputType>
     </command:inputTypes>
@@ -5902,10 +5926,10 @@ core-1             sysName                      core-1</maml:para>
         </maml:introduction>
         <dev:code>Get-SnmpNeighbor -Target 127.0.0.1:1162 | Format-List -Property Local, SystemName, PortId</dev:code>
         <dev:remarks>
-          <maml:para>Local      : device:Gi1/0/24
+          <maml:para>Local      : 127.0.0.1:1162:Gi1/0/24
 SystemName : core-1
 PortId     : Gi1/0/1</maml:para>
-          <maml:para>Read through an address, the local port is named `device`, since only a target of the context has a name to give it.</maml:para>
+          <maml:para>Read through an address, the local port is named by that address: the name the device has here.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -6251,6 +6275,18 @@ AS       :</maml:para>
         <maml:title>--------- EXAMPLE 6 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
+        <dev:code>Get-SnmpRoutingNeighbor -Target 127.0.0.1:1162 -Protocol Ospf | Format-Table -Property Target, RouterId, State</dev:code>
+        <dev:remarks>
+          <maml:para>Target          RouterId   State
+------          --------   -----
+127.0.0.1:1162 10.255.0.1 full</maml:para>
+          <maml:para>Read through an address, the router that reported each neighbour is named by that address, so neighbours read from several addresses still say whose they are.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 7 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
         <dev:code>Get-SnmpRoutingNeighbor -Target 127.0.0.1:1 -Timeout 1s</dev:code>
         <dev:remarks>
           <maml:para>Get-SnmpRoutingNeighbor: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:para>
@@ -6287,7 +6323,7 @@ AS       :</maml:para>
       <command:noun>SnmpTable</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpTable walks the table -Table names and shapes what came back. A table the context knows as a type — every table of the modules the SDK ships typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB) and of every module Import-SnmpMib compiled — comes back as its compiled records, the same objects the SDK's `TableAsync` returns in C#: `ifTable` is `Fathom.Mibs.IfMib+IfEntry`, one property per column, each typed as its MIB declares it — an enumerated INTEGER is an enum (`Up`, and `-eq up` still matches), a counter a `Counter32`, TimeTicks a TimeSpan, a MAC a PhysicalAddress, an OID an Oid — and the INDEX columns are properties too (`IfIndex`), decoded from the row's arcs. A table with no compiled type comes back as the SDK's generic `Fathom.SnmpRow`, with a property per column the device answered and Index as text.
+      <maml:para>Get-SnmpTable walks the table -Table names and shapes what came back. A table the context knows as a type — every table of the modules the SDK ships typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB, OSPF-MIB, BGP4-MIB, ISIS-MIB) and of every module Import-SnmpMib compiled — comes back as its compiled records, the same objects the SDK's `TableAsync` returns in C#: `ifTable` is `Fathom.Mibs.IfMib+IfEntry`, one property per column, each typed as its MIB declares it — an enumerated INTEGER is an enum (`Up`, and `-eq up` still matches), a counter a `Counter32`, TimeTicks a TimeSpan, a MAC a PhysicalAddress, an OID an Oid — and the INDEX columns are properties too (`IfIndex`), decoded from the row's arcs. A table with no compiled type comes back as the SDK's generic `Fathom.SnmpRow`, with a property per column the device answered and Index as text.
 
 Either way every row carries the Target it came from, so rows from many targets still say whose they are, and Where-Object, Sort-Object, Format-Table, Export-Csv and ConvertTo-Json work on them directly. Property names are case-insensitive in PowerShell, so `ifOperStatus` and `IfOperStatus` name the same column. The default view is the target, the INDEX columns and the first columns after them, four in all; name the columns you want with Format-Table or Select-Object, or see them all with `Select-Object -Property *`.
 
@@ -6414,7 +6450,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), a routing neighbour from Get-SnmpRoutingNeighbor (the router at its address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -6493,6 +6529,14 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
         </dev:type>
         <maml:description>
           <maml:para>A neighbour heard over LLDP, from Get-SnmpNeighbor.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.SnmpRoutingNeighbor</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A routing neighbour, from Get-SnmpRoutingNeighbor: the router at its address.</maml:para>
         </maml:description>
       </command:inputType>
       <command:inputType>
@@ -6830,7 +6874,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), a routing neighbour from Get-SnmpRoutingNeighbor (the router at its address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -6909,6 +6953,14 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
         </dev:type>
         <maml:description>
           <maml:para>A neighbour heard over LLDP, from Get-SnmpNeighbor.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.SnmpRoutingNeighbor</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A routing neighbour, from Get-SnmpRoutingNeighbor: the router at its address.</maml:para>
         </maml:description>
       </command:inputType>
       <command:inputType>
@@ -8039,7 +8091,7 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), a routing neighbour from Get-SnmpRoutingNeighbor (the router at its address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -8118,6 +8170,14 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
         </dev:type>
         <maml:description>
           <maml:para>A neighbour heard over LLDP, from Get-SnmpNeighbor.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.SnmpRoutingNeighbor</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A routing neighbour, from Get-SnmpRoutingNeighbor: the router at its address.</maml:para>
         </maml:description>
       </command:inputType>
       <command:inputType>
@@ -9990,7 +10050,7 @@ Get-SnmpValue -Target core-2 -Object sysName | ForEach-Object -Process { [string
     <maml:description>
       <maml:para>Set-SnmpIdentify is one of the configuration's verbs (New-FathomConfiguration, Add-FathomEnvironment, Add-FathomWatch and the rest): it writes the configuration's `Identify:` section and hands the configuration on down the pipeline. Given no -Configuration it starts a new one.
 
-A configuration with an Identify section asks every device what it is when its context starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets over LLDP (`Discover: lldp://...`), the same pass explores -Hops cables out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does.
+A configuration with an Identify section asks every device what it is when its context starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets from a seed's neighbours — over LLDP (`Discover: lldp://...`) or a routing protocol (`ospf://...`, `bgp://...`, `isis://...`) — the same pass explores -Hops hops out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does.
 
 The section is written whole: each call replaces the Identify section the configuration had, so a -Hops given without -Every leaves no period.
 
@@ -10049,7 +10109,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Hops</maml:name>
         <maml:description>
-          <maml:para>How many cables out an exploration follows from each `lldp://` seed a scope discovers from. 1 to 16, refused at binding otherwise (as the configuration refuses `Identify:Hops` outside that range at start); 1 when not given.</maml:para>
+          <maml:para>How many hops out an exploration follows from each neighbour source's seed (`lldp://`, `ospf://`, `bgp://`, `isis://`) a scope discovers from. 1 to 16, refused at binding otherwise (as the configuration refuses `Identify:Hops` outside that range at start); 1 when not given.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
         <dev:type>
@@ -10164,7 +10224,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
   Identify:
     Every: 01:00:00
     Hops: 2</maml:para>
-          <maml:para>Ask again every hour, and follow LLDP two cables out from each `lldp://` seed: the section as a file writes it.</maml:para>
+          <maml:para>Ask again every hour, and follow each neighbour source (`lldp://`, `ospf://`, `bgp://`, `isis://`) two hops out: the section as a file writes it.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -10351,7 +10411,7 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), a routing neighbour from Get-SnmpRoutingNeighbor (the router at its address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -10459,6 +10519,14 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
         </dev:type>
         <maml:description>
           <maml:para>A neighbour heard over LLDP, from Get-SnmpNeighbor.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.SnmpRoutingNeighbor</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A routing neighbour, from Get-SnmpRoutingNeighbor: the router at its address.</maml:para>
         </maml:description>
       </command:inputType>
       <command:inputType>
@@ -10701,7 +10769,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor or SnmpRoutingNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -10780,6 +10848,14 @@ Which target a call addresses, and the lab the examples below run against, are w
         </dev:type>
         <maml:description>
           <maml:para>A neighbour another device heard: the device at the other end of the cable.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.SnmpRoutingNeighbor</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A routing neighbour, from Get-SnmpRoutingNeighbor: the router at its address.</maml:para>
         </maml:description>
       </command:inputType>
     </command:inputTypes>

@@ -22,7 +22,8 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 
   It serves two switches on loopback until Ctrl+C: **core-1** on `127.0.0.1:1161` and **core-2** on
   `127.0.0.1:1162`, community `public`. Each answers SNMPv2-MIB, IF-MIB, LLDP-MIB and IP-MIB, says over
-  LLDP that its first port is cabled to the other, and holds one ARP entry.
+  LLDP that its first port is cabled to the other, and holds one ARP entry. They also route: OSPF and IS-IS to
+  each other, iBGP between their loopbacks, and two upstream BGP sessions on core-1, one of them down.
 - The PowerShell prompt is at the repository root too, so `./samples/Lab/lab.yaml` resolves.
 
 ## Recipes

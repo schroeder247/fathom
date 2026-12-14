@@ -22,7 +22,7 @@ Set-SnmpIdentify [-Every <TimeSpan>] [-Hops <Int32>] [-Configuration <FathomConf
 
 Set-SnmpIdentify is one of the configuration's verbs (New-FathomConfiguration, Add-FathomEnvironment, Add-FathomWatch and the rest): it writes the configuration's `Identify:` section and hands the configuration on down the pipeline. Given no -Configuration it starts a new one.
 
-A configuration with an Identify section asks every device what it is when its context starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets over LLDP (`Discover: lldp://...`), the same pass explores -Hops cables out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does.
+A configuration with an Identify section asks every device what it is when its context starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets from a seed's neighbours — over LLDP (`Discover: lldp://...`) or a routing protocol (`ospf://...`, `bgp://...`, `isis://...`) — the same pass explores -Hops hops out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does.
 
 The section is written whole: each call replaces the Identify section the configuration had, so a -Hops given without -Every leaves no period.
 
@@ -115,7 +115,7 @@ Fathom:
     Hops: 2
 ```
 
-Ask again every hour, and follow LLDP two cables out from each `lldp://` seed: the section as a file writes it.
+Ask again every hour, and follow each neighbour source (`lldp://`, `ospf://`, `bgp://`, `isis://`) two hops out: the section as a file writes it.
 
 ## PARAMETERS
 
@@ -135,7 +135,7 @@ Accept wildcard characters: False
 ```
 
 ### -Hops
-How many cables out an exploration follows from each `lldp://` seed a scope discovers from. 1 to 16, refused at binding otherwise (as the configuration refuses `Identify:Hops` outside that range at start); 1 when not given.
+How many hops out an exploration follows from each neighbour source's seed (`lldp://`, `ospf://`, `bgp://`, `isis://`) a scope discovers from. 1 to 16, refused at binding otherwise (as the configuration refuses `Identify:Hops` outside that range at start); 1 when not given.
 
 ```yaml
 Type: Int32

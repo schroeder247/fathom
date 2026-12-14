@@ -218,7 +218,7 @@ internal static class SnmpArp
 [OutputType(typeof(SnmpTarget))]
 public sealed class FindSnmpDeviceCommand : PSCmdlet
 {
-    /// <summary>How many cables out to follow: 1 to 16.</summary>
+    /// <summary>How many hops out to follow from each neighbour source: 1 to 16.</summary>
     [Parameter(Position = 0)]
     [ValidateRange(1, 16)]
     public int Hops { get; set; } = 1;

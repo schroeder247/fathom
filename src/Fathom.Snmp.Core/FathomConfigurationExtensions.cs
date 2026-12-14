@@ -192,7 +192,7 @@ public static class FathomConfigurationExtensions
     /// </summary>
     /// <param name="configuration">The configuration.</param>
     /// <param name="every">How often to ask again; once, at start, when <see langword="null"/>.</param>
-    /// <param name="hops">How many cables out to explore from each seed.</param>
+    /// <param name="hops">How many hops out to explore from each seed.</param>
     public static FathomConfiguration WithIdentify(this FathomConfiguration configuration, TimeSpan? every = null, int hops = 1)
         => Set(configuration, o => o.Identify = new SnmpIdentifyOptions { Every = every, Hops = hops });
 

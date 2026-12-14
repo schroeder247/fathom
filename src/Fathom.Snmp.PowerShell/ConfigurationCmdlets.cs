@@ -592,7 +592,7 @@ public sealed class SetSnmpIdentifyCommand : FathomConfigurationCmdlet
     [Parameter]
     [IntervalTransformation]
     public TimeSpan? Every { get; set; }
-    /// <summary>How many cables out to follow: 1 to 16.</summary>
+    /// <summary>How many hops out to follow from each neighbour source: 1 to 16.</summary>
     [Parameter]
     [ValidateRange(1, 16)]
     public int Hops { get; set; } = 1;

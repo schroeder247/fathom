@@ -389,6 +389,17 @@ public sealed class ConfigOptionTests : IAsyncLifetime
         Assert.Equal(0, code);
         Assert.Equal(["target,protocol,neighbor,address,state,up,remote_as", "edge-1,bgp,192.0.2.1,192.0.2.1,established,true,64500"], output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
+        // As JSON, the values as they are: up a boolean, the AS a number, what an OSPF neighbour has no AS for null.
+        (code, output, _) = await Cli.RunAsync("routing", "edge-1", "--output", "json", "--config", path);
+        Assert.Equal(0, code);
+        using (System.Text.Json.JsonDocument json = System.Text.Json.JsonDocument.Parse(output))
+        {
+            System.Text.Json.JsonElement ospf = json.RootElement[0], bgp = json.RootElement[1];
+            Assert.Equal(System.Text.Json.JsonValueKind.True, ospf.GetProperty("up").ValueKind);
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, ospf.GetProperty("remote_as").ValueKind);
+            Assert.Equal(64500, bgp.GetProperty("remote_as").GetInt64());
+        }
+
         (code, _, error) = await Cli.RunAsync("routing", "edge-1", "--protocol", "eigrp", "--config", path);
         Assert.Equal(2, code);
         Assert.Contains("--protocol takes ospf, bgp or isis, not 'eigrp'", error, StringComparison.Ordinal);

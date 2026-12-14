@@ -626,14 +626,18 @@ A scope whose targets come from a service instead of a list.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Service` | string | a name the framework's service discovery resolves: the `Services:` section of configuration (`Services:switches:snmp: [10.0.0.1, ...]`), a hostname, a network in CIDR notation (IPv4, no wider than /16: a target per host address), or a seed device's neighbours: over LLDP (`lldp://core-1`; `lldp://*` for every device already in the scope), or over a routing protocol (`ospf://core-1`, `bgp://core-1`, `isis://core-1`, each with `*` too) |
-| `Networks` | list | the networks this source may discover into, in CIDR notation (`[10.0.0.0/8, 192.168.0.0/16]`); `[0.0.0.0/0, ::/0]` is every address there is — both, because membership is per family, so `0.0.0.0/0` alone leaves out a neighbour that advertises only an IPv6 management address. A discovered address in none of them does not become a target. **A neighbour source (`lldp://`, `ospf://`, `bgp://`, `isis://`) must name at least one** — every other source states its own extent (a sweep is a prefix, `Services:` is a list, a hostname is one device), so this is the only one that has to say what it reaches, and a configuration that does not say is refused where it is written |
+| `Networks` | list | the networks this source may discover into, in CIDR notation (`[10.0.0.0/8, 192.168.0.0/16]`); `[0.0.0.0/0, ::/0]` is every address there is — both, because membership is per family, so `0.0.0.0/0` alone leaves out a neighbour that advertises only an IPv6 management address. A discovered address in none of them does not become a target. **A neighbour source (`lldp://`, `ospf://`, `bgp://`, `isis://`) must name at least one** — every other source states its own extent (a sweep is a prefix, `Services:` is a list, a hostname is the addresses it answers), so this is the only one that has to say what it reaches, and a configuration that does not say is refused where it is written |
 | `Community`, `User`, `Version` | as a target's | what every discovered target is spoken to with |
 | `Tags` | map | what every discovered target is — `{ source: sweep, site: branch }` — so a swept range is selectable afterwards |
 | `Channel` | section | the wire words for every discovered target |
 
 Discovered targets arrive and leave under a reader that is never restarted: the source's change token
 (a configuration reload; for a host name, the operating system's lookup again every five minutes and whenever the
-host's addresses change) is the same reconcile a configuration change takes.
+host's addresses change) is the same reconcile a configuration change takes. A bare host name as the `Service` is a
+target per address it answers. A name the `Services:` section lists is one target named by that name, looked up on
+its own: one that has never resolved is left out and said (1012) without costing the rest of the list, and one whose
+server stops answering keeps the address it had. Addresses are kept in a fixed order, IPv4 first, so a server that
+rotates its records changes nothing.
 
 **Neighbours.** `lldp://<seed>` names nothing until the tree explores: `root.ExploreAsync(hops)` identifies
 every device, reads the seed's LLDP neighbours, and the management address each neighbour reports becomes a
@@ -657,8 +661,16 @@ link-local one; an OSPF neighbour on an unnumbered link at its router id, by cus
 that is not up names nothing yet: a BGP peer that never came up is an address somebody once typed. A router the tree
 already holds is recognised by the router id it says is its own (`ospfRouterId`, `bgpIdentifier`, `isisSysID`),
 whatever address the neighbour is reached at, and a router two seeds hear is discovered once, as one target per
-router id. `Networks` matters most here: an eBGP peer is a router in somebody else's company, and lands outside
-them (information 1034, naming the source and the addresses it left out). BGP4-MIB carries IPv4 peers;
+router id. A router is claimed once one of its addresses is taken, so one heard first at an address outside the
+`Networks` is still found where a later seed hears it inside. `Networks` matters most here: an eBGP peer is a router
+in somebody else's company, and lands outside them (information 1034, naming the source and the addresses it left
+out).
+
+**Two sources, one device.** When two neighbour sources reach the same device — OSPF at a link address and BGP at
+its loopback, or LLDP and OSPF — the source written first in the configuration holds it, and a later source leaves
+it to that one once its copy is in the tree; the one pass before that, the device is held twice. An environment is
+its own address space: what one environment holds or learned is no other's, so `ospf://*` in two environments is
+two sources with two answers. BGP4-MIB carries IPv4 peers;
 OSPFv3, BGP over IPv6 and EIGRP live in vendor or newer MIBs and are not followed.
 
 ## `Targets`

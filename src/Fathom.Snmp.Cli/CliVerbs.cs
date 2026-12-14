@@ -481,10 +481,10 @@ internal sealed partial class CliApp
             string protocol = SnmpRouting.Word(neighbor.Protocol);
             string address = neighbor.Address?.ToString() ?? string.Empty;
             string remoteAs = neighbor.RemoteAs?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-            string up = neighbor.Up ? "true" : "false";
+            // The values as they are, for JSON: up a boolean, the AS a number, what a neighbour does not report null.
             await output.WriteAsync(new CliRecord(
                 $"{protocol}\t{neighbor.RouterId ?? "-"}\t{(address.Length > 0 ? address : "-")}\t{neighbor.State}{(remoteAs.Length > 0 ? $"\tAS {remoteAs}" : "")}",
-                target, protocol, neighbor.RouterId ?? string.Empty, address, neighbor.State, up, remoteAs)).ConfigureAwait(false);
+                target, protocol, neighbor.RouterId, neighbor.Address?.ToString(), neighbor.State, neighbor.Up, (long?)neighbor.RemoteAs)).ConfigureAwait(false);
         }
     }
 

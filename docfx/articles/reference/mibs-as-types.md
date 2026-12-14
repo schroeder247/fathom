@@ -11,8 +11,8 @@ are scopes above it, such as `context.Environments["lab"]["dallas"]`.
 
 ## The standard modules ship typed
 
-`Fathom.Mibs` holds SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB and HOST-RESOURCES-MIB as
-types, generated from the corpus the SDK ships. Nothing to declare, nothing to load — `using Fathom.Mibs;` and:
+`Fathom.Mibs` holds SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB, OSPF-MIB,
+BGP4-MIB and ISIS-MIB as types, generated from the corpus the SDK ships. Nothing to declare, nothing to load — `using Fathom.Mibs;` and:
 
 <!-- snippet: mibs-as-types-standard-modules -->
 ```csharp

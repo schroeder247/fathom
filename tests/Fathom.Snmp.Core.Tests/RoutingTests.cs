@@ -275,6 +275,163 @@ public sealed class RoutingTests
         Assert.Contains(service, refused.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// <b>Two sources that reach one router at two addresses keep one copy of it, pass after pass.</b> OSPF reaches it at
+    /// one address, BGP at another (in the field, a link address and a loopback). Each copy says who it is, so were each
+    /// source to count the other's copy as held, each would drop its own and the router would come and go on alternate
+    /// passes. The source written first holds it; the second, once the first's copy is in the tree, leaves it to it --
+    /// the one pass before that, the router is held twice.
+    /// </summary>
+    [Fact]
+    public async Task Two_sources_reaching_one_router_at_two_addresses_keep_one_copy_of_it_pass_after_pass()
+    {
+        // Two addresses for one router: 127.0.0.2 where the host has IPv4's whole loopback block (Linux, Windows).
+        SnmpVariableSet r = Router("core-5", "10.255.0.5", NoOspf, NoBgp, NoIsis);
+        ISnmpListener second;
+        try { second = r.Serve(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0)); }
+        catch (System.Net.Sockets.SocketException) { Assert.Skip("this host has no second loopback address to reach one router at two"); return; }
+        await using ISnmpListener overBgp = second;
+        await using ISnmpListener overOspf = r.Serve();
+        await using ISnmpListener a = Router("core-1", "10.255.0.1",
+            [new("127.0.0.1", 0, "10.255.0.5", OspfMib.OspfNbrStateValue.Full)],
+            [new("127.0.0.2", "10.255.0.5", Bgp4Mib.BgpPeerStateValue.Established, 64512)], NoIsis).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                "Scopes": {
+                  "links": { "Discover": { "Service": "ospf://core-1", "Networks": [ "127.0.0.0/8" ], "Channel": { "Port": {{overOspf.EndPoint.Port}} } } },
+                  "peers": { "Discover": { "Service": "bgp://core-1", "Networks": [ "127.0.0.0/8" ], "Channel": { "Port": {{overBgp.EndPoint.Port}} } } } } } } } }
+            """));
+
+        Assert.Equal(3, await root.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken));      // both copies, the one pass
+        for (int pass = 2; pass <= 5; pass++)
+        {
+            Assert.Equal(2, await root.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken));
+            Assert.Contains(root.Targets, node => Equals(node.Target.ResolvedEndPoint, overOspf.EndPoint));        // the first source's
+        }
+    }
+
+    /// <summary>
+    /// A router is claimed when one of its addresses is taken, not when it is first heard: the first seed hears it at an
+    /// address outside the Networks, the second inside, and it is found at the second.
+    /// </summary>
+    [Fact]
+    public async Task A_router_heard_first_outside_the_Networks_is_found_where_a_later_seed_hears_it_inside()
+    {
+        await using ISnmpListener r = Router("core-5", "10.255.0.5", NoOspf, NoBgp, NoIsis).Serve();
+        await using ISnmpListener a = Router("core-1", "10.255.0.1", [new("192.0.2.5", 0, "10.255.0.5", OspfMib.OspfNbrStateValue.Full)], NoBgp, NoIsis).Serve();
+        await using ISnmpListener b = Router("core-2", "10.255.0.2", [new(r.EndPoint.Address.ToString(), 0, "10.255.0.5", OspfMib.OspfNbrStateValue.Full)], NoBgp, NoIsis).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "core-2", "Address": "{{b.EndPoint}}" } ],
+                "Discover": { "Service": "ospf://*", "Networks": [ "127.0.0.0/8" ], "Channel": { "Port": {{r.EndPoint.Port}} } } } } } }
+            """));
+
+        Assert.Equal(3, await root.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains(root.Targets, node => Equals(node.Target.ResolvedEndPoint, r.EndPoint));
+    }
+
+    /// <summary>
+    /// <b><c>ospf://*</c> in two environments is two sources.</b> Each environment learns its own seeds' neighbours, where
+    /// one learned set keyed by the service alone handed both environments whichever explored last.
+    /// </summary>
+    [Fact]
+    public async Task One_service_in_two_environments_learns_each_environment_its_own_neighbours()
+    {
+        await using ISnmpListener a = Router("core-1", "10.255.0.1", [new("127.0.0.1", 0, "10.255.0.5", OspfMib.OspfNbrStateValue.Full)], NoBgp, NoIsis).Serve();
+        await using ISnmpListener b = Router("core-2", "10.255.0.2", [new("127.0.0.2", 0, "10.255.0.6", OspfMib.OspfNbrStateValue.Full)], NoBgp, NoIsis).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": {
+                "east": { "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                          "Discover": { "Service": "ospf://*", "Networks": [ "127.0.0.0/8" ], "Channel": { "Port": 9, "Timeout": "00:00:00.2", "Retries": 0 } } },
+                "west": { "Targets": [ { "Name": "core-2", "Address": "{{b.EndPoint}}" } ],
+                          "Discover": { "Service": "ospf://*", "Networks": [ "127.0.0.0/8" ], "Channel": { "Port": 9, "Timeout": "00:00:00.2", "Retries": 0 } } } } } }
+            """));
+
+        await root.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Contains(root["east"].Targets, node => node.Target.TryGetResolvedEndPoint(out IPEndPoint? at) && at.Address.Equals(IPAddress.Parse("127.0.0.1")) && at.Port == 9);
+        Assert.DoesNotContain(root["east"].Targets, node => node.Target.TryGetResolvedEndPoint(out IPEndPoint? at) && at.Address.Equals(IPAddress.Parse("127.0.0.2")));
+        Assert.Contains(root["west"].Targets, node => node.Target.TryGetResolvedEndPoint(out IPEndPoint? at) && at.Address.Equals(IPAddress.Parse("127.0.0.2")) && at.Port == 9);
+        Assert.DoesNotContain(root["west"].Targets, node => node.Target.TryGetResolvedEndPoint(out IPEndPoint? at) && at.Address.Equals(IPAddress.Parse("127.0.0.1")) && at.Port == 9);
+    }
+
+    /// <summary>
+    /// Asked of every protocol, an agent that answers one protocol's table with an error status (genErr, as a hung
+    /// subagent does) has none of that protocol's neighbours, and the others are still read; asked of that one, it throws.
+    /// </summary>
+    [Fact]
+    public async Task An_agent_that_refuses_one_protocols_table_with_an_error_still_has_the_others()
+    {
+        var agent = new SnmpAgent(Router("core-1", "10.255.0.1",
+            [new("10.40.0.2", 0, "10.255.0.2", OspfMib.OspfNbrStateValue.Full)],
+            [new("10.255.0.2", "10.255.0.2", Bgp4Mib.BgpPeerStateValue.Established, 64512)], NoIsis), "public");
+        await using ISnmpListener a = new RefusingOspf(agent).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", a.EndPoint.ToString())));
+        IFathomTargetNode node = context.Environments["lab"].Targets["core-1"];
+
+        SnmpRoutingNeighbor peer = Assert.Single(await node.RoutingNeighborsAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(SnmpRoutingProtocol.Bgp, peer.Protocol);
+        await Assert.ThrowsAsync<SnmpErrorException>(async () => await node.RoutingNeighborsAsync(SnmpRoutingProtocol.Ospf, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    /// A held router that answers its router id with the wrong type names no router, and the exploration goes on, where
+    /// reading it as an address threw and ended the exploration of the whole tree.
+    /// </summary>
+    [Fact]
+    public async Task A_router_id_of_the_wrong_type_names_no_router_and_the_exploration_goes_on()
+    {
+        await using ISnmpListener b = Router("core-2", "10.255.0.2", NoOspf, NoBgp, NoIsis).Serve();
+        await using ISnmpListener odd = Router("odd-1", "10.255.0.9", NoOspf, NoBgp, NoIsis)
+            .With(SnmpVariableSet.From([new Varbind(OspfMib.OspfRouterId.Instance.ToOid(), SnmpValue.OctetString(Array.Empty<byte>()))])).Serve();
+        await using ISnmpListener a = Router("core-1", "10.255.0.1", [new(b.EndPoint.Address.ToString(), 0, "10.255.0.2", OspfMib.OspfNbrStateValue.Full)], NoBgp, NoIsis).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "odd-1", "Address": "{{odd.EndPoint}}" } ],
+                "Discover": { "Service": "ospf://core-1", "Networks": [ "127.0.0.0/8" ], "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
+            """));
+
+        Assert.Equal(3, await root.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>A BGP peer whose row has no AS (it reads as 0, which RFC 7607 reserves) has no AS, not AS 0.</summary>
+    [Fact]
+    public async Task A_peer_without_an_AS_has_none()
+    {
+        await using ISnmpListener a = Router("core-1", "10.255.0.1", NoOspf, [new("192.0.2.1", "192.0.2.1", Bgp4Mib.BgpPeerStateValue.Established, 0)], NoIsis).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", a.EndPoint.ToString())));
+
+        SnmpRoutingNeighbor peer = Assert.Single(await context.Environments["lab"].Targets["core-1"].RoutingNeighborsAsync(SnmpRoutingProtocol.Bgp, TestContext.Current.CancellationToken));
+        Assert.Null(peer.RemoteAs);
+    }
+
+    /// <summary>
+    /// A router read through a channel, not a node of the tree, is named by the channel's target -- the address it was
+    /// opened at, when it was -- where it used to be named <c>device</c>, whichever router it was.
+    /// </summary>
+    [Fact]
+    public async Task A_router_read_through_a_channel_is_named_by_the_channel_s_target()
+    {
+        await using ISnmpListener a = Router("core-1", "10.255.0.1", [new("10.40.0.2", 0, "10.255.0.2", OspfMib.OspfNbrStateValue.Full)], NoBgp, NoIsis).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration());
+        ISnmpChannel channel = context.Channels.Create(new SnmpTarget { Name = a.EndPoint.ToString(), EndPoint = a.EndPoint });
+
+        SnmpRoutingNeighbor neighbor = Assert.Single(await channel.RoutingNeighborsAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(a.EndPoint.ToString(), neighbor.Target);
+    }
+
+    /// <summary>An agent that answers every question under OSPF-MIB with genErr, and everything else as the agent it wraps.</summary>
+    private sealed class RefusingOspf(ISnmpAgent inner) : ISnmpAgent
+    {
+        private static readonly Oid Ospf = Oid.Parse("1.3.6.1.2.1.14");
+
+        public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
+            => request.Pdu.Any(binding => binding.Oid.StartsWith(Ospf))
+                ? ValueTask.FromResult<SnmpMessage?>(request with { Pdu = request.Pdu with { Type = PduType.Response, ErrorStatus = 5, ErrorIndex = 1 } })
+                : inner.HandleAsync(request, context, cancellationToken);
+    }
+
     /// <summary>The schemes round-trip through their protocol, in any case, and nothing else is one.</summary>
     [Fact]
     public void The_routing_schemes_name_their_protocols()

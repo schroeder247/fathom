@@ -156,11 +156,34 @@ public sealed class DiscoveryTests : IAsyncLifetime
         await host.StartAsync();
 
         FathomDiscovery discovery = host.Services.GetRequiredService<FathomDiscovery>();
-        Assert.Contains(discovery.Endpoints("localhost"), endpoint => endpoint is System.Net.IPEndPoint { Address: var address } && System.Net.IPAddress.IsLoopback(address));
+        IReadOnlyList<System.Net.EndPoint> looked = discovery.Endpoints("localhost");
+        Assert.Contains(looked, endpoint => endpoint is System.Net.IPEndPoint { Address: var address } && System.Net.IPAddress.IsLoopback(address));
+        // In a fixed order, IPv4 first: a server that rotates its records answers no change by it.
+        Assert.Equal([.. looked.OfType<System.Net.IPEndPoint>().OrderBy(e => e.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1).ThenBy(e => Convert.ToHexString(e.Address.GetAddressBytes()), StringComparer.Ordinal)], looked);
         FathomEnvironments environment = host.Services.GetRequiredService<FathomEnvironments>();
         SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(environment.Targets["by-name"].Target).ReadAsync(["sysName.0"]);
         Assert.Equal("discovered-1", read.Get<string>("sysName.0"));
         Assert.Contains(environment.Targets, node => node.Target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) && System.Net.IPAddress.IsLoopback(at.Address) && node.Target.Name != "by-name");
+        await host.StopAsync();
+    }
+
+    /// <summary>
+    /// <b>One name in a <c>Services:</c> list that does not resolve leaves the rest.</b> Each listed name is looked up on
+    /// its own and stays a target named by that name; the one that has never resolved is left out, and said. Composed, it
+    /// failed the tree's composition with it, as its channel looked it up and found nothing: every target went.
+    /// </summary>
+    [Fact]
+    public async Task One_name_in_a_Services_list_that_does_not_resolve_leaves_the_rest()
+    {
+        string named = $"localhost:{_device.EndPoint.Port}";
+        using IHost host = Builder(Address, named, "nonexistent.invalid").Build();
+        await host.StartAsync();
+
+        Assert.Equal(2, host.Services.GetRequiredService<FathomDiscovery>().Endpoints("snmp://switches").Count);
+        FathomEnvironments environment = host.Services.GetRequiredService<FathomEnvironments>();
+        Assert.Equal([Address, named], environment.Targets.Select(node => node.Target.Name).Order(StringComparer.Ordinal));
+        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(environment.Targets[named].Target).ReadAsync(["sysName.0"]);
+        Assert.Equal("discovered-1", read.Get<string>("sysName.0"));                     // the name, at what it resolved to
         await host.StopAsync();
     }
 

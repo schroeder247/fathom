@@ -21,7 +21,7 @@ Get-SnmpTable [-Target] <Object> [-Table] <String> [-AsDictionary] [-ThrottleLim
 
 ## DESCRIPTION
 
-Get-SnmpTable walks the table -Table names and shapes what came back. A table the context knows as a type — every table of the modules the SDK ships typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB) and of every module Import-SnmpMib compiled — comes back as its compiled records, the same objects the SDK's `TableAsync` returns in C#: `ifTable` is `Fathom.Mibs.IfMib+IfEntry`, one property per column, each typed as its MIB declares it — an enumerated INTEGER is an enum (`Up`, and `-eq up` still matches), a counter a `Counter32`, TimeTicks a TimeSpan, a MAC a PhysicalAddress, an OID an Oid — and the INDEX columns are properties too (`IfIndex`), decoded from the row's arcs. A table with no compiled type comes back as the SDK's generic `Fathom.SnmpRow`, with a property per column the device answered and Index as text.
+Get-SnmpTable walks the table -Table names and shapes what came back. A table the context knows as a type — every table of the modules the SDK ships typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB, OSPF-MIB, BGP4-MIB, ISIS-MIB) and of every module Import-SnmpMib compiled — comes back as its compiled records, the same objects the SDK's `TableAsync` returns in C#: `ifTable` is `Fathom.Mibs.IfMib+IfEntry`, one property per column, each typed as its MIB declares it — an enumerated INTEGER is an enum (`Up`, and `-eq up` still matches), a counter a `Counter32`, TimeTicks a TimeSpan, a MAC a PhysicalAddress, an OID an Oid — and the INDEX columns are properties too (`IfIndex`), decoded from the row's arcs. A table with no compiled type comes back as the SDK's generic `Fathom.SnmpRow`, with a property per column the device answered and Index as text.
 
 Either way every row carries the Target it came from, so rows from many targets still say whose they are, and Where-Object, Sort-Object, Format-Table, Export-Csv and ConvertTo-Json work on them directly. Property names are case-insensitive in PowerShell, so `ifOperStatus` and `IfOperStatus` name the same column. The default view is the target, the INDEX columns and the first columns after them, four in all; name the columns you want with Format-Table or Select-Object, or see them all with `Select-Object -Property *`.
 
@@ -158,7 +158,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), a routing neighbour from Get-SnmpRoutingNeighbor (the router at its address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
 
 ```yaml
 Type: Object
@@ -293,6 +293,9 @@ A target node of the context's tree.
 
 ### Fathom.SnmpNeighbor
 A neighbour heard over LLDP, from Get-SnmpNeighbor.
+
+### Fathom.SnmpRoutingNeighbor
+A routing neighbour, from Get-SnmpRoutingNeighbor: the router at its address.
 
 ### System.Management.Automation.PSObject
 A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Timeout, Version and User columns bind to those parameters.

@@ -70,7 +70,7 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
             }
         }
 
-        // How many cables out an exploration follows: the annotation says 1 to 16, and the graph is where it is read
+        // How many hops out an exploration follows: the annotation says 1 to 16, and the graph is where it is read
         // (ValidateDataAnnotations sees only the root's own members, never a section's).
         if (options.Identify is { Hops: < 1 or > 16 } identify)
             problems.Add($"Fathom:Identify:Hops: {identify.Hops} is outside 1 to 16; an exploration follows at least one cable and at most sixteen");

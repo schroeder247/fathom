@@ -92,12 +92,12 @@ Get-SnmpNeighbor -Target 127.0.0.1:1162 | Format-List -Property Local, SystemNam
 ```
 
 ```Output
-Local      : device:Gi1/0/24
+Local      : 127.0.0.1:1162:Gi1/0/24
 SystemName : core-1
 PortId     : Gi1/0/1
 ```
 
-Read through an address, the local port is named `device`, since only a target of the context has a name to give it.
+Read through an address, the local port is named by that address: the name the device has here.
 
 ### EXAMPLE 6
 ```powershell
@@ -155,7 +155,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
+The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor or SnmpRoutingNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
 
 ```yaml
 Type: Object
@@ -245,6 +245,9 @@ A node of the context's tree.
 
 ### Fathom.SnmpNeighbor
 A neighbour another device heard: the device at the other end of the cable.
+
+### Fathom.SnmpRoutingNeighbor
+A routing neighbour, from Get-SnmpRoutingNeighbor: the router at its address.
 
 ## OUTPUTS
 

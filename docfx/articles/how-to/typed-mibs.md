@@ -40,8 +40,8 @@ and `mib.Modules["IF-MIB"]["ifDescr"]` are the same node.
 
 ## 2. The standard modules are already types
 
-`Fathom.Mibs` ships SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB and HOST-RESOURCES-MIB as
-types: `IfMib.IfTable`, `IfMib.IfEntry`, `SnmpV2Mib.System`. Any other module is one line,
+`Fathom.Mibs` ships SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB, OSPF-MIB,
+BGP4-MIB and ISIS-MIB as types: `IfMib.IfTable`, `IfMib.IfEntry`, `SnmpV2Mib.System`. Any other module is one line,
 `[MibModule("CISCO-MEMORY-POOL-MIB")] public static partial class CiscoMemoryPoolMib;`, with the `.mib`
 file given to the compiler. See [MIBs as types](../reference/mibs-as-types.md); the sections below are the
 older, per-table way, which still works.

@@ -440,6 +440,35 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **Exploration keeps one copy of a device two neighbour sources reach.** Each source counted the other's copy as a
+  device the tree held, by its router id or chassis, so where two reached one router at two addresses (OSPF at a link,
+  BGP at its loopback) each dropped its own and the router came and went on alternate passes. The source written first
+  holds it now, and a later one leaves it to that one once its copy is in the tree. A device is also claimed only once
+  one of its addresses is taken, so a router heard first outside the `Networks` is still found where a later seed hears
+  it inside; what one environment holds or learned is no other's, so `ospf://*` (or `lldp://*`) in two environments is
+  two sources, where one learned set keyed by the service handed both whichever explored last; and an address left
+  outside is said once.
+- **Routing neighbours: a refused table, an odd router id, a missing AS.** `RoutingNeighborsAsync` without a protocol
+  reads the others when an agent answers one protocol's table with an error status (genErr, as a hung subagent does);
+  it caught only the other kind of refusal. A held router that answers its router id with another type names no router,
+  where reading it as an address threw and ended the exploration of the tree. A BGP peer whose row has no AS has none,
+  not AS 0.
+- **A device read through an address is named by it, not `device`.** `Get-SnmpRoutingNeighbor 10.0.0.1`, an address
+  piped in, or a router piped from another's neighbours, reported every neighbour as `device`'s; `Get-SnmpNeighbor` the
+  same for its local port. The SDK names a channel's device by its target.
+- **A piped neighbour takes the call's words.** An LLDP or routing neighbour piped to a device cmdlet is reached at an
+  address, and now takes `-Retries`, `-Version` and `-User` as an address does, where only `-Community` and `-Timeout`
+  applied. A routing neighbour that lost its type on the way (`Select-Object *`, a job, remoting) is still read at its
+  address, not as a row whose `Target` column names the router that reported it.
+- **`fathom routing --output json` writes values as they are:** `up` a boolean, `remote_as` a number, an absent router
+  id, address or AS `null`, where each was a string and `"false"` was true to jq.
+- **One name in a `Services:` list that does not resolve no longer empties the tree.** Composed, its channel looked it
+  up and failed the composition, and every target went. Each listed name is now looked up on its own, stays one target
+  named by that name, and keeps its address when its server stops answering; a name that has never resolved is left out
+  and said (1012). A host name's addresses are kept in a fixed order, so a server that rotates its records recomposes
+  nothing; a name that answers no address is a failure, not an empty scope; and discovery starts nothing after it is
+  disposed.
+
 - **A trap to a configured name reaches the manager.** `fathom trap nms-1` and `Send-SnmpTrap -Target nms-1`, where
   `nms-1` is a target of the configuration with no port in its address, sent to 161, an agent's port, where no receiver
   listens, and said it was sent. A declared target sent a notification is a manager now: on 162 unless its address names

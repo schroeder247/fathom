@@ -109,7 +109,7 @@ public sealed class FathomEnvironments : FathomScope
     /// What each Discover answers right now, as the tree composes with it: what an exploration learned for a neighbour
     /// source, else the resolver's answer for a service. The effective view settles discovered targets with it.
     /// </summary>
-    internal Func<string, IReadOnlyList<System.Net.EndPoint>>? Discovered { get; set; }
+    internal Func<string, string, IReadOnlyList<System.Net.EndPoint>>? Discovered { get; set; }
 
     /// <summary>The configuration the tree last composed from, so the tree can compose from it again when it learns something.</summary>
     internal FathomConfiguration? LastOptions { get; set; }
@@ -121,9 +121,12 @@ public sealed class FathomEnvironments : FathomScope
         => _identities.TryGetValue($"{environment}|{target}", out SnmpDeviceIdentity? identity) ? identity : null;
 
     /// <summary>What a neighbour source last learned; <see langword="null"/> until it has.</summary>
+    /// <param name="environment">The environment the source is in: <c>ospf://*</c> in two environments is two sources.</param>
     /// <param name="service">The service, as the configuration named it.</param>
-    internal IReadOnlyList<System.Net.EndPoint>? Learned(string service)
-        => _learned.TryGetValue(service, out IReadOnlyList<System.Net.EndPoint>? endpoints) ? endpoints : null;
+    internal IReadOnlyList<System.Net.EndPoint>? Learned(string environment, string service)
+        => _learned.TryGetValue(LearnedKey(environment, service), out IReadOnlyList<System.Net.EndPoint>? endpoints) ? endpoints : null;
+
+    private static string LearnedKey(string environment, string service) => $"{environment}|{service}";
 
     /// <summary>
     /// <b>Ask every device what it is</b> — its <c>sysObjectID</c>, its <c>sysORTable</c> — and compose the tree
@@ -190,13 +193,13 @@ public sealed class FathomEnvironments : FathomScope
     /// the seed's LLDP neighbours' management addresses become that scope's discovered targets, and the tree composes
     /// again; an <c>ospf://</c>, <c>bgp://</c> or <c>isis://</c> source does the same with the routers the seed's routing
     /// protocol is up with (<see cref="SnmpRouting"/>), each at the address the protocol reaches it at.
-    /// One hop per pass; <paramref name="hops"/> passes reach that many cables out, and <c>Discover:Networks</c>
+    /// One hop per pass; <paramref name="hops"/> passes reach that many hops out, and <c>Discover:Networks</c>
     /// says how wide it may reach — a neighbour advertising an address in none of them does not become a target,
     /// and a neighbour source naming no network at all is refused when the configuration binds, rather than
     /// scanning whatever it finds. A policy's <c>Deny</c> over <c>In(...)</c> still decides what a target may be
     /// asked, which is a different question from what becomes one: a denied device the tree holds is one it holds.
     /// </summary>
-    /// <param name="hops">How many cables out to follow; one by default.</param>
+    /// <param name="hops">How many hops out to follow; one by default.</param>
     /// <param name="cancellationToken">Stops the exploration.</param>
     /// <returns>How many devices the tree holds afterwards.</returns>
     public async ValueTask<int> ExploreAsync(int hops = 1, CancellationToken cancellationToken = default)
@@ -207,9 +210,18 @@ public sealed class FathomEnvironments : FathomScope
             await IdentifyAsync(cancellationToken).ConfigureAwait(false);
             if (LastOptions is not { } options) break;
 
+            // Every neighbour source, in the order the configuration names them, with the endpoints the targets it learned
+            // before are read at; and what this pass's sources have reached so far, by identity and by address.
+            (string Environment, FathomDiscoverOptions Discover)[] sources = [.. Discovers(options)];
+            HashSet<string>[] learnedAt = [.. sources.Select(source => (Learned(source.Environment, source.Discover.Service) ?? [])
+                .OfType<System.Net.IPEndPoint>().Select(e => new System.Net.IPEndPoint(e.Address, Port(source.Discover)).ToString()).ToHashSet(StringComparer.Ordinal))];
+            var claimed = new HashSet<string>(StringComparer.Ordinal);
+            var claimedAt = new HashSet<string>(StringComparer.Ordinal);
+
             bool learned = false;
-            foreach ((string environment, FathomDiscoverOptions discover) in Discovers(options))
+            for (int index = 0; index < sources.Length; index++)
             {
+                (string environment, FathomDiscoverOptions discover) = sources[index];
                 string service = discover.Service;
                 if (!TryGetValue(environment, out FathomEnvironment? scope)) continue;
                 bool routing = SnmpRouting.TryParseScheme(service, out SnmpRoutingProtocol protocol);
@@ -220,19 +232,25 @@ public sealed class FathomEnvironments : FathomScope
                 if (seeds.Length == 0 && seed is not "*")
                     FathomLog.SeedUnknown(Log, service, environment, string.Join(", ", scope.TargetNodes.Select(node => node.Target.Name).Order(StringComparer.OrdinalIgnoreCase)));
 
-                // What the tree already holds, apart from what this source itself found before: a neighbour that is
-                // one of those is the device it already is -- the same name (the sysName LLDP reports), the same
-                // identity (a chassis id, a router id), or the same address and port it would be read at -- and is
-                // not discovered a second time under its address.
-                int port = discover.Channel?.Port is > 0 and var given ? given : SnmpAddress.DefaultPort;
-                HashSet<string> ours = [.. (Learned(service) ?? []).OfType<System.Net.IPEndPoint>().Select(e => new System.Net.IPEndPoint(e.Address, port).ToString())];
-                SnmpTarget[] held = [.. TargetNodes.Select(node => node.Target).Where(target => !(target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) && ours.Contains(at.ToString())))];
+                // What the tree already holds, apart from what this source and the sources after it found before: a
+                // neighbour that is one of those is the device it already is -- the same name (the sysName LLDP reports),
+                // the same identity (a chassis id, a router id), or the same address and port it would be read at -- and
+                // is not discovered a second time under its address. A device two sources reach is the one the source
+                // written first holds: were each to count the other's copy as held, they would take turns removing it,
+                // pass after pass, wherever the two reach it at different addresses (OSPF at a link, BGP at a loopback).
+                int port = Port(discover);
+                HashSet<string> theirs = [.. Enumerable.Range(index, sources.Length - index)
+                    .Where(later => string.Equals(sources[later].Environment, environment, StringComparison.OrdinalIgnoreCase))
+                    .SelectMany(later => learnedAt[later])];
+                // The environment's targets alone: an environment is an address space, and 10.0.0.5 in one customer's is
+                // not the device at 10.0.0.5 in another's.
+                SnmpTarget[] held = [.. scope.TargetNodes.Select(node => node.Target).Where(target => !(target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) && theirs.Contains(at.ToString())))];
                 HashSet<string> heldAt = [.. held.Select(target => target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) ? at.ToString() : null).OfType<string>()];
 
                 // What every seed hears, read across the seeds at once; taken seed by seed, so the first to hear a device
                 // is the one it is reached from. A seed that does not answer is said, and the rest are still followed.
                 HashSet<SnmpTarget> seeded = [.. seeds.Select(node => node.Target)];
-                IFathomScope holding = Where(target => held.Contains(target));
+                IFathomScope holding = scope.Where(target => held.Contains(target));
                 IFathomScope seeding = scope.Where(seeded.Contains);
                 List<Reachable> heard;
                 await using (holding.ConfigureAwait(false))
@@ -256,32 +274,44 @@ public sealed class FathomEnvironments : FathomScope
                 System.Net.IPNetwork[] networks = [.. discover.Networks.Select(System.Net.IPNetwork.Parse)];
                 List<string> outside = [];
 
+                // One target per device, however many seeds hear it and however many sources reach it this pass. A device
+                // is claimed once one of its addresses is taken (or is one the tree holds), not when it is first heard:
+                // two seeds hear a router at two addresses, and the first may be the one outside the Networks.
                 var reached = new List<System.Net.EndPoint>();
-                var reachedIdentity = new HashSet<string>(StringComparer.Ordinal);
                 foreach (Reachable one in heard)
                 {
-                    if (one.Identity is not null && !reachedIdentity.Add(one.Identity)) continue;     // one target per device, however many seeds hear it
+                    string? identity = one.Identity is null ? null : $"{environment}|{one.Identity}";
+                    if (identity is not null && claimed.Contains(identity)) continue;
                     foreach (System.Net.IPAddress address in one.Addresses.OrderBy(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1).Take(1))
                     {
-                        if (heldAt.Contains(new System.Net.IPEndPoint(address, port).ToString())) continue;
+                        string where = $"{environment}|{address}";
+                        if (heldAt.Contains(new System.Net.IPEndPoint(address, port).ToString()) || claimedAt.Contains(where))
+                        {
+                            if (identity is not null) claimed.Add(identity);
+                            continue;
+                        }
+
                         // An address in none of this source's networks is not this scope's device,
                         // whatever a neighbour advertises: not followed, and said once at the end.
                         if (networks.Length > 0 && !networks.Any(space => space.Contains(address))) { outside.Add(address.ToString()); continue; }
                         reached.Add(new System.Net.IPEndPoint(address, 0));
+                        claimedAt.Add(where);
+                        if (identity is not null) claimed.Add(identity);
                     }
                 }
 
                 if (outside.Count > 0)
                 {
-                    // Joined into a local, the way Explored's addresses are: the analyzer refuses the join as an
-                    // argument, since a disabled log should not pay for it (CA1873).
-                    string refused = string.Join(", ", outside);
-                    FathomLog.NeighborsOutside(Log, service, outside.Count, refused);
+                    // Each address once, though two seeds heard it. Joined into a local, the way Explored's addresses
+                    // are: the analyzer refuses the join as an argument, since a disabled log should not pay for it (CA1873).
+                    string[] left = [.. outside.Distinct(StringComparer.Ordinal)];
+                    string refused = string.Join(", ", left);
+                    FathomLog.NeighborsOutside(Log, service, left.Length, refused);
                 }
 
                 System.Net.EndPoint[] endpoints = [.. reached.DistinctBy(e => e.ToString(), StringComparer.Ordinal)];
-                if (Learned(service) is { } before && before.Select(e => e.ToString()).SequenceEqual(endpoints.Select(e => e.ToString()))) continue;
-                _learned[service] = endpoints;
+                if (Learned(environment, service) is { } before && before.Select(e => e.ToString()).SequenceEqual(endpoints.Select(e => e.ToString()))) continue;
+                _learned[LearnedKey(environment, service)] = endpoints;
                 learned = true;
                 string addresses = string.Join(", ", endpoints.Select(e => e.ToString()));
                 FathomLog.Explored(Log, service, endpoints.Length, seed, addresses);
@@ -399,6 +429,9 @@ public sealed class FathomEnvironments : FathomScope
         => service?.StartsWith(NeighborScheme, StringComparison.OrdinalIgnoreCase) is true || SnmpRouting.TryParseScheme(service, out _);
 
     private static string ChassisKey(string id, Fathom.Mibs.LldpMib.LldpChassisIdSubtype subtype) => $"{(int)subtype}:{id}";
+
+    // The port a source's discovered targets are read at: its channel's, else SNMP's.
+    private static int Port(FathomDiscoverOptions discover) => discover.Channel?.Port is > 0 and var given ? given : SnmpAddress.DefaultPort;
 
     private static string EnvironmentOf(FathomTargetNode node)
         => node.Path.IndexOf('.', StringComparison.Ordinal) is var dot and > 0 ? node.Path[..dot] : node.Path;

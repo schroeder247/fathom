@@ -107,6 +107,19 @@ A neighbour as one line of text: the router that reported it, the protocol, who 
 
 ### EXAMPLE 6
 ```powershell
+Get-SnmpRoutingNeighbor -Target 127.0.0.1:1162 -Protocol Ospf | Format-Table -Property Target, RouterId, State
+```
+
+```Output
+Target          RouterId   State
+------          --------   -----
+127.0.0.1:1162 10.255.0.1 full
+```
+
+Read through an address, the router that reported each neighbour is named by that address, so neighbours read from several addresses still say whose they are.
+
+### EXAMPLE 7
+```powershell
 Get-SnmpRoutingNeighbor -Target 127.0.0.1:1 -Timeout 1s
 ```
 

@@ -1587,6 +1587,21 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   id, which is how network engineers name routers (a view is chosen case by case), and keeps `Up` for the list view. An IS-IS
   system id is read as bytes, never as text, and never taken for an address: `0102.0304.0506` parses as an IPv4
   address in .NET.
+- *Two sources, one device: the one written first holds it.* From the bug hunt of the routing work. Each neighbour
+  source used to count every target it had not learned itself as held, another source's copies included; for LLDP the
+  copies shared a management address and that was never seen, but routing reaches one router at a link address and a
+  loopback, and two sources removed each other's copy on alternate passes. Order is the configuration's, so it is
+  something an operator can read and change; the later source leaves the device to the earlier once the earlier's copy
+  is in the tree, which costs one pass with both. Claims are made when an address is taken, not when a device is first
+  heard, and per environment: an environment is an address space, so a neighbour's address or router id means nothing
+  in another. Kept: one target per identity within a source, the `Networks` bound, and LLDP's name, chassis and address
+  checks, unchanged.
+- *A listed name is a target, looked up alone and remembered.* From the same hunt. A name the `Services:` section lists
+  was composed as itself, and its channel, built as the tree composed, looked it up: one name that did not resolve
+  failed the whole composition. Discovery now looks each listed name up on its own, all at once, keeps what it answered
+  under the name (where a channel's lookup finds it first, so it needs none of its own), keeps that when the server
+  stops answering, and leaves out a name that never resolved. Named by its name still, not by an address, so a
+  dual-stack name stays one target.
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

@@ -105,14 +105,14 @@ public static class SnmpRouting
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     /// <remarks>
     /// Asked of one protocol, an agent's refusal of that protocol's table is the answer, and is thrown. Asked of every
-    /// protocol, an agent that refuses one table (some return an error rather than an empty walk for a MIB they do not
-    /// implement) has no neighbours of that protocol, and the others are still read; a device that does not answer at
-    /// all is still thrown.
+    /// protocol, an agent that refuses one table -- some answer an error status (genErr, noSuchName) rather than an empty
+    /// walk for a MIB they do not implement, or a subagent that has stopped answers for it -- has no neighbours of that
+    /// protocol, and the others are still read; a device that does not answer at all is still thrown.
     /// </remarks>
     public static async ValueTask<IReadOnlyList<SnmpRoutingNeighbor>> RoutingNeighborsAsync(this ISnmpQueryable device, SnmpRoutingProtocol? protocol = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(device);
-        string target = device is IFathomTargetNode node ? node.Target.Name : "device";
+        string target = SnmpTopology.NameOf(device);
         List<SnmpRoutingNeighbor> neighbors = [];
         foreach (SnmpRoutingProtocol each in protocol is { } one ? [one] : Protocols)
         {
@@ -129,9 +129,10 @@ public static class SnmpRouting
 
                 neighbors.AddRange(Neighbors(target, each, walked, addresses));
             }
-            catch (SnmpProtocolException) when (protocol is null)
+            catch (SnmpException refused) when (protocol is null && refused is SnmpErrorException or SnmpProtocolException)
             {
-                // this agent does not implement that protocol's MIB, and said so with an error: none of its neighbours
+                // this agent does not implement that protocol's MIB, and said so with an error status (genErr, noSuchName)
+                // or an answer that is not one: none of its neighbours
             }
         }
 
@@ -208,7 +209,9 @@ public static class SnmpRouting
             _ => IsisMib.IsisSysID.Instance.ToOid(),
         };
         if (read.Failure is not null || !read.TryGetValue(asked, out SnmpValue value) || value.IsException) return null;
-        return protocol is SnmpRoutingProtocol.Isis ? SystemId(value.AsBytes()) : Identifier(new IPAddress(value.AsBytes()));
+        if (protocol is SnmpRoutingProtocol.Isis) return SystemId(value.AsBytes());
+        // An IpAddress is four octets; an agent that answers with another type (an empty string, a Null) names no router.
+        return value.AsBytes() is { Length: 4 } octets ? Identifier(new IPAddress(octets)) : null;
     }
 
     /// <summary>The table a protocol's neighbours are rows of.</summary>
@@ -243,7 +246,8 @@ public static class SnmpRouting
                     row.Value.BgpPeerRemoteAddr ?? row.Key,
                     Label(row.Value.BgpPeerState),
                     row.Value.BgpPeerState is Bgp4Mib.BgpPeerStateValue.Established,
-                    unchecked((uint)row.Value.BgpPeerRemoteAs)))];
+                    // AS 0 is reserved (RFC 7607), and what a row without the column reads as: no AS
+                    row.Value.BgpPeerRemoteAs > 0 ? (uint)row.Value.BgpPeerRemoteAs : null))];
 
             default:
                 return Isis(target, walked, addresses);

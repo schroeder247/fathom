@@ -51,6 +51,9 @@ LLDP-MIB
 BRIDGE-MIB
 ENTITY-MIB
 HOST-RESOURCES-MIB
+OSPF-MIB
+BGP4-MIB
+ISIS-MIB
 ```
 
 The lab switches implement none of BRIDGE-MIB, ENTITY-MIB and HOST-RESOURCES-MIB. A module folder lists

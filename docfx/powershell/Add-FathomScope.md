@@ -294,7 +294,7 @@ Accept wildcard characters: False
 ```
 
 ### -Discover
-Where the scope's targets come from when it does not list them: a network in CIDR notation to sweep (`10.40.0.0/22`), a hostname, or a neighbour's cables (`lldp://core-1`). Written as the scope's `Discover:` section, with the -Community, -Version and -User of the same call.
+Where the scope's targets come from when it does not list them: a network in CIDR notation to sweep (`10.40.0.0/22`), a hostname, a neighbour's cables (`lldp://core-1`), or the routers a seed routes with (`ospf://core-1`, `bgp://core-1`, `isis://core-1`). Written as the scope's `Discover:` section, with the -Community, -Version and -User of the same call.
 
 ```yaml
 Type: String
@@ -309,7 +309,7 @@ Accept wildcard characters: False
 ```
 
 ### -Networks
-The networks a -Discover source may discover into, in CIDR notation (`10.0.0.0/8`); `0.0.0.0/0` and `::/0` together are every address there is (membership is per family, so `0.0.0.0/0` alone leaves out an IPv6-only neighbour). A discovered address in none of them does not become a target. A neighbour source (`lldp://`) must name at least one, and a configuration that names none is refused when it binds: every other source states its own extent — a sweep is a prefix, a hostname is one device — so a neighbour's cables are the one source that has to say what they reach.
+The networks a -Discover source may discover into, in CIDR notation (`10.0.0.0/8`); `0.0.0.0/0` and `::/0` together are every address there is (membership is per family, so `0.0.0.0/0` alone leaves out an IPv6-only neighbour). A discovered address in none of them does not become a target. A neighbour source (`lldp://`, `ospf://`, `bgp://`, `isis://`) must name at least one, and a configuration that names none is refused when it binds: every other source states its own extent — a sweep is a prefix, a hostname is one device — so a neighbour's cables or routing are the one source that has to say what they reach.
 
 ```yaml
 Type: String[]

@@ -68,7 +68,7 @@ public static class SnmpTopology
     public static async ValueTask<IReadOnlyList<SnmpNeighbor>> NeighborsAsync(this ISnmpQueryable device, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(device);
-        string target = device is IFathomTargetNode node ? node.Target.Name : "device";
+        string target = NameOf(device);
 
         IReadOnlyList<LldpMib.LldpRemEntry> remote = [.. (await device.TableAsync(LldpMib.LldpRemTable, cancellationToken).ConfigureAwait(false)).Values];
         if (remote.Count == 0) return [];
@@ -76,6 +76,18 @@ public static class SnmpTopology
         IReadOnlyList<LldpMib.LldpRemManAddrEntry> addresses = await device.TableAsync(LldpMib.LldpRemManAddrTable, cancellationToken).ConfigureAwait(false);
         return Neighbors(target, remote, ports, addresses);
     }
+
+    /// <summary>
+    /// What a device that reports its neighbours is called in them: a target's name, a channel's target's name (the
+    /// address it was opened at, when it was opened at one), else <c>device</c>.
+    /// </summary>
+    /// <param name="device">The device.</param>
+    internal static string NameOf(ISnmpQueryable device) => device switch
+    {
+        IFathomTargetNode node => node.Target.Name,
+        ISnmpChannel channel => channel.Target.Name,
+        _ => "device",
+    };
 
     /// <summary>
     /// <b>What every device of a scope hears</b>, by where each answered from (<see cref="SnmpSnapshot.Origin"/>): the
