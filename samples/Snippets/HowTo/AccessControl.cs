@@ -58,4 +58,24 @@ internal static class AccessControl
             .Exclude("noSecrets", "1.3.6.1.2.1.1.6");                                                // a carve-out added later
         #endregion
     }
+
+    public static void Masks()
+    {
+        #region access-control-masks
+        new Vacm().AddView("port3", view => view.Include("1.3.6.1.2.1.2.2.1.0.3", [0xFF, 0xA0]));     // every ifEntry column, interface 3
+        #endregion
+    }
+
+    public static void Contexts()
+    {
+        #region access-control-contexts
+        new Vacm()
+            .AddUser("ops", "admins")
+            .AddView("all", "1.3.6.1")
+            .AddContext("tenant-a", "tenant-b")
+            .Grant("admins", readView: "all")                                                         // the default context, any level
+            .Grant("admins", readView: "all", writeView: "all", securityLevel: SnmpSecurityLevel.AuthPriv)
+            .Grant("admins", readView: "all", context: "tenant-", contextMatch: VacmContextMatch.Prefix, securityModel: 3);
+        #endregion
+    }
 }
