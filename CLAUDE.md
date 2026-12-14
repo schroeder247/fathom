@@ -6,13 +6,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## ⚠️ Read the conventions first — every time
 
-**The root philosophy for all C# work in this repository is [`docs/PHILOSOPHY-APPLIED.md`](docs/PHILOSOPHY-APPLIED.md)**
+**The root philosophy for all C# work in this repository is [`design/PHILOSOPHY-APPLIED.md`](design/PHILOSOPHY-APPLIED.md)**
 (the maintainer's general C# design philosophy, applied to Fathom)
 — shape the BCL and native .NET so well, and mate it to the problem so closely, that all functionality
 falls out of code design; a hand-roll means back to the drawing board (prove it is not in C#, .NET, or a
 Microsoft NuGet package); native interfaces implemented all the way down; full logging, designed error
 handling, and TDD always. [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) and [`docs/PHILOSOPHY.md`](docs/PHILOSOPHY.md)
 below are those principles made concrete for this SDK; consult PHILOSOPHY-APPLIED §7 before re-opening a decision it records.
+`design/` holds the maintainers' internal notes (decision log, proposals, reviews): read them, cite them in code
+comments if needed, but never link them from the README, `docfx/` or `docs/`, which are public user documentation.
 
 **Before writing or changing any code, read [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) and follow it.**
 **Before reviewing or designing, run the five audits in [`docs/PHILOSOPHY.md`](docs/PHILOSOPHY.md)** —
@@ -23,7 +25,7 @@ It is the binding design contract for this repository. Do not invent a new shape
 conventions already cover; if a feature genuinely can't be expressed that way, say so and ask before
 diverging.
 
-**Before writing or moving any documentation page, read [`docs/DOCS-PLAN.md`](docs/DOCS-PLAN.md)** — the
+**Before writing or moving any documentation page, read [`design/DOCS-PLAN.md`](design/DOCS-PLAN.md)** — the
 binding contract for every page under `docfx/` and for the README: site map, vocabulary, page rules, snippet rule.
 
 The rules that most often get violated, in short (the doc is authoritative):

@@ -290,7 +290,6 @@ a deliberate edit. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 - [SECURITY.md](SECURITY.md) — how to report a vulnerability (privately, never in a public issue).
 - [CHANGELOG.md](CHANGELOG.md) — what changed in each release; [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — symptom first.
 - [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) and [`docs/PHILOSOPHY.md`](docs/PHILOSOPHY.md) — the design contract.
-- [`docs/PHILOSOPHY-APPLIED.md`](docs/PHILOSOPHY-APPLIED.md) — every design decision, with the principle it applied.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/FEATURES.md`](docs/FEATURES.md) — what exists, each entry naming its test.
 - [`docs/EVENT-IDS.md`](docs/EVENT-IDS.md) — every log event, generated from the attributes.
 

@@ -159,6 +159,6 @@ public sealed class CascadeCandidateTests
         Assert.True(
             ratio > 5,
             $"the binder cascade now costs only {ratio:0.0}x the hand-written one. It was rejected at 21.8x on "
-            + "cost alone, and it is the more elegant design: re-run the experiment (docs/PHILOSOPHY-APPLIED.md §5.9s).");
+            + "cost alone, and it is the more elegant design: re-run the experiment (design/PHILOSOPHY-APPLIED.md §5.9s).");
     }
 }

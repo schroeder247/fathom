@@ -2,7 +2,7 @@
 
 > Sibling document: [PHILOSOPHY.md](PHILOSOPHY.md) — the five design audits (Collection, Native, Census, Vocabulary, Flow) that review whether a design is *right*; this file governs how code is *written*.
 
-**Prime goal: elegant composition** (principle C0 of the maintainer's general C# design philosophy, applied to Fathom in [PHILOSOPHY-APPLIED.md](PHILOSOPHY-APPLIED.md)).
+**Prime goal: elegant composition.**
 These are the patterns every new part of the SDK must follow. They exist so the whole surface composes
 the same way — through the C# type system and DI, not bespoke frameworks. If you are adding a feature,
 match these; if a feature can't be expressed this way, raise it before inventing a new shape.
@@ -351,7 +351,7 @@ options pattern does the rest — bound from the same `Fathom` section the core 
 followed as it reloads, validated with `ValidateOnStart` — and the core binds every section but the claimed ones, so
 strictness holds on both sides. The owner binds its own type in the delegate because binding is generated at the call
 that names the type. A section no part of the process claims is refused naming it, as a typo is. `SectionClaimTests` and
-the store's `StoreSectionTests` hold it; the gaps that remain are in `PHILOSOPHY-APPLIED.md` §7.3.
+the store's `StoreSectionTests` hold it.
 
 ## 3. Use idiomatic .NET primitives — undo anything hand-rolled
 
@@ -441,8 +441,8 @@ collection is wrong.
   discarded as `DroppedCount`). Bridge a stream into a hand-built graph with `await foreach`, or drain it into
   a sink with `FathomSinks.WriteAsync`.
 - **A failure in a stream is data.** A read across targets and a poll's tick answer a target that could not be read
-  with one `SnmpVariableSample` per object asked, whose `Failure` says why, and go on with the rest
-  (PHILOSOPHY-APPLIED §5.9ai). A reader that wants values filters with `Failure is null` -- a text predicate that reads
+  with one `SnmpVariableSample` per object asked, whose `Failure` says why, and go on with the rest.
+  A reader that wants values filters with `Failure is null` -- a text predicate that reads
   the value already does -- and a request to one target is request/reply, and throws.
 
 ## 6. Naming
@@ -471,7 +471,7 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
   `Fathom*`, as `FathomContext` and `FathomConfiguration` already are. Still qualified either way (never a bare
   `Aggregate` or `Node`), and the RFC or Microsoft word inside the qualifier as the two rules above say. A Fathom
   concept is never called a *notification*: in SNMP that word is a trap or an inform (RFC 3416). The SDK's
-  own product types were renamed to it on 2026-11-29 (PHILOSOPHY-APPLIED §3 lists them).
+  own product types were renamed to it on 2026-11-29.
 - SNMP vocabulary, never HTTP: *agent*/*manager*, *varbind*, *PDU*, *community*/*USM*, *context*, *VACM*.
 - **A specific SNMP endpoint is a *target*, never a *device* — in the API.** Use `SnmpTarget`,
   `IFathomTargetNode`, `.Target(...)`: no "device" in an identifier, a namespace, or the XML doc comment on an
@@ -492,7 +492,7 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
 - **What ships is `Fathom.Snmp`; what you write is `Fathom`** (2026-11-30). A project, its assembly and its NuGet ID are
   one name, `Fathom.Snmp.<Part>` (`Fathom.Snmp.Core`, `Fathom.Snmp.Wire`, the tool `Fathom.Snmp.Cli`), and so are the
   PowerShell module (`Fathom.Snmp`) and every name an OS or a package manager sees (`fathom-snmp`, `FathomSnmp.Fathom`,
-  `Fathom SNMP`): "fathom" alone is other projects' name there (PHILOSOPHY-APPLIED §7.3). The namespace a consumer
+  `Fathom SNMP`): "fathom" alone is other projects' name there. The namespace a consumer
   writes is `Fathom` for every SDK assembly, as `Polly.Core`'s is `Polly`, and DI extensions live in it too (never
   `Microsoft.Extensions.DependencyInjection` — reserved for Microsoft packages, per MS Learn). The command is `fathom`.
 - **Method-verb families follow BCL semantics, checked against what the BCL actually promises:**

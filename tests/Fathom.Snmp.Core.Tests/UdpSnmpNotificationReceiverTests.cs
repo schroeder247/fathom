@@ -19,7 +19,7 @@ namespace Fathom.Core.Tests;
 /// not cost the inform sender its acknowledgement while the reader is slow.
 /// </summary>
 /// <remarks>
-/// Defects H5 and M2 in <c>docs/REVIEW-0.1.0-alpha.2.md</c>. H5: <c>TryWrite</c> returns <see langword="true"/>
+/// Defects H5 and M2 in <c>design/REVIEW-0.1.0-alpha.2.md</c>. H5: <c>TryWrite</c> returns <see langword="true"/>
 /// under every drop mode — the channel discards internally — so counting its <see langword="false"/> counted
 /// nothing, and nine of eleven notifications vanished with <c>DroppedCount</c> at zero. M2: under
 /// <c>Wait</c> the receive loop blocked on the full buffer, so an inform behind it was never acknowledged

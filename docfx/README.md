@@ -2,7 +2,7 @@
 
 DocFX. The articles are hand-written; the API reference is generated from the built assemblies and their XML
 doc comments; the C# examples are copied from programs in `samples/` that build with the solution. The binding
-contract for all of it — site map, vocabulary, page rules, the example rule — is `docs/DOCS-PLAN.md` in the
+contract for all of it — site map, vocabulary, page rules, the example rule — is `design/DOCS-PLAN.md` in the
 repository. Read that before adding or moving a page; this file is about building the site.
 
 ## Build it
@@ -64,7 +64,7 @@ fence differs from its region, and `FATHOM_WRITE_SNIPPETS=1` writes the fences f
 breaks the program and the program's fix reaches the page. Every cookbook recipe is a region of
 `samples/Cookbook/Program.cs`, named for the recipe, holding only what a caller would write — the program's own
 helpers (`Recipe`, `Print`) stay outside it. An example's output is copied from a run of that program, never
-typed. `docs/DOCS-PLAN.md` §4 has the rules.
+typed. `design/DOCS-PLAN.md` §4 has the rules.
 
 **A PowerShell page is run.** The PowerShell learning path and the cmdlet pages carry their output in
 ```` ```Output ```` blocks that `DocumentationExampleTests` checks against a run, so never edit one by hand. After editing anything under
@@ -74,7 +74,7 @@ typed. `docs/DOCS-PLAN.md` §4 has the rules.
 ## What the tests check
 
 - `DocumentationExampleTests` (`tests/Fathom.Snmp.PowerShell.Tests`) runs every opted-in PowerShell page against the
-  lab and fails on output that drifted, on a page-rule violation (`docs/DOCS-PLAN.md` §5), and on a PowerShell
+  lab and fails on output that drifted, on a page-rule violation (`design/DOCS-PLAN.md` §5), and on a PowerShell
   page or cmdlet page that does not opt in.
 - `HelpTests` (`tests/Fathom.Snmp.PowerShell.Tests`) fails while the help `tools/build-help.ps1` committed differs
   from `docfx/powershell`.

@@ -32,7 +32,7 @@ namespace Fathom.PowerShell.Tests;
 /// on the line above it is shown and not run — the install steps, which a test cannot take — and says why.
 /// </para>
 /// <para>
-/// The page rules of <c>docs/DOCS-PLAN.md</c> §5 are checked over each block's syntax tree too: full command
+/// The page rules of <c>design/DOCS-PLAN.md</c> §5 are checked over each block's syntax tree too: full command
 /// and parameter names, no positional parameters to a Fathom cmdlet, no backtick continuations.
 /// </para>
 /// <para>
