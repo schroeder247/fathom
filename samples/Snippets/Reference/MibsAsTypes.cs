@@ -89,6 +89,20 @@ internal static class MibsAsTypes
     }
     #endregion
 
+    public static async Task<int?> ConformanceAsync(FathomContext context)
+    {
+        #region mibs-as-types-conformance
+        IFathomTargetNode core = context.Environments.Targets["core-1"];
+        bool compliant = core.Implements<IfMib.IIfCompliance3>();                         // what the device said when it was identified
+        if (core.TryAs(out IfMib.IIfGeneralInformationGroup? interfaces))                 // IF-MIB's client, as the group it implements
+        {
+            await using var lent = (IfMib.Client)interfaces;
+            return await interfaces.GetIfNumberAsync();
+        }
+        #endregion
+        return compliant ? 0 : null;
+    }
+
     public static AcmeFanMib.Client ClientFromTheTree(FathomContext context)
     {
         #region mibs-as-types-client-tree

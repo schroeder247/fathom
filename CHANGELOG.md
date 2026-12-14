@@ -6,6 +6,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **A module's groups and compliances are interfaces (RFC 2580).** The MIB compiler keeps what each OBJECT-GROUP,
+  NOTIFICATION-GROUP and MODULE-COMPLIANCE names, in the same pass. Each group becomes an interface of the client's
+  reads of its objects, and each compliance an interface that inherits the groups it mandates. The module's `Client`
+  implements them all. `node.Implements<IfMib.IIfCompliance3>()` answers from what the device said when it was
+  identified, or from the reads the node has already made when its `sysORTable` is empty, and `node.TryAs(out IfMib.IIfGeneralInformationGroup? g)` returns the client as that interface, only
+  when the device implements it. `MibNode.Members` gives a group's objects and a compliance's mandatory groups. The
+  built-in corpus now carries this membership, taken as names from the modules' own texts.
 - **Resilience pipelines, by name: what Polly means by a policy.** A new `Resilience` section declares named pipelines
   in Polly's own options types (`Retry`, `Timeout`, `CircuitBreaker`, `RateLimiter`), spelled as Polly spells them.
   `Resilience: [name]` assigns them on an environment, a scope, a target or a policy's `Set`, and the nearest level

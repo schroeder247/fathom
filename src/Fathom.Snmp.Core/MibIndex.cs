@@ -71,6 +71,7 @@ public static class MibIndex
                 DisplayHint = Field(fields, 9),
                 Index = MibIndexCells.Index(Field(fields, 10)),
                 Augments = Field(fields, 11),
+                Members = MibIndexCells.Names(Field(fields, 12)),
                 Description = Field(fields, 14),
             });
         }
