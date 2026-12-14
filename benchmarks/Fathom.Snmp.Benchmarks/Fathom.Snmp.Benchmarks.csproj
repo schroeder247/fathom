@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The measured baseline for the hot paths: BER encode and decode, the v3 envelope with auth and priv, and a
+       GETBULK walk against an agent on loopback. Run it in Release (the README in this folder has
+       the command line). It is a tool, never shipped, on the LTS alone. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(FathomLts)</TargetFramework>
+    <TargetFrameworks />
+    <IsPackable>false</IsPackable>
+    <!-- BenchmarkDotNet generates a harness that derives from each benchmark type, so they must be public. -->
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+  </ItemGroup>
+</Project>
