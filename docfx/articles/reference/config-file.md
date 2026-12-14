@@ -57,6 +57,7 @@ as an empty context.
 | `Security` | section | none | USM users, below |
 | `Mibs` | section | the embedded corpus | where MIB modules come from, below |
 | `Policies` | map | empty | named policies: a condition and an effect, in force where assigned |
+| `Resilience` | map | empty | named resilience pipelines: Polly's strategies, in force where assigned |
 | `Environments` | map | empty | named environments: each an address space, and the tree beneath it |
 | `Channels` | map | empty | named channel profiles: ways to reach a device, minted on demand, not polled |
 | `Receivers` | map | empty | where traps and informs arrive |
@@ -381,7 +382,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 | `Observed` | expression | which samples put the policy in force: a predicate over a sample, in the plane's grammar — `Object.Name == "hrStorageUsed.1" && Value.ToInt64() > 90`. Unset, the policy applies when the tree composes; set, it applies at the device from the sample that matches |
 | `Holds` | duration | how long an observed policy stays in force after its last matching sample — hysteresis, so a device flapping across a line is not re-paced every tick. Zero when unset; an observed `Deny` must state it |
 | `Effect` | `Modify` · `Append` · `Deny` · `Audit` | what happens to a device the condition selects; `Modify` by default |
-| `Set` | section | what `Modify` states: `Community`, `Version`, `User`, `Timeout`, `Retries`, `MaxRepetitions`, `Breaker`, `Deadline`, `InFlight`, `Rate`, `Interval`, `Stagger` |
+| `Set` | section | what `Modify` states: `Community`, `Version`, `User`, `Timeout`, `Retries`, `MaxRepetitions`, `Breaker`, `Deadline`, `InFlight`, `Rate`, `Resilience`, `Interval`, `Stagger` |
 | `Add` | section | what `Append` adds: `Tags` (map), `Watches` (names), `Variables` (branches) |
 | `Log` | section | what `Audit` says: `Level`, `Message` |
 
@@ -408,6 +409,69 @@ naming the key.
 A condition a file cannot spell is a lambda in code: `snmp.Policies.Add("x", p => p.Where(t => …).Modify(…))`
 through `AddFathom`; `FathomContext.From(options)` refuses it by name, since it reads the graph as a configuration.
 
+## `Resilience`
+
+What Polly calls a policy: a resilience pipeline that every exchange with a device goes through. A pipeline is declared
+once, by name, and assigned by name with `Resilience: [name, …]` on an environment, a scope, a target or a policy's
+`Set`. As with every reach word, the nearest level that names any wins, so a scope that names its own replaces what its
+environment named.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Retry` | Polly `RetryStrategyOptions` | ask again when the device does not answer: `MaxRetryAttempts`, `Delay`, `BackoffType`, `UseJitter`, `MaxDelay` |
+| `Timeout` | Polly `TimeoutStrategyOptions` | the most a whole exchange may take, retries included: `Timeout` |
+| `CircuitBreaker` | Polly `CircuitBreakerStrategyOptions` | leave a device alone once it stops answering: `FailureRatio`, `MinimumThroughput`, `SamplingDuration`, `BreakDuration` |
+| `RateLimiter` | Polly `RateLimiterStrategyOptions` | how many exchanges may be outstanding: `DefaultRateLimiterOptions: { PermitLimit, QueueLimit }` |
+
+The keys are Polly's own options types, spelled as Polly's documentation spells them, so nothing is mapped in between.
+A strategy a pipeline states takes the place of the wire word of the same kind: `Retry` replaces `Retries`, `Timeout`
+replaces `Deadline`, `CircuitBreaker` replaces `Breaker`, and `RateLimiter` replaces `InFlight` and `Rate`. A word
+the pipeline says nothing about still applies. Several names wrap the exchange in the order they are listed, the first
+outermost.
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: config-file-resilience -->
+```yaml
+Fathom:
+  Resilience:
+    fragile:
+      Retry: { MaxRetryAttempts: 4, BackoffType: Exponential, Delay: 00:00:00.200 }
+      Timeout: { Timeout: 00:00:10 }
+  Environments:
+    lab:
+      Scopes:
+        dc-a/rack-4:
+          Resilience: [fragile]          # every device in rack-4 goes through it
+          Targets:
+            - { Name: edge-1, Address: 10.0.4.1 }
+```
+
+# [C#](#tab/csharp)
+
+<!-- snippet: config-file-resilience -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Resilience("fragile", fragile =>
+    {
+        fragile.Retry = new() { MaxRetryAttempts = 4, BackoffType = DelayBackoffType.Exponential, Delay = TimeSpan.FromMilliseconds(200) };
+        fragile.Timeout = new() { Timeout = TimeSpan.FromSeconds(10) };
+    })
+    .Environment("lab", lab => lab
+        .Scope("dc-a/rack-4", rack => rack
+            .WithResilience("fragile")                                       // every device in rack-4 goes through it
+            .Target("edge-1", "10.0.4.1")));
+```
+
+---
+
+`context.GetEffectiveSettings("edge-1")` reports `Resilience: fragile, from scope lab/dc-a/rack-4`. A name no
+`Resilience` entry declares, an entry that states no strategy, and a value Polly's own validation refuses (a
+`MaxRetryAttempts` below one, a `FailureRatio` above one) are each a startup failure naming the key.
+
+What only code can say, such as a `ShouldHandle` predicate, an `OnRetry` callback or a hedging strategy, goes on
+Polly's own builder: `.Resilience("hedged", r => r.Strategies(builder => builder.AddHedging(…)))` through `AddFathom`.
+
 ## `Environments`
 
 **The tree: an address space, and how it is reached.** A customer, a VRF, a site behind its own management
@@ -419,6 +483,7 @@ its credential. Every word here cascades to the devices beneath, nearest wins.
 | `Name` | string | what to call it; the map key when unset; stamped on every sample as `Environment` |
 | `Community`, `Version`, `User` | as a target's | the credential every device beneath is spoken to with, unless a level nearer says otherwise |
 | `Timeout`, `Retries`, `MaxRepetitions`, `Deadline`, `InFlight`, `Rate`, `Breaker` | wire words | cascade to every device's channel |
+| `Resilience` | list of names | the resilience pipelines every device's exchanges go through; nearest level that names any wins |
 | `Interval`, `Stagger` | duration | the cadence a watch with none of its own falls back to, and how wide the first ticks spread |
 | `Exchange` | section | this environment's own socket set, `Bind` to the address that reaches its address space; unset, the context's one set |
 | `Logging` | section | levels for everything beneath |
@@ -481,7 +546,7 @@ reaches a target wherever it sits.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Name` | string | what to call it; the map key when unset |
-| `Community`, `Version`, `User`, `Interval`, `Timeout`, `Retries`, `MaxRepetitions`, `Stagger`, `Deadline`, `InFlight`, `Rate`, `Breaker`, `Logging` | as an environment's | the scope's words, for everything beneath |
+| `Community`, `Version`, `User`, `Interval`, `Timeout`, `Retries`, `MaxRepetitions`, `Stagger`, `Deadline`, `InFlight`, `Rate`, `Breaker`, `Resilience`, `Logging` | as an environment's | the scope's words, for everything beneath |
 | `Variables` | list | branches every target beneath watches, added to what the levels above watch, below |
 | `Targets` | list | the scope's targets |
 | `Discover` | section | targets from a service, below |
@@ -663,7 +728,7 @@ and says so (warning 1029, naming the seed and the targets the environment holds
 | `Version` | `V1` · `V2c` · `V3` | `V2c` when unset |
 | `Community` | string, `[Secret]` | for v1/v2c; `public` when unset |
 | `User` | string | a USM user's `Name` from `Security`, for v3 |
-| `Timeout`, `Retries`, `MaxRepetitions`, `Deadline`, `InFlight`, `Rate`, `Breaker` | wire words | the target's own, as an environment's or a scope's are; nearest wins |
+| `Timeout`, `Retries`, `MaxRepetitions`, `Deadline`, `InFlight`, `Rate`, `Breaker`, `Resilience` | wire words | the target's own, as an environment's or a scope's are; nearest wins |
 | `Channel` | section | the port, and the wire words as a section, below |
 | `Variables` | list | branches this target watches, added to what the levels above it watch |
 | `Tags` | map | what the device is — `{ role: core, site: dc-a, poe: "" }` — for a condition to select on |
@@ -1013,11 +1078,14 @@ hashtable the context was made from) or `default`; an origin is `default`, `envi
 
 ## What stays in code
 
-Everything a file can carry is a key. Two things are not, deliberately, because they are code rather than data:
+Everything a file can carry is a key. Three things are not, deliberately, because they are code rather than data:
 
 - **A policy's or a watch's lambda.** `p.Where(t => …)` and a sample predicate written as a C# delegate. The
   configuration form is the string (`When: Tag("role") == "core"`, `Observed: …`), which compiles to the
   same predicate; `FathomContext.From(configuration)` refuses a lambda by name, since a file cannot hold one.
+- **A resilience pipeline's strategies in code.** `r.Strategies(builder => …)` works on Polly's own builder, so
+  it is code. The configuration form is the `Retry`, `Timeout`, `CircuitBreaker` and `RateLimiter` keys.
+  `FathomContext.From(configuration)` refuses strategies in code by name.
 - **Channel decorators.** `AddSnmpChannelDecorator(...)` wraps every channel in a handler you wrote — a type,
   not a value. What a decorator is usually wanted for is already a key: the wire words (`Timeout`, `Retries`,
   `Breaker`, `Deadline`, `InFlight`, `Rate`), `Logging`, and a policy's `Set`.

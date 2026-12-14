@@ -28,7 +28,8 @@ internal sealed record SnmpReach(
     FathomBreakerOptions? Breaker = null,
     TimeSpan? Deadline = null,
     int? InFlight = null,
-    double? Rate = null)
+    double? Rate = null,
+    ImmutableList<string>? Resilience = null)
 {
     /// <summary>Nothing said at all.</summary>
     public static SnmpReach None { get; } = new();
@@ -47,7 +48,11 @@ internal sealed record SnmpReach(
     /// <param name="origin">What to call the level when asked where a word came from.</param>
     public static SnmpReach Of(ISnmpReachWords? words, string? origin = null) => words is null ? None : new SnmpReach(
         words.Community, words.Version, words.User, null,
-        words.Timeout, words.Retries, words.MaxRepetitions, words.Breaker, words.Deadline, words.InFlight, words.Rate).Said(origin);
+        words.Timeout, words.Retries, words.MaxRepetitions, words.Breaker, words.Deadline, words.InFlight, words.Rate,
+        Named(words.Resilience)).Said(origin);
+
+    // An empty list says nothing, so the level above's stands; a list that names any pipeline is the whole answer.
+    private static ImmutableList<string>? Named(IList<string> names) => names.Count == 0 ? null : [.. names];
 
     /// <summary>What a level says with its credential beside a channel block, as a target row and a discovery block do.</summary>
     /// <param name="community">The community, if the level names one.</param>
@@ -67,6 +72,9 @@ internal sealed record SnmpReach(
     public static SnmpReach Of(SnmpTargetOptions row)
         => Of(row.Community, row.Version, row.User, row.Channel, Row).Over(Of((ISnmpReachWords)row, Row));
 
+    /// <summary>The pipelines as one word, for an operator reading where it came from.</summary>
+    public string? ResilienceText => Resilience is { } names ? string.Join(", ", names) : null;
+
     /// <summary>The origin of a word a target's own row said.</summary>
     public const string Row = "target row";
 
@@ -83,7 +91,8 @@ internal sealed record SnmpReach(
         Breaker ?? above.Breaker,
         Deadline ?? above.Deadline,
         InFlight ?? above.InFlight,
-        Rate ?? above.Rate)
+        Rate ?? above.Rate,
+        Resilience ?? above.Resilience)
     { Origins = above.Origins.SetItems(Origins) };
 
     // Every word this level said, attributed to it.
@@ -95,7 +104,8 @@ internal sealed record SnmpReach(
             (nameof(Community), Community is not null), (nameof(Version), Version is not null), (nameof(User), User is not null),
             (nameof(Port), Port is not null), (nameof(Timeout), Timeout is not null), (nameof(Retries), Retries is not null),
             (nameof(MaxRepetitions), MaxRepetitions is not null), (nameof(Breaker), Breaker is not null),
-            (nameof(Deadline), Deadline is not null), (nameof(InFlight), InFlight is not null), (nameof(Rate), Rate is not null)])
+            (nameof(Deadline), Deadline is not null), (nameof(InFlight), InFlight is not null), (nameof(Rate), Rate is not null),
+            (nameof(Resilience), Resilience is not null)])
             if (spoken) said[word] = origin;
         return this with { Origins = said.ToImmutable() };
     }

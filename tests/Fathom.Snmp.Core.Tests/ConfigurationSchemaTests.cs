@@ -116,7 +116,7 @@ public sealed class ConfigurationSchemaTests
 
         PropertyInfo[] properties = [.. options
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => property.GetIndexParameters().Length == 0)
+            .Where(property => property.GetIndexParameters().Length == 0 && Carried(property))
             .OrderBy(property => property.Name, StringComparer.Ordinal)];
 
         for (int i = 0; i < properties.Length; i++)
@@ -149,11 +149,21 @@ public sealed class ConfigurationSchemaTests
             : $"\"type\": \"array\", \"items\": {{ \"$ref\": \"#/$defs/{element.Name}\" }}");
         else parts.Add($"\"$ref\": \"#/$defs/{type.Name}\"");
 
-        if (property.GetCustomAttribute<RangeAttribute>() is { Minimum: { } low, Maximum: { } high })
+        if (property.GetCustomAttribute<RangeAttribute>() is { Minimum: { } low and not string, Maximum: { } high and not string })
             parts.Add($"\"minimum\": {Number(low)}, \"maximum\": {Number(high)}");
         if (property.GetCustomAttribute<RequiredAttribute>() is not null) parts.Add("\"x-required\": true");
 
         return string.Join(", ", parts);
+    }
+
+    // What a file can say: data, never code. Polly's options carry delegates (ShouldHandle, OnRetry) and handles
+    // (ManualControl, StateProvider) beside their data; those are said on Polly's builder, so the schema leaves them out.
+    private static bool Carried(PropertyInfo property)
+    {
+        Type type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+        if (typeof(Delegate).IsAssignableFrom(type)) return false;
+        if (type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(TimeSpan) || type == typeof(decimal)) return true;
+        return Dictionary(type) is not null || Element(type) is not null || type.Name.EndsWith("Options", StringComparison.Ordinal);
     }
 
     private static string Number(object value) => Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "0";

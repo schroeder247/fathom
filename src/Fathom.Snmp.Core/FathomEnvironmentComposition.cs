@@ -158,6 +158,10 @@ public static class FathomEnvironmentComposition
                 // row becomes a target (Walk).
                 FathomConfigurationSection.Policies => AppliedWhereAssigned,
 
+                // A resilience pipeline composes nothing of its own either: a target names it, and the channel to
+                // that target is made through it (SnmpChannelFactory).
+                FathomConfigurationSection.Resilience => AppliedWhereAssigned,
+
                 // The tree: every environment, its scopes and its targets, each target settled by the one walk.
                 FathomConfigurationSection.Environments => () => environments = Walk(options, context, Target),
 
@@ -643,13 +647,15 @@ public static class FathomEnvironmentComposition
            + options.Policies.Values.Count(policy => policy.Condition is not null)
            + options.Policies.Values.Count(policy => policy.ObservedCondition is not null)
            + JsonSerializer.Serialize(options.Watches, FathomConfigurationJson.Default.IDictionaryStringFathomWatchOptions)
-           + options.Watches.Values.Count(watch => watch.Rule is not null));
+           + options.Watches.Values.Count(watch => watch.Rule is not null)
+           + JsonSerializer.Serialize(options.Resilience, FathomConfiguration.DataOf<IDictionary<string, FathomResilienceOptions>>())
+           + options.Resilience.Values.Count(resilience => resilience.Strategies is not null));
 
     private static string Digest(string words) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(words)));
 
     /// <summary>The reach words as text, for the key that decides whether a node is the one composed before.</summary>
     private static string Describe(SnmpReach reach)
-        => $"{reach.Community}|{reach.Version}|{reach.User}|{reach.Port}|{reach.Timeout}|{reach.Retries}|{reach.MaxRepetitions}|{reach.Deadline}|{reach.InFlight}|{reach.Rate}"
+        => $"{reach.Community}|{reach.Version}|{reach.User}|{reach.Port}|{reach.Timeout}|{reach.Retries}|{reach.MaxRepetitions}|{reach.Deadline}|{reach.InFlight}|{reach.Rate}|{reach.ResilienceText}"
            + (reach.Breaker is { } b ? $"|{b.FailureRatio}/{b.MinimumThroughput}/{b.SamplingDuration}/{b.BreakDuration}" : "|");
 
     /// <summary>
@@ -847,6 +853,7 @@ public static class FathomEnvironmentComposition
             Deadline = reach.Deadline,
             InFlight = reach.InFlight,
             Rate = reach.Rate,
+            Resilience = reach.Resilience ?? [],
 
             // Named, not inlined: a credential belongs in one place, and several targets sharing an
             // operator account should share one row rather than repeating a passphrase per device.

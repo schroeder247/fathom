@@ -5,6 +5,7 @@ using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Polly;
 
 namespace Snippets.Reference;
 
@@ -171,6 +172,24 @@ internal static class ConfigFile
                 })
                 .Scope("campus", campus => campus
                     .Discover("10.20.0.0/16", discover => discover.WithCommunity("public"))));
+        #endregion
+        return configuration;
+    }
+
+    [ConfigurationExample("config-file-resilience")]
+    public static FathomConfiguration ResiliencePipelines()
+    {
+        #region config-file-resilience
+        FathomConfiguration configuration = new FathomConfiguration()
+            .Resilience("fragile", fragile =>
+            {
+                fragile.Retry = new() { MaxRetryAttempts = 4, BackoffType = DelayBackoffType.Exponential, Delay = TimeSpan.FromMilliseconds(200) };
+                fragile.Timeout = new() { Timeout = TimeSpan.FromSeconds(10) };
+            })
+            .Environment("lab", lab => lab
+                .Scope("dc-a/rack-4", rack => rack
+                    .WithResilience("fragile")                                       // every device in rack-4 goes through it
+                    .Target("edge-1", "10.0.4.1")));
         #endregion
         return configuration;
     }

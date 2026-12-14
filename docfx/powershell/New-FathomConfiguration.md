@@ -40,6 +40,7 @@ Security     :
 Mibs         :
 Identify     :
 Policies     : {}
+Resilience   : {}
 Environments : {}
 Channels     : {}
 Receivers    : {}

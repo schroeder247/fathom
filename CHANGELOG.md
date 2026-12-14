@@ -6,6 +6,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Resilience pipelines, by name: what Polly means by a policy.** A new `Resilience` section declares named pipelines
+  in Polly's own options types (`Retry`, `Timeout`, `CircuitBreaker`, `RateLimiter`), spelled as Polly spells them.
+  `Resilience: [name]` assigns them on an environment, a scope, a target or a policy's `Set`, and the nearest level
+  that names any wins. A strategy a pipeline states takes the place of the matching wire word (`Retries`, `Deadline`,
+  `Breaker`, `InFlight`/`Rate`). `GetEffectiveSettings` names the level that assigned it. Undeclared names, empty
+  entries and values Polly's validation refuses fail at startup, naming the key. In code,
+  `.Resilience(name, r => r.Strategies(builder => …))` works on Polly's own builder through `AddFathom`. Policies keep
+  their meaning: selection and enforcement.
 - **A benchmark project for the hot paths.** `benchmarks/Fathom.Snmp.Benchmarks` measures BER encode and parse, the v3
   envelope at authPriv and a GETBULK walk over loopback with BenchmarkDotNet, and `benchmarks/README.md` records the
   first baseline.
