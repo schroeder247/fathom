@@ -35,6 +35,9 @@
     <Project Path="tests/Fathom.Snmp.Cli.Tests/Fathom.Snmp.Cli.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Configuration.Generator.Tests/Fathom.Snmp.Configuration.Generator.Tests.csproj" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Fathom.Snmp.Benchmarks/Fathom.Snmp.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Configured/Configured.csproj" />
     <Project Path="samples/Cookbook/Cookbook.csproj" />
