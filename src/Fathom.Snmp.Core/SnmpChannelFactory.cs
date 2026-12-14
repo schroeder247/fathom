@@ -160,7 +160,8 @@ internal sealed class SnmpChannelFactory(
         CircuitBreakerStateProvider? circuit = target.Breaker is null ? null : new CircuitBreakerStateProvider();
         ISnmpExchange beneath = Substrate(path);
         ISnmpExchange substrate = FathomResilience.Wanted(target)
-            ? new ResilientSnmpExchange(beneath, FathomResilience.For(Builder(), target, wire, services.GetService<FathomMetrics>(), circuit, services.GetService<FathomRateLimits>()), circuit)
+            ? new ResilientSnmpExchange(beneath, FathomResilience.For(Builder(), target, wire, services.GetService<FathomMetrics>(), circuit, services.GetService<FathomRateLimits>(),
+                FathomResilience.Named(target, options.CurrentValue.Resilience)), circuit)
             : beneath;
         return target.Version is SnmpVersion.V3
             ? new V3SnmpChannel(substrate, RandomRequestIds.Shared, new CounterSaltSource(), engines, target, wire, time)

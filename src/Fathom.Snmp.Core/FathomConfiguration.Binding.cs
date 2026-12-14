@@ -124,6 +124,32 @@ public sealed partial class FathomConfiguration
     /// <see cref="JsonTypeInfoResolver.WithAddedModifier"/> decorates the generated metadata instead of
     /// replacing it with reflection.
     /// </remarks>
+    // Polly's strategy options carry code beside their data (ShouldHandle, OnRetry, the generators): code is said
+    // through Strategies on Polly's own builder, never in a file, so the configuration's JSON leaves every delegate
+    // out. Declared before the contracts below, which are built over it.
+    internal static readonly IJsonTypeInfoResolver Data = JsonTypeInfoResolver.WithAddedModifier(FathomConfigurationJson.Default, LeaveOutCode);
+
+    internal static readonly JsonSerializerOptions DataOptions = new(FathomConfigurationJson.Default.Options) { TypeInfoResolver = Data };
+
+    private static readonly JsonTypeInfo<FathomConfiguration> DataContract = DataOf<FathomConfiguration>();
+
+    // .NET 11 types the lookup; the LTS has only the Type overload and the cast.
+    internal static JsonTypeInfo<T> DataOf<T>() =>
+#if NET11_0_OR_GREATER
+        DataOptions.GetTypeInfo<T>();
+#else
+        (JsonTypeInfo<T>)DataOptions.GetTypeInfo(typeof(T));
+#endif
+
+    private static void LeaveOutCode(JsonTypeInfo info)
+    {
+        for (int at = info.Properties.Count - 1; at >= 0; at--)
+        {
+            if (typeof(Delegate).IsAssignableFrom(info.Properties[at].PropertyType))
+                info.Properties.RemoveAt(at);
+        }
+    }
+
     private static readonly JsonSerializerOptions RedactingOptions = Redacting(static _ => Redaction);
 
     // One contract per registered redactor, so a context renders its secrets as its host's redactor does.
@@ -131,7 +157,7 @@ public sealed partial class FathomConfiguration
 
     private static JsonSerializerOptions Redacting(Func<string, string> mask) => new(FathomConfigurationJson.Default.Options)
     {
-        TypeInfoResolver = JsonTypeInfoResolver.WithAddedModifier(FathomConfigurationJson.Default, info => RedactClassified(info, mask)),
+        TypeInfoResolver = JsonTypeInfoResolver.WithAddedModifier(Data, info => RedactClassified(info, mask)),
     };
 
     // A field, not a property: the configuration binder walks every property of the type it binds, statics included.
@@ -231,7 +257,7 @@ public sealed partial class FathomConfiguration
 
     private sealed record View(FathomConfiguration Of, string Shape);
 
-    private static string Shape(FathomConfiguration configuration) => JsonSerializer.Serialize(configuration, FathomConfigurationJson.Default.FathomConfiguration);
+    private static string Shape(FathomConfiguration configuration) => JsonSerializer.Serialize(configuration, DataContract);
 
     // The graph a view views -- unless the view was edited since, when it is its own configuration: an edit is kept
     // and its withheld values stay withheld, rather than the edit being lost to the original.
@@ -299,7 +325,7 @@ public sealed partial class FathomConfiguration
     public static IReadOnlyDictionary<string, object?> ToDictionary(FathomConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        JsonNode node = JsonSerializer.SerializeToNode(Origin(configuration), FathomConfigurationJson.Default.FathomConfiguration)
+        JsonNode node = JsonSerializer.SerializeToNode(Origin(configuration), DataContract)
             ?? throw new InvalidOperationException("the configuration serialised to nothing");
         return (IReadOnlyDictionary<string, object?>)(Plain(node) ?? new Dictionary<string, object?>());
     }
@@ -309,7 +335,7 @@ public sealed partial class FathomConfiguration
     public static string ToJson(FathomConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return JsonSerializer.Serialize(Origin(configuration), FathomConfigurationJson.Default.FathomConfiguration);
+        return JsonSerializer.Serialize(Origin(configuration), DataContract);
     }
 
     /// <summary>

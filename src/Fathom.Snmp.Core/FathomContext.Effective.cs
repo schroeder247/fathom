@@ -123,6 +123,7 @@ public sealed partial class FathomContext
             new(nameof(Snmp.SnmpTarget.Breaker), settledTarget.Breaker is { } breaker
                 ? $"{Text(breaker.FailureRatio)} of at least {breaker.MinimumThroughput} in {Text(breaker.SamplingDuration)}, open {Text(breaker.BreakDuration)}"
                 : null, Origin(nameof(Snmp.SnmpTarget.Breaker))),
+            new(nameof(Snmp.SnmpTarget.Resilience), settledTarget.Resilience.IsEmpty ? null : string.Join(", ", settledTarget.Resilience), Origin(nameof(Snmp.SnmpTarget.Resilience))),
         ];
 
         // The cadence: the policy's when one enforces it, else the nearest level that says it -- the default for a

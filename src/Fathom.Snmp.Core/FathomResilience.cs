@@ -116,33 +116,74 @@ public static class FathomResilience
     /// <param name="metrics">Where retransmits are counted; nothing when the host has no meter.</param>
     /// <param name="circuit">Where the breaker's state can be read at any time; nothing when nobody will ask.</param>
     /// <param name="limits">The container's limits, shared by every channel to a target; this pipeline's own when <see langword="null"/>.</param>
-    public static ResiliencePipeline For(ResiliencePipelineBuilder builder, SnmpTarget target, ILogger? logger = null, FathomMetrics? metrics = null, CircuitBreakerStateProvider? circuit = null, FathomRateLimits? limits = null)
+    /// <param name="named">The resilience pipelines the target names (<see cref="SnmpTarget.Resilience"/>), resolved, outermost first.</param>
+    public static ResiliencePipeline For(ResiliencePipelineBuilder builder, SnmpTarget target, ILogger? logger = null, FathomMetrics? metrics = null, CircuitBreakerStateProvider? circuit = null, FathomRateLimits? limits = null, IReadOnlyList<FathomResilienceOptions>? named = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(target);
-        Configure(builder, target, logger ?? NullLogger.Instance, metrics, circuit, limits);
+        named ??= [];
+        foreach (FathomResilienceOptions pipeline in named) Configure(builder, pipeline);
+        Configure(builder, target, logger ?? NullLogger.Instance, metrics, circuit, limits, Said.Of(named));
         return builder.Build();
     }
 
-    /// <summary>Whether a target's words ask for anything the bare exchange does not do.</summary>
+    /// <summary>Whether a target's words, or the pipelines it names, ask for anything the bare exchange does not do.</summary>
     public static bool Wanted(SnmpTarget target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return target.Retries > 0 || target.Breaker is not null || target.Deadline is not null || target.InFlight is not null || target.Rate is not null;
+        return target.Retries > 0 || target.Breaker is not null || target.Deadline is not null || target.InFlight is not null || target.Rate is not null
+               || !target.Resilience.IsEmpty;
+    }
+
+    /// <summary>
+    /// The pipelines a target names, looked up in the configuration's <c>Resilience</c> section; a name it does not
+    /// declare is refused, which the configuration's validator already did at start for a name in a file.
+    /// </summary>
+    /// <param name="target">Whose pipelines.</param>
+    /// <param name="declared">The configuration's <c>Resilience</c> section.</param>
+    public static IReadOnlyList<FathomResilienceOptions> Named(SnmpTarget target, IDictionary<string, FathomResilienceOptions> declared)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(declared);
+        return [.. target.Resilience.Select(name => declared.TryGetValue(name, out FathomResilienceOptions? pipeline)
+            ? pipeline
+            : throw new InvalidOperationException($"target '{target.Name}' names resilience '{name}', which the configuration does not declare"))];
+    }
+
+    /// <summary>
+    /// Whether a strategy of each kind was stated by a named pipeline: such a strategy takes the place of the target's
+    /// word of the same kind, so an exchange is never retried by both.
+    /// </summary>
+    private readonly record struct Said(bool Timeout, bool Limits, bool Breaker, bool Retry)
+    {
+        public static Said Of(IReadOnlyList<FathomResilienceOptions> named) => new(
+            named.Any(static p => p.Timeout is not null), named.Any(static p => p.RateLimiter is not null),
+            named.Any(static p => p.CircuitBreaker is not null), named.Any(static p => p.Retry is not null));
+    }
+
+    // One named pipeline, in the order every pipeline is: the timeout bounds everything beneath it, then the limiter,
+    // the breaker and the retry, then what only code can say. Polly's options go to Polly's builder as they were bound.
+    private static void Configure(ResiliencePipelineBuilder builder, FathomResilienceOptions pipeline)
+    {
+        if (pipeline.Timeout is { } timeout) builder.AddTimeout(timeout);
+        if (pipeline.RateLimiter is { } limiter) builder.AddRateLimiter(limiter);
+        if (pipeline.CircuitBreaker is { } breaker) builder.AddCircuitBreaker(breaker);
+        if (pipeline.Retry is { } retry) builder.AddRetry(retry);
+        pipeline.Strategies?.Invoke(builder);
     }
 
     // Outermost first: the deadline bounds everything beneath it; the breaker decides whether to ask at all;
     // the retry re-sends. A retransmit that the breaker then refuses is the breaker's decision, not a retry's.
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "a pipeline's own limits live as long as the pipeline, which the channel holds")]
-    private static void Configure(ResiliencePipelineBuilder builder, SnmpTarget target, ILogger logger, FathomMetrics? metrics, CircuitBreakerStateProvider? circuit, FathomRateLimits? limits)
+    private static void Configure(ResiliencePipelineBuilder builder, SnmpTarget target, ILogger logger, FathomMetrics? metrics, CircuitBreakerStateProvider? circuit, FathomRateLimits? limits, Said named)
     {
-        if (target.Deadline is { } deadline)
+        if (target.Deadline is { } deadline && !named.Timeout)
             builder.AddTimeout(new TimeoutStrategyOptions { Timeout = deadline, Name = "deadline" });
 
         // Inside the deadline, so a wait for a turn counts against it: an agent that chokes on parallel PDUs
         // is given them one (or a few) at a time, one that chokes on a burst is asked so many a second, the
         // rest queued oldest first, never refused -- and the permits are the target's, shared by every channel.
-        if (target.InFlight is not null || target.Rate is not null)
+        if ((target.InFlight is not null || target.Rate is not null) && !named.Limits)
         {
             FathomRateLimits shared = limits ?? new FathomRateLimits();
             builder.AddRateLimiter(new RateLimiterStrategyOptions
@@ -152,7 +193,7 @@ public static class FathomResilience
             });
         }
 
-        if (target.Breaker is { } breaker)
+        if (target.Breaker is { } breaker && !named.Breaker)
         {
             builder.AddCircuitBreaker(new CircuitBreakerStrategyOptions
             {
@@ -166,7 +207,7 @@ public static class FathomResilience
             });
         }
 
-        if (target.Retries > 0)
+        if (target.Retries > 0 && !named.Retry)
         {
             builder.AddRetry(new RetryStrategyOptions
             {

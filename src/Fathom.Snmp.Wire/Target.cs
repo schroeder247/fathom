@@ -104,6 +104,12 @@ public sealed record SnmpTarget
     /// <summary>The circuit breaker guarding this target, or <see langword="null"/> for none.</summary>
     public FathomBreaker? Breaker { get; init; }
 
+    /// <summary>
+    /// The named resilience pipelines in force at this target (the configuration's <c>Resilience</c> section), in the
+    /// order they wrap the exchange, outermost first. Empty when none is assigned: the target's own words shape it.
+    /// </summary>
+    public ImmutableList<string> Resilience { get; init; } = [];
+
     /// <summary>The most a whole exchange may take, retransmits included, or <see langword="null"/> for no bound.</summary>
     public TimeSpan? Deadline { get; init; }
 
@@ -214,6 +220,7 @@ public sealed record SnmpTarget
            && Retries == other.Retries
            && MaxRepetitions == other.MaxRepetitions
            && Equals(Breaker, other.Breaker)
+           && Resilience.SequenceEqual(other.Resilience, StringComparer.OrdinalIgnoreCase)
            && Deadline == other.Deadline
            && InFlight == other.InFlight
            && Rate == other.Rate
@@ -225,7 +232,8 @@ public sealed record SnmpTarget
     public override int GetHashCode()
         => HashCode.Combine(
             HashCode.Combine(Name, EndPoint, Resolved, Version, Community, Timeout, Retries, User),
-            Breaker, Deadline, InFlight, Rate, MaxRepetitions,
+            HashCode.Combine(Breaker, Resilience.Aggregate(0, static (all, name) => HashCode.Combine(all, StringComparer.OrdinalIgnoreCase.GetHashCode(name)))),
+            Deadline, InFlight, Rate, MaxRepetitions,
             // Order-independent, because a dictionary has none: two targets tagged the same in different
             // orders are equal, so they must hash alike or a dictionary keyed by target loses one of them.
             Tags.Aggregate(0, static (all, pair) => all ^ HashCode.Combine(StringComparer.Ordinal.GetHashCode(pair.Key), StringComparer.Ordinal.GetHashCode(pair.Value))), Identity?.GetHashCode() ?? 0);
@@ -245,6 +253,7 @@ public sealed record SnmpTarget
             .Append(", Retries = ").Append(Retries)
             .Append(", MaxRepetitions = ").Append(MaxRepetitions)
             .Append(", Breaker = ").Append(Breaker?.ToString() ?? "null")
+            .Append(", Resilience = [").AppendJoin(", ", Resilience).Append(']')
             .Append(", Deadline = ").Append(Deadline?.ToString() ?? "null")
             .Append(", InFlight = ").Append(InFlight?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null")
             .Append(", Rate = ").Append(Rate?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null")
