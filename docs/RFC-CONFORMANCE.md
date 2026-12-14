@@ -275,9 +275,10 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   `Vacm.UnknownContexts` and answered with a Report of `snmpUnknownContexts.0` (RFC 3413 §3.2(5)). **View families
   carry masks** (`vacmViewTreeFamilyMask`): a cleared bit leaves that arc a wildcard, and between families of one
   length the lexicographically greater subtree decides.
-  NOT implemented: enforcement of the notify view — the view itself is
-  modelled (`Grant(notifyView:)`, `AccessFor(group).Notify`, §2.5's third view), but no sender applies it
-  to the varbinds of a notification (RFC 3413 §3.3.1); that belongs in a sender decorator. The VACM MIB itself
+  **The notify view is enforced on the sending path** (`VacmNotifyViewTests`): `sender.WithVacm(vacm)` sends a
+  notification to a target only when its `snmpTrapOID` and every varbind lie in the notify view of the target's
+  principal (RFC 3413 §3.3 step 3), and answers `false` otherwise.
+  NOT implemented: the VACM MIB itself
   (the `vacm*` tables) is not served, and v1/v2c requests are always in the default context (RFC 3584's
   community-to-context mapping is not modelled).
 - **Predicate views are a Fathom extension, above RFC 3415, not a reading of it.** A view may carry

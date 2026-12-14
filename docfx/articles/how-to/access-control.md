@@ -132,8 +132,19 @@ binding's index, as RFC 3584 §4.3 maps it.
 
 ## 7. The notify view
 
-`Grant(group, notifyView:)` records which objects a group may be told about. The agent's request path does
-not consult it; it is there for a notification sender that chooses what to send by principal.
+`Grant(group, notifyView:)` decides what a notification target may be told. `WithVacm` on a sender, or on a
+collection of senders, applies it: a notification goes to a target only when its trap OID and every varbind lie
+in the notify view the target's principal holds, judged by the target's community (v1, v2c) or USM user (v3) at
+the level its keys give. A notification the view does not hold is not sent, and the send answers `false`:
+
+<!-- snippet: access-control-notify -->
+```csharp
+Vacm vacm = new Vacm()
+    .AddCommunity("traps", "nms")
+    .AddView("events", "1.3.6.1.6.3.1.1.5", "1.3.6.1.2.1.2")                                   // the standard traps, the interfaces
+    .Grant("nms", notifyView: "events");
+bool sent = await sender.WithVacm(vacm).Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3")).SendAsync();   // false: withheld or unacknowledged
+```
 
 ## Next steps
 

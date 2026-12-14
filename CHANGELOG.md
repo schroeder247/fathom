@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **The notify view is enforced (RFC 3413 §3.3).** `sender.WithVacm(vacm)` sends a notification to a target only
+  when its trap OID and every varbind lie in the notify view of the target's community or USM user; otherwise the
+  send answers `false` and the withheld notification is logged.
 - **VACM access selection (RFC 3415 §4).** `Grant` takes a context (exact or prefix), a security model and a least
   security level, and a request is served by the grant that fits it best, so a write view can be granted at
   `AuthPriv` only. `AddContext` declares the contexts the agent serves; a v3 request in any other is answered with a
