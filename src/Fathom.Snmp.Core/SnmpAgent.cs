@@ -15,7 +15,7 @@ namespace Fathom;
 /// The RFC's dialect differences are the agent's to know, not a caller's. A missing object is
 /// <c>noSuchObject</c> per varbind at v2c and a request-wide <c>noSuchName</c> at v1, because v1 has no
 /// exception values; a GETNEXT past the end is <c>endOfMibView</c>; a write to an object the set does not
-/// hold is <c>notWritable</c> rather than a silent create.
+/// hold is <c>notWritable</c> rather than a silent create; a table row is made and unmade by its <c>RowStatus</c>.
 /// </para>
 /// <para>
 /// <b>A wrong community gets no answer at all.</b> Replying — even with an error — confirms the port is an
@@ -32,7 +32,7 @@ namespace Fathom;
 /// one of the write users — net-snmp's <c>rouser</c> is the default and <c>rwuser</c> the grant.
 /// </para>
 /// </remarks>
-public sealed class SnmpAgent : ISnmpAgent
+public sealed partial class SnmpAgent : ISnmpAgent
 {
     private readonly SnmpTwin _twin;
     private readonly string? _community;
@@ -343,15 +343,27 @@ public sealed class SnmpAgent : ISnmpAgent
     /// A write, judged whole before any of it is applied (RFC 3416 §4.2.5): an object the agent does not hold
     /// or that the MIB says cannot be written is <c>notWritable</c>, a value of another type than the object
     /// carries is <c>wrongType</c>, and either refuses the whole PDU with the index of the offending varbind,
-    /// so a SET is all or nothing. Creating on write would let anyone who can reach the port invent managed
-    /// objects, and an SMI table's row creation is RowStatus's job rather than a side effect of SET.
+    /// so a SET is all or nothing.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// <b>Rows are made and unmade by their <c>RowStatus</c></b> (RFC 2579 §2.6), never as a side effect of a
+    /// SET: an instance the agent does not hold may be written only when it is a read-create column of a table
+    /// with a status column, and the same PDU's status binding then decides — <c>createAndGo</c> makes the row
+    /// <c>active</c>, <c>createAndWait</c> <c>notInService</c>, <c>destroy</c> removes every instance of it.
+    /// Creating what exists, or activating what does not, is <c>inconsistentValue</c>; a column of a row that
+    /// does not exist, with nothing to create it, is <c>inconsistentName</c>; <c>notReady</c> is never a
+    /// manager's to write (<c>wrongValue</c>). A <c>StorageType</c> of <c>permanent</c> keeps a row from being
+    /// destroyed and <c>readOnly</c> from being written at all; a <c>TestAndIncr</c> is written only with the
+    /// value it holds, and then holds one more — the advisory lock RFC 2579 describes.
+    /// </para>
+    /// <para>
     /// The MIB's MAX-ACCESS judges only what a MIB describes as an object type — the same
     /// <c>IsObjectType</c> guard <see cref="InView"/> reads by, and for the same reason: for an object no
     /// MIB names, <see cref="SnmpMib.Find(Oid)"/> answers the nearest branch above it, whose access is not a
     /// statement about the object. An agent serving a capture or standing in front of a device holds such
     /// objects, and they stay writable, held only to the type they carry.
+    /// </para>
     /// </remarks>
     private Pdu Set(Pdu request, SnmpRequestContext context)
     {
@@ -367,27 +379,69 @@ public sealed class SnmpAgent : ISnmpAgent
         foreach (Varbind write in request.Varbinds) echoed.TryAdd(write);
         if (echoed.Overflowed) return TooBig(request);
 
+        Dictionary<Oid, SnmpRowWrite> rows = [];
+        var rowOf = new SnmpRowWrite?[request.Varbinds.Count];
+        var held = new SnmpVariableSample?[request.Varbinds.Count];
         for (int i = 0; i < request.Varbinds.Count; i++)
         {
             Varbind write = request.Varbinds[i];
             if (!writable(write.Oid))
                 return request with { Status = SnmpErrorStatus.NoAccess, ErrorIndex = i + 1 };   // outside the write view
-            if (!_twin.TryGet(write.Oid, out SnmpVariableSample? held))
+            MibNode? definition = _twin.Mib.Find(write.Oid);
+            if (definition is { IsObjectType: false }) definition = null;
+            SnmpRowWrite? row = definition is { Kind: MibNodeKind.Column } && write.Oid.Length > definition.Oid.Length
+                ? RowOf(rows, definition, write.Oid)
+                : null;
+
+            if (_twin.TryGet(write.Oid, out SnmpVariableSample? current))
+            {
+                if (definition is { Access: not (SmiAccess.ReadWrite or SmiAccess.ReadCreate) })
+                    return request with { Status = SnmpErrorStatus.NotWritable, ErrorIndex = i + 1 };   // the MIB says so
+                if (write.Value.Type != current.Value.Type)
+                    return request with { Status = SnmpErrorStatus.WrongType, ErrorIndex = i + 1 };
+            }
+            else if (row is not null && definition is { Access: SmiAccess.ReadCreate })
+            {
+                // A new instance of a row RowStatus may create: held to the type its column declares.
+                if (definition.Syntax is { } syntax && write.Value.Type != syntax)
+                    return request with { Status = SnmpErrorStatus.WrongType, ErrorIndex = i + 1 };
+            }
+            else
+            {
                 return request with { Status = SnmpErrorStatus.NotWritable, ErrorIndex = i + 1 };   // not an object here
-            if (_twin.Mib.Find(write.Oid) is { IsObjectType: true, Access: not (SmiAccess.ReadWrite or SmiAccess.ReadCreate) })
-                return request with { Status = SnmpErrorStatus.NotWritable, ErrorIndex = i + 1 };   // the MIB says so
-            if (write.Value.Type != held.Value.Type)
-                return request with { Status = SnmpErrorStatus.WrongType, ErrorIndex = i + 1 };
+            }
+
             // RFC 3416 §4.2.5(6): a value the object could under no circumstances hold is wrongValue, and it
             // is refused in phase 1 so that nothing is written. The MIB carries the named numbers; asking it
             // is what stops an ifAdminStatus of 99 being committed and then served back forever.
-            if (_twin.Mib.Find(write.Oid) is { IsObjectType: true } definition && !definition.Admits(write.Value))
+            if (definition is not null && !definition.Admits(write.Value))
                 return request with { Status = SnmpErrorStatus.WrongValue, ErrorIndex = i + 1 };
+
+            // A TestAndIncr is a lock: the SET names the value the manager last read, and any other is stale.
+            if (definition?.SyntaxName == TestAndIncrConvention && current is not null && write.Value != current.Value)
+                return request with { Status = SnmpErrorStatus.InconsistentValue, ErrorIndex = i + 1 };
+
+            row?.Add(i, write, definition!);
+            (rowOf[i], held[i]) = (row, current);
         }
 
+        foreach (SnmpRowWrite row in rows.Values)
+            if (row.Judge(_twin) is var (status, refused))
+                return request with { Status = status, ErrorIndex = refused + 1 };
+
         DateTimeOffset at = TimeProvider.System.GetUtcNow();
-        foreach (Varbind write in request.Varbinds)
-            _twin.Write(new SnmpVariableSample(write.Oid, write.Value, at) { Target = _twin.Target.Name });
+        foreach (SnmpRowWrite row in rows.Values.Where(row => row.Destroys))
+            foreach (Oid instance in row.Instances(_twin.Mib)) _twin.Remove(instance);
+
+        for (int i = 0; i < request.Varbinds.Count; i++)
+        {
+            Varbind write = request.Varbinds[i];
+            if (rowOf[i] is { Destroys: true }) continue;                         // destroyed, or never made: nothing of it is kept
+            SnmpValue value = rowOf[i] is { } row && row.IsStatus(i) ? row.Committed
+                : held[i] is { } current && _twin.Mib.Find(write.Oid) is { IsObjectType: true, SyntaxName: TestAndIncrConvention } ? Incremented(current.Value)
+                : write.Value;
+            _twin.Write(new SnmpVariableSample(write.Oid, value, at) { Target = _twin.Target.Name });
+        }
 
         return request with { ErrorStatus = 0, ErrorIndex = 0 };
     }
