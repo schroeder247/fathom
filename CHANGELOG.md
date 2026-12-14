@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **RowStatus (RFC 2579 §2.6).** A served agent creates a table row on `createAndGo` (active) or `createAndWait`
+  (notInService) with the read-create columns the same SET carries, and removes it on `destroy`. Creating what exists
+  or activating what does not is `inconsistentValue`; a column of a missing row is `inconsistentName`. `StorageType`
+  keeps `permanent` rows from being destroyed and `readOnly` rows from being written, and a `TestAndIncr` such as
+  `snmpSetSerialNo` works as the advisory lock the RFC describes.
 - **AGENT-CAPABILITIES (RFC 2580 §6).** A vendor's capabilities statement listed in `sysORTable` claims the groups its
   `SUPPORTS … INCLUDES` clauses name, so `Implements("ifStackGroup2")` selects a device whose agent states it.
 - **Policies select by group or compliance.** `When: Implements("ifCompliance3")` and `Implements("ifGeneralInformationGroup")`
