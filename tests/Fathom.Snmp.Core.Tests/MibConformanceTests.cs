@@ -84,6 +84,47 @@ public sealed class MibConformanceTests
         Assert.Null(compliance.Members);
     }
 
+    private const string Capabilities = """
+        ACME-AGENT-CAP DEFINITIONS ::= BEGIN
+        IMPORTS AGENT-CAPABILITIES FROM SNMPv2-CONF;
+        acmeAgentCaps OBJECT IDENTIFIER ::= { enterprises 99999 7 }
+        acmeRouterAgent AGENT-CAPABILITIES
+            PRODUCT-RELEASE "ACME router agent 4.2"
+            STATUS          current
+            DESCRIPTION     "What the router's agent implements."
+            SUPPORTS        IF-MIB
+                INCLUDES    { ifGeneralInformationGroup,
+                              ifStackGroup2 }
+                VARIATION   ifAdminStatus
+                    ACCESS      read-only
+                    DESCRIPTION "Not writable."
+            SUPPORTS        SNMPv2-MIB
+                INCLUDES    { snmpGroup }
+            ::= { acmeAgentCaps 1 }
+        END
+        """;
+
+    /// <summary>
+    /// A vendor's AGENT-CAPABILITIES statement (RFC 2580 §6) names the groups its agent implements, across every SUPPORTS;
+    /// listed in a device's <c>sysORTable</c>, it claims them, so a policy selects on what the vendor stated.
+    /// </summary>
+    [Fact]
+    public void An_agent_capabilities_statement_claims_the_groups_it_includes()
+    {
+        SmiRawDefinition statement = Assert.Single(Assert.Single(SmiParser.ParseModules(Capabilities, "ACME-AGENT-CAP")).Definitions, definition => definition.Name == "acmeRouterAgent");
+        Assert.Equal(MibNodeKind.AgentCapabilities, statement.Kind);
+        Assert.Equal("ifGeneralInformationGroup,ifStackGroup2,snmpGroup", statement.Members);
+
+        SnmpMib mib = SnmpMib.Default.With(SmiImporter.Import([("ACME-AGENT-CAP.mib", Capabilities)], SnmpMib.Default));
+        SnmpDeviceIdentity identity = SnmpIdentification.Identity(
+            new SnmpV2Mib.SystemGroup { SysObjectID = Oid.Parse("1.3.6.1.4.1.99999.1"), SysDescr = "router" },
+            [new SnmpV2Mib.SysOREntry { Index = Oid.Parse("1"), SysORID = mib["acmeRouterAgent"].Oid, SysORDescr = "agent" }], mib);
+
+        Assert.True(identity.Implements("ifStackGroup2"));
+        Assert.True(identity.Implements("acmeRouterAgent"));
+        Assert.False(identity.Implements("ifCounterDiscontinuityGroup"));
+    }
+
     [Fact]
     public void An_object_type_states_no_conformance()
     {

@@ -105,8 +105,8 @@ public static class SnmpIdentification
         { Conformance = conformance.ToImmutable() };
     }
 
-    // RFC 2580: what one sysORID claims. A group or a compliance is itself, and a compliance also every group it mandates;
-    // a module's identity claims every group and compliance of the module.
+    // RFC 2580: what one sysORID claims. A group or a compliance is itself, a compliance also every group it mandates, an
+    // agent's capabilities statement every group it includes, and a module's identity every group and compliance of it.
     private static void Claimed(MibNode node, SnmpMib mib, ImmutableSortedSet<string>.Builder conformance)
     {
         switch (node.Kind)
@@ -115,6 +115,11 @@ public static class SnmpIdentification
                 conformance.Add(node.Name);
                 break;
             case MibNodeKind.ModuleCompliance:
+                conformance.Add(node.Name);
+                conformance.UnionWith(node.Members);
+                break;
+            // RFC 2580 §6: a vendor's statement of what its agent implements, its INCLUDES groups across every SUPPORTS.
+            case MibNodeKind.AgentCapabilities:
                 conformance.Add(node.Name);
                 conformance.UnionWith(node.Members);
                 break;

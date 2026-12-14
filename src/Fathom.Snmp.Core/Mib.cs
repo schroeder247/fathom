@@ -89,8 +89,8 @@ public sealed record MibNode : IComparable<MibNode>, IComparisonOperators<MibNod
 
     /// <summary>
     /// <b>What this node names, by RFC 2580's conformance clauses</b> (and RFC 2578 §8's): an OBJECT-GROUP's objects,
-    /// a NOTIFICATION-GROUP's notifications, a NOTIFICATION-TYPE's varbinds, and a MODULE-COMPLIANCE's mandatory
-    /// groups. Empty for every other kind. This is what a device that implements a group answers for, and what a
+    /// a NOTIFICATION-GROUP's notifications, a NOTIFICATION-TYPE's varbinds, a MODULE-COMPLIANCE's mandatory groups and
+    /// an AGENT-CAPABILITIES statement's included groups. Empty for every other kind. This is what a device that implements a group answers for, and what a
     /// compliance's interface inherits.
     /// </summary>
     public IReadOnlyList<string> Members { get; init; } = [];

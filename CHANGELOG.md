@@ -6,6 +6,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **AGENT-CAPABILITIES (RFC 2580 §6).** A vendor's capabilities statement listed in `sysORTable` claims the groups its
+  `SUPPORTS … INCLUDES` clauses name, so `Implements("ifStackGroup2")` selects a device whose agent states it.
 - **Policies select by group or compliance.** `When: Implements("ifCompliance3")` and `Implements("ifGeneralInformationGroup")`
   work as `Implements("IF-MIB")` does. `SnmpDeviceIdentity.Conformance` lists the RFC 2580 groups and compliances the
   device's `sysORTable` claims, including the groups a claimed compliance mandates and every group of a claimed
