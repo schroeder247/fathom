@@ -1,0 +1,241 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Xunit;
+
+using Fathom.Mibs;
+using Fathom.Snmp;
+
+namespace Fathom.Core.Tests;
+
+/// <summary>
+/// <b>What a module says an implementation is (RFC 2580).</b> An OBJECT-GROUP names the objects it collects, a
+/// NOTIFICATION-GROUP the notifications, and a MODULE-COMPLIANCE the groups an implementation must have and the
+/// ones it must have only where a condition holds. The compile already reads these macros; it keeps what they say,
+/// in the same pass, so what a device implements is generated from the MIBs and never parsed a second time.
+/// </summary>
+public sealed class MibConformanceTests
+{
+    private const string Module = """
+        ACME-IF-MIB DEFINITIONS ::= BEGIN
+        IMPORTS OBJECT-GROUP, NOTIFICATION-GROUP, MODULE-COMPLIANCE FROM SNMPv2-CONF;
+        acme OBJECT IDENTIFIER ::= { enterprises 99999 }
+        acmeGroups OBJECT IDENTIFIER ::= { acme 2 }
+
+        acmeGeneralGroup OBJECT-GROUP
+            OBJECTS { acmeIndex, acmeDescr,
+                      acmeType }
+            STATUS  current
+            DESCRIPTION "The GROUP of objects every OBJECT-GROUP carries."
+            ::= { acmeGroups 1 }
+
+        acmeTrapGroup NOTIFICATION-GROUP
+            NOTIFICATIONS { acmeUp, acmeDown }
+            STATUS  current
+            DESCRIPTION "Notifications."
+            ::= { acmeGroups 2 }
+
+        acmeCompliance MODULE-COMPLIANCE
+            STATUS  current
+            DESCRIPTION "The compliance statement."
+            MODULE  -- this module
+                MANDATORY-GROUPS { acmeGeneralGroup,
+                                   acmeTrapGroup }
+                GROUP   acmeFastGroup
+                DESCRIPTION "Mandatory where the GROUP is fast."
+                GROUP   acmeSlowGroup
+                DESCRIPTION "Mandatory where it is slow."
+                OBJECT  acmeType
+                MIN-ACCESS read-only
+                DESCRIPTION "Write access is not required."
+            MODULE  ACME-OTHER-MIB
+                MANDATORY-GROUPS { acmeOtherGroup }
+            ::= { acmeGroups 3 }
+        END
+        """;
+
+    private static SmiRawDefinition Definition(string name)
+        => Assert.Single(Assert.Single(SmiParser.ParseModules(Module, "ACME-IF-MIB")).Definitions, definition => definition.Name == name);
+
+    [Fact]
+    public void An_object_group_keeps_the_objects_it_collects()
+    {
+        SmiRawDefinition group = Definition("acmeGeneralGroup");
+
+        Assert.Equal(MibNodeKind.ObjectGroup, group.Kind);
+        Assert.Equal("acmeIndex,acmeDescr,acmeType", group.Members);
+    }
+
+    [Fact]
+    public void A_notification_group_keeps_its_notifications()
+        => Assert.Equal("acmeUp,acmeDown", Definition("acmeTrapGroup").Members);
+
+    /// <summary>
+    /// Every MODULE clause's mandatory groups, and the GROUP refinements apart from them: those are required only
+    /// where their DESCRIPTION's condition holds, which a device's answers decide, not the module.
+    /// </summary>
+    [Fact]
+    public void A_compliance_keeps_its_mandatory_and_its_conditional_groups()
+    {
+        SmiRawDefinition compliance = Definition("acmeCompliance");
+
+        Assert.Equal(MibNodeKind.ModuleCompliance, compliance.Kind);
+        Assert.Equal("acmeGeneralGroup,acmeTrapGroup,acmeOtherGroup", compliance.MandatoryGroups);
+        Assert.Equal("acmeFastGroup,acmeSlowGroup", compliance.ConditionalGroups);
+        Assert.Null(compliance.Members);
+    }
+
+    [Fact]
+    public void An_object_type_states_no_conformance()
+    {
+        SmiRawDefinition node = Definition("acmeGroups");
+
+        Assert.Equal((null, null, null), (node.Members, node.MandatoryGroups, node.ConditionalGroups));
+    }
+
+    // ── the shipped corpus ─────────────────────────────────────────────────────────────────────────
+
+    private static string Corpus => Path.Combine(Repository.Root, "src", "Fathom.Snmp.Core", "Resources", "mib-index.tsv");
+
+    /// <summary>
+    /// The corpus shipped without what its groups and compliances name. Those are facts of the module texts, so
+    /// they are filled from them, by the parser the compile uses: run with <c>FATHOM_MIB_SOURCE</c> naming a folder
+    /// of module texts (net-snmp's <c>mibs/</c>, LibreNMS's), each named for its module. Only names are taken.
+    /// </summary>
+    [Fact]
+    public void The_corpus_groups_name_their_members_from_the_module_texts()
+    {
+        if (Environment.GetEnvironmentVariable("FATHOM_MIB_SOURCE") is { Length: > 0 } source) Fill(source);
+
+        SnmpMib mib = SnmpMib.Default;
+        MibNode general = mib["ifGeneralInformationGroup"];
+        MibNode compliance = mib["ifCompliance3"];
+
+        Assert.Contains("ifDescr", general.Members);
+        Assert.Equal(["ifGeneralInformationGroup", "linkUpDownNotificationsGroup"], compliance.Members);
+        Assert.Equal(MibNodeKind.NotificationGroup, mib["linkUpDownNotificationsGroup"].Kind);
+    }
+
+    /// <summary>
+    /// Every member a corpus group names is a node the corpus has, but in the three modules whose shipped revision is
+    /// older than their text: there a group names objects a later revision added, and the generated interface leaves
+    /// them out. A new module with a member that resolves nowhere is a typo or a missing module.
+    /// </summary>
+    [Fact]
+    public void Every_member_of_a_corpus_group_is_in_the_corpus()
+    {
+        SnmpMib mib = SnmpMib.Default;
+        string[] modules = [.. mib
+            .Where(node => node.Kind is MibNodeKind.ObjectGroup or MibNodeKind.NotificationGroup or MibNodeKind.ModuleCompliance)
+            .Where(node => node.Members.Any(member => mib.Find(member) is null))
+            .Select(node => node.Module)
+            .Distinct()
+            .Order(StringComparer.Ordinal)];
+
+        Assert.Equal(["CAPWAP-BASE-MIB", "DISMAN-EVENT-MIB", "SNMP-COMMUNITY-MIB"], modules);
+    }
+
+    private static void Fill(string source)
+    {
+        var stated = new Dictionary<(string Module, string Name), SmiRawDefinition>();
+        foreach (string file in Directory.GetFiles(source))
+        {
+            foreach (SmiParsedModule module in SmiParser.ParseModules(File.ReadAllText(file), Path.GetFileNameWithoutExtension(file)))
+            {
+                foreach (SmiRawDefinition definition in module.Definitions)
+                    if (definition.Kind is MibNodeKind.ObjectGroup or MibNodeKind.NotificationGroup or MibNodeKind.ModuleCompliance)
+                        stated.TryAdd((module.Name, definition.Name), definition);
+            }
+        }
+
+        var output = new System.Text.StringBuilder();
+        foreach (string line in File.ReadAllText(Corpus).ReplaceLineEndings("\n").Split('\n'))
+        {
+            if (line.Length == 0) continue;
+            if (line[0] == '#') { output.Append(line).Append('\n'); continue; }
+            string[] fields = line.Split('\t');
+            if (fields.Length < 13) Array.Resize(ref fields, 13);
+            for (int i = 0; i < fields.Length; i++) fields[i] ??= string.Empty;
+            string module = fields[2].Split(',')[0];
+            if (stated.TryGetValue((module, fields[0]), out SmiRawDefinition? definition))
+            {
+                fields[3] = definition.Kind switch
+                {
+                    MibNodeKind.ObjectGroup => "group",
+                    MibNodeKind.NotificationGroup => "notification-group",
+                    _ => "compliance",
+                };
+                fields[12] = definition.Members ?? definition.MandatoryGroups ?? string.Empty;
+            }
+
+            output.Append(string.Join('\t', fields)).Append('\n');
+        }
+
+        File.WriteAllText(Corpus, output.ToString());
+    }
+
+    // ── as interfaces ──────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A group is an interface whose members are the client's own reads of what it collects; a compliance inherits the
+    /// groups it mandates; and the module's client implements every one, so a client IS what its module defines.
+    /// </summary>
+    [Fact]
+    public void Groups_and_compliances_are_interfaces_the_client_implements()
+    {
+        Assert.True(typeof(IfMib.IIfCompliance3).IsAssignableTo(typeof(IfMib.IIfGeneralInformationGroup)));
+        Assert.True(typeof(IfMib.IIfCompliance3).IsAssignableTo(typeof(IfMib.ILinkUpDownNotificationsGroup)));
+        Assert.True(typeof(IfMib.Client).IsAssignableTo(typeof(IfMib.IIfCompliance3)));
+        Assert.Contains(typeof(IfMib.IIfGeneralInformationGroup).GetMethods(), method => method.Name == nameof(IfMib.Client.GetIfTableAsync));
+
+        MibConformanceAttribute general = MibConformances.Of<IfMib.IIfGeneralInformationGroup>();
+        Assert.Equal(("ifGeneralInformationGroup", "IF-MIB", Oid.Parse("1.3.6.1.2.1.31.2.1.10")), (general.Name, general.Module, general.Oid));
+        Assert.Contains("ifDescr", general.Members);
+    }
+
+    /// <summary>
+    /// What a device implements is what it said when it was identified: the module itself, the group, or a compliance
+    /// that mandates the group. Nothing is asked again to answer.
+    /// </summary>
+    [Theory]
+    [InlineData("1.3.6.1.2.1.31", true)]                 // ifMIB, the module's identity
+    [InlineData("1.3.6.1.2.1.31.2.1.10", true)]          // ifGeneralInformationGroup itself
+    [InlineData("1.3.6.1.2.1.31.2.2.3", true)]           // ifCompliance3, which mandates it
+    [InlineData("1.3.6.1.2.1.31.2.1.11", false)]         // ifStackGroup2: another group of the module
+    public void A_device_implements_what_its_identity_claims(string claimed, bool implements)
+    {
+        SnmpTarget target = new() { Name = "core-1", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161), Identity = Identify(Oid.Parse(claimed)) };
+
+        Assert.Equal(implements, target.Implements<IfMib.IIfGeneralInformationGroup>());
+    }
+
+    [Fact]
+    public void A_device_not_yet_identified_implements_nothing()
+        => Assert.False(new SnmpTarget { Name = "core-1", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161) }.Implements<IfMib.IIfGeneralInformationGroup>());
+
+    /// <summary>
+    /// The tree identifies the device, and the target node hands back the module's client as the interface it
+    /// implements, over its own channel; a group it does not implement mints nothing.
+    /// </summary>
+    [Fact]
+    public async Task A_target_is_its_client_as_the_interface_it_implements()
+    {
+        await using ISnmpListener agent = IdentityTests.Twin("core-1", Oid.Parse("1.3.6.1.2.1.31.2.2.3"))
+            .With(SnmpVariableSet.From([new Varbind(IfMib.IfNumber.Instance.ToOid(), SnmpValue.Integer(4))], SnmpMib.Default)).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        await context.Environments.IdentifyAsync();
+        IFathomTargetNode core = context.Environments["lab"].Targets["core-1"];
+
+        Assert.True(core.TryAs(out IfMib.IIfGeneralInformationGroup? interfaces));
+        await using (interfaces as IAsyncDisposable)
+            Assert.Equal(4, await interfaces.GetIfNumberAsync());
+        Assert.False(core.TryAs(out IfMib.IIfStackGroup2? _));
+    }
+
+    private static SnmpDeviceIdentity Identify(Oid claimed)
+    {
+        SnmpMib mib = SnmpMib.Default;
+        string[] modules = [.. mib.Find(claimed) is { Kind: MibNodeKind.ModuleIdentity } module ? [module.Module] : Array.Empty<string>()];
+        return new SnmpDeviceIdentity(Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), "linux", "net-snmp", 8072, null,
+            [.. modules], [(claimed, "claimed")]);
+    }
+}
