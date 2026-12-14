@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections.Frozen;
 using Fathom.Snmp;
 
 namespace Fathom;
@@ -17,16 +18,30 @@ namespace Fathom;
 /// no MIB provider enumerates. See <see cref="Matches"/> for how the two shapes combine.
 /// </para>
 /// </summary>
-public sealed class VacmView : IReadOnlyList<(SnmpObjectReference Subtree, bool Included)>
+public sealed class VacmView : IReadOnlyList<VacmViewFamily>
 {
-    private readonly List<(SnmpObjectReference Subtree, bool Included)> _rules = new();
+    private readonly List<VacmViewFamily> _rules = new();
     private readonly List<Func<Oid, bool>> _matches = new();
     private bool _frozen;
 
     /// <summary>Include a subtree in the view.</summary>
-    public VacmView Include(SnmpObjectReference subtree) { VerifyMutable(); _rules.Add((subtree, true)); return this; }
+    public VacmView Include(SnmpObjectReference subtree) { VerifyMutable(); _rules.Add(new(subtree, true)); return this; }
     /// <summary>Exclude a subtree from the view.</summary>
-    public VacmView Exclude(SnmpObjectReference subtree) { VerifyMutable(); _rules.Add((subtree, false)); return this; }
+    public VacmView Exclude(SnmpObjectReference subtree) { VerifyMutable(); _rules.Add(new(subtree, false)); return this; }
+
+    /// <summary>
+    /// Include a <b>family</b> of subtrees: <paramref name="subtree"/> with the arcs <paramref name="mask"/> clears
+    /// left as wildcards (RFC 3415 <c>vacmViewTreeFamilyMask</c>) — <c>Include("1.3.6.1.2.1.2.2.1.0.3", [0xFF, 0xA0])</c>
+    /// is every column of <c>ifEntry</c> for interface 3, as net-snmp's <c>view … included .1.3.6.1.2.1.2.2.1.0.3 ff:a0</c> is.
+    /// </summary>
+    /// <param name="subtree">The family's subtree; a wildcard arc may hold any value, 0 by convention.</param>
+    /// <param name="mask">One bit per arc, most significant bit first: 1 must match, 0 matches anything. Short masks extend with 1s.</param>
+    public VacmView Include(SnmpObjectReference subtree, byte[] mask) { VerifyMutable(); _rules.Add(new(subtree, true, mask)); return this; }
+
+    /// <summary>Exclude a family of subtrees (the same mask rule as <see cref="Include(SnmpObjectReference, byte[])"/>).</summary>
+    /// <param name="subtree">The family's subtree.</param>
+    /// <param name="mask">One bit per arc, most significant bit first: 1 must match, 0 matches anything.</param>
+    public VacmView Exclude(SnmpObjectReference subtree, byte[] mask) { VerifyMutable(); _rules.Add(new(subtree, false, mask)); return this; }
 
     // The owning Vacm resolves each view exactly once, at freeze. After that the resolved snapshot is what
     // serves, so a late rule would change nothing — and a silently ignored Exclude is an access-control rule
@@ -53,11 +68,11 @@ public sealed class VacmView : IReadOnlyList<(SnmpObjectReference Subtree, bool 
 
     // ---- IReadOnlyList: a view IS its ordered rules (inspectable, LINQ-able) ----
     /// <summary>The rule at <paramref name="index"/>.</summary>
-    public (SnmpObjectReference Subtree, bool Included) this[int index] => _rules[index];
+    public VacmViewFamily this[int index] => _rules[index];
     /// <summary>The number of rules.</summary>
     public int Count => _rules.Count;
     /// <summary>Enumerate the rules in declaration order.</summary>
-    public IEnumerator<(SnmpObjectReference Subtree, bool Included)> GetEnumerator() => _rules.GetEnumerator();
+    public IEnumerator<VacmViewFamily> GetEnumerator() => _rules.GetEnumerator();
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <summary>
@@ -71,22 +86,48 @@ public sealed class VacmView : IReadOnlyList<(SnmpObjectReference Subtree, bool 
 
     internal ResolvedView Resolve(Func<string, Oid> resolver)
     {
-        ResolvedView resolved = new(_rules.Select(r => (r.Subtree.Resolve(resolver).Oid, r.Included)).ToArray(), _matches.ToArray());
+        ResolvedView resolved = new(_rules.Select(r => (r.Subtree.Resolve(resolver).Oid, r.Included, r.Mask.ToArray())).ToArray(), _matches.ToArray());
         _frozen = true;   // resolved means serving: further rules could not take effect, so they are refused
         return resolved;
     }
 }
 
+/// <summary>
+/// One rule of a view — RFC 3415's <c>vacmViewTreeFamilyEntry</c>: a subtree, whether it is included or excluded,
+/// and the mask that leaves some of its arcs as wildcards.
+/// </summary>
+/// <param name="Subtree">The family's subtree.</param>
+/// <param name="Included">Whether the family is included (or excluded).</param>
+/// <param name="Mask">One bit per arc, most significant bit first: 1 must match, 0 matches anything; empty or short extends with 1s.</param>
+public readonly record struct VacmViewFamily(SnmpObjectReference Subtree, bool Included, ReadOnlyMemory<byte> Mask = default);
+
 /// <summary>A frozen, resolved view — the immutable form the agent consults per varbind.</summary>
 internal sealed class ResolvedView
 {
-    private readonly (Oid Subtree, bool Included)[] _entries;
+    private readonly (Oid Subtree, bool Included, byte[] Mask)[] _entries;
     private readonly Func<Oid, bool>[] _matches;
 
-    internal ResolvedView((Oid, bool)[] entries, Func<Oid, bool>[] matches)
+    internal ResolvedView((Oid, bool, byte[])[] entries, Func<Oid, bool>[] matches)
     {
         _entries = entries;
         _matches = matches;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="oid"/> belongs to a family (RFC 3415 <c>vacmViewTreeFamilyMask</c>): it has at least
+    /// the subtree's arcs, and every arc the mask marks matches.
+    /// </summary>
+    private static bool InFamily(Oid oid, Oid subtree, byte[] mask)
+    {
+        if (mask.Length == 0) return oid.StartsWith(subtree);
+        if (oid.Length < subtree.Length) return false;
+        for (int arc = 0; arc < subtree.Length; arc++)
+        {
+            bool exact = arc / 8 >= mask.Length || (mask[arc / 8] & (0x80 >> (arc % 8))) != 0;
+            if (exact && oid[arc] != subtree[arc]) return false;
+        }
+
+        return true;
     }
 
     /// <summary>Whether <paramref name="oid"/> is in this view (longest matching subtree wins; see <see cref="VacmView.Matches"/>).</summary>
@@ -94,14 +135,18 @@ internal sealed class ResolvedView
     {
         bool included = false;
         int best = -1;
-        foreach ((Oid subtree, bool isIncluded) in _entries)
+        Oid bestSubtree = default;
+        foreach ((Oid subtree, bool isIncluded, byte[] mask) in _entries)
         {
-            if (!oid.StartsWith(subtree)) continue;
-            if (subtree.Length > best) { best = subtree.Length; included = isIncluded; }
+            if (!InFamily(oid, subtree, mask)) continue;
+            // RFC 3415 §5's selection: the family with the most arcs decides; among equally long ones, the
+            // lexicographically greatest subtree (two masked families of one length can both match).
+            int order = subtree.Length != best ? subtree.Length.CompareTo(best) : subtree.CompareTo(bestSubtree);
+            if (order > 0) { best = subtree.Length; bestSubtree = subtree; included = isIncluded; }
             // Two rules over the SAME subtree are a contradiction, and an access-control contradiction must
             // resolve to deny — otherwise Include("x").Exclude("x") and Exclude("x").Include("x") mean
             // different things, and one of the two orders quietly grants what the operator wrote to forbid.
-            else if (subtree.Length == best && !isIncluded) included = false;
+            else if (order == 0 && !isIncluded) included = false;
         }
 
         if (best >= 0) return included;   // a subtree rule spoke — including an exclusion, which is absolute
@@ -109,6 +154,45 @@ internal sealed class ResolvedView
             if (match(oid)) return true;
         return false;
     }
+}
+
+/// <summary>How a grant's context is matched against a request's contextName (RFC 3415 <c>vacmAccessContextMatch</c>).</summary>
+public enum VacmContextMatch
+{
+    /// <summary>The contextName must equal the grant's context (the MIB's <c>exact(1)</c>).</summary>
+    Exact,
+
+    /// <summary>The contextName must start with the grant's context (the MIB's <c>prefix(2)</c>).</summary>
+    Prefix,
+}
+
+/// <summary>
+/// One grant — RFC 3415's <c>vacmAccessEntry</c>: the views a group holds in a context, under a security model,
+/// from a security level up.
+/// </summary>
+/// <param name="Group">The group the grant is for.</param>
+/// <param name="Context">The context, or the prefix of the contexts, it applies in; empty is the default context.</param>
+/// <param name="ContextMatch">Whether <paramref name="Context"/> is matched exactly or as a prefix.</param>
+/// <param name="SecurityModel">The security model it applies to (1 v1, 2 v2c, 3 USM); 0 is any.</param>
+/// <param name="SecurityLevel">The least level a request must arrive at for the grant to apply.</param>
+/// <param name="Read">The read view, or <see langword="null"/> for none.</param>
+/// <param name="Write">The write view, or <see langword="null"/> for none.</param>
+/// <param name="Notify">The notify view, or <see langword="null"/> for none.</param>
+public sealed record VacmGrant(
+    string Group,
+    string Context,
+    VacmContextMatch ContextMatch,
+    int SecurityModel,
+    SnmpSecurityLevel SecurityLevel,
+    string? Read,
+    string? Write,
+    string? Notify)
+{
+    /// <summary>Whether this grant applies to a request in <paramref name="context"/>, under <paramref name="model"/>, at <paramref name="level"/>.</summary>
+    internal bool Applies(string context, int model, SnmpSecurityLevel level)
+        => (ContextMatch is VacmContextMatch.Prefix ? context.StartsWith(Context, StringComparison.Ordinal) : context == Context)
+           && (SecurityModel == 0 || SecurityModel == model)
+           && level >= SecurityLevel;
 }
 
 /// <summary>What a VACM view says about one object — the three answers RFC 3415 distinguishes.</summary>
@@ -140,7 +224,7 @@ public enum VacmAccess
 /// them, so <c>vacm["ops"]</c>, <c>vacm.Keys</c>, <c>foreach (var view in vacm)</c> and any LINQ query answer
 /// "which views did I declare, and what is in them?" without reflection. The dictionary face delegates; it
 /// never inherits <c>Dictionary</c>. Groups and grants are asked for by their own verbs
-/// (<see cref="GroupFor"/>, <see cref="AccessFor"/>), because a Vacm has one collection of things and three
+/// (<see cref="GroupFor"/>, <see cref="AccessFor(string)"/>), because a Vacm has one collection of things and three
 /// kinds of rule about them.
 /// </para>
 /// </summary>
@@ -148,7 +232,8 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
 {
     private readonly Dictionary<(int Model, string Name), string> _groups = new();
     private readonly Dictionary<string, VacmView> _views = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (string? Read, string? Write, string? Notify)> _access = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Group, string Context, int Model, SnmpSecurityLevel Level), VacmGrant> _access = new();
+    private readonly HashSet<string> _contexts = new(StringComparer.Ordinal) { string.Empty };
     private Func<string, Oid> _resolveSubtree = Oid.Parse;
     private readonly Lazy<Frozen> _frozen;
 
@@ -158,7 +243,10 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
     private sealed record Frozen(
         IReadOnlyDictionary<(int Model, string Name), string> Groups,
         IReadOnlyDictionary<string, ResolvedView> Views,
-        IReadOnlyDictionary<string, (string? Read, string? Write, string? Notify)> Access);
+        IReadOnlyDictionary<string, VacmGrant[]> Access,
+        IReadOnlySet<string> Contexts);
+
+    private long _unknownContexts;
 
     /// <summary>
     /// Resolve view <see cref="SnmpObjectReference"/> names to subtree OIDs with <paramref name="resolver"/> (a MIB
@@ -283,7 +371,7 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
     /// access. The read and write views are enforced by <see cref="VacmAgent"/>. The notify view is the one a
     /// notification originator applies to each varbind of a trap or inform it sends (RFC 3413 §3.3.1, via
     /// <c>isAccessAllowed</c> with viewType <c>notify</c>): Fathom's sender does not consult a <see cref="Vacm"/>
-    /// today, so the notify view is declared and inspectable (<see cref="AccessFor"/>, <see cref="InView"/>) but
+    /// today, so the notify view is declared and inspectable (<see cref="AccessFor(string)"/>, <see cref="InView"/>) but
     /// not yet enforced on the sending path — the place it will be is a sender decorator, the mirror of
     /// <see cref="VacmAgent"/>.
     /// </summary>
@@ -291,20 +379,92 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
     /// <param name="readView">The view a GET/GETNEXT/GETBULK may reach, or null to deny reads.</param>
     /// <param name="writeView">The view a SET may reach, or null to deny writes.</param>
     /// <param name="notifyView">The view a notification's varbinds must lie in, or null to deny notifications.</param>
-    public Vacm Grant(string group, string? readView = null, string? writeView = null, string? notifyView = null)
+    /// <param name="context">
+    /// The context the grant applies in (RFC 3415 <c>vacmAccessContextPrefix</c>); the default context when empty.
+    /// An exact context is known to the agent from here on; a prefix's contexts are declared with <see cref="AddContext"/>.
+    /// </param>
+    /// <param name="contextMatch">Whether <paramref name="context"/> is the whole contextName or a prefix of it.</param>
+    /// <param name="securityModel">The security model it applies to (1 v1, 2 v2c, 3 USM); 0, the default, is any.</param>
+    /// <param name="securityLevel">The least level a request must arrive at: <c>AuthPriv</c> keeps a write view from a request that was not encrypted.</param>
+    /// <remarks>
+    /// A group may hold several grants that differ in those four, and a request is served by the one that fits
+    /// it best (RFC 3415 §4, <c>isAccessAllowed</c>): its own security model before any, an exact context before a
+    /// prefix, a longer prefix before a shorter, a higher level before a lower. A request no grant fits is
+    /// <c>authorizationError</c>, as a group granted nothing is.
+    /// </remarks>
+    public Vacm Grant(
+        string group,
+        string? readView = null,
+        string? writeView = null,
+        string? notifyView = null,
+        string context = "",
+        VacmContextMatch contextMatch = VacmContextMatch.Exact,
+        int securityModel = 0,
+        SnmpSecurityLevel securityLevel = SnmpSecurityLevel.NoAuthNoPriv)
     {
+        ArgumentNullException.ThrowIfNull(group);
+        ArgumentNullException.ThrowIfNull(context);
         VerifyMutable();
-        _access[group] = (readView, writeView, notifyView);
+        _access[(group, context, securityModel, securityLevel)] = new VacmGrant(group, context, contextMatch, securityModel, securityLevel, readView, writeView, notifyView);
+        if (contextMatch is VacmContextMatch.Exact) _contexts.Add(context);
         return this;
     }
+
+    /// <summary>
+    /// Declare contexts this agent serves (RFC 3415 <c>vacmContextTable</c>) beyond the default one and those
+    /// exact grants name — the contexts a prefix grant reaches. A request in a context the agent does not know
+    /// is <c>noSuchContext</c>: counted in <see cref="UnknownContexts"/> and answered with a Report.
+    /// </summary>
+    /// <param name="contexts">The context names.</param>
+    public Vacm AddContext(params string[] contexts)
+    {
+        ArgumentNullException.ThrowIfNull(contexts);
+        VerifyMutable();
+        _contexts.UnionWith(contexts);
+        return this;
+    }
+
+    /// <summary>The contexts this agent serves (RFC 3415 <c>vacmContextTable</c>): the default, every exact grant's, and those declared.</summary>
+    public IReadOnlySet<string> Contexts => Freeze().Contexts;
+
+    /// <summary>How many requests named a context this agent does not serve — <c>snmpUnknownContexts</c> (RFC 3413).</summary>
+    public long UnknownContexts => Interlocked.Read(ref _unknownContexts);
+
+    /// <summary>Count one more request in an unknown context, and answer the counter's new value.</summary>
+    internal long CountUnknownContext() => Interlocked.Increment(ref _unknownContexts);
 
     /// <summary>The group for a (securityModel, securityName), or null if none.</summary>
     public string? GroupFor(int securityModel, string securityName)
         => Freeze().Groups.TryGetValue((securityModel, securityName), out string? g) ? g : null;
 
-    /// <summary>The read, write and notify view names granted to a group (RFC 3415 §2.5) — each null where that access is denied.</summary>
+    /// <summary>The read, write and notify view names granted to a group in the default context, under any model, at any level (RFC 3415 §2.5) — each null where that access is denied.</summary>
     public (string? Read, string? Write, string? Notify) AccessFor(string group)
-        => Freeze().Access.TryGetValue(group, out (string?, string?, string?) a) ? a : (null, null, null);
+        => AccessFor(group, string.Empty, 0, SnmpSecurityLevel.AuthPriv) is { SecurityModel: 0, SecurityLevel: SnmpSecurityLevel.NoAuthNoPriv, Context: "" } grant
+            ? (grant.Read, grant.Write, grant.Notify)
+            : (null, null, null);
+
+    /// <summary>
+    /// The grant that serves a request of <paramref name="group"/>'s in <paramref name="context"/>, under
+    /// <paramref name="securityModel"/>, at <paramref name="securityLevel"/> — RFC 3415 §4's selection among
+    /// the grants that fit, or <see langword="null"/> when none does (<c>noAccessEntry</c>).
+    /// </summary>
+    /// <param name="group">The group.</param>
+    /// <param name="context">The request's contextName.</param>
+    /// <param name="securityModel">The request's security model.</param>
+    /// <param name="securityLevel">The level the request arrived at.</param>
+    public VacmGrant? AccessFor(string group, string context, int securityModel, SnmpSecurityLevel securityLevel)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        ArgumentNullException.ThrowIfNull(context);
+        if (!Freeze().Access.TryGetValue(group, out VacmGrant[]? grants)) return null;
+        return grants
+            .Where(grant => grant.Applies(context, securityModel, securityLevel))
+            .OrderByDescending(grant => grant.SecurityModel != 0)
+            .ThenByDescending(grant => grant.ContextMatch is VacmContextMatch.Exact)
+            .ThenByDescending(grant => grant.Context.Length)
+            .ThenByDescending(grant => grant.SecurityLevel)
+            .FirstOrDefault();
+    }
 
     /// <summary>Whether an OID is in the named view (a null/unknown view contains nothing).</summary>
     public bool InView(string? viewName, Oid oid) => Admits(viewName, oid) is VacmAccess.Granted;
@@ -385,7 +545,8 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
         return new Frozen(
             new Dictionary<(int, string), string>(_groups),
             views,
-            new Dictionary<string, (string?, string?, string?)>(_access, StringComparer.Ordinal));
+            _access.Values.GroupBy(grant => grant.Group, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal),
+            _contexts.ToFrozenSet(StringComparer.Ordinal));
     }
 }
 
@@ -401,6 +562,9 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
 /// </summary>
 public sealed class VacmAgent : ISnmpAgent
 {
+    // snmpUnknownContexts.0 (SNMP-TARGET-MIB, RFC 3413): what a Report for noSuchContext names.
+    private static readonly Oid SnmpUnknownContexts = Oid.Parse("1.3.6.1.6.3.12.1.5.0");
+
     private readonly ISnmpAgent _inner;
     private readonly Vacm _vacm;
 
@@ -426,8 +590,30 @@ public sealed class VacmAgent : ISnmpAgent
         // get here — an unmapped one was dropped above — so this grants nothing the operator did not declare.
         context = context with { PrincipalVetted = true };
 
-        (string? read, string? write, _) = _vacm.AccessFor(group);   // the notify view governs the sending path, not this one
+        // RFC 3415 §3.2 step 1: a context this agent does not serve is noSuchContext, before any group or view
+        // is asked about. RFC 3413 §3.2(5) counts it in snmpUnknownContexts and reports it, to a request at v3,
+        // the only version that names a context; anything else is dropped.
         Pdu pdu = request.Pdu;
+        if (!_vacm.Contexts.Contains(context.ContextName))
+        {
+            long unknown = _vacm.CountUnknownContext();
+            return request.Version is SnmpVersion.V3 && pdu.Type is PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest or PduType.SetRequest
+                ? request with
+                {
+                    Pdu = new Pdu
+                    {
+                        Type = PduType.Report,
+                        RequestId = pdu.RequestId,
+                        Varbinds = [new Varbind(SnmpUnknownContexts, SnmpValue.Counter32(unchecked((uint)unknown)))],
+                    },
+                }
+                : null;
+        }
+
+        // The grant that fits this request: its context, its model, the level it arrived at (RFC 3415 §4).
+        // None fits, and the group holds no view of any kind here -- authorizationError below, as for a group granted nothing.
+        VacmGrant? grant = _vacm.AccessFor(group, context.ContextName, context.SecurityModel, context.SecurityLevel);
+        (string? read, string? write) = (grant?.Read, grant?.Write);   // the notify view governs the sending path, not this one
 
         bool isV1 = request.Version == SnmpVersion.V1;   // RFC 1157: no exception values, statuses stop at 5
 
