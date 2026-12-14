@@ -81,7 +81,7 @@ public static class MibConformances
     public static bool Implements<T>(this SnmpTarget target) where T : class, IMibConformance
     {
         ArgumentNullException.ThrowIfNull(target);
-        return target.Identity is { } identity && Claims(identity, Of<T>(), SnmpMib.Default);
+        return target.Identity is { } identity && identity.Conformance.Contains(Of<T>().Name);
     }
 
     /// <summary>
@@ -127,27 +127,6 @@ public static class MibConformances
         if (!node.Implements<T>()) return false;
         conformance = (T)Activator.CreateInstance(Of<T>().Client, MibClients.Lend(node))!;
         return true;
-    }
-
-    // A device claims a group when sysORTable registers it, the module's own identity, or a compliance that mandates
-    // it -- the compliance found in the corpus, so one whose interface was never generated still counts. A compliance
-    // claims only what it mandates: the module it belongs to is not every group in it.
-    private static bool Claims(SnmpDeviceIdentity identity, MibConformanceAttribute stated, SnmpMib mib)
-    {
-        foreach ((Oid id, string _) in identity.Capabilities)
-        {
-            if (id == stated.Oid) return true;
-            switch (mib.Find(id))
-            {
-                case { Kind: MibNodeKind.ModuleIdentity } module when string.Equals(module.Module, stated.Module, StringComparison.Ordinal):
-                    return true;
-                case { Kind: MibNodeKind.ModuleCompliance } compliance when compliance.Members.Contains(stated.Name, StringComparer.Ordinal)
-                    || (stated.Members.Count > 0 && stated.Members.All(group => compliance.Members.Contains(group, StringComparer.Ordinal))):
-                    return true;
-            }
-        }
-
-        return false;
     }
 }
 

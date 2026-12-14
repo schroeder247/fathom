@@ -151,12 +151,15 @@ public sealed record SnmpTarget
     /// </summary>
     public SnmpDeviceIdentity? Identity { get; init; }
 
-    /// <summary>Whether the device said it implements <paramref name="module"/> (<c>IF-MIB</c>, <c>LLDP-MIB</c>); false until it has been identified.</summary>
-    /// <param name="module">The module's name.</param>
+    /// <summary>
+    /// Whether the device said it implements <paramref name="module"/>: a module (<c>IF-MIB</c>, <c>LLDP-MIB</c>), or a group or
+    /// compliance (<c>ifCompliance3</c>) its <c>sysORTable</c> claims; false until it has been identified.
+    /// </summary>
+    /// <param name="module">The module's, group's or compliance's name.</param>
     public bool Implements(string module)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(module);
-        return Identity?.Modules.Contains(module) == true;
+        return Identity?.Implements(module) == true;
     }
 
     /// <summary>The vendor its <c>sysObjectID</c> names, when the corpus knows the enterprise; <see langword="null"/> until identified.</summary>
@@ -591,7 +594,18 @@ public sealed record SnmpDeviceIdentity(
 {
     /// <summary>Whether the device said it implements <paramref name="module"/>.</summary>
     /// <param name="module">The module's name.</param>
-    public bool Implements(string module) => Modules.Contains(module ?? throw new ArgumentNullException(nameof(module)));
+    public bool Implements(string module)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        return Modules.Contains(module) || Conformance.Contains(module);
+    }
+
+    /// <summary>
+    /// The groups and compliances (RFC 2580) the device claims, by name: each its <c>sysORTable</c> registers, the groups
+    /// a claimed compliance mandates, and every one of a module whose identity it lists. What <see cref="Implements"/>
+    /// reads beside <see cref="Modules"/>, so a policy can say <c>Implements("ifCompliance3")</c>.
+    /// </summary>
+    public ImmutableSortedSet<string> Conformance { get; init; } = ImmutableSortedSet<string>.Empty.WithComparer(StringComparer.Ordinal);
 
     /// <inheritdoc/>
     public bool Equals(SnmpDeviceIdentity? other)
@@ -602,6 +616,7 @@ public sealed record SnmpDeviceIdentity(
            && Enterprise == other.Enterprise
            && string.Equals(Description, other.Description, StringComparison.Ordinal)
            && Modules.SetEquals(other.Modules)
+           && Conformance.SetEquals(other.Conformance)
            && Capabilities.SequenceEqual(other.Capabilities);
 
     /// <inheritdoc/>

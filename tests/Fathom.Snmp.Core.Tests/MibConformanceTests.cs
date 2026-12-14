@@ -232,6 +232,29 @@ public sealed class MibConformanceTests
     }
 
     /// <summary>
+    /// A policy names a group or a compliance as it names a module: <c>Implements("ifCompliance3")</c> selects the devices
+    /// that claimed it when the tree identified them, and the groups the compliance mandates with it.
+    /// </summary>
+    [Fact]
+    public async Task A_policy_selects_by_the_group_or_compliance_a_device_claims()
+    {
+        await using ISnmpListener compliant = IdentityTests.Twin("core-1", Oid.Parse("1.3.6.1.2.1.31.2.2.3")).Serve();
+        await using ISnmpListener plain = IdentityTests.Twin("edge-1", Oid.Parse("1.3.6.1.2.1.31.2.1.11")).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+            .Environment("lab", lab => lab.Target("core-1", compliant.EndPoint.ToString()).Target("edge-1", plain.EndPoint.ToString()))
+            .Policy("if-compliant", p => p.Where("Implements(\"ifCompliance3\")").Append(add => add.WithTags("if=compliant")))
+            .Policy("if-general", p => p.Where("Implements(\"ifGeneralInformationGroup\")").Append(add => add.WithTags("general=yes"))));
+
+        await context.Environments.IdentifyAsync();
+
+        SnmpTarget core = context.Environments["lab"].Targets["core-1"].Target;
+        SnmpTarget edge = context.Environments["lab"].Targets["edge-1"].Target;
+        Assert.Equal(("compliant", "yes"), (core.Tag("if"), core.Tag("general")));          // the compliance, and a group it mandates
+        Assert.Equal((null, null), (edge.Tag("if"), edge.Tag("general")));                  // ifStackGroup2 is neither
+        Assert.True(edge.Implements("ifStackGroup2"));
+    }
+
+    /// <summary>
     /// A device whose <c>sysORTable</c> says nothing is learned from the reads the tree already makes: once an object a
     /// group collects has answered, the device implements the group, and a compliance once every object group it
     /// mandates has. Nothing extra is asked.
@@ -254,10 +277,7 @@ public sealed class MibConformanceTests
     }
 
     private static SnmpDeviceIdentity Identify(Oid claimed)
-    {
-        SnmpMib mib = SnmpMib.Default;
-        string[] modules = [.. mib.Find(claimed) is { Kind: MibNodeKind.ModuleIdentity } module ? [module.Module] : Array.Empty<string>()];
-        return new SnmpDeviceIdentity(Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), "linux", "net-snmp", 8072, null,
-            [.. modules], [(claimed, "claimed")]);
-    }
+        => SnmpIdentification.Identity(
+            new SnmpV2Mib.SystemGroup { SysObjectID = Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), SysDescr = "core-1" },
+            [new SnmpV2Mib.SysOREntry { Index = Oid.Parse("1"), SysORID = claimed, SysORDescr = "claimed" }]);
 }
