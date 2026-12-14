@@ -13,7 +13,7 @@ blocks a deployment some users need, **Low** is completeness.
 | Rank | Gap | RFC | Weight | What it blocks | Native shape to reach for |
 | ---: | --- | --- | --- | --- | --- |
 | 1 | ~~Conformance clauses are not parsed~~ Done (PRs 9–11): OBJECTS, NOTIFICATIONS, MANDATORY-GROUPS, GROUP, INCLUDES. Left: compliance OBJECT refinements, VARIATION | 2580 §3–§6 | Low | MIBs as interfaces (`Implements<T>`), compliance checks | Generated interfaces; interface inheritance for MANDATORY-GROUPS |
-| 2 | RowStatus lifecycle: createAndGo, createAndWait, active, notInService, destroy; `noCreation`, `inconsistentValue` | 2579 §2.6, 3416 §4.2.5 | High | Every writable table: creating a row through SET | A row state machine over the variable set, committed as one SET |
+| 2 | ~~RowStatus lifecycle~~ Done (PR 12): createAndGo, createAndWait, active, notInService, destroy; `noCreation`, `inconsistentValue` | 2579 §2.6, 3416 §4.2.5 | High | Every writable table: creating a row through SET | A row state machine over the variable set, committed as one SET |
 | 3 | VACM access selection: contextName (`noSuchContext`), securityModel and securityLevel dimensions, view masks | 3415 §3.2, §2.5 | High | A multi-tenant agent; least-privilege v3 | `FrozenDictionary` keyed by the access tuple; masks as a span compare |
 | 4 | Notify view not enforced on outgoing notifications | 3413 §3.3.1, 3415 | Medium | Filtering what a receiver may see | A sender decorator over `ISnmpNotificationSender` |
 | 5 | Notification configuration MIBs: SNMP-TARGET-MIB, SNMP-NOTIFICATION-MIB (targets, filters, tags) | 3413 §4–§7 | Medium | Configuring trap destinations over SNMP; filter profiles | The options graph, served as those tables |
@@ -22,7 +22,7 @@ blocks a deployment some users need, **Low** is completeness.
 | 8 | DTLS transport | 6353 §5, 9147 | Medium | v3 over UDP with certificates | None in the BCL or Microsoft packages: platform interop or BouncyCastle, as a documented exception |
 | 9 | Context engine ID discovery | 5343 | Low | Reaching a context through a proxy without knowing its engine | One extra GET of `snmpEngineID.0` in the `localEngineID` context |
 | 10 | TCP transport mapping | 3430 | Low | SNMP over TCP (rare outside TLS) | The same stream substrate TSM needs |
-| 11 | `TestAndIncr` and `StorageType` semantics | 2579 | Low | Advisory locking and persistence of rows | Fall out of the RowStatus work |
+| 11 | ~~`TestAndIncr` and `StorageType` semantics~~ Done (PR 12) | 2579 | Low | Advisory locking and persistence of rows | Fall out of the RowStatus work |
 | 12 | HMAC-SHA-224 auth | 7860 | Low | One rarely used auth protocol | Not in the BCL; stays omitted |
 
 ## Order of work

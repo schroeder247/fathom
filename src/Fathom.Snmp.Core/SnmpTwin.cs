@@ -105,6 +105,24 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
         while (!ImmutableInterlocked.InterlockedCompareExchange(ref _ordered, updated, ordered).Equals(ordered));
     }
 
+    /// <summary>
+    /// Stop holding that object — what a row's <c>destroy(6)</c> does to each of its instances (RFC 2579 §2.6).
+    /// The sorted keys lose it the way they gained it, by a compare-and-swap on a copy.
+    /// </summary>
+    internal void Remove(Oid oid)
+    {
+        if (!_latest.TryRemove(oid, out _)) return;
+        ImmutableArray<Oid> ordered, updated;
+        do
+        {
+            ordered = _ordered;
+            int at = ordered.BinarySearch(oid);
+            if (at < 0) return;                                                    // another remover got there first
+            updated = ordered.RemoveAt(at);
+        }
+        while (!ImmutableInterlocked.InterlockedCompareExchange(ref _ordered, updated, ordered).Equals(ordered));
+    }
+
     /// <summary>The latest sample of that object, if it holds one.</summary>
     internal bool TryGet(Oid oid, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SnmpVariableSample? sample)
         => _latest.TryGetValue(oid, out sample);
