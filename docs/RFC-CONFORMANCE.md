@@ -32,7 +32,7 @@ implementation) in the integration suite.
 | 3417 | Transport Mappings | UDP substrate, message-size budget |
 | 3418 | MIB for SNMP | the notification preamble objects (`sysUpTime.0`, `snmpTrapOID.0`) |
 | 3584 | Coexistence | v1/v2c community = the security name (RFC 3584 mapping), **UTF-8** as RFC 3411 defines SnmpAdminString; v2→v1 error-status translation (§4.3) |
-| 2579 §2.6 | RowStatus | The MIB carries the TC name from the SYNTAX clause (`MibNode.SyntaxName`); the agent judges a SET of an existing read-create object like any other, and a SET that would create a row is `notWritable` — the RowStatus lifecycle (createAndGo/createAndWait/destroy…) is **not implemented** on this branch. |
+| 2579 §2.6 | RowStatus, StorageType, TestAndIncr | The MIB carries the TC name from the SYNTAX clause (`MibNode.SyntaxName`), and the agent's SET acts on it, judged in phase 1 with the rest of the PDU (`AgentRowStatusTests`). `createAndGo` makes a row `active` and `createAndWait` `notInService`, with the read-create columns the same SET carries; `destroy` removes every instance of the row. Creating a row that exists, or activating one that does not, is `inconsistentValue`; a column of a row that does not exist, with nothing in the SET to create it, is `inconsistentName`; a manager writing `notReady` is `wrongValue`. A `permanent` row is not destroyed (`inconsistentValue`) and a `readOnly` row is not written (`notWritable`). A `TestAndIncr` is written only with the value it holds, and then holds one more, wrapping to 0. *Not implemented:* `createAndGo` does not check that every column the row needs was supplied (the corpus carries no DEFVALs), so an incomplete row is made `active` rather than refused.|
 | 3826 / 7860 | AES priv / SHA-2 auth | AES-128/192/256-CFB privacy (192/256 per draft-blumenthal-aes-usm-04, both Blumenthal and Reeder key-extension dialects), SHA-256/384/512 auth (no SHA-224 — the BCL ships no HMACSHA224) |
 
 ---
@@ -247,8 +247,9 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   (`A_set_of_the_wrong_type_is_refused_as_wrongType`). The access rule is judged **only where the MIB
   describes the object**: a `SnmpVariableSet`-backed agent is also a simulator and a proxy that legitimately
   holds objects no compiled MIB names, and those stay writable — but never with a value of another type than
-  they hold. `noCreation` is not emitted — a SET of an object the agent does not hold is `notWritable`; row
-  creation is RowStatus's job (RFC 2579 §2.6, the row in the table above) and is not implemented.
+  they hold. `noCreation` is not emitted — a SET of an object the agent does not hold is `notWritable`, unless it is
+  a read-create column of a table whose RowStatus creates the row in the same SET (RFC 2579 §2.6, the row in the
+  table above).
 - **The size budget is enforced everywhere, on the whole message**: the budget is the size of the encoded message,
   envelope and USM parameters included, not of its bindings alone, and never more than this host can send in one
   datagram (`No_msgMaxSize_is_exceeded_at_any_size_under_the_widest_envelope`). GETBULK truncates repetitions to fit
@@ -321,5 +322,5 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
     `snmpd -X` registering its 393 regions (instance registrations among them) with Fathom's master, walked whole.
   - *Not implemented:* the master does not order concurrent SETs per session beyond one at a time overall; a range
     wider than 4096 subtrees is `requestDenied`; an IpAddress index is allocated only by value.
-- **The agent's own managed objects.** Per-object write policy from MAX-ACCESS (above) and VACM per principal. The
-  RowStatus row lifecycle is not implemented.
+- **The agent's own managed objects.** Per-object write policy from MAX-ACCESS (above) and VACM per principal. Rows of a
+  table with a RowStatus column are created and destroyed through it (RFC 2579 §2.6, above).
