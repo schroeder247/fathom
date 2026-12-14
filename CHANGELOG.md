@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Policies select by group or compliance.** `When: Implements("ifCompliance3")` and `Implements("ifGeneralInformationGroup")`
+  work as `Implements("IF-MIB")` does. `SnmpDeviceIdentity.Conformance` lists the RFC 2580 groups and compliances the
+  device's `sysORTable` claims, including the groups a claimed compliance mandates and every group of a claimed
+  module.
 - **A module's groups and compliances are interfaces (RFC 2580).** The MIB compiler keeps what each OBJECT-GROUP,
   NOTIFICATION-GROUP and MODULE-COMPLIANCE names, in the same pass. Each group becomes an interface of the client's
   reads of its objects, and each compliance an interface that inherits the groups it mandates. The module's `Client`

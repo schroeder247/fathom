@@ -71,6 +71,7 @@ public static class SnmpIdentification
         mib ??= SnmpMib.Default;
 
         var modules = ImmutableSortedSet.CreateBuilder<string>(StringComparer.Ordinal);
+        var conformance = ImmutableSortedSet.CreateBuilder<string>(StringComparer.Ordinal);
         var listed = ImmutableArray.CreateBuilder<(Oid Id, string Description)>();
         foreach (SnmpV2Mib.SysOREntry row in capabilities)
         {
@@ -79,8 +80,11 @@ public static class SnmpIdentification
             // The nearest node the corpus knows at or above the id names the module: an agent lists its
             // MODULE-IDENTITY, a compliance statement, or the module's root — each registered in the module.
             if (mib.Find(row.SysORID) is { } node)
+            {
                 foreach (string module in node.Module.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     modules.Add(module);
+                Claimed(node, mib, conformance);
+            }
         }
 
         uint? enterprise = system.SysObjectID.StartsWith(Enterprises) && system.SysObjectID.Length > Enterprises.Length
@@ -97,6 +101,29 @@ public static class SnmpIdentification
             enterprise,
             system.SysDescr,
             modules.ToImmutable(),
-            listed.ToImmutable());
+            listed.ToImmutable())
+        { Conformance = conformance.ToImmutable() };
+    }
+
+    // RFC 2580: what one sysORID claims. A group or a compliance is itself, and a compliance also every group it mandates;
+    // a module's identity claims every group and compliance of the module.
+    private static void Claimed(MibNode node, SnmpMib mib, ImmutableSortedSet<string>.Builder conformance)
+    {
+        switch (node.Kind)
+        {
+            case MibNodeKind.ObjectGroup or MibNodeKind.NotificationGroup:
+                conformance.Add(node.Name);
+                break;
+            case MibNodeKind.ModuleCompliance:
+                conformance.Add(node.Name);
+                conformance.UnionWith(node.Members);
+                break;
+            case MibNodeKind.ModuleIdentity:
+                conformance.UnionWith(mib
+                    .Where(known => known.Kind is MibNodeKind.ObjectGroup or MibNodeKind.NotificationGroup or MibNodeKind.ModuleCompliance
+                        && string.Equals(known.Module, node.Module, StringComparison.Ordinal))
+                    .Select(known => known.Name));
+                break;
+        }
     }
 }
