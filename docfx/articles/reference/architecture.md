@@ -122,5 +122,4 @@ the log categories `Fathom.{Kind}.{path}`.
 
 No scheduler, no merger, no policy resolver, no fan-out manager, no cache of the last value, no re-projection
 after a configuration change. Each is a consequence of the tree; a hand-written one would be a second model of
-the tree free to disagree with it. The full argument is
-`docs/PHILOSOPHY-APPLIED.md`.
+the tree free to disagree with it.

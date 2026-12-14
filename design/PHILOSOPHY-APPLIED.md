@@ -9,7 +9,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 here by part and number, as "general III.5"). This file holds what only makes sense with
 SNMP vocabulary: the one-function model, the project's vocabulary decisions, the worked examples and
 measured studies the general principles cite as evidence, and the register of shapes this project
-tried and removed. [`PHILOSOPHY.md`](PHILOSOPHY.md) (the five audits) and [`CONVENTIONS.md`](CONVENTIONS.md)
+tried and removed. [`PHILOSOPHY.md`](../docs/PHILOSOPHY.md) (the five audits) and [`CONVENTIONS.md`](../docs/CONVENTIONS.md)
 remain the binding project contracts; this file is the bridge from the general principles to them.
 
 **Prime goal, here as everywhere: elegant composition.** Every Fathom decision below is judged first
@@ -1288,7 +1288,7 @@ Verified on `main` after wave 5 (2026-11-29): 1,800-odd facts across fourteen te
 Linux, Windows and macOS by CI and five times over each night by the Repeat workflow. The layout is unchanged from the
 September audit -- `Fathom.Asn` → `Fathom.Wire` → `Fathom.Core`, with `Store`, `Templates`, `Analysis`, `Ldap`,
 `AspNetCore`, `Mib.Runtime`, the shell surfaces and the two generators around it; the shape it builds is
-[`ARCHITECTURE.md`](ARCHITECTURE.md). The five audits of [`PHILOSOPHY.md`](PHILOSOPHY.md) were run against that code in
+[`ARCHITECTURE.md`](../docs/ARCHITECTURE.md). The five audits of [`PHILOSOPHY.md`](../docs/PHILOSOPHY.md) were run against that code in
 parallel, each by a reader not anchored on the others; §7.3 is their register. The September section this replaces
 recorded a branch (`rebuild/composite-architecture` at `52507b8`, 311 facts) that is long since `main`.
 

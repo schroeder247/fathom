@@ -5,7 +5,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 # Snippets: the documentation site's C#, compiled
 
 Every C# example on the documentation site that is not a [Cookbook](../Cookbook) recipe is a `#region` here, and
-the page's fence is that region word for word ([docs/DOCS-PLAN.md §4](../../docs/DOCS-PLAN.md)). `SnippetTests`
+the page's fence is that region word for word ([design/DOCS-PLAN.md §4](../../design/DOCS-PLAN.md)). `SnippetTests`
 fails when a page and its region differ; `FATHOM_WRITE_SNIPPETS=1` re-renders the pages from the regions.
 
 - One file per page, in the page's folder: `Concepts/Components.cs` is `docfx/articles/concepts/components.md`.

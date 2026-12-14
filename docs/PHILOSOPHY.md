@@ -1,8 +1,7 @@
 <a id="philosophy"></a>
 # The Fathom Philosophy — five audits that keep the design honest
 
-The maintainer's general C# design philosophy (a separate document, not in this repository) is the root
-for all C# work (the general form of everything here), and [`PHILOSOPHY-APPLIED.md`](PHILOSOPHY-APPLIED.md) is its Fathom half. CONVENTIONS.md is the binding contract for *how* code is
+[CONVENTIONS.md](CONVENTIONS.md) is the binding contract for *how* code is
 written. **The prime goal of every audit below is elegant composition** — parts that compose through the shapes
 .NET already provides, with nothing invented between them. This document is the review discipline for *whether the design is right* — five audits, each with a principle, a mechanical
 test, and the fix pattern. Run them on every feature before it merges; run them on the whole

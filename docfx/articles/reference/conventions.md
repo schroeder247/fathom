@@ -1,8 +1,7 @@
 # Conventions
 
-The binding contract for code in this repository is `docs/CONVENTIONS.md`, read before any change; the
-maintainer's general C# design philosophy above it is applied to this SDK in
-`docs/PHILOSOPHY-APPLIED.md`, with the five design audits in `docs/PHILOSOPHY.md`. This page is the short form, with the type that holds each rule today.
+The binding contract for code in this repository is `docs/CONVENTIONS.md`, read before any change, with the five
+design audits in `docs/PHILOSOPHY.md`. This page is the short form, with the type that holds each rule today.
 
 ## Investigate the language and framework first
 

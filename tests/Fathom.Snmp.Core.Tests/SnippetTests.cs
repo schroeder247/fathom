@@ -8,7 +8,7 @@ namespace Fathom.Core.Tests;
 
 /// <summary>
 /// <b>A page's C# is a region of a program that builds</b> -- the Azure SDK's snippet convention, which the
-/// documentation plan follows (docs/DOCS-PLAN.md §4). A fenced <c>csharp</c> block headed
+/// documentation plan follows (design/DOCS-PLAN.md §4). A fenced <c>csharp</c> block headed
 /// <c>&lt;!-- snippet: read-one-value --&gt;</c> is the <c>#region read-one-value</c> of a program under
 /// <c>samples/</c>, word for word: the build compiles the region, and this compares the page with it, so a renamed
 /// member breaks the program and then the page, never the page alone.

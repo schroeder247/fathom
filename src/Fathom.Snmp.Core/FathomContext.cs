@@ -152,7 +152,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
     /// holds Fathom's writable layer over its own <c>Fathom</c> configuration, and this is the context over it: a write
     /// through <see cref="Set(string, object?)"/> is the host's configuration written, and the host's tree follows, as the
     /// API's <c>PUT /configuration</c> and a shell attached to the host write it — one write, to one provider. The host is
-    /// the application's: a borrowed context never starts, stops or disposes it (docs/SERVER-DESIGN.md §13).
+    /// the application's: a borrowed context never starts, stops or disposes it (design/SERVER-DESIGN.md §13).
     /// </summary>
     /// <param name="host">A host composed with <c>builder.AddFathom()</c>.</param>
     /// <exception cref="InvalidOperationException">The host's configuration has no writable layer for Fathom: it was composed with <c>services.AddFathom()</c>.</exception>

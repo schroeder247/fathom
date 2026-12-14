@@ -2,7 +2,7 @@
   <!--
     The C# of the documentation site, compiled. Every ```csharp fence under docfx/ headed by a snippet
     marker naming a region is that #region here (or in another sample), word for word; SnippetTests compares
-    them (docs/DOCS-PLAN.md §4). One file per page, in the page's folder, one method per example: the
+    them (design/DOCS-PLAN.md §4). One file per page, in the page's folder, one method per example: the
     method's parameters are what the page's Setup block or an earlier example defined, outside the region.
     Built with the solution; only Program.cs runs.
   -->

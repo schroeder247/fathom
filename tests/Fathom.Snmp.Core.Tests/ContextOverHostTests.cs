@@ -15,7 +15,7 @@ namespace Fathom.Core.Tests;
 /// server already has one. Composed with <c>builder.AddFathom()</c>, the host's own <c>Fathom</c> configuration gains
 /// the context's writable layer, and <see cref="FathomContext.Over"/> is the context over the host -- so a write through
 /// it, the API's <c>PUT /configuration</c> and an attached shell's are one write to one provider, and the host's tree
-/// follows (docs/SERVER-DESIGN.md §13, phase 0a). Borrowed: it never stops or disposes the host it was given.
+/// follows (design/SERVER-DESIGN.md §13, phase 0a). Borrowed: it never stops or disposes the host it was given.
 /// </summary>
 public sealed class ContextOverHostTests
 {

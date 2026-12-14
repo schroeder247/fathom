@@ -12,7 +12,7 @@ namespace Fathom.Core.Tests;
 /// <summary>
 /// <b>A configuration on a page is shown both ways, and the two are one configuration.</b> Wherever a page configures
 /// Fathom it shows the C# that does it without a file and the YAML a file says for the same thing, side by side
-/// (docs/DOCS-PLAN.md §3, rule 10). The C# is a <c>#region</c> of a program, as every C# fence is (§4); the method around
+/// (design/DOCS-PLAN.md §3, rule 10). The C# is a <c>#region</c> of a program, as every C# fence is (§4); the method around
 /// it, marked <c>[ConfigurationExample("name")]</c>, returns the configuration it built — or, where the region composes a
 /// container (<c>services.AddFathom(snmp =&gt; …)</c>), the container, whose configuration is what it holds. The YAML fence is headed
 /// <c>&lt;!-- configuration: name --&gt;</c> and keeps its comments, because a person wrote it — so this binds it with the
