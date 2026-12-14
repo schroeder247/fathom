@@ -1564,6 +1564,15 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   `:162`, a rule no one would know until a trap went missing. The same hunt bounded what overflowed or wrapped
   silently: a duration no `TimeSpan` holds is refused, never thrown (`FathomDuration.FromSeconds`), and an uptime is what
   TimeTicks carries (`SnmpNotifications.LongestUptime`).
+- *A host name is the operating system's to look up.* Asked by the maintainer ("I thought we got rid of dns because of
+  the resolver issue. Please remove it"). SRV records were dropped on 2026-12-01; the A/AAAA provider stayed, and its
+  resolver was the one that read DNS servers itself and found none on a Windows host, worked around by handing it the
+  machine's list (5.9n placed names there). It is removed with its package: a name passes through the framework's
+  resolver as itself and `FathomDiscovery` looks it up with `Dns.GetHostAddressesAsync`, the system's own resolver,
+  so the hosts file, the servers and the search domains are the machine's. The system's lookup gives no record's time
+  to live, so a name is looked up again on a fixed period (`HostRefresh`, five minutes) as well as on `NetworkChange`.
+  Kept: the framework's resolver for the `Services:` section, and its laziness, so a resolver that cannot be built
+  fails resolutions and not the host.
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

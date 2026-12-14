@@ -67,7 +67,6 @@
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.Testing" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.Resilience" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="11.1.0" />
-    <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery.Dns" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.Telemetry" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.Telemetry.Abstractions" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />

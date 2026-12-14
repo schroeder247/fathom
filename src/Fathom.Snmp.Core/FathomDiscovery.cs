@@ -13,9 +13,11 @@ namespace Fathom;
 /// <summary>
 /// <b>Discovered targets.</b> A scope may say where its targets come from instead of listing them
 /// (<see cref="FathomScopeOptions.Discover"/>): a service name the framework's service discovery resolves — the
-/// <c>Services:</c> section of configuration, or a bare hostname — and this holds what each name
-/// resolved to, follows each source's change token, and asks the environment to compose itself again when the
-/// endpoints change. So a discovered target arrives and leaves the way a declared one does: under a reader
+/// <c>Services:</c> section of configuration — or a bare hostname, which the operating system looks up as every
+/// program on the machine does (its hosts file, its DNS servers and search domains); and this holds what each name
+/// resolved to, follows each source's change token, looks every name up again every
+/// <see cref="HostRefresh"/> and whenever the host's addresses change, and asks the environment to compose itself
+/// again when the endpoints change. So a discovered target arrives and leaves the way a declared one does: under a reader
 /// that is never restarted, through the same reconcile.
 /// </summary>
 /// <remarks>
@@ -40,7 +42,15 @@ public sealed class FathomDiscovery : IDisposable
     private readonly ConcurrentDictionary<string, IReadOnlyList<EndPoint>> _endpoints = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, IDisposable> _following = new(StringComparer.OrdinalIgnoreCase);
     private readonly IDisposable? _documentChanges;
+    private readonly ITimer _period;
     private Action? _changed;
+
+    /// <summary>
+    /// How often every name is looked up again: five minutes. The operating system's lookup answers an address and not
+    /// how long it holds, so a record that changes is followed on this period, and at once when the host's own addresses
+    /// change (a cable, a VPN, a move between networks).
+    /// </summary>
+    public static readonly TimeSpan HostRefresh = TimeSpan.FromMinutes(5);
 
     /// <summary>Discovery over the framework's resolver, for the services the configuration names.</summary>
     /// <param name="resolver">The framework's resolver.</param>
@@ -53,9 +63,9 @@ public sealed class FathomDiscovery : IDisposable
 
     /// <summary>Discovery over the framework's resolver, built the first time a configured name needs it.</summary>
     /// <param name="resolver">
-    /// Builds the framework's resolver -- the container's, as <c>AddFathom</c> registers discovery. Building it builds its
-    /// providers, DNS's among them, whose resolver throws from its constructor on a host where it finds no DNS server;
-    /// a host that never resolves a name never builds it, and one that cannot fails each such resolution, logged.
+    /// Builds the framework's resolver -- the container's, as <c>AddFathom</c> registers discovery. Built when a name first
+    /// needs it: a host that never resolves a name never builds it, and one whose resolver cannot be built fails each such
+    /// resolution, logged, rather than failing to start.
     /// </param>
     /// <param name="options">The configuration; a change to it re-resolves what it names.</param>
     /// <param name="loggers">Where resolution is said; silent when <see langword="null"/>.</param>
@@ -68,6 +78,7 @@ public sealed class FathomDiscovery : IDisposable
         // The host's addresses changed -- a cable, a VPN, a move between networks -- and every name may now
         // answer differently: resolve them all again, and the tree follows.
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
+        _period = TimeProvider.System.CreateTimer(_ => RefreshSoon(), null, HostRefresh, HostRefresh);
     }
 
     private static Func<ServiceEndpointResolver> Given(ServiceEndpointResolver resolver)
@@ -168,9 +179,9 @@ public sealed class FathomDiscovery : IDisposable
             else
             {
                 ServiceEndpointSource source = await Resolver.GetEndpointsAsync(service, cancellationToken).ConfigureAwait(false);
-                endpoints = [.. source.Endpoints.Select(endpoint => endpoint.EndPoint)];
+                endpoints = [.. await LookedUpAsync(source.Endpoints.Select(endpoint => endpoint.EndPoint), cancellationToken).ConfigureAwait(false)];
                 // Followed: the source's token fires once, when what it resolved to changes -- a configuration
-                // reload, a DNS record's time to live -- and that is a resolution again, with a fresh token to follow.
+                // reload -- and that is a resolution again, with a fresh token to follow.
                 IDisposable following = source.ChangeToken.RegisterChangeCallback(state => Fire(ChangedAsync((string)state!)), service);
                 _following.AddOrUpdate(service, following, (_, previous) => { previous.Dispose(); return following; });
             }
@@ -187,6 +198,27 @@ public sealed class FathomDiscovery : IDisposable
             FathomLog.DiscoveryFailed(_logger, failure, service);
             return false;
         }
+    }
+
+    // A name the resolver hands on as itself -- a bare hostname, or one the Services: section lists -- looked up by the
+    // operating system, every address it answers a device's; an address passes through. A name that does not resolve
+    // throws, which the caller logs, leaving what the name resolved to last.
+    private static async Task<List<EndPoint>> LookedUpAsync(IEnumerable<EndPoint> endpoints, CancellationToken cancellationToken)
+    {
+        var found = new List<EndPoint>();
+        foreach (EndPoint endpoint in endpoints)
+        {
+            if (endpoint is not DnsEndPoint named)
+            {
+                found.Add(endpoint);
+                continue;
+            }
+
+            IPAddress[] addresses = await Dns.GetHostAddressesAsync(named.Host, named.AddressFamily, cancellationToken).ConfigureAwait(false);
+            found.AddRange(addresses.Select(address => new IPEndPoint(address, named.Port)));
+        }
+
+        return found;
     }
 
     // Work started from a callback: its failures are the resolver's, already logged; nothing awaits it.
@@ -232,9 +264,10 @@ public sealed class FathomDiscovery : IDisposable
         public void Dispose() => action();
     }
 
-    /// <summary>Stop following: the network, the configuration, and every source's change token. The resolver is the container's.</summary>
+    /// <summary>Stop following: the network, the configuration, the period, and every source's change token. The resolver is the container's.</summary>
     public void Dispose()
     {
+        _period.Dispose();
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
         _documentChanges?.Dispose();
         foreach (IDisposable following in _following.Values) following.Dispose();

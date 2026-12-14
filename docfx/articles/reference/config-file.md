@@ -632,7 +632,8 @@ A scope whose targets come from a service instead of a list.
 | `Channel` | section | the wire words for every discovered target |
 
 Discovered targets arrive and leave under a reader that is never restarted: the source's change token
-(a configuration reload, a DNS record's period) is the same reconcile a configuration change takes.
+(a configuration reload; for a host name, the operating system's lookup again every five minutes and whenever the
+host's addresses change) is the same reconcile a configuration change takes.
 
 **Neighbours.** `lldp://<seed>` names nothing until the tree explores: `root.ExploreAsync(hops)` identifies
 every device, reads the seed's LLDP neighbours, and the management address each neighbour reports becomes a
@@ -652,7 +653,7 @@ and says so (warning 1029, naming the seed and the targets the environment holds
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `Address` | string, required | `host`, `host:port`, `[::1]:161`; a name resolves through discovery before the tree composes and re-resolves on the record's period and when the host's addresses change |
+| `Address` | string, required | `host`, `host:port`, `[::1]:161`; a name is looked up by the operating system (its hosts file and DNS servers, as every program on the machine) before the tree composes, and again every five minutes and when the host's addresses change |
 | `Name` | string | what to call it; the address when unset; how `environment.Targets["name"]` finds it |
 | `Version` | `V1` · `V2c` · `V3` | `V2c` when unset, `V3` when a `User` is named; a `V3` target with no user is refused when its channel is built |
 | `Community` | string, `[Secret]` | for v1/v2c; `public` when unset |

@@ -2063,11 +2063,6 @@ Comment: These assemblies, and the SDK's packages of them, embed the built-in MI
  ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  ```
 
-Files: */DnsClient.dll
-Copyright: Copyright (c) 2024 Michael Conrad
-License: Apache-2.0
-Comment: DnsClient 1.8.0, https://github.com/MichaCo/DnsClient.NET/tree/f1e7ca33d713dc3bc70e7b3664aa3a2b6c090d5d
-
 Files: */Microsoft.AspNetCore.Cryptography.Internal.dll
  */Microsoft.AspNetCore.DataProtection.Abstractions.dll
  */Microsoft.AspNetCore.DataProtection.dll
@@ -3242,7 +3237,6 @@ Files: */Microsoft.Extensions.AmbientMetadata.Application.dll
  */Microsoft.Extensions.Diagnostics.ExceptionSummarization.dll
  */Microsoft.Extensions.Resilience.dll
  */Microsoft.Extensions.ServiceDiscovery.Abstractions.dll
- */Microsoft.Extensions.ServiceDiscovery.Dns.dll
  */Microsoft.Extensions.ServiceDiscovery.dll
  */Microsoft.Extensions.Telemetry.Abstractions.dll
  */Microsoft.Extensions.Telemetry.dll
@@ -3257,7 +3251,6 @@ Comment: Microsoft.Extensions.AmbientMetadata.Application 11.1.0, https://github
  Microsoft.Extensions.Resilience 11.1.0, https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7
  Microsoft.Extensions.ServiceDiscovery 11.1.0, https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7
  Microsoft.Extensions.ServiceDiscovery.Abstractions 11.1.0, https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7
- Microsoft.Extensions.ServiceDiscovery.Dns 11.1.0, https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7
  Microsoft.Extensions.Telemetry 11.1.0, https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7
  Microsoft.Extensions.Telemetry.Abstractions 11.1.0, https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7
  System.CommandLine 3.0.1, https://github.com/dotnet/dotnet/tree/d203efbcc95e6e682202de9bfe890a1bfd20a3f9

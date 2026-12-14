@@ -362,6 +362,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **A host name is looked up by the operating system.** The framework's DNS endpoint provider
+  (`Microsoft.Extensions.ServiceDiscovery.Dns`, and DnsClient with it) is gone: its resolver read DNS servers itself and,
+  on a Windows host whose server is on one adapter among several, found none and refused to start until it was handed
+  the machine's list. A target's address, a channel profile's and a `Discover` hostname are looked up as every program on
+  the machine looks them up, through the hosts file and the DNS servers the system has, before the tree composes, again
+  every five minutes (`FathomDiscovery.HostRefresh`) and whenever the host's addresses change. A name that does not
+  resolve is logged and keeps what it resolved to last, as before.
 - **A scalar goes by its bare name.** `sysName` has one instance, `.0`, which tells a person nothing, so the shell's
   views (a sample's Object, a variable set's values, a notification's payload) and the command line's text name a scalar
   by its own name (`sysName = core-1`, and `sysUpTime` for the instance DISMAN-EVENT-MIB names `sysUpTimeInstance`); a

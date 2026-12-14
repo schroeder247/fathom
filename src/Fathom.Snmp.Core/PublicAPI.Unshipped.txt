@@ -6526,6 +6526,7 @@ static Fathom.SnmpVariableSet.FromJson(string! json, Fathom.SnmpMib? mib = null,
 static Fathom.SnmpVariableSet.Load(string! path, Fathom.SnmpMib? mib = null) -> Fathom.SnmpVariableSet!
 static Fathom.UsmEngineCache.DefaultRetention.get -> System.TimeSpan
 static Fathom.VacmAgentExtensions.WithVacm(this Fathom.ISnmpAgent! agent, Fathom.Vacm! vacm) -> Fathom.ISnmpAgent!
+static readonly Fathom.FathomDiscovery.HostRefresh -> System.TimeSpan
 static readonly Fathom.SnmpNotifications.LongestUptime -> System.TimeSpan
 static readonly Fathom.SnmpNotifications.SnmpTrapOid0 -> Fathom.Snmp.Oid
 static readonly Fathom.SnmpNotifications.SysUpTime0 -> Fathom.Snmp.Oid
