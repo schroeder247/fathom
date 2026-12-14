@@ -118,12 +118,13 @@ public static class SnmpRouting
         {
             try
             {
-                List<SnmpVariableSample> walked = await device.WalkAsync(Table(each), cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
+                // The device whole, whatever branches its configuration reads it for (FathomTreeQuestions).
+                List<SnmpVariableSample> walked = await device.WalkWholeAsync(Table(each), cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
                 SnmpSingleTarget.Ensure(walked, nameof(RoutingNeighborsAsync));
                 List<SnmpVariableSample> addresses = [];
                 if (each is SnmpRoutingProtocol.Isis && walked.Count > 0)
                 {
-                    addresses = await device.WalkAsync(IsisMib.IsisISAdjIPAddrTable, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
+                    addresses = await device.WalkWholeAsync(IsisMib.IsisISAdjIPAddrTable, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
                     SnmpSingleTarget.Ensure(addresses, nameof(RoutingNeighborsAsync));
                 }
 
@@ -151,7 +152,7 @@ public static class SnmpRouting
     {
         var heard = new Dictionary<string, Heard>(StringComparer.OrdinalIgnoreCase);
         var hearing = new Dictionary<string, (string Target, List<SnmpVariableSample> Walked)>(StringComparer.OrdinalIgnoreCase);
-        foreach (IGrouping<string, SnmpVariableSample> walked in await SnmpSnapshot.PerOriginAsync(scope.WalkAsync(Table(protocol), cancellationToken), cancellationToken).ConfigureAwait(false))
+        foreach (IGrouping<string, SnmpVariableSample> walked in await SnmpSnapshot.PerOriginAsync(scope.WalkWholeAsync(Table(protocol), cancellationToken), cancellationToken).ConfigureAwait(false))
         {
             string target = walked.First().Target ?? string.Empty;
             if (SnmpSnapshot.FailureOf(walked) is { } failure) heard[walked.Key] = new Heard(target, [], failure);
@@ -165,7 +166,7 @@ public static class SnmpRouting
             var named = new HashSet<string>(hearing.Values.Select(one => one.Target), StringComparer.OrdinalIgnoreCase);
             IFathomScope asked = scope.Where(target => named.Contains(target.Name));
             await using (asked.ConfigureAwait(false))
-                addresses = await SnmpSnapshot.PerOriginAsync(asked.WalkAsync(IsisMib.IsisISAdjIPAddrTable, cancellationToken), cancellationToken).ConfigureAwait(false);
+                addresses = await SnmpSnapshot.PerOriginAsync(asked.WalkWholeAsync(IsisMib.IsisISAdjIPAddrTable, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
 
         foreach ((string origin, (string target, List<SnmpVariableSample> walked)) in hearing)

@@ -155,6 +155,57 @@ public sealed class RoutingTests
         Assert.Equal("core-2", await root["lab"].Targets[found.Name].GetValueAsync(SnmpV2Mib.SysName, TestContext.Current.CancellationToken));
     }
 
+    /// <summary>
+    /// <b>A router found by following the routing is a target like any other.</b> Its row is its Discover block, settled
+    /// through the same cascade as a declared one: the environment's variables reach it, and a policy that selects on
+    /// what a device said it implements reaches it once the next pass has asked it.
+    /// </summary>
+    [Fact]
+    public async Task A_router_found_by_its_neighbours_is_shaped_by_the_policies_and_variables_like_any_target()
+    {
+        await using ISnmpListener b = Router("core-2", "10.255.0.2", NoOspf, NoBgp, NoIsis).Serve();
+        await using ISnmpListener a = Router("core-1", "10.255.0.1", [new(b.EndPoint.Address.ToString(), 0, "10.255.0.2", OspfMib.OspfNbrStateValue.Full)], NoBgp, NoIsis).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": {
+                "Policies": { "routers": { "When": "Implements(\"OSPF-MIB\")", "Set": { "Retries": 4 } } },
+                "Environments": { "lab": {
+                  "Variables": [ { "OidPrefix": "system" } ],
+                  "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                  "Discover": { "Service": "ospf://core-1", "Networks": [ "127.0.0.0/8" ], "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
+            """));
+
+        await root.ExploreAsync(hops: 2, cancellationToken: TestContext.Current.CancellationToken);       // the second pass asks what it is
+
+        IFathomTargetNode found = Assert.Single(root.Targets, node => Equals(node.Target.ResolvedEndPoint, b.EndPoint));
+        Assert.Equal(4, found.Target.Retries);
+        Assert.Equal(["1.3.6.1.2.1.1"], found.Variables.Select(branch => branch.Branch.Oid.ToString()));
+    }
+
+    /// <summary>
+    /// <b>The branches a configuration reads its devices for do not decide what the SDK may ask them.</b> With
+    /// <c>Variables: [ifTable]</c> every read of the caller's keeps to ifTable; identify, a device's routing neighbours and
+    /// an exploration read the device whole -- where they read through the branches, and the tree identified nothing,
+    /// heard no neighbour and found no router.
+    /// </summary>
+    [Fact]
+    public async Task Variables_that_name_one_table_leave_identify_neighbours_and_exploration_whole()
+    {
+        await using ISnmpListener b = Router("core-2", "10.255.0.2", NoOspf, NoBgp, NoIsis).Serve();
+        await using ISnmpListener a = Router("core-1", "10.255.0.1", [new(b.EndPoint.Address.ToString(), 0, "10.255.0.2", OspfMib.OspfNbrStateValue.Full)], NoBgp, NoIsis).Serve();
+        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Variables": [ { "OidPrefix": "ifTable" } ],
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" } ],
+                "Discover": { "Service": "ospf://core-1", "Networks": [ "127.0.0.0/8" ], "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
+            """));
+        IFathomTargetNode core1 = root["lab"].Targets["core-1"];
+
+        Assert.Empty(await core1.GetAsync([SnmpV2Mib.SysName], TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));   // the caller's read keeps to ifTable
+        Assert.Equal(1, await root.IdentifyAsync(TestContext.Current.CancellationToken));
+        Assert.Single(await core1.RoutingNeighborsAsync(SnmpRoutingProtocol.Ospf, TestContext.Current.CancellationToken));
+        Assert.Equal(2, await root.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
     /// <summary>An OSPF neighbour on an unnumbered link has no address of its own there, and is reached at its router id.</summary>
     [Fact]
     public async Task An_unnumbered_OSPF_neighbour_is_reached_at_its_router_id()

@@ -141,7 +141,7 @@ public sealed class FathomEnvironments : FathomScope
         // every agent has, then a walk of sysORTable on the devices that named a sysObjectID -- each made once across the
         // tree. A device that does not answer is its failure among the answers (PHILOSOPHY-APPLIED §5.9ai), said and
         // composed as declared, where each device used to be read alone to get past it.
-        ILookup<string, SnmpVariableSample> said = await SnmpSnapshot.PerOriginAsync(GetAsync(SnmpIdentification.Asked, cancellationToken), cancellationToken).ConfigureAwait(false);
+        ILookup<string, SnmpVariableSample> said = await SnmpSnapshot.PerOriginAsync(this.GetWholeAsync(SnmpIdentification.Asked, cancellationToken), cancellationToken).ConfigureAwait(false);
         var named = new List<(FathomTargetNode Node, string Origin, Fathom.Mibs.SnmpV2Mib.SystemGroup System)>();
         foreach ((FathomTargetNode node, string origin) in Origins())
         {
@@ -154,15 +154,16 @@ public sealed class FathomEnvironments : FathomScope
         IFathomScope listing = Where(asking.Contains);
         ILookup<string, SnmpVariableSample> listed;
         await using (listing.ConfigureAwait(false))
-            listed = await SnmpSnapshot.PerOriginAsync(listing.WalkAsync(Fathom.Mibs.SnmpV2Mib.SysORTable, cancellationToken), cancellationToken).ConfigureAwait(false);
+            listed = await SnmpSnapshot.PerOriginAsync(listing.WalkWholeAsync(Fathom.Mibs.SnmpV2Mib.SysORTable, cancellationToken), cancellationToken).ConfigureAwait(false);
 
         int identified = 0;
         foreach ((FathomTargetNode node, string origin, Fathom.Mibs.SnmpV2Mib.SystemGroup system) in named)
         {
-            // sysORTable is optional (a v1 agent has none): a device that refuses it implements what it implements without
-            // saying so, as one device's read takes it; any other failure leaves the device unidentified.
+            // sysORTable is optional (a v1 agent has none): a device that refuses it -- by an error status, or an answer
+            // that is none -- implements what it implements without saying so, as one device's read takes it; any other
+            // failure leaves the device unidentified.
             Exception? failure = SnmpSnapshot.FailureOf(listed[origin]);
-            if (failure is not (null or SnmpProtocolException))
+            if (failure is not (null or SnmpProtocolException or SnmpErrorException))
             {
                 FathomLog.IdentifyFailed(Log, failure, node.Path);
                 continue;
@@ -359,7 +360,7 @@ public sealed class FathomEnvironments : FathomScope
         // whatever the device is named here and whichever of its addresses a neighbour advertises. One read across every
         // held device, through the tree: a device without LLDP, or not answering, claims none.
         HashSet<string> heldChassis = new(StringComparer.Ordinal);
-        foreach (IGrouping<string, SnmpVariableSample> said in await SnmpSnapshot.PerOriginAsync(holding.GetAsync(SnmpTopology.ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
+        foreach (IGrouping<string, SnmpVariableSample> said in await SnmpSnapshot.PerOriginAsync(holding.GetWholeAsync(SnmpTopology.ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
             if (SnmpTopology.Chassis(SnmpVariableSet.From(said)) is { } chassis) heldChassis.Add(ChassisKey(chassis.Id, chassis.Subtype));
 
         IReadOnlyDictionary<string, SnmpTopology.Heard> hearing = await SnmpTopology.HeardAsync(seeding, cancellationToken).ConfigureAwait(false);
@@ -396,7 +397,7 @@ public sealed class FathomEnvironments : FathomScope
     {
         string word = SnmpRouting.Word(protocol);
         HashSet<string> heldIds = new(StringComparer.OrdinalIgnoreCase);
-        foreach (IGrouping<string, SnmpVariableSample> said in await SnmpSnapshot.PerOriginAsync(holding.GetAsync(SnmpRouting.Asked(protocol), cancellationToken), cancellationToken).ConfigureAwait(false))
+        foreach (IGrouping<string, SnmpVariableSample> said in await SnmpSnapshot.PerOriginAsync(holding.GetWholeAsync(SnmpRouting.Asked(protocol), cancellationToken), cancellationToken).ConfigureAwait(false))
             if (SnmpRouting.RouterId(protocol, SnmpVariableSet.From(said)) is { } id) heldIds.Add(id);
 
         IReadOnlyDictionary<string, SnmpRouting.Heard> hearing = await SnmpRouting.HeardAsync(seeding, protocol, cancellationToken).ConfigureAwait(false);

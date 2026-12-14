@@ -568,6 +568,13 @@ branch on it, so a branch says how often and never how long.
 | `Logging` | section | its rules; its level is its target's |
 | `Policies`, `Exempt` | lists of names | policies in force at this branch: a cadence enforced on it, or a denial of it |
 
+**What a target is read for, not what it may be asked.** A target's branches bound every read of yours through
+the tree — with `Variables: [ifTable]`, a read of `sysName` through the target answers nothing — and every poll.
+They do not bound the SDK's own questions of a device: identify (`sysObjectID`, `sysORTable`), its LLDP
+neighbours and a scope's links, its routing neighbours, and so every exploration read the device whole, through
+the same channel, with the same words, limits and breaker. A configuration that watches only `ifTable` still
+identifies its devices, selects them by `Implements(...)` and follows their cables and routing.
+
 **Branches union.** A level adds what it watches to what the levels above watch. "Which objects does this
 device have" is a set-valued question — a device is a switch *and* PoE-capable *and* an edge device, and it
 has the objects of all three — so every level may answer it and none has to know what the others said. This

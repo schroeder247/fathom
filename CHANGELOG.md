@@ -440,6 +440,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **`Variables` no longer switch off identify, neighbours and exploration.** A target's branches bound every read
+  through the tree, and the SDK's own questions read through the same path: with `Variables: [ifTable]` on an
+  environment, `IdentifyAsync` identified nothing (so no `Implements(...)` policy matched), `NeighborsAsync`,
+  `LinksAsync` and `RoutingNeighborsAsync` heard nothing, and an exploration found nothing. Those questions now read
+  each device whole (an internal flag on the query a target honours), through the same channel; every read of the
+  caller's and every poll still keeps to the branches. A refusal of `sysORTable` by an error status is a device that
+  does not list its modules, as a refusal of the other kind was, not one left unidentified.
+
 - **Exploration keeps one copy of a device two neighbour sources reach.** Each source counted the other's copy as a
   device the tree held, by its router id or chassis, so where two reached one router at two addresses (OSPF at a link,
   BGP at its loopback) each dropped its own and the router came and went on alternate passes. The source written first

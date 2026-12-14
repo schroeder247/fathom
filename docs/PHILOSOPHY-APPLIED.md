@@ -1602,6 +1602,15 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
   under the name (where a channel's lookup finds it first, so it needs none of its own), keeps that when the server
   stops answering, and leaves out a name that never resolved. Named by its name still, not by an address, so a
   dual-stack name stays one target.
+- *A device's branches are what it is read for, not what it may be asked.* Found answering the maintainer's "doesn't
+  our shape work for everything": a router found by following OSPF is settled through the same cascade as a declared
+  target (policies, words, variables, tags), but a configuration that declared `Variables` cut the tree's own reads
+  to those branches, so identify, LLDP and routing heard nothing and the cascade had nothing to select on. The
+  branches stay the bound for the caller's reads and for polls -- "which objects does this device have" is theirs to
+  answer -- and the SDK's own questions (identify, neighbours, links, routing, exploration) read the device whole,
+  marked on the query (`FathomQuery.OfWholeDevices`, internal) and honoured at the target, through its one reader.
+  Not a second channel and not a way round its words: the same breaker, limits and logging. Left as it is: the
+  module's ARP cmdlet, which reads its table through a node as any caller does.
 
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,

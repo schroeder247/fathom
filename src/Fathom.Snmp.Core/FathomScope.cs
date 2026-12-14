@@ -553,6 +553,15 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
     {
         ArgumentNullException.ThrowIfNull(query);
         if (!query.Admits(Name, FathomTier.Target)) return AsyncEnumerable.Empty<SnmpVariableSample>();
+        if (query.Whole)
+        {
+            // The tree's own question -- identify, neighbours, routing -- read from the device whole, past the branches
+            // its configuration reads it for: those say what it is read and polled for, not what it may be asked to know
+            // what it is. Through the reader every read of this node takes, so it is logged, limited and broken as they are.
+            IAsyncEnumerable<SnmpVariableSample> whole = query.Walks is { } root ? _reads.WalkAsync(root, cancellationToken) : _reads.GetAsync(query.Objects, cancellationToken);
+            return whole.Select(sample => sample with { Target = sample.Target ?? Name });
+        }
+
         return query.Walks is { } branch ? WalkAsync(branch, cancellationToken) : GetAsync(query.Objects, cancellationToken);
     }
 

@@ -33,14 +33,20 @@ public static class SnmpIdentification
         ArgumentNullException.ThrowIfNull(device);
         mib ??= SnmpMib.Default;
 
-        List<SnmpVariableSample> asked = await device.GetAsync(Asked, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // The device whole, whatever branches its configuration reads it for (FathomTreeQuestions).
+        List<SnmpVariableSample> asked = await device.GetWholeAsync(Asked, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         SnmpV2Mib.SystemGroup system = System(SnmpVariableSet.From(asked)) ?? throw Unidentified();
 
         // sysORTable is optional (a v1 agent has none): an empty table is a device that implements what it
         // implements without saying so, not a failure.
         IReadOnlyList<SnmpV2Mib.SysOREntry> capabilities = [];
-        try { capabilities = [.. (await device.TableAsync(SnmpV2Mib.SysORTable, cancellationToken).ConfigureAwait(false)).Values]; }
-        catch (SnmpProtocolException) { /* the agent has no such table */ }
+        try
+        {
+            List<SnmpVariableSample> listed = await device.WalkWholeAsync(SnmpV2Mib.SysORTable, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
+            SnmpSingleTarget.Ensure(listed, nameof(IdentifyAsync));
+            capabilities = [.. SnmpTypedObjects.Keyed(SnmpV2Mib.SysORTable, listed).Values];
+        }
+        catch (SnmpException refused) when (refused is SnmpProtocolException or SnmpErrorException) { /* the agent has no such table, or refuses it */ }
 
         return Identity(system, capabilities, mib);
     }

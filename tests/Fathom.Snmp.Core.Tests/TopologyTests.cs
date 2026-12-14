@@ -96,6 +96,25 @@ public sealed class TopologyTests
     }
 
     /// <summary>
+    /// A device's neighbours and the scope's links are the SDK's own questions, read from each device whole: with
+    /// <c>Variables: [ifTable]</c>, which keeps every read of the caller's to ifTable, they still hear LLDP.
+    /// </summary>
+    [Fact]
+    public async Task Variables_that_name_one_table_leave_neighbours_and_links_whole()
+    {
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", null).Serve();
+        await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
+        await using FathomContext context = FathomContext.From(Section($$"""
+            { "Fathom": { "Environments": { "lab": {
+                "Variables": [ { "OidPrefix": "ifTable" } ],
+                "Targets": [ { "Name": "core-1", "Address": "{{a.EndPoint}}" }, { "Name": "core-2", "Address": "{{b.EndPoint}}" } ] } } } }
+            """));
+
+        Assert.Single(await context.Environments["lab"].Targets["core-1"].NeighborsAsync(TestContext.Current.CancellationToken));
+        Assert.Single(await context.Environments["lab"].LinksAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
     /// <b>A dark device has no links to give, and costs the rest none.</b> The scope is read at once, so the device that
     /// does not answer is a failure among the answers, and the cable between the two that do is still one link.
     /// </summary>

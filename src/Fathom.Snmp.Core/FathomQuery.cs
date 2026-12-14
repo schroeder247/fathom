@@ -52,6 +52,7 @@ public sealed class FathomQuery : IAsyncEnumerable<SnmpVariableSample>
     private readonly IReadOnlyList<SnmpObjectReference> _asked;
     private readonly Func<SnmpVariableSample, bool>? _filter;
     private readonly CancellationToken _cancellation;
+    private readonly bool _whole;
     private IReadOnlyList<SnmpObjectReference>? _shipped;
 
     private FathomQuery(
@@ -62,10 +63,12 @@ public sealed class FathomQuery : IAsyncEnumerable<SnmpVariableSample>
         SnmpObjectReference? walk,
         IReadOnlyList<SnmpObjectReference>? asked = null,
         FathomQueryTerms? terms = null,
+        bool whole = false,
         CancellationToken cancellation = default)
     {
         _root = root;
         _cancellation = cancellation;
+        _whole = whole;
         _where = where;
         _filter = filter;
         _objects = objects;
@@ -103,7 +106,7 @@ public sealed class FathomQuery : IAsyncEnumerable<SnmpVariableSample>
         ArgumentNullException.ThrowIfNull(predicate);
         Expression<Func<SnmpVariableSample, bool>> both = _where is null ? predicate : Both(_where, predicate);
         // Terms are NOT carried: the predicate changed, so what it says about the tree changes with it.
-        return new FathomQuery(_root, both, FathomPredicates.Compile(both), _objects, _walk, null, null, _cancellation);   // a failure is judged by what it can see
+        return new FathomQuery(_root, both, FathomPredicates.Compile(both), _objects, _walk, null, null, _whole, _cancellation);   // a failure is judged by what it can see
     }
 
     /// <summary>
@@ -123,11 +126,11 @@ public sealed class FathomQuery : IAsyncEnumerable<SnmpVariableSample>
     /// <summary>Read these objects, named by a compiled MIB, an OID or a name.</summary>
     /// <param name="objects">What to read.</param>
     public FathomQuery Get(params ReadOnlySpan<SnmpObjectReference> objects)
-        => new(_root, _where, _filter, _objects.AddRange(objects), _walk, null, _terms, _cancellation);
+        => new(_root, _where, _filter, _objects.AddRange(objects), _walk, null, _terms, _whole, _cancellation);
 
     /// <summary>Walk a branch instead of naming objects — the ordinary way to ask for a table.</summary>
     /// <param name="root">The subtree to walk.</param>
-    public FathomQuery Walk(SnmpObjectReference root) => new(_root, _where, _filter, _objects, root, null, _terms, _cancellation);
+    public FathomQuery Walk(SnmpObjectReference root) => new(_root, _where, _filter, _objects, root, null, _terms, _whole, _cancellation);
 
     /// <summary>
     /// Walk everything each admitted device implements. Spelled out because it is the one shape that reads
@@ -142,7 +145,18 @@ public sealed class FathomQuery : IAsyncEnumerable<SnmpVariableSample>
     /// </summary>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     public FathomQuery WithCancellation(CancellationToken cancellationToken)
-        => new(_root, _where, _filter, _objects, _walk, _asked, _terms, cancellationToken);
+        => new(_root, _where, _filter, _objects, _walk, _asked, _terms, _whole, cancellationToken);
+
+    /// <summary>
+    /// <b>The tree's own question</b>, asked of each device whole: a target reads it from the device whatever branches its
+    /// configuration reads it for (its <c>Variables</c>), which say what a device is read and polled for, not what the
+    /// SDK may ask it in order to know what it is and who is beside it -- identify, its neighbours, its routing, an
+    /// exploration. A channel, which has no branches, reads it as any query.
+    /// </summary>
+    internal FathomQuery OfWholeDevices() => new(_root, _where, _filter, _objects, _walk, _asked, _terms, whole: true, _cancellation);
+
+    /// <summary>Whether this is the tree's own question, asked of each device whole (<see cref="OfWholeDevices"/>).</summary>
+    internal bool Whole => _whole;
 
     /// <summary>Whether a node of this name at this tier can contribute a sample the query would keep.</summary>
     /// <param name="node">The node's name.</param>
@@ -178,6 +192,7 @@ public sealed class FathomQuery : IAsyncEnumerable<SnmpVariableSample>
             _walk is { } branch ? mib.Resolve(branch) : (SnmpObjectReference?)null,
             mib.Resolve(Expand(mib)),
             _terms,
+            _whole,
             _cancellation);
     }
 
