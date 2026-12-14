@@ -318,7 +318,7 @@ public sealed class FathomDirectoryProvider : ConfigurationProvider, IDisposable
 
     /// <summary>
     /// The configuration path a chain of relative names sits at: the first is an environment, the second its
-    /// site. Anything deeper sits in that site -- the configuration holds one level of sites -- and is folded onto
+    /// site. Anything deeper sits in that site -- the directory maps one level of sites -- and is folded onto
     /// its devices instead.
     /// </summary>
     private string Level(IReadOnlyList<string> path)

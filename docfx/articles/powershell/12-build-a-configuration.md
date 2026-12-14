@@ -36,7 +36,7 @@ when the configuration already has the name, are on its reference page: [Add-Fat
 [Add-FathomPolicy](../../powershell/Add-FathomPolicy.md), [Add-FathomSink](../../powershell/Add-FathomSink.md),
 [Set-SnmpIdentify](../../powershell/Set-SnmpIdentify.md).
 
-A scope cannot hold scopes: to group targets more finely, tag them and select on the tag with a policy.
+A scope may hold scopes: `-Path dc-a/rack-4` writes the scope `rack-4` inside `dc-a`, and the targets beneath it take the nearest level's words.
 
 ## Targets from wherever they are
 

@@ -465,15 +465,17 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 ## `Scopes`
 
-A **site**: the one place in an environment a target lives — a datacentre, a campus, a branch office —
-and the reach every target in it shares. There is one level of sites: an environment holds sites and
-targets, a site holds targets, and a scope inside a scope is refused at start, with the path to it. Where a
-device lives is one answer per device, which a tree holds; anything finer or cross-cutting (a rack, a role, a
-vendor) is a [tag](#targets) or a [policy](#policies), which select a target wherever it sits. A site never
+A **scope**: a place in an environment where targets live — a datacentre, a hall, a rack — and the reach every
+target in it shares. A scope may hold scopes, as deep as the deployment is, and its key is its **path**:
+`dc-a/rack-4` is the scope `rack-4` inside `dc-a`, so a deep tree is written flat, each level once. A level a path
+passes through need not be declared; one that is not says nothing. One path names one scope, so writing it both as a
+path and nested is refused at start, with both places named. Where a device lives is one answer per device, which a
+tree holds; anything cross-cutting (a role, a vendor) is a [tag](#targets) or a [policy](#policies), which select a
+target wherever it sits. A site never
 changes the address space, and it never selects: what a class of device must have is a policy, what a class
 of device collects is a [watch](#watches).
 
-In code the path is the same: `context.Environments["lab"]["dc-a"]["core-1"]`, and `Targets["core-1"]`
+In code the path is the same: `context.Environments["lab"]["dc-a"]["rack-4"]["core-1"]`, and `Targets["core-1"]`
 reaches a target wherever it sits.
 
 | Key | Type | Meaning |
@@ -523,6 +525,38 @@ FathomConfiguration configuration = new FathomConfiguration()
         })
         .Scope("campus", campus => campus
             .Discover("10.20.0.0/16", discover => discover.WithCommunity("public"))));
+```
+
+---
+
+A deeper tree, written flat: `dc-a` once with its own words, and its rack by path. The fluent `Scope` takes the same path.
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: config-file-scope-paths -->
+```yaml
+Fathom:
+  Environments:
+    lab:
+      Scopes:
+        dc-a:
+          Interval: 00:00:30
+        dc-a/rack-4:                  # the scope rack-4, inside dc-a
+          Timeout: 00:00:01
+          Targets:
+            - { Name: core-1, Address: 10.0.4.1 }
+```
+
+# [C#](#tab/csharp)
+
+<!-- snippet: config-file-scope-paths -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .Environment("lab", lab => lab
+        .Scope("dc-a", dc => dc.WithInterval(TimeSpan.FromSeconds(30)))
+        .Scope("dc-a/rack-4", rack => rack                                   // the scope rack-4, inside dc-a
+            .WithTimeout(TimeSpan.FromSeconds(1))
+            .Target("core-1", "10.0.4.1")));
 ```
 
 ---
