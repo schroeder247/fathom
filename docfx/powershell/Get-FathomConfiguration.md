@@ -100,6 +100,7 @@ Deadline                       default
 InFlight                       default
 Rate                           default
 Breaker                        default
+Resilience                     default
 Interval                       default
 Stagger                        default
 ```

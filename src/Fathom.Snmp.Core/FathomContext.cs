@@ -118,6 +118,16 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
                 + "graph as a configuration. Write it as text (When: \"Tag(\"role\") == \"core\"\"), or compose through "
                 + "services.AddFathom(...), which holds the graph itself and keeps the lambda.");
 
+        // The same for a pipeline's strategies in code: Polly's builder is code, and a dictionary cannot carry it.
+        foreach ((string name, FathomResilienceOptions pipeline) in configuration.Resilience)
+        {
+            if (pipeline.Strategies is not null)
+                throw new InvalidOperationException(
+                    $"Fathom:Resilience:{name}: these strategies are code on Polly's builder, which a configuration cannot carry -- "
+                    + "FathomContext.From reads the graph as a configuration. State them as keys (Retry, Timeout, CircuitBreaker, "
+                    + "RateLimiter), or compose through services.AddFathom(...), which holds the graph itself and keeps the code.");
+        }
+
         // Through its dictionary, so a fluent configuration takes the one path a file takes -- binder, validator and all.
         return From((System.Collections.IDictionary)FathomConfiguration.ToDictionary(configuration), services);
     }

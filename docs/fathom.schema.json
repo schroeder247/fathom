@@ -18,6 +18,7 @@
         "Mibs": { "$ref": "#/$defs/SnmpMibOptions" },
         "Policies": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomPolicyOptions" } },
         "Receivers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpReceiverOptions" } },
+        "Resilience": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomResilienceOptions" } },
         "Security": { "$ref": "#/$defs/SnmpSecurityOptions" },
         "Sinks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomSinkOptions" } },
         "Watches": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomWatchOptions" } }
@@ -25,6 +26,26 @@
     }
   },
   "$defs": {
+    "CircuitBreakerStrategyOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "BreakDuration": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "FailureRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "MinimumThroughput": { "type": "integer", "minimum": 2, "maximum": 2147483647 },
+        "Name": { "type": "string" },
+        "SamplingDuration": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
+      }
+    },
+    "ConcurrencyLimiterOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "PermitLimit": { "type": "integer" },
+        "QueueLimit": { "type": "integer" },
+        "QueueProcessingOrder": { "enum": ["OldestFirst", "NewestFirst"] }
+      }
+    },
     "FathomApiOptions": {
       "type": "object",
       "additionalProperties": false,
@@ -76,6 +97,7 @@
         "Name": { "type": "string" },
         "Policies": { "type": "array", "items": { "type": "string" } },
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
+        "Resilience": { "type": "array", "items": { "type": "string" } },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
         "Scopes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomScopeOptions" } },
         "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
@@ -147,11 +169,22 @@
         "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
+        "Resilience": { "type": "array", "items": { "type": "string" } },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
         "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "User": { "type": "string" },
         "Version": { "enum": ["V1", "V2c", "V3"] }
+      }
+    },
+    "FathomResilienceOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "CircuitBreaker": { "$ref": "#/$defs/CircuitBreakerStrategyOptions" },
+        "RateLimiter": { "$ref": "#/$defs/RateLimiterStrategyOptions" },
+        "Retry": { "$ref": "#/$defs/RetryStrategyOptions" },
+        "Timeout": { "$ref": "#/$defs/TimeoutStrategyOptions" }
       }
     },
     "FathomScopeOptions": {
@@ -170,6 +203,7 @@
         "Name": { "type": "string" },
         "Policies": { "type": "array", "items": { "type": "string" } },
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
+        "Resilience": { "type": "array", "items": { "type": "string" } },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
         "Scopes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomScopeOptions" } },
         "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
@@ -199,6 +233,26 @@
         "Rules": { "type": "array", "items": { "$ref": "#/$defs/FathomLogRuleOptions" } },
         "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Where": { "type": "string" }
+      }
+    },
+    "RateLimiterStrategyOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "DefaultRateLimiterOptions": { "$ref": "#/$defs/ConcurrencyLimiterOptions", "x-required": true },
+        "Name": { "type": "string" }
+      }
+    },
+    "RetryStrategyOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "BackoffType": { "enum": ["Constant", "Linear", "Exponential"] },
+        "Delay": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "MaxDelay": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "MaxRetryAttempts": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "Name": { "type": "string" },
+        "UseJitter": { "type": "boolean" }
       }
     },
     "SnmpAgentOptions": {
@@ -314,6 +368,7 @@
         "Name": { "type": "string" },
         "Policies": { "type": "array", "items": { "type": "string" } },
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
+        "Resilience": { "type": "array", "items": { "type": "string" } },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
         "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
@@ -347,6 +402,14 @@
         "OidPrefix": { "type": "string", "x-required": true },
         "Policies": { "type": "array", "items": { "type": "string" } },
         "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
+      }
+    },
+    "TimeoutStrategyOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Name": { "type": "string" },
+        "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
       }
     }
   }

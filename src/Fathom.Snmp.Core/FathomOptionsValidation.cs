@@ -3,6 +3,7 @@
 using System.Text;
 using Fathom.Snmp;
 using Microsoft.Extensions.Options;
+using Polly;
 
 namespace Fathom;
 
@@ -35,6 +36,9 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         var problems = new List<string>();
 
         if (options.Exchange is { } exchange) Exchange("Fathom:Exchange", exchange, problems);
+        Pipelines(options, problems);
+        foreach ((string named, FathomPolicyOptions policy) in options.Policies)
+            if (policy.Set is { } set) Resilience($"Fathom:Policies:{named}:Set", set.Resilience, options, problems);
         foreach ((string key, FathomEnvironmentOptions environment) in options.Environments)
         {
             string here = $"Fathom:Environments:{key}";
@@ -178,6 +182,7 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         Breaker(here, level.Breaker, level.Deadline, level.Timeout, problems);
         if (level.Discover is { } discover) Leaf($"{here}:Discover", new FathomDiscoverOptionsValidator().Validate(null, discover), problems);
         Assigned(here, level.Policies, level.Exempt, level.Watches, configuration, problems);
+        Resilience(here, level.Resilience, configuration, problems);
         for (int i = 0; i < level.Targets.Count; i++) Target($"{here}:Targets:{i}", level.Targets[i], configuration, problems);
         for (int i = 0; i < level.Variables.Count; i++) Variable($"{here}:Variables:{i}", level.Variables[i], configuration, problems);
 
@@ -214,6 +219,39 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
             if (!configuration.Policies.ContainsKey(policy)) problems.Add($"{here}:Exempt: names policy '{policy}', which the configuration does not declare");
         foreach (string watch in watches ?? [])
             if (!configuration.Watches.ContainsKey(watch)) problems.Add($"{here}:Watches: names watch '{watch}', which the configuration does not declare");
+    }
+
+    // The same rule for a level's resilience: a pipeline named and not declared is a typo, and the exchange the
+    // operator meant to protect is not protected while it stands.
+    private static void Resilience(string here, IList<string> names, FathomConfiguration configuration, List<string> problems)
+    {
+        foreach (string name in names)
+            if (!configuration.Resilience.ContainsKey(name)) problems.Add($"{here}:Resilience: names resilience '{name}', which the configuration does not declare");
+    }
+
+    // A declared pipeline is checked the way Polly checks it -- by building it -- so a MaxRetryAttempts of zero or a
+    // FailureRatio above one is refused at start naming the key, with Polly's own words, and never at the first exchange.
+    private static void Pipelines(FathomConfiguration configuration, List<string> problems)
+    {
+        foreach ((string name, FathomResilienceOptions pipeline) in configuration.Resilience)
+        {
+            string here = $"Fathom:Resilience:{name}";
+            if (pipeline.Empty)
+            {
+                problems.Add($"{here}: states no strategy (Retry, Timeout, CircuitBreaker, RateLimiter), so it would change nothing");
+                continue;
+            }
+
+            foreach ((string key, Action<ResiliencePipelineBuilder> add) in (ReadOnlySpan<(string, Action<ResiliencePipelineBuilder>)>)[
+                ("Timeout", builder => { if (pipeline.Timeout is { } timeout) builder.AddTimeout(timeout); }),
+                ("RateLimiter", builder => { if (pipeline.RateLimiter is { } limiter) builder.AddRateLimiter(limiter); }),
+                ("CircuitBreaker", builder => { if (pipeline.CircuitBreaker is { } breaker) builder.AddCircuitBreaker(breaker); }),
+                ("Retry", builder => { if (pipeline.Retry is { } retry) builder.AddRetry(retry); })])
+            {
+                try { add(new ResiliencePipelineBuilder()); }
+                catch (System.ComponentModel.DataAnnotations.ValidationException invalid) { problems.Add($"{here}:{key}: {invalid.Message.ReplaceLineEndings(" ")}"); }
+            }
+        }
     }
 
     // What a generated leaf validator found, each failure placed where it is in the configuration.
@@ -299,6 +337,7 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
                 if (both) problems.Add($"{here}:{word} is also said at {here}:Channel:{word}; a target says a wire word once, on the row or in its Channel");
         if (target.Interval is { } cadence && cadence <= TimeSpan.Zero) problems.Add($"{here}:Interval: {cadence} is not a cadence; it must be positive");
         Assigned(here, target.Policies, target.Exempt, target.Watches, configuration, problems);
+        Resilience(here, target.Resilience, configuration, problems);
 
         for (int i = 0; i < target.Variables.Count; i++) Variable($"{here}:Variables:{i}", target.Variables[i], configuration, problems);
     }

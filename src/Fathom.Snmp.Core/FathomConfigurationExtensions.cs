@@ -143,6 +143,23 @@ public static class FathomConfigurationExtensions
     public static FathomConfiguration Policy(this FathomConfiguration configuration, string name, Action<FathomPolicyOptions> configure)
         => Set(configuration, o => o.Policies.Add(name, configure));
 
+    /// <summary>
+    /// A resilience pipeline, by name — writes <c>Resilience</c>: Polly's strategies in Polly's own options, in force
+    /// wherever a level names it (<see cref="WithResilience{T}"/>).
+    /// </summary>
+    public static FathomConfiguration Resilience(this FathomConfiguration configuration, string name, Action<FathomResilienceOptions> configure)
+        => Set(configuration, o => o.Resilience.Add(name, configure));
+
+    /// <summary>
+    /// What only code can say about a resilience pipeline, on Polly's own builder: a <c>ShouldHandle</c>, an
+    /// <c>OnRetry</c>, a hedging strategy. Applied after the strategies the options state; said twice, both apply in order.
+    /// </summary>
+    public static FathomResilienceOptions Strategies(this FathomResilienceOptions resilience, Action<Polly.ResiliencePipelineBuilder> strategies)
+    {
+        ArgumentNullException.ThrowIfNull(strategies);
+        return Set(resilience, o => o.Strategies = o.Strategies is { } already ? builder => { already(builder); strategies(builder); } : strategies);
+    }
+
     /// <summary>A channel profile, by name: a way to reach a device, minted on demand, not polled.</summary>
     public static FathomConfiguration Channel(this FathomConfiguration configuration, string name, Action<SnmpChannelProfileOptions> configure)
         => Set(configuration, o => o.Channels.Add(name, configure));
@@ -226,6 +243,20 @@ public static class FathomConfigurationExtensions
         });
 
     // ── and the credential, wherever it is said ──────────────────────────────────────────────────
+
+    /// <summary>
+    /// The named resilience pipelines every exchange with the targets beneath is made through, outermost first —
+    /// writes <c>Resilience</c>, replacing what this level said before. The nearest level that names any wins.
+    /// </summary>
+    public static T WithResilience<T>(this T words, params string[] names) where T : class, ISnmpReachWords
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        return Set(words, o =>
+        {
+            o.Resilience.Clear();
+            foreach (string name in names) o.Resilience.Add(name);
+        });
+    }
 
     /// <summary>The community every target beneath answers to.</summary>
     public static T WithCommunity<T>(this T words, string community) where T : class, ISnmpReachWords => Set(words, o => o.Community = community);
