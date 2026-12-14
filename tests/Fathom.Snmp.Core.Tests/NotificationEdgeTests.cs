@@ -128,4 +128,45 @@ public sealed class NotificationEdgeTests
 
         await using IAsyncEnumerator<SnmpNotification> next = receiver.GetAsyncEnumerator();   // the claim was given back
     }
+
+    /// <summary>
+    /// An uptime is what TimeTicks carries: 32 bits of hundredths of a second, about 497 days. A longer one wrapped, and
+    /// arrived as a much shorter one, without a word; it is refused where it is given.
+    /// </summary>
+    [Fact]
+    public void An_uptime_longer_than_time_ticks_carry_is_refused()
+    {
+        Assert.Equal(497, (int)SnmpNotifications.LongestUptime.TotalDays);
+        Assert.Throws<ArgumentOutOfRangeException>(() => SnmpNotifications.Trap(SnmpNotifications.SnmpTrapOid0).WithUptime(TimeSpan.FromDays(500)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SnmpNotifications.Trap(SnmpNotifications.SnmpTrapOid0).WithUptime(TimeSpan.FromSeconds(-1)));
+        Assert.Equal(SnmpNotifications.LongestUptime, SnmpNotifications.Trap(SnmpNotifications.SnmpTrapOid0).WithUptime(SnmpNotifications.LongestUptime).Build().Uptime);
+    }
+
+    /// <summary>
+    /// A target the configuration declares, sent a notification, is a manager: on 162 where its address names no port,
+    /// as an address given alone is, and on the port it names otherwise. Its address had meant an agent's 161, where a
+    /// trap reaches no receiver and the sender says it was sent.
+    /// </summary>
+    [Fact]
+    public async Task A_declared_target_sent_a_notification_is_a_manager_on_162_unless_its_address_says()
+    {
+        await using FathomContext context = FathomContext.From(new Dictionary<string, object?>
+        {
+            ["Environments"] = new Dictionary<string, object?>
+            {
+                ["ops"] = new Dictionary<string, object?>
+                {
+                    ["Targets"] = new List<object?>
+                    {
+                        new Dictionary<string, object?> { ["Name"] = "nms-1", ["Address"] = "127.0.0.1" },
+                        new Dictionary<string, object?> { ["Name"] = "nms-2", ["Address"] = "127.0.0.1:1162" },
+                    },
+                },
+            },
+        });
+
+        Assert.Equal(161, context.Environments.Targets["nms-1"].Target.ResolvedEndPoint.Port);              // as an agent
+        Assert.Equal(162, SnmpNotifications.Manager(context.Environments.Targets["nms-1"]).ResolvedEndPoint.Port);
+        Assert.Equal(1162, SnmpNotifications.Manager(context.Environments.Targets["nms-2"]).ResolvedEndPoint.Port);
+    }
 }

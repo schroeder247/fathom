@@ -59,6 +59,7 @@ Get-SnmpLink
 Get-SnmpMibNode
 Get-SnmpModule
 Get-SnmpNeighbor
+Get-SnmpRoutingNeighbor
 Get-SnmpTable
 Get-SnmpValue
 Import-FathomConfiguration
@@ -68,6 +69,7 @@ Invoke-SnmpWalk
 New-FathomConfiguration
 Receive-SnmpTrap
 Resolve-SnmpName
+Send-SnmpTrap
 Set-FathomContext
 Set-SnmpIdentify
 Set-SnmpValue
@@ -94,8 +96,9 @@ dotnet run --project samples/Lab
 
 The lab serves two switches on loopback until Ctrl+C: **core-1** on `127.0.0.1:1161` and **core-2** on
 `127.0.0.1:1162`, community `public`. Each answers SNMPv2-MIB, IF-MIB, LLDP-MIB and IP-MIB, says over LLDP
-that its first port is cabled to the other, and holds one ARP entry. The values are fixed, so a read prints
-the same thing every time. Ports 1161 and 1162 rather than 161, because 161 needs privileges.
+that its first port is cabled to the other, and holds one ARP entry. They route too — OSPF and IS-IS to each
+other, iBGP between their loopbacks, and two upstream BGP sessions on core-1, one of them down — so
+Get-SnmpRoutingNeighbor has something to read. The values are fixed, so a read prints the same thing every time. Ports 1161 and 1162 rather than 161, because 161 needs privileges.
 
 ## Point the session at the lab
 
@@ -124,7 +127,7 @@ Get-SnmpValue -Target core-1 -Object sysName
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
+core-1             sysName                      core-1
 ```
 
 Zero hardware, one round trip: a real GET over UDP, answered by the lab. `sysName` is the object's name; a

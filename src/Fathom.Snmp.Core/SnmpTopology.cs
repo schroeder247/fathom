@@ -68,14 +68,35 @@ public static class SnmpTopology
     public static async ValueTask<IReadOnlyList<SnmpNeighbor>> NeighborsAsync(this ISnmpQueryable device, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(device);
-        string target = device is IFathomTargetNode node ? node.Target.Name : "device";
+        string target = NameOf(device);
 
-        IReadOnlyList<LldpMib.LldpRemEntry> remote = [.. (await device.TableAsync(LldpMib.LldpRemTable, cancellationToken).ConfigureAwait(false)).Values];
+        // The device whole, whatever branches its configuration reads it for (FathomTreeQuestions).
+        IReadOnlyList<LldpMib.LldpRemEntry> remote = [.. SnmpTypedObjects.Keyed(LldpMib.LldpRemTable, await WholeAsync(device, LldpMib.LldpRemTable, cancellationToken).ConfigureAwait(false)).Values];
         if (remote.Count == 0) return [];
-        IReadOnlyDictionary<int, LldpMib.LldpLocPortEntry> ports = await device.TableAsync(LldpMib.LldpLocPortTable, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<LldpMib.LldpRemManAddrEntry> addresses = await device.TableAsync(LldpMib.LldpRemManAddrTable, cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<int, LldpMib.LldpLocPortEntry> ports = SnmpTypedObjects.Keyed(LldpMib.LldpLocPortTable, await WholeAsync(device, LldpMib.LldpLocPortTable, cancellationToken).ConfigureAwait(false));
+        IReadOnlyList<LldpMib.LldpRemManAddrEntry> addresses = SnmpTypedObjects.Shape(LldpMib.LldpRemManAddrTable, await WholeAsync(device, LldpMib.LldpRemManAddrTable, cancellationToken).ConfigureAwait(false));
         return Neighbors(target, remote, ports, addresses);
     }
+
+    // One device's walk of a table, whole, as a typed read of one device takes it: its failure thrown.
+    private static async ValueTask<List<SnmpVariableSample>> WholeAsync(ISnmpQueryable device, SnmpObjectReference table, CancellationToken cancellationToken)
+    {
+        List<SnmpVariableSample> walked = await device.WalkWholeAsync(table, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
+        SnmpSingleTarget.Ensure(walked, nameof(NeighborsAsync));
+        return walked;
+    }
+
+    /// <summary>
+    /// What a device that reports its neighbours is called in them: a target's name, a channel's target's name (the
+    /// address it was opened at, when it was opened at one), else <c>device</c>.
+    /// </summary>
+    /// <param name="device">The device.</param>
+    internal static string NameOf(ISnmpQueryable device) => device switch
+    {
+        IFathomTargetNode node => node.Target.Name,
+        ISnmpChannel channel => channel.Target.Name,
+        _ => "device",
+    };
 
     /// <summary>
     /// <b>What every device of a scope hears</b>, by where each answered from (<see cref="SnmpSnapshot.Origin"/>): the
@@ -89,7 +110,7 @@ public static class SnmpTopology
     {
         var heard = new Dictionary<string, Heard>(StringComparer.OrdinalIgnoreCase);
         var hearing = new Dictionary<string, (string Target, IReadOnlyList<LldpMib.LldpRemEntry> Remote)>(StringComparer.OrdinalIgnoreCase);
-        foreach (IGrouping<string, SnmpVariableSample> walked in await SnmpSnapshot.PerOriginAsync(scope.WalkAsync(LldpMib.LldpRemTable, cancellationToken), cancellationToken).ConfigureAwait(false))
+        foreach (IGrouping<string, SnmpVariableSample> walked in await SnmpSnapshot.PerOriginAsync(scope.WalkWholeAsync(LldpMib.LldpRemTable, cancellationToken), cancellationToken).ConfigureAwait(false))
         {
             string target = walked.First().Target ?? string.Empty;
             if (SnmpSnapshot.FailureOf(walked) is { } failure) heard[walked.Key] = new Heard(target, [], failure);
@@ -102,8 +123,8 @@ public static class SnmpTopology
         ILookup<string, SnmpVariableSample> ports, addresses;
         await using (asked.ConfigureAwait(false))
         {
-            ports = await SnmpSnapshot.PerOriginAsync(asked.WalkAsync(LldpMib.LldpLocPortTable, cancellationToken), cancellationToken).ConfigureAwait(false);
-            addresses = await SnmpSnapshot.PerOriginAsync(asked.WalkAsync(LldpMib.LldpRemManAddrTable, cancellationToken), cancellationToken).ConfigureAwait(false);
+            ports = await SnmpSnapshot.PerOriginAsync(asked.WalkWholeAsync(LldpMib.LldpLocPortTable, cancellationToken), cancellationToken).ConfigureAwait(false);
+            addresses = await SnmpSnapshot.PerOriginAsync(asked.WalkWholeAsync(LldpMib.LldpRemManAddrTable, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
 
         foreach ((string origin, (string target, IReadOnlyList<LldpMib.LldpRemEntry> remote)) in hearing)
@@ -198,7 +219,7 @@ public static class SnmpTopology
 
         var claims = new Dictionary<string, string>(StringComparer.Ordinal);                  // chassis id -> target
         var answered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (IGrouping<string, SnmpVariableSample> said in (await SnmpSnapshot.PerOriginAsync(scope.GetAsync(ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
+        foreach (IGrouping<string, SnmpVariableSample> said in (await SnmpSnapshot.PerOriginAsync(scope.GetWholeAsync(ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
             .Where(answer => SnmpSnapshot.FailureOf(answer) is null)
             .OrderBy(answer => Place(answer.First().Target)).ThenBy(answer => answer.Key, StringComparer.Ordinal))
         {
@@ -243,7 +264,7 @@ public static class SnmpTopology
     public static async ValueTask<(string Id, LldpMib.LldpChassisIdSubtype Subtype)?> ChassisAsync(this ISnmpQueryable device, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(device);
-        List<SnmpVariableSample> asked = await device.GetAsync(ChassisAsked, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
+        List<SnmpVariableSample> asked = await device.GetWholeAsync(ChassisAsked, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
         return Chassis(SnmpVariableSet.From(asked));
     }
 

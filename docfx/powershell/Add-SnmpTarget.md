@@ -59,14 +59,14 @@ core-1,127.0.0.1:1161/24,dc-a
 core-2,127.0.0.1:1162/24,dc-a
 '@ | ConvertFrom-Csv | Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Tags role=core | Out-Null
 Set-FathomContext -Properties $configuration
-(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName | Sort-Object -Property Target | Format-Table Target, Object, Value
+(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName | Sort-Object -Property Target
 ```
 
 ```Output
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
-core-2 sysName.0 core-2
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
+core-2             sysName                      core-2
 ```
 
 Rows with an IP address management system's field names (`hostname`, `primary_ip4`) bind through the aliases, the prefix length is dropped, and the context reads both switches.
@@ -105,14 +105,14 @@ $configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomWatch -
 Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1b -Address 127.0.0.1:1161 -Community public -Version V1 -Watches system | Out-Null
 Set-FathomContext -Properties $configuration
 Start-Sleep -Seconds 3
-(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object | Format-Table Target, Object, Value
+(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object
 ```
 
 ```Output
-Target  Object            Value
-------  ------            -----
-core-1b sysName.0         core-1
-core-1b sysUpTimeInstance 3.04:05:06
+Target             Object                       Value
+------             ------                       -----
+core-1b            sysName                      core-1
+core-1b            sysUpTime                    3.04:05:06.00
 ```
 
 A second name for core-1's address, with words and a Watches entry of its own: only core-1b is assigned `system`, so it is the only target the plane polls.

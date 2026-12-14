@@ -56,7 +56,7 @@ public sealed class ProcessStreamTests
         (int code, string error) = await fathom.ExitAsync();
 
         Assert.True(code == 0, error);
-        Assert.Equal(Encoding.UTF8.GetBytes("sysLocation.0 = Zürich, Gebäude 4" + Environment.NewLine), bytes.ToArray());
+        Assert.Equal(Encoding.UTF8.GetBytes("sysLocation = Zürich, Gebäude 4" + Environment.NewLine), bytes.ToArray());
     }
 
     /// <summary>The wire is quiet by default, since a read's outcome is its output; <c>--verbose</c> is how an operator sees what was asked and answered.</summary>
@@ -74,7 +74,7 @@ public sealed class ProcessStreamTests
         (int code, string error) = await fathom.ExitAsync();
 
         if (code != 0) Assert.Fail($"{error}\nat {device.EndPoint}, {await AgentLog.SaidAsync(heard, device.EndPoint.Port)}");
-        Assert.Equal("sysName.0 = core-1", output.Trim());
+        Assert.Equal("sysName = core-1", output.Trim());
         Assert.Contains("Fathom.Wire", error, StringComparison.Ordinal);
         Assert.Contains("GetRequest", error, StringComparison.Ordinal);
         Assert.DoesNotContain("\u001b[", error, StringComparison.Ordinal);            // stderr is a pipe here: no colour codes in it

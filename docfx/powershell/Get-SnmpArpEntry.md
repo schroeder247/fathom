@@ -21,7 +21,7 @@ Get-SnmpArpEntry [-Target] <Object> [-Community <string>] [-Timeout <timespan>] 
 
 ## DESCRIPTION
 
-Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Interface (the ifIndex it was learned on), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). An entry does not say which device it came from; when several devices are piped in, add that yourself (Example 2).
+Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Target (the device it came from), Interface (the ifIndex it was learned on), InterfaceName (that interface's ifName, else its ifDescr, read for just the interfaces the cache names, ifDescr asked apart so a device without ifXTable still answers it; empty where the device answers neither), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). The view names the interface, and shows its number only where the device gave no name.
 
 Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address, not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
@@ -37,28 +37,26 @@ Get-SnmpArpEntry -Target core-1
 ```
 
 ```Output
-Target             Address                                  PhysicalAddress   Interface State
-------             -------                                  ---------------   --------- -----
-core-1             10.40.0.9                                001A2B000009              1 Reachable
+Target             Address                                  PhysicalAddress   Interface      State
+------             -------                                  ---------------   ---------      -----
+core-1             10.40.0.9                                001A2B000009      Gi1/0/1        Reachable
 ```
 
-core-1's one cache entry: 10.40.0.9, learned on interface 1.
+core-1's one cache entry: 10.40.0.9, learned on Gi1/0/1.
 
 ### EXAMPLE 2
 ```powershell
-foreach ($name in 'core-1', 'core-2') {
-    Get-SnmpArpEntry -Target $name | Select-Object -Property @{ Name = 'Target'; Expression = { $name } }, Address, PhysicalAddress, Interface
-}
+'core-1', 'core-2' | Get-SnmpArpEntry | Select-Object -Property Target, Address, InterfaceName, Interface
 ```
 
 ```Output
-Target Address   PhysicalAddress Interface
------- -------   --------------- ---------
-core-1 10.40.0.9 001A2B000009            1
-core-2 10.40.0.9 001A2B000009            1
+Target Address   InterfaceName Interface
+------ -------   ------------- ---------
+core-1 10.40.0.9 Gi1/0/1               1
+core-2 10.40.0.9 Gi1/0/24              1
 ```
 
-Both switches' caches, with the device each entry came from added as a column.
+Both switches' caches in one list, each entry naming its device, and the interface's number beside its name, selected from the object.
 
 ### EXAMPLE 3
 ```powershell
@@ -120,7 +118,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
+The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor or SnmpRoutingNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
 
 ```yaml
 Type: Object
@@ -210,8 +208,8 @@ A node of the context's tree.
 
 ## OUTPUTS
 
-### System.Management.Automation.PSObject
-One per entry, with the type name Fathom.SnmpArpEntry: Interface, Address, PhysicalAddress, Type, State.
+### Fathom.SnmpArpEntry
+One per entry: Target, Interface, InterfaceName, Address, PhysicalAddress, Type, State.
 
 ## NOTES
 

@@ -74,7 +74,8 @@ public static class FathomEnvironmentComposition
         // What the root learned by exploring -- the neighbours of a seed -- answers a Discover before the
         // resolver does; the root does not exist until the first assembly, so the lookup reaches it lazily.
         FathomEnvironments? built = null;
-        IReadOnlyList<System.Net.EndPoint> Lookup(string service) => built?.Learned(service) is { } learned ? learned : given(service);
+        // Keyed by the environment as well: `ospf://*` in two environments is two sources, each with its own seeds.
+        IReadOnlyList<System.Net.EndPoint> Lookup(string environment, string service) => built?.Learned(environment, service) is { } learned ? learned : given(service);
         SnmpAssembly first = Assemble(options, mib, channels, clock, loggers, configuration, Lookup, metrics, resolve, previous: null, identities);
         var root = new FathomEnvironments(first.Environments, mib, configuration)
         {
@@ -106,7 +107,7 @@ public static class FathomEnvironmentComposition
         TimeProvider? clock,
         ILoggerFactory? loggers,
         IConfiguration configuration,
-        Func<string, IReadOnlyList<System.Net.EndPoint>> discovered,
+        Func<string, string, IReadOnlyList<System.Net.EndPoint>> discovered,
         FathomMetrics? metrics,
         Func<SnmpTarget, SnmpTarget>? resolve,
         FathomEnvironments? previous,
@@ -220,7 +221,7 @@ public static class FathomEnvironmentComposition
         IReadOnlySet<string> AssignedPolicies,
         IReadOnlyDictionary<string, FathomWatchSelection> Watches,
         string Version,
-        Func<string, IReadOnlyList<System.Net.EndPoint>> Discovered,
+        Func<string, string, IReadOnlyList<System.Net.EndPoint>> Discovered,
         Func<SnmpTarget, SnmpTarget> Resolve,
         ILogger? Audit)
     {
@@ -246,7 +247,7 @@ public static class FathomEnvironmentComposition
             FathomConfiguration options,
             SnmpMib mib,
             IConfiguration configuration,
-            Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered,
+            Func<string, string, IReadOnlyList<System.Net.EndPoint>>? discovered,
             Func<SnmpTarget, SnmpTarget>? resolve,
             ILoggerFactory? loggers,
             Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
@@ -260,7 +261,7 @@ public static class FathomEnvironmentComposition
                 FathomPolicies.Assigned(options),
                 WatchSelections(options),
                 FathomEnvironmentComposition.Version(options),
-                discovered ?? (static _ => []),
+                discovered ?? (static (_, _) => []),
                 resolve ?? (static target => target),
                 loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Rules, null)));
         }
@@ -384,7 +385,7 @@ public static class FathomEnvironmentComposition
         if (level.Discover is { Service.Length: > 0 } discover)
         {
             IConfiguration discoverSection = section.GetSection("Discover");
-            foreach (System.Net.EndPoint endpoint in context.Discovered(discover.Service))
+            foreach (System.Net.EndPoint endpoint in context.Discovered(environment, discover.Service))
                 if (Settle(Discovered(discover, endpoint), environment, environmentKey, path, $"{here}:Discover", discoverSection, reach, variables, levels, watches, context) is { } settled
                     && leaf(settled with { Discovery = discover.Service }, context) is { } node)
                     children.Add(node);
@@ -583,7 +584,7 @@ public static class FathomEnvironmentComposition
     /// What each Discover answers now -- the running tree's own lookup (<see cref="FathomEnvironments.Discovered"/>) --
     /// so the targets a sweep, a service or an exploration found are settled beside the declared ones.
     /// </param>
-    internal static IReadOnlyList<(string Path, SnmpSettled Settled)> Settled(FathomConfiguration options, SnmpMib mib, Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered = null)
+    internal static IReadOnlyList<(string Path, SnmpSettled Settled)> Settled(FathomConfiguration options, SnmpMib mib, Func<string, string, IReadOnlyList<System.Net.EndPoint>>? discovered = null)
     {
         List<(string, SnmpSettled)> settled = [];
         Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), discovered, null, null);

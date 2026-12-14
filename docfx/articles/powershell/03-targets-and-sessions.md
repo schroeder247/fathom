@@ -81,8 +81,8 @@ $env.Scopes['dc-a'] | Get-SnmpValue -Object sysUpTime | Sort-Object -Property Ta
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysUpTimeInstance            3.04:05:06.00
-core-2             sysUpTimeInstance            3.04:05:06.00
+core-1             sysUpTime                    3.04:05:06.00
+core-2             sysUpTime                    3.04:05:06.00
 ```
 
 ## Write the configuration
@@ -201,8 +201,8 @@ $ctx.Environments | Get-SnmpValue -Object sysName | Sort-Object -Property Target
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-2             sysName.0                    core-2
+core-1             sysName                      core-1
+core-2             sysName                      core-2
 
 
 Get-SnmpValue: '127.0.0.1:1' did not answer within 1s

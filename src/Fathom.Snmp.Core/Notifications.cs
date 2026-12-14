@@ -28,6 +28,28 @@ public static class SnmpNotifications
     public static readonly Oid SnmpTrapOid0 = SnmpNotificationPreamble.SnmpTrapOid0;
 
     /// <summary>
+    /// The longest <c>sysUpTime.0</c> a notification carries: TimeTicks is 32 bits of hundredths of a second (RFC 2578
+    /// §7.1.8), about 497 days, and a longer uptime would arrive wrapped, as a much shorter one.
+    /// </summary>
+    public static readonly TimeSpan LongestUptime = TimeSpan.FromTicks(uint.MaxValue * (TimeSpan.TicksPerMillisecond * 10));
+
+    /// <summary>
+    /// A target the configuration declares, as the manager a notification is sent to: at its declared address, on the
+    /// port that address names, else the manager's, 162 (RFC 3417 §3). A target row's address otherwise means an agent's,
+    /// 161, where a trap reaches no receiver. A target with no declared address (one discovery found) is as it is.
+    /// </summary>
+    /// <param name="node">The target, as the tree composed it.</param>
+    public static SnmpTarget Manager(IFathomTargetNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        SnmpTarget target = node.Target;
+        if (node.Configuration[nameof(SnmpTargetOptions.Address)] is not { Length: > 0 } declared) return target;
+        System.Net.EndPoint at = SnmpAddress.Parse(declared, SnmpAddress.NotificationPort);
+        int port = at switch { System.Net.IPEndPoint address => address.Port, System.Net.DnsEndPoint named => named.Port, _ => SnmpAddress.NotificationPort };
+        return target with { EndPoint = at, Resolved = target.Resolved is { } resolved ? new System.Net.IPEndPoint(resolved.Address, port) : null };
+    }
+
+    /// <summary>
     /// How long this process has been up: the <c>sysUpTime.0</c> a notification carries when its builder is
     /// given none. The operating system's record of when the process started is read once; from then on the
     /// uptime is counted on the monotonic clock, so it never steps back when the wall clock is adjusted -- a
@@ -116,7 +138,14 @@ public sealed class SnmpNotificationBuilder
     /// Set <c>sysUpTime.0</c> (the sender's uptime at the moment of the event). Not given, it is how long this
     /// process has been up when the notification is built — the sender's own clock, as RFC 3416 §4.2.6 means it.
     /// </summary>
-    public SnmpNotificationBuilder WithUptime(TimeSpan uptime) { _uptime = uptime; return this; }
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="uptime"/> is negative, or longer than TimeTicks carries (<see cref="SnmpNotifications.LongestUptime"/>).</exception>
+    public SnmpNotificationBuilder WithUptime(TimeSpan uptime)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(uptime, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(uptime, SnmpNotifications.LongestUptime);
+        _uptime = uptime;
+        return this;
+    }
     /// <summary>Set the v1/v2c community explicitly (otherwise the sending target's community is used).</summary>
     public SnmpNotificationBuilder WithCommunity(string community) { _community = community; return this; }
     /// <summary>Set the protocol version explicitly (otherwise the sending target's version is used).</summary>

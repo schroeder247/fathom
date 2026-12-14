@@ -13,6 +13,22 @@ Evaluated AFTER each project body: the conditions here read what the project dec
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
+  <!-- Every library's public surface is declared, so a change to it is a change to a file a reviewer sees
+       (general III.7): Microsoft.CodeAnalysis.PublicApiAnalyzers, on every project that is neither an executable, a test
+       nor a Roslyn component, so a new library is under the rule the day it is added. The analyzer's own build targets add
+       PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt from the project's folder when they are there, so the pair is
+       declared by being on disk; listing them here as well would add each file twice. RS0016 (a public member nobody
+       declared) and RS0017 (a declared member that is gone) are errors, as every analyzer warning is, so the build
+       passes only when the files say what the assemblies expose. Before the first stable release Shipped.txt stays
+       empty and every member is in Unshipped.txt: nothing has been promised yet. The release that freezes the surface
+       moves Unshipped into Shipped, and sets PackageValidationBaselineVersion below. Refresh the files after an
+       intentional change with ./tools/refresh-public-api.ps1 (CONTRIBUTING.md, "The gate"). RS0026 and RS0027, the
+       optional-parameter overload rules, wait for the pass that turns optional value defaults into overloads before the
+       1.0 freeze (docs/PHILOSOPHY-APPLIED.md §7.3, decided 2026-12-04); until then they are suggestions (.editorconfig). -->
+  <ItemGroup Condition="'$(OutputType)' != 'Exe' and '$(IsTestProject)' != 'true' and '$(IsRoslynComponent)' != 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+
   <!-- The shipped surface is frozen by the pack, not by review (general III.7). PKV*/CP* are MSBuild-task
        diagnostics, so CI packs with `dotnet pack -warnaserror`. PackageValidationBaselineVersion is added the
        day 0.1.0 is on a feed; until then validation covers TFM and reference-assembly consistency only. -->

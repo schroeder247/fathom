@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Fathom.Core.Tests;
@@ -53,5 +54,28 @@ public sealed class DurationTests
     {
         Assert.Equal(written, FathomDuration.Normalized(written));
         Assert.Null(FathomDuration.TryParse(written));      // and it is still not a duration
+    }
+
+    /// <summary>
+    /// A number no <see cref="TimeSpan"/> holds is no duration, on every face: refused as other text is, where
+    /// <see cref="TimeSpan.FromDays(double)"/> and its kin throw. A command line's <c>--uptime 1e300</c> crashed with
+    /// a stack trace, and a file's <c>Interval: 99999999999d</c> with an overflow that named no key.
+    /// </summary>
+    [Fact]
+    public void A_duration_too_long_for_a_time_span_is_none_and_never_throws()
+    {
+        Assert.Null(FathomDuration.TryParse("99999999999d"));
+        Assert.Null(FathomDuration.TryParse("1e300s"));
+        Assert.Null(FathomDuration.FromSeconds(1e300));
+        Assert.Null(FathomDuration.FromSeconds(double.PositiveInfinity));
+        Assert.Null(FathomDuration.FromSeconds(double.NaN));
+        Assert.Equal(TimeSpan.FromSeconds(30), FathomDuration.FromSeconds(30));
+        Assert.Equal(TimeSpan.FromDays(3), FathomDuration.TryParse("3d"));
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection([
+                KeyValuePair.Create("Environments:lab:Interval", (string?)"99999999999d"),
+                KeyValuePair.Create("Environments:lab:Targets:0:Address", (string?)"10.0.0.1")]).Build()));
+        Assert.Contains("Interval", refused.Message, StringComparison.Ordinal);
     }
 }

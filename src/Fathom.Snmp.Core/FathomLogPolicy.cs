@@ -203,6 +203,10 @@ public static class FathomPredicates
     public static Func<SnmpVariableSample, bool> Compile(Expression<Func<SnmpVariableSample, bool>> predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);
+        // A scalar by its bare name: Object.Name == "sysUpTime" holds for the scalar's one instance, sysUpTime.0, as the
+        // screen names it. Rewritten only here, where the predicate runs: the tree a query prunes by and a template
+        // export translates is the one that was written.
+        predicate = (Expression<Func<SnmpVariableSample, bool>>)new ScalarNames().Visit(predicate);
         var reads = new ValueReads();
         reads.Visit(predicate.Body);
         if (!reads.Found) return predicate.Compile();
@@ -211,6 +215,53 @@ public static class FathomPredicates
         return Expression.Lambda<Func<SnmpVariableSample, bool>>(
             Expression.AndAlso(Expression.Equal(Expression.Property(sample, FailureProperty), Expression.Constant(null, typeof(Exception))), predicate.Body),
             sample).Compile();
+    }
+
+    /// <summary>
+    /// Whether a sample is the object <paramref name="name"/> names: its own name (<c>sysName.0</c>, <c>ifOperStatus.2</c>),
+    /// or, for a scalar's one instance, the scalar's name bare or with its <c>.0</c> -- so <c>sysUpTime</c> and
+    /// <c>sysUpTime.0</c> both name the reading another module names <c>sysUpTimeInstance</c>. The screen shows a scalar
+    /// bare. A column's bare name (<c>ifOperStatus</c>) still names no one reading: which row is the reading's.
+    /// </summary>
+    /// <param name="sample">The reading.</param>
+    /// <param name="name">The name an expression compares with.</param>
+    internal static bool Names(SnmpVariableSample sample, string? name)
+        => string.Equals(sample.Object.Name, name, StringComparison.Ordinal)
+            || (name is not null && sample.Definition is { } scalar && scalar.IsScalarInstance(sample.Object.Oid)
+                && (string.Equals(scalar.Name, name, StringComparison.Ordinal) || string.Equals(scalar.Name + ".0", name, StringComparison.Ordinal)));
+
+    private static readonly System.Reflection.MethodInfo NamesMethod = typeof(FathomPredicates).GetMethod(nameof(Names), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+
+    // Object.Name == "text" (either way round, or !=), as Names: the one comparison that is about which object.
+    private sealed class ScalarNames : ExpressionVisitor
+    {
+        protected override Expression VisitBinary(BinaryExpression node)
+        {
+            if (node.NodeType is ExpressionType.Equal or ExpressionType.NotEqual
+                && (Named(node.Left, node.Right) ?? Named(node.Right, node.Left)) is { } names)
+                return node.NodeType is ExpressionType.Equal ? names : Expression.Not(names);
+            return base.VisitBinary(node);
+        }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            // string.Equals(Object.Name, "x") and Object.Name.Equals("x"), the other ways an expression writes the same test.
+            if (node.Method.DeclaringType == typeof(string) && node.Method.Name == nameof(string.Equals))
+            {
+                if (node.Object is null && node.Arguments.Count == 2 && (Named(node.Arguments[0], node.Arguments[1]) ?? Named(node.Arguments[1], node.Arguments[0])) is { } both)
+                    return both;
+                if (node.Object is not null && node.Arguments.Count == 1 && Named(node.Object, node.Arguments[0]) is { } one)
+                    return one;
+            }
+
+            return base.VisitMethodCall(node);
+        }
+
+        private static MethodCallExpression? Named(Expression name, Expression text)
+            => name is MemberExpression { Member.Name: nameof(SnmpObjectReference.Name), Expression: MemberExpression { Member.Name: nameof(SnmpVariableSample.Object), Expression: { } sample } }
+                && sample.Type == typeof(SnmpVariableSample) && text.Type == typeof(string)
+                ? Expression.Call(NamesMethod, sample, text)
+                : null;
     }
 
     private static readonly System.Reflection.PropertyInfo FailureProperty = typeof(SnmpVariableSample).GetProperty(nameof(SnmpVariableSample.Failure))!;

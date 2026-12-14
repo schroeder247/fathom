@@ -15,7 +15,7 @@ namespace Fathom.PowerShell;
 ///   <code>ConvertTo-SnmpUsmKey -Passphrase (Read-Host -Prompt 'passphrase' -AsSecureString) -Auth HmacSha256 -Priv Aes128</code>
 /// </example>
 [Cmdlet(VerbsData.ConvertTo, "SnmpUsmKey")]
-[OutputType(typeof(PSObject))]
+[OutputType("Fathom.SnmpUsmKey")]
 public sealed class ConvertToSnmpUsmKeyCommand : PSCmdlet
 {
     /// <summary>

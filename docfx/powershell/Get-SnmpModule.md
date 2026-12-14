@@ -23,7 +23,7 @@ Get-SnmpModule [-Target] <Object> [-Module] <String> [-ThrottleLimit <Int32>] [-
 
 Get-SnmpModule reads every object a MIB module defines from a device — one GET for the module's scalars and one walk per table — into the module's compiled `Snapshot`, the object the SDK's `SnapshotAsync<TSnapshot>` returns in C#: every scalar a typed property, every table a dictionary of its compiled rows keyed by their typed INDEX, in index order. From there it is plain objects: `$m.IfTable[3].IfDescr` is a property read, never a request.
 
-A module is compiled when the SDK ships it typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB) or Import-SnmpMib compiled it. A module has no generic shape — Invoke-SnmpWalk is the explorer for a subtree — so a module the MIB knows only by name is refused with the error `MibModuleNotCompiled`, saying to import its file, and a name no loaded module has is refused with `UnknownMibModule`.
+A module is compiled when the SDK ships it typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB, OSPF-MIB, BGP4-MIB, ISIS-MIB) or Import-SnmpMib compiled it. A module has no generic shape — Invoke-SnmpWalk is the explorer for a subtree — so a module the MIB knows only by name is refused with the error `MibModuleNotCompiled`, saying to import its file, and a name no loaded module has is refused with `UnknownMibModule`.
 
 The snapshot carries the Target it came from; several targets piped in are read side by side, at most -ThrottleLimit at once. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
@@ -66,7 +66,7 @@ Get-SnmpModule -Target core-1 -Module TCP-MIB
 ```
 
 ```Output
-Get-SnmpModule: 'TCP-MIB' is in the MIB by name, but not compiled to types; import its .mib file with Import-SnmpMib to compile it (compiled: BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB, IF-MIB, IP-MIB, LLDP-MIB, SNMPv2-MIB)
+Get-SnmpModule: 'TCP-MIB' is in the MIB by name, but not compiled to types; import its .mib file with Import-SnmpMib to compile it (compiled: BGP4-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB, IF-MIB, IP-MIB, ISIS-MIB, LLDP-MIB, OSPF-MIB, SNMPv2-MIB)
 ```
 
 TCP-MIB is in the shipped MIB by name but not compiled to types, so it is refused rather than answered with an empty object.
@@ -89,7 +89,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), a routing neighbour from Get-SnmpRoutingNeighbor (the router at its address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
 
 ```yaml
 Type: Object
@@ -209,6 +209,9 @@ A target node of the context's tree.
 
 ### Fathom.SnmpNeighbor
 A neighbour heard over LLDP, from Get-SnmpNeighbor.
+
+### Fathom.SnmpRoutingNeighbor
+A routing neighbour, from Get-SnmpRoutingNeighbor: the router at its address.
 
 ### System.Management.Automation.PSObject
 A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Timeout, Version and User columns bind to those parameters.

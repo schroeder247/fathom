@@ -167,7 +167,7 @@ Get-SnmpValue -Target core-1 -Object acmeSerial
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             acmeSerial.0                 noSuchObject
+core-1             acmeSerial                   noSuchObject
 ```
 
 ## Names complete as you type

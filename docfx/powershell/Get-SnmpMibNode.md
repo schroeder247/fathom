@@ -31,7 +31,7 @@ Get-SnmpMibNode -Module <String> [<CommonParameters>]
 
 ## DESCRIPTION
 
-Get-SnmpMibNode looks an object up in the context's MIB — by descriptor (`ifInOctets`) or by dotted OID — and emits the MibNode that defines it: Name, Oid, Module (the module or modules that define it, comma-separated), Kind (Node, Scalar, Table, Row, Column, Notification, ModuleIdentity, ObjectIdentity, ObjectGroup, NotificationGroup, ModuleCompliance or AgentCapabilities), Syntax (the base SMI type), SyntaxName (the textual convention, when the corpus records one), Access, DisplayHint, Units, Description, Enumeration (the named numbers of an enumerated INTEGER), Index (a row's INDEX clause) and Augments. With -Subtree it emits every node beneath a branch, the branch first, in tree order; with -Module every node a module defines, in OID order. No device is involved. The default view is Name, Oid, Kind, Syntax (the textual convention when known, else the base type) and Access; Format-List shows the whole definition, its Units, DisplayHint, Enumeration and Description included. Description is the DESCRIPTION clause of a module Import-SnmpMib read, as one paragraph; the compiled-in standard set carries none until its modules are imported.
+Get-SnmpMibNode looks an object up in the context's MIB — by descriptor (`ifInOctets`) or by dotted OID — and emits the MibNode that defines it: Name, Oid, Module (the module or modules that define it, comma-separated), Kind (Node, Scalar, Table, Row, Column, Notification, ModuleIdentity, ObjectIdentity, ObjectGroup, NotificationGroup, ModuleCompliance or AgentCapabilities), Syntax (the base SMI type), SyntaxName (the textual convention, when the corpus records one), Access, DisplayHint, Units, Description, Enumeration (the named numbers of an enumerated INTEGER), Index (a row's INDEX clause) and Augments. With -Subtree it emits every node beneath a branch, the branch first, in tree order; with -Module every node a module defines, in OID order. No device is involved. The default view is Name, Module, Kind, Syntax (the textual convention when known, else the base type) and Access; Format-List shows the whole definition, its Units, DisplayHint, Enumeration, Index and Description included. The OID is the node's, not the view's: `$node.Oid.Text` is it dotted, and Resolve-SnmpName answers with it. Description is the DESCRIPTION clause of a module Import-SnmpMib read, as one paragraph; the compiled-in standard set carries none until its modules are imported.
 
 A name or a module no loaded MIB defines is an error record naming it, not an empty result. Import-SnmpMib adds modules; the standard set is compiled in. The lab the examples below run against is described in about_Fathom.
 
@@ -44,12 +44,12 @@ Get-SnmpMibNode -Name ifInOctets
 ```
 
 ```Output
-Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-ifInOctets                 1.3.6.1.2.1.2.2.1.10       Column     Counter32        ReadOnly
+Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+ifInOctets                 IF-MIB,RFC1213-MIB   Column     Counter32        ReadOnly
 ```
 
-One column in the default view: its OID, its kind, its type and its access.
+One column in the default view: its module, its kind, its type and its access.
 
 ### EXAMPLE 2
 
@@ -87,24 +87,24 @@ Get-SnmpMibNode -Subtree system
 ```
 
 ```Output
-Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-system                     1.3.6.1.2.1.1              Node                        NotAccessible
-sysDescr                   1.3.6.1.2.1.1.1            Scalar     DisplayString    ReadOnly
-sysObjectID                1.3.6.1.2.1.1.2            Scalar     ObjectIdentifier ReadOnly
-sysUpTime                  1.3.6.1.2.1.1.3            Scalar     TimeTicks        ReadOnly
-sysUpTimeInstance          1.3.6.1.2.1.1.3.0          Node                        NotAccessible
-sysContact                 1.3.6.1.2.1.1.4            Scalar     DisplayString    ReadWrite
-sysName                    1.3.6.1.2.1.1.5            Scalar     DisplayString    ReadWrite
-sysLocation                1.3.6.1.2.1.1.6            Scalar     DisplayString    ReadWrite
-sysServices                1.3.6.1.2.1.1.7            Scalar     Integer          ReadOnly
-sysORLastChange            1.3.6.1.2.1.1.8            Scalar     TimeStamp        ReadOnly
-sysORTable                 1.3.6.1.2.1.1.9            Table                       NotAccessible
-sysOREntry                 1.3.6.1.2.1.1.9.1          Row                         NotAccessible
-sysORIndex                 1.3.6.1.2.1.1.9.1.1        Column     Integer          NotAccessible
-sysORID                    1.3.6.1.2.1.1.9.1.2        Column     ObjectIdentifier ReadOnly
-sysORDescr                 1.3.6.1.2.1.1.9.1.3        Column     DisplayString    ReadOnly
-sysORUpTime                1.3.6.1.2.1.1.9.1.4        Column     TimeStamp        ReadOnly
+Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+system                     SNMPv2-MIB,RFC1213-… Node                        NotAccessible
+sysDescr                   SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadOnly
+sysObjectID                SNMPv2-MIB,RFC1213-… Scalar     ObjectIdentifier ReadOnly
+sysUpTime                  SNMPv2-MIB,RFC1213-… Scalar     TimeTicks        ReadOnly
+sysUpTimeInstance          DISMAN-EVENT-MIB     Node                        NotAccessible
+sysContact                 SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysName                    SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysLocation                SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysServices                SNMPv2-MIB,RFC1213-… Scalar     Integer          ReadOnly
+sysORLastChange            SNMPv2-MIB           Scalar     TimeStamp        ReadOnly
+sysORTable                 SNMPv2-MIB           Table                       NotAccessible
+sysOREntry                 SNMPv2-MIB           Row                         NotAccessible
+sysORIndex                 SNMPv2-MIB           Column     Integer          NotAccessible
+sysORID                    SNMPv2-MIB           Column     ObjectIdentifier ReadOnly
+sysORDescr                 SNMPv2-MIB           Column     DisplayString    ReadOnly
+sysORUpTime                SNMPv2-MIB           Column     TimeStamp        ReadOnly
 ```
 
 The system group, the branch itself first: which objects are writable, which are structural, and the textual convention each scalar is declared with.
@@ -132,13 +132,13 @@ Get-SnmpMibNode -Module SNMPv2-MIB | Where-Object -Property Access -EQ -Value Re
 ```
 
 ```Output
-Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-sysContact                 1.3.6.1.2.1.1.4            Scalar     DisplayString    ReadWrite
-sysName                    1.3.6.1.2.1.1.5            Scalar     DisplayString    ReadWrite
-sysLocation                1.3.6.1.2.1.1.6            Scalar     DisplayString    ReadWrite
-snmpEnableAuthenTraps      1.3.6.1.2.1.11.30          Scalar     Integer          ReadWrite
-snmpSetSerialNo            1.3.6.1.6.3.1.1.6.1        Scalar     TestAndIncr      ReadWrite
+Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+sysContact                 SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysName                    SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+sysLocation                SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+snmpEnableAuthenTraps      SNMPv2-MIB,RFC1213-… Scalar     Integer          ReadWrite
+snmpSetSerialNo            SNMPv2-MIB           Scalar     TestAndIncr      ReadWrite
 ```
 
 Every object SNMPv2-MIB defines that an agent may let you write, wherever in the tree the module put it.
@@ -150,10 +150,10 @@ Every object SNMPv2-MIB defines that an agent may let you write, wherever in the
 ```
 
 ```Output
-Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-sysName                    1.3.6.1.2.1.1.5            Scalar     DisplayString    ReadWrite
-lldpRemSysName             1.0.8802.1.1.2.1.4.1.1.9   Column     SnmpAdminString  ReadOnly
+Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+sysName                    SNMPv2-MIB,RFC1213-… Scalar     DisplayString    ReadWrite
+lldpRemSysName             LLDP-MIB             Column     SnmpAdminString  ReadOnly
 ```
 
 A dotted OID and a name piped in together; each resolves to the node that defines it.

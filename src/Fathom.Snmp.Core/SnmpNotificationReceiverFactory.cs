@@ -87,8 +87,8 @@ internal sealed class SnmpNotificationReceiverFactory(
         // zero; for a BIND it means "any free port", which is exactly what an ephemeral listener asks for.
         // 162 is the RFC 3417 default when an operator wrote only an address.
         IPEndPoint bind = IPEndPoint.TryParse(receiver.Bind, out IPEndPoint? literal)
-            ? (receiver.Bind.Contains(':', StringComparison.Ordinal) ? literal : new IPEndPoint(literal.Address, 162))
-            : new IPEndPoint(SnmpAddress.ResolveHost(receiver.Bind), 162);
+            ? (receiver.Bind.Contains(':', StringComparison.Ordinal) ? literal : new IPEndPoint(literal.Address, SnmpAddress.NotificationPort))
+            : new IPEndPoint(SnmpAddress.ResolveHost(receiver.Bind), SnmpAddress.NotificationPort);
 
         return new UdpSnmpNotificationReceiver(
             bind,

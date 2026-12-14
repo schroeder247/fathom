@@ -332,6 +332,7 @@ public sealed class BuilderTests : IAsyncLifetime
     [InlineData("fathom.yaml", "")]
     [InlineData("fathom.json", "")]
     [InlineData("fathom.ini", "")]
+    [InlineData("fathom.psd1", "")]
     [InlineData("secrets", "-Format KeyPerFile")]
     public void The_sessions_configuration_exports_in_every_format_and_reads_back(string name, string format)
     {
@@ -355,28 +356,173 @@ public sealed class BuilderTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// An environment file is the configuration as <c>docker run --env-file</c> and systemd's <c>EnvironmentFile</c> take
-    /// it — <c>Fathom__…=value</c>, the keys a host's environment-variable provider reads — redacted unless asked.
+    /// An environment file is not written: no face reads one back as a configuration, so it would be an export that cannot
+    /// be run again. The refusal names what to write instead, and nothing is written.
     /// </summary>
     [Fact]
-    public void An_environment_file_is_the_configuration_as_variables()
+    public void An_environment_file_is_refused_naming_what_reads_back()
     {
         string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
         try
         {
             string path = Path.Combine(folder, "fathom.env");
             Run(Plan);
-            Run($"$configuration | Export-FathomConfiguration -Path '{path}'");
-            string[] lines = File.ReadAllLines(path);
+            using var shell = System.Management.Automation.PowerShell.Create();
+            shell.Runspace = _runspace;
+            shell.AddScript($"$configuration | Export-FathomConfiguration -Path '{path}'");
+            shell.Invoke();
 
-            Assert.Contains("Fathom__Environments__lab__Community=***", lines);
-            Assert.Contains("Fathom__Environments__lab__Scopes__hq__Targets__0__Name=core-1", lines);
-            Assert.All(lines, line => Assert.Matches("^Fathom__[^=]+=", line));
+            ErrorRecord refused = Assert.Single(shell.Streams.Error);
+            Assert.Contains("an environment file is not a configuration that reads back", refused.Exception.Message, StringComparison.Ordinal);
+            Assert.Contains(".yaml", refused.Exception.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(path));
         }
         finally
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// A data file is the hashtable a script writes: <c>Import-PowerShellDataFile</c> reads it as it is, the configuration's
+    /// own shape with no <c>Fathom</c> root, its secrets redacted unless asked, and <c>-Properties</c> takes it.
+    /// </summary>
+    [Fact]
+    public void A_data_file_is_the_hashtable_a_script_reads()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "fathom.psd1");
+            Run(Plan);
+            Run($"$configuration | Export-FathomConfiguration -Path '{path}'");
+
+            Collection<PSObject> said = Run($"$data = Import-PowerShellDataFile -Path '{path}'; $data.Environments.lab.Community; $data.Environments.lab.Scopes.hq.Targets[0].Name; $data.Watches.ports.Rules[0].When");
+            Assert.Equal(["***", "core-1", "Object.Name == \"ifOperStatus\" && Value.ToInt64() == 2"], said.Select(value => value.ToString()));
+            Assert.IsType<System.Collections.Hashtable>(Run($"Import-PowerShellDataFile -Path '{path}'").Single().BaseObject);
+            Assert.StartsWith("# Fathom configuration", File.ReadAllText(path), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A data file is parsed, never run: one that holds an expression or a command is refused, as
+    /// <c>Import-PowerShellDataFile</c> refuses one, and what it held is not done.
+    /// </summary>
+    [Fact]
+    public void A_data_file_that_holds_a_command_is_refused_and_never_run()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "fathom.psd1"), done = Path.Combine(folder, "done");
+            File.WriteAllText(path, $"@{{ Environments = @{{ lab = @{{ Community = $(New-Item -Path '{done}') }} }} }}");
+            using var shell = System.Management.Automation.PowerShell.Create();
+            shell.Runspace = _runspace;
+            shell.AddScript($"Set-FathomContext -Path '{path}'");
+            shell.Invoke();
+
+            Assert.Contains("a data file holds literals only", Assert.Single(shell.Streams.Error).Exception.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(done));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// The session's own export carries the sections other packages claim (<c>Store</c>, <c>AgentX</c>), which the session
+    /// reads but the core does not bind, so a file taken from a session runs again whole; and the file reads back. The
+    /// session's configuration object holds them, so the export needs nothing beside it.
+    /// </summary>
+    [Theory]
+    [InlineData("fathom.yaml")]
+    [InlineData("fathom.psd1")]
+    public void The_sessions_export_carries_the_sections_other_packages_claim(string name)
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, name);
+            Run($$"""
+                Set-FathomContext -Properties @{
+                    Environments = @{ lab = @{ Targets = @( @{ Name = 'core-1'; Address = '{{_core1.EndPoint}}'; Community = 'public' } ) } }
+                    Store = @{ BatchSize = 500; FlushInterval = '15s' }
+                }
+                """);
+            Run($"Export-FathomConfiguration -Path '{path}'");
+            Run($"Set-FathomContext -Path '{path}'");
+
+            Dictionary<string, string> store = Run("Get-FathomConfiguration -Effective | Where-Object Key -like 'Store:*'")
+                .ToDictionary(row => Text(row, "Key"), row => Text(row, "Value"));
+            Assert.Equal("500", store["Store:BatchSize"]);
+            Assert.Equal(TimeSpan.FromSeconds(15), FathomDuration.TryParse(store["Store:FlushInterval"]));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// <b>The object and the hashtable are one configuration, both ways</b>, the packages' sections included: an object
+    /// written as a hashtable, edited, and made an object again is the configuration the edit says; and an object read from
+    /// a file and exported again keeps what the file said.
+    /// </summary>
+    [Fact]
+    public void An_object_and_its_hashtable_are_one_configuration_both_ways()
+    {
+        Collection<PSObject> said = Run($$"""
+            $configuration = New-FathomConfiguration @{
+                Environments = @{ lab = @{ Targets = @( @{ Name = 'core-1'; Address = '{{_core1.EndPoint}}' } ) } }
+                Store = @{ BatchSize = 500; Retention = '30d' }
+            }
+            $hashtable = $configuration | Get-FathomConfiguration -AsHashtable
+            $hashtable.Store.BatchSize = 750
+            $again = New-FathomConfiguration $hashtable
+            $again.Store.BatchSize
+            $again.Store.Retention
+            $again.Environments['lab'].Targets[0].Name
+            """);
+        Assert.Equal(["750", "30.00:00:00", "core-1"], said.Select(value => value.ToString()));      // the shell reads '30d' as the duration it is
+
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string first = Path.Combine(folder, "first.yaml"), second = Path.Combine(folder, "second.psd1");
+            File.WriteAllText(first, $"Fathom:\n  Environments:\n    lab:\n      Targets:\n        - Name: core-1\n          Address: {_core1.EndPoint}\n  AgentX:\n    Master:\n      Agent: main\n");
+            Run($"Import-FathomConfiguration -Path '{first}' | Export-FathomConfiguration -Path '{second}'");
+            Assert.Equal("main", Run($"(Import-FathomConfiguration -Path '{second}').AgentX.Master.Agent").Single().ToString());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A package's section on the object in the shell: read as the hashtable a file's section is, set whole, taken away with
+    /// <c>$null</c> — and a change to what was read is refused out loud, since it is a copy nobody keeps.
+    /// </summary>
+    [Fact]
+    public void A_packages_section_on_the_object_reads_as_a_hashtable_and_is_set_whole()
+    {
+        Collection<PSObject> said = Run("""
+            $configuration = New-FathomConfiguration
+            $configuration.Store = @{ BatchSize = 500; FlushInterval = '15s' }
+            $configuration.AgentX = @{ Master = @{ Agent = 'main'; Listen = @('unix:/var/agentx/master') } }
+            $configuration.Store.BatchSize
+            $configuration.AgentX.Master.Listen[0]
+            try { $configuration.Store.BatchSize = 1; 'changed' } catch { 'refused' }
+            $configuration.Store = $null
+            $null -eq $configuration.Store
+            ($configuration | Get-FathomConfiguration -AsHashtable).Contains('AgentX')
+            """);
+        Assert.Equal(["500", "unix:/var/agentx/master", "refused", "True", "True"], said.Select(value => value.ToString()));
     }
 
     /// <summary>

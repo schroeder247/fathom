@@ -38,10 +38,9 @@
          request id), circuit breaker, deadline; with Polly's telemetry on the host's logging and meter. -->
     <PackageReference Include="Microsoft.Extensions.Resilience" />
     <!-- Discovered targets: a scope may name a service instead of listing targets, resolved through the
-         framework's providers (configuration, the Services: section; DNS SRV; a bare hostname) and followed
-         as they change. -->
+         framework's providers (configuration, the Services: section; a bare hostname, which the operating
+         system looks up) and followed as they change. -->
     <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" />
-    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Dns" />
     <!-- Mibs:Directories may be globs (cisco/**, **/*.mib): the framework's matcher, not a hand-rolled one. -->
     <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" />
     <!-- One health check, registered when the SDK is added: are the targets answering, are the polls ticking. -->

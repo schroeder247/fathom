@@ -227,12 +227,15 @@ An environment is an address space; what devices report about each other is a vi
 <!-- snippet: where-a-fact-is-said-topology -->
 ```csharp
 IReadOnlyList<SnmpNeighbor> heard = await acme.Targets["core-1"].NeighborsAsync();   // who is on each port, and how they are reached
+IReadOnlyList<SnmpRoutingNeighbor> routes = await acme.Targets["core-1"].RoutingNeighborsAsync();   // its OSPF neighbours, BGP peers, IS-IS adjacencies
 IReadOnlyList<SnmpLink> links = await acme.LinksAsync();                             // every device's neighbours, joined to the devices of the scope
-int devices = await root.ExploreAsync(hops: 2);                                      // follow the cables: neighbours become targets
+int devices = await root.ExploreAsync(hops: 2);                                      // follow the cables and the routing: neighbours become targets
 ```
 
 No node holds the topology and nothing manages it: `LinksAsync` is LLDP-MIB's remote table joined to the
-chassis ids the scope's own devices claim, and `ExploreAsync` is `Discover: lldp://seed` fed by the same read.
+chassis ids the scope's own devices claim, `RoutingNeighborsAsync` is the routing protocols' own neighbour tables
+(OSPF-MIB, BGP4-MIB, ISIS-MIB), and `ExploreAsync` is `Discover: lldp://seed` — or `ospf://`, `bgp://`, `isis://` —
+fed by the same reads.
 
 ## Branches union
 

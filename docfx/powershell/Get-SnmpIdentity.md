@@ -42,21 +42,10 @@ Get-SnmpIdentity
 ```
 
 ```Output
-Target      : core-1
-Model       : linux
-Vendor      : netSnmp
-Enterprise  : 8072
-Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
-Description : Fathom lab switch
-ObjectId    : 1.3.6.1.4.1.8072.3.2.10
-
-Target      : core-2
-Model       : linux
-Vendor      : netSnmp
-Enterprise  : 8072
-Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
-Description : Fathom lab switch
-ObjectId    : 1.3.6.1.4.1.8072.3.2.10
+Target             Vendor         Model            Modules                      Description
+------             ------         -----            -------                      -----------
+core-1             netSnmp        linux            IF-MIB, IP-MIB, LLDP-MIB     Fathom lab switch
+core-2             netSnmp        linux            IF-MIB, IP-MIB, LLDP-MIB     Fathom lab switch
 ```
 
 Both lab switches, each with the modules its sysORTable lists and the vendor and model its sysObjectID names.
@@ -164,8 +153,8 @@ A target's name in the context.
 
 ## OUTPUTS
 
-### System.Management.Automation.PSObject
-One per device, with the type name Fathom.SnmpIdentityView: Target, Model, Vendor, Enterprise, Modules, Description, ObjectId.
+### Fathom.SnmpIdentityView
+One per device: Target, Vendor, Model, Modules and Description, which the view shows, and Enterprise and ObjectId, the enterprise number and sysObjectID the vendor and model were read from, which the object holds for a script.
 
 ## NOTES
 

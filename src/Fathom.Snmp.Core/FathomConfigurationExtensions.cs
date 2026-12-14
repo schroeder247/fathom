@@ -1,7 +1,11 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading.Channels;
 using Fathom.Snmp;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Fathom;
@@ -183,14 +187,134 @@ public static class FathomConfigurationExtensions
         => Set(configuration, o => configure(o.Logging ??= new FathomLoggingOptions()));
 
     /// <summary>
-    /// Ask every device what it is when the host starts, follow each <c>lldp://</c> seed <paramref name="hops"/>
-    /// cables out, and ask again <paramref name="every"/> so often — writes <c>Identify</c>.
+    /// Ask every device what it is when the host starts, follow each neighbour source's seed (<c>lldp://</c>, <c>ospf://</c>,
+    /// <c>bgp://</c>, <c>isis://</c>) <paramref name="hops"/> hops out, and ask again <paramref name="every"/> so often — writes <c>Identify</c>.
     /// </summary>
     /// <param name="configuration">The configuration.</param>
     /// <param name="every">How often to ask again; once, at start, when <see langword="null"/>.</param>
-    /// <param name="hops">How many cables out to explore from each seed.</param>
+    /// <param name="hops">How many hops out to explore from each seed.</param>
     public static FathomConfiguration WithIdentify(this FathomConfiguration configuration, TimeSpan? every = null, int hops = 1)
         => Set(configuration, o => o.Identify = new SnmpIdentifyOptions { Every = every, Hops = hops });
+
+    // ── a part's section: the store's, the AgentX subagents', any a part claims ──────────────────
+    //
+    // The core does not know a part's options, so it holds the part's section as it was said and hands it back as
+    // configuration: the part binds its own options from GetSection, with its own generated binder, and writes them
+    // with WithSection. A part's typed verb (WithStore, WithAgentX) is those two calls.
+
+    /// <summary>
+    /// <b>A section a part beyond the core reads</b> — <c>Store</c>, <c>AgentX</c>, any a part claims with
+    /// <c>AddFathomSection</c> — as this configuration holds it, for the part to bind its options from. Given the part's
+    /// <paramref name="options"/> type it reads as the core's own sections do: a duration with its unit (<c>15s</c>), a USM
+    /// protocol by net-snmp's name. Empty (<see cref="ConfigurationExtensions.Exists"/> is false) when the configuration
+    /// says nothing there.
+    /// </summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="name">The section under <c>Fathom</c>: <c>Store</c>, <c>AgentX</c>.</param>
+    /// <param name="options">The part's options type, so its durations and protocols read as written; raw text when <see langword="null"/>.</param>
+    public static IConfigurationSection GetSection(this FathomConfiguration configuration, string name, Type? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        string part = PartName(name);
+        object? held = FathomConfiguration.Plain(configuration.Part(part));
+        var tree = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        if (held is not null) tree[part] = held;
+        IConfigurationSection section = FathomConfiguration.ToConfiguration(tree).GetSection(part);
+        return options is null ? section : FathomClaimedSection.Typed(section, options);
+    }
+
+    /// <summary>
+    /// <b>Write a part's section on this configuration</b>, replacing what it held there: a file's section, a
+    /// hashtable's (<see cref="FathomConfiguration.ToConfiguration"/>), another configuration's
+    /// <see cref="GetSection"/>. Nothing in <paramref name="section"/> takes the section away. The section is held as it is
+    /// said and is the part's to check: a context or a host that composes this configuration refuses a section no part
+    /// it holds claims, naming it, as it refuses any other unknown key.
+    /// </summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="name">The section under <c>Fathom</c>; never one of the core's own, which have their properties.</param>
+    /// <param name="section">The section's keys.</param>
+    /// <returns>The configuration, so a sibling follows.</returns>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is one of the core's own sections, or not a single key.</exception>
+    public static FathomConfiguration WithSection(this FathomConfiguration configuration, string name, IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(section);
+        FathomClaimedSection.Hold(configuration, PartName(name), FathomClaimedSection.Said(section));
+        return configuration;
+    }
+
+    /// <summary>
+    /// <b>Write a part's options on this configuration</b> as its section — the one its type declares with
+    /// <see cref="FathomSectionAttribute"/> — each key that differs from the options' own defaults, so the configuration
+    /// says only what was set. Read through the part's generated JSON contract, so nothing here walks its type by hand.
+    /// A part's typed verb is this call after it binds <see cref="GetSection"/>:
+    /// <c>configuration.WithSection(options, StoreJson.Default.FathomStoreOptions)</c>.
+    /// </summary>
+    /// <typeparam name="TOptions">The part's options, marked with the section they are.</typeparam>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="options">The options to write.</param>
+    /// <param name="contract">The options' generated JSON contract.</param>
+    /// <returns>The configuration, so a sibling follows.</returns>
+    /// <exception cref="InvalidOperationException"><typeparamref name="TOptions"/> declares no section, or one of the core's.</exception>
+    public static FathomConfiguration WithSection<TOptions>(this FathomConfiguration configuration, TOptions options, JsonTypeInfo<TOptions> contract) where TOptions : class
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(contract);
+        string name = (typeof(TOptions).GetCustomAttributes(typeof(FathomSectionAttribute), inherit: false).SingleOrDefault() as FathomSectionAttribute)?.Name
+            ?? throw new InvalidOperationException($"{typeof(TOptions).Name} declares no section: mark it [FathomSection(\"Name\")] with the section under Fathom it is");
+        try
+        {
+            name = PartName(name);
+        }
+        catch (ArgumentException core)
+        {
+            throw new InvalidOperationException($"{typeof(TOptions).Name}: {core.Message}", core);
+        }
+
+        FathomClaimedSection.Hold(configuration, name, Beyond(JsonSerializer.SerializeToNode(options, contract), Fresh(contract), contract));
+        return configuration;
+    }
+
+    // A part's section name: one key, and not one of the core's, which a property of the configuration holds.
+    private static string PartName(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (name.Contains(ConfigurationPath.KeyDelimiter, StringComparison.Ordinal))
+            throw new ArgumentException($"'{name}' is a path; a part's section is one key under Fathom (Store, AgentX)", nameof(name));
+        if (FathomConfigurationJson.Default.FathomConfiguration.Properties.FirstOrDefault(key => !key.IsExtensionData && key.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } core)
+            throw new ArgumentException($"Fathom:{core.Name} is the core's own section, held by the configuration's {core.Name}; a part's section has a name of its own", nameof(name));
+        return name;
+    }
+
+    // What a value says beyond its defaults: an object's keys that differ, a map's entries each against a fresh element,
+    // and anything else whole where it differs at all. Where the defaults hold nothing for a key -- a section that is null
+    // until set (AgentX's Master), a map's entry -- the key being there is itself what was said: when nothing beneath it
+    // differs from a fresh one, it is written whole rather than dropped, so `Master = new()` stays a master.
+    private static JsonNode? Beyond(JsonNode? said, JsonNode? defaults, JsonTypeInfo? contract, bool present = false)
+    {
+        if (said is JsonObject written && contract?.Kind is JsonTypeInfoKind.Object or JsonTypeInfoKind.Dictionary)
+        {
+            JsonTypeInfo? element = contract.Kind is JsonTypeInfoKind.Dictionary && contract.ElementType is { } type ? contract.Options.GetTypeInfo(type) : null;
+            var kept = new JsonObject();
+            foreach ((string key, JsonNode? value) in written)
+            {
+                JsonTypeInfo? inner = contract.Kind is JsonTypeInfoKind.Dictionary
+                    ? element
+                    : contract.Properties.FirstOrDefault(property => property.Name == key) is { } property ? contract.Options.GetTypeInfo(property.PropertyType) : null;
+                JsonNode? defaulted = (defaults as JsonObject)?[key];
+                if (Beyond(value, defaulted ?? Fresh(inner), inner, present: defaulted is null) is { } differs) kept[key] = differs;
+            }
+
+            return kept.Count > 0 ? kept : present && written.Count > 0 ? written.DeepClone() : null;
+        }
+
+        return said is null || JsonNode.DeepEquals(said, defaults) ? null : said.DeepClone();
+    }
+
+    // A fresh value of a contract's type, written: what an object or a map entry says when nothing was set on it.
+    private static JsonNode? Fresh(JsonTypeInfo? contract)
+        => contract?.CreateObject?.Invoke() is { } fresh ? JsonSerializer.SerializeToNode(fresh, contract) : null;
 
     // ── what the wire words say, wherever they are said ──────────────────────────────────────────
     //
@@ -335,7 +459,7 @@ public static class FathomConfigurationExtensions
 
     /// <summary>
     /// The networks this source may discover into — <c>"10.0.0.0/8"</c>, or <c>"0.0.0.0/0"</c> for every address
-    /// there is. A neighbour source (<c>lldp://</c>) must name at least one: it is the one source with no extent
+    /// there is. A neighbour source (<c>lldp://</c>, <c>ospf://</c>, <c>bgp://</c>, <c>isis://</c>) must name at least one: it is the one source with no extent
     /// of its own, so the configuration states its reach rather than the estate deciding it.
     /// </summary>
     public static FathomDiscoverOptions WithNetworks(this FathomDiscoverOptions discover, params IEnumerable<string> networks)

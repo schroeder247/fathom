@@ -52,9 +52,9 @@ Get-SnmpValue -Target core-1 -Object sysName, sysDescr, sysUpTime
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             sysDescr.0                   Fathom lab switch
-core-1             sysUpTimeInstance            3.04:05:06.00
+core-1             sysName                      core-1
+core-1             sysDescr                     Fathom lab switch
+core-1             sysUpTime                    3.04:05:06.00
 ```
 
 A scalar's name reads its one instance, `.0`, and the row says which instance it read. Each row is a
@@ -96,6 +96,8 @@ When you are done, press Ctrl+C in the lab's terminal.
 
 ## Next steps
 
+- [Learn Fathom for PowerShell](../learn/powershell.md) — this quickstart is its first level; six levels, with exercises,
+  take you to scripts that run on a schedule.
 - [Fathom for PowerShell](../powershell/index.md) — the numbered path, from this lab to the configuration file.
 - [PowerShell cookbook](../powershell/cookbook.md) — one task per recipe, against the same lab.
 - [Cmdlet reference](../../powershell/Fathom.md) — every cmdlet and parameter.

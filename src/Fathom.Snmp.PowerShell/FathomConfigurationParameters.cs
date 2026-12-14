@@ -28,7 +28,7 @@ internal static class FathomConfigurationParameters
     public static RuntimeDefinedParameterDictionary Define()
     {
         var words = new RuntimeDefinedParameterDictionary();
-        foreach (JsonPropertyInfo key in FathomConfigurationJson.Default.FathomConfiguration.Properties)
+        foreach (JsonPropertyInfo key in FathomConfigurationJson.Default.FathomConfiguration.Properties.Where(property => !property.IsExtensionData))
         {
             (Type type, Attribute? transform) = Shape(key.PropertyType);
             var attributes = new Collection<Attribute>

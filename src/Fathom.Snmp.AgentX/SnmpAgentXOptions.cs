@@ -89,7 +89,7 @@ public sealed class SnmpAgentXSubagentOptions
     /// <summary>The context its subtrees are registered in; the default context when unset.</summary>
     public string? Context { get; set; }
 
-    /// <summary>What it serves, as a file: a variable set saved as JSON (<see cref="SnmpVariableSet.ToJson"/>). Code supplies anything richer.</summary>
+    /// <summary>What it serves, as a file: a recording (<c>.snmprec</c>) or a variable set saved as JSON (<see cref="SnmpVariableSet.ToJson"/>), by its extension. Code supplies anything richer.</summary>
     public string? Serves { get; set; }
 
     /// <summary>How it describes itself to the master (<c>o.descr</c>, the AgentX MIB's <c>agentxSessionDescr</c>).</summary>

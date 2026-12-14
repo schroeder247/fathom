@@ -8,6 +8,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "AgentX": { "$ref": "#/$defs/SnmpAgentXOptions" },
         "Agents": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpAgentOptions" } },
         "Api": { "$ref": "#/$defs/FathomApiOptions" },
         "Channels": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpChannelProfileOptions" } },
@@ -20,6 +21,7 @@
         "Receivers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpReceiverOptions" } },
         "Security": { "$ref": "#/$defs/SnmpSecurityOptions" },
         "Sinks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomSinkOptions" } },
+        "Store": { "$ref": "#/$defs/FathomStoreOptions" },
         "Watches": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomWatchOptions" } }
       }
     }
@@ -40,10 +42,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "BreakDuration": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "BreakDuration": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "FailureRatio": { "type": "number", "minimum": 0, "maximum": 1 },
         "MinimumThroughput": { "type": "integer", "minimum": 2, "maximum": 2147483647 },
-        "SamplingDuration": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
+        "SamplingDuration": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" }
       }
     },
     "FathomDiscoverOptions": {
@@ -65,12 +67,12 @@
       "properties": {
         "Breaker": { "$ref": "#/$defs/FathomBreakerOptions" },
         "Community": { "type": "string" },
-        "Deadline": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Deadline": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Discover": { "$ref": "#/$defs/FathomDiscoverOptions" },
         "Exchange": { "$ref": "#/$defs/SnmpExchangeOptions" },
         "Exempt": { "type": "array", "items": { "type": "string" } },
         "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
-        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Interval": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Logging": { "$ref": "#/$defs/FathomLoggingOptions" },
         "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "Name": { "type": "string" },
@@ -78,9 +80,9 @@
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
         "Scopes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomScopeOptions" } },
-        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Stagger": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Targets": { "type": "array", "items": { "$ref": "#/$defs/SnmpTargetOptions" } },
-        "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Timeout": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "User": { "type": "string" },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
         "Version": { "enum": ["V1", "V2c", "V3"] },
@@ -129,7 +131,7 @@
       "properties": {
         "Add": { "$ref": "#/$defs/FathomPolicyAddOptions" },
         "Effect": { "enum": ["Modify", "Append", "Deny", "Audit"] },
-        "Holds": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Holds": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Log": { "$ref": "#/$defs/FathomPolicyLogOptions" },
         "Observed": { "type": "string" },
         "Set": { "$ref": "#/$defs/FathomPolicySetOptions" },
@@ -142,14 +144,14 @@
       "properties": {
         "Breaker": { "$ref": "#/$defs/FathomBreakerOptions" },
         "Community": { "type": "string" },
-        "Deadline": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Deadline": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
-        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Interval": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
-        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
-        "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Stagger": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
+        "Timeout": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "User": { "type": "string" },
         "Version": { "enum": ["V1", "V2c", "V3"] }
       }
@@ -160,21 +162,20 @@
       "properties": {
         "Breaker": { "$ref": "#/$defs/FathomBreakerOptions" },
         "Community": { "type": "string" },
-        "Deadline": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Deadline": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Discover": { "$ref": "#/$defs/FathomDiscoverOptions" },
         "Exempt": { "type": "array", "items": { "type": "string" } },
         "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
-        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Interval": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Logging": { "$ref": "#/$defs/FathomLoggingOptions" },
         "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "Name": { "type": "string" },
         "Policies": { "type": "array", "items": { "type": "string" } },
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
-        "Scopes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomScopeOptions" } },
-        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Stagger": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Targets": { "type": "array", "items": { "$ref": "#/$defs/SnmpTargetOptions" } },
-        "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Timeout": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "User": { "type": "string" },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
         "Version": { "enum": ["V1", "V2c", "V3"] },
@@ -190,14 +191,23 @@
         "Where": { "type": "string" }
       }
     },
+    "FathomStoreOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "BatchSize": { "type": "integer" },
+        "FlushInterval": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
+        "Retention": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" }
+      }
+    },
     "FathomWatchOptions": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Interval": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Objects": { "type": "array", "items": { "type": "string" } },
         "Rules": { "type": "array", "items": { "$ref": "#/$defs/FathomLogRuleOptions" } },
-        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Stagger": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Where": { "type": "string" }
       }
     },
@@ -218,18 +228,53 @@
         "WriteUsers": { "type": "array", "items": { "type": "string" } }
       }
     },
+    "SnmpAgentXMasterOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Agent": { "type": "string" },
+        "Listen": { "type": "array", "items": { "type": "string" } },
+        "NotificationTargets": { "type": "array", "items": { "type": "string" } },
+        "SocketPermissions": { "type": "string" },
+        "Timeout": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" }
+      }
+    },
+    "SnmpAgentXOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Master": { "$ref": "#/$defs/SnmpAgentXMasterOptions" },
+        "Subagents": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpAgentXSubagentOptions" } }
+      }
+    },
+    "SnmpAgentXSubagentOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Context": { "type": "string" },
+        "Description": { "type": "string" },
+        "Master": { "type": "string" },
+        "MaxReconnectDelay": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
+        "ObjectId": { "type": "string" },
+        "PingInterval": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
+        "Priority": { "type": "integer" },
+        "Serves": { "type": "string" },
+        "Subtrees": { "type": "array", "items": { "type": "string" } },
+        "Timeout": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" }
+      }
+    },
     "SnmpChannelOptions": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "Breaker": { "$ref": "#/$defs/FathomBreakerOptions" },
-        "Deadline": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Deadline": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "Port": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
-        "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
+        "Timeout": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" }
       }
     },
     "SnmpChannelProfileOptions": {
@@ -260,7 +305,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "Every": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Every": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Hops": { "type": "integer", "minimum": 1, "maximum": 16 }
       }
     },
@@ -274,7 +319,7 @@
         "Follow": { "type": "boolean" },
         "Modules": { "type": "array", "items": { "type": "string" } },
         "NetSnmpDirectories": { "type": "boolean" },
-        "Settle": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Settle": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "TrustedKeys": { "type": "array", "items": { "type": "string" } }
       }
     },
@@ -305,19 +350,19 @@
         "Breaker": { "$ref": "#/$defs/FathomBreakerOptions" },
         "Channel": { "$ref": "#/$defs/SnmpChannelOptions" },
         "Community": { "type": "string" },
-        "Deadline": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Deadline": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Exempt": { "type": "array", "items": { "type": "string" } },
         "InFlight": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
-        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Interval": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Logging": { "$ref": "#/$defs/FathomLoggingOptions" },
         "MaxRepetitions": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "Name": { "type": "string" },
         "Policies": { "type": "array", "items": { "type": "string" } },
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
-        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Stagger": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
-        "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Timeout": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "User": { "type": "string" },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
         "Version": { "enum": ["V1", "V2c", "V3"] },
@@ -342,11 +387,11 @@
       "additionalProperties": false,
       "properties": {
         "Exempt": { "type": "array", "items": { "type": "string" } },
-        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Interval": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" },
         "Logging": { "$ref": "#/$defs/FathomLoggingOptions" },
         "OidPrefix": { "type": "string", "x-required": true },
         "Policies": { "type": "array", "items": { "type": "string" } },
-        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
+        "Stagger": { "type": "string", "pattern": "^(0|([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)(ms|s|m|h|d)|([0-9]+\\.)?[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?)$" }
       }
     }
   }

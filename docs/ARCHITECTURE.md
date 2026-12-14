@@ -14,7 +14,8 @@ Fathom.Snmp.Templates               export what a device implements: Zabbix, Pro
 Fathom.Snmp.Store                   history as a pipeline stage (EF Core)
 Fathom.Snmp.Analysis                spikes and change points over the plane (ML.NET), and the `spikes` sink
 Fathom.Snmp.AspNetCore              `MapFathom()`: the control plane and the data plane as minimal API endpoints
-Fathom.Snmp.PowerShell              the shell surface — twenty-nine cmdlets and the `Fathom:` drive over the context (the session's root: a host over a configuration manager)
+Fathom.Snmp.Testing                 testing code that uses Fathom: `FakeSnmpAgent`, a real agent a test controls and reads back
+Fathom.Snmp.PowerShell              the shell surface — thirty-five cmdlets and the `Fathom:` drive over the context (the session's root: a host over a configuration manager)
 Fathom.Snmp.Cli                     the `fathom` command line: task-named commands (get, walk, table, set, …) that mirror the cmdlets
 ```
 

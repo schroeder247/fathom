@@ -21,7 +21,7 @@ Get-FathomConfiguration [<CommonParameters>]
 
 ### Hashtable
 ```
-Get-FathomConfiguration -AsHashtable [-IncludeSecret] [<CommonParameters>]
+Get-FathomConfiguration -AsHashtable [-IncludeSecret] [-Configuration <FathomConfiguration>] [<CommonParameters>]
 ```
 
 ### Effective
@@ -38,7 +38,7 @@ Get-FathomConfiguration [-Effective] -Target <String> [<CommonParameters>]
 
 Without a switch, Get-FathomConfiguration returns the configuration the context was made from and written to since: a FathomConfiguration, the same object Import-FathomConfiguration returns and the context's Options are, its secrets shown as `***`.
 
-With -AsHashtable it returns the configuration as an ordered hashtable in its own shape: the shape Set-FathomContext -Properties and Import-FathomConfiguration -Properties take, which PowerShell's own cmdlets carry. ConvertTo-Json writes it, ConvertFrom-Json -AsHashtable reads it back, and splatted it is Set-FathomContext's argument list, because that cmdlet's parameters are the configuration's keys. Its secrets are `***` unless -IncludeSecret is given.
+With -AsHashtable it returns the configuration as an ordered hashtable in its own shape: the shape Set-FathomContext -Properties and Import-FathomConfiguration -Properties take, which PowerShell's own cmdlets carry. ConvertTo-Json writes it, ConvertFrom-Json -AsHashtable reads it back, and splatted it is Set-FathomContext's argument list, because that cmdlet's parameters are the configuration's keys. Its secrets are `***` unless -IncludeSecret is given. Given -Configuration, or a configuration on the pipeline, it writes that one instead of the session's: an object New-FathomConfiguration, Import-FathomConfiguration or a builder handed on. The object and the hashtable are one configuration, the sections Fathom's packages read (`Store`, `AgentX`) included, so a script edits whichever it holds and New-FathomConfiguration makes the object again.
 
 With -Effective it returns every key in force, one object per key, each with the source that supplied it: `file <path>` for a JSON or YAML file, `environment variables`, `command line`, `set in place` for a key written into the running context (Set-FathomContext with keys, or the context's Set method), `code` for a context made from a hashtable or an options graph, and `default` for a value nobody said that the configuration's types hold. Where two sources hold a key, the later one wins, as in any .NET configuration, and the one named is the winner.
 
@@ -154,7 +154,7 @@ Get-FathomConfiguration -AsHashtable | ConvertTo-Json -Depth 32
   "Environments": {
     "lab": {
       "Timeout": "00:00:02",
-      "Retries": 1.0,
+      "Retries": 1,
       "Community": "***",
       "Scopes": {
         "dc-a": {
@@ -191,6 +191,20 @@ core-1
 
 Splatted, the hashtable is Set-FathomContext's argument list: its keys are the cmdlet's parameters, so the context it sets is the same.
 
+### EXAMPLE 8
+```powershell
+$configuration = New-FathomConfiguration @{ Store = @{ BatchSize = 500; Retention = '30d' } }
+$hashtable = $configuration | Get-FathomConfiguration -AsHashtable
+$hashtable.Store.BatchSize = 750
+(New-FathomConfiguration $hashtable).Store.BatchSize
+```
+
+```Output
+750
+```
+
+A configuration object as its hashtable, edited, and made an object again: the store's section goes both ways with the rest.
+
 ## PARAMETERS
 
 ### -AsHashtable
@@ -220,6 +234,21 @@ Required: False
 Position: Named
 Default value: False
 Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Configuration
+With -AsHashtable, the configuration to return as a hashtable: an object New-FathomConfiguration, Import-FathomConfiguration or a builder handed on, or a hashtable in its shape. The session's when none is given.
+
+```yaml
+Type: FathomConfiguration
+Parameter Sets: Hashtable
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: True (ByValue)
 Accept wildcard characters: False
 ```
 
@@ -258,7 +287,8 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
-### None
+### Fathom.FathomConfiguration
+With -AsHashtable, a configuration to return as a hashtable.
 
 ## OUTPUTS
 

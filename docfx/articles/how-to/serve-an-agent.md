@@ -94,7 +94,7 @@ is one, decides writes in place of `writeCommunity`.
 ## 4. Serve from the configuration
 
 The configuration names an agent, says where it binds and who may read and write it, and — with `Serves` — what it
-answers from: a variable set saved with `set.ToJson()`. `Agents:` is a map, so the name is the key and one name is
+answers from: a variable set saved with `set.ToJson()`, or a recording (`.snmprec`) as `fathom snapshot` writes one. `Agents:` is a map, so the name is the key and one name is
 one listener.
 
 # [C#](#tab/csharp)

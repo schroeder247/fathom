@@ -1468,6 +1468,150 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
 - *A receiver is a cmdlet*: `Receive-SnmpTrap` reads the context's receiver onto the pipeline (`-First`, `-Timeout`),
   where §4 said notifications had none and the traps step read a cursor by hand.
 
+**Decided by the maintainer, 2026-12-11:**
+
+- *The public surface is declared now, and frozen at the first stable release.* Microsoft.CodeAnalysis.PublicApiAnalyzers
+  runs on every library (Directory.Build.targets), and each declares every public member in its
+  PublicAPI.Unshipped.txt, so a change to the surface is a change to a file in the diff, and the build fails while the
+  file and the assembly disagree (RS0016, RS0017). PublicAPI.Shipped.txt stays empty until that release moves the lines
+  into it and sets the package-validation baseline. `./tools/refresh-public-api.ps1` rewrites the files after an
+  intentional change, through the analyzer's own code fix. RS0026 and RS0027 are suggestions until the overloads pass
+  above, which they then hold. The one suppression is RS0041 on `FathomConfigurationJson`, whose generated contract
+  properties System.Text.Json marks nullable-oblivious on purpose.
+- *A caller tests against a real agent; fakes only for what no agent can be made to do.* `Fathom.Snmp.Testing`, a
+  package apart from the SDK, holds `FakeSnmpAgent`: fake in the sense Microsoft's testing packages give the word
+  (`FakeTimeProvider`, `FakeLogger`), a working agent that wraps any `ISnmpAgent` or a variable set, records every
+  request, and declines, falls silent or answers late when the test says, served on a real socket by `Serve()`. It
+  replaces the hand-written exchanges a caller wrote for a flaky or dark target (the census: twenty-two `ISnmpExchange`
+  fakes in this repository's own tests, most of them one of those); the in-process fake exchange first sketched was
+  dropped for it, since a real socket answers more of the question. A second package, `Fathom.Snmp.Testing.Containers`,
+  was built the same day and dropped before it shipped: snmpsim serving the same variables in a container that
+  Testcontainers started, as a control. It worked (the lab's `core-2`, all 62 objects, read the same from both agents),
+  but the real agents in containers are already the lab's (`compose.yaml`, with the agent contract run against the
+  in-process twins every push and against net-snmp nightly), so a caller's control was a third-party dependency for
+  what the lab gives Fathom without one.
+
+**Decided 2026-12-12, fixing what documenting the configuration found:**
+
+- *A section Fathom's own packages claim is read, unchecked, where the package is not added.* `Store` and `AgentX` are
+  listed in the core (`FathomClaimedSection.Known`), with the call that claims each; a process without the package (the
+  command line, the shell) reads a file that holds them and says once that it did not check them (warning 1037), and
+  any other unclaimed section is still refused as the typo it may be. Rejected: the command line and the module adding
+  the packages to check the sections (the store would bring a relational database provider into tools that never open
+  one), and accepting any unclaimed section (a misspelt `Stroe:` would be silently ignored).
+- *A claimed section reads as the core's do.* `AddFathomSection` hands the owner's binder the section through the same
+  view the core binds through, its types read from the owner's options type, so a duration takes its unit and a USM
+  protocol its net-snmp name in every section, the core's and a package's alike.
+- *`Serves` takes a recording.* The format the command line and the shell record a device in is one an agent serves,
+  by its extension (`SnmpVariableSet.Load`), rather than only the JSON no command writes.
+- *Every export runs again.* `Export-FathomConfiguration` writes only formats `Set-FathomContext -Path` reads back: YAML,
+  JSON, INI, a key-per-file directory, and a PowerShell data file (`.psd1`), the hashtable the shell writes, which the
+  module reads by a format it hands the configuration reader (`FathomConfigurationFileFormat`), parsed and never run. The
+  environment file it also wrote was dropped (asked by the maintainer): nothing read one back as a configuration, and a
+  container's secrets are better as a key-per-file directory. Rejected: reading `.env` as a file, since its variables are
+  the process's environment, which every face already lays over the file.
+- *The object carries every section.* Composition is through the configuration object, so the object holds the sections
+  parts beyond the core read (`Store`, `AgentX`, a claimed one) as they were said: JSON extension data on an internal field,
+  written by the generated contract beside the core's keys, filled wherever the core binds, withheld by a secret's name for
+  a reader (asked by the maintainer: "make sure we adhere to the principle everywhere"). A field, because the
+  configuration binder's generator walks internal properties too and cannot bind JSON. A part reads its section with
+  `GetSection(name, type)` and writes it with `WithSection(options, contract)`, through its own generated JSON contract,
+  each key as it differs from the defaults; `WithStore` and `WithAgentX` are those two calls. Values are held as text,
+  except a whole number, a decimal and true or false that read back as the same text, so a file and a chain that say the
+  same section hold the same tree; a duration keeps the form it was written in (`15s` in a file, `00:00:15` from a chain),
+  since the core does not know which of a part's keys are durations. In the shell the object and the hashtable convert
+  both ways, and `Store` and `AgentX` are members of the object (`Fathom.types.ps1xml`), read as a read-only hashtable and
+  set whole, so a change to a copy is refused rather than lost. Rejected: a public property per known section, which would
+  make `Store` a core key the core cannot type; a live, writable hashtable, which needs a write-through dictionary at every
+  depth for what one assignment says; and `Set-FathomContext -Store`, which would need the core to publish its list of
+  packages' sections, where `-Properties` and the hashtable already say it.
+- *A view is for the person, the object is for the script.* Asked by the maintainer: the best view data for the module,
+  machine data on the object and selectable, the default view human-centred, no IDs or hashes in a view, and every
+  view covered. Every type a cmdlet declares (by .NET type or by the type name its shell objects carry) and every type
+  the drive writes has a view in `Fathom.format.ps1xml`; a view shows names, values, states and times, and never an OID,
+  a chassis ID, a USM key, a community or a trace context, each of which stays a member (a sample's dotted `Oid` is
+  added for it). Microsoft's guidance is the basis: a format file defines the default display and does not change what
+  the pipeline carries ([about_Format.ps1xml](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_format.ps1xml),
+  [Formatting File Overview](https://learn.microsoft.com/powershell/scripting/developer/format/formatting-file-overview));
+  a cmdlet declares its output type ([Required Development Guidelines, RC04](https://learn.microsoft.com/powershell/scripting/developer/cmdlet/required-development-guidelines));
+  a type's default property set lives in `PSStandardMembers` ([Defining Default Member Sets](https://learn.microsoft.com/powershell/scripting/developer/cmdlet/defining-default-member-sets-for-objects)),
+  which is how a table row and a compiled record, whose columns are known only when written, get theirs; and the gallery
+  reads the description, project site, license and edition and platform tags from the manifest
+  ([Publishing Guidelines](https://learn.microsoft.com/powershell/gallery/concepts/publishing-guidelines),
+  [Package metadata and the Gallery UI](https://learn.microsoft.com/powershell/gallery/concepts/package-manifest-affecting-ui)).
+  The rule is tested by behaviour, not by reading the XML: each object is rendered with its default view and with
+  Format-List, and the machine value it holds must not appear while the member still returns it; that test found the
+  USM key's Format-List printing the keys, so the key has a list view too. Rejected: a string `Oid` member on a MIB node,
+  which would hide the node's own `Oid` object that scripts index; making an OID print dotted inside a table cell, which
+  the formatter does for no enumerable whatever the type data says (tried, as the types file records for `ToString`); and
+  `HelpInfoURI`, since no updatable help is published and a manifest that names one makes `Update-Help` fail.
+- *A scalar goes by its bare name.* Asked by the maintainer ("why do we have to put sysName.0"). Input already took the
+  bare name (a scalar's name reads its one instance); what still said `.0` was the screen and expressions. A scalar's `.0`
+  carries nothing for a person, a column's instance says which row, so views and the CLI's text name a scalar's one
+  instance by the scalar (keyed on the definition and the OID, `MibNode.IsScalarInstance`, not on a name ending `.0`, so
+  `sysUpTimeInstance` shows as `sysUpTime`), and a compiled expression's `Object.Name == "x"` and `!=` also hold when `x`
+  is that scalar, bare or with `.0`. Rewritten where the predicate compiles, not where it parses, so a query's pruning
+  and a Zabbix export read the tree as written (the exporter already strips an instance). That fixed the documented
+  `Where(s => s.Object.Name == "sysDescr")`, which kept nothing. Kept: `Object.Name` itself, JSON, CSV, recordings,
+  Zabbix keys and a write's confirmation, which name the instance exactly. Rejected: changing `Object.Name` to drop `.0`,
+  which would break every file, export and expression that names the instance; and matching a bare name on `StartsWith`
+  and the like, whose argument is text, not a name.
+- *A declared target sent a notification is a manager.* Found by the full bug hunt the maintainer asked for: a target's
+  address without a port means an agent's 161, so `fathom trap nms-1` sent where no receiver listens and reported
+  success. A target the configuration declares, used as a notification's destination, takes the manager's port, 162,
+  where its declared address names none, as an address given alone does (`SnmpNotifications.Manager`, read from the
+  target's own configured `Address`, so a port written there stands). Rejected: requiring managers to be declared with
+  `:162`, a rule no one would know until a trap went missing. The same hunt bounded what overflowed or wrapped
+  silently: a duration no `TimeSpan` holds is refused, never thrown (`FathomDuration.FromSeconds`), and an uptime is what
+  TimeTicks carries (`SnmpNotifications.LongestUptime`).
+- *A host name is the operating system's to look up.* Asked by the maintainer ("I thought we got rid of dns because of
+  the resolver issue. Please remove it"). SRV records were dropped on 2026-12-01; the A/AAAA provider stayed, and its
+  resolver was the one that read DNS servers itself and found none on a Windows host, worked around by handing it the
+  machine's list (5.9n placed names there). It is removed with its package: a name passes through the framework's
+  resolver as itself and `FathomDiscovery` looks it up with `Dns.GetHostAddressesAsync`, the system's own resolver,
+  so the hosts file, the servers and the search domains are the machine's. The system's lookup gives no record's time
+  to live, so a name is looked up again on a fixed period (`HostRefresh`, five minutes) as well as on `NetworkChange`.
+  Kept: the framework's resolver for the `Services:` section, and its laziness, so a resolver that cannot be built
+  fails resolutions and not the host.
+- *The routing is a neighbour source, as the cables are.* Asked by the maintainer ("Do things that make sense for
+  routing. Like routing neighbors and protocols that make sense"). Read: OSPF, BGP and IS-IS, the three whose standard
+  MIBs every router family answers (OSPF-MIB, BGP4-MIB, ISIS-MIB) — not OSPFv3 (its neighbours are link-local
+  addresses, reachable only through the interface), BGP over IPv6 or EIGRP (vendor MIBs), nor RIP, and not route
+  tables, which are a walk of every prefix a router knows. A routing neighbour is the same query shape as an LLDP one:
+  one device's read (`RoutingNeighborsAsync`), and the scope's own walk for exploration, so a dark seed is one failure
+  among the answers (§5.9ai). Exploration follows only neighbours that are up — a BGP peer that never came up names an
+  address somebody typed, not a router — and identifies a router by its router id, the routing world's chassis id:
+  stable across links, so a router held at its loopback is not found again at a link address. `Networks` stays
+  required, and matters more here: an eBGP peer is somebody else's router by design. The record keeps every state,
+  since a peer that is down is the one an operator wants to see; the PowerShell view names the neighbour by its router
+  id, which is how network engineers name routers (a view is chosen case by case), and keeps `Up` for the list view. An IS-IS
+  system id is read as bytes, never as text, and never taken for an address: `0102.0304.0506` parses as an IPv4
+  address in .NET.
+- *Two sources, one device: the one written first holds it.* From the bug hunt of the routing work. Each neighbour
+  source used to count every target it had not learned itself as held, another source's copies included; for LLDP the
+  copies shared a management address and that was never seen, but routing reaches one router at a link address and a
+  loopback, and two sources removed each other's copy on alternate passes. Order is the configuration's, so it is
+  something an operator can read and change; the later source leaves the device to the earlier once the earlier's copy
+  is in the tree, which costs one pass with both. Claims are made when an address is taken, not when a device is first
+  heard, and per environment: an environment is an address space, so a neighbour's address or router id means nothing
+  in another. Kept: one target per identity within a source, the `Networks` bound, and LLDP's name, chassis and address
+  checks, unchanged.
+- *A listed name is a target, looked up alone and remembered.* From the same hunt. A name the `Services:` section lists
+  was composed as itself, and its channel, built as the tree composed, looked it up: one name that did not resolve
+  failed the whole composition. Discovery now looks each listed name up on its own, all at once, keeps what it answered
+  under the name (where a channel's lookup finds it first, so it needs none of its own), keeps that when the server
+  stops answering, and leaves out a name that never resolved. Named by its name still, not by an address, so a
+  dual-stack name stays one target.
+- *A device's branches are what it is read for, not what it may be asked.* Found answering the maintainer's "doesn't
+  our shape work for everything": a router found by following OSPF is settled through the same cascade as a declared
+  target (policies, words, variables, tags), but a configuration that declared `Variables` cut the tree's own reads
+  to those branches, so identify, LLDP and routing heard nothing and the cascade had nothing to select on. The
+  branches stay the bound for the caller's reads and for polls -- "which objects does this device have" is theirs to
+  answer -- and the SDK's own questions (identify, neighbours, links, routing, exploration) read the device whole,
+  marked on the query (`FathomQuery.OfWholeDevices`, internal) and honoured at the target, through its one reader.
+  Not a second channel and not a way round its words: the same breaker, limits and logging. Left as it is: the
+  module's ARP cmdlet, which reads its table through a node as any caller does.
+
 **Settled since:** the Flow finding that a wide read ends on the first target's failure, so five callers hand-roll the
 fan-out -- a failure is an answer, in the stream, since 2026-12-01 (§5.9ai). The five were the root's `IdentifyAsync`,
 `ExploreAsync`'s two loops (the held devices' chassis, the seeds' neighbours), `LinksAsync`, and the module's read of

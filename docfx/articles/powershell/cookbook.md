@@ -22,7 +22,8 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 
   It serves two switches on loopback until Ctrl+C: **core-1** on `127.0.0.1:1161` and **core-2** on
   `127.0.0.1:1162`, community `public`. Each answers SNMPv2-MIB, IF-MIB, LLDP-MIB and IP-MIB, says over
-  LLDP that its first port is cabled to the other, and holds one ARP entry.
+  LLDP that its first port is cabled to the other, and holds one ARP entry. They also route: OSPF and IS-IS to
+  each other, iBGP between their loopbacks, and two upstream BGP sessions on core-1, one of them down.
 - The PowerShell prompt is at the repository root too, so `./samples/Lab/lab.yaml` resolves.
 
 ## Recipes
@@ -100,7 +101,7 @@ Get-SnmpValue -Target core-1 -Object sysName
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
+core-1             sysName                      core-1
 ```
 
 ## 3. Read several values in one request
@@ -114,9 +115,9 @@ Get-SnmpValue -Target core-1 -Object sysName, sysLocation, sysUpTime
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
-core-1             sysLocation.0                dc-a, rack 4
-core-1             sysUpTimeInstance            3.04:05:06.00
+core-1             sysName                      core-1
+core-1             sysLocation                  dc-a, rack 4
+core-1             sysUpTime                    3.04:05:06.00
 ```
 
 ## 4. Use a value as a number, a string or a time
@@ -146,8 +147,8 @@ The context's tree pipes into a read: every target beneath it answers, side by s
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 4
-core-2             sysLocation.0                dc-a, rack 5
+core-1             sysLocation                  dc-a, rack 4
+core-2             sysLocation                  dc-a, rack 5
 ```
 
 ## 6. Read a device the context does not name
@@ -161,7 +162,7 @@ Get-SnmpValue -Target 127.0.0.1:1162 -Object sysName -Community public
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-127.0.0.1:1162    sysName.0                    core-2
+127.0.0.1:1162    sysName                      core-2
 ```
 
 ## 7. Walk a subtree
@@ -173,12 +174,12 @@ Invoke-SnmpWalk -Target core-1 -Subtree system | Select-Object -First 6
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysDescr.0                   Fathom lab switch
-core-1             sysObjectID.0                linux
-core-1             sysUpTimeInstance            3.04:05:06.00
-core-1             sysContact.0                 noc@example.net
-core-1             sysName.0                    core-1
-core-1             sysLocation.0                dc-a, rack 4
+core-1             sysDescr                     Fathom lab switch
+core-1             sysObjectID                  linux
+core-1             sysUpTime                    3.04:05:06.00
+core-1             sysContact                   noc@example.net
+core-1             sysName                      core-1
+core-1             sysLocation                  dc-a, rack 4
 ```
 
 ## 8. Read a table as rows
@@ -270,20 +271,22 @@ What if: Performing the operation "Set SNMP value" on target "core-1 sysLocation
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 7
-core-1             sysLocation.0                dc-a, rack 7
+core-1             sysLocation                  dc-a, rack 7
+core-1             sysLocation                  dc-a, rack 7
 ```
 
 ## 14. What is this object
+
+The MIB's definition by name: its module, kind, syntax and access. Its OID is the next recipe's.
 
 ```powershell
 Get-SnmpMibNode -Name ifInOctets
 ```
 
 ```Output
-Name                       Oid                        Kind       Syntax           Access
-----                       ---                        ----       ------           ------
-ifInOctets                 1.3.6.1.2.1.2.2.1.10       Column     Counter32        ReadOnly
+Name                       Module               Kind       Syntax           Access
+----                       ------               ----       ------           ------
+ifInOctets                 IF-MIB,RFC1213-MIB   Column     Counter32        ReadOnly
 ```
 
 ## 15. Turn a name into an OID and back
@@ -320,7 +323,7 @@ Get-SnmpValue -Target core-2 -Object sysName
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-2             sysName.0                    core-2
+core-2             sysName                      core-2
 ```
 
 ## 17. Save the configuration to a file, and open it again
@@ -357,7 +360,7 @@ Fathom:
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
+core-1             sysName                      core-1
 ```
 
 ## 18. What does each device say it is
@@ -393,9 +396,9 @@ Get-SnmpLink -Scope lab
 ```
 
 ```Output
-A              B               Source
--              -               ------
-core-1:Gi1/0/1 core-2:Gi1/0/24 lldp
+A                            B                            Source
+-                            -                            ------
+core-1:Gi1/0/1               core-2:Gi1/0/24              lldp
 ```
 
 ## 21. Which address is at which MAC
@@ -405,9 +408,9 @@ Get-SnmpArpEntry -Target core-1
 ```
 
 ```Output
-Target             Address                                  PhysicalAddress   Interface State
-------             -------                                  ---------------   --------- -----
-core-1             10.40.0.9                                001A2B000009              1 Reachable
+Target             Address                                  PhysicalAddress   Interface      State
+------             -------                                  ---------------   ---------      -----
+core-1             10.40.0.9                                001A2B000009      Gi1/0/1        Reachable
 ```
 
 ## 22. Walk the lab as a drive
@@ -443,13 +446,13 @@ $properties = @{
     Watches      = @{ system = @{ Objects = @('sysName'); Interval = '1s' } }
 }
 Set-FathomContext -Properties $properties
-Watch-SnmpValue -First 1 | Format-Table -Property Target, Object, Value
+Watch-SnmpValue -First 1
 ```
 
 ```Output
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
 ```
 
 The same configuration as a file says it:
@@ -477,16 +480,21 @@ Fathom:
 ## 24. Turn an SNMPv3 passphrase into a key
 
 RFC 3414 expands a passphrase to a key before any engine is involved; that key, not the passphrase, is what a
-secret store should hold.
+secret store should hold. Whoever holds it authenticates as the user, so the screen never shows it: the object holds
+it, for the secret store.
 
 ```powershell
 $passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
-ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256 | Format-List
+$key = ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256
+$key
+$key.AuthKey
 ```
 
 ```Output
-Auth    : HmacSha256
-AuthKey : C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6
+Auth         Priv     Keys
+----         ----     ----
+HmacSha256            AuthKey (32 bytes, withheld)
+C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6
 ```
 
 ## 25. Export a monitoring template

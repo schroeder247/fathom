@@ -202,7 +202,10 @@ public sealed class OneShapeTests
         Assert.Equal(["branch", "hq"], bound.Environments["lab"].Scopes.Keys.Order(StringComparer.Ordinal));
     }
 
-    /// <summary>The verbs that write the root's sections are exactly the sections, so nothing at the root reads as a scope's word.</summary>
+    /// <summary>
+    /// The verbs that write the root's sections are exactly the sections — the core's own, and a part's by its name
+    /// (<c>GetSection</c>, <c>WithSection</c>) — so nothing at the root reads as a scope's word.
+    /// </summary>
     [Fact]
     public void Only_the_roots_own_sections_are_reachable_at_the_root()
     {
@@ -212,7 +215,7 @@ public sealed class OneShapeTests
             .Select(method => method.Name)];
 
         Assert.Equal(
-            ["AddUser", "Agent", "Channel", "Environment", "Policy", "Receiver", "Sink", "Watch", "WithApi", "WithExchange", "WithIdentify", "WithLogging", "WithMibs", "WithSecurity"],
+            ["AddUser", "Agent", "Channel", "Environment", "GetSection", "Policy", "Receiver", "Sink", "Watch", "WithApi", "WithExchange", "WithIdentify", "WithLogging", "WithMibs", "WithSection", "WithSecurity"],
             reachable.Order(StringComparer.Ordinal));
     }
 }

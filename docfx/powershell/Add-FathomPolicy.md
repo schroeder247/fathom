@@ -77,13 +77,13 @@ Two policies over the lab, assigned nowhere and so in force everywhere: both swi
 ```powershell
 $configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomPolicy -Name off -When 'Name == "core-2"' -Effect Deny
 Set-FathomContext -Properties $configuration
-(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName | Format-Table Target, Object, Value
+(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName
 ```
 
 ```Output
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
 ```
 
 A Deny policy leaves core-2 out of the context: reading every target reads core-1 alone.
@@ -91,7 +91,7 @@ A Deny policy leaves core-2 out of the context: reading every target reads core-
 ### EXAMPLE 4
 ```powershell
 $configuration = New-FathomConfiguration |
-    Add-FathomPolicy -Name flapping -Observed 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
+    Add-FathomPolicy -Name flapping -Observed 'Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
     Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Watches = 'neighbours'; Tags = @{ lldp = 'yes' } }
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
@@ -101,7 +101,7 @@ Get-Content -Path ./fathom.yaml
 Fathom:
   Policies:
     flapping:
-      Observed: Object.Name == "ifOperStatus" && Value.ToInt64() == 2
+      Observed: Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2
       Holds: 00:05:00
       Effect: Audit
       Log:

@@ -12,7 +12,7 @@ namespace Fathom;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>await foreach (var s in env.GetAsync(["sysDescr"]).Where("Value.ToString().Contains(\"Linux\")"))</c>
+/// <c>await foreach (var s in env.GetAsync(["sysDescr"]).Where("Value.ToString(null).Contains(\"Linux\")"))</c>
 /// </para>
 /// <para>
 /// Extensions rather than members, because the query is a fact about a <i>stream of samples</i> and not

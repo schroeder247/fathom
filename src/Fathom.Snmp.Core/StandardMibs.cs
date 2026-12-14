@@ -33,3 +33,15 @@ public static partial class EntityMib;
 /// <summary>HOST-RESOURCES-MIB (RFC 2790): storage, processors, running software.</summary>
 [MibModule("HOST-RESOURCES-MIB")]
 public static partial class HostResourcesMib;
+
+/// <summary>OSPF-MIB (RFC 4750): the router's OSPF identity and its neighbours (<c>ospfNbrTable</c>) — who it is adjacent to, and in what state.</summary>
+[MibModule("OSPF-MIB")]
+public static partial class OspfMib;
+
+/// <summary>BGP4-MIB (RFC 4273): the speaker's identity and AS, and its peers (<c>bgpPeerTable</c>) — who it exchanges routes with, and in what state.</summary>
+[MibModule("BGP4-MIB")]
+public static partial class Bgp4Mib;
+
+/// <summary>ISIS-MIB (RFC 4444): the system's IS-IS identity and its adjacencies (<c>isisISAdjTable</c>, with their addresses) — who it is adjacent to, and in what state.</summary>
+[MibModule("ISIS-MIB")]
+public static partial class IsisMib;

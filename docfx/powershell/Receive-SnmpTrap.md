@@ -37,12 +37,9 @@ The lab the examples below run against is described in about_Fathom.
 ### EXAMPLE 1
 ```powershell
 Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 256 } }
-$receiver = (Get-FathomContext).Receivers.Create('traps')
-$sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
-$linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
-$ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
+$manager = (Get-FathomContext).Receivers.Create('traps').EndPoint.ToString()
 $uptime = (Get-SnmpValue -Target core-1 -Object sysUpTime).Value
-$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 } -Uptime $uptime
 Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notification, Uptime, Payload
 ```
 
@@ -52,12 +49,12 @@ Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notificatio
 TrapV2 linkDown     3.04:05:06 ifIndex.2 = 2
 ```
 
-A receiver on a free loopback port, a trap sent to it as core-1 would send one (its second port went down), and the trap as it arrived. The context declares one receiver, so -Receiver is not needed.
+A receiver on a free loopback port, a trap sent to it with Send-SnmpTrap as core-1 would send one (its second port went down), and the trap as it arrived. The context declares one receiver, so -Receiver is not needed.
 
 ### EXAMPLE 2
 ```powershell
-$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
-$null = [Fathom.SnmpNotifications]::Inform($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 } -Uptime $uptime
+Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 } -Uptime $uptime -Inform
 Receive-SnmpTrap -Receiver traps -First 2 -Timeout 5s | Where-Object -Property Kind -EQ -Value InformRequest | Format-List -Property Kind, Notification, Payload
 ```
 
@@ -67,7 +64,7 @@ Notification : linkDown
 Payload      : ifIndex.2 = 2
 ```
 
-With the receiver and sender of Example 1: a trap and an inform, both waiting in the receiver's buffer by the time it is read, and only the inform kept.
+With the receiver of Example 1: a trap and an inform, both waiting in the receiver's buffer by the time it is read, and only the inform kept.
 
 ### EXAMPLE 3
 ```powershell
@@ -157,6 +154,8 @@ One per trap or inform, as it arrived.
 Binding port 162, where devices send by default, needs privileges (root, or CAP_NET_BIND_SERVICE, on Linux). A service that reacts to notifications is the C# side: the receiver is an IAsyncEnumerable<SnmpNotification>, and the SDK's how-to "Traps and informs" shows it.
 
 ## RELATED LINKS
+
+[Send-SnmpTrap](Send-SnmpTrap.md)
 
 [Set-FathomContext](Set-FathomContext.md)
 

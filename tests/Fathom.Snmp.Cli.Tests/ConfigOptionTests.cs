@@ -70,12 +70,12 @@ public sealed class ConfigOptionTests : IAsyncLifetime
 
         (int code, string output, string error) = await Cli.RunAsync("get", "core-1", "sysName.0", "--config", configuration);
         Assert.Equal(0, code);
-        Assert.Contains("core-1\tsysName.0 = core-1", output, StringComparison.Ordinal);
+        Assert.Contains("core-1\tsysName = core-1", output, StringComparison.Ordinal);
         Assert.Equal("", error);
 
         (code, output, _) = await Cli.RunAsync("walk", "acme/hq", "system", "--config", configuration);
         Assert.Equal(0, code);
-        Assert.Contains("sysDescr.0 = a served switch", output, StringComparison.Ordinal);
+        Assert.Contains("sysDescr = a served switch", output, StringComparison.Ordinal);
 
         (code, _, error) = await Cli.RunAsync("get", "edge-9", "sysName.0", "--config", configuration);
         Assert.Equal(2, code);
@@ -131,7 +131,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
 
         Assert.Equal("", error);
         Assert.Equal(0, code);
-        Assert.Contains("tc\tsysName.0 = core-1", output, StringComparison.Ordinal);
+        Assert.Contains("tc\tsysName = core-1", output, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -213,6 +213,18 @@ public sealed class ConfigOptionTests : IAsyncLifetime
         Assert.Contains("lookup: ifDescr", output, StringComparison.Ordinal);
     }
 
+    /// <summary>A scope's Prometheus module takes its name from --template-name, as a device's does; the scope's name otherwise.</summary>
+    [Fact]
+    public async Task A_prometheus_scope_export_is_named_by_template_name()
+    {
+        (int named, string output, _) = await Cli.RunAsync("export", "acme", "--config", Configuration(".yaml"), "--format", "prometheus", "--template-name", "acme_switches");
+        (int unnamed, string fallback, _) = await Cli.RunAsync("export", "acme", "--config", Configuration(".yaml"), "--format", "prometheus");
+
+        Assert.Equal((0, 0), (named, unnamed));
+        Assert.Contains("  acme_switches:", output, StringComparison.Ordinal);
+        Assert.Contains("  acme:", fallback, StringComparison.Ordinal);
+    }
+
     /// <summary>The commands that read the configuration's tree say they need one, naming <c>--config</c>.</summary>
     [Theory]
     [InlineData("identify")]
@@ -256,8 +268,8 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     /// reads one, so the configuration is the context and the address is the device.
     /// </summary>
     [Theory]
-    [InlineData("get", "sysName.0", "sysName.0 = core-1")]
-    [InlineData("walk", "system", "sysName.0 = core-1")]
+    [InlineData("get", "sysName.0", "sysName = core-1")]
+    [InlineData("walk", "system", "sysName = core-1")]
     [InlineData("table", "ifTable", "eth0")]
     [InlineData("export", "system", "zabbix_export")]
     public async Task With_a_configuration_a_host_name_resolves(string verb, string what, string expected)
@@ -346,6 +358,54 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// <b><c>routing &lt;target&gt;</c> prints who the router talks routing to</b>, as <c>Get-SnmpRoutingNeighbor</c>
+    /// returns them: the protocol, the neighbour's router id, its address, the state and a BGP peer's AS; <c>--protocol</c>
+    /// reads one, and a word that is not one is a usage error naming the three.
+    /// </summary>
+    [Fact]
+    public async Task Routing_of_a_target_prints_its_routing_neighbours()
+    {
+        await using ISnmpListener router = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysDescr = "a served router", SysName = "edge-1", SysObjectID = Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), SysUpTime = TimeSpan.FromMinutes(1) })
+            .With(SnmpVariableSet.From([new OspfMib.OspfNbrEntry { Index = Oid.Parse("10.40.0.2.0"), OspfNbrIpAddr = System.Net.IPAddress.Parse("10.40.0.2"), OspfNbrRtrId = System.Net.IPAddress.Parse("10.255.0.2"), OspfNbrState = OspfMib.OspfNbrStateValue.Full }]))
+            .With(SnmpVariableSet.From([new Bgp4Mib.BgpPeerEntry { Index = Oid.Parse("192.0.2.1"), BgpPeerIdentifier = System.Net.IPAddress.Parse("192.0.2.1"), BgpPeerState = Bgp4Mib.BgpPeerStateValue.Established, BgpPeerRemoteAddr = System.Net.IPAddress.Parse("192.0.2.1"), BgpPeerRemoteAs = 64500 }]))
+            .Serve();
+        string path = Path.Combine(_folder, "routing.yaml");
+        File.WriteAllText(path, $$"""
+            Fathom:
+              Environments:
+                acme:
+                  Targets:
+                    - { Name: edge-1, Address: "127.0.0.1:{{router.EndPoint.Port}}" }
+            """);
+
+        (int code, string output, string error) = await Cli.RunAsync("routing", "edge-1", "--config", path);
+
+        Assert.Equal("", error);
+        Assert.Equal(0, code);
+        Assert.Contains("ospf\t10.255.0.2\t10.40.0.2\tfull", output, StringComparison.Ordinal);
+        Assert.Contains("bgp\t192.0.2.1\t192.0.2.1\testablished\tAS 64500", output, StringComparison.Ordinal);
+
+        (code, output, _) = await Cli.RunAsync("routing", "edge-1", "--protocol", "BGP", "--output", "csv", "--config", path);
+        Assert.Equal(0, code);
+        Assert.Equal(["target,protocol,neighbor,address,state,up,remote_as", "edge-1,bgp,192.0.2.1,192.0.2.1,established,true,64500"], output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+        // As JSON, the values as they are: up a boolean, the AS a number, what an OSPF neighbour has no AS for null.
+        (code, output, _) = await Cli.RunAsync("routing", "edge-1", "--output", "json", "--config", path);
+        Assert.Equal(0, code);
+        using (System.Text.Json.JsonDocument json = System.Text.Json.JsonDocument.Parse(output))
+        {
+            System.Text.Json.JsonElement ospf = json.RootElement[0], bgp = json.RootElement[1];
+            Assert.Equal(System.Text.Json.JsonValueKind.True, ospf.GetProperty("up").ValueKind);
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, ospf.GetProperty("remote_as").ValueKind);
+            Assert.Equal(64500, bgp.GetProperty("remote_as").GetInt64());
+        }
+
+        (code, _, error) = await Cli.RunAsync("routing", "edge-1", "--protocol", "eigrp", "--config", path);
+        Assert.Equal(2, code);
+        Assert.Contains("--protocol takes ospf, bgp or isis, not 'eigrp'", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// <c>get</c> over a scope with a dark device prints what answered, names the dark one on stderr and exits 1: the
     /// read goes on past the device that failed, where it used to end on it, and the failure is never printed as a value
     /// (PHILOSOPHY-APPLIED §7.3).
@@ -416,7 +476,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
         (int code, string output, string error) = await Cli.RunAsync("walk", "acme", "system", "--page-size", "2", "--config", path);
 
         Assert.Equal(6, code);
-        Assert.Contains("core-1\tsysName.0", output, StringComparison.Ordinal);
+        Assert.Contains("core-1\tsysName = ", output, StringComparison.Ordinal);
         Assert.DoesNotContain("dark-1", output, StringComparison.Ordinal);
         Assert.Contains("dark-1", error, StringComparison.Ordinal);
     }
@@ -464,10 +524,10 @@ public sealed class ConfigOptionTests : IAsyncLifetime
                 system: { Objects: [ sysName.0 ], Interval: 00:00:01, Rules: [ { When: 'Object.Name == "sysName.0"', Level: Warning, Message: RULE-FIRED sysName seen } ] }
             """);
 
-        (string output, string error) = await RunBinaryUntilAsync("RULE-FIRED", "sysName.0 = core-1", "watch", "--config", path);
+        (string output, string error) = await RunBinaryUntilAsync("RULE-FIRED", "sysName = core-1", "watch", "--config", path);
 
         Assert.Contains("RULE-FIRED sysName seen: acme/", error, StringComparison.Ordinal);
-        Assert.Contains("core-1\tsysName.0 = core-1", output, StringComparison.Ordinal);
+        Assert.Contains("core-1\tsysName = core-1", output, StringComparison.Ordinal);
         Assert.DoesNotContain("RULE-FIRED", output, StringComparison.Ordinal);
     }
 
@@ -481,7 +541,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     {
         (string output, string error) = await RunBinaryUntilAsync(null, null, "get", $"127.0.0.1:{_device.EndPoint.Port}", "sysName.0");
 
-        Assert.Equal("sysName.0 = core-1", output.Trim());
+        Assert.Equal("sysName = core-1", output.Trim());
         Assert.Equal("", error.Trim());
     }
 

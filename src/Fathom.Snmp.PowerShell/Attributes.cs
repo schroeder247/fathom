@@ -99,8 +99,8 @@ public sealed class IntervalTransformationAttribute : ArgumentTransformationAttr
     // on what `500ms` and `5m` mean.
     private static TimeSpan Parse(string text)
     {
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
-            return TimeSpan.FromSeconds(seconds);
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0 && FathomDuration.FromSeconds(seconds) is { } bare)
+            return bare;
         return FathomDuration.TryParse(text)
             ?? throw new ArgumentTransformationMetadataException($"'{text}' is not an interval: expected 30, 500ms, 30s, 5m, 1h or 00:00:30");
     }

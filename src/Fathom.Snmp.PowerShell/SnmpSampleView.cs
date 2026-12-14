@@ -59,6 +59,28 @@ public static class SnmpSampleView
     /// <param name="sample">The sample, as the shell holds it.</param>
     public static SnmpValue Raw(PSObject sample) => Sample(sample).Value;
 
+    /// <summary>
+    /// The object a sample read, as a view names it: a scalar by its bare name (<c>sysName</c>, its one instance being
+    /// <c>.0</c>), anything else with its instance (<c>ifDescr.2</c>). <c>Object.Name</c> keeps the instance.
+    /// </summary>
+    /// <param name="sample">The sample, as the shell holds it.</param>
+    public static string ObjectName(PSObject sample)
+    {
+        SnmpVariableSample read = Sample(sample);
+        return Definition(read) is { } definition && definition.IsScalarInstance(read.Object.Oid) ? definition.Name : read.Object.Name;
+    }
+
+    /// <summary>A variable of a set — a recording, a snapshot — named as a sample's object is: a scalar bare.</summary>
+    /// <param name="entry">The variable.</param>
+    public static string EntryName(SnmpVariableEntry entry) => Named(Mib, entry.Oid, entry.Name);
+
+    /// <summary>
+    /// What is at an OID as a person reads it: a scalar's one instance by the scalar's name (<c>sysName</c>,
+    /// <c>sysUpTime</c>), anything else by <paramref name="name"/>, its name with its instance.
+    /// </summary>
+    internal static string Named(SnmpMib mib, Oid oid, string name)
+        => oid.Count > 1 && oid.Arcs[^1] == 0 && mib.Find(new Oid(oid.Arcs[..^1].ToArray())) is { } scalar && scalar.IsScalarInstance(oid) ? scalar.Name : name;
+
     private static SnmpVariableSample Sample(PSObject sample)
     {
         ArgumentNullException.ThrowIfNull(sample);

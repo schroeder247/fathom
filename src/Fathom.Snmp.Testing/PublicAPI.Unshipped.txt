@@ -1,0 +1,12 @@
+#nullable enable
+Fathom.FakeSnmpAgent
+Fathom.FakeSnmpAgent.Decline(int count) -> void
+Fathom.FakeSnmpAgent.FakeSnmpAgent(Fathom.ISnmpAgent! agent) -> void
+Fathom.FakeSnmpAgent.FakeSnmpAgent(Fathom.ISnmpAgent! agent, System.TimeProvider! clock) -> void
+Fathom.FakeSnmpAgent.FakeSnmpAgent(Fathom.SnmpVariableSet! values) -> void
+Fathom.FakeSnmpAgent.HandleAsync(Fathom.Snmp.SnmpMessage! request, Fathom.SnmpRequestContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.Snmp.SnmpMessage?>
+Fathom.FakeSnmpAgent.Latency.get -> System.TimeSpan
+Fathom.FakeSnmpAgent.Latency.set -> void
+Fathom.FakeSnmpAgent.Requests.get -> System.Collections.Generic.IReadOnlyList<Fathom.Snmp.SnmpMessage!>!
+Fathom.FakeSnmpAgent.Silent.get -> bool
+Fathom.FakeSnmpAgent.Silent.set -> void

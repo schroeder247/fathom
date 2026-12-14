@@ -11,7 +11,9 @@ namespace Fathom.Samples.Lab;
 /// <summary>
 /// <b>The lab every PowerShell example runs against.</b> Two switches, <c>core-1</c> and <c>core-2</c>, cabled
 /// to each other: each answers SNMPv2-MIB, IF-MIB, LLDP-MIB and IP-MIB, says over LLDP who is on its uplink,
-/// and holds one entry in its ARP cache. The values are fixed, so a read prints the same thing every time.
+/// and holds one entry in its ARP cache. They route too: OSPF and IS-IS to each other over the cable, and iBGP
+/// between their loopbacks (OSPF-MIB, ISIS-MIB, BGP4-MIB), with core-1 holding two upstream BGP sessions, one up
+/// and one not. The values are fixed, so a read prints the same thing every time.
 /// </summary>
 /// <remarks>
 /// <c>dotnet run --project samples/Lab</c> serves them on <c>127.0.0.1:1161</c> and <c>127.0.0.1:1162</c> for a
@@ -37,12 +39,66 @@ public static class LabDevices
     {
         ISnmpListener second = Switch("core-2", ChassisB, "dc-a, rack 5",
             [("Gi1/0/24", IfMib.IfOperStatusValue.Up, 7_340_032u), ("Gi1/0/23", IfMib.IfOperStatusValue.Up, 1_048_576u)],
-            ChassisA, "Gi1/0/1", "core-1", null).Serve(core2, Community, writeCommunity: Community);   // a lab: the read community writes too
+            ChassisA, "Gi1/0/1", "core-1", null)
+            .With(Router("10.255.0.2", "10.40.0.1", "10.255.0.1", [("10.255.0.1", "10.255.0.1", Bgp4Mib.BgpPeerStateValue.Established, 64512)]))
+            .Serve(core2, Community, writeCommunity: Community);   // a lab: the read community writes too
         ISnmpListener first = Switch("core-1", ChassisA, "dc-a, rack 4",
             [("Gi1/0/1", IfMib.IfOperStatusValue.Up, 5_242_880u), ("Gi1/0/2", IfMib.IfOperStatusValue.Down, 0u)],
-            ChassisB, "Gi1/0/24", "core-2", second.EndPoint.Address).Serve(core1, Community, writeCommunity: Community);   // a lab: the read community writes too
+            ChassisB, "Gi1/0/24", "core-2", second.EndPoint.Address)
+            .With(Router("10.255.0.1", "10.40.0.2", "10.255.0.2",
+            [
+                ("10.255.0.2", "10.255.0.2", Bgp4Mib.BgpPeerStateValue.Established, 64512),       // iBGP to core-2's loopback
+                ("192.0.2.1", "192.0.2.1", Bgp4Mib.BgpPeerStateValue.Established, 64500),         // an upstream
+                ("198.51.100.1", "0.0.0.0", Bgp4Mib.BgpPeerStateValue.Active, 64501),             // a second upstream, not up
+            ]))
+            .Serve(core1, Community, writeCommunity: Community);   // a lab: the read community writes too
         return (first, second);
     }
+
+    // One switch as a router, as OSPF-MIB, BGP4-MIB and ISIS-MIB describe it: its router id (the IS-IS system id made from
+    // it the usual way, 10.255.0.1 as 0102.5500.0001), the other switch as its OSPF neighbour and IS-IS adjacency across
+    // the cable, and its BGP sessions, all in AS 64512.
+    private static SnmpVariableSet Router(string routerId, string neighborAddress, string neighborId, (string Address, string Identifier, Bgp4Mib.BgpPeerStateValue State, int RemoteAs)[] peers)
+    {
+        SnmpVariableSet own = SnmpVariableSet.From(
+        [
+            new Varbind(OspfMib.OspfRouterId.Instance.ToOid(), SnmpValue.IpAddress(IPAddress.Parse(routerId))),
+            new Varbind(Bgp4Mib.BgpLocalAs.Instance.ToOid(), SnmpValue.Integer(64512)),
+            new Varbind(Bgp4Mib.BgpIdentifier.Instance.ToOid(), SnmpValue.IpAddress(IPAddress.Parse(routerId))),
+            new Varbind(IsisMib.IsisSysID.Instance.ToOid(), SnmpValue.OctetString(SystemId(routerId))),
+        ]);
+
+        SnmpVariableSet ospf = SnmpVariableSet.From(
+        [
+            new OspfMib.OspfNbrEntry { Index = Oid.Parse($"{neighborAddress}.0"), OspfNbrIpAddr = IPAddress.Parse(neighborAddress), OspfNbrRtrId = IPAddress.Parse(neighborId), OspfNbrPriority = 1, OspfNbrState = OspfMib.OspfNbrStateValue.Full },
+        ]);
+
+        SnmpVariableSet bgp = SnmpVariableSet.From(peers.Select(peer => new Bgp4Mib.BgpPeerEntry
+        {
+            Index = Oid.Parse(peer.Address),
+            BgpPeerIdentifier = IPAddress.Parse(peer.Identifier),
+            BgpPeerState = peer.State,
+            BgpPeerAdminStatus = Bgp4Mib.BgpPeerAdminStatusValue.Start,
+            BgpPeerRemoteAddr = IPAddress.Parse(peer.Address),
+            BgpPeerRemoteAs = peer.RemoteAs,
+        }).ToArray());
+
+        // The system id is six octets that are not text, so the adjacency is written as its two cells rather than a typed row.
+        SnmpVariableSet isis = SnmpVariableSet.From(
+        [
+            new Varbind(IsisMib.IsisISAdjState.Oid.Concat(Oid.Parse("1.1")), SnmpValue.Integer((long)IsisMib.IsisISAdjStateValue.Up)),
+            new Varbind(IsisMib.IsisISAdjNeighSysID.Oid.Concat(Oid.Parse("1.1")), SnmpValue.OctetString(SystemId(neighborId))),
+        ]).With(SnmpVariableSet.From(
+        [
+            new IsisMib.IsisISAdjIPAddrEntry { Index = Oid.Parse("1.1.1"), IsisISAdjIPAddrType = IsisMib.InetAddressType.Ipv4, IsisISAdjIPAddrAddress = IPAddress.Parse(neighborAddress) },
+        ]));
+
+        return own.With(ospf).With(bgp).With(isis);
+    }
+
+    // 10.255.0.1 -> 0102.5500.0001: each octet as three decimal digits, the twelve digits read as six bytes of hex.
+    private static byte[] SystemId(string routerId)
+        => Convert.FromHexString(string.Concat(IPAddress.Parse(routerId).GetAddressBytes().Select(b => b.ToString("D3", System.Globalization.CultureInfo.InvariantCulture))));
 
     // One switch as SNMPv2-MIB, IF-MIB, LLDP-MIB and IP-MIB describe it. Port 1 is the uplink to the other switch.
     private static SnmpVariableSet Switch(

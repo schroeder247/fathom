@@ -84,6 +84,24 @@ public sealed partial class FathomConfiguration
 
     /// <summary>What wraps every channel this context mints.</summary>
     internal List<Func<ISnmpChannel, ISnmpChannel>> ChannelDecorators { get; } = [];
+
+    /// <summary>
+    /// <b>The sections parts beyond the core read</b> — <c>Store</c>, <c>AgentX</c>, any a part claims with
+    /// <c>AddFathomSection</c> — held as the configuration said them and written beside the core's keys, so the one object
+    /// carries the whole configuration: a file read into it, a hashtable cast to it and a fluent chain that wrote it leave
+    /// by every exit (<see cref="ToDictionary"/>, a context, an export) with those sections still in them. Internal, and
+    /// extension data rather than a key: the core does not know the parts' types, so a part reads its section with
+    /// <see cref="FathomConfigurationExtensions.GetSection"/> and writes it with <c>WithSection</c>. A field, because the
+    /// configuration binder's generator walks every property of the type it binds, internal ones included, and has no
+    /// binding for JSON; the JSON contract, which writes it, reads fields it is told to.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonExtensionData]
+    [System.Text.Json.Serialization.JsonInclude]
+    internal Dictionary<string, System.Text.Json.JsonElement>? Parts;
+
+    /// <summary>A part's section as this configuration holds it, as a tree of its own; <see langword="null"/> when it holds none.</summary>
+    internal System.Text.Json.Nodes.JsonNode? Part(string name)
+        => Parts is not null && Parts.TryGetValue(name, out System.Text.Json.JsonElement held) ? System.Text.Json.Nodes.JsonNode.Parse(held.GetRawText()) : null;
 }
 
 /// <summary>
@@ -96,7 +114,7 @@ internal sealed record SnmpInlineModule(string Name, string Text);
 
 /// <summary>
 /// <b>When the tree asks its devices what they are.</b> Declared, the host identifies every device when it
-/// starts (<c>sysObjectID</c>, <c>sysORTable</c>) and follows every <c>Discover: lldp://…</c> that many hops
+/// starts (<c>sysObjectID</c>, <c>sysORTable</c>) and follows every neighbour source (<c>Discover: lldp://…</c>, <c>ospf://…</c>, <c>bgp://…</c>, <c>isis://…</c>) that many hops
 /// out, then again on <see cref="Every"/> when one is given — the only times those reads happen. A query
 /// never sends them; a policy's <c>Implements(...)</c> reads what the last pass recorded on the target.
 /// </summary>
@@ -106,7 +124,7 @@ public sealed class SnmpIdentifyOptions
     /// <summary>How often to ask again, so a device whose firmware changed is seen; once, at start, when unset.</summary>
     public TimeSpan? Every { get; set; }
 
-    /// <summary>How many cables out an exploration follows from each <c>lldp://</c> seed; one by default.</summary>
+    /// <summary>How many hops out an exploration follows from each neighbour source's seed; one by default.</summary>
     [System.ComponentModel.DataAnnotations.Range(1, 16, ErrorMessage = "Identify:Hops must be between 1 and 16")]
     public int Hops { get; set; } = 1;
 }
@@ -389,7 +407,8 @@ public sealed class FathomScopeOptions : IFathomScopeWords, IFathomNamedOptions
 /// <b>Where a scope's targets come from, when it does not list them.</b> A service name the framework's service
 /// discovery resolves — <c>snmp://switches</c> through the <c>Services:</c> section of configuration
 /// (<c>Services:switches:snmp: [10.0.0.1, 10.0.0.2:1161]</c>), a network to sweep (<c>10.0.0.0/24</c>), the
-/// cables out of a seed (<c>lldp://core-1</c>), or a bare hostname as one target — and the words every
+/// cables out of a seed (<c>lldp://core-1</c>), the routers a seed routes with (<c>ospf://core-1</c>,
+/// <c>bgp://core-1</c>, <c>isis://core-1</c>), or a bare hostname as one target — and the words every
 /// discovered target is spoken to with. Followed: a target that appears at the source appears in the scope,
 /// and one that leaves, leaves.
 /// </summary>
@@ -402,7 +421,7 @@ public sealed class FathomDiscoverOptions
     /// <summary>
     /// <b>The networks this source may discover into</b> — <c>Networks: [10.0.0.0/8, 192.168.0.0/16]</c>, in CIDR
     /// notation, the way <c>Agents:Communities</c> names one. A discovered address in none of them does not
-    /// become a target. <b>A neighbour source (<c>lldp://</c>) must name at least one</b>, and
+    /// become a target. <b>A neighbour source (<c>lldp://</c>, <c>ospf://</c>, <c>bgp://</c>, <c>isis://</c>) must name at least one</b>, and
     /// <c>Networks: [0.0.0.0/0, ::/0]</c> is how a configuration says "every address there is" — out loud, on
     /// purpose. Both prefixes, because membership is per family:
     /// <see cref="System.Net.IPNetwork.Contains(System.Net.IPAddress)"/> answers <see langword="false"/> across
@@ -413,7 +432,7 @@ public sealed class FathomDiscoverOptions
     /// <para>
     /// Every other source states its own extent: a sweep is a prefix, refused wider than
     /// <see cref="SnmpNetworkEndpoints.NarrowestPrefix"/>; the <c>Services:</c> section is a list somebody wrote;
-    /// a hostname is one device. A neighbour source states nothing — <c>lldp://</c> follows whatever a device
+    /// a hostname is one device. A neighbour source states nothing — <c>lldp://</c> and the routing schemes follow whatever a device
     /// advertises, and a neighbour may advertise an address in somebody else's space: a provider's edge, a
     /// handset, somebody's lab. <c>Identify:Hops</c> bounds how far out an exploration walks and never how wide,
     /// so a seed in a well-connected estate reaches as far as the estate speaks LLDP.
@@ -715,9 +734,9 @@ public sealed class SnmpSecurityOptions
 /// <summary>One USM user: who to authenticate as, and with what.</summary>
 /// <remarks>
 /// The passphrases are <see cref="SecretAttribute">secrets</see>: they are sealed the moment they leave this
-/// row and never held as strings. A deployment that would rather not put them in a file at all points
-/// <c>AddSnmpUsers</c> at an <see cref="IUsmUserStore"/> instead — a directory, systemd credentials, a
-/// keyring — and the rest of the graph is unchanged.
+/// row and never held as strings. A deployment that would rather not put them in a file at all registers an
+/// <see cref="IUsmUserStore"/> instead — <c>UsmUsers.FromDirectory</c>, <c>UsmUsers.FromSystemdCredentials</c>,
+/// <c>KeyringUsmUserStore</c> — and the rest of the graph is unchanged.
 /// </remarks>
 public sealed class SnmpUserOptions
 {
@@ -791,7 +810,8 @@ public sealed class SnmpAgentOptions : IFathomNamedOptions
     public IList<string> WriteUsers { get; } = [];
 
     /// <summary>
-    /// What it serves, as a file: a variable set saved as JSON (<see cref="SnmpVariableSet.ToJson"/>) — a
+    /// What it serves, as a file: a recording (<c>.snmprec</c>, as <c>fathom snapshot</c> writes one) or a variable set
+    /// saved as JSON (<see cref="SnmpVariableSet.ToJson"/>), by its extension (<see cref="SnmpVariableSet.Load"/>) — a
     /// capture served as a simulator. Relative to the working directory. Code supplies anything richer
     /// (<c>AddSnmpAgent</c>); an agent is given one or the other.
     /// </summary>

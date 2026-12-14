@@ -102,8 +102,9 @@ By hand you own the lifetime and the wiring. The container adds five things you 
    `Reconcile` adds the targets that appeared, retires the ones that left, and keeps every reader attached; a
    running `FathomMonitor` sees the new leaves on its next tick. [Run as a service](../how-to/run-as-a-service.md) shows it.
 3. **Discovery.** A scope may say `Discover: { Service: "snmp://switches" }` instead of listing targets.
-   `FathomDiscovery` resolves the name through the framework's service discovery (the `Services:` section, DNS
-   SRV, a bare host name) and asks the environment to compose again when the answer changes.
+   `FathomDiscovery` resolves the name through the framework's service discovery (the `Services:` section, or a
+   bare host name, which the operating system looks up) and asks the environment to compose again when the answer
+   changes.
 4. **The shared wire.** One `UdpSnmpExchange` for every channel, one `FathomRateLimits` for every target's
    `Rate` and `InFlight`, one `ISnmpChannelFactory` that applies the target's `Retries`, `Breaker` and
    `Deadline` at its exchange and wraps every channel with the MIB and the registered decorators.

@@ -525,7 +525,6 @@ licences' texts are under [Licence texts](#licence-texts), and a notice file a c
 | Component | Version | Licence | Copyright | Source | Command line | Module |
 | --- | --- | --- | --- | --- | :-: | :-: |
 | .NET runtime (Microsoft.NETCore.App) | 10.0.x | MIT | Copyright (c) .NET Foundation and Contributors; © Microsoft Corporation. All rights reserved. | [dotnet/runtime](https://github.com/dotnet/runtime) | ✓ |  |
-| DnsClient | 1.8.0 | Apache-2.0 | Copyright (c) 2024 Michael Conrad | [MichaCo/DnsClient.NET@f1e7ca33](https://github.com/MichaCo/DnsClient.NET/tree/f1e7ca33d713dc3bc70e7b3664aa3a2b6c090d5d) | ✓ | ✓ |
 | Microsoft.AspNetCore.Cryptography.Internal | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/dotnet@70751fcf](https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80) | ✓ | ✓ |
 | Microsoft.AspNetCore.DataProtection | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/dotnet@70751fcf](https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80) | ✓ | ✓ |
 | Microsoft.AspNetCore.DataProtection.Abstractions | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/dotnet@70751fcf](https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80) | ✓ | ✓ |
@@ -576,7 +575,6 @@ licences' texts are under [Licence texts](#licence-texts), and a notice file a c
 | Microsoft.Extensions.Resilience | 11.1.0 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/extensions@ec513f28](https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7) | ✓ | ✓ |
 | Microsoft.Extensions.ServiceDiscovery | 11.1.0 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/extensions@ec513f28](https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7) | ✓ | ✓ |
 | Microsoft.Extensions.ServiceDiscovery.Abstractions | 11.1.0 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/extensions@ec513f28](https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7) | ✓ | ✓ |
-| Microsoft.Extensions.ServiceDiscovery.Dns | 11.1.0 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/extensions@ec513f28](https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7) | ✓ | ✓ |
 | Microsoft.Extensions.Telemetry | 11.1.0 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/extensions@ec513f28](https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7) | ✓ | ✓ |
 | Microsoft.Extensions.Telemetry.Abstractions | 11.1.0 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/extensions@ec513f28](https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7) | ✓ | ✓ |
 | Polly.Core | 8.7.0 | BSD-3-Clause | Copyright (c) 2015-2026, App vNext | [App-vNext/Polly@a824c6b9](https://github.com/App-vNext/Polly/tree/a824c6b9258daa2879b8fa2ea768bf06bd5e6cf0) | ✓ | ✓ |

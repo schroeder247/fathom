@@ -44,7 +44,7 @@ Fathom:
 
   Policies:                       # enforcement: a condition and an effect, in force everywhere unless assigned somewhere
     loopback-retries:
-      When: ResolvedEndPoint.Address.ToString().StartsWith("127.")   # by where the device is
+      When: In("127.0.0.0/8")                                          # by where the device is
       Effect: Modify
       Set:
         Retries: 1                # ... so every device on loopback retries once, in whatever scope it sits

@@ -9,7 +9,7 @@ namespace Fathom.PowerShell;
 
 /// <summary>What a device says it is, or what every device in the context says: <c>sysObjectID</c>, the enterprise, the modules it implements.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpIdentity", DefaultParameterSetName = "All")]
-[OutputType(typeof(PSObject))]
+[OutputType("Fathom.SnmpIdentityView")]
 public sealed class GetSnmpIdentityCommand : PSCmdlet
 {
     /// <summary>One device, by name in the context; every device when omitted — and the tree composes again with the answers.</summary>
@@ -88,6 +88,28 @@ public sealed class GetSnmpNeighborCommand : SnmpCmdletBase
     }
 }
 
+/// <summary>Who a router talks routing to: its OSPF neighbours, BGP peers and IS-IS adjacencies, every state.</summary>
+[Cmdlet(VerbsCommon.Get, "SnmpRoutingNeighbor")]
+[OutputType(typeof(SnmpRoutingNeighbor))]
+public sealed class GetSnmpRoutingNeighborCommand : SnmpCmdletBase
+{
+    /// <summary>One protocol, <c>Ospf</c>, <c>Bgp</c> or <c>Isis</c>; every protocol when omitted.</summary>
+    [Parameter]
+    public SnmpRoutingProtocol? Protocol { get; set; }
+
+    /// <inheritdoc/>
+    protected override void ProcessTarget()
+    {
+        object target = Target is PSObject wrapped ? wrapped.BaseObject : Target;
+        ISnmpQueryable device = target is string name && Context.Environments.TryGet(name, out IFathomTargetNode? node) ? node : Open();
+        // Non-terminating, like every read: one dark router in a piped list must not end the read of the rest.
+        CancellationToken stopping = StoppingToken;
+        SnmpRoutingProtocol? protocol = Protocol;
+        if (!TryRun(async () => await device.RoutingNeighborsAsync(protocol, stopping).ConfigureAwait(false), out IReadOnlyList<SnmpRoutingNeighbor>? neighbors)) return;
+        foreach (SnmpRoutingNeighbor neighbor in neighbors) WriteObject(neighbor);
+    }
+}
+
 /// <summary>The cables between the devices of a scope: every device's neighbours joined to the scope's own devices.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpLink")]
 [OutputType(typeof(SnmpLink))]
@@ -115,7 +137,7 @@ public sealed class GetSnmpLinkCommand : PSCmdlet
 
 /// <summary>A device's neighbour cache (IP-MIB <c>ipNetToPhysicalTable</c>): which address is at which MAC, on which interface.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpArpEntry")]
-[OutputType(typeof(PSObject))]
+[OutputType("Fathom.SnmpArpEntry")]
 public sealed class GetSnmpArpEntryCommand : SnmpCmdletBase
 {
     /// <inheritdoc/>
@@ -158,16 +180,45 @@ internal static class SnmpArp
             entries.Add(entry);
         }
 
+        // The interface by the name an operator knows it by, read for the interfaces the cache names: ifName (IF-MIB's
+        // ifXTable), else ifDescr. A device that answers neither keeps its interface numbers.
+        Dictionary<int, string> names = InterfaceNames(device, [.. entries.Select(entry => (int)entry.Properties["Interface"].Value).Distinct()], cancellationToken);
+        foreach (PSObject entry in entries)
+            entry.Properties.Add(new PSNoteProperty("InterfaceName", names.GetValueOrDefault((int)entry.Properties["Interface"].Value)));
         return entries;
+    }
+
+    private static Dictionary<int, string> InterfaceNames(ISnmpQueryable device, int[] interfaces, CancellationToken cancellationToken)
+    {
+        // ifName first, the short name (Gi1/0/1), then ifDescr for what it left unnamed: two requests, so a device without
+        // IF-MIB's ifXTable -- whose v1 agent refuses the whole PDU for one missing name -- still names its interfaces.
+        var names = new Dictionary<int, string>();
+        foreach (string column in (string[])["ifName", "ifDescr"])
+        {
+            int[] unnamed = [.. interfaces.Where(index => !names.ContainsKey(index))];
+            if (unnamed.Length == 0) break;
+            try
+            {
+                foreach (SnmpVariableSample sample in device.GetAsync([.. unnamed.Select(index => SnmpMib.Default.Reference($"{column}.{index}"))], cancellationToken).ToBlockingEnumerable(cancellationToken))
+                    if (sample.Failure is null && !sample.Value.IsException && sample.Value.As<string>() is { Length: > 0 } text)
+                        names[(int)sample.Object.Oid.Arcs[^1]] = text;
+            }
+            catch (Exception unread) when (unread is SnmpException or TimeoutException or InvalidOperationException)
+            {
+                // The names are a courtesy: the entries stand without them, and the next column may still answer.
+            }
+        }
+
+        return names;
     }
 }
 
-/// <summary>Follow the cables: identify every device, and make each <c>lldp://</c> seed's neighbours targets, that many hops out.</summary>
+/// <summary>Follow the cables and the routing: identify every device, and make each neighbour source's neighbours (<c>lldp://</c>, <c>ospf://</c>, <c>bgp://</c>, <c>isis://</c>) targets, that many hops out.</summary>
 [Cmdlet(VerbsCommon.Find, "SnmpDevice")]
 [OutputType(typeof(SnmpTarget))]
 public sealed class FindSnmpDeviceCommand : PSCmdlet
 {
-    /// <summary>How many cables out to follow: 1 to 16.</summary>
+    /// <summary>How many hops out to follow from each neighbour source: 1 to 16.</summary>
     [Parameter(Position = 0)]
     [ValidateRange(1, 16)]
     public int Hops { get; set; } = 1;

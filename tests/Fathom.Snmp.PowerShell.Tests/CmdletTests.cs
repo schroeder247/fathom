@@ -383,6 +383,63 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Contains("Import-SnmpMib", refused.Exception.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A routing neighbour piped to a device cmdlet is the router at its address; an IS-IS adjacency that reports none is
+    /// refused naming it -- its system id is never taken for an address, though <c>0102.0304.0506</c> parses as one.
+    /// </summary>
+    [Fact]
+    public void A_piped_IS_IS_neighbour_without_an_address_is_refused_not_read_as_one()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("[Fathom.SnmpRoutingNeighbor]::new('core-1', 'Isis', '0102.0304.0506', $null, 'up', $true, $null) | Get-SnmpValue -Object sysName -Timeout 1s -Retries 0");
+
+        Assert.Empty(shell.Invoke());
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.Equal("NeighborNotAddressed", refused.FullyQualifiedErrorId.Split(',')[0]);
+        Assert.Contains("isis neighbour '0102.0304.0506' of core-1 reports no address", refused.Exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A routing neighbour that lost its type on the way (here Select-Object *) is still read as one: never as the row
+    /// whose Target column names the router that reported it, which would read that router once per neighbour.
+    /// </summary>
+    [Fact]
+    public void A_routing_neighbour_that_lost_its_type_is_still_read_as_one()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("[Fathom.SnmpRoutingNeighbor]::new('core-1', 'Isis', '0102.0304.0506', $null, 'up', $true, $null) | Select-Object -Property * | Get-SnmpValue -Object sysName -Timeout 1s -Retries 0");
+
+        Assert.Empty(shell.Invoke());
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.Equal("NeighborNotAddressed", refused.FullyQualifiedErrorId.Split(',')[0]);
+    }
+
+    /// <summary>A piped routing neighbour is reached at an address, so it takes this call's words as an address does: -User among them.</summary>
+    [Fact]
+    public void A_piped_routing_neighbour_takes_the_call_s_words()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("[Fathom.SnmpRoutingNeighbor]::new('core-1', 'Ospf', '10.255.0.9', [ipaddress]'192.0.2.9', 'full', $true, $null) | Get-SnmpValue -Object sysName -User nosuch");
+
+        string said;
+        try
+        {
+            shell.Invoke();
+            said = string.Join("; ", shell.Streams.Error.Select(e => e.ToString()));
+        }
+        catch (RuntimeException thrown)
+        {
+            said = thrown.Message;
+        }
+
+        Assert.Contains("'nosuch' is not a user the context declares", said, StringComparison.Ordinal);
+    }
+
     /// <summary>The pipeline is the point: a cmdlet's output is objects, deserialised on reception, so the shell's own verbs compose on names.</summary>
     [Fact]
     public void The_output_composes_with_the_shell()
@@ -540,13 +597,17 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal("name at 1.3.6.1.2.1.1.5", got[5].BaseObject);
     }
 
-    /// <summary><b>L7.</b> Every view that shows an OID shows it dotted — never as the arcs <c>{1, 3, 6, 1…}</c>.</summary>
+    /// <summary>
+    /// <b>L7.</b> No view shows an OID as its arcs, <c>{1, 3, 6, 1…}</c> — nor at all: a view names the object
+    /// (<c>sysName</c>, a scalar without its one instance), and the OID is the object's, for a script
+    /// (<see cref="ModuleMetadataTests"/>).
+    /// </summary>
     [Theory]
     [InlineData("Get-SnmpMibNode -Name sysName | Format-Table")]
     [InlineData("Get-SnmpMibNode -Name sysName | Format-List")]
     [InlineData("Get-SnmpValue {0} sysName.0 | Format-List")]
     [InlineData("Get-SnmpValue {0} sysName.0 | Format-Table")]
-    public void Every_view_shows_an_oid_dotted(string script)
+    public void No_view_shows_an_oid_as_its_arcs_or_at_all(string script)
     {
         // The module as Import-Module loads it -- the manifest, with its format and types files -- not the bare
         // assembly the other tests import, because a view is the manifest's.
@@ -561,7 +622,9 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error));
 
         Assert.DoesNotContain("{1, 3", shown, StringComparison.Ordinal);
-        Assert.Contains(script.Contains("Get-SnmpValue", StringComparison.Ordinal) ? "sysName.0" : "1.3.6.1.2.1.1.5", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("1.3.6.1.2.1.1.5", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("sysName.0", shown, StringComparison.Ordinal);
+        Assert.Contains("sysName", shown, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1079,6 +1142,28 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal("down", Text(Run($"Get-SnmpValue {Address} ifAdminStatus.1").Single(), "Value"));   // nothing was sent
     }
 
+    /// <summary>
+    /// A value outside its syntax's range is the same error as one that is not a number at all, for a write and a trap:
+    /// <c>99999999999</c> as an Integer32 escaped as a raw overflow, with no error ID. An uptime TimeTicks cannot carry is
+    /// refused rather than wrapped.
+    /// </summary>
+    [Theory]
+    [InlineData("Set-SnmpValue {0} -Object 1.3.6.1.4.1.99999.7.1.0 -Value 99999999999 -Type Integer -Confirm:$false", "InvalidSnmpValue")]
+    [InlineData("Send-SnmpTrap -Target 127.0.0.1:9 -Notification linkDown -Varbind @{{ 'ifIndex.2' = '99999999999' }} -WhatIf", "InvalidSnmpValue")]
+    [InlineData("Send-SnmpTrap -Target 127.0.0.1:9 -Notification coldStart -Uptime 500d -WhatIf", "UptimeOutOfRange")]
+    public void A_value_or_an_uptime_out_of_range_is_a_named_error(string script, string id)
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript(string.Format(System.Globalization.CultureInfo.InvariantCulture, script, Address));
+
+        try { shell.Invoke(); }
+        catch (RuntimeException terminating) { Assert.StartsWith(id, terminating.ErrorRecord.FullyQualifiedErrorId, StringComparison.Ordinal); return; }
+
+        Assert.True(shell.HadErrors);
+        Assert.StartsWith(id, shell.Streams.Error[0].FullyQualifiedErrorId, StringComparison.Ordinal);
+    }
+
     // ── the context ────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>A session has a root from the start: the empty configuration, realised.</summary>
@@ -1137,7 +1222,7 @@ public sealed class CmdletTests : IAsyncLifetime
             .Select(p => (ParameterMetadata)p.BaseObject)
             .ToDictionary(p => p.Name, p => p.ParameterType);
 
-        string[] keys = [.. FathomConfigurationJson.Default.FathomConfiguration.Properties.Select(p => p.Name)];
+        string[] keys = [.. FathomConfigurationJson.Default.FathomConfiguration.Properties.Where(p => !p.IsExtensionData).Select(p => p.Name)];
         Assert.All(keys, key => Assert.Contains(key, parameters.Keys));
         Assert.Equal(typeof(IDictionary), parameters["Environments"]);
         Assert.Equal(typeof(IDictionary), parameters["Watches"]);
@@ -1832,17 +1917,82 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.DoesNotContain(quiet.Streams.Debug, record => record.Message.StartsWith("GetRequest to ", StringComparison.Ordinal));
     }
 
-    /// <summary>A receiver on a free loopback port, and a trap and an inform sent to it by the context's own sender, as core-1 would send them.</summary>
+    /// <summary>A receiver on a free loopback port, and a trap and an inform sent to it with Send-SnmpTrap, as core-1 would send them.</summary>
     private const string TrapAndInform = """
         Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 16 } }
-        $receiver = (Get-FathomContext).Receivers.Create('traps')
-        $sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
-        $linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
-        $ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
-        $null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
-        $null = [Fathom.SnmpNotifications]::Inform($linkDown, $sender).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+        $manager = (Get-FathomContext).Receivers.Create('traps').EndPoint.ToString()
+        Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 }
+        Send-SnmpTrap -Target $manager -Notification linkDown -Varbind @{ 'ifIndex.2' = 2 } -Inform
 
         """;
+
+    /// <summary>
+    /// <b>Send-SnmpTrap types its varbinds by the MIB</b>, as Set-SnmpValue types a value: an enumeration by its label,
+    /// in the order an ordered dictionary gives them, with the uptime it was told.
+    /// </summary>
+    [Fact]
+    public void Send_SnmpTrap_types_its_varbinds_by_the_MIB_and_carries_the_uptime_given()
+    {
+        Collection<PSObject> received = Run("""
+            Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 16 } }
+            $manager = (Get-FathomContext).Receivers.Create('traps').EndPoint.ToString()
+            Send-SnmpTrap -Target $manager -Notification linkDown -Varbind ([ordered]@{ 'ifIndex.2' = 2; 'ifAdminStatus.2' = 'down' }) -Uptime 42s
+            Receive-SnmpTrap -First 1 -Timeout 10s
+            """);
+
+        SnmpNotification notification = Assert.IsType<SnmpNotification>(Assert.Single(received).BaseObject);
+        Assert.Equal(PduType.TrapV2, notification.Kind);
+        Assert.Equal(TimeSpan.FromSeconds(42), notification.Uptime);
+        Assert.Equal(
+            [new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.1.2"), SnmpValue.Integer(2)), new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.7.2"), SnmpValue.Integer(2))],
+            notification.Varbinds);
+    }
+
+    /// <summary>An inform nobody acknowledges is the manager's failure, non-terminating as a device's is, with the id a script matches.</summary>
+    [Fact]
+    public void An_inform_nobody_acknowledges_is_a_non_terminating_error()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("Send-SnmpTrap -Target 127.0.0.1:9 -Notification coldStart -Inform -Timeout 200ms -Retries 0; 'went on'");
+
+        Collection<PSObject> output = shell.Invoke();
+
+        Assert.Equal("went on", Assert.Single(output).BaseObject);
+        ErrorRecord error = Assert.Single(shell.Streams.Error);
+        Assert.StartsWith("SnmpNoAnswer", error.FullyQualifiedErrorId, StringComparison.Ordinal);
+        Assert.Equal(ErrorCategory.ConnectionError, error.CategoryInfo.Category);
+        Assert.Contains("did not acknowledge", error.Exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A name the MIB defines as anything but a notification is the operator's slip, refused before anything is sent.</summary>
+    [Fact]
+    public void Send_SnmpTrap_refuses_a_name_that_is_not_a_notification()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("Send-SnmpTrap -Target 127.0.0.1:9 -Notification sysName");
+
+        shell.Invoke();
+
+        ErrorRecord refused = Assert.Single(shell.Streams.Error);
+        Assert.StartsWith("NotANotification", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
+        Assert.Contains("sysName is a Scalar, not a notification", refused.Exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>-WhatIf says what it would send, and sends nothing: the receiver hears nothing.</summary>
+    [Fact]
+    public void Send_SnmpTrap_WhatIf_sends_nothing()
+    {
+        Collection<PSObject> received = Run("""
+            Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 16 } }
+            $manager = (Get-FathomContext).Receivers.Create('traps').EndPoint.ToString()
+            Send-SnmpTrap -Target $manager -Notification coldStart -WhatIf
+            Receive-SnmpTrap -Timeout 300ms
+            """);
+
+        Assert.Empty(received);
+    }
 
     /// <summary>
     /// <b>A notification is one object on the pipeline, named by the MIB.</b> It is also the list of its varbinds,

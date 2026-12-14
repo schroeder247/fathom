@@ -326,6 +326,9 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1031, Level = LogLevel.Error, Message = "the plane's {Reader} stopped on a failure; the plane and its other readers continue")]
     public static partial void ReaderFailed(ILogger logger, Exception exception, string reader);
 
+    [LoggerMessage(EventId = 1037, Level = LogLevel.Warning, Message = "Fathom:{Section} is read by {Package}, which this process does not load; its keys are not checked here")]
+    public static partial void SectionUnchecked(ILogger logger, string section, string package);
+
     [LoggerMessage(EventId = 1036, Level = LogLevel.Error, Message = "an identify pass failed; the devices are as the last pass left them, and the next pass runs on the cadence")]
     public static partial void IdentifyPassFailed(ILogger logger, Exception exception);
 

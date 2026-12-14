@@ -46,8 +46,8 @@ public sealed class CliTests : IAsyncLifetime
         (int code, string output, _) = await Cli.RunAsync("get", Address, "sysDescr.0", "sysName.0");
 
         Assert.Equal(0, code);
-        Assert.Contains("sysDescr.0 = a served switch", output, StringComparison.Ordinal);
-        Assert.Contains("sysName.0 = core-1", output, StringComparison.Ordinal);
+        Assert.Contains("sysDescr = a served switch", output, StringComparison.Ordinal);
+        Assert.Contains("sysName = core-1", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class CliTests : IAsyncLifetime
         (int code, string output, _) = await Cli.RunAsync("walk", Address, "sysName.0");
 
         Assert.Equal(0, code);
-        Assert.Equal("sysName.0 = core-1", output.Trim());
+        Assert.Equal("sysName = core-1", output.Trim());
     }
 
     /// <summary><c>get --next</c> reads each object's successor, in one GETNEXT (<c>Get-SnmpValue -Next</c>).</summary>
@@ -76,7 +76,7 @@ public sealed class CliTests : IAsyncLifetime
         (int code, string output, _) = await Cli.RunAsync("get", Address, "sysDescr.0", "ifIndex", "--next");
 
         Assert.Equal(0, code);
-        Assert.Equal(["sysName.0 = core-1", "ifIndex.1 = 1"], output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        Assert.Equal(["sysName = core-1", "ifIndex.1 = 1"], output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
     /// <summary>
@@ -117,7 +117,7 @@ public sealed class CliTests : IAsyncLifetime
         (int code, string output, string error) = await Cli.RunAsync("walk", Address, "system", "--snmp-version", "1", "--page-size", "5");
 
         Assert.True(code == 0, error);
-        Assert.Contains("sysName.0 = core-1", output, StringComparison.Ordinal);
+        Assert.Contains("sysName = core-1", output, StringComparison.Ordinal);
     }
 
     /// <summary>A table prints as a table — one row per row, columns aligned.</summary>
@@ -218,8 +218,8 @@ public sealed class CliTests : IAsyncLifetime
     /// path the PowerShell module takes — rather than handing the wire an endpoint nothing resolved.
     /// </summary>
     [Theory]
-    [InlineData("get", "sysName.0", "sysName.0 = core-1")]
-    [InlineData("walk", "system", "sysName.0 = core-1")]
+    [InlineData("get", "sysName.0", "sysName = core-1")]
+    [InlineData("walk", "system", "sysName = core-1")]
     [InlineData("table", "ifTable", "eth0")]
     [InlineData("export", "system", "zabbix_export")]
     public async Task A_host_name_and_port_resolve(string verb, string what, string expected)
@@ -246,8 +246,8 @@ public sealed class CliTests : IAsyncLifetime
 
     /// <summary>An IPv6 literal is written in brackets, with its port after them.</summary>
     [Theory]
-    [InlineData("get", "sysName.0", "sysName.0 = core-1")]
-    [InlineData("walk", "system", "sysName.0 = core-1")]
+    [InlineData("get", "sysName.0", "sysName = core-1")]
+    [InlineData("walk", "system", "sysName = core-1")]
     [InlineData("table", "ifTable", "eth0")]
     [InlineData("export", "system", "zabbix_export")]
     public async Task An_IPv6_literal_in_brackets_is_a_target(string verb, string what, string expected)
@@ -370,7 +370,7 @@ public sealed class CliTests : IAsyncLifetime
         (int code, string output, string error) = await Cli.RunAsync("get", Address, "sysName.0", "--timeout", timeout);
 
         Assert.True(code == 0, error);
-        Assert.Equal("sysName.0 = core-1", output.Trim());
+        Assert.Equal("sysName = core-1", output.Trim());
     }
 
     [Theory]

@@ -186,7 +186,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     {
         PSObject { BaseObject: PSCustomObject } => null,
         PSObject wrapped => Several(wrapped.BaseObject),
-        string or SnmpTarget or IFathomTargetNode or SnmpNeighbor => null,
+        string or SnmpTarget or IFathomTargetNode or SnmpNeighbor or SnmpRoutingNeighbor => null,
         System.Collections.IList many => many.Cast<object>(),
         _ => null,
     };
@@ -203,6 +203,12 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     /// <summary>The target this invocation addresses.</summary>
     protected SnmpTarget Device => Resolve(Target);
 
+    /// <summary>The port an address given without one means: an agent's, 161; a manager's, 162, for a cmdlet that sends to one.</summary>
+    private protected virtual int AddressPort => SnmpAddress.DefaultPort;
+
+    /// <summary>A device the context declares, as this cmdlet reaches it: as declared, or as a manager for a cmdlet that sends to one.</summary>
+    private protected virtual SnmpTarget Declared(IFathomTargetNode node) => node.Target;
+
     /// <summary>A channel to it, minted by the context.</summary>
     protected ISnmpChannel Open() => Context.Channels.Create(Device);
 
@@ -213,24 +219,37 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     private SnmpTarget Resolve(object target) => (target is PSObject wrapped ? wrapped.BaseObject : target) switch
     {
         SnmpTarget device => device,
-        IFathomTargetNode node => Override(node.Target),
+        IFathomTargetNode node => Override(Declared(node)),
         // A neighbour heard on LLDP: the device it names when that is in the context, else the address it is managed at.
-        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Context.Environments.TryGet(named, out IFathomTargetNode? known) => Override(known.Target),
-        SnmpNeighbor neighbor when neighbor.ManagementAddresses.Count > 0 => new SnmpTarget
+        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Context.Environments.TryGet(named, out IFathomTargetNode? known) => Override(Declared(known)),
+        // Reached at an address, it takes this call's words as an address does: -Retries, -Version and -User too.
+        SnmpNeighbor neighbor when neighbor.ManagementAddresses.Count > 0 => Override(new SnmpTarget
         {
             Name = neighbor.SystemName is { Length: > 0 } named ? named : neighbor.ChassisId,
             EndPoint = new System.Net.IPEndPoint(neighbor.ManagementAddresses[0], SnmpAddress.DefaultPort),
             Community = Community,
             Timeout = Timeout,
-        },
+        }),
         SnmpNeighbor neighbor => throw new UnusableTargetException(
             $"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the context and reports no management address",
             "NeighborNotManaged", ErrorCategory.ObjectNotFound, neighbor),
-        string name when Context.Environments.TryGet(name, out IFathomTargetNode? node) => Override(node.Target),
+        // A routing neighbour: the router at the address the protocol reaches it at -- on an unnumbered OSPF link, at its
+        // router id, by custom a loopback address. Never an IS-IS system id, which IPAddress would read as one.
+        SnmpRoutingNeighbor routing when Reached(routing) is { } at => Override(new SnmpTarget
+        {
+            Name = routing.RouterId ?? at.ToString(),
+            EndPoint = new System.Net.IPEndPoint(at, SnmpAddress.DefaultPort),
+            Community = Community,
+            Timeout = Timeout,
+        }),
+        SnmpRoutingNeighbor routing => throw new UnusableTargetException(
+            $"{SnmpRouting.Word(routing.Protocol)} neighbour '{routing.RouterId}' of {routing.Target} reports no address to reach it at",
+            "NeighborNotAddressed", ErrorCategory.ObjectNotFound, routing),
+        string name when Context.Environments.TryGet(name, out IFathomTargetNode? node) => Override(Declared(node)),
         string address => Override(new SnmpTarget
         {
             Name = address,
-            EndPoint = ParseAddress(address),
+            EndPoint = ParseAddress(address, AddressPort),
             Community = Community,
             Timeout = Timeout,
         }),
@@ -238,6 +257,10 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         // [pscustomobject], and equally a directory's computer object or a record a script's own class declares.
         _ => FromRow(PSObject.AsPSObject(target)),
     };
+
+    private static System.Net.IPAddress? Reached(SnmpRoutingNeighbor neighbor)
+        => neighbor.Address
+            ?? (neighbor.Protocol is not SnmpRoutingProtocol.Isis && System.Net.IPAddress.TryParse(neighbor.RouterId, out System.Net.IPAddress? id) ? id : null);
 
     /// <summary>The columns a row may name its device by, in the order they are trusted.</summary>
     private static readonly string[] AddressColumns = ["Target", "Address", "ComputerName", "DNSHostName", "HostName", "IPAddress", "Host", "Name"];
@@ -247,6 +270,22 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
     private SnmpTarget FromRow(PSObject row)
     {
         string? Column(string name) => row.Properties[name]?.Value is { } value && value.ToString() is { Length: > 0 } text ? text.Trim() : null;
+
+        // A routing neighbour that lost its type on the way -- Select-Object *, a job, remoting, Import-Csv of an export
+        // that kept its type -- still says what it was. Its Target column is the router that reported it, not the router
+        // it is, so it is read as the typed one is: at its Address, or at its router id where that is an address.
+        if (row.TypeNames.Any(name => name.EndsWith("Fathom.SnmpRoutingNeighbor", StringComparison.Ordinal)))
+        {
+            string? routerId = Column("RouterId");
+            string? reach = Column("Address")
+                ?? (Column("Protocol") is not "Isis" && System.Net.IPAddress.TryParse(routerId, out _) ? routerId : null);
+            if (reach is null)
+                throw new UnusableTargetException(
+                    $"routing neighbour '{routerId}' of {Column("Target")} reports no address to reach it at",
+                    "NeighborNotAddressed", ErrorCategory.ObjectNotFound, row);
+            SnmpTarget router = Resolve(reach);
+            return routerId is null ? router : router with { Name = routerId };
+        }
 
         string address = AddressColumns.Select(Column).FirstOrDefault(value => value is not null)
             ?? throw new UnusableTargetException(
@@ -260,11 +299,11 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
 
     // An address is checked where it is given, so a name the context does not hold and no host answers to is
     // refused before anything is sent, as the name it most likely is -- not as a DNS failure at the first read.
-    private static System.Net.EndPoint ParseAddress(string address)
+    private static System.Net.EndPoint ParseAddress(string address, int port)
     {
         try
         {
-            System.Net.EndPoint endpoint = SnmpAddress.Parse(address);
+            System.Net.EndPoint endpoint = SnmpAddress.Parse(address, port);
             if (endpoint is System.Net.DnsEndPoint host) SnmpAddress.ResolveHost(host.Host);
             return endpoint;
         }
@@ -826,7 +865,9 @@ public sealed class InvokeSnmpWalkCommand : SnmpReadCmdletBase
 ///   <code>(Get-SnmpTable core-1 ifTable -AsDictionary)[3].IfDescr</code>
 /// </example>
 [Cmdlet(VerbsCommon.Get, "SnmpTable")]
+[OutputType(SnmpRowView.TypeName)]
 [OutputType(typeof(PSObject))]
+[OutputType("System.Collections.Generic.IReadOnlyDictionary`2")]
 public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
 {
     /// <summary>The table: its descriptor (<c>ifTable</c>, <c>IF-MIB::ifTable</c>) or its OID (<c>1.3.6.1.2.1.2.2</c>). Anything else is refused.</summary>
@@ -1005,8 +1046,9 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
                 : Type is SmiType.ObjectIdentifier ? SnmpValue.ObjectIdentifier(Oid.TryParse(Value, out Oid dotted) ? dotted : Mib.Resolve(Value).Oid)
                 : SnmpValue.From(Value, Type);
         }
-        catch (FormatException wrong)
+        catch (Exception wrong) when (wrong is FormatException or OverflowException or ArgumentException)
         {
+            // Out of the syntax's range (99999999999 as an Integer32) is as wrong as not a number at all: the same error.
             ThrowTerminatingError(new ErrorRecord(new PSArgumentException(wrong.Message, wrong), "InvalidSnmpValue", ErrorCategory.InvalidArgument, Value));
             return;
         }

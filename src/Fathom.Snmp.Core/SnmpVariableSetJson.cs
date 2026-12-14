@@ -38,6 +38,22 @@ public sealed partial class SnmpVariableSet
             new SnmpVariableSetFile([.. Entries.Select(entry => SnmpVariableSetFileEntry.Of(entry.Oid, entry.Name, entry.Value))]),
             SnmpVariableSetJson.Default.SnmpVariableSetFile);
 
+    /// <summary>
+    /// The set a file holds, by its extension: a recording in snmpsim's format (<c>.snmprec</c>, what <c>fathom snapshot</c>
+    /// and <c>Export-SnmpSnapshot</c> write), or a set saved as JSON (<see cref="ToJson"/>) — what an agent's
+    /// <c>Serves</c> and an AgentX subagent's name.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="mib">How its OIDs are named; the standard corpus by default.</param>
+    /// <exception cref="FormatException">The file is not the format its extension says, or a value does not read as its syntax.</exception>
+    public static SnmpVariableSet Load(string path, SnmpMib? mib = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return string.Equals(Path.GetExtension(path), ".snmprec", StringComparison.OrdinalIgnoreCase)
+            ? SnmpRecording.LoadSnmprec(path, mib)
+            : FromJson(File.ReadAllText(path), mib);
+    }
+
     /// <summary>A set saved by <see cref="ToJson"/>, read back.</summary>
     /// <param name="json">The JSON.</param>
     /// <param name="mib">How its OIDs are named; the standard corpus by default.</param>

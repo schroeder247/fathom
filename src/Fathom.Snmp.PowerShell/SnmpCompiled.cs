@@ -102,10 +102,27 @@ internal static class SnmpCompiled
     {
         var view = new PSObject(record);
         view.Properties.Add(new PSNoteProperty("Target", target));
-        if (table is not null)
-            view.Members.Add(new PSMemberSet("PSStandardMembers", [new PSPropertySet("DefaultDisplayPropertySet", Shown(record.GetType(), table))]));
+        view.Members.Add(new PSMemberSet("PSStandardMembers",
+            [new PSPropertySet("DefaultDisplayPropertySet", table is null ? Readable(record.GetType()) : Shown(record.GetType(), table))]));
         return view;
     }
+
+    private static readonly ConcurrentDictionary<Type, Collection<string>> ReadableOf = new();
+
+    /// <summary>
+    /// The default view of a snapshot or a group record: the target and every value a person reads, in the record's order,
+    /// but no OID (<c>sysObjectID</c>), which names a thing for a machine: the record keeps it, for <c>Select-Object</c>
+    /// and <c>Format-List *</c>.
+    /// </summary>
+    private static Collection<string> Readable(Type record) => ReadableOf.GetOrAdd(record, type =>
+        new Collection<string>([
+            "Target",
+            .. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(property => property.DeclaringType == type && !IsOid(property.PropertyType))
+                .Select(property => property.Name),
+        ]));
+
+    private static bool IsOid(Type type) => (Nullable.GetUnderlyingType(type) ?? type) == typeof(Fathom.Snmp.Oid);
 
     private static readonly ConcurrentDictionary<Type, Collection<string>> ShownOf = new();
 
@@ -130,7 +147,7 @@ internal static class SnmpCompiled
         foreach (MibIndexPart part in index)
             if (shown.Count < 4 && byDescriptor.TryGetValue(part.Name, out string? name)) shown.Add(name);
         foreach (MibObject column in columns)
-            if (shown.Count < 4 && byDescriptor.TryGetValue(column.Name, out string? name) && !shown.Contains(name)) shown.Add(name);
+            if (shown.Count < 4 && byDescriptor.TryGetValue(column.Name, out string? name) && !shown.Contains(name) && !IsOid(row.GetProperty(name)!.PropertyType)) shown.Add(name);
         return shown;
     });
 }

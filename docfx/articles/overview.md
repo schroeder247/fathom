@@ -36,8 +36,8 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
 | Face | How it reads the tree |
 | --- | --- |
 | C# | `FathomContext`, or `AddFathom()` in a host: `context.Environments`, `context.Plane`, `context.Status` |
-| PowerShell | `Set-FathomContext` holds one context per runspace; `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget`, `Export-SnmpTemplate` |
-| the CLI | `get`, `walk`, `table`, `set`, `probe`, `describe`, `resolve`, `export`, and with a configuration `identify`, `neighbors`, `links`, `watch` — named for the task, mirroring the cmdlets |
+| PowerShell | `Set-FathomContext` holds one context per runspace; `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget`, `Send-SnmpTrap`, `Export-SnmpTemplate` |
+| the CLI | `get`, `walk`, `table`, `set`, `trap`, `probe`, `describe`, `resolve`, `export`, and with a configuration `identify`, `neighbors`, `links`, `watch` — named for the task, mirroring the cmdlets |
 | a service | the generic host with `AddSystemd()` and `AddWindowsService()`; see [Run as a service](how-to/run-as-a-service.md) |
 
 ## What is built

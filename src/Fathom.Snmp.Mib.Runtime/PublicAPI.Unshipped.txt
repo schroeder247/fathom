@@ -1,0 +1,11 @@
+#nullable enable
+const Fathom.MibAssemblyCompiler.Namespace = "Fathom.Mibs" -> string!
+Fathom.FathomMibCompilerServiceCollectionExtensions
+Fathom.MibAssemblyAudit
+Fathom.MibAssemblyCompiler
+Fathom.MibAssemblyCompiler.Compile(string! source, Fathom.MibAssemblyScope scope = Fathom.MibAssemblyScope.CurrentUser, System.IProgress<Fathom.MibCompileProgress!>? progress = null, System.Collections.Generic.IEnumerable<string!>? search = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Fathom.MibAssemblyManifest!
+Fathom.MibAssemblyCompiler.MibAssemblyCompiler() -> void
+static Fathom.FathomMibCompilerServiceCollectionExtensions.AddSnmpMibCompiler(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.MibAssemblyAudit.Check(byte[]! image, string! module) -> void
+static Fathom.MibAssemblyCompiler.Build(string! source, string! output, System.Security.Cryptography.ECDsa! signingKey, System.Collections.Generic.IEnumerable<string!>? search = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Fathom.MibAssemblyManifest!
+static Fathom.MibAssemblyCompiler.Compiles.get -> int

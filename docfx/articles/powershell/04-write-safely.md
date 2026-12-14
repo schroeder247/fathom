@@ -25,7 +25,7 @@ What if: Performing the operation "Set SNMP value" on target "core-1 sysLocation
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 4
+core-1             sysLocation                  dc-a, rack 4
 ```
 
 `-WhatIf` describes the write — which object, on which target — and sends nothing, so the read that follows
@@ -42,8 +42,8 @@ Get-SnmpValue -Target core-1 -Object sysLocation
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 6
-core-1             sysLocation.0                dc-a, rack 6
+core-1             sysLocation                  dc-a, rack 6
+core-1             sysLocation                  dc-a, rack 6
 ```
 
 The cmdlet emits the sample the agent answered with — the value as it now stands — and the read agrees.
@@ -92,7 +92,7 @@ agent returned error-status 17 (notWritable) at index 1
 
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysDescr.0                   Fathom lab switch
+core-1             sysDescr                     Fathom lab switch
 ```
 
 The answer is the SDK's `SnmpErrorException`, naming the status and the binding it refused, and the object
@@ -152,8 +152,8 @@ foreach ($write in $restore) { Set-SnmpValue -Target core-1 @write -Confirm:$fal
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysLocation.0                dc-a, rack 4
-core-1             sysContact.0                 noc@example.net
+core-1             sysLocation                  dc-a, rack 4
+core-1             sysContact                   noc@example.net
 core-1             ifAdminStatus.2              up
 ```
 

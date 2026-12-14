@@ -134,6 +134,59 @@ public sealed class DiscoveryTests : IAsyncLifetime
         await host.StopAsync();
     }
 
+    /// <summary>
+    /// <b>A host name is looked up by the operating system</b>, as every program on the machine looks it up -- its hosts
+    /// file, its DNS servers -- and not by a resolver of the framework's, which read DNS servers itself and found none on a
+    /// Windows host whose server was on one adapter among several. A target addressed by name reads through the address
+    /// it resolved to, and a scope that discovers a name has a target per address the name answers.
+    /// </summary>
+    [Fact]
+    public async Task A_host_name_is_looked_up_by_the_operating_system()
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Fathom:Environments:lab:Scopes:named:Targets:0:Name"] = "by-name",
+            ["Fathom:Environments:lab:Scopes:named:Targets:0:Address"] = $"localhost:{_device.EndPoint.Port}",
+            ["Fathom:Environments:lab:Scopes:named:Targets:0:Community"] = "public",
+            ["Fathom:Environments:lab:Scopes:found:Discover:Service"] = "localhost",
+        });
+        builder.Services.AddFathom();
+        using IHost host = builder.Build();
+        await host.StartAsync();
+
+        FathomDiscovery discovery = host.Services.GetRequiredService<FathomDiscovery>();
+        IReadOnlyList<System.Net.EndPoint> looked = discovery.Endpoints("localhost");
+        Assert.Contains(looked, endpoint => endpoint is System.Net.IPEndPoint { Address: var address } && System.Net.IPAddress.IsLoopback(address));
+        // In a fixed order, IPv4 first: a server that rotates its records answers no change by it.
+        Assert.Equal([.. looked.OfType<System.Net.IPEndPoint>().OrderBy(e => e.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1).ThenBy(e => Convert.ToHexString(e.Address.GetAddressBytes()), StringComparer.Ordinal)], looked);
+        FathomEnvironments environment = host.Services.GetRequiredService<FathomEnvironments>();
+        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(environment.Targets["by-name"].Target).ReadAsync(["sysName.0"]);
+        Assert.Equal("discovered-1", read.Get<string>("sysName.0"));
+        Assert.Contains(environment.Targets, node => node.Target.TryGetResolvedEndPoint(out System.Net.IPEndPoint? at) && System.Net.IPAddress.IsLoopback(at.Address) && node.Target.Name != "by-name");
+        await host.StopAsync();
+    }
+
+    /// <summary>
+    /// <b>One name in a <c>Services:</c> list that does not resolve leaves the rest.</b> Each listed name is looked up on
+    /// its own and stays a target named by that name; the one that has never resolved is left out, and said. Composed, it
+    /// failed the tree's composition with it, as its channel looked it up and found nothing: every target went.
+    /// </summary>
+    [Fact]
+    public async Task One_name_in_a_Services_list_that_does_not_resolve_leaves_the_rest()
+    {
+        string named = $"localhost:{_device.EndPoint.Port}";
+        using IHost host = Builder(Address, named, "nonexistent.invalid").Build();
+        await host.StartAsync();
+
+        Assert.Equal(2, host.Services.GetRequiredService<FathomDiscovery>().Endpoints("snmp://switches").Count);
+        FathomEnvironments environment = host.Services.GetRequiredService<FathomEnvironments>();
+        Assert.Equal([Address, named], environment.Targets.Select(node => node.Target.Name).Order(StringComparer.Ordinal));
+        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(environment.Targets[named].Target).ReadAsync(["sysName.0"]);
+        Assert.Equal("discovered-1", read.Get<string>("sysName.0"));                     // the name, at what it resolved to
+        await host.StopAsync();
+    }
+
     /// <summary>A bare hostname is a service of one: passed through as a target by that name.</summary>
     [Fact]
     public void A_hostname_discovers_itself()

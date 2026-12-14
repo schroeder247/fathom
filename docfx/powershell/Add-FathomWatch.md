@@ -55,17 +55,17 @@ $configuration = Get-FathomContext | New-FathomConfiguration |
     Add-FathomScope -Environment lab -Path dc-a -Watches system
 Set-FathomContext -Properties $configuration
 Start-Sleep -Seconds 3
-(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object | Format-Table Target, Object, Value
+(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object
 (Get-FathomContext).Status | Format-List Polls, Answering, Broken
 ```
 
 ```Output
-Target Object            Value
------- ------            -----
-core-1 sysName.0         core-1
-core-1 sysUpTimeInstance 3.04:05:06
-core-2 sysName.0         core-2
-core-2 sysUpTimeInstance 3.04:05:06
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName                      core-1
+core-1             sysUpTime                    3.04:05:06.00
+core-2             sysName                      core-2
+core-2             sysUpTime                    3.04:05:06.00
 
 
 Polls     : 2
@@ -78,7 +78,7 @@ Assigned to the scope `dc-a`, the entry is polled at both switches: the plane ho
 ### EXAMPLE 3
 ```powershell
 $portDown = @{
-    When    = 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2'
+    When    = 'Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2'
     Level   = 'Warning'
     Message = 'port is down'
 }
@@ -98,7 +98,7 @@ Fathom:
       Stagger: 00:00:05
       Where: Tag("role") == "core"
       Rules:
-      - When: Object.Name == "ifOperStatus" && Value.ToInt64() == 2
+      - When: Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2
         Level: Warning
         Message: port is down
 ```
@@ -198,7 +198,7 @@ Accept wildcard characters: False
 ```
 
 ### -Rules
-Rules on the samples, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" && Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.
+Rules on the samples, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name.StartsWith("ifOperStatus.") && Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.
 
 ```yaml
 Type: Hashtable[]

@@ -9,7 +9,6 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Extensions.Compliance.Redaction;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Hosting;
 using Polly;
 
 namespace Fathom;
@@ -91,8 +90,8 @@ public static class FathomServiceCollectionExtensions
         // of them to forget. Strict: a key the graph does not have is refused naming it.
         // A section another part of Fathom claimed (AddFathomSection) is that part's to bind; the core binds the rest.
         services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, section));
-        Validated(services.AddOptions<FathomConfiguration>().Configure<IEnumerable<FathomClaimedSection>>((graph, claimed) =>
-            FathomClaimedSection.Unclaimed(section, claimed.Select(claim => claim.Name)).Bind(graph, binder => binder.ErrorOnUnknownConfiguration = true)));
+        Validated(services.AddOptions<FathomConfiguration>().Configure<IEnumerable<FathomClaimedSection>, FathomUncheckedSections>((graph, claimed, noted) =>
+            FathomClaimedSection.Bind(section, graph, claimed.Select(claim => claim.Name), noted)));
         // The configuration itself, by its name, so every node the tree composes holds its own live section --
         // and [FromKeyedServices("Fathom")] IConfiguration injects it.
         services.TryAddKeyedSingleton(FathomConfiguration.Section, section);
@@ -173,12 +172,12 @@ public static class FathomServiceCollectionExtensions
         {
             services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(provider =>
                 new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, provider.GetRequiredService<IConfiguration>()));
-            Validated(services.AddOptions<FathomConfiguration>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>>((graph, root, claimed) =>
-                FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name))
-                    .Bind(graph, binder => binder.ErrorOnUnknownConfiguration = true)));
+            Validated(services.AddOptions<FathomConfiguration>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>, FathomUncheckedSections>((graph, root, claimed, noted) =>
+                FathomClaimedSection.Bind(root.GetSection(FathomConfiguration.Section), graph, claimed.Select(claim => claim.Name), noted)));
             services.TryAddKeyedSingleton<IConfiguration>(FathomConfiguration.Section, (provider, _) => provider.GetRequiredService<IConfiguration>().GetSection(FathomConfiguration.Section));
         }
 
+        services.TryAddSingleton<FathomUncheckedSections>();
         services.AddSnmpOptionsGraph();
         services.AddSnmpMib(mib);
 
@@ -193,36 +192,26 @@ public static class FathomServiceCollectionExtensions
         services.AddMetrics();
         services.TryAddSingleton<FathomMetrics>();
         // Discovered targets: the framework's resolver with its providers in order -- the Services: section of
-        // configuration, then a bare hostname through DNS A/AAAA, then pass-through -- and the discovery that
-        // follows what the configuration names.
+        // configuration, then pass-through, which hands a bare hostname on as itself for the operating system to look up
+        // -- and the discovery that follows what the configuration names.
         //
-        // No DNS SRV provider, by decision (2026-12-01): it was the only source that asked an estate to publish
-        // records of its own (_snmp._udp.<service>.<suffix>) -- a convention of service meshes, where the
-        // platform writes those records, rather than of network estates, where nobody does. Every other source
-        // names what it reaches without anything to author: the Services: section is a list, a hostname is a
-        // name already in DNS, a network in CIDR notation is a sweep.
+        // No DNS provider of the framework's, by decision: neither SRV records (2026-12-01: the only source that asked an
+        // estate to publish records of its own, _snmp._udp.<service>.<suffix> -- a convention of service meshes, where
+        // the platform writes those records, rather than of network estates, where nobody does) nor A/AAAA (2026-12-14:
+        // its resolver reads DNS servers itself, found none on a Windows host whose server is on one adapter among
+        // several, and refused to start until it was handed the machine's list). A host name is looked up by the
+        // operating system instead, as every other program on the machine looks it up -- its hosts file, its servers, its
+        // search domains (FathomDiscovery). Every source names what it reaches without anything to author: the Services:
+        // section is a list, a hostname is a name already in DNS, a network in CIDR notation is a sweep.
         // A container with no configuration of its own gets an empty one, so the providers that read the
         // Services: section can be built; the configuration itself was bound above, before this line could matter.
         services.TryAddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddServiceDiscoveryCore(discovery => discovery.AllowAllSchemes = true);
         services.AddConfigurationServiceEndpointProvider();
-        // A host name -- a target's, a profile's, a scope's service -- resolves through DNS A/AAAA here, refreshed
-        // on the record's period, before pass-through hands an unresolved name on as itself.
-        services.AddDnsServiceEndpointProvider();
-        // On Windows the resolver's own server discovery came back empty on a host whose DNS server is on one adapter
-        // among several (a laptop's Wi-Fi beside idle Ethernet adapters), and its constructor refused to resolve
-        // anything ("At least one DNS server is required"). Given none, it is given the machine's servers as the BCL
-        // reads them from every adapter that is up; elsewhere its own reading of resolv.conf stands.
-        if (OperatingSystem.IsWindows())
-            services.PostConfigure<Microsoft.Extensions.ServiceDiscovery.Dns.DnsResolverOptions>(options =>
-            {
-                if (options.Servers.Count == 0)
-                    foreach (System.Net.IPEndPoint server in MachineDnsServers()) options.Servers.Add(server);
-            });
+        // A host name -- a target's, a profile's, a scope's service -- passes through as itself, and discovery looks it up.
         services.AddPassThroughServiceEndpointProvider();
-        // Discovery builds the resolver when a configured name first needs it, not when the host composes: building it
-        // builds every provider, and DNS's throws from its constructor on a host where it finds no server, which would
-        // stop a host whose targets are all addresses (FathomDiscovery's internal constructor says more).
+        // Discovery builds the resolver when a configured name first needs it, not when the host composes: a resolver that
+        // cannot be built fails each resolution, logged, and never stops a host whose targets are all addresses.
         services.TryAddSingleton(provider => new FathomDiscovery(
             provider.GetRequiredService<Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver>,
             provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>(),
@@ -291,10 +280,12 @@ public static class FathomServiceCollectionExtensions
             ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
 
             IOptionsMonitor<FathomConfiguration> options = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
+            FathomConfiguration bound = options.CurrentValue;
+            if (loggers is not null) provider.GetRequiredService<FathomUncheckedSections>().Say(loggers.CreateLogger(FathomConfiguration.Section));
             FathomDiscovery discovery = provider.GetRequiredService<FathomDiscovery>();
             SnmpMibSource corpus = provider.GetRequiredService<SnmpMibSource>();
             FathomEnvironments root = FathomEnvironmentComposition.Compose(
-                options.CurrentValue,
+                bound,
                 corpus.Current,
                 // Minted through the factory, so a v3 target gets the USM envelope and every registered
                 // decorator applies -- the tree and a caller asking the factory by name get the same channel.
@@ -397,22 +388,6 @@ public static class FathomServiceCollectionExtensions
     }
 
     /// <summary>
-    /// The graph itself: its options and the validator that walks it. Every verb that writes the graph reaches
-    /// this, so a graph declared through any one verb — a MIB directory and nothing else — is validated at
-    /// start like every other; <c>TryAddEnumerable</c> makes the second and hundredth call free.
-    /// </summary>
-    // Every DNS server of every adapter that is up, as Windows itself lists them, without the deprecated site-local
-    // placeholders (fec0:0:0:ffff::1-3) it reports where IPv6 has none configured.
-    private static IEnumerable<System.Net.IPEndPoint> MachineDnsServers()
-        => System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-            .Where(adapter => adapter.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
-                && adapter.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
-            .SelectMany(adapter => adapter.GetIPProperties().DnsAddresses)
-            .Where(address => !address.IsIPv6SiteLocal)
-            .Distinct()
-            .Select(address => new System.Net.IPEndPoint(address, 53));
-
-    /// <summary>
     /// The graph's annotations ([Range], [Required]) as validation rules, and the whole graph validated at start.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026",
@@ -420,6 +395,11 @@ public static class FathomServiceCollectionExtensions
     private static OptionsBuilder<FathomConfiguration> Validated(OptionsBuilder<FathomConfiguration> options)
         => options.ValidateDataAnnotations().ValidateOnStart();
 
+    /// <summary>
+    /// The graph itself: its options and the validator that walks it. Every verb that writes the graph reaches
+    /// this, so a graph declared through any one verb — a MIB directory and nothing else — is validated at
+    /// start like every other; <c>TryAddEnumerable</c> makes the second and hundredth call free.
+    /// </summary>
     internal static IServiceCollection AddSnmpOptionsGraph(this IServiceCollection services)
     {
         // Validated at start on every path, the fluent one included; the annotations on the graph are rules.

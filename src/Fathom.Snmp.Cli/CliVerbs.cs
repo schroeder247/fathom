@@ -207,6 +207,79 @@ internal sealed partial class CliApp
         return CliExit.Done;
     }, cancellationToken);
 
+    // ── the notification ───────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>trap</c>: a notification by its MIB name, sent to a manager -- port 162 unless the address says -- its varbinds
+    /// object–value pairs typed by the MIB as a <c>set</c>'s are. <c>--inform</c> waits for the manager's acknowledgement,
+    /// which the sender retransmits for as the target's retries say (RFC 3413 §3.3); none at all is no answer. Everything
+    /// is checked before anything is sent.
+    /// </summary>
+    internal Task<int> TrapAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
+    {
+        string named = parse.GetRequiredValue(_syntax.Notification);
+        string[] words = parse.GetValue(_syntax.Payload) ?? [];
+        bool inform = parse.GetValue(_syntax.Inform);
+        if (words.Length % 2 != 0)
+            throw new FormatException($"'{words[^1]}' has no value to send; usage: fathom trap <manager> <notification> [<object> <value>]...");
+
+        // The notification is a NOTIFICATION-TYPE: a name the MIB defines as anything else is the operator's slip, said as
+        // such. An OID no loaded MIB defines is an enterprise's own notification, and goes as written.
+        Oid identity = reach.Mib.Resolve(named).Oid;
+        if (reach.Mib.Find(identity) is { } node && node.Oid == identity && node.Kind is not MibNodeKind.Notification)
+            throw new FormatException($"{named} is a {node.Kind}, not a notification: name a NOTIFICATION-TYPE (linkDown, coldStart) or its OID");
+
+        List<(Varbind Bound, MibNode? Definition)> payload = [];
+        for (int i = 0; i < words.Length; i += 2)
+        {
+            Oid oid = reach.Mib.Instance(reach.Mib.Resolve(words[i])).Oid;          // a scalar's name is its one instance
+            MibNode? definition = reach.Mib.Find(oid);
+            if (definition?.Syntax is null)
+                throw new FormatException($"no loaded MIB defines {words[i]}, so the type of '{words[i + 1]}' is not known: load the object's MIB with --mibs");
+            try
+            {
+                payload.Add((new Varbind(oid, reach.Mib.Parse(words[i + 1], definition)), definition));
+            }
+            catch (Exception wrong) when (wrong is FormatException or OverflowException or ArgumentException)
+            {
+                throw new FormatException($"'{words[i + 1]}' cannot be sent as {words[i]}: {wrong.Message}", wrong);
+            }
+        }
+
+        SnmpTarget manager = await reach.ManagerAsync(parse.GetRequiredValue(_syntax.Manager), cancellationToken).ConfigureAwait(false);
+        try
+        {
+            SnmpNotifications.RequireSendable(manager.Version, inform ? PduType.InformRequest : PduType.TrapV2);
+        }
+        catch (NotSupportedException refused)
+        {
+            throw new FormatException(refused.Message, refused);
+        }
+
+        string kind = inform ? "inform" : "trap";
+        string label = reach.Mib.Describe(identity);
+        string where = SnmpAddress.Describe(manager.EndPoint);
+        if (parse.GetValue(_syntax.WhatIf))
+        {
+            string carrying = payload.Count == 0 ? string.Empty
+                : $" ({string.Join(", ", payload.Select(p => $"{reach.Mib.Describe(p.Bound.Oid)} = {reach.Mib.Format(p.Bound.Value, p.Definition)}"))})";
+            await _out.WriteLineAsync($"what if: send {kind} {label}{carrying} to {where}").ConfigureAwait(false);
+            return CliExit.Done;
+        }
+
+        ISnmpNotificationSender sender = reach.Context.Senders.Create(manager);
+        SnmpNotificationBuilder notification = inform ? sender.Inform(identity) : sender.Trap(identity);
+        if (parse.GetValue(_syntax.Uptime) is { } uptime) notification = notification.WithUptime(uptime);
+        if (!await notification.Add(payload.Select(p => p.Bound)).SendAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new SnmpUnreachableException(
+                $"'{where}' did not acknowledge the inform ({manager.Retries + 1} attempt(s) of {manager.Timeout.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)}s)");
+        }
+
+        await NoteAsync(parse, inform ? $"inform {label} acknowledged by {where}" : $"trap {label} sent to {where}").ConfigureAwait(false);
+        return CliExit.Done;
+    }, cancellationToken);
+
     // Net-SNMP's snmpset type letters, which a set does not take between an object and its value: named in the error when one turns up.
     private static bool IsTypeLetter(string word) => word is "=" or "i" or "u" or "s" or "x" or "d" or "n" or "o" or "t" or "a" or "c" or "g" or "b" or "U" or "I" or "F" or "D";
 
@@ -355,20 +428,34 @@ internal sealed partial class CliApp
     {
         await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Neighbor), cancellationToken).ConfigureAwait(false);
         await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["target", "port", "neighbor", "neighbor_port", "management_addresses"]);
+        return await PerTargetAsync(reach, at, output, device => device.NeighborsAsync(cancellationToken), WriteAsync).ConfigureAwait(false);
+    }, cancellationToken);
+
+    /// <summary><c>routing</c>: who each router talks routing to, read off the router itself, as <c>Get-SnmpRoutingNeighbor</c> reads them.</summary>
+    internal Task<int> RoutingAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
+    {
+        SnmpRoutingProtocol? protocol = parse.GetValue(_syntax.Protocol);
+        await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Neighbor), cancellationToken).ConfigureAwait(false);
+        await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["target", "protocol", "neighbor", "address", "state", "up", "remote_as"]);
+        return await PerTargetAsync(reach, at, output, device => device.RoutingNeighborsAsync(protocol, cancellationToken), WriteAsync).ConfigureAwait(false);
+    }, cancellationToken);
+
+    // One device's list, or a scope's, each target's under its name. Every target of a scope is asked at once and each
+    // answers for itself: one that does not is named with why, and the rest are still listed.
+    private async Task<int> PerTargetAsync<T>(CliReach reach, CliSource at, CliRecordWriter output, Func<ISnmpQueryable, ValueTask<IReadOnlyList<T>>> read, Func<CliRecordWriter, string, IReadOnlyList<T>, Task> write)
+    {
         bool many = at.Source is IFathomScope and not IFathomTargetNode;
         if (!many)
         {
-            await WriteAsync(output, at.Targets.Count > 0 ? at.Targets[0].Name : string.Empty, await at.Source.NeighborsAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+            await write(output, at.Targets.Count > 0 ? at.Targets[0].Name : string.Empty, await read(at.Source).ConfigureAwait(false)).ConfigureAwait(false);
             return CliExit.Done;
         }
 
-        // A scope lists each of its targets' under its name. Every target is asked at once and each answers for
-        // itself: one that does not is named with why, and the rest are still listed.
-        (string Target, IReadOnlyList<SnmpNeighbor>? Neighbors, SnmpException? Failure)[] heard = await Task.WhenAll(((IFathomScope)at.Source).Targets.Select(async node =>
+        (string Target, IReadOnlyList<T>? Listed, SnmpException? Failure)[] heard = await Task.WhenAll(((IFathomScope)at.Source).Targets.Select(async node =>
         {
             try
             {
-                return (node.Target.Name, (IReadOnlyList<SnmpNeighbor>?)await node.NeighborsAsync(cancellationToken).ConfigureAwait(false), (SnmpException?)null);
+                return (node.Target.Name, (IReadOnlyList<T>?)await read(node).ConfigureAwait(false), (SnmpException?)null);
             }
             catch (SnmpException failure)
             {
@@ -376,16 +463,30 @@ internal sealed partial class CliApp
             }
         })).ConfigureAwait(false);
 
-        foreach ((string target, IReadOnlyList<SnmpNeighbor>? neighbors, SnmpException? failure) in heard)
+        foreach ((string target, IReadOnlyList<T>? listed, SnmpException? failure) in heard)
         {
             if (failure is not null) await _error.WriteLineAsync($"fathom: {target}: {reach.Explain(failure, target)}").ConfigureAwait(false);
-            if (neighbors is null) continue;
+            if (listed is null) continue;
             await output.CommentAsync($"# {target}").ConfigureAwait(false);
-            await WriteAsync(output, target, neighbors).ConfigureAwait(false);
+            await write(output, target, listed).ConfigureAwait(false);
         }
 
         return CliExit.Of(heard.Count(one => one.Failure is null), [.. heard.Select(one => one.Failure).OfType<Exception>()]);
-    }, cancellationToken);
+    }
+
+    private static async Task WriteAsync(CliRecordWriter output, string target, IReadOnlyList<SnmpRoutingNeighbor> neighbors)
+    {
+        foreach (SnmpRoutingNeighbor neighbor in neighbors)
+        {
+            string protocol = SnmpRouting.Word(neighbor.Protocol);
+            string address = neighbor.Address?.ToString() ?? string.Empty;
+            string remoteAs = neighbor.RemoteAs?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            // The values as they are, for JSON: up a boolean, the AS a number, what a neighbour does not report null.
+            await output.WriteAsync(new CliRecord(
+                $"{protocol}\t{neighbor.RouterId ?? "-"}\t{(address.Length > 0 ? address : "-")}\t{neighbor.State}{(remoteAs.Length > 0 ? $"\tAS {remoteAs}" : "")}",
+                target, protocol, neighbor.RouterId, neighbor.Address?.ToString(), neighbor.State, neighbor.Up, (long?)neighbor.RemoteAs)).ConfigureAwait(false);
+        }
+    }
 
     private static async Task WriteAsync(CliRecordWriter output, string target, IReadOnlyList<SnmpNeighbor> neighbors)
     {
@@ -446,7 +547,7 @@ internal sealed partial class CliApp
         if (at.Source is IFathomScope scope)
         {
             ISnmpTemplateExporter planned = format == "prometheus"
-                ? new PrometheusTemplateExporter(scope.Name)
+                ? new PrometheusTemplateExporter(template ?? scope.Name)                   // --template-name names the module, as it does for a device
                 : new ZabbixTemplateExporter(template ?? "Fathom");
             await _out.WriteLineAsync(planned.Export(scope, reach.Context.Options, reach.Mib)).ConfigureAwait(false);
             return CliExit.Done;
@@ -597,7 +698,7 @@ internal sealed partial class CliApp
     }
 
     /// <summary>
-    /// A sample as a record: its text is <c>name = value</c>, the value rendered by its MIB (a PhysAddress by its
+    /// A sample as a record: its text is <c>name = value</c> (a scalar by its bare name), the value rendered by its MIB (a PhysAddress by its
     /// DISPLAY-HINT, an enumeration by its label, an OID by its name), prefixed by the target when the configuration
     /// named it; its columns add the OID, the type, the raw value where the rendering is not it, and when it was read.
     /// </summary>
@@ -605,7 +706,10 @@ internal sealed partial class CliApp
     {
         string name = reach.Mib.Describe(sample.Object.Oid);
         string rendered = reach.Mib.Format(sample);
-        string text = named ? $"{sample.Target}\t{name} = {rendered}" : $"{name} = {rendered}";
+        // The text is for a person, so a scalar is named bare (sysName = core-1): its one instance, .0, says nothing, as the
+        // shell's views name it. The object column -- JSON, CSV, the table -- keeps the instance, for whatever reads it.
+        string shown = sample.Definition is { } scalar && scalar.IsScalarInstance(sample.Object.Oid) ? scalar.Name : name;
+        string text = named ? $"{sample.Target}\t{shown} = {rendered}" : $"{shown} = {rendered}";
         // A number the MIB renders as that number is a number in every format that has them: JSON's 7854, never "7854".
         // Rendered otherwise -- a label, a duration, a hinted string -- the rendering is the value, and what the wire
         // carried is the raw.

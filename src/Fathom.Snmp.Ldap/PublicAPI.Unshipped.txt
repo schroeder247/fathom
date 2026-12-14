@@ -1,0 +1,191 @@
+#nullable enable
+const Fathom.FathomDirectoryProvider.OuTag = "ou" -> string!
+Fathom.FathomDirectoryProvider
+Fathom.FathomDirectoryProvider.Dispose() -> void
+Fathom.FathomDirectoryProvider.FathomDirectoryProvider(Fathom.LdapDirectoryOptions! options) -> void
+Fathom.FathomDirectorySource
+Fathom.FathomDirectorySource.Build(Microsoft.Extensions.Configuration.IConfigurationBuilder! builder) -> Microsoft.Extensions.Configuration.IConfigurationProvider!
+Fathom.FathomDirectorySource.FathomDirectorySource(Fathom.LdapDirectoryOptions! options) -> void
+Fathom.ILdapDirectory
+Fathom.ILdapDirectory.Search(string! baseDn, string! filter, Fathom.LdapSearchScope scope, System.Collections.Generic.IReadOnlyList<string!>! attributes) -> System.Collections.Generic.IReadOnlyList<Fathom.LdapEntry!>!
+Fathom.LdapAttributeMap
+Fathom.LdapAttributeMap.Address.get -> System.Collections.Generic.IList<string!>!
+Fathom.LdapAttributeMap.Community.get -> string?
+Fathom.LdapAttributeMap.Community.set -> void
+Fathom.LdapAttributeMap.ContainerClasses.get -> System.Collections.Generic.IList<string!>!
+Fathom.LdapAttributeMap.DeviceClasses.get -> System.Collections.Generic.IList<string!>!
+Fathom.LdapAttributeMap.Interval.get -> string?
+Fathom.LdapAttributeMap.Interval.set -> void
+Fathom.LdapAttributeMap.LdapAttributeMap() -> void
+Fathom.LdapAttributeMap.Level.get -> string!
+Fathom.LdapAttributeMap.Level.set -> void
+Fathom.LdapAttributeMap.Member.get -> System.Collections.Generic.IList<string!>!
+Fathom.LdapAttributeMap.MemberOf.get -> string!
+Fathom.LdapAttributeMap.MemberOf.set -> void
+Fathom.LdapAttributeMap.Message.get -> string!
+Fathom.LdapAttributeMap.Message.set -> void
+Fathom.LdapAttributeMap.Name.get -> System.Collections.Generic.IList<string!>!
+Fathom.LdapAttributeMap.Objects.get -> string!
+Fathom.LdapAttributeMap.Objects.set -> void
+Fathom.LdapAttributeMap.Policies.get -> string?
+Fathom.LdapAttributeMap.Policies.set -> void
+Fathom.LdapAttributeMap.Retries.get -> string?
+Fathom.LdapAttributeMap.Retries.set -> void
+Fathom.LdapAttributeMap.RuleClass.get -> string?
+Fathom.LdapAttributeMap.RuleClass.set -> void
+Fathom.LdapAttributeMap.Selector.get -> string!
+Fathom.LdapAttributeMap.Selector.set -> void
+Fathom.LdapAttributeMap.Stagger.get -> string!
+Fathom.LdapAttributeMap.Stagger.set -> void
+Fathom.LdapAttributeMap.Tags.get -> string?
+Fathom.LdapAttributeMap.Tags.set -> void
+Fathom.LdapAttributeMap.Timeout.get -> string?
+Fathom.LdapAttributeMap.Timeout.set -> void
+Fathom.LdapAttributeMap.User.get -> string?
+Fathom.LdapAttributeMap.User.set -> void
+Fathom.LdapAttributeMap.UserAuth.get -> string!
+Fathom.LdapAttributeMap.UserAuth.set -> void
+Fathom.LdapAttributeMap.UserAuthKey.get -> string!
+Fathom.LdapAttributeMap.UserAuthKey.set -> void
+Fathom.LdapAttributeMap.UserAuthPassword.get -> string!
+Fathom.LdapAttributeMap.UserAuthPassword.set -> void
+Fathom.LdapAttributeMap.UserClass.get -> string!
+Fathom.LdapAttributeMap.UserClass.set -> void
+Fathom.LdapAttributeMap.UserPriv.get -> string!
+Fathom.LdapAttributeMap.UserPriv.set -> void
+Fathom.LdapAttributeMap.UserPrivKey.get -> string!
+Fathom.LdapAttributeMap.UserPrivKey.set -> void
+Fathom.LdapAttributeMap.UserPrivPassword.get -> string!
+Fathom.LdapAttributeMap.UserPrivPassword.set -> void
+Fathom.LdapAttributeMap.VacmWrite.get -> string!
+Fathom.LdapAttributeMap.VacmWrite.set -> void
+Fathom.LdapAttributeMap.Version.get -> string?
+Fathom.LdapAttributeMap.Version.set -> void
+Fathom.LdapAttributeMap.View.get -> string!
+Fathom.LdapAttributeMap.View.set -> void
+Fathom.LdapAttributeMap.ViewExclude.get -> string!
+Fathom.LdapAttributeMap.ViewExclude.set -> void
+Fathom.LdapAttributeMap.Wanted() -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.LdapAttributeMap.WatchClass.get -> string?
+Fathom.LdapAttributeMap.WatchClass.set -> void
+Fathom.LdapAttributeMap.Watches.get -> string?
+Fathom.LdapAttributeMap.Watches.set -> void
+Fathom.LdapAttributeMap.When.get -> string!
+Fathom.LdapAttributeMap.When.set -> void
+Fathom.LdapAuthentication
+Fathom.LdapAuthentication.Anonymous = 2 -> Fathom.LdapAuthentication
+Fathom.LdapAuthentication.Certificate = 3 -> Fathom.LdapAuthentication
+Fathom.LdapAuthentication.Integrated = 0 -> Fathom.LdapAuthentication
+Fathom.LdapAuthentication.Simple = 1 -> Fathom.LdapAuthentication
+Fathom.LdapConfigurationExtensions
+Fathom.LdapConnectionDirectory
+Fathom.LdapConnectionDirectory.Dispose() -> void
+Fathom.LdapConnectionDirectory.LdapConnectionDirectory(Fathom.LdapDirectoryOptions! options) -> void
+Fathom.LdapConnectionDirectory.Search(string! baseDn, string! filter, Fathom.LdapSearchScope scope, System.Collections.Generic.IReadOnlyList<string!>! attributes) -> System.Collections.Generic.IReadOnlyList<Fathom.LdapEntry!>!
+Fathom.LdapDirectoryOptions
+Fathom.LdapDirectoryOptions.AllowCleartextPassword.get -> bool
+Fathom.LdapDirectoryOptions.AllowCleartextPassword.set -> void
+Fathom.LdapDirectoryOptions.AllowUntrustedServerCertificate.get -> bool
+Fathom.LdapDirectoryOptions.AllowUntrustedServerCertificate.set -> void
+Fathom.LdapDirectoryOptions.Attributes.get -> Fathom.LdapAttributeMap!
+Fathom.LdapDirectoryOptions.Authentication.get -> Fathom.LdapAuthentication
+Fathom.LdapDirectoryOptions.Authentication.set -> void
+Fathom.LdapDirectoryOptions.BaseDn.get -> string!
+Fathom.LdapDirectoryOptions.BaseDn.set -> void
+Fathom.LdapDirectoryOptions.BindDn.get -> string?
+Fathom.LdapDirectoryOptions.BindDn.set -> void
+Fathom.LdapDirectoryOptions.BindPassword.get -> string?
+Fathom.LdapDirectoryOptions.BindPassword.set -> void
+Fathom.LdapDirectoryOptions.CaCertificateFile.get -> string?
+Fathom.LdapDirectoryOptions.CaCertificateFile.set -> void
+Fathom.LdapDirectoryOptions.Certificate() -> System.Security.Cryptography.X509Certificates.X509Certificate2?
+Fathom.LdapDirectoryOptions.ClientCertificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2?
+Fathom.LdapDirectoryOptions.ClientCertificate.set -> void
+Fathom.LdapDirectoryOptions.ClientCertificateFile.get -> string?
+Fathom.LdapDirectoryOptions.ClientCertificateFile.set -> void
+Fathom.LdapDirectoryOptions.ClientCertificatePassword.get -> string?
+Fathom.LdapDirectoryOptions.ClientCertificatePassword.set -> void
+Fathom.LdapDirectoryOptions.Clock.get -> System.TimeProvider?
+Fathom.LdapDirectoryOptions.Clock.set -> void
+Fathom.LdapDirectoryOptions.Directory.get -> System.Func<Fathom.LdapDirectoryOptions!, Fathom.ILdapDirectory!>?
+Fathom.LdapDirectoryOptions.Directory.set -> void
+Fathom.LdapDirectoryOptions.Filter.get -> string!
+Fathom.LdapDirectoryOptions.Filter.set -> void
+Fathom.LdapDirectoryOptions.Groups.get -> Fathom.LdapGroupMap!
+Fathom.LdapDirectoryOptions.LdapDirectoryOptions() -> void
+Fathom.LdapDirectoryOptions.Loggers.get -> Microsoft.Extensions.Logging.ILoggerFactory?
+Fathom.LdapDirectoryOptions.Loggers.set -> void
+Fathom.LdapDirectoryOptions.Open() -> Fathom.ILdapDirectory!
+Fathom.LdapDirectoryOptions.PageSize.get -> int
+Fathom.LdapDirectoryOptions.PageSize.set -> void
+Fathom.LdapDirectoryOptions.Refresh.get -> System.TimeSpan?
+Fathom.LdapDirectoryOptions.Refresh.set -> void
+Fathom.LdapDirectoryOptions.Root.get -> string!
+Fathom.LdapDirectoryOptions.Root.set -> void
+Fathom.LdapDirectoryOptions.Server.get -> string!
+Fathom.LdapDirectoryOptions.Server.set -> void
+Fathom.LdapDirectoryOptions.Timeout.get -> System.TimeSpan
+Fathom.LdapDirectoryOptions.Timeout.set -> void
+Fathom.LdapDirectoryOptions.Tls.get -> Fathom.LdapTls
+Fathom.LdapDirectoryOptions.Tls.set -> void
+Fathom.LdapDirectoryOptions.ValidateServerCertificate.get -> System.Func<System.Security.Cryptography.X509Certificates.X509Certificate2!, bool>?
+Fathom.LdapDirectoryOptions.ValidateServerCertificate.set -> void
+Fathom.LdapEntry
+Fathom.LdapEntry.<Clone>$() -> Fathom.LdapEntry!
+Fathom.LdapEntry.Attributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+Fathom.LdapEntry.Attributes.init -> void
+Fathom.LdapEntry.Deconstruct(out string! Dn, out System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>! Attributes) -> void
+Fathom.LdapEntry.Dn.get -> string!
+Fathom.LdapEntry.Dn.init -> void
+Fathom.LdapEntry.Equals(Fathom.LdapEntry? other) -> bool
+Fathom.LdapEntry.Is(string! objectClass) -> bool
+Fathom.LdapEntry.LdapEntry(string! Dn, System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>! Attributes) -> void
+Fathom.LdapEntry.PathUnder(string! baseDn) -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.LdapEntry.Rdn.get -> string!
+Fathom.LdapEntry.Value(string? attribute) -> string?
+Fathom.LdapEntry.Value(System.Collections.Generic.IEnumerable<string!>! attributes) -> string?
+Fathom.LdapEntry.Values(string? attribute) -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.LdapGroupMap
+Fathom.LdapGroupMap.LdapGroupMap() -> void
+Fathom.LdapGroupMap.Means(string! group) -> (string! Kind, string! Value)?
+Fathom.LdapGroupMap.PolicyPrefix.get -> string!
+Fathom.LdapGroupMap.PolicyPrefix.set -> void
+Fathom.LdapGroupMap.TagPrefix.get -> string!
+Fathom.LdapGroupMap.TagPrefix.set -> void
+Fathom.LdapGroupMap.VacmPrefix.get -> string!
+Fathom.LdapGroupMap.VacmPrefix.set -> void
+Fathom.LdapGroupMap.WatchPrefix.get -> string!
+Fathom.LdapGroupMap.WatchPrefix.set -> void
+Fathom.LdapNames
+Fathom.LdapSearchScope
+Fathom.LdapSearchScope.Base = 0 -> Fathom.LdapSearchScope
+Fathom.LdapSearchScope.OneLevel = 1 -> Fathom.LdapSearchScope
+Fathom.LdapSearchScope.Subtree = 2 -> Fathom.LdapSearchScope
+Fathom.LdapServiceCollectionExtensions
+Fathom.LdapTls
+Fathom.LdapTls.Ldaps = 1 -> Fathom.LdapTls
+Fathom.LdapTls.None = 2 -> Fathom.LdapTls
+Fathom.LdapTls.StartTls = 0 -> Fathom.LdapTls
+Fathom.LdapUsmUserStore
+Fathom.LdapUsmUserStore.GetUsers() -> System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.UsmUser!>!
+Fathom.LdapUsmUserStore.LdapUsmUserStore(Fathom.LdapDirectoryOptions! options) -> void
+Fathom.LdapVacm
+Fathom.LdapVacmAgentBuilderExtensions
+override Fathom.FathomDirectoryProvider.Load() -> void
+override Fathom.LdapEntry.Equals(object? obj) -> bool
+override Fathom.LdapEntry.GetHashCode() -> int
+override Fathom.LdapEntry.ToString() -> string!
+static Fathom.LdapConfigurationExtensions.AddFathomDirectory(this Microsoft.Extensions.Configuration.IConfigurationBuilder! builder, Fathom.LdapDirectoryOptions! options) -> Microsoft.Extensions.Configuration.IConfigurationBuilder!
+static Fathom.LdapConfigurationExtensions.AddFathomDirectory(this Microsoft.Extensions.Configuration.IConfigurationBuilder! builder, System.Action<Fathom.LdapDirectoryOptions!>! configure) -> Microsoft.Extensions.Configuration.IConfigurationBuilder!
+static Fathom.LdapDirectoryOptions.Endpoint(string! server) -> (string! Host, int Port, bool Ldaps)
+static Fathom.LdapEntry.operator !=(Fathom.LdapEntry? left, Fathom.LdapEntry? right) -> bool
+static Fathom.LdapEntry.operator ==(Fathom.LdapEntry? left, Fathom.LdapEntry? right) -> bool
+static Fathom.LdapNames.PathUnder(string! dn, string! baseDn) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Fathom.LdapNames.RdnValue(string! dn) -> string!
+static Fathom.LdapNames.Split(string! dn) -> string![]!
+static Fathom.LdapNames.Value(string! rdn) -> string!
+static Fathom.LdapServiceCollectionExtensions.AddSnmpDirectoryUsers(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Fathom.LdapDirectoryOptions! options, System.TimeSpan? cache = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.LdapServiceCollectionExtensions.AddSnmpDirectoryUsers(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Fathom.LdapDirectoryOptions!>! configure, System.TimeSpan? cache = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.LdapVacm.Read(Fathom.LdapDirectoryOptions! options, Fathom.SnmpMib? mib = null) -> Fathom.Vacm!
+static Fathom.LdapVacmAgentBuilderExtensions.AddDirectoryVacm(this Fathom.ISnmpAgentBuilder! builder, Fathom.LdapDirectoryOptions! options) -> Fathom.ISnmpAgentBuilder!
+static Fathom.LdapVacmAgentBuilderExtensions.AddDirectoryVacm(this Fathom.ISnmpAgentBuilder! builder, System.Action<Fathom.LdapDirectoryOptions!>! configure) -> Fathom.ISnmpAgentBuilder!

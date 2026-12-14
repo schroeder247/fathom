@@ -254,6 +254,25 @@ internal sealed class CliReach : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Where a notification goes: with a configuration, a target by name, reached as it declares with the command line's
+    /// words over it; otherwise the manager at that address. Either way on port 162 unless the address says one (RFC 3417
+    /// §3), with the options' words. A manager is one target, so a scope's path names none here.
+    /// </summary>
+    /// <param name="word">The word as written.</param>
+    /// <param name="cancellationToken">Ends a passphrase prompt.</param>
+    public async ValueTask<SnmpTarget> ManagerAsync(string word, CancellationToken cancellationToken)
+    {
+        UsmUser? user = await UserAsync(cancellationToken).ConfigureAwait(false);
+        if (Configuration is not null && Context.Environments.TryGet(word, out IFathomTargetNode? named))
+        {
+            SnmpTarget manager = SnmpNotifications.Manager(named);   // on 162 unless its declared address says a port
+            return Says(user, null) ? Overridden(manager, user, null) : manager;
+        }
+
+        return Addressed(word, user, null) with { EndPoint = SnmpAddress.Parse(word, SnmpAddress.NotificationPort) };
+    }
+
     // With a configuration every record says which target it came from, as a list's do: a word may then be many targets.
     private CliSource Reached(CliSource source)
     {

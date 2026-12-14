@@ -31,13 +31,13 @@ fathom get 127.0.0.1:1161 sysName sysUpTime sysLocation
 Output:
 
 ```text
-sysName.0 = core-1
-sysUpTimeInstance = 3.04:05:06.00
-sysLocation.0 = dc-a, rack 4
+sysName = core-1
+sysUpTime = 3.04:05:06.00
+sysLocation = dc-a, rack 4
 ```
 
-Every line is the MIB name and the value as the MIB renders it; `sysUpTime.0` is named `sysUpTimeInstance` because
-the MIB has a name for that exact instance. `--next` reads each object's successor instead.
+Every line is the MIB name and the value as the MIB renders it, a scalar by its own name (its one instance is
+`.0`, which `--output json` keeps). `--next` reads each object's successor instead.
 
 ## 2. Walk
 
@@ -122,6 +122,7 @@ fathom get core-1 sysName --config samples/Lab/lab.yaml       # a name from the 
 fathom walk lab/dc-a ifDescr --config samples/Lab/lab.yaml    # a scope path: every target beneath it
 fathom identify --config samples/Lab/lab.yaml                 # what every target is, which modules it implements
 fathom neighbors core-1 --config samples/Lab/lab.yaml         # who is on each port (LLDP)
+fathom routing core-1 --config samples/Lab/lab.yaml           # who it routes with (OSPF, BGP, IS-IS)
 fathom links --config samples/Lab/lab.yaml                    # the cables between the scope's targets
 fathom watch --config samples/Lab/watch.yaml                  # run the configuration's watches; every sample to stdout
 fathom export lab --config samples/Lab/lab.yaml               # hosts, groups, templates and triggers
@@ -142,13 +143,15 @@ fathom get 127.0.0.1:9 sysName --timeout 1s
 Output:
 
 ```text
-fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s)
+fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s); a wrong community or an access list on the agent looks the same as a host that is down: check --community (or FATHOM_COMMUNITY) and which managers the agent allows
 ```
 
 `fathom help <command>` explains any command, with examples.
 
 ## Next steps
 
+- [Learn the fathom command line](../learn/cli.md) — this quickstart is its first level; the path goes on to tables,
+  configurations, writes, maps and scripts, with exercises.
 - [Use the CLI](../how-to/cli.md) — every command and option: `get`, `walk`, `table`, `set`, `probe`, `describe`,
-  `resolve`, `export`, SNMPv3, output formats, and with `--config` also `identify`, `neighbors`, `links`, `watch`.
+  `resolve`, `export`, SNMPv3, output formats, and with `--config` also `identify`, `neighbors`, `routing`, `links`, `watch`.
 - [Tutorial](../tutorial/index.md) — the same environment, in C#.

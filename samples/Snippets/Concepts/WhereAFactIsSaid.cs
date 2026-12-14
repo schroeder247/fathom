@@ -70,8 +70,9 @@ internal static class WhereAFactIsSaid
     {
         #region where-a-fact-is-said-topology
         IReadOnlyList<SnmpNeighbor> heard = await acme.Targets["core-1"].NeighborsAsync();   // who is on each port, and how they are reached
+        IReadOnlyList<SnmpRoutingNeighbor> routes = await acme.Targets["core-1"].RoutingNeighborsAsync();   // its OSPF neighbours, BGP peers, IS-IS adjacencies
         IReadOnlyList<SnmpLink> links = await acme.LinksAsync();                             // every device's neighbours, joined to the devices of the scope
-        int devices = await root.ExploreAsync(hops: 2);                                      // follow the cables: neighbours become targets
+        int devices = await root.ExploreAsync(hops: 2);                                      // follow the cables and the routing: neighbours become targets
         #endregion
         return devices;
     }

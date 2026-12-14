@@ -59,6 +59,11 @@ dotnet build Fathom.slnx -warnaserror && dotnet test --solution Fathom.slnx && d
   tests it runs on the platform that runs fewest: a skipped test does not count, and CI runs Linux, macOS and
   Windows. Adding or deleting a test means updating that number in the same commit — a deleted test is a
   deliberate edit, never a silent shrink.
+- Every library declares its public surface in `PublicAPI.Unshipped.txt`, beside its project, and the build fails while
+  the file and the assembly disagree (RS0016, RS0017). After an intentional change to a public member, run
+  `./tools/refresh-public-api.ps1` (PowerShell 7.6+; `-Project Fathom.Snmp.Core` for one library) and commit the
+  file with the change, so the diff shows what the surface gained or lost. `PublicAPI.Shipped.txt` stays empty until
+  the first stable release.
 - New behaviour comes with tests. The suite runs against agents Fathom serves on loopback, so no hardware is needed.
 
 ## Releasing

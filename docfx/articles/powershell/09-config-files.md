@@ -110,7 +110,7 @@ Get-SnmpValue -Target core-1 -Object sysName
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             sysName.0                    core-1
+core-1             sysName                      core-1
 ```
 
 ## The context reads like configuration
@@ -158,7 +158,7 @@ True
 
 Target             Object                       Value
 ------             ------                       -----
-core-2             sysName.0                    core-2
+core-2             sysName                      core-2
 ```
 
 A target added is read at once and polled at the plane's next tick; an interval changed is the next tick's.

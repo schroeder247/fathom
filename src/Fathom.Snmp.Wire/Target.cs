@@ -132,8 +132,9 @@ public sealed record SnmpTarget
     /// <para>
     /// Ordinal keys, because these are identifiers an operator typed on both sides; folding case would make
     /// <c>Site</c> and <c>site</c> one key in one configuration and two in another. In a predicate,
-    /// <see cref="Tag"/> reads a value without throwing for a device that lacks the key, and
-    /// <c>Tags.ContainsKey</c> asks whether a label is there at all.
+    /// <see cref="Tag"/> reads a value without throwing for a device that lacks the key, and <c>Tag("poe") != null</c>
+    /// asks whether a label is there at all: a predicate written as text cannot index or search <c>Tags</c> itself, though
+    /// a lambda in code can.
     /// </para>
     /// </remarks>
     public ImmutableDictionary<string, string> Tags { get; init; } = None;

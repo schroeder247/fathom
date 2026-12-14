@@ -26,6 +26,14 @@ docfx/
       quickstart.md                     C#: read a device in five minutes, no hardware (a served SnmpVariableSet), with output
       quickstart-powershell.md          PowerShell: start the lab → Set-FathomContext → Get-SnmpValue, with output
       quickstart-cli.md                 CLI: fathom get / walk / table, with output
+    learn/                              the learning paths: one per face, in levels, over every other page (§8)
+      index.md                          which path; the shared steps; the levels side by side; which kind of page answers what
+      snmp-and-fathom.md                SNMP and Fathom's words with no code; one task, three faces (C# member, cmdlet, command)
+      coming-from-net-snmp.md           Net-SNMP's tools and options beside the commands and cmdlets; what differs; what is not built
+      lab.md                            what the lab serves, starting it, pointing each face at it; a recording, with no checkout
+      csharp.md                         seven levels; no code of its own: each hint names the section whose region solves it
+      powershell.md                     six levels, the last unattended scripts; its solutions run against the lab (§5)
+      cli.md                            six levels, the last scripts on exit codes; outputs copied from runs; a quick reference
     tutorial/                           "Build a monitored environment" — ONE running example, each step builds on the last
       index.md                          what you will build, the steps, the running example (a lab of served devices)
       01-read-one-value.md              Oid · Varbind · SnmpValue · SnmpTarget · ISnmpChannel · GetAsync · batching
@@ -89,7 +97,9 @@ docfx/
       cookbook.md                       recipes, one task each, run against the lab
     reference/
       fluent-surface.md                 the chain tables (was sdk/index.md)
-      config-file.md                    the YAML schema, every key, types, env-var indirection
+      config-file.md                    the YAML schema, every key, types, defaults, refusals, each source's spelling of a key
+      expressions.md                    the text grammar of When / Where / Observed / a rule's When: target and sample members, quoting, refusals
+      file-formats.md                   every file and output beside the configuration: variable sets, recordings, MIBs and their cache, engine state, credentials, CLI records, templates, HTTP, the store, telemetry
       errors.md
       diagnostics.md
       rfc-conformance.md                (generated from docs/)
@@ -99,6 +109,7 @@ docfx/
       coverage.md                       (generated from docs/)
       feature-catalog.md                every feature → the page that teaches it
     cookbook.md                         recipes; first rungs first; every recipe a usage-only snippet
+    configuration-cookbook.md           everyday tasks as complete configuration files (samples/Configs), each with what it needs beyond the file and how to run and check it
   powershell/                           platyPS cmdlet pages (unchanged location)
   api/                                  generated
 ```
@@ -164,10 +175,10 @@ Retired words, never in prose: *fleet*, *landscape*, *inventory*, *world*, *devi
 *document* for the configuration (it is **the configuration**; a JSON document, a YAML document and this document keep the word), *plan* for the whole file (a **plan** is only an `FathomPollPlan`, what to poll, built from each `Watches:` entry at run time), *watcher* and *watch* as the type or verb (the type is the **monitor** and the verb is **observe**; `Watches:` is
 the configuration's section, and *watching* the practice), *listener* for the notification receiver (the agent's
 `UdpSnmpListener` keeps its word), *notifier* (say sender), *session* (the runspace is the session; the root
-is the context), *transport* (say exchange). The CLI's commands are `get`, `walk`, `table`, `set`, `probe`, `describe`, `resolve`,
+is the context), *transport* (say exchange). The CLI's commands are `get`, `walk`, `table`, `set`, `trap`, `probe`, `describe`, `resolve`,
 `export`, and — with a configuration (`--config fathom.yaml`) — `identify`, `neighbors`, `links`, `watch`, `config show`,
 `config validate`; each mirrors
-a cmdlet (`get` is `Get-SnmpValue`, `probe` is `Test-SnmpTarget`, `describe` is `Get-SnmpMibNode`, `config show` is `Get-FathomConfiguration`), and its options
+a cmdlet (`get` is `Get-SnmpValue`, `trap` is `Send-SnmpTrap`, `probe` is `Test-SnmpTarget`, `describe` is `Get-SnmpMibNode`, `config show` is `Get-FathomConfiguration`), and its options
 are long words (`--community`, `--snmp-version`, `--timeout`, `--output`), never Net-SNMP's letters.
 
 One verb per action in teaching pages: a read by name = `ReadAsync`; a snapshot = `SnapshotAsync`; a wide read
@@ -227,6 +238,11 @@ Variable names in every example, always the same: `mib` (an `SnmpMib`), `target`
     - **PowerShell pages** — the configuration built with the cmdlets, then written with `Export-FathomConfiguration`
       and shown with `Get-Content`: the YAML is the example's `Output`, so `DocumentationExampleTests` holds it to the
       cmdlets. A page that reads a file (`Set-FathomContext -Path`) also shows the cmdlets that build the same context.
+    - **Sample files** (2026-12-12) — `configuration-cookbook.md` shows complete files from `samples/Configs`, headed
+      `<!-- sample: name.yaml -->`, each in a tab beside the same recipe as a PowerShell data file (`<!-- sample: name.psd1 -->`),
+      the hashtable a script hands `Set-FathomContext -Properties`; files rather than pairs: a file is what an administrator copies, and a C# twin of a
+      whole production file teaches nothing the reference's pairs do not. Each section's C# is beside its YAML in
+      `reference/config-file.md`, and `SampleConfigurationTests` holds every file to the host's reader (§7).
     - **Names, not instances.** A face says what it means: `sysName`, `ifDescr`, `ifTable` — a name means every instance
       it names — and writes an instance (`ifDescr.3`) only when it means that one row.
 
@@ -382,4 +398,78 @@ The reader must be able to SEE the components and use each one at the smallest l
   warning or error that opens no bullet on the page's three lists of failures (marked `<!-- failures: logged and thrown -->`,
   `logged, not thrown` and `quietly degraded`), on an id filed as both thrown and not thrown, and on a list naming an id
   nothing declares. Which list an event belongs on is the writer's call, made by reading its call site.
-- Nothing checks the unmarked C# (the three fences §4 lists), dead links, TOC coverage or YAML style; those are review's.
+- `ConfigurationReferenceTests` (`tests/Fathom.Snmp.Core.Tests`) fails on a key of the schema that is not the first cell of a
+  table row under its section's heading in `reference/config-file.md`, and on a key of a section another package claims
+  (`[FathomSection]`: `Store`, `AgentX`) that is not a row under that section's `###` heading.
+- `SampleConfigurationTests` (`tests/Fathom.Snmp.Core.Tests`) reads every file under `samples/Configs` as a host does (the
+  YAML provider, `AddFathom()` with the packages that claim sections, every validator, the composed tree, each watch's
+  objects resolved by the MIB), allowing only a path or an interface the test machine lacks and a secret the file leaves
+  to a credentials directory; and fails on a file `configuration-cookbook.md` does not show word for word under
+  `<!-- sample: name.yaml -->`. `FATHOM_WRITE_SNIPPETS=1` writes the page's copies.
+- `HashtableSampleTests` (`tests/Fathom.Snmp.PowerShell.Tests`) reads each `samples/Configs/*.psd1` as a script does
+  (`Import-PowerShellDataFile`, then `-Properties`' own transformation) and fails on a key or a value that differs from
+  the YAML beside it, a duration compared by the time it means.
+- `ExpressionReferenceTests` (`tests/Fathom.Snmp.Core.Tests`) compiles every expression `reference/expressions.md` lists
+  under `<!-- expressions: target -->` and `<!-- expressions: sample -->`, through a policy's and a rule's `When`.
+- `FileFormatTests` (`tests/Fathom.Snmp.Core.Tests`) reads each example file `reference/file-formats.md` heads with
+  `<!-- format: name -->` with the product's reader (a variable set, a recording, which must also write back as shown,
+  an engine state file, a credential).
+- `LearningPathTests` (`tests/Fathom.Snmp.Core.Tests`) resolves every link on the pages under `learn/` to a file and, with
+  an anchor, to one of that file's headings, so a renamed heading a path sends readers to fails the build; and fails when
+  the PowerShell or the CLI path links to a page that holds C# (§8).
+- Nothing checks the unmarked C# (the three fences §4 lists), dead links outside `learn/`, TOC coverage or YAML style;
+  those are review's.
+
+## 8. The learning paths (2026-12-11)
+
+The pages above were each correct and tested, and there was no route through them for a reader. A C# developer had a
+quickstart, a nine-step tutorial and twenty-four how-to guides; an administrator had a fourteen-step PowerShell path, and
+at a terminal, a quickstart and one reference page of 800 lines. No page said which to read for a skill, what to try,
+or when a reader knew enough to go on. An administrator had no page that explained SNMP without C#, nothing that set
+Net-SNMP's tools beside Fathom's, and nothing on a script that runs with no one at the keyboard.
+
+### What the sources say
+
+Every source was fetched and read on 2026-12-11.
+
+| Source | Rule | What it decides here |
+| --- | --- | --- |
+| [Diátaxis](https://diataxis.fr/start-here/), [tutorials and how-to guides](https://diataxis.fr/tutorials-how-to/), [the compass](https://diataxis.fr/compass/) | Four kinds of page, sorted by action or knowledge, study or work. Basic and advanced is "a common but understandable conflation" of tutorial and how-to: a how-to may be basic, a tutorial advanced. | A stage is a label on a level, not a kind of page. A path sequences pages of every kind, and its landing page says which kind answers which question. |
+| [Microsoft Learn content types](https://learn.microsoft.com/training/support/learn-content-types) | A learning path is modules "in a specific order so that the modules build on one another", each with its level, "By the end of this module…", prerequisites, an exercise, an assessment and a summary. | Levels in order, each with a stage, *What you'll learn*, *Before it*, *Read*, *Try it* and *Check yourself*. |
+| [Kubernetes page content types](https://kubernetes.io/docs/contribute/style/page-content-types/), [the Good Docs Project's tutorial template](https://www.thegooddocsproject.dev/template/tutorial) | A tutorial states its objectives, what to have before you begin, and what's next; a quickstart shows sample output, so a reader can confirm each step. | A path's opening table says what a reader can do after each level; every solution shows what it printed. |
+| [Azure SDK documentation guidelines](https://azure.github.io/azure-sdk/general_documentation.html), [the .NET docs contributor guide](https://learn.microsoft.com/contribute/content/dotnet/dotnet-contribute) | Build and test snippets in CI, one operation each; don't put code inline when a snippets project can hold it; a beginner's article shows output. | The C# path holds no C#. Each exercise's hint names the section whose `#region` solves it, so every line a reader copies is one the build compiles (§4). |
+| [Stripe's .NET quickstart](https://docs.stripe.com/get-started/development-environment?lang=dotnet) and [error handling](https://docs.stripe.com/error-handling?lang=dotnet); [Postman on time to first call](https://blog.postman.com/improve-your-time-to-first-api-call-by-20x/); the [Stack Overflow 2024 survey](https://survey.stackoverflow.co/2024/developer-profile) | Developers learn from documentation first; the measure is time to the first call; errors are documented with scenarios that trigger them. | Each quickstart is its path's first level, and every first level has an exercise that fails on purpose. |
+| [PowerShell 101](https://learn.microsoft.com/powershell/scripting/learn/ps101/00-introduction), [its help chapter](https://learn.microsoft.com/powershell/scripting/learn/ps101/02-help-system), [one-liners and the pipeline](https://learn.microsoft.com/powershell/scripting/learn/ps101/04-pipelines) | Chapters for IT pros end with review questions. `Get-Help`, `Get-Command` and `Get-Member` come before any feature. Filter left, format right. | The PowerShell path's first exercises find cmdlets and look inside a sample; its solutions filter before they format; each level ends with *Check yourself*. |
+| [The PowerShell-Docs style guide](https://learn.microsoft.com/powershell/scripting/community/contributing/powershell-style-guide), [writing cmdlet help](https://learn.microsoft.com/powershell/scripting/developer/help/writing-help-for-windows-powershell-cmdlets) | Full names, no aliases, no positional parameters, splatting, output in `Output` blocks; the simplest example first, the pipeline last. | §5's rules hold for the path's solutions, checked by `DocumentationExampleTests`. |
+| [AWS Tools for PowerShell](https://docs.aws.amazon.com/powershell/latest/userguide/pstools-welcome.html), [Microsoft Graph PowerShell](https://learn.microsoft.com/powershell/microsoftgraph/get-started), [Azure PowerShell](https://learn.microsoft.com/powershell/azure/get-started-azureps) | Tools built on a .NET SDK are taught in PowerShell's idiom alone: install, connect, find commands, a first task; an operation-to-cmdlet map. | The administrators' paths send no one to C#. `snmp-and-fathom.md` maps each task to its C# member, cmdlet and command. |
+| [Everything about exceptions](https://learn.microsoft.com/powershell/scripting/learn/deep-dives/everything-about-exceptions), [SecretStore in automation](https://learn.microsoft.com/powershell/utility-modules/secretmanagement/how-to/using-secrets-in-automation), [Exchange's app-only sign-in](https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2) | Only a terminating error is caught: `-ErrorAction Stop` with `try`. A vault runs with no interaction. Storing a credential locally is not good practice. | The PowerShell path's last level: a script with an exit code, each device's failure kept, secrets from a vault or a credentials directory, a scheduled task. |
+| [Command Line Interface Guidelines](https://clig.dev/) | Lead with examples. Output for people first, and machine-readable on request; messages on stderr. Map exit codes to the failure modes that matter. Don't take secrets in flags. | Each CLI solution leads with its command; the CLI path's last level is exit codes, JSON and a credentials directory. |
+| [GitHub CLI's exit codes](https://cli.github.com/manual/gh_help_exit-codes), [AWS CLI return codes](https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-returncodes.html), [Azure CLI tips](https://learn.microsoft.com/cli/azure/use-azure-cli-successfully-tips) | Exit codes and the environment are topics of their own. The shell decides quoting and how an exit code is read; examples say which shell they are written for. | The CLI path says it is written for Bash and names `$?`, `$LASTEXITCODE` and `%ERRORLEVEL%`. |
+| [Azure CLI: get started](https://learn.microsoft.com/cli/azure/get-started-with-azure-cli), [AWS CLI output formats](https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-output-format.html), [kubectl's conventions](https://kubernetes.io/docs/reference/kubectl/conventions/) | Install, a first command, finding commands, output formats, then configuration and scripting. A script asks for a machine-readable form and relies on no implicit state. | The CLI path's order; a script in it names `--config` by its full path. |
+| [kubectl for Docker users](https://kubernetes.io/docs/reference/kubectl/docker-cli-to-kubectl/), [choosing an Azure command-line tool](https://learn.microsoft.com/cli/azure/choose-the-right-azure-command-line-tool), [AWS CLI v2's changes](https://docs.aws.amazon.com/cli/latest/userguide/cliv2-migration-changes.html) | Teach from the tool the reader knows: side by side, then the differences, with the gaps admitted. | `coming-from-net-snmp.md`, with the rows Fathom has no command for. |
+| [kubectl's quick reference](https://kubernetes.io/docs/reference/kubectl/quick-reference/), [tldr-pages' guidelines](https://github.com/tldr-pages/tldr/blob/main/CONTRIBUTING.md) | A reference to look things up, grouped by task, a few examples each, the simplest first. | The CLI path ends with a quick reference, grouped by task. |
+
+### The rules
+
+1. **One path per face, the same parts in each.** `learn/csharp.md`, `learn/powershell.md` and `learn/cli.md`; a level
+   has *What you'll learn*, *Read*, *Try it* and *Check yourself*, and a stage — beginner, intermediate, advanced — that
+   is a label, not a gate. An exercise's hint or solution sits in `<details>`, so a reader tries first. The levels line up
+   across the paths where the tasks do, and `learn/index.md` sets them side by side. The shared steps are `snmp-and-fathom.md`, `coming-from-net-snmp.md` and `lab.md`.
+2. **A path sequences; it doesn't teach twice.** It links to sections of the quickstarts, the tutorial, the PowerShell
+   steps, the how-to guides, the cookbooks, the help topics and the references. What an exercise needs that no page has
+   is the exercise's solution, and nothing more.
+3. **The C# path holds no C#.** Its hints name the section whose region solves the exercise (§4).
+4. **The administrators' paths send no one to C#.** The PowerShell and the CLI path link only to pages with no C# fence,
+   apart from `reference/config-file.md`, which opens on the YAML. Where a task has no cmdlet or command — sending a
+   trap — the shared pages say so, rather than an administrator's path sending its reader to C#.
+5. **Solutions are run.** The PowerShell path opts in to §5, so every solution runs against the lab and its output is
+   generated; a block that cannot run (`Get-Credential`, `Register-ScheduledTask`, a vault) says why. The CLI path's
+   outputs are copied from a run against the lab, as the CLI pages' are, and a run that changes them is a review's
+   finding.
+6. **No time estimates.** How long a level takes depends on how much SNMP the reader knows; an estimate no one measured
+   is wrong for most readers.
+
+Rejected: a site for each reader (the concepts, the lab and the references would be copied, and kept twice); language
+tabs on the paths (a path per face reads straight through, and an administrator is never offered C#); notebooks
+(a notebook needs a kernel the build doesn't run, and its output would not be checked); a cheat sheet as a page of its
+own (the CLI path's quick reference is it, beside the path that teaches each line).

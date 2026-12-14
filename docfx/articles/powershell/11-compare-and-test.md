@@ -2,7 +2,7 @@
 # 11. Compare and test
 
 Two questions close the path: what changed between two reads, and which devices answer at all. The first
-is one **variable set** compared with another; the second is `Test-SnmpTarget`.
+is the shell's own `Compare-Object`; the second is `Test-SnmpTarget`.
 
 ## Prerequisites
 
@@ -12,77 +12,58 @@ is one **variable set** compared with another; the second is `Test-SnmpTarget`.
 
 ## What changed
 
-A walk is samples. `SnmpVariableSet.From` folds them into one device's variables at one instant, and `Diff`
-compares two instants. Here core-1's `system` group is read, one object is written, and the group is read
-again:
+A walk is samples, and `Compare-Object` compares two lists of them. Give it each sample's name and value:
+`Value` reads as the MIB says (a label, a number, a time), so as text it compares the way you read it. Here
+core-1's `system` group is read, one object is written, and the group is read again:
 
 ```powershell
-$mib = (Get-FathomContext).Mib
-$before = [Fathom.SnmpVariableSet]::From([Fathom.SnmpVariableSample[]]@(Invoke-SnmpWalk -Target core-1 -Subtree system), $mib, $null)
+$before = Invoke-SnmpWalk -Target core-1 -Subtree system
 Set-SnmpValue -Target core-1 -Object sysLocation -Value 'dc-a, rack 9' -Confirm:$false | Out-Null
-$after = [Fathom.SnmpVariableSet]::From([Fathom.SnmpVariableSample[]]@(Invoke-SnmpWalk -Target core-1 -Subtree system), $mib, $null)
-$diff = $before.Diff($after)
-$diff.IsEmpty
-$diff.Changed | Format-Table -Property Name, From, To
+$after = Invoke-SnmpWalk -Target core-1 -Subtree system
+$fields = @{ Name = 'Object'; Expression = { $_.Object.Name } }, @{ Name = 'Value'; Expression = { [string]$_.Value } }
+Compare-Object -ReferenceObject ($before | Select-Object -Property $fields) -DifferenceObject ($after | Select-Object -Property $fields) -Property Object, Value | Sort-Object -Property Object, SideIndicator
 ```
 
 ```Output
-False
-
-Name          From         To
-----          ----         --
-sysLocation.0 dc-a, rack 4 dc-a, rack 9
+Object        Value        SideIndicator
+------        -----        -------------
+sysLocation.0 dc-a, rack 4 <=
+sysLocation.0 dc-a, rack 9 =>
 ```
 
-The diff is the SDK's `SnmpVariableDiff`: `Changed` holds the objects both instants have with different
-values, `Added` and `Removed` the ones only one of them has (an interface that appeared, a row that went).
-A counter that moved is a change too; leave the counters out of the subtree, or filter them, when you want
-configuration drift rather than traffic.
+`<=` is the value before and `=>` the value after. An object that changed is two lines; one only the later
+read has (an interface that appeared) is a `=>` line alone, and one only the earlier read had (a row that
+went) a `<=` line alone. An object that didn't change isn't listed, so no output means no change.
+
+A counter that moved is a change too. A sample's `Raw.Type` is its SNMP type, so leaving out the samples
+whose type is `Counter32` or `Counter64` before comparing keeps configuration drift and drops traffic. On a
+real device `sysUpTime.0` moves as well; leave it out the same way.
 
 ## Two devices side by side
 
 The same comparison works across devices: two switches that should be built alike, their `ifTable` read
-and diffed object by object. The two instants are keyed by OID, so a row of core-1 is compared with the row
-of core-2 at the same index:
+and compared object by object, the counters left out. The names carry the row's index, so a row of core-1
+is compared with the row of core-2 at the same index:
 
 ```powershell
-$core1 = [Fathom.SnmpVariableSet]::From([Fathom.SnmpVariableSample[]]@(Invoke-SnmpWalk -Target core-1 -Subtree ifTable), $mib, $null)
-$core2 = [Fathom.SnmpVariableSet]::From([Fathom.SnmpVariableSample[]]@(Invoke-SnmpWalk -Target core-2 -Subtree ifTable), $mib, $null)
-$core1.Diff($core2).Changed | Format-Table -Property Name, From, To
+$core1 = Invoke-SnmpWalk -Target core-1 -Subtree ifTable | Where-Object -FilterScript { $_.Raw.Type -notin 'Counter32', 'Counter64' }
+$core2 = Invoke-SnmpWalk -Target core-2 -Subtree ifTable | Where-Object -FilterScript { $_.Raw.Type -notin 'Counter32', 'Counter64' }
+Compare-Object -ReferenceObject ($core1 | Select-Object -Property $fields) -DifferenceObject ($core2 | Select-Object -Property $fields) -Property Object, Value | Sort-Object -Property Object, SideIndicator
 ```
 
 ```Output
-Name           From    To
-----           ----    --
-ifDescr.1      Gi1/0/1 Gi1/0/24
-ifDescr.2      Gi1/0/2 Gi1/0/23
-ifOperStatus.2 2       1
-ifInOctets.1   5242880 7340032
-ifInOctets.2   0       1048576
-ifOutOctets.1  2621440 3670016
-ifOutOctets.2  0       524288
+Object         Value    SideIndicator
+------         -----    -------------
+ifDescr.1      Gi1/0/1  <=
+ifDescr.1      Gi1/0/24 =>
+ifDescr.2      Gi1/0/2  <=
+ifDescr.2      Gi1/0/23 =>
+ifOperStatus.2 down     <=
+ifOperStatus.2 up       =>
 ```
 
-The port names differ, as they should; so do the counters, and so does `ifOperStatus.2`: core-1's second
-port is down and core-2's is up.
-
-The shell's own `Compare-Object` answers the same question over the samples, by name and value as text,
-and marks which side each line came from:
-
-```powershell
-$one = Invoke-SnmpWalk -Target core-1 -Subtree ifOperStatus
-$two = Invoke-SnmpWalk -Target core-2 -Subtree ifOperStatus
-$name = @{ Name = 'Object'; Expression = { $_.Object.Name } }
-$value = @{ Name = 'Value'; Expression = { [string]$_.Value } }
-Compare-Object -ReferenceObject ($one | Select-Object -Property $name, $value) -DifferenceObject ($two | Select-Object -Property $name, $value) -Property Object, Value | Sort-Object -Property SideIndicator
-```
-
-```Output
-Object         Value SideIndicator
-------         ----- -------------
-ifOperStatus.2 down  <=
-ifOperStatus.2 up    =>
-```
+The port names differ, as they should, and so does `ifOperStatus.2`: core-1's second port is down and
+core-2's is up.
 
 ## Is it up?
 

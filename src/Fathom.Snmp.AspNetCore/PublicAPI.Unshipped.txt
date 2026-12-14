@@ -1,0 +1,101 @@
+#nullable enable
+Fathom.EnvironmentView
+Fathom.EnvironmentView.<Clone>$() -> Fathom.EnvironmentView!
+Fathom.EnvironmentView.Deconstruct(out string! Name, out int Targets, out System.Collections.Generic.IReadOnlyList<string!>! Scopes) -> void
+Fathom.EnvironmentView.EnvironmentView(string! Name, int Targets, System.Collections.Generic.IReadOnlyList<string!>! Scopes) -> void
+Fathom.EnvironmentView.Equals(Fathom.EnvironmentView? other) -> bool
+Fathom.EnvironmentView.Name.get -> string!
+Fathom.EnvironmentView.Name.init -> void
+Fathom.EnvironmentView.Scopes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.EnvironmentView.Scopes.init -> void
+Fathom.EnvironmentView.Targets.get -> int
+Fathom.EnvironmentView.Targets.init -> void
+Fathom.FathomEndpoints
+Fathom.IdentityView
+Fathom.IdentityView.<Clone>$() -> Fathom.IdentityView!
+Fathom.IdentityView.Deconstruct(out string! ObjectId, out string! Model, out string? Vendor, out uint? Enterprise, out System.Collections.Generic.IReadOnlyList<string!>! Modules) -> void
+Fathom.IdentityView.Enterprise.get -> uint?
+Fathom.IdentityView.Enterprise.init -> void
+Fathom.IdentityView.Equals(Fathom.IdentityView? other) -> bool
+Fathom.IdentityView.IdentityView(string! ObjectId, string! Model, string? Vendor, uint? Enterprise, System.Collections.Generic.IReadOnlyList<string!>! Modules) -> void
+Fathom.IdentityView.Model.get -> string!
+Fathom.IdentityView.Model.init -> void
+Fathom.IdentityView.Modules.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.IdentityView.Modules.init -> void
+Fathom.IdentityView.ObjectId.get -> string!
+Fathom.IdentityView.ObjectId.init -> void
+Fathom.IdentityView.Vendor.get -> string?
+Fathom.IdentityView.Vendor.init -> void
+Fathom.RowView
+Fathom.RowView.<Clone>$() -> Fathom.RowView!
+Fathom.RowView.Columns.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Fathom.RowView.Columns.init -> void
+Fathom.RowView.Deconstruct(out string! Index, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Columns) -> void
+Fathom.RowView.Equals(Fathom.RowView? other) -> bool
+Fathom.RowView.Index.get -> string!
+Fathom.RowView.Index.init -> void
+Fathom.RowView.RowView(string! Index, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Columns) -> void
+Fathom.SampleView
+Fathom.SampleView.<Clone>$() -> Fathom.SampleView!
+Fathom.SampleView.At.get -> System.DateTimeOffset
+Fathom.SampleView.At.init -> void
+Fathom.SampleView.Deconstruct(out string? Environment, out string? Scope, out string? Target, out string! Object, out string! Oid, out string! Type, out string! Value, out System.DateTimeOffset At, out string? Failure) -> void
+Fathom.SampleView.Environment.get -> string?
+Fathom.SampleView.Environment.init -> void
+Fathom.SampleView.Equals(Fathom.SampleView? other) -> bool
+Fathom.SampleView.Failure.get -> string?
+Fathom.SampleView.Failure.init -> void
+Fathom.SampleView.Object.get -> string!
+Fathom.SampleView.Object.init -> void
+Fathom.SampleView.Oid.get -> string!
+Fathom.SampleView.Oid.init -> void
+Fathom.SampleView.SampleView(string? Environment, string? Scope, string? Target, string! Object, string! Oid, string! Type, string! Value, System.DateTimeOffset At, string? Failure = null) -> void
+Fathom.SampleView.Scope.get -> string?
+Fathom.SampleView.Scope.init -> void
+Fathom.SampleView.Target.get -> string?
+Fathom.SampleView.Target.init -> void
+Fathom.SampleView.Type.get -> string!
+Fathom.SampleView.Type.init -> void
+Fathom.SampleView.Value.get -> string!
+Fathom.SampleView.Value.init -> void
+Fathom.TargetView
+Fathom.TargetView.<Clone>$() -> Fathom.TargetView!
+Fathom.TargetView.Address.get -> string!
+Fathom.TargetView.Address.init -> void
+Fathom.TargetView.Deconstruct(out string! Name, out string! Address, out string! Version, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Tags, out Fathom.IdentityView? Identity) -> void
+Fathom.TargetView.Equals(Fathom.TargetView? other) -> bool
+Fathom.TargetView.Identity.get -> Fathom.IdentityView?
+Fathom.TargetView.Identity.init -> void
+Fathom.TargetView.Name.get -> string!
+Fathom.TargetView.Name.init -> void
+Fathom.TargetView.Tags.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Fathom.TargetView.Tags.init -> void
+Fathom.TargetView.TargetView(string! Name, string! Address, string! Version, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Tags, Fathom.IdentityView? Identity) -> void
+Fathom.TargetView.Version.get -> string!
+Fathom.TargetView.Version.init -> void
+override Fathom.EnvironmentView.Equals(object? obj) -> bool
+override Fathom.EnvironmentView.GetHashCode() -> int
+override Fathom.EnvironmentView.ToString() -> string!
+override Fathom.IdentityView.Equals(object? obj) -> bool
+override Fathom.IdentityView.GetHashCode() -> int
+override Fathom.IdentityView.ToString() -> string!
+override Fathom.RowView.Equals(object? obj) -> bool
+override Fathom.RowView.GetHashCode() -> int
+override Fathom.RowView.ToString() -> string!
+override Fathom.SampleView.Equals(object? obj) -> bool
+override Fathom.SampleView.GetHashCode() -> int
+override Fathom.SampleView.ToString() -> string!
+override Fathom.TargetView.Equals(object? obj) -> bool
+override Fathom.TargetView.GetHashCode() -> int
+override Fathom.TargetView.ToString() -> string!
+static Fathom.EnvironmentView.operator !=(Fathom.EnvironmentView? left, Fathom.EnvironmentView? right) -> bool
+static Fathom.EnvironmentView.operator ==(Fathom.EnvironmentView? left, Fathom.EnvironmentView? right) -> bool
+static Fathom.FathomEndpoints.MapFathom(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string? path = null) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
+static Fathom.IdentityView.operator !=(Fathom.IdentityView? left, Fathom.IdentityView? right) -> bool
+static Fathom.IdentityView.operator ==(Fathom.IdentityView? left, Fathom.IdentityView? right) -> bool
+static Fathom.RowView.operator !=(Fathom.RowView? left, Fathom.RowView? right) -> bool
+static Fathom.RowView.operator ==(Fathom.RowView? left, Fathom.RowView? right) -> bool
+static Fathom.SampleView.operator !=(Fathom.SampleView? left, Fathom.SampleView? right) -> bool
+static Fathom.SampleView.operator ==(Fathom.SampleView? left, Fathom.SampleView? right) -> bool
+static Fathom.TargetView.operator !=(Fathom.TargetView? left, Fathom.TargetView? right) -> bool
+static Fathom.TargetView.operator ==(Fathom.TargetView? left, Fathom.TargetView? right) -> bool
