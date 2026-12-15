@@ -229,7 +229,9 @@ public sealed class ObservedPolicyTests
             """);
         Assert.True(await Until(() => rig.Plane.Readers == 2), "the reader and the tap should attach");
         rig.Status["core-1"] = 2;
-        await rig.Tick(TimeSpan.FromSeconds(10), () => rig.Node("core-1").Denied && rig.Count("core-1") == 1);
+        // The denial re-routes as soon as the tap sees the matching sample, so the reader's own copy of it may be dropped
+        // with the device's attachment: whether the reader saw it is a race, and not what this asserts.
+        await rig.Tick(TimeSpan.FromSeconds(10), () => rig.Node("core-1").Denied);
         Assert.True(await Until(() => rig.Plane.Leaves == 1), "the denied device should be off the route");   // the re-route has settled
 
         int seen = rig.Count("core-1");
