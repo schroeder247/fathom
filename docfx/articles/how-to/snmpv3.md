@@ -231,6 +231,33 @@ await foreach (SnmpNotification notification in receiver)
 
 DTLS (SNMP over UDP with certificates) is not supported: .NET has no DTLS, so use TLS.
 
+## 9. Change a user's keys over SNMP
+
+A v3 channel changes its user's keys on the agent with one SET of `usmUserTable`'s key-change columns
+(RFC 3414 §5), so neither new key crosses the wire. The replacement keeps the user's name and protocols. Once the
+keys have changed, open a channel with the new user:
+
+<!-- snippet: snmpv3-change-keys -->
+```csharp
+await using ISnmpChannel channel = factory.Create(new SnmpTarget
+{
+    Name = "vault-1",
+    EndPoint = IPEndPoint.Parse("10.0.0.5:161"),
+    Version = SnmpVersion.V3,
+    User = user,
+});
+UsmUser rotated = UsmUsers.Define("ops", u => u
+    .WithAuth(AuthProtocol.HmacSha256, "auth-pass-5678")
+    .WithPriv(PrivProtocol.Aes128, "priv-pass-5678"));
+if (channel is V3SnmpChannel v3) await v3.ChangeKeysAsync(rotated);
+```
+
+To change another user's keys, pass that user, with its keys in force, as the second argument. The agent's access
+control decides whether you may.
+
+A `UsmEngine` takes a user's change of its own keys. The new keys hold for the life of the engine, or until its
+store hands back new users. A change made over SNMP is not written back to the store.
+
 ## Next steps
 
 - [Manage credentials at scale](credentials-at-scale.md)
