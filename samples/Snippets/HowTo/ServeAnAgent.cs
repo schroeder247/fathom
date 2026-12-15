@@ -7,7 +7,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace Snippets.HowTo;
 
-// docfx/articles/how-to/serve-an-agent.md: a set, a twin, decorators, the configuration, the listener, the plane, v3.
+// docfx/articles/how-to/serve-an-agent.md: a set, a twin, decorators, the configuration, the listener, the plane, v3, TCP.
 internal static class ServeAnAgent
 {
     public static async Task<SnmpVariableSet> ServeASetAsync(SnmpMib mib)
@@ -112,5 +112,25 @@ internal static class ServeAnAgent
             new IPEndPoint(IPAddress.Any, 161),
             usm: new UsmEngine(identity.EngineId.ToArray(), [user], engineBoots: identity.Boots));
         #endregion
+    }
+
+    public static async Task ServeTcpAsync(SnmpVariableSet values)
+    {
+        #region serve-an-agent-tcp
+        await using var listener = new TcpSnmpListener(new SnmpAgent(values), new IPEndPoint(IPAddress.Any, 161));
+        #endregion
+    }
+
+    public static async Task<SnmpVariableSet> ReadTcpAsync()
+    {
+        #region serve-an-agent-tcp-read
+        await using var exchange = new TcpSnmpExchange();
+        await using var channel = new SnmpChannel(
+            new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("192.0.2.10:161"), Retries = 0 },
+            exchange,
+            new BerSnmpCodec());
+        SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0"]);
+        #endregion
+        return system;
     }
 }

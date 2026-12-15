@@ -1,6 +1,5 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-using System.Buffers;
 using System.Net;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
@@ -42,10 +41,8 @@ public sealed record SnmpListenerOptions
 public sealed class UdpSnmpListener : ISnmpListener
 {
     private readonly SnmpSocketSet _sockets;
-    private readonly ISnmpAgent _agent;
-    private readonly ISnmpCodec _codec;
+    private readonly SnmpRequestAnswerer _answerer;
     private readonly ILogger? _logger;
-    private readonly UsmEngine? _usm;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task[] _workers;
     private int _disposed;
@@ -70,12 +67,10 @@ public sealed class UdpSnmpListener : ISnmpListener
         ILogger? logger = null,
         UsmEngine? usm = null)
     {
-        _usm = usm;
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(bind);
 
-        _agent = agent;
-        _codec = codec ?? new BerSnmpCodec();
+        _answerer = new SnmpRequestAnswerer(agent, codec ?? new BerSnmpCodec(), usm, logger);
         _logger = logger;
         options ??= new SnmpListenerOptions();
 
@@ -104,66 +99,9 @@ public sealed class UdpSnmpListener : ISnmpListener
             IPEndPoint from = received.From;
             try
             {
-                ReadOnlyMemory<byte> answer;
-
-                // A v3 datagram is not decoded here: its scoped PDU is authenticated and possibly encrypted, so
-                // only the engine can open it. Peeking the version is all this loop may do.
-                if (_codec.TryPeekVersion(received.Datagram, out SnmpVersion version) && version is SnmpVersion.V3)
-                {
-                    // The engine's, or nobody's. The version is a field the sender wrote: handed to the community
-                    // codec, a datagram that says 3 would reach the agent under whatever its community field
-                    // spelled, at the security model whose principals an agent takes as already authenticated.
-                    if (_usm is null)
-                    {
-                        _logger?.RequestUndecodable(from.ToString(), "an SNMPv3 message, and this listener has no USM engine to open it");
-                        continue;
-                    }
-
-                    // v3: the engine owns the envelope end to end -- it verifies, decrypts, hands the inner
-                    // PDU to the same agent, and re-encodes under the same credentials.
-                    UsmEngine.UsmOutcome outcome = await _usm.ReceiveAsync(received.Datagram, _agent, sendersEngines: false, token).ConfigureAwait(false);
-
-                    // Counted in the engine's usmStats AND said here, as the notification receiver says its own
-                    // (1506): a v3 scan, a wrong passphrase or a skewed clock is otherwise invisible to anyone not
-                    // polling usmStats. The reason is the counter's name -- never a key, never a passphrase.
-                    if (outcome.Refusal is { } refusal) _logger?.RequestRefused(from.ToString(), refusal);
-                    if (outcome.Answer is not { } encoded) continue;
-                    answer = encoded;
-                }
-                else
-                {
-                    SnmpMessage request;
-                    try
-                    {
-                        request = _codec.Parse(received.Datagram);
-                    }
-                    catch (Exception failure) when (failure is SnmpException or Fathom.Asn.BerException)
-                    {
-                        // One malformed datagram is one sender's problem, not the end of the agent.
-                        _logger?.RequestUndecodable(from.ToString(), failure.Message);
-                        continue;
-                    }
-
-                    SnmpMessage? reply = await _agent
-                        .HandleAsync(request, Context(request, from), token)
-                        .ConfigureAwait(false);
-
-                    // No reply is an answer: a bad community earns silence, because an error would confirm
-                    // the port is an agent. Silence on the wire, not in the log: at Debug the agent says it declined.
-                    if (reply is null)
-                    {
-                        _logger?.RequestDeclined(request.Pdu.Type, from, request.Pdu.RequestId);
-                        continue;
-                    }
-
-                    var buffer = new ArrayBufferWriter<byte>();
-                    _codec.Encode(reply, buffer);
-                    answer = buffer.WrittenMemory;
-                    _logger?.RequestAnswered(request.Pdu.Type, from, request.Pdu.Varbinds.Count, request.Pdu.RequestId, reply.Pdu.Status);
-                }
-
                 // By the socket it arrived on: from the address it was asked on.
-                await SnmpSocketSet.SendAsync(received.Via, answer, from, token).ConfigureAwait(false);
+                if (await _answerer.AnswerAsync(received.Datagram, from, token).ConfigureAwait(false) is { } answer)
+                    await SnmpSocketSet.SendAsync(received.Via, answer, from, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { return; }
 #pragma warning disable CA1031 // isolation per request: a user's ISnmpAgent may throw anything, and letting it escape would end this worker — enough bad questions would retire the agent entirely. Logged as 1601 with the exception attached.
@@ -174,24 +112,6 @@ public sealed class UdpSnmpListener : ISnmpListener
             }
         }
     }
-
-    /// <summary>
-    /// What the agent is told about the asker. v1 and v2c carry a community and nothing else, so the
-    /// security name IS the community and the model is the version's community model (RFC 3411 §5: 1 for
-    /// SNMPv1, 2 for SNMPv2c). Never 3: that is USM's, and only the engine, having authenticated a message,
-    /// says it — whatever version a codec reports for what it parsed.
-    /// </summary>
-    private static SnmpRequestContext Context(SnmpMessage request, IPEndPoint from) => new()
-    {
-        Source = from,
-        SecurityModel = request.Version is SnmpVersion.V1 ? 1 : 2,
-        SecurityName = request.Community ?? string.Empty,
-        SecurityLevel = SnmpSecurityLevel.NoAuthNoPriv,
-        // v1/v2c carry no msgMaxSize, so the budget is RFC 3417 §3's recommended UDP payload. Stated rather
-        // than left to the property's default: a responder that silently inherits a bound it never mentions
-        // is how A3 came to be -- the value existed and nothing read or wrote it.
-        MaxResponseSize = SnmpResponseBudget.Bindings(request, SnmpRequestContext.RecommendedMaxResponseSize),
-    };
 
     /// <inheritdoc/>
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();

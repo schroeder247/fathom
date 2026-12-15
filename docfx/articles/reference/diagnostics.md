@@ -106,8 +106,8 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1304 | Warning | `ExchangeLog.ReceiveFailed` | `Receiving on {Socket} failed; the socket stays open` |
 | Fathom.Snmp.Core | 1305 | Debug | `ExchangeLog.Retransmitting` | `'{Target}' did not answer; retransmitting ({Attempt} of {Retries})` |
 | Fathom.Snmp.Core | 1306 | Debug | `ExchangeLog.Opened` | `opened a channel to '{Name}'` |
-| Fathom.Snmp.Core | 1307 | Debug | `Log.SessionOpened` | `TLS session to {Target} opened ({Protocol})` |
-| Fathom.Snmp.Core | 1308 | Warning | `Log.SessionFailed` | `The TLS session to {Target} failed; the next request opens another` |
+| Fathom.Snmp.Core | 1307 | Debug | `Log.SessionOpened` | `{Transport} session to {Target} opened ({Protocol})` |
+| Fathom.Snmp.Core | 1308 | Warning | `Log.SessionFailed` | `The {Transport} session to {Target} failed; the next request opens another` |
 
 ### 14xx: analysis
 
@@ -147,11 +147,11 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Snmp.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |
 | Fathom.Snmp.Core | 1613 | Warning | `SocketSetLog.ReceiveFailed` | `Receiving on {Socket} failed; that datagram is lost, and the socket stays open` |
-| Fathom.Snmp.Core | 1614 | Debug | `Log.Accepted` | `TLS connection from {Source} accepted as {SecurityName}` |
-| Fathom.Snmp.Core | 1615 | Warning | `Log.Refused` | `TLS connection from {Source} refused: {Reason}` |
+| Fathom.Snmp.Core | 1614 | Debug | `Log.Accepted` | `{Transport} connection from {Source} accepted as {SecurityName}` |
+| Fathom.Snmp.Core | 1615 | Warning | `Log.Refused` | `{Transport} connection from {Source} refused: {Reason}` |
 | Fathom.Snmp.Core | 1616 | Warning | `Log.Undecodable` | `A message from {Source} over TLS could not be decoded as TSM and was dropped: {Reason}` |
 | Fathom.Snmp.Core | 1617 | Error | `Log.Failed` | `The agent failed handling a TLS request from {Source} and it went unanswered` |
-| Fathom.Snmp.Core | 1618 | Debug | `Log.Closed` | `TLS connection from {Source} closed: {Reason}` |
+| Fathom.Snmp.Core | 1618 | Debug | `Log.Closed` | `{Transport} connection from {Source} closed: {Reason}` |
 
 ### 17xx: the directory
 
