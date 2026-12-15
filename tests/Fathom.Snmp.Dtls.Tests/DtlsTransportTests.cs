@@ -157,4 +157,33 @@ public sealed class DtlsTransportTests
 
         Assert.Equal("a switch", (await ReadAsync(channel)).Get<string>(SysDescr.ToString()));
     }
+
+    /// <summary>
+    /// The snmpTlstmSession counters over DTLS: a session opened, accepted and closed at both ends, and a client the map
+    /// does not name counted by the server as an invalid client certificate and by the client as an open that failed.
+    /// </summary>
+    [Fact]
+    public async Task Sessions_are_counted_as_the_tlstm_mib_says()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 client = Ecdsa("CN=manager");
+        using X509Certificate2 stranger = Ecdsa("CN=stranger");
+        await using var listener = new DtlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, Admit(client));
+        DtlsSnmpExchange exchange = Exchange(client, server);
+        await using (SnmpChannel channel = Channel(listener.EndPoint, exchange))
+            await ReadAsync(channel);
+        await exchange.DisposeAsync();
+
+        Assert.Equal(1, exchange.Statistics.CountOf(SnmpTlstmStatistics.SessionOpens));
+        Assert.Equal(1, exchange.Statistics.CountOf(SnmpTlstmStatistics.SessionClientCloses));
+        Assert.Equal(1, listener.Statistics.CountOf(SnmpTlstmStatistics.SessionAccepts));
+        Assert.True(await Eventually.TrueAsync(() => listener.Statistics.CountOf(SnmpTlstmStatistics.SessionServerCloses) == 1));
+
+        await using DtlsSnmpExchange refused = Exchange(stranger, server);
+        await using (SnmpChannel channel = Channel(listener.EndPoint, refused))
+            await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(channel));
+
+        Assert.Equal(1, refused.Statistics.CountOf(SnmpTlstmStatistics.SessionOpenErrors));
+        Assert.Equal(1, listener.Statistics.CountOf(SnmpTlstmStatistics.SessionInvalidClientCertificates));
+    }
 }

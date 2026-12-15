@@ -52,6 +52,7 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
 {
     private readonly string _transport;
     private readonly Func<IPEndPoint, NetworkStream, CancellationToken, Task<(Stream Stream, string Protocol)>> _secure;
+    private readonly SnmpTlstmStatistics? _statistics;
     private readonly ILogger _logger;
     private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<IPEndPoint, Lazy<Task<Session>>> _sessions = new();
@@ -61,9 +62,13 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
     /// <param name="secure">What a connected stream becomes before messages cross it (a TLS handshake), and the protocol it settled on.</param>
     /// <param name="logger">Where a session that fails is said.</param>
     /// <param name="clock">The clock a request's timeout runs on.</param>
-    public SnmpStreamExchange(string transport, Func<IPEndPoint, NetworkStream, CancellationToken, Task<(Stream Stream, string Protocol)>> secure, ILogger? logger, TimeProvider? clock)
+    /// <param name="statistics">Where the sessions are counted (SNMP-TLS-TM-MIB); none for a transport that MIB does not cover.</param>
+    public SnmpStreamExchange(
+        string transport, Func<IPEndPoint, NetworkStream, CancellationToken, Task<(Stream Stream, string Protocol)>> secure, ILogger? logger, TimeProvider? clock,
+        SnmpTlstmStatistics? statistics = null)
     {
         _transport = transport;
+        _statistics = statistics;
         _secure = secure;
         _logger = logger ?? (ILogger)NullLogger.Instance;
         _clock = clock ?? TimeProvider.System;
@@ -136,6 +141,7 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
     private async Task<Session> OpenAsync(IPEndPoint target)
     {
         TcpClient? client = null;
+        _statistics?.Count(SnmpTlstmStatistics.SessionOpens);
         try
         {
             client = new TcpClient(target.AddressFamily) { NoDelay = true };
@@ -148,6 +154,11 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
             Log.SessionOpened(_logger, _transport, target, protocol);
             _ = ReadAsync(target, session);
             return session;
+        }
+        catch
+        {
+            _statistics?.Count(SnmpTlstmStatistics.SessionOpenErrors);
+            throw;
         }
         finally
         {
@@ -179,7 +190,9 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
 
     private void Drop(IPEndPoint target, Session session)
     {
+        if (session.Closed) return;
         session.Closed = true;
+        _statistics?.Count(SnmpTlstmStatistics.SessionClientCloses);
         if (session.Opening is { } opening) _sessions.TryRemove(new KeyValuePair<IPEndPoint, Lazy<Task<Session>>>(target, opening));
         foreach (TaskCompletionSource<ReadOnlyMemory<byte>> waiting in session.Waiting.Values)
             waiting.TrySetException(new IOException($"the {_transport} session to '{target}' closed"));
@@ -192,7 +205,13 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
         await _stop.CancelAsync().ConfigureAwait(false);
         foreach (Lazy<Task<Session>> opening in _sessions.Values)
             if (opening.IsValueCreated && opening.Value.IsCompletedSuccessfully)
-                (await opening.Value.ConfigureAwait(false)).Dispose();
+            {
+                Session session = await opening.Value.ConfigureAwait(false);
+                if (!session.Closed) _statistics?.Count(SnmpTlstmStatistics.SessionClientCloses);
+                session.Closed = true;
+                session.Dispose();
+            }
+
         _sessions.Clear();
         _stop.Dispose();
     }
@@ -253,6 +272,7 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
     private readonly string _transport;
     private readonly Func<NetworkStream, IPEndPoint, CancellationToken, Task<(Stream Stream, string Name)>> _admit;
     private readonly Func<ReadOnlyMemory<byte>, IPEndPoint, string, CancellationToken, ValueTask<ReadOnlyMemory<byte>?>> _answer;
+    private readonly SnmpTlstmStatistics? _statistics;
     private readonly ILogger _logger;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _accepting;
@@ -264,14 +284,17 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
     /// <param name="admit">What a connection becomes before its messages are read, and the security name it is; throws to refuse it.</param>
     /// <param name="answer">One message's answer, or null to send none.</param>
     /// <param name="logger">Where connections are said.</param>
+    /// <param name="statistics">Where the sessions are counted (SNMP-TLS-TM-MIB); none for a transport that MIB does not cover.</param>
     public SnmpStreamListener(
         IPEndPoint bind,
         string transport,
         Func<NetworkStream, IPEndPoint, CancellationToken, Task<(Stream Stream, string Name)>> admit,
         Func<ReadOnlyMemory<byte>, IPEndPoint, string, CancellationToken, ValueTask<ReadOnlyMemory<byte>?>> answer,
-        ILogger logger)
+        ILogger logger,
+        SnmpTlstmStatistics? statistics = null)
     {
         _transport = transport;
+        _statistics = statistics;
         _admit = admit;
         _answer = answer;
         _logger = logger;
@@ -322,6 +345,7 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
             await using (stream.ConfigureAwait(false))
             {
                 Log.Accepted(_logger, _transport, from, name);
+                _statistics?.Count(SnmpTlstmStatistics.SessionAccepts);
                 try
                 {
                     while (await SnmpStreamFraming.ReadAsync(stream, token).ConfigureAwait(false) is { } message)
@@ -336,6 +360,8 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
                 {
                     Log.Closed(_logger, _transport, from, ended.Message);
                 }
+
+                _statistics?.Count(SnmpTlstmStatistics.SessionServerCloses);
             }
         }
     }

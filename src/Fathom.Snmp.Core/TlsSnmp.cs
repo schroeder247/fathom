@@ -3,6 +3,7 @@
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Fathom.Snmp;
@@ -143,6 +144,10 @@ public sealed class TlsSnmpExchange : ISnmpExchange
 {
     private readonly SnmpStreamExchange _sessions;
 
+    // Each options instance's own trust decision, kept once: the counting wrapper goes on the instance the caller hands
+    // back, and an instance handed back again must not be wrapped around its own wrapper.
+    private readonly ConditionalWeakTable<SslClientAuthenticationOptions, StrongBox<RemoteCertificateValidationCallback?>> _judges = new();
+
     /// <summary>An exchange that opens TLS sessions with <paramref name="options"/>, asked per agent.</summary>
     /// <param name="options">The TLS client options for an agent: its client certificate, and how the agent's certificate is judged.</param>
     /// <param name="logger">Where a session that fails is said.</param>
@@ -152,10 +157,13 @@ public sealed class TlsSnmpExchange : ISnmpExchange
         ArgumentNullException.ThrowIfNull(options);
         _sessions = new SnmpStreamExchange("TLS", async (target, network, token) =>
         {
+            SslClientAuthenticationOptions client = options(target);
+            RemoteCertificateValidationCallback? judge = _judges.GetValue(client, made => new(made.RemoteCertificateValidationCallback)).Value;
+            client.RemoteCertificateValidationCallback = Statistics.Judging(judge);
             var tls = new SslStream(network, leaveInnerStreamOpen: false);
             try
             {
-                await tls.AuthenticateAsClientAsync(options(target), token).ConfigureAwait(false);
+                await tls.AuthenticateAsClientAsync(client, token).ConfigureAwait(false);
                 return (tls, tls.SslProtocol.ToString());
             }
             catch
@@ -163,8 +171,11 @@ public sealed class TlsSnmpExchange : ISnmpExchange
                 await tls.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
-        }, logger, clock);
+        }, logger, clock, Statistics);
     }
+
+    /// <summary>This exchange's snmpTlstmSession counters (RFC 6353 §10): the sessions it opened, closed and failed to open, and the agents it did not trust.</summary>
+    public SnmpTlstmStatistics Statistics { get; } = new();
 
     /// <inheritdoc/>
     public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
@@ -246,14 +257,19 @@ public sealed class TlsSnmpListener : ISnmpListener
         ArgumentNullException.ThrowIfNull(clients);
         ILogger log = logger ?? NullLogger.Instance;
         var answerer = new SnmpTsmAnswerer(agent, "TLS", log);
-        _connections = new SnmpStreamListener(bind, "TLS", (network, _, token) => AdmitAsync(network, certificate, clients, token), answerer.AnswerAsync, log);
+        _connections = new SnmpStreamListener(
+            bind, "TLS", (network, _, token) => AdmitAsync(network, certificate, clients, Statistics, token), answerer.AnswerAsync, log, Statistics);
         EndPoint = _connections.EndPoint;
     }
 
     /// <inheritdoc/>
     public IPEndPoint EndPoint { get; }
 
-    private static async Task<(Stream Stream, string Name)> AdmitAsync(NetworkStream network, X509Certificate2 certificate, SnmpTlsCertificateMap clients, CancellationToken token)
+    /// <summary>This listener's snmpTlstmSession counters (RFC 6353 §10): the sessions it accepted and saw end, and the clients its map named no one.</summary>
+    public SnmpTlstmStatistics Statistics { get; } = new();
+
+    private static async Task<(Stream Stream, string Name)> AdmitAsync(
+        NetworkStream network, X509Certificate2 certificate, SnmpTlsCertificateMap clients, SnmpTlstmStatistics statistics, CancellationToken token)
     {
         string? name = null;
         var tls = new SslStream(network, leaveInnerStreamOpen: false);
@@ -267,9 +283,13 @@ public sealed class TlsSnmpListener : ISnmpListener
                     // RFC 6353 §5.3.2: the client is whoever the map says its certificate is, and no one otherwise.
                     RemoteCertificateValidationCallback = (_, presented, chain, errors) =>
                     {
-                        if (presented is null) return false;
-                        using X509Certificate2 client = X509CertificateLoader.LoadCertificate(presented.GetRawCertData());
-                        name = clients.NameOf(client, chain, errors is SslPolicyErrors.None);
+                        if (presented is not null)
+                        {
+                            using X509Certificate2 client = X509CertificateLoader.LoadCertificate(presented.GetRawCertData());
+                            name = clients.NameOf(client, chain, errors is SslPolicyErrors.None);
+                        }
+
+                        if (name is null) statistics.Count(SnmpTlstmStatistics.SessionInvalidClientCertificates);
                         return name is not null;
                     },
                 },

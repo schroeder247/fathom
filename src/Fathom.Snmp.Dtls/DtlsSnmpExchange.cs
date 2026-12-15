@@ -41,6 +41,9 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange
         _clock = clock ?? TimeProvider.System;
     }
 
+    /// <summary>This exchange's snmpTlstmSession counters (RFC 6353 §10): the sessions it opened, closed and failed to open, and the agents it did not trust.</summary>
+    public SnmpTlstmStatistics Statistics { get; } = new();
+
     /// <inheritdoc/>
     public async ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
         ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, CancellationToken cancellationToken = default)
@@ -132,17 +135,23 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange
     // per agent, and its socket is the session's from the moment it succeeds.
     private Session Open(IPEndPoint target)
     {
+        Statistics.Count(SnmpTlstmStatistics.SessionOpens);
         var socket = new Socket(target.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         try
         {
             socket.Connect(target);
             var transport = new DtlsSocketTransport(socket);
-            DtlsTransport dtls = new DtlsClientProtocol().Connect(new SnmpDtlsClient(DtlsCertificates.Crypto, _options(target)), transport);
+            DtlsTransport dtls = new DtlsClientProtocol().Connect(new SnmpDtlsClient(DtlsCertificates.Crypto, _options(target), Statistics), transport);
             var session = new Session(socket, transport, dtls);
             socket = null!;                                                    // the session owns it now
             Log.SessionOpened(_logger, target);
             session.Reading = Task.Factory.StartNew(() => Read(target, session), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             return session;
+        }
+        catch
+        {
+            Statistics.Count(SnmpTlstmStatistics.SessionOpenErrors);
+            throw;
         }
         finally
         {
@@ -186,6 +195,7 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange
     {
         if (session.Closed) return;
         session.Closed = true;
+        Statistics.Count(SnmpTlstmStatistics.SessionClientCloses);
         if (session.Opening is { } opening) _sessions.TryRemove(new KeyValuePair<IPEndPoint, Lazy<Task<Session>>>(target, opening));
         foreach (TaskCompletionSource<ReadOnlyMemory<byte>> waiting in session.Waiting.Values)
             waiting.TrySetException(new IOException($"the DTLS session to '{target}' closed"));
