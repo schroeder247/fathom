@@ -98,6 +98,45 @@ public sealed class SnmpTlsCertificateMap : List<SnmpTlsCertificateRule>
         return null;
     }
 
+    /// <summary>
+    /// This map as an agent serves it (RFC 6353 §7), read-only: <c>snmpTlstmCertToTSNCount.0</c> and a
+    /// <c>snmpTlstmCertToTSNTable</c> row per rule, numbered from 1 in the order the rules are tried. A fingerprint is
+    /// an <c>SnmpTLSFingerprint</c> (the TLS hash algorithm, 4 for SHA-256, then the hash), the map type the
+    /// <c>snmpTlstmCertToTSNMIdentities</c> identity for <see cref="SnmpTlsCertificateRule.Mapping"/>, and the data
+    /// the <see cref="SnmpTlsCertificateRule.Name"/> a <see cref="SnmpTlsMapping.Specified"/> rule gives; each row is
+    /// <c>readOnly</c> and <c>active</c>.
+    /// </summary>
+    public IEnumerable<Varbind> ToVarbinds()
+    {
+        var bindings = new List<Varbind>(1 + (Count * 5)) { new(Tlstm.CertToTsnCount, SnmpValue.Gauge32((uint)Count)) };
+        for (uint column = 2; column <= 6; column++)
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                SnmpTlsCertificateRule rule = this[i];
+                SnmpValue value = column switch
+                {
+                    2 => SnmpValue.OctetString([Tlstm.Sha256, .. rule.Hash]),
+                    3 => SnmpValue.ObjectIdentifier(Tlstm.MapTypes.Append((uint)rule.Mapping + 1)),
+                    4 => SnmpValue.OctetString(rule.Mapping is SnmpTlsMapping.Specified ? rule.Name ?? string.Empty : string.Empty),
+                    5 => SnmpValue.Integer(5),     // readOnly: the map is configuration, not rows a manager created
+                    _ => SnmpValue.Integer(1),     // active
+                };
+                bindings.Add(new Varbind(Tlstm.CertToTsnEntry.Append(column).Append((uint)i + 1), value));
+            }
+        }
+
+        return bindings;
+    }
+
+    private static class Tlstm
+    {
+        public const byte Sha256 = 4;   // the TLS HashAlgorithm registry's sha256 (RFC 5246 §7.4.1.4.1)
+        public static readonly Fathom.Snmp.Oid CertToTsnCount = Fathom.Snmp.Oid.Parse("1.3.6.1.2.1.198.2.2.1.1.0");
+        public static readonly Fathom.Snmp.Oid CertToTsnEntry = Fathom.Snmp.Oid.Parse("1.3.6.1.2.1.198.2.2.1.3.1");
+        public static readonly Fathom.Snmp.Oid MapTypes = Fathom.Snmp.Oid.Parse("1.3.6.1.2.1.198.1.1");
+    }
+
     /// <summary>The SHA-256 fingerprint of <paramref name="certificate"/>, as colon-separated hex — the form a rule takes.</summary>
     /// <param name="certificate">The certificate.</param>
     public static string FingerprintOf(X509Certificate2 certificate)
