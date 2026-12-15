@@ -607,6 +607,13 @@ public sealed record SnmpDeviceIdentity(
     /// </summary>
     public ImmutableSortedSet<string> Conformance { get; init; } = ImmutableSortedSet<string>.Empty.WithComparer(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The objects the device says it does not implement, by name: each a VARIATION with <c>ACCESS not-implemented</c>
+    /// in an AGENT-CAPABILITIES statement its <c>sysORTable</c> registers (RFC 2580 §6.5.2.3). A group the statement
+    /// INCLUDES is still claimed; these objects of it are the exceptions, so nothing need ask the device for them.
+    /// </summary>
+    public ImmutableSortedSet<string> NotImplemented { get; init; } = ImmutableSortedSet<string>.Empty.WithComparer(StringComparer.Ordinal);
+
     /// <inheritdoc/>
     public bool Equals(SnmpDeviceIdentity? other)
         => other is not null
@@ -617,6 +624,7 @@ public sealed record SnmpDeviceIdentity(
            && string.Equals(Description, other.Description, StringComparison.Ordinal)
            && Modules.SetEquals(other.Modules)
            && Conformance.SetEquals(other.Conformance)
+           && NotImplemented.SetEquals(other.NotImplemented)
            && Capabilities.SequenceEqual(other.Capabilities);
 
     /// <inheritdoc/>
