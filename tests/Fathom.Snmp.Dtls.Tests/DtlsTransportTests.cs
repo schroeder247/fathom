@@ -1,0 +1,160 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Fathom.Snmp;
+using Microsoft.Extensions.Logging.Testing;
+using Xunit;
+using Oid = Fathom.Snmp.Oid;
+
+namespace Fathom.Dtls.Tests;
+
+/// <summary>
+/// <b>SNMPv3 over DTLS</b> (RFC 6353 §5): the ordinary channel reading an agent over a DTLS 1.2 session pinned by
+/// fingerprint, the agent naming the client by its certificate as the TLS listener does, and every refusal said.
+/// </summary>
+public sealed class DtlsTransportTests
+{
+    private static readonly Oid SysDescr = Oid.Parse("1.3.6.1.2.1.1.1.0");
+
+    private static X509Certificate2 Ecdsa(string subject)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using X509Certificate2 made = new CertificateRequest(subject, key, HashAlgorithmName.SHA256)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
+    }
+
+    private static X509Certificate2 Rsa(string subject)
+    {
+        using var key = RSA.Create(2048);
+        using X509Certificate2 made = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
+    }
+
+    private static ISnmpAgent Agent() => new SnmpAgent(SnmpVariableSet.From(
+        [new Varbind(SysDescr, SnmpValue.OctetString("a switch"u8.ToArray()))], SnmpMib.Default))
+        .WithVacm(new Vacm()
+            .AddPrincipal(TsmCodec.SecurityModel, "ops", "ops")
+            .AddView("all", "1.3.6.1")
+            .Grant("ops", readView: "all", securityLevel: SnmpSecurityLevel.AuthPriv));
+
+    private static SnmpTlsCertificateMap Admit(X509Certificate2 client)
+        => new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(client), SnmpTlsMapping.Specified, "ops");
+
+    private static DtlsSnmpExchange Exchange(X509Certificate2 client, X509Certificate2 server, FakeLogger<DtlsSnmpExchange>? log = null)
+        => new(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))), log);
+
+    private static SnmpChannel Channel(IPEndPoint agent, DtlsSnmpExchange exchange)
+        => new(new SnmpTarget { Name = "dtls", EndPoint = agent, Retries = 0, Timeout = TimeSpan.FromSeconds(15) }, exchange, new TsmCodec());
+
+    private static ValueTask<SnmpVariableSet> ReadAsync(SnmpChannel channel)
+        => channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+
+    /// <summary>A mapped manager reads twice over one kept DTLS session, and VACM sees model 4, <c>ops</c>, at authPriv.</summary>
+    [Fact]
+    public async Task A_mapped_client_reads_an_agent_over_dtls()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 client = Ecdsa("CN=manager");
+        var log = new FakeLogger<DtlsSnmpListener>();
+        await using var listener = new DtlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, Admit(client), log);
+        await using DtlsSnmpExchange exchange = Exchange(client, server);
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        SnmpVariableSet read = await ReadAsync(channel);
+        SnmpVariableSet again = await ReadAsync(channel);
+
+        Assert.Equal("a switch", read.Get<string>(SysDescr.ToString()));
+        Assert.Equal("a switch", again.Get<string>(SysDescr.ToString()));
+        Assert.Equal(1, listener.Sessions);
+        Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1619 && record.Message.Contains("ops", StringComparison.Ordinal));
+    }
+
+    /// <summary>RSA keys sign the handshake as well as ECDSA ones, each through its own .NET key.</summary>
+    [Fact]
+    public async Task Rsa_certificates_work_too()
+    {
+        using X509Certificate2 server = Rsa("CN=agent");
+        using X509Certificate2 client = Rsa("CN=manager");
+        await using var listener = new DtlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, Admit(client));
+        await using DtlsSnmpExchange exchange = Exchange(client, server);
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        Assert.Equal("a switch", (await ReadAsync(channel)).Get<string>(SysDescr.ToString()));
+    }
+
+    /// <summary>A client whose certificate no rule names is refused in the handshake (event 1620), and the read is unreachable.</summary>
+    [Fact]
+    public async Task An_unmapped_client_is_refused()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 stranger = Ecdsa("CN=stranger");
+        var log = new FakeLogger<DtlsSnmpListener>();
+        await using var listener = new DtlsSnmpListener(
+            Agent(), new IPEndPoint(IPAddress.Loopback, 0), server,
+            new SnmpTlsCertificateMap().Add(new string('A', 64), SnmpTlsMapping.Specified, "ops"), log);
+        await using DtlsSnmpExchange exchange = Exchange(stranger, server);
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(channel));
+        Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1620)));
+    }
+
+    /// <summary>An agent whose certificate is not the pinned one is not spoken to, and the exchange says so (event 1310).</summary>
+    [Fact]
+    public async Task An_agent_that_is_not_the_pinned_one_is_refused()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 impostor = Ecdsa("CN=impostor");
+        using X509Certificate2 client = Ecdsa("CN=manager");
+        await using var listener = new DtlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), impostor, Admit(client));
+        var log = new FakeLogger<DtlsSnmpExchange>();
+        await using DtlsSnmpExchange exchange = Exchange(client, server, log);
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(channel));
+        Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1310);
+    }
+
+    /// <summary>A record that is not a TSM message is dropped and said (event 1616, naming DTLS), and the session goes on.</summary>
+    [Fact]
+    public async Task A_record_that_is_not_tsm_is_dropped_and_the_session_goes_on()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 client = Ecdsa("CN=manager");
+        var log = new FakeLogger<DtlsSnmpListener>();
+        await using var listener = new DtlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, Admit(client), log);
+        await using DtlsSnmpExchange exchange = Exchange(client, server);
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+        byte[] usm = V3Codec.Encode(
+            new V3Message { ScopedPdu = new ScopedPdu { Pdu = new Pdu { Type = PduType.GetRequest, RequestId = 1, Varbinds = [] } } },
+            new UsmCredentials { UserName = "alice" },
+            default);
+
+        await exchange.SendAsync(usm, listener.EndPoint, TestContext.Current.CancellationToken);
+
+        Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1616 && record.Message.Contains("DTLS", StringComparison.Ordinal))));
+        Assert.Equal("a switch", (await ReadAsync(channel)).Get<string>(SysDescr.ToString()));
+    }
+
+    /// <summary>A session silent past the idle bound is closed (event 1621), and the next request opens another.</summary>
+    [Fact]
+    public async Task An_idle_session_is_closed_and_the_next_request_opens_another()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 client = Ecdsa("CN=manager");
+        var log = new FakeLogger<DtlsSnmpListener>();
+        await using var listener = new DtlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, Admit(client), log, idle: TimeSpan.FromMilliseconds(500));
+        await using DtlsSnmpExchange exchange = Exchange(client, server);
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        await ReadAsync(channel);
+        Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1621)));
+        Assert.True(await Eventually.TrueAsync(() => listener.Sessions == 0));
+
+        Assert.Equal("a switch", (await ReadAsync(channel)).Get<string>(SysDescr.ToString()));
+    }
+}

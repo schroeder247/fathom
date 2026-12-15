@@ -13,6 +13,7 @@ is a build failure rather than a broken link here.
 | `Fathom.Snmp.Store` | The durable store of samples on EF Core. |
 | `Fathom.Snmp.Analysis` | Spikes and change points over a measurement stream. |
 | `Fathom.Snmp.Ldap` | The estate read out of an LDAP directory. |
+| `Fathom.Snmp.Dtls` | SNMPv3 over DTLS, on BouncyCastle, in its own package. |
 | `Fathom.Snmp.AspNetCore` | The configuration, the tree and the plane as HTTP endpoints. |
 | `Fathom.Snmp.PowerShell` | The binary module's cmdlets. |
 
