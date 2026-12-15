@@ -26,7 +26,7 @@ implementation) in the integration suite.
 | 3411 | Architecture | `SnmpRequestContext` = the RFC 3411/3412 processing-model tuple |
 | 3412 | Message Processing | the v3 message envelope (`V3Codec`), msgID correlation |
 | 3413 | Applications | GET/GETNEXT/GETBULK/SET/notify semantics, walk termination |
-| 3414 | USM | key localization, auth (HMAC), priv, **timeliness window** |
+| 3414 | USM | key localization, auth (HMAC), priv, **timeliness window**; key change (§5 `KeyChange`): `V3SnmpChannel.ChangeKeysAsync` writes `usmUserTable`'s own or other-user key-change columns, and `UsmEngine` takes a user's change of its own keys (`usmUserOwnAuthKeyChange`, `usmUserOwnPrivKeyChange`), held in memory. *Not implemented:* the rest of `usmUserTable` (cloning, row creation, reading it) |
 | 3415 | VACM | view-based access control (`Vacm`, `VacmAgent`): groups, views with masks, grants selected by context, security model and level, `noSuchContext` (see Deliberate scope) |
 | 3416 | SNMPv2 PDUs | the operation semantics + full error-status + exception values |
 | 3417 | Transport Mappings | UDP substrate, message-size budget |
