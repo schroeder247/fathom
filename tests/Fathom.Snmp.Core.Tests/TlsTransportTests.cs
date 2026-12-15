@@ -1,0 +1,189 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Fathom.Snmp;
+using Microsoft.Extensions.Logging.Testing;
+using Xunit;
+using Oid = Fathom.Snmp.Oid;
+
+namespace Fathom.Core.Tests;
+
+/// <summary>
+/// <b>SNMPv3 over TLS</b> (RFC 6353) under the Transport Security Model (RFC 5591): the TSM envelope, the
+/// certificate-to-name map an agent admits a client by, and the ordinary channel reading an agent over a TLS
+/// session pinned by fingerprint — every certificate made here by the BCL's <see cref="CertificateRequest"/>.
+/// </summary>
+public sealed class TlsTransportTests
+{
+    private static readonly Oid SysDescr = Oid.Parse("1.3.6.1.2.1.1.1.0");
+
+    private static X509Certificate2 Certificate(string subject, Action<SubjectAlternativeNameBuilder>? san = null)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+        if (san is not null)
+        {
+            var names = new SubjectAlternativeNameBuilder();
+            san(names);
+            request.CertificateExtensions.Add(names.Build());
+        }
+
+        using X509Certificate2 made = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        // Through PKCS#12, so the private key is one every platform's TLS stack will use.
+        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
+    }
+
+    /// <summary>The TSM envelope is model 4 with empty security parameters, and it round-trips its level, context and PDU.</summary>
+    [Fact]
+    public void The_tsm_envelope_round_trips()
+    {
+        var message = new V3Message
+        {
+            MessageId = 42,
+            SecurityLevel = SnmpSecurityLevel.AuthPriv,
+            ScopedPdu = new ScopedPdu
+            {
+                ContextEngineId = TsmCodec.LocalEngineId,
+                ContextName = "tenant-a",
+                Pdu = new Pdu { Type = PduType.GetRequest, RequestId = 42, Varbinds = [new Varbind(SysDescr, SnmpValue.Null)] },
+            },
+        };
+
+        V3Message read = TsmCodec.Decode(TsmCodec.Encode(message));
+
+        Assert.Equal(42, read.MessageId);
+        Assert.Equal(SnmpSecurityLevel.AuthPriv, read.SecurityLevel);
+        Assert.True(read.Reportable);
+        Assert.Equal("tenant-a", read.ScopedPdu!.ContextName);
+        Assert.Equal(SysDescr, Assert.Single(read.ScopedPdu.Pdu.Varbinds).Oid);
+    }
+
+    /// <summary>A USM message is not a TSM one: the decode refuses another security model (RFC 3412 §7.2 step 5).</summary>
+    [Fact]
+    public void A_usm_message_is_refused_by_the_tsm_decode()
+    {
+        byte[] usm = V3Codec.Encode(
+            new V3Message { ScopedPdu = new ScopedPdu { Pdu = new Pdu { Type = PduType.GetRequest, RequestId = 1, Varbinds = [] } } },
+            new UsmCredentials { UserName = "alice" },
+            default);
+
+        Assert.Throws<FormatException>(() => TsmCodec.Decode(usm));
+    }
+
+    /// <summary>The map names a certificate by the first rule that fingerprints it and yields a name, in RFC 6353's mapping types.</summary>
+    [Fact]
+    public void The_certificate_map_names_by_the_first_rule_that_yields_a_name()
+    {
+        using X509Certificate2 device = Certificate("CN=Router-7", names => names.AddDnsName("Router-7.Lab.Example"));
+        string fingerprint = SnmpTlsCertificateMap.FingerprintOf(device);
+
+        Assert.Equal("router-7.lab.example", new SnmpTlsCertificateMap().Add(fingerprint, SnmpTlsMapping.SanRfc822Name).Add(fingerprint, SnmpTlsMapping.SanDnsName).NameOf(device));
+        Assert.Equal("Router-7", new SnmpTlsCertificateMap().Add(fingerprint, SnmpTlsMapping.CommonName).NameOf(device));
+        Assert.Equal("ops", new SnmpTlsCertificateMap().Add(fingerprint, SnmpTlsMapping.Specified, "ops").NameOf(device));
+        Assert.Null(new SnmpTlsCertificateMap().Add(new string('0', 64), SnmpTlsMapping.Specified, "ops").NameOf(device));
+    }
+
+    private static ISnmpAgent Agent() => new SnmpAgent(SnmpVariableSet.From(
+        [new Varbind(SysDescr, SnmpValue.OctetString("a switch"u8.ToArray()))], SnmpMib.Default))
+        .WithVacm(new Vacm()
+            .AddPrincipal(TsmCodec.SecurityModel, "ops", "ops")
+            .AddView("all", "1.3.6.1")
+            .Grant("ops", readView: "all", securityLevel: SnmpSecurityLevel.AuthPriv));
+
+    private static SnmpChannel Channel(IPEndPoint agent, TlsSnmpExchange exchange)
+        => new(new SnmpTarget { Name = "tls", EndPoint = agent, Retries = 0, Timeout = TimeSpan.FromSeconds(5) }, exchange, new TsmCodec());
+
+    /// <summary>
+    /// A manager whose certificate the agent maps to <c>ops</c> reads over TLS through the ordinary channel, and access
+    /// control sees model 4, <c>ops</c>, at <c>authPriv</c>.
+    /// </summary>
+    [Fact]
+    public async Task A_mapped_client_reads_an_agent_over_tls()
+    {
+        using X509Certificate2 server = Certificate("CN=agent");
+        using X509Certificate2 client = Certificate("CN=manager");
+        await using var listener = new TlsSnmpListener(
+            Agent(), new IPEndPoint(IPAddress.Loopback, 0), server,
+            new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(client), SnmpTlsMapping.Specified, "ops"));
+        await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))));
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        SnmpVariableSet read = await channel.ReadAsync([SysDescr.ToString()]);
+        SnmpVariableSet again = await channel.ReadAsync([SysDescr.ToString()]);   // the same session, kept
+
+        Assert.Equal("a switch", read.Get<string>(SysDescr.ToString()));
+        Assert.Equal("a switch", again.Get<string>(SysDescr.ToString()));
+    }
+
+    /// <summary>A client whose certificate no rule names is refused in the handshake, and the read fails as unreachable.</summary>
+    [Fact]
+    public async Task An_unmapped_client_is_refused()
+    {
+        using X509Certificate2 server = Certificate("CN=agent");
+        using X509Certificate2 client = Certificate("CN=stranger");
+        var log = new FakeLogger<TlsSnmpListener>();
+        await using var listener = new TlsSnmpListener(
+            Agent(), new IPEndPoint(IPAddress.Loopback, 0), server,
+            new SnmpTlsCertificateMap().Add(new string('A', 64), SnmpTlsMapping.Specified, "ops"), log);
+        await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))));
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()]));
+        Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1615)));
+    }
+
+    /// <summary>An agent whose certificate is not the one the manager pinned is not spoken to.</summary>
+    [Fact]
+    public async Task An_agent_that_is_not_the_pinned_one_is_refused()
+    {
+        using X509Certificate2 server = Certificate("CN=impostor");
+        using X509Certificate2 pinned = Certificate("CN=agent");
+        using X509Certificate2 client = Certificate("CN=manager");
+        await using var listener = new TlsSnmpListener(
+            Agent(), new IPEndPoint(IPAddress.Loopback, 0), server,
+            new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(client), SnmpTlsMapping.Specified, "ops"));
+        var log = new FakeLogger<TlsSnmpExchange>();
+        await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(pinned))), log);
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()]));
+        Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1308);
+    }
+
+    private sealed class Faulting : ISnmpAgent
+    {
+        public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("the agent's own defect");
+    }
+
+    /// <summary>
+    /// What a session carries that is not a TSM message is dropped and said (1616), and an agent that fails is said
+    /// (1617) without ending the session: the request after each is still answered.
+    /// </summary>
+    [Fact]
+    public async Task An_undecodable_message_and_a_failing_agent_are_said_and_the_session_goes_on()
+    {
+        using X509Certificate2 server = Certificate("CN=agent");
+        using X509Certificate2 client = Certificate("CN=manager");
+        var map = new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(client), SnmpTlsMapping.Specified, "ops");
+        var log = new FakeLogger<TlsSnmpListener>();
+        await using var listener = new TlsSnmpListener(new Faulting(), new IPEndPoint(IPAddress.Loopback, 0), server, map, log);
+        await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))));
+
+        byte[] usm = V3Codec.Encode(
+            new V3Message { ScopedPdu = new ScopedPdu { Pdu = new Pdu { Type = PduType.GetRequest, RequestId = 1, Varbinds = [] } } },
+            new UsmCredentials { UserName = "alice" },
+            default);
+        await exchange.SendAsync(usm, listener.EndPoint, TestContext.Current.CancellationToken);
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        new TsmCodec().Encode(
+            new SnmpMessage { Version = SnmpVersion.V3, Pdu = new Pdu { Type = PduType.GetRequest, RequestId = 2, Varbinds = [new Varbind(SysDescr, SnmpValue.Null)] } },
+            buffer);
+        await exchange.SendAsync(buffer.WrittenMemory, listener.EndPoint, TestContext.Current.CancellationToken);
+
+        Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1616)));
+        Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1617)));
+    }
+}
