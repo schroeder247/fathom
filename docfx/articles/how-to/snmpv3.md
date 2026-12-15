@@ -196,6 +196,26 @@ await using var channel = new SnmpChannel(
 SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
 ```
 
+### Discover the agent's engine
+
+A TSM manager has no USM discovery, so it names the context engine as RFC 5343's `localEngineID`, "the engine that
+receives this", which `TsmCodec` does by default. To learn the engine itself, for example to name it behind a proxy,
+read `snmpEngineID.0` with `ContextEngineIdAsync`. The agent answers the snmpEngine group once it knows its identity:
+
+<!-- snippet: snmpv3-context-engine -->
+```csharp
+await using var listener = new TlsSnmpListener(
+    new SnmpAgent(values).WithEngine(identity),
+    new IPEndPoint(IPAddress.Any, SnmpTls.AgentPort),
+    agentCertificate,
+    managers);
+
+byte[]? engineId = await channel.ContextEngineIdAsync();
+```
+
+A `UsmEngine` answers the group itself, so a v3 channel can discover any USM agent's context engine the same way.
+The answer is `null` when the agent does not serve `snmpEngineID`.
+
 ## 8. Send and receive notifications over TLS
 
 Traps and informs ride TLS the same way, on port 10162 (`SnmpTls.NotificationPort`). The sender is the ordinary
