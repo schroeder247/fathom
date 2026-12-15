@@ -6,6 +6,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **SNMP-TLS-TM-MIB certificate map table.** `SnmpTlsCertificateMap.ToVarbinds()` serves `snmpTlstmCertToTSNCount` and
+  `snmpTlstmCertToTSNTable` (RFC 6353 §7) read-only, a row per rule.
 - **Refinements in the built-in MIB index.** The shipped corpus now carries each compliance's OBJECT refinements in a
   `refinements` column (JSON), so `SnmpMib.Default["ifCompliance3"].Refinements` answers without compiling the module
   text. `MibIndex.ParseRefinements` and `FormatRefinements` read and write the column for an index of your own.
