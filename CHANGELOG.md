@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Notification configuration (RFC 3413 §4–§7).** `SnmpNotifyConfiguration` selects targets by tag as traps or
+  informs and filters what each may see (`AddNotify`, `AddFilter`, `Filter`); `Senders(factory, targets)` sends
+  accordingly (event 1508 for a filtered send), and `ToVarbinds(targets)` serves the SNMP-TARGET-MIB and
+  SNMP-NOTIFICATION-MIB tables read-only.
 - **Context engine discovery (RFC 5343).** `channel.ContextEngineIdAsync()` reads an agent's `snmpEngineID.0` under
   `localEngineID`. A `UsmEngine` answers the snmpEngine group (ID, boots, time, max message size) itself, and
   `agent.WithEngine(identity)` answers it for an agent served over TLS or DTLS.

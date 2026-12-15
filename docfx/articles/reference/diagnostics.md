@@ -134,6 +134,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1505 | Warning | `NotificationLog.NotificationDropped` | `A notification {TrapOid} from {Source} was dropped: the buffer was full under {Policy}` |
 | Fathom.Snmp.Core | 1506 | Warning | `NotificationLog.NotificationRefused` | `An SNMPv3 message from {Source} was refused by USM and not delivered: {Reason}` |
 | Fathom.Snmp.Core | 1507 | Information | `Log.Withheld` | `Notification {TrapOid} withheld from {Target}: {Reason} (RFC 3413 §3.3)` |
+| Fathom.Snmp.Core | 1508 | Information | `Log.Filtered` | `Notification {TrapOid} not sent to {Target}: filter profile {Profile} does not hold {Object} (RFC 3413 §6)` |
 
 ### 16xx: the listener and its sockets
 
