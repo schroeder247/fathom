@@ -106,6 +106,8 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1304 | Warning | `ExchangeLog.ReceiveFailed` | `Receiving on {Socket} failed; the socket stays open` |
 | Fathom.Snmp.Core | 1305 | Debug | `ExchangeLog.Retransmitting` | `'{Target}' did not answer; retransmitting ({Attempt} of {Retries})` |
 | Fathom.Snmp.Core | 1306 | Debug | `ExchangeLog.Opened` | `opened a channel to '{Name}'` |
+| Fathom.Snmp.Core | 1307 | Debug | `Log.SessionOpened` | `TLS session to {Target} opened ({Protocol})` |
+| Fathom.Snmp.Core | 1308 | Warning | `Log.SessionFailed` | `The TLS session to {Target} failed; the next request opens another` |
 
 ### 14xx: analysis
 
@@ -145,6 +147,11 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Snmp.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |
 | Fathom.Snmp.Core | 1613 | Warning | `SocketSetLog.ReceiveFailed` | `Receiving on {Socket} failed; that datagram is lost, and the socket stays open` |
+| Fathom.Snmp.Core | 1614 | Debug | `Log.Accepted` | `TLS connection from {Source} accepted as {SecurityName}` |
+| Fathom.Snmp.Core | 1615 | Warning | `Log.Refused` | `TLS connection from {Source} refused: {Reason}` |
+| Fathom.Snmp.Core | 1616 | Warning | `Log.Undecodable` | `A message from {Source} over TLS could not be decoded as TSM and was dropped: {Reason}` |
+| Fathom.Snmp.Core | 1617 | Error | `Log.Failed` | `The agent failed handling a TLS request from {Source} and it went unanswered` |
+| Fathom.Snmp.Core | 1618 | Debug | `Log.Closed` | `TLS connection from {Source} closed: {Reason}` |
 
 ### 17xx: the directory
 
@@ -248,6 +255,12 @@ SDK logs is on this list or one of the two after it, and
 - **1501** an inform was never acknowledged: `SendAsync` returns `false`.
 - **1502**, **1600** a datagram that could not be decoded: dropped; the loop lives on.
 - **1601** the agent failed handling a request: that request goes unanswered, and the listener goes on serving the rest.
+- **1308** a TLS session to an agent failed, opening or later: everything waiting on it fails as unreachable, and the
+  next request opens another.
+- **1615** a TLS client was refused in the handshake: no rule of the listener's certificate map names its certificate,
+  or the handshake itself failed.
+- **1616** a message over TLS could not be decoded as TSM: dropped, and the session reads on.
+- **1617** the agent failed handling a TLS request: that request goes unanswered, and the session goes on.
 - **1045** the notification receiver failed handling one datagram: that datagram is dropped, and the receiver goes on with the next.
 - **1612** an address could not be bound: left out; the other addresses still serve.
 - **1702** the directory could not be read again: the estate stands as it was. A first read that fails throws instead.

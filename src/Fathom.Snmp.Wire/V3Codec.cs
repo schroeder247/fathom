@@ -372,7 +372,7 @@ public static class V3Codec
     }
 
     // The scopedPDU SEQUENCE's content: contextEngineID, contextName, then the PDU (RFC 3412 §6.8).
-    private static ScopedPdu ReadScopedPdu(ref BerReader scoped)
+    internal static ScopedPdu ReadScopedPdu(ref BerReader scoped)
     {
         scoped.ReadTlv(out ReadOnlySpan<byte> ctxEngineSpan);
         byte[] contextEngineId = ctxEngineSpan.ToArray();
@@ -426,7 +426,7 @@ public static class V3Codec
     /// </remarks>
     /// <param name="value">The decoded integer.</param>
     /// <param name="field">The field's name, for the message.</param>
-    private static int Bounded(long value, string field)
+    internal static int Bounded(long value, string field)
         => value is >= 0 and <= int.MaxValue
             ? (int)value
             : throw new BerException($"{field} is {value}, outside RFC 3412's 0..2147483647");
