@@ -75,6 +75,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Core | 1505 | Warning | `NotificationLog.NotificationDropped` | `A notification {TrapOid} from {Source} was dropped: the buffer was full under {Policy}` |
 | Fathom.Snmp.Core | 1506 | Warning | `NotificationLog.NotificationRefused` | `An SNMPv3 message from {Source} was refused by USM and not delivered: {Reason}` |
 | Fathom.Snmp.Core | 1507 | Information | `Log.Withheld` | `Notification {TrapOid} withheld from {Target}: {Reason} (RFC 3413 §3.3)` |
+| Fathom.Snmp.Core | 1508 | Information | `Log.Filtered` | `Notification {TrapOid} not sent to {Target}: filter profile {Profile} does not hold {Object} (RFC 3413 §6)` |
 | Fathom.Snmp.Core | 1600 | Warning | `ListenerLog.RequestUndecodable` | `A datagram from {Source} could not be decoded as a request and was dropped: {Reason}` |
 | Fathom.Snmp.Core | 1601 | Error | `ListenerLog.RequestFailed` | `The agent failed handling a request from {Source} and it went unanswered` |
 | Fathom.Snmp.Core | 1602 | Warning | `ListenerLog.NoEngineIdentity` | `Agent '{Agent}' serves v1 and v2c only: there are USM users, but no engine identity to serve them under. Set Fathom:Agents:{Agent}:EngineId to a stable hex identity, or Fathom:Agents:{Agent}:EngineIdFile to a path where one is minted and kept, to serve v3` |
