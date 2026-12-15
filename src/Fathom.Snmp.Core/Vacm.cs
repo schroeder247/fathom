@@ -113,6 +113,9 @@ internal sealed class ResolvedView
         _matches = matches;
     }
 
+    /// <summary>The view's subtree families, resolved, in declaration order: what SNMP-NOTIFICATION-MIB's filter table serves.</summary>
+    internal IReadOnlyList<(Oid Subtree, bool Included, byte[] Mask)> Families => _entries;
+
     /// <summary>
     /// Whether <paramref name="oid"/> belongs to a family (RFC 3415 <c>vacmViewTreeFamilyMask</c>): it has at least
     /// the subtree's arcs, and every arc the mask marks matches.

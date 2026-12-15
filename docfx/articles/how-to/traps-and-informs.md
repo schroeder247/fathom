@@ -143,6 +143,30 @@ foreach ((SnmpTarget manager, bool ok) in results)
     Console.WriteLine($"{manager.Name}: {(ok ? "acknowledged" : "silent")}");
 ```
 
+### Choose who hears what
+
+RFC 3413 configures this with tags. A notify entry names a tag and says trap or inform; every target whose `Tags`
+holds that key is selected. A filter profile holds back what a target should not see: it is sent a notification
+only if the profile holds the trap OID and every object in it.
+
+<!-- snippet: traps-and-informs-by-tag -->
+```csharp
+var notify = new SnmpNotifyConfiguration()
+    .AddNotify("to-nms", tag: "nms", SnmpNotifyType.Inform)
+    .AddNotify("to-ops", tag: "ops")
+    .AddFilter("links-only", f => f.Include("1.3.6.1.6.3.1.1.5.3").Include("1.3.6.1.6.3.1.1.5.4").Include("1.3.6.1.2.1.2"))
+    .Filter("ops-pager", "links-only");
+SnmpNotificationSenderCollection senders = notify.Senders(
+    context.Services.GetRequiredService<ISnmpNotificationSenderFactory>(), targets);
+
+await SnmpNotifications.Trap(linkDown).SendAsync(senders);
+```
+
+The entry decides trap or inform, whatever the builder began. A v1 target always gets traps. A filtered-out send
+answers `false` and is logged (event 1508). To let managers read this configuration, serve
+`notify.ToVarbinds(targets)` from your agent: they are SNMP-TARGET-MIB's and SNMP-NOTIFICATION-MIB's rows, read-only.
+A community is never served; a v1 or v2c target's security name is served as its name.
+
 ## 6. Send and receive under SNMPv3
 
 A `UsmEngine` beside the receiver makes it receive v3 too, the way one beside a listener makes an agent

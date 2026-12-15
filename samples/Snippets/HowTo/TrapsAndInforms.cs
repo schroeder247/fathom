@@ -88,6 +88,21 @@ internal static class TrapsAndInforms
         #endregion
     }
 
+    public static async Task ByTagAsync(FathomContext context, Oid linkDown, SnmpTarget[] targets)
+    {
+        #region traps-and-informs-by-tag
+        var notify = new SnmpNotifyConfiguration()
+            .AddNotify("to-nms", tag: "nms", SnmpNotifyType.Inform)
+            .AddNotify("to-ops", tag: "ops")
+            .AddFilter("links-only", f => f.Include("1.3.6.1.6.3.1.1.5.3").Include("1.3.6.1.6.3.1.1.5.4").Include("1.3.6.1.2.1.2"))
+            .Filter("ops-pager", "links-only");
+        SnmpNotificationSenderCollection senders = notify.Senders(
+            context.Services.GetRequiredService<ISnmpNotificationSenderFactory>(), targets);
+
+        await SnmpNotifications.Trap(linkDown).SendAsync(senders);
+        #endregion
+    }
+
     public static async Task V3Async(FathomContext context, Oid linkDown)
     {
         #region traps-and-informs-v3-receiver
