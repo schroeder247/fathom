@@ -197,9 +197,11 @@ public sealed class MasterTests
 
         await subagent.StopAsync(CancellationToken.None);
 
-        Assert.True(await Eventually.TrueAsync(() => lab.Master.Sessions.Count == 0));
+        // The session leaves the table first, then its registrations are withdrawn and the close is said (1803): wait
+        // for the last of those, or the read below can still find the subagent's region.
+        Assert.True(await Eventually.TrueAsync(() => lab.Log.GetSnapshot().Any(record => record.Id.Id == 1803 && record.Message.Contains("reasonShutdown", StringComparison.Ordinal))));
+        Assert.Empty(lab.Master.Sessions);
         Assert.Equal(Lab.Text("shadowed"), (await Lab.GetAsync(agent, "1.3.6.1.4.1.99999.9.0")).Varbinds[0].Value);
-        Assert.Contains(lab.Log.GetSnapshot(), record => record.Id.Id == 1803 && record.Message.Contains("reasonShutdown", StringComparison.Ordinal));
     }
 
     [Fact]
