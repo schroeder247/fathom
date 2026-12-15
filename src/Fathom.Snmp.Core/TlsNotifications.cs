@@ -33,14 +33,7 @@ namespace Fathom;
 /// </remarks>
 public sealed class TlsSnmpNotificationReceiver : ISnmpNotificationReceiver
 {
-    private readonly Channel<SnmpNotification> _buffer;
-    private readonly FathomStreamPolicy _policy;
-    private readonly TlsSnmpListener _listener;
-    private readonly CancellationTokenSource _stop = new();
-    private readonly ILogger? _logger;
-    private long _dropped;
-    private int _readers;
-    private int _disposed;
+    private readonly SnmpListenedNotifications _notifications;
 
     /// <summary>Bind and begin receiving.</summary>
     /// <param name="bind">Where to listen; <see cref="SnmpTls.NotificationPort"/> is the IANA port.</param>
@@ -60,6 +53,44 @@ public sealed class TlsSnmpNotificationReceiver : ISnmpNotificationReceiver
         ArgumentNullException.ThrowIfNull(bind);
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(senders);
+        _notifications = new SnmpListenedNotifications(
+            application => new TlsSnmpListener(application, bind, certificate, senders, logger), policy, timeProvider, logger);
+    }
+
+    /// <inheritdoc/>
+    public IPEndPoint EndPoint => _notifications.EndPoint;
+
+    /// <inheritdoc/>
+    public long DroppedCount => _notifications.DroppedCount;
+
+    /// <inheritdoc/>
+    public IAsyncEnumerator<SnmpNotification> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        => _notifications.GetAsyncEnumerator(cancellationToken);
+
+    /// <summary>Stop listening, close every session, and complete the reader.</summary>
+    public ValueTask DisposeAsync() => _notifications.DisposeAsync();
+}
+
+/// <summary>
+/// The notification receiver application (RFC 3413 §4) behind any session listener: what arrives is buffered under a
+/// <see cref="FathomStreamPolicy"/> and read by one reader, and an inform is answered on the session it came in on.
+/// TLS and DTLS differ only in the listener.
+/// </summary>
+internal sealed class SnmpListenedNotifications : ISnmpNotificationReceiver
+{
+    private readonly Channel<SnmpNotification> _buffer;
+    private readonly FathomStreamPolicy _policy;
+    private readonly ISnmpListener _listener;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly ILogger? _logger;
+    private long _dropped;
+    private int _readers;
+    private int _disposed;
+
+    /// <summary>Begin receiving through the listener <paramref name="listen"/> makes around the receiver application.</summary>
+    public SnmpListenedNotifications(Func<ISnmpAgent, ISnmpListener> listen, FathomStreamPolicy? policy, TimeProvider? timeProvider, ILogger? logger)
+    {
+        ArgumentNullException.ThrowIfNull(listen);
         _logger = logger;
         _policy = policy ??= FathomStreamPolicy.Unbounded;
         _buffer = policy.Capacity is { } capacity
@@ -69,8 +100,7 @@ public sealed class TlsSnmpNotificationReceiver : ISnmpNotificationReceiver
             : Channel.CreateUnbounded<SnmpNotification>(new UnboundedChannelOptions { SingleReader = true });
 
         // Listening starts now, not on first read: a trap sent before the reader arrives is still taken.
-        _listener = new TlsSnmpListener(
-            new Notified(_buffer.Writer, timeProvider ?? TimeProvider.System, logger), bind, certificate, senders, logger);
+        _listener = listen(new Notified(_buffer.Writer, timeProvider ?? TimeProvider.System, logger));
         EndPoint = _listener.EndPoint;
     }
 
@@ -111,7 +141,7 @@ public sealed class TlsSnmpNotificationReceiver : ISnmpNotificationReceiver
         _logger?.NotificationDropped(notification.Source?.ToString() ?? "an unknown source", notification.TrapOid.ToString(), _policy.ToString());
     }
 
-    /// <summary>Stop listening, close every session, and complete the reader.</summary>
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
