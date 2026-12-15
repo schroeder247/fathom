@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **SNMPv3 over DTLS (RFC 6353 §5), in the new optional `Fathom.Snmp.Dtls` package.** `DtlsSnmpListener` serves an
+  agent over DTLS 1.2 with a cookie exchange and idle-session close, and `DtlsSnmpExchange` lets the ordinary channel
+  read over one session per agent. Both take the TLS transport's certificates, `SnmpTlsCertificateMap` and client
+  options. The package is built on BouncyCastle; `Fathom.Snmp.Core` keeps no dependency.
 - **SNMP over TCP (RFC 3430).** `TcpSnmpListener` serves an agent over TCP, v1 and v2c through the codec and v3
   through a `UsmEngine`, and `TcpSnmpExchange` lets every channel read over one kept connection per agent. TCP and
   TLS now share one stream core, so the TLS session and connection events (1307, 1308, 1614, 1615, 1618) name their

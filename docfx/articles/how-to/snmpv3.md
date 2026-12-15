@@ -229,7 +229,37 @@ await foreach (SnmpNotification notification in receiver)
     Console.WriteLine($"{notification.Source}: {notification.TrapOid}");
 ```
 
-DTLS (SNMP over UDP with certificates) is not supported: .NET has no DTLS, so use TLS.
+### Over DTLS
+
+DTLS is the same transport over UDP (RFC 6353 §5), for agents that speak only datagrams. .NET has no DTLS, so it
+lives in its own package, `Fathom.Snmp.Dtls`, built on BouncyCastle: the core SDK keeps no dependency, and only an
+application that references the package takes one. `DtlsSnmpListener` and `DtlsSnmpExchange` take the same
+certificates, map and client options as their TLS twins, so moving from TLS to DTLS changes one word on each side:
+
+<!-- snippet: snmpv3-dtls -->
+```csharp
+await using var listener = new DtlsSnmpListener(
+    new SnmpAgent(values).WithVacm(new Vacm()
+        .AddPrincipal(TsmCodec.SecurityModel, "ops", "admins")
+        .AddView("all", "1.3.6.1")
+        .Grant("admins", readView: "all")),
+    new IPEndPoint(IPAddress.Any, SnmpTls.AgentPort),
+    agentCertificate,
+    new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(managerCertificate), SnmpTlsMapping.Specified, "ops"));
+
+await using var exchange = new DtlsSnmpExchange(_ => SnmpTls.Client(
+    managerCertificate,
+    SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(agentCertificate))));
+await using var channel = new SnmpChannel(
+    new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
+    exchange,
+    new TsmCodec());
+SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
+```
+
+The listener answers a new client with a cookie before it spends a handshake on it (RFC 6347 §4.2.1), and closes a
+session left idle for five minutes; the exchange opens a fresh one on the next request. Notifications over DTLS are
+not supported yet: send them over TLS.
 
 ## 9. Change a user's keys over SNMP
 

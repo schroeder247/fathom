@@ -228,11 +228,9 @@ public static class SnmpTls
 /// model, or that asks for more than the session gives, is dropped and logged. Each connection is read by its own
 /// loop and answered in order, as RFC 6353 asks of a stream.
 /// </remarks>
-public sealed partial class TlsSnmpListener : ISnmpListener
+public sealed class TlsSnmpListener : ISnmpListener
 {
     private readonly SnmpStreamListener _connections;
-    private readonly ISnmpAgent _agent;
-    private readonly ILogger _logger;
 
     /// <summary>Bind and begin serving.</summary>
     /// <param name="agent">What answers the requests.</param>
@@ -242,12 +240,13 @@ public sealed partial class TlsSnmpListener : ISnmpListener
     /// <param name="logger">Where a refused connection or an undecodable message is said.</param>
     public TlsSnmpListener(ISnmpAgent agent, IPEndPoint bind, X509Certificate2 certificate, SnmpTlsCertificateMap clients, ILogger? logger = null)
     {
-        _agent = agent ?? throw new ArgumentNullException(nameof(agent));
+        ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(bind);
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(clients);
-        _logger = logger ?? NullLogger.Instance;
-        _connections = new SnmpStreamListener(bind, "TLS", (network, _, token) => AdmitAsync(network, certificate, clients, token), AnswerAsync, _logger);
+        ILogger log = logger ?? NullLogger.Instance;
+        var answerer = new SnmpTsmAnswerer(agent, "TLS", log);
+        _connections = new SnmpStreamListener(bind, "TLS", (network, _, token) => AdmitAsync(network, certificate, clients, token), answerer.AnswerAsync, log);
         EndPoint = _connections.EndPoint;
     }
 
@@ -284,70 +283,9 @@ public sealed partial class TlsSnmpListener : ISnmpListener
         }
     }
 
-    private async ValueTask<ReadOnlyMemory<byte>?> AnswerAsync(ReadOnlyMemory<byte> message, IPEndPoint from, string name, CancellationToken token)
-    {
-        V3Message request;
-        try
-        {
-            request = TsmCodec.Decode(message);
-        }
-        catch (Exception undecodable) when (undecodable is FormatException or Fathom.Asn.BerException or SnmpException)
-        {
-            Log.Undecodable(_logger, from, undecodable.Message);
-            return null;
-        }
-
-        ScopedPdu scoped = request.ScopedPdu!;
-        try
-        {
-            SnmpMessage? reply = await _agent.HandleAsync(
-                new SnmpMessage { Version = SnmpVersion.V3, Community = string.Empty, Pdu = scoped.Pdu },
-                new SnmpRequestContext
-                {
-                    Source = from,
-                    SecurityModel = TsmCodec.SecurityModel,
-                    SecurityName = name,
-                    // RFC 5591 §5.2: the level the message asks for, never more than the session gives -- and a
-                    // TLS session gives authPriv, so every level a message can ask for is met.
-                    SecurityLevel = request.SecurityLevel,
-                    ContextName = scoped.ContextName,
-                    MaxResponseSize = Math.Min(request.MaxSize, SnmpStreamFraming.MaxMessage) - 64,
-                    PrincipalVetted = true,
-                },
-                token).ConfigureAwait(false);
-            if (reply is null) return null;
-
-            // RFC 3412 §7.1 step 3: the response carries the request's context and its level back.
-            return TsmCodec.Encode(new V3Message
-            {
-                MessageId = request.MessageId,
-                Reportable = false,
-                SecurityLevel = request.SecurityLevel,
-                MaxSize = SnmpStreamFraming.MaxMessage,
-                ScopedPdu = scoped with { Pdu = reply.Pdu.Type is PduType.Report ? reply.Pdu : reply.Pdu with { Type = PduType.Response } },
-            });
-        }
-#pragma warning disable CA1031 // isolation per request, as UdpSnmpListener: an agent may throw anything, and one bad question must not end the session
-        catch (Exception failure) when (failure is not OperationCanceledException)
-#pragma warning restore CA1031
-        {
-            Log.Failed(_logger, failure, from);
-            return null;
-        }
-    }
-
     /// <inheritdoc/>
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     /// <inheritdoc/>
     public ValueTask DisposeAsync() => _connections.DisposeAsync();
-
-    private static partial class Log
-    {
-        [LoggerMessage(EventId = 1616, Level = LogLevel.Warning, Message = "A message from {Source} over TLS could not be decoded as TSM and was dropped: {Reason}")]
-        public static partial void Undecodable(ILogger logger, IPEndPoint source, string reason);
-
-        [LoggerMessage(EventId = 1617, Level = LogLevel.Error, Message = "The agent failed handling a TLS request from {Source} and it went unanswered")]
-        public static partial void Failed(ILogger logger, Exception failure, IPEndPoint source);
-    }
 }
