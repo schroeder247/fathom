@@ -89,6 +89,20 @@ internal static class Snmpv3
         Console.WriteLine(system.Count);
     }
 
+    public static async Task DiscoverEngineAsync(SnmpVariableSet values, SnmpEngineIdentity identity, X509Certificate2 agentCertificate, SnmpTlsCertificateMap managers, SnmpChannel channel)
+    {
+        #region snmpv3-context-engine
+        await using var listener = new TlsSnmpListener(
+            new SnmpAgent(values).WithEngine(identity),
+            new IPEndPoint(IPAddress.Any, SnmpTls.AgentPort),
+            agentCertificate,
+            managers);
+
+        byte[]? engineId = await channel.ContextEngineIdAsync();
+        #endregion
+        Console.WriteLine(engineId?.Length);
+    }
+
     public static async Task NotifyOverTlsAsync(X509Certificate2 agentCertificate, X509Certificate2 managerCertificate)
     {
         #region snmpv3-tls-notify

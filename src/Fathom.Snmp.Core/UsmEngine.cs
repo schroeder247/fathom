@@ -282,8 +282,11 @@ public sealed class UsmEngine
         if (scoped.Pdu.Type == PduType.SetRequest && scoped.Pdu.Varbinds.Any(binding => binding.Oid.StartsWith(UsmKeyChange.UserEntry)))
             return new(Answer(request, user, snapshot, scoped, ChangeKeys(user, snapshot, scoped.Pdu)), null);
 
+        // The snmpEngine group (RFC 3411 §5) is this engine's to answer where the agent has none: it is how a manager
+        // discovers the context engine (RFC 5343), and every value in it is already in this engine's message headers.
         SnmpMessage? response = await agent.HandleAsync(Inner(scoped), Context(request, user, scoped), cancellationToken).ConfigureAwait(false);
-        return new(response is null ? null : Answer(request, user, snapshot, scoped, response.Pdu), null);
+        return new(response is null ? null : Answer(request, user, snapshot, scoped,
+            SnmpEngineAgent.Answered(scoped.Pdu, response.Pdu, _identity, SnmpEngineGroup.UdpMaxMessageSize)), null);
     }
 
     /// <summary>
