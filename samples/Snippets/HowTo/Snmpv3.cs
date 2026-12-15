@@ -88,4 +88,32 @@ internal static class Snmpv3
         #endregion
         Console.WriteLine(system.Count);
     }
+
+    public static async Task NotifyOverTlsAsync(X509Certificate2 agentCertificate, X509Certificate2 managerCertificate)
+    {
+        #region snmpv3-tls-notify
+        await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(
+            agentCertificate,
+            SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(managerCertificate))));
+        var sender = new SnmpNotificationSender(
+            exchange,
+            new TsmCodec(),
+            RandomRequestIds.Shared,
+            new SnmpTarget { Name = "nms", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.1"), SnmpTls.NotificationPort), Version = SnmpVersion.V3, Retries = 0 });
+        bool acknowledged = await sender.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3")).SendAsync();
+        #endregion
+        Console.WriteLine(acknowledged);
+    }
+
+    public static async Task ReceiveOverTlsAsync(X509Certificate2 agentCertificate, X509Certificate2 managerCertificate)
+    {
+        #region snmpv3-tls-receive
+        await using var receiver = new TlsSnmpNotificationReceiver(
+            new IPEndPoint(IPAddress.Any, SnmpTls.NotificationPort),
+            managerCertificate,
+            new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(agentCertificate), SnmpTlsMapping.CommonName));
+        await foreach (SnmpNotification notification in receiver)
+            Console.WriteLine($"{notification.Source}: {notification.TrapOid}");
+        #endregion
+    }
 }

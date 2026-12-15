@@ -196,6 +196,41 @@ await using var channel = new SnmpChannel(
 SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
 ```
 
+## 8. Send and receive notifications over TLS
+
+Traps and informs ride TLS the same way, on port 10162 (`SnmpTls.NotificationPort`). The sender is the ordinary
+`SnmpNotificationSender` over a `TlsSnmpExchange` and a `TsmCodec`; an inform is acknowledged on the session it went
+out on, so a reliable transport needs no retransmissions (`Retries = 0`):
+
+<!-- snippet: snmpv3-tls-notify -->
+```csharp
+await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(
+    agentCertificate,
+    SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(managerCertificate))));
+var sender = new SnmpNotificationSender(
+    exchange,
+    new TsmCodec(),
+    RandomRequestIds.Shared,
+    new SnmpTarget { Name = "nms", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.1"), SnmpTls.NotificationPort), Version = SnmpVersion.V3, Retries = 0 });
+bool acknowledged = await sender.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3")).SendAsync();
+```
+
+A `TlsSnmpNotificationReceiver` admits each sender by its certificate, through the same map an agent uses, and is the
+stream of what arrives, as the UDP receiver is. It acknowledges an inform once it is buffered; under a `Wait` policy
+a full buffer holds that sender's session, so TCP carries the back-pressure instead of an inform being lost:
+
+<!-- snippet: snmpv3-tls-receive -->
+```csharp
+await using var receiver = new TlsSnmpNotificationReceiver(
+    new IPEndPoint(IPAddress.Any, SnmpTls.NotificationPort),
+    managerCertificate,
+    new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(agentCertificate), SnmpTlsMapping.CommonName));
+await foreach (SnmpNotification notification in receiver)
+    Console.WriteLine($"{notification.Source}: {notification.TrapOid}");
+```
+
+DTLS (SNMP over UDP with certificates) is not supported: .NET has no DTLS, so use TLS.
+
 ## Next steps
 
 - [Manage credentials at scale](credentials-at-scale.md)
