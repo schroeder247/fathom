@@ -111,6 +111,23 @@ public sealed class ObservedPolicyTests
             Assert.True(await Until(then), "the tick should have been seen; " + Describe());
         }
 
+        /// <summary>
+        /// Tick <paramref name="node"/>'s cadence until it is sampled past <paramref name="beyond"/>, at most three times. A
+        /// device re-routed by a policy gets a new poll, and the plane's readers attach to it just after its timer is
+        /// armed: a fake clock moved into that gap fires a tick that no reader sees (a reader sees what arrives after it
+        /// attaches). Real time never lands there, since the first tick is a whole interval away; the next tick is seen.
+        /// </summary>
+        public async Task Polled(string node, TimeSpan cadence, int beyond)
+        {
+            for (int tick = 0; tick < 3; tick++)
+            {
+                Clock.Advance(cadence);
+                if (await Eventually.TrueAsync(() => Count(node) > beyond, TimeSpan.FromSeconds(2))) return;
+            }
+
+            Assert.Fail($"{node} should have been sampled past {beyond}; " + Describe());
+        }
+
         /// <summary>What the rig looks like, for a failure that only shows under a full run.</summary>
         public string Describe()
         {
@@ -158,7 +175,7 @@ public sealed class ObservedPolicyTests
 
         await rig.Repaced("core-1", 1);
         int before = rig.Count("core-1");
-        await rig.Tick(TimeSpan.FromSeconds(1), () => rig.Count("core-1") > before);     // core-1 now ticks every second ...
+        await rig.Polled("core-1", TimeSpan.FromSeconds(1), before);                      // core-1 now ticks every second ...
         await rig.Tick(TimeSpan.FromSeconds(1), () => rig.Count("core-1") > before + 1);
         Assert.Equal(2, rig.Count("core-2"));                                             // ... and core-2 still every ten
     }
@@ -225,7 +242,7 @@ public sealed class ObservedPolicyTests
         Assert.Equal(seen, rig.Count("core-1"));
         await rig.Tick(TimeSpan.FromSeconds(10), () => rig.Log.GetSnapshot().Any(r => r.Id.Id == 1019));   // t = 40s, thirty seconds after the match: lifted
         Assert.False(rig.Node("core-1").Denied);
-        await rig.Tick(TimeSpan.FromSeconds(10), () => rig.Count("core-1") > seen);       // polled again
+        await rig.Polled("core-1", TimeSpan.FromSeconds(10), seen);                         // polled again
     }
 
     /// <summary>
