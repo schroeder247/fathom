@@ -72,6 +72,7 @@ public static class SnmpIdentification
 
         var modules = ImmutableSortedSet.CreateBuilder<string>(StringComparer.Ordinal);
         var conformance = ImmutableSortedSet.CreateBuilder<string>(StringComparer.Ordinal);
+        var missing = ImmutableSortedSet.CreateBuilder<string>(StringComparer.Ordinal);
         var listed = ImmutableArray.CreateBuilder<(Oid Id, string Description)>();
         foreach (SnmpV2Mib.SysOREntry row in capabilities)
         {
@@ -84,6 +85,9 @@ public static class SnmpIdentification
                 foreach (string module in node.Module.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     modules.Add(module);
                 Claimed(node, mib, conformance);
+                // RFC 2580 §6.5.2.3: what the agent's own statement says it leaves out of the groups it includes.
+                if (node.Kind is MibNodeKind.AgentCapabilities)
+                    missing.UnionWith(node.Refinements.Where(variation => variation.NotImplemented).Select(variation => variation.Object));
             }
         }
 
@@ -102,7 +106,7 @@ public static class SnmpIdentification
             system.SysDescr,
             modules.ToImmutable(),
             listed.ToImmutable())
-        { Conformance = conformance.ToImmutable() };
+        { Conformance = conformance.ToImmutable(), NotImplemented = missing.ToImmutable() };
     }
 
     // RFC 2580: what one sysORID claims. A group or a compliance is itself, a compliance also every group it mandates, an
