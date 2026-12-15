@@ -261,6 +261,7 @@ sysUpTimeInstance = 3.04:05:06
 | `src/Fathom.Snmp.PowerShell` | the cmdlets |
 | `src/Fathom.Snmp.Cli` | the command line |
 | `src/Fathom.Snmp.Ldap` | the estate from an LDAP directory (AD LDS, Active Directory, OpenLDAP): the OU tree is the environment tree, attributes are the words, groups are the assignments, and USM identities come from the directory |
+| `src/Fathom.Snmp.Dtls` | SNMPv3 over DTLS (RFC 6353 §5): `DtlsSnmpListener` and `DtlsSnmpExchange`, the TLS transport's UDP twin, kept in its own package because DTLS needs BouncyCastle and the core takes no dependency |
 | `src/Fathom.Snmp.AgentX` | AgentX (RFC 2741): an agent as the master snmpd's subagents register with, and an agent served into another master as a subagent; the AgentX MIB (RFC 2742) |
 | `src/Fathom.Snmp.Analysis` | spikes and change points over the plane with ML.NET, and the `spikes` sink |
 | `src/Fathom.Snmp.AspNetCore` | `MapFathom()`: the control plane and the data plane as minimal API endpoints, where the configuration's `Api` says |

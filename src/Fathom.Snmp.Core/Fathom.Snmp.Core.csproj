@@ -84,4 +84,10 @@
     <!-- The corpus carries BSD-licensed MIB descriptions, whose notices travel with every package. -->
     <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- DTLS lives in its own package for its BouncyCastle dependency, and answers each record exactly as the TLS
+         listener answers each framed message (SnmpTsmAnswerer). InternalsVisibleTo rather than making it public, as
+         Wire does for Core: no consumer has a reason to see it. -->
+    <InternalsVisibleTo Include="Fathom.Snmp.Dtls" />
+  </ItemGroup>
 </Project>

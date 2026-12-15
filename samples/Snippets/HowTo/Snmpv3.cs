@@ -117,6 +117,30 @@ internal static class Snmpv3
         #endregion
     }
 
+    public static async Task ReadOverDtlsAsync(SnmpVariableSet values, X509Certificate2 agentCertificate, X509Certificate2 managerCertificate)
+    {
+        #region snmpv3-dtls
+        await using var listener = new DtlsSnmpListener(
+            new SnmpAgent(values).WithVacm(new Vacm()
+                .AddPrincipal(TsmCodec.SecurityModel, "ops", "admins")
+                .AddView("all", "1.3.6.1")
+                .Grant("admins", readView: "all")),
+            new IPEndPoint(IPAddress.Any, SnmpTls.AgentPort),
+            agentCertificate,
+            new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(managerCertificate), SnmpTlsMapping.Specified, "ops"));
+
+        await using var exchange = new DtlsSnmpExchange(_ => SnmpTls.Client(
+            managerCertificate,
+            SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(agentCertificate))));
+        await using var channel = new SnmpChannel(
+            new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
+            exchange,
+            new TsmCodec());
+        SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
+        #endregion
+        Console.WriteLine(system.Count);
+    }
+
     public static async Task ChangeKeysAsync(ISnmpChannelFactory factory, UsmUser user)
     {
         #region snmpv3-change-keys
