@@ -282,6 +282,11 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   **The notify view is enforced on the sending path** (`VacmNotifyViewTests`): `sender.WithVacm(vacm)` sends a
   notification to a target only when its `snmpTrapOID` and every varbind lie in the notify view of the target's
   principal (RFC 3413 §3.3 step 3), and answers `false` otherwise.
+  **Notification configuration (RFC 3413 §4–§7)**: `SnmpNotifyConfiguration` is the `snmpNotifyTable` (tag, trap or
+  inform) and the filter profiles; `Senders(factory, targets)` is the notification originator (§3.2), selecting each
+  target whose `Tags` hold an entry's tag and sending through its filter (§6; `NotifyConfigurationTests`), and
+  `ToVarbinds(targets)` serves SNMP-TARGET-MIB's address and parameter tables and SNMP-NOTIFICATION-MIB's tables
+  read-only. Not implemented: creating those rows by SET.
   NOT implemented: the VACM MIB itself
   (the `vacm*` tables) is not served, and v1/v2c requests are always in the default context (RFC 3584's
   community-to-context mapping is not modelled).
