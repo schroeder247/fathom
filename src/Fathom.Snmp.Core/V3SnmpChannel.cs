@@ -364,6 +364,67 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
         }
     }
 
+    /// <summary>
+    /// <b>Change a user's keys on the agent</b> (RFC 3414 §5): one SET of the <c>KeyChange</c> columns of
+    /// <c>usmUserTable</c>, so neither new key crosses the wire. The keys are localized to the agent's engine, which
+    /// is discovered first if it is not known.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The user this channel speaks as changes its own keys through <c>usmUserOwnAuthKeyChange</c> and
+    /// <c>usmUserOwnPrivKeyChange</c>, which an agent lets only that user write. Another user's keys
+    /// (<paramref name="current"/> naming someone else) go through <c>usmUserAuthKeyChange</c> and
+    /// <c>usmUserPrivKeyChange</c>, which the agent's access control decides.
+    /// </para>
+    /// <para>
+    /// A <c>KeyChange</c> changes a key, never a protocol: <paramref name="replacement"/> keeps the user's name and its
+    /// authentication and privacy protocols. Once this channel's own keys have changed it can no longer speak as the
+    /// old user, and its engine entry is dropped: open a channel with <paramref name="replacement"/> to go on.
+    /// </para>
+    /// </remarks>
+    /// <param name="replacement">The user with its new passphrases or keys.</param>
+    /// <param name="current">The user whose keys change, with the keys in force; this channel's own user when null.</param>
+    /// <param name="cancellationToken">Stops the exchange.</param>
+    /// <exception cref="ArgumentException"><paramref name="replacement"/> renames the user or changes a protocol, or there is no key to change.</exception>
+    /// <exception cref="SnmpErrorException">The agent refused the SET.</exception>
+    public async Task ChangeKeysAsync(UsmUser replacement, UsmUser? current = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(replacement);
+        current ??= _user;
+        if (!string.Equals(replacement.UserName, current.UserName, StringComparison.Ordinal) || replacement.Auth != current.Auth || replacement.Priv != current.Priv)
+            throw new ArgumentException($"a KeyChange keeps the user and its protocols: '{current.UserName}' {current.Auth}/{current.Priv}", nameof(replacement));
+        if (current.Auth is AuthProtocol.None)
+            throw new ArgumentException($"'{current.UserName}' has no keys to change", nameof(current));
+        replacement.Validate(nameof(replacement));
+
+        EngineEntry engine = await GetEngineAsync(cancellationToken).ConfigureAwait(false);
+        ReadOnlySpan<byte> engineId = engine.EngineId.Span;
+        bool own = string.Equals(current.UserName, _user.UserName, StringComparison.Ordinal);
+        var bindings = new List<Varbind>(2);
+        byte[] oldAuth = current.LocalizedAuthKey(engineId), newAuth = replacement.LocalizedAuthKey(engineId);
+        byte[] oldPriv = current.LocalizedPrivKey(engineId), newPriv = replacement.LocalizedPrivKey(engineId);
+        try
+        {
+            bindings.Add(new Varbind(
+                UsmKeyChange.Instance(UsmKeyChange.Column(privacy: false, own), engineId, current.UserName),
+                SnmpValue.OctetString(UsmKeyChange.Encode(current.Auth, oldAuth, newAuth))));
+            if (current.Priv is not PrivProtocol.None)
+                bindings.Add(new Varbind(
+                    UsmKeyChange.Instance(UsmKeyChange.Column(privacy: true, own), engineId, current.UserName),
+                    SnmpValue.OctetString(UsmKeyChange.Encode(current.Auth, oldPriv, newPriv))));
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(oldAuth);
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(newAuth);
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(oldPriv);
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(newPriv);
+        }
+
+        await ExecuteAsync(PduType.SetRequest, bindings, 0, 0, cancellationToken).ConfigureAwait(false);
+        if (own) _engines.Evict(Target.ResolvedEndPoint, _user);   // the keys it holds are the old ones now
+    }
+
     /// <inheritdoc/>
     /// <remarks>
     /// The exchange and the engine cache are shared across a target's channels, so a channel never closes

@@ -277,8 +277,65 @@ public sealed class UsmEngine
                     }),
                 BelowLevel);
 
+        // RFC 3414 §5: a SET of usmUserTable is the engine's to answer, since the keys are the engine's. The answer is
+        // signed with the keys the request came under; the new keys are in force from the next message.
+        if (scoped.Pdu.Type == PduType.SetRequest && scoped.Pdu.Varbinds.Any(binding => binding.Oid.StartsWith(UsmKeyChange.UserEntry)))
+            return new(Answer(request, user, snapshot, scoped, ChangeKeys(user, snapshot, scoped.Pdu)), null);
+
         SnmpMessage? response = await agent.HandleAsync(Inner(scoped), Context(request, user, scoped), cancellationToken).ConfigureAwait(false);
         return new(response is null ? null : Answer(request, user, snapshot, scoped, response.Pdu), null);
+    }
+
+    /// <summary>
+    /// <b>A user changes its own keys</b> (RFC 3414 §5): a SET of <c>usmUserOwnAuthKeyChange</c> and
+    /// <c>usmUserOwnPrivKeyChange</c> in the requester's own row, each a <c>KeyChange</c> under the key in force,
+    /// committed together or not at all. Another user's row is <c>noAccess</c>, and so are the non-own columns, whose
+    /// writer this engine has no access control to judge; a row at another engine is <c>noCreation</c>, and anything
+    /// else in the PDU <c>notWritable</c>.
+    /// </summary>
+    /// <remarks>
+    /// The change holds for this engine's life, or until its store hands back a new snapshot, whose keys then win:
+    /// a change made over SNMP is not written back to the store.
+    /// </remarks>
+    private Pdu ChangeKeys(UsmUser requester, Snapshot snapshot, Pdu set)
+    {
+        UsmCredentials held = snapshot.Credentials[requester.UserName];
+        byte[]? auth = null, priv = null;
+        for (int i = 0; i < set.Varbinds.Count; i++)
+        {
+            Varbind binding = set.Varbinds[i];
+            if (!UsmKeyChange.TryParseInstance(binding.Oid, out uint column, out byte[] engineId, out string name)
+                || column is not (6 or 7 or 9 or 10))
+                return Refused(SnmpErrorStatus.NotWritable, i);
+            if (column is 6 or 9 || !string.Equals(name, requester.UserName, StringComparison.Ordinal))
+                return Refused(SnmpErrorStatus.NoAccess, i);
+            if (!engineId.AsSpan().SequenceEqual(_engineId))
+                return Refused(SnmpErrorStatus.NoCreation, i);
+            if (binding.Value.Type is not SmiType.OctetString)
+                return Refused(SnmpErrorStatus.WrongType, i);
+
+            bool privacy = column is 10;
+            ReadOnlySpan<byte> key = (privacy ? held.PrivKey : held.AuthKey).Span;
+            if (key.IsEmpty) return Refused(SnmpErrorStatus.InconsistentValue, i);   // a key the user was never given
+            byte[]? changed = UsmKeyChange.Decode(held.Auth, key, binding.Value.AsBytes());
+            if (changed is null) return Refused(SnmpErrorStatus.WrongLength, i);
+            if (privacy) priv = changed; else auth = changed;
+        }
+
+        lock (_refreshGate)
+        {
+            Snapshot current = _current;
+            if (!current.Credentials.TryGetValue(requester.UserName, out UsmCredentials? now))
+                return Refused(SnmpErrorStatus.ResourceUnavailable, 0);
+            var credentials = current.Credentials.ToDictionary(StringComparer.Ordinal);
+            credentials[requester.UserName] = now with { AuthKey = auth ?? now.AuthKey, PrivKey = priv ?? now.PrivKey };
+            _current = current with { Credentials = credentials.ToFrozenDictionary(StringComparer.Ordinal) };
+        }
+
+        return set with { Type = PduType.Response, ErrorStatus = 0, ErrorIndex = 0 };
+
+        Pdu Refused(SnmpErrorStatus status, int index)
+            => set with { Type = PduType.Response, Status = status, ErrorIndex = index + 1 };
     }
 
     /// <summary>The refusal said when a message is below the level its user was provisioned for — no usmStats counter names it.</summary>
