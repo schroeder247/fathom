@@ -573,6 +573,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (Mib is not null) plan = plan with { Objects = Mib.Resolve(plan.Objects) };
+        plan = Implemented(plan);
         // The tree's word, then enforcement over it: a policy's cadence beats the watch's own and the tree's.
         FathomPollPlan mine = plan.With(PollOverrides).Enforce(Enforced);
 
@@ -598,6 +599,23 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
             monitors.Add(FathomPoll.Start(shape with { Objects = [.. objects.Distinct()] }, _reads, _clock, _polls, Name, _metrics));
 
         return FathomMonitor.Merge(monitors).StampedBy(Name, FathomTier.Target);
+    }
+
+    // RFC 2580 §6.5.2.3: what the device's own capabilities statement says it does not implement is never asked for. The
+    // identity is the one this node was composed with, and a new identity composes a new node, so this is decided once
+    // per poll, not per tick.
+    private FathomPollPlan Implemented(FathomPollPlan plan)
+    {
+        if (Target.Identity is not { NotImplemented.Count: > 0 } identity) return plan;
+        SnmpMib mib = Mib ?? SnmpMib.Default;
+        SnmpObjectReference[] skipped = [.. plan.Objects.Where(reference => reference.IsResolved && mib.Find(reference.Oid) is { } definition && identity.NotImplemented.Contains(definition.Name))];
+        if (skipped.Length == 0) return plan;
+        if (_polls is { } log && log.IsEnabled(LogLevel.Information))
+        {
+            string names = string.Join(", ", skipped.Select(reference => reference.Name));
+            FathomLog.NotImplemented(log, Name, names);
+        }
+        return plan with { Objects = [.. plan.Objects.Except(skipped)] };
     }
 }
 

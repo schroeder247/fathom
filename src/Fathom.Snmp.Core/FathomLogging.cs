@@ -243,6 +243,9 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1007, Level = LogLevel.Information, Message = "{Node}: polling {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s")]
     public static partial void Polling(ILogger logger, string node, int objects, double interval, double offset);
 
+    [LoggerMessage(EventId = 1037, Level = LogLevel.Information, Message = "{Node}: not polling {Objects}: the device's capabilities statement says it does not implement them")]
+    public static partial void NotImplemented(ILogger logger, string node, string objects);
+
     [LoggerMessage(EventId = 1008, Level = LogLevel.Information, Message = "{Node}: the configuration changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept")]
     public static partial void Reconciled(ILogger logger, string node, int targets, int added, int removed, int kept);
 
