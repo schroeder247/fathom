@@ -20,7 +20,7 @@ blocks a deployment some users need, **Low** is completeness.
 | 6 | ~~Transport Security Model over TLS/TCP~~ Done (PR 14 commands, PR 15 notifications; PR 20 the snmpTlstmSession counters). Left: the TLSTM MIB's configuration tables | 5590, 5591, 6353, 9456 | Medium | Certificate-based v3 without USM keys | `SslStream` over `NetworkStream`; `X509Certificate2` fingerprints map to securityName |
 | 7 | ~~USM MIB key change~~ Done (PR 16): `KeyChange` both sides; left: `usmUserTable` cloning and row creation | 3414 §5 | Medium | Rotating v3 keys over SNMP | `IncrementalHash`, the existing `UsmCrypto` key path |
 | 8 | DTLS transport | 6353 §5, 9147 | Medium | v3 over UDP with certificates | Done (PR 18): `Fathom.Snmp.Dtls`, a separate optional package on BouncyCastle (Thomas, 2026-12-15); core stays dependency-free. Notifications over DTLS: done (PR 19) |
-| 9 | Context engine ID discovery | 5343 | Low | Reaching a context through a proxy without knowing its engine | One extra GET of `snmpEngineID.0` in the `localEngineID` context |
+| 9 | ~~Context engine ID discovery~~ Done (PR 21): `ContextEngineIdAsync`; the snmpEngine group served by `UsmEngine` and `WithEngine` | 5343 | Low | Reaching a context through a proxy without knowing its engine | One extra GET of `snmpEngineID.0` in the `localEngineID` context |
 | 10 | ~~TCP transport mapping~~ Done (PR 17) | 3430 | Low | SNMP over TCP (rare outside TLS) | The same stream substrate TSM needs |
 | 11 | ~~`TestAndIncr` and `StorageType` semantics~~ Done (PR 12) | 2579 | Low | Advisory locking and persistence of rows | Fall out of the RowStatus work |
 | 12 | HMAC-SHA-224 auth | 7860 | Low | One rarely used auth protocol | Not in the BCL; stays omitted |

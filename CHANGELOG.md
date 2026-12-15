@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Context engine discovery (RFC 5343).** `channel.ContextEngineIdAsync()` reads an agent's `snmpEngineID.0` under
+  `localEngineID`. A `UsmEngine` answers the snmpEngine group (ID, boots, time, max message size) itself, and
+  `agent.WithEngine(identity)` answers it for an agent served over TLS or DTLS.
 - **RFC 2580 refinements.** The MIB compiler reads a MODULE-COMPLIANCE's OBJECT clauses and an AGENT-CAPABILITIES
   statement's VARIATIONs (syntax, write syntax, least or actual access) into `MibNode.Refinements`. A device whose
   `sysORTable` lists a capabilities statement has the objects it marks `not-implemented` in

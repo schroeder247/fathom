@@ -1,0 +1,135 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Fathom.Snmp;
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+using Oid = Fathom.Snmp.Oid;
+
+namespace Fathom.Core.Tests;
+
+/// <summary>
+/// <b>Context engine discovery</b> (RFC 5343): the snmpEngine group (RFC 3411 §5) answered by the engine that holds the
+/// identity, and a manager reading <c>snmpEngineID.0</c> under <c>localEngineID</c> over USM and over TLS.
+/// </summary>
+public sealed class ContextEngineDiscoveryTests
+{
+    private static readonly Oid SysDescr = Oid.Parse("1.3.6.1.2.1.1.1.0");
+    private static readonly byte[] EngineId = [0x80, 0x00, 0x1f, 0x88, 0x80, 0x0a, 0x0b, 0x0c, 0x0d];
+
+    private static SnmpAgent Data() => new(SnmpVariableSet.From([new Varbind(SysDescr, SnmpValue.OctetString("a switch"u8.ToArray()))], SnmpMib.Default));
+
+    private static SnmpRequestContext Context() => new() { SecurityModel = TsmCodec.SecurityModel, SecurityName = "ops", SecurityLevel = SnmpSecurityLevel.AuthPriv };
+
+    private static SnmpMessage Get(PduType type, params Oid[] objects) => new()
+    {
+        Version = SnmpVersion.V3,
+        Community = string.Empty,
+        Pdu = new Pdu { Type = type, RequestId = 7, Varbinds = [.. objects.Select(oid => new Varbind(oid, SnmpValue.Null))] },
+    };
+
+    /// <summary>The group's four instances are the identity's ID, boots, time and the engine's message bound; the rest are left as the agent answered.</summary>
+    [Fact]
+    public async Task The_engine_group_is_answered_from_the_identity()
+    {
+        var clock = new FakeTimeProvider();
+        var identity = new SnmpEngineIdentity(EngineId, 3, clock);
+        clock.Advance(TimeSpan.FromSeconds(42));
+        ISnmpAgent agent = Data().WithEngine(identity);
+
+        SnmpMessage? answer = await agent.HandleAsync(
+            Get(PduType.GetRequest, SnmpEngineGroup.EngineId, SnmpEngineGroup.EngineBoots, SnmpEngineGroup.EngineTime, SnmpEngineGroup.EngineMaxMessageSize, SysDescr, Oid.Parse("1.3.6.1.6.3.10.2.1.5.0")),
+            Context(), TestContext.Current.CancellationToken);
+
+        IReadOnlyList<Varbind> bindings = answer!.Pdu.Varbinds;
+        Assert.Equal(EngineId, bindings[0].Value.AsBytes().ToArray());
+        Assert.Equal(3, (int)bindings[1].Value);
+        Assert.Equal(42, (int)bindings[2].Value);
+        Assert.Equal(SnmpEngineGroup.UdpMaxMessageSize, (int)bindings[3].Value);
+        Assert.Equal("a switch", (string)bindings[4].Value);
+        Assert.True(bindings[5].Value.IsException);   // past the group: the agent's own answer
+    }
+
+    /// <summary>Only a GET is answered: a walk is the agent's, and an object the agent serves keeps its own value.</summary>
+    [Fact]
+    public async Task Only_a_get_the_agent_cannot_answer_is_filled()
+    {
+        var identity = new SnmpEngineIdentity(EngineId, 1, TimeProvider.System);
+        var mine = new SnmpAgent(SnmpVariableSet.From([new Varbind(SnmpEngineGroup.EngineBoots, SnmpValue.Integer(99))], SnmpMib.Default));
+
+        SnmpMessage? kept = await mine.WithEngine(identity).HandleAsync(Get(PduType.GetRequest, SnmpEngineGroup.EngineBoots), Context(), TestContext.Current.CancellationToken);
+        SnmpMessage? next = await Data().WithEngine(identity).HandleAsync(Get(PduType.GetNextRequest, Oid.Parse("1.3.6.1.6.3.10.2.1")), Context(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(99, (int)Assert.Single(kept!.Pdu.Varbinds).Value);
+        Assert.NotEqual(SnmpEngineGroup.EngineId, Assert.Single(next!.Pdu.Varbinds).Oid);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Data().WithEngine(identity, maxMessageSize: 100));
+    }
+
+    /// <summary>An exchange that hands each request to a USM engine in front of an agent, as a listener does.</summary>
+    private sealed class Engine(UsmEngine usm, ISnmpAgent agent) : ISnmpExchange
+    {
+        public async ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, CancellationToken cancellationToken = default)
+            => await usm.ProcessAsync(request, agent, cancellationToken) is { } answer
+                ? answer
+                : throw new SnmpUnreachableException(SnmpUnreachableReason.NoAnswer, target, "the engine sent nothing");
+
+        public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>Over USM the engine answers the group itself, under VACM too: the ID it discovers is the one its messages carry.</summary>
+    [Fact]
+    public async Task A_v3_manager_discovers_the_context_engine()
+    {
+        UsmUser ops = UsmUsers.Define("ops", u => u.WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234").WithPriv(PrivProtocol.Aes128, "priv-pass-1234"));
+        ISnmpAgent gated = Data().WithVacm(new Vacm()
+            .AddPrincipal(3, "ops", "ops")
+            .AddView("system", "1.3.6.1.2.1.1")
+            .Grant("ops", readView: "system", securityLevel: SnmpSecurityLevel.AuthPriv));
+        await using var channel = new V3SnmpChannel(
+            new Engine(new UsmEngine(EngineId, [ops]), gated), RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
+            new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Loopback, 161), User = ops, Retries = 0 });
+
+        byte[]? discovered = await channel.ContextEngineIdAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(EngineId, discovered);
+    }
+
+    private static X509Certificate2 Certificate(string subject)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using X509Certificate2 made = new CertificateRequest(subject, key, HashAlgorithmName.SHA256)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
+    }
+
+    /// <summary>
+    /// Over TLS the manager asks under <c>localEngineID</c> and learns the engine; an agent that does not know its engine
+    /// says so as no ID, and a codec naming the discovered engine reads on.
+    /// </summary>
+    [Fact]
+    public async Task A_tls_manager_discovers_the_context_engine_and_names_it()
+    {
+        using X509Certificate2 server = Certificate("CN=agent");
+        using X509Certificate2 client = Certificate("CN=manager");
+        var map = new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(client), SnmpTlsMapping.Specified, "ops");
+        Func<IPEndPoint, System.Net.Security.SslClientAuthenticationOptions> options = _ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server)));
+        await using var known = new TlsSnmpListener(Data().WithEngine(new SnmpEngineIdentity(EngineId, 1, TimeProvider.System)), new IPEndPoint(IPAddress.Loopback, 0), server, map);
+        await using var unknown = new TlsSnmpListener(Data(), new IPEndPoint(IPAddress.Loopback, 0), server, map);
+        await using var exchange = new TlsSnmpExchange(options);
+        static SnmpTarget Target(IPEndPoint at) => new() { Name = "tls", EndPoint = at, Retries = 0, Timeout = TimeSpan.FromSeconds(5) };
+
+        await using var discovering = new SnmpChannel(Target(known.EndPoint), exchange, new TsmCodec());
+        byte[]? discovered = await discovering.ContextEngineIdAsync(TestContext.Current.CancellationToken);
+        await using var named = new SnmpChannel(Target(known.EndPoint), exchange, new TsmCodec(contextEngineId: discovered));
+        SnmpVariableSet read = await named.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        await using var silent = new SnmpChannel(Target(unknown.EndPoint), exchange, new TsmCodec());
+
+        Assert.Equal(EngineId, discovered);
+        Assert.Equal("a switch", read.Get<string>(SysDescr.ToString()));
+        Assert.Null(await silent.ContextEngineIdAsync(TestContext.Current.CancellationToken));
+    }
+}
