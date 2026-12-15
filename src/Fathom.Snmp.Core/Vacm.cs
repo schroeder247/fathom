@@ -305,6 +305,23 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
     }
 
     /// <summary>
+    /// Map any principal to a group — RFC 3415's <c>vacmSecurityToGroupTable</c> row, for the security models
+    /// <see cref="AddCommunity"/> and <see cref="AddUser"/> do not name: the Transport Security Model's (4), whose
+    /// security name is the one a TLS certificate maps to (<see cref="SnmpTlsCertificateMap"/>).
+    /// </summary>
+    /// <param name="securityModel">The security model (1 v1, 2 v2c, 3 USM, 4 TSM).</param>
+    /// <param name="securityName">The principal's security name under that model.</param>
+    /// <param name="group">The VACM group it belongs to.</param>
+    public Vacm AddPrincipal(int securityModel, string securityName, string group)
+    {
+        ArgumentNullException.ThrowIfNull(securityName);
+        ArgumentNullException.ThrowIfNull(group);
+        VerifyMutable();
+        _groups[(securityModel, securityName)] = group;
+        return this;
+    }
+
+    /// <summary>
     /// Add included subtrees to a named view — the unified <see cref="SnmpObjectReference"/> verb: dotted OIDs, MIB object
     /// names, MIB objects, and MIB selections (<c>ToRefs()</c>). Call again to add more; use
     /// <see cref="Exclude"/> to carve out.
