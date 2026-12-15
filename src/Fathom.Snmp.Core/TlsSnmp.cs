@@ -435,7 +435,7 @@ public sealed partial class TlsSnmpListener : ISnmpListener
     /// <param name="certificate">The agent's certificate, with its private key.</param>
     /// <param name="clients">Who may connect, and the security name each is.</param>
     /// <param name="logger">Where a refused connection or an undecodable message is said.</param>
-    public TlsSnmpListener(ISnmpAgent agent, IPEndPoint bind, X509Certificate2 certificate, SnmpTlsCertificateMap clients, ILogger<TlsSnmpListener>? logger = null)
+    public TlsSnmpListener(ISnmpAgent agent, IPEndPoint bind, X509Certificate2 certificate, SnmpTlsCertificateMap clients, ILogger? logger = null)
     {
         _agent = agent ?? throw new ArgumentNullException(nameof(agent));
         ArgumentNullException.ThrowIfNull(bind);

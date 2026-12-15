@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Notifications over TLS (RFC 6353).** `TlsSnmpNotificationReceiver` takes traps and informs on port 10162 from
+  senders its `SnmpTlsCertificateMap` names, and is the stream of what arrives, as the UDP receiver is. An inform is
+  acknowledged on the session it came in on. The ordinary `SnmpNotificationSender` sends over TLS when composed with
+  `TlsSnmpExchange` and `TsmCodec`.
 - **SNMPv3 over TLS (RFC 6353, RFC 5591).** `TlsSnmpListener` serves an agent over TLS and names each client by its
   certificate through an `SnmpTlsCertificateMap` (fingerprint rules: a specified name, a subjectAltName, or the
   CommonName). The agent sees that name under the Transport Security Model, so VACM grants it like any principal
