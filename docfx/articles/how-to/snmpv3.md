@@ -258,8 +258,27 @@ SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
 ```
 
 The listener answers a new client with a cookie before it spends a handshake on it (RFC 6347 §4.2.1), and closes a
-session left idle for five minutes; the exchange opens a fresh one on the next request. Notifications over DTLS are
-not supported yet: send them over TLS.
+session left idle for five minutes; the exchange opens a fresh one on the next request. Notifications go over DTLS the same way:
+a `DtlsSnmpNotificationReceiver` admits senders by the same map, and the ordinary sender sends through a
+`DtlsSnmpExchange`. A datagram's loss stays a loss over DTLS, so an inform keeps its retries:
+
+<!-- snippet: snmpv3-dtls-notify -->
+```csharp
+await using var receiver = new DtlsSnmpNotificationReceiver(
+    new IPEndPoint(IPAddress.Any, SnmpTls.NotificationPort),
+    managerCertificate,
+    new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(agentCertificate), SnmpTlsMapping.CommonName));
+
+await using var exchange = new DtlsSnmpExchange(_ => SnmpTls.Client(
+    agentCertificate,
+    SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(managerCertificate))));
+var sender = new SnmpNotificationSender(
+    exchange,
+    new TsmCodec(),
+    RandomRequestIds.Shared,
+    new SnmpTarget { Name = "nms", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.1"), SnmpTls.NotificationPort), Version = SnmpVersion.V3 });
+bool acknowledged = await sender.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3")).SendAsync();
+```
 
 ## 9. Change a user's keys over SNMP
 
