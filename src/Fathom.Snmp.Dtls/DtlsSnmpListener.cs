@@ -78,6 +78,9 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
         _receiving = Task.Run(() => ReceiveAsync(_stop.Token));
     }
 
+    /// <summary>This listener's snmpTlstmSession counters (RFC 6353 §10): the sessions it accepted and saw end, and the clients its map named no one.</summary>
+    public SnmpTlstmStatistics Statistics { get; } = new();
+
     /// <inheritdoc/>
     public IPEndPoint EndPoint { get; }
 
@@ -137,7 +140,7 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
 
     private void Serve(IPEndPoint from, Peer peer, DtlsRequest request, CancellationToken token)
     {
-        var server = new SnmpDtlsServer(DtlsCertificates.Crypto, _certificate, _clients);
+        var server = new SnmpDtlsServer(DtlsCertificates.Crypto, _certificate, _clients, Statistics);
         DtlsTransport dtls;
         try
         {
@@ -152,6 +155,7 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
 
         string name = server.SecurityName!;
         Log.Accepted(_logger, from, name);
+        Statistics.Count(SnmpTlstmStatistics.SessionAccepts);
         byte[] buffer = new byte[dtls.GetReceiveLimit()];
         long heard = _clock.GetTimestamp();
         string reason = "the listener stopped";
@@ -187,6 +191,7 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
         try { dtls.Close(); }
         catch (Exception closing) when (closing is IOException or SocketException or ObjectDisposedException) { /* the peer is gone already */ }
         Log.Closed(_logger, from, reason);
+        Statistics.Count(SnmpTlstmStatistics.SessionServerCloses);
         Forget(from, peer);
     }
 

@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **SNMP-TLS-TM-MIB session counters (RFC 6353 §10).** Every TLS and DTLS listener and exchange counts its
+  sessions in `Statistics` (`SnmpTlstmStatistics`): opens, closes, open errors, accepts, unnamed clients, and
+  untrusted agents (unknown vs invalid certificate). `ToVarbinds()` gives the `snmpTlstmSession` group as an agent serves it.
 - **Notifications over DTLS.** `DtlsSnmpNotificationReceiver` (in `Fathom.Snmp.Dtls`) takes traps and informs on
   port 10162 from senders its `SnmpTlsCertificateMap` names; the ordinary sender sends over `DtlsSnmpExchange`. The
   TLS and DTLS receivers share one notification application.
