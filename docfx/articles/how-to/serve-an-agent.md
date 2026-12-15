@@ -204,6 +204,29 @@ await using var listener = new UdpSnmpListener(
 A `WithVacm` write view, when there is one, decides a user's writes in place of `writeUsers`, as it does a
 community's. Read [Use SNMPv3](snmpv3.md#3-persist-the-engine-identity) before serving v3 from anything that restarts.
 
+## 8. Serve over TCP
+
+Some managers reach an agent over TCP instead of UDP (RFC 3430). A `TcpSnmpListener` answers each message on a
+connection as the UDP listener answers a datagram. It takes the same agent and, for v3, the same `UsmEngine`:
+
+<!-- snippet: serve-an-agent-tcp -->
+```csharp
+await using var listener = new TcpSnmpListener(new SnmpAgent(values), new IPEndPoint(IPAddress.Any, 161));
+```
+
+A manager reads over TCP by giving the ordinary channel a `TcpSnmpExchange`, which keeps one connection per agent.
+TCP delivers or fails, so the target wants no retransmissions:
+
+<!-- snippet: serve-an-agent-tcp-read -->
+```csharp
+await using var exchange = new TcpSnmpExchange();
+await using var channel = new SnmpChannel(
+    new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("192.0.2.10:161"), Retries = 0 },
+    exchange,
+    new BerSnmpCodec());
+SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0"]);
+```
+
 ## Next steps
 
 - [Control access (VACM)](access-control.md)
