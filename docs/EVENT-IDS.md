@@ -1,6 +1,6 @@
 # Event ids
 
-Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analysis, Fathom.Snmp.Core, Fathom.Snmp.Ldap, Fathom.Snmp.Wire: the projects under `src/` that declare one. `DesignConformanceTests.The_event_id_catalogue_is_generated_from_the_attributes` renders this table from the attributes and diffs it against this file, so the catalogue cannot rot (general VIII.1). Blocks are an id's hundreds (10xx, 11xx, 13xx, 14xx, 15xx, 16xx, 17xx, 18xx, 20xx). The diagnostics page (`docfx/articles/reference/diagnostics.md`) shows these rows block by block and says what each block is for; `DesignConformanceTests.The_diagnostics_page_shows_the_catalogue_block_by_block` diffs its tables the same way.
+Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analysis, Fathom.Snmp.Core, Fathom.Snmp.Dtls, Fathom.Snmp.Ldap, Fathom.Snmp.Wire: the projects under `src/` that declare one. `DesignConformanceTests.The_event_id_catalogue_is_generated_from_the_attributes` renders this table from the attributes and diffs it against this file, so the catalogue cannot rot (general VIII.1). Blocks are an id's hundreds (10xx, 11xx, 13xx, 14xx, 15xx, 16xx, 17xx, 18xx, 20xx). The diagnostics page (`docfx/articles/reference/diagnostics.md`) shows these rows block by block and says what each block is for; `DesignConformanceTests.The_diagnostics_page_shows_the_catalogue_block_by_block` diffs its tables the same way.
 
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
@@ -64,6 +64,8 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Core | 1306 | Debug | `ExchangeLog.Opened` | `opened a channel to '{Name}'` |
 | Fathom.Snmp.Core | 1307 | Debug | `Log.SessionOpened` | `{Transport} session to {Target} opened ({Protocol})` |
 | Fathom.Snmp.Core | 1308 | Warning | `Log.SessionFailed` | `The {Transport} session to {Target} failed; the next request opens another` |
+| Fathom.Snmp.Dtls | 1309 | Debug | `Log.SessionOpened` | `DTLS session to {Target} opened` |
+| Fathom.Snmp.Dtls | 1310 | Warning | `Log.SessionFailed` | `The DTLS session to {Target} failed; the next request opens another` |
 | Fathom.Snmp.Analysis | 1400 | None | `FathomSpikeSink.Spike` | `spike: {Series} = {Value} {Unit} (score {Score:0.##}, p = {PValue:0.####}) at {At}` |
 | Fathom.Snmp.Core | 1501 | Warning | `V3Log.InformUnacknowledged` | `Inform to {EndPoint} was never acknowledged after {Attempts} attempt(s); the manager may not have it` |
 | Fathom.Snmp.Core | 1502 | Warning | `NotificationLog.NotificationUndecodable` | `A datagram from {Source} could not be decoded as a notification and was dropped: {Reason}` |
@@ -84,9 +86,12 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Core | 1613 | Warning | `SocketSetLog.ReceiveFailed` | `Receiving on {Socket} failed; that datagram is lost, and the socket stays open` |
 | Fathom.Snmp.Core | 1614 | Debug | `Log.Accepted` | `{Transport} connection from {Source} accepted as {SecurityName}` |
 | Fathom.Snmp.Core | 1615 | Warning | `Log.Refused` | `{Transport} connection from {Source} refused: {Reason}` |
-| Fathom.Snmp.Core | 1616 | Warning | `Log.Undecodable` | `A message from {Source} over TLS could not be decoded as TSM and was dropped: {Reason}` |
-| Fathom.Snmp.Core | 1617 | Error | `Log.Failed` | `The agent failed handling a TLS request from {Source} and it went unanswered` |
+| Fathom.Snmp.Core | 1616 | Warning | `Log.Undecodable` | `A message from {Source} over {Transport} could not be decoded as TSM and was dropped: {Reason}` |
+| Fathom.Snmp.Core | 1617 | Error | `Log.Failed` | `The agent failed handling a {Transport} request from {Source} and it went unanswered` |
 | Fathom.Snmp.Core | 1618 | Debug | `Log.Closed` | `{Transport} connection from {Source} closed: {Reason}` |
+| Fathom.Snmp.Dtls | 1619 | Debug | `Log.Accepted` | `DTLS session with {Source} accepted as {SecurityName}` |
+| Fathom.Snmp.Dtls | 1620 | Warning | `Log.Refused` | `DTLS handshake from {Source} refused: {Reason}` |
+| Fathom.Snmp.Dtls | 1621 | Debug | `Log.Closed` | `DTLS session with {Source} closed: {Reason}` |
 | Fathom.Snmp.Ldap | 1700 | Information | `LdapLog.Read` | `{BaseDn}: {Devices} device(s), {Levels} level(s), {Users} user(s); {Skipped} entry(ies) left out` |
 | Fathom.Snmp.Ldap | 1701 | Warning | `LdapLog.NoAddress` | `{Dn} carries none of {Attributes}, so it is no device; it is left out` |
 | Fathom.Snmp.Ldap | 1702 | Error | `LdapLog.RefreshFailed` | `{BaseDn} could not be read again; the estate stands as it was` |

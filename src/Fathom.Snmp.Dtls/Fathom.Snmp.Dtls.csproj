@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    SNMP over DTLS (RFC 6353 §5): the Transport Security Model's datagram transport. .NET has no DTLS (SslStream is
+    stream-only, and no Microsoft package adds one), so this package is the one place Fathom takes a cryptographic
+    dependency outside the BCL: BouncyCastle's DTLS 1.2. A separate package because everything else in Fathom stays on
+    the BCL, and a consumer without DTLS should not carry BouncyCastle. It plugs into the same seams the TLS transport
+    does: an ISnmpExchange for the manager, an ISnmpListener for the agent, the same TsmCodec, certificate map and VACM.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Snmp.Dtls</AssemblyName>
+    <Description>SNMP over DTLS (RFC 6353) for Fathom: SNMPv3 under the Transport Security Model on UDP, with certificates, through BouncyCastle's DTLS 1.2.</Description>
+    <PackageTags>$(PackageTags);dtls;tsm;rfc6353</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fathom.Snmp.Dtls.Tests" />
+  </ItemGroup>
+</Project>
