@@ -21,8 +21,9 @@ public sealed partial class CorpusDescriptionTests
     private const string Header =
         "# The built-in corpus. Columns 1-14 are the corpus as it ships (a group's and a compliance's objects filled from the module\n"
         + "# texts by MibConformanceTests, FATHOM_MIB_SOURCE=<dir>); column 15 (description) is derived from the MIB text\n"
-        + "# in tools/mib-descriptions by CorpusDescriptionTests (FATHOM_WRITE_CORPUS=1) - do not edit. Fields:\n"
-        + "# name oid modules kind syntax tc enums access units displayhint index augments objects defval description\n";
+        + "# in tools/mib-descriptions by CorpusDescriptionTests (FATHOM_WRITE_CORPUS=1) - do not edit; column 16 (a compliance's\n"
+        + "# or a capabilities statement's refinements, as JSON) is filled from the module texts with the objects. Fields:\n"
+        + "# name oid modules kind syntax tc enums access units displayhint index augments objects defval description refinements\n";
 
     /// <summary>
     /// Whether a module's text may be redistributed, text taken from it included: it carries the IETF Trust's BSD
@@ -87,7 +88,10 @@ public sealed partial class CorpusDescriptionTests
             string[] fields = line.Split('\t');
             string[] frozen = [.. fields.Take(14), .. Enumerable.Repeat(string.Empty, Math.Max(0, 14 - fields.Length))];
             output.Append(string.Join('\t', frozen));
+            string? refinements = fields.Length > 15 && fields[15].Length > 0 ? fields[15] : null;
             if (described.TryGetValue((frozen[0], frozen[1]), out string? description)) output.Append('\t').Append(description);
+            else if (refinements is not null) output.Append('\t');
+            if (refinements is not null) output.Append('\t').Append(refinements);
             output.Append('\n');
         }
 

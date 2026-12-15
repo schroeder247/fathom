@@ -1,6 +1,8 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Fathom.Snmp;
 
 namespace Fathom;
@@ -73,11 +75,26 @@ public static class MibIndex
                 Augments = Field(fields, 11),
                 Members = MibIndexCells.Names(Field(fields, 12)),
                 Description = Field(fields, 14),
+                Refinements = ParseRefinements(Field(fields, 15)),
             });
         }
 
         return nodes;
     }
+
+    /// <summary>
+    /// The <c>refinements</c> column: a compliance's OBJECT clauses or a capabilities statement's VARIATIONs (RFC 2580), as
+    /// a JSON array, since a refined SYNTAX is SMI text that may hold any separator a plainer cell would use.
+    /// </summary>
+    /// <param name="cell">The cell; null or empty when blank.</param>
+    /// <exception cref="JsonException">The cell is not a refinements array.</exception>
+    public static IReadOnlyList<SmiRefinement> ParseRefinements(string? cell)
+        => string.IsNullOrEmpty(cell) ? [] : JsonSerializer.Deserialize(cell, MibIndexJson.Default.SmiRefinementArray) ?? [];
+
+    /// <summary>The <c>refinements</c> cell for <paramref name="refinements"/>, as an index writer puts it; empty for none.</summary>
+    /// <param name="refinements">The clauses, in the statement's order.</param>
+    public static string FormatRefinements(IReadOnlyList<SmiRefinement>? refinements)
+        => refinements is not { Count: > 0 } ? string.Empty : JsonSerializer.Serialize([.. refinements], MibIndexJson.Default.SmiRefinementArray);
 
     /// <summary>An optional column, or null when the row is shorter than that or the cell is blank.</summary>
     private static string? Field(string[] fields, int index)
@@ -115,3 +132,11 @@ public static class MibIndex
         };
     }
 }
+
+/// <summary>The index's JSON cells: refinements, with enumerations by name and nothing written that is absent.</summary>
+[JsonSerializable(typeof(SmiRefinement[]))]
+[JsonSourceGenerationOptions(
+    UseStringEnumConverter = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+internal sealed partial class MibIndexJson : JsonSerializerContext;

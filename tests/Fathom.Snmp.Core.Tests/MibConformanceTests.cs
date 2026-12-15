@@ -204,6 +204,22 @@ public sealed class MibConformanceTests
     }
 
     /// <summary>
+    /// The corpus ships a compliance's refinements, filled from the module texts with its objects: IF-MIB's
+    /// <c>ifCompliance3</c> lets an implementation give <c>ifAdminStatus</c> read-only, at up or down only.
+    /// </summary>
+    [Fact]
+    public void The_corpus_compliances_carry_their_refinements()
+    {
+        IReadOnlyList<SmiRefinement> refinements = SnmpMib.Default["ifCompliance3"].Refinements;
+
+        SmiRefinement admin = Assert.Single(refinements, refinement => refinement.Object == "ifAdminStatus");
+        Assert.Equal(new SmiRefinement("ifAdminStatus", "INTEGER { up(1), down(2) }", null, SmiAccess.ReadOnly, false), admin);
+        Assert.Equal(refinements, MibIndex.ParseRefinements(MibIndex.FormatRefinements(refinements)));
+        Assert.Empty(MibIndex.ParseRefinements(""));
+        Assert.Equal("", MibIndex.FormatRefinements([]));
+    }
+
+    /// <summary>
     /// Every member a corpus group names is a node the corpus has, but in the three modules whose shipped revision is
     /// older than their text: there a group names objects a later revision added, and the generated interface leaves
     /// them out. A new module with a member that resolves nowhere is a typo or a missing module.
@@ -230,7 +246,7 @@ public sealed class MibConformanceTests
             foreach (SmiParsedModule module in SmiParser.ParseModules(File.ReadAllText(file), Path.GetFileNameWithoutExtension(file)))
             {
                 foreach (SmiRawDefinition definition in module.Definitions)
-                    if (definition.Kind is MibNodeKind.ObjectGroup or MibNodeKind.NotificationGroup or MibNodeKind.ModuleCompliance)
+                    if (definition.Kind is MibNodeKind.ObjectGroup or MibNodeKind.NotificationGroup or MibNodeKind.ModuleCompliance or MibNodeKind.AgentCapabilities)
                         stated.TryAdd((module.Name, definition.Name), definition);
             }
         }
@@ -250,9 +266,16 @@ public sealed class MibConformanceTests
                 {
                     MibNodeKind.ObjectGroup => "group",
                     MibNodeKind.NotificationGroup => "notification-group",
+                    MibNodeKind.AgentCapabilities => "agent-capabilities",
                     _ => "compliance",
                 };
                 fields[12] = definition.Members ?? definition.MandatoryGroups ?? string.Empty;
+                if (MibIndex.FormatRefinements(definition.Refinements) is { Length: > 0 } refinements)
+                {
+                    if (fields.Length < 16) Array.Resize(ref fields, 16);
+                    for (int i = 0; i < fields.Length; i++) fields[i] ??= string.Empty;
+                    fields[15] = refinements;
+                }
             }
 
             output.Append(string.Join('\t', fields)).Append('\n');
