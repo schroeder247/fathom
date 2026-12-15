@@ -62,8 +62,8 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Core | 1304 | Warning | `ExchangeLog.ReceiveFailed` | `Receiving on {Socket} failed; the socket stays open` |
 | Fathom.Snmp.Core | 1305 | Debug | `ExchangeLog.Retransmitting` | `'{Target}' did not answer; retransmitting ({Attempt} of {Retries})` |
 | Fathom.Snmp.Core | 1306 | Debug | `ExchangeLog.Opened` | `opened a channel to '{Name}'` |
-| Fathom.Snmp.Core | 1307 | Debug | `Log.SessionOpened` | `TLS session to {Target} opened ({Protocol})` |
-| Fathom.Snmp.Core | 1308 | Warning | `Log.SessionFailed` | `The TLS session to {Target} failed; the next request opens another` |
+| Fathom.Snmp.Core | 1307 | Debug | `Log.SessionOpened` | `{Transport} session to {Target} opened ({Protocol})` |
+| Fathom.Snmp.Core | 1308 | Warning | `Log.SessionFailed` | `The {Transport} session to {Target} failed; the next request opens another` |
 | Fathom.Snmp.Analysis | 1400 | None | `FathomSpikeSink.Spike` | `spike: {Series} = {Value} {Unit} (score {Score:0.##}, p = {PValue:0.####}) at {At}` |
 | Fathom.Snmp.Core | 1501 | Warning | `V3Log.InformUnacknowledged` | `Inform to {EndPoint} was never acknowledged after {Attempts} attempt(s); the manager may not have it` |
 | Fathom.Snmp.Core | 1502 | Warning | `NotificationLog.NotificationUndecodable` | `A datagram from {Source} could not be decoded as a notification and was dropped: {Reason}` |
@@ -82,11 +82,11 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Snmp.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |
 | Fathom.Snmp.Core | 1613 | Warning | `SocketSetLog.ReceiveFailed` | `Receiving on {Socket} failed; that datagram is lost, and the socket stays open` |
-| Fathom.Snmp.Core | 1614 | Debug | `Log.Accepted` | `TLS connection from {Source} accepted as {SecurityName}` |
-| Fathom.Snmp.Core | 1615 | Warning | `Log.Refused` | `TLS connection from {Source} refused: {Reason}` |
+| Fathom.Snmp.Core | 1614 | Debug | `Log.Accepted` | `{Transport} connection from {Source} accepted as {SecurityName}` |
+| Fathom.Snmp.Core | 1615 | Warning | `Log.Refused` | `{Transport} connection from {Source} refused: {Reason}` |
 | Fathom.Snmp.Core | 1616 | Warning | `Log.Undecodable` | `A message from {Source} over TLS could not be decoded as TSM and was dropped: {Reason}` |
 | Fathom.Snmp.Core | 1617 | Error | `Log.Failed` | `The agent failed handling a TLS request from {Source} and it went unanswered` |
-| Fathom.Snmp.Core | 1618 | Debug | `Log.Closed` | `TLS connection from {Source} closed: {Reason}` |
+| Fathom.Snmp.Core | 1618 | Debug | `Log.Closed` | `{Transport} connection from {Source} closed: {Reason}` |
 | Fathom.Snmp.Ldap | 1700 | Information | `LdapLog.Read` | `{BaseDn}: {Devices} device(s), {Levels} level(s), {Users} user(s); {Skipped} entry(ies) left out` |
 | Fathom.Snmp.Ldap | 1701 | Warning | `LdapLog.NoAddress` | `{Dn} carries none of {Attributes}, so it is no device; it is left out` |
 | Fathom.Snmp.Ldap | 1702 | Error | `LdapLog.RefreshFailed` | `{BaseDn} could not be read again; the estate stands as it was` |
