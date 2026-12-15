@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Notifications over DTLS.** `DtlsSnmpNotificationReceiver` (in `Fathom.Snmp.Dtls`) takes traps and informs on
+  port 10162 from senders its `SnmpTlsCertificateMap` names; the ordinary sender sends over `DtlsSnmpExchange`. The
+  TLS and DTLS receivers share one notification application.
 - **SNMPv3 over DTLS (RFC 6353 §5), in the new optional `Fathom.Snmp.Dtls` package.** `DtlsSnmpListener` serves an
   agent over DTLS 1.2 with a cookie exchange and idle-session close, and `DtlsSnmpExchange` lets the ordinary channel
   read over one session per agent. Both take the TLS transport's certificates, `SnmpTlsCertificateMap` and client

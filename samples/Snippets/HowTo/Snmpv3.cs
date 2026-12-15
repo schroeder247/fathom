@@ -141,6 +141,27 @@ internal static class Snmpv3
         Console.WriteLine(system.Count);
     }
 
+    public static async Task NotifyOverDtlsAsync(X509Certificate2 agentCertificate, X509Certificate2 managerCertificate)
+    {
+        #region snmpv3-dtls-notify
+        await using var receiver = new DtlsSnmpNotificationReceiver(
+            new IPEndPoint(IPAddress.Any, SnmpTls.NotificationPort),
+            managerCertificate,
+            new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(agentCertificate), SnmpTlsMapping.CommonName));
+
+        await using var exchange = new DtlsSnmpExchange(_ => SnmpTls.Client(
+            agentCertificate,
+            SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(managerCertificate))));
+        var sender = new SnmpNotificationSender(
+            exchange,
+            new TsmCodec(),
+            RandomRequestIds.Shared,
+            new SnmpTarget { Name = "nms", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.1"), SnmpTls.NotificationPort), Version = SnmpVersion.V3 });
+        bool acknowledged = await sender.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.3")).SendAsync();
+        #endregion
+        Console.WriteLine(acknowledged);
+    }
+
     public static async Task ChangeKeysAsync(ISnmpChannelFactory factory, UsmUser user)
     {
         #region snmpv3-change-keys
