@@ -234,7 +234,7 @@ public sealed class ObservedPolicyTests
         await rig.Tick(TimeSpan.FromSeconds(10), () => rig.Node("core-1").Denied);
         Assert.True(await Until(() => rig.Plane.Leaves == 1), "the denied device should be off the route");   // the re-route has settled
 
-        int seen = rig.Count("core-1");
+        int seen = await rig.Settled("core-1");                                           // the matching sample, if the reader gets it, has landed
         int others = rig.Count("core-2");
         await rig.Tick(TimeSpan.FromSeconds(10), () => rig.Count("core-2") > others);     // its neighbour is still polled ...
         Assert.Equal(seen, rig.Count("core-1"));                                          // ... and it is not
