@@ -85,6 +85,30 @@ public sealed class TlsTransportTests
         Assert.Null(new SnmpTlsCertificateMap().Add(new string('0', 64), SnmpTlsMapping.Specified, "ops").NameOf(device));
     }
 
+    /// <summary>The map is served as RFC 6353's snmpTlstmCertToTSNTable: a row per rule, in order, read-only and active.</summary>
+    [Fact]
+    public void The_certificate_map_is_served_as_the_cert_to_tsn_table()
+    {
+        string fingerprint = new string('a', 64);
+        var map = new SnmpTlsCertificateMap()
+            .Add(fingerprint, SnmpTlsMapping.Specified, "ops")
+            .Add(new string('b', 64), SnmpTlsMapping.SanDnsName);
+
+        Varbind[] served = [.. map.ToVarbinds()];
+        SnmpValue At(string oid) => served.Single(binding => binding.Oid == Oid.Parse(oid)).Value;
+
+        Assert.Equal(11, served.Length);
+        Assert.Equal(served.OrderBy(binding => binding.Oid), served);
+        Assert.Equal(2u, (uint)At("1.3.6.1.2.1.198.2.2.1.1.0"));
+        Assert.Equal([0x04, .. Convert.FromHexString(fingerprint)], At("1.3.6.1.2.1.198.2.2.1.3.1.2.1").AsBytes().ToArray());
+        Assert.Equal(Oid.Parse("1.3.6.1.2.1.198.1.1.1"), (Oid)At("1.3.6.1.2.1.198.2.2.1.3.1.3.1"));
+        Assert.Equal(Oid.Parse("1.3.6.1.2.1.198.1.1.3"), (Oid)At("1.3.6.1.2.1.198.2.2.1.3.1.3.2"));
+        Assert.Equal("ops", (string)At("1.3.6.1.2.1.198.2.2.1.3.1.4.1"));
+        Assert.Equal("", (string)At("1.3.6.1.2.1.198.2.2.1.3.1.4.2"));
+        Assert.Equal(5, (int)At("1.3.6.1.2.1.198.2.2.1.3.1.5.2"));
+        Assert.Equal(1, (int)At("1.3.6.1.2.1.198.2.2.1.3.1.6.2"));
+    }
+
     private static ISnmpAgent Agent() => new SnmpAgent(SnmpVariableSet.From(
         [new Varbind(SysDescr, SnmpValue.OctetString("a switch"u8.ToArray()))], SnmpMib.Default))
         .WithVacm(new Vacm()

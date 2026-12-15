@@ -307,6 +307,8 @@ its `Statistics`. A client counts the sessions it opened, closed and failed to o
 a certificate that validates but is not the pinned one is `snmpTlstmSessionUnknownServerCertificate`, and one that
 does not validate is `snmpTlstmSessionInvalidServerCertificates`. A server counts the sessions it accepted and saw
 end, and the clients its map named no one. `Statistics.ToVarbinds()` is the group as an agent serves it.
+The certificate map serves itself the same way: `map.ToVarbinds()` is `snmpTlstmCertToTSNTable`, a row per rule in
+the order they are tried, read-only.
 
 ## 9. Change a user's keys over SNMP
 
