@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
+using System.Security.Cryptography.X509Certificates;
 using Fathom;
 using Fathom.Snmp;
 
@@ -60,5 +61,31 @@ internal static class Snmpv3
             new IPEndPoint(IPAddress.Any, 161),
             usm: new UsmEngine(identity.EngineId.ToArray(), [user], engineBoots: identity.Boots));
         #endregion
+    }
+
+    public static async Task OverTlsAsync(SnmpVariableSet values, X509Certificate2 agentCertificate, X509Certificate2 managerCertificate)
+    {
+        #region snmpv3-tls-serve
+        await using var listener = new TlsSnmpListener(
+            new SnmpAgent(values).WithVacm(new Vacm()
+                .AddPrincipal(TsmCodec.SecurityModel, "ops", "admins")
+                .AddView("all", "1.3.6.1")
+                .Grant("admins", readView: "all")),
+            new IPEndPoint(IPAddress.Any, SnmpTls.AgentPort),
+            agentCertificate,
+            new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(managerCertificate), SnmpTlsMapping.Specified, "ops"));
+        #endregion
+
+        #region snmpv3-tls-read
+        await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(
+            managerCertificate,
+            SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(agentCertificate))));
+        await using var channel = new SnmpChannel(
+            new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
+            exchange,
+            new TsmCodec());
+        SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
+        #endregion
+        Console.WriteLine(system.Count);
     }
 }

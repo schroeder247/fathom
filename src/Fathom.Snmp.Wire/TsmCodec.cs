@@ -1,0 +1,148 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Buffers;
+using Fathom.Asn;
+
+namespace Fathom.Snmp;
+
+/// <summary>
+/// <b>The SNMPv3 message under the Transport Security Model</b> (RFC 5591): the RFC 3412 envelope with
+/// <c>msgSecurityModel</c> 4 and an empty <c>msgSecurityParameters</c>, the scoped PDU always in the clear — the
+/// transport (TLS, RFC 6353) authenticates and encrypts it, so nothing at the SNMP layer does.
+/// </summary>
+/// <remarks>
+/// <para>
+/// As an <see cref="ISnmpCodec"/> it lets the ordinary <c>SnmpChannel</c> speak v3 over a secure transport: the
+/// message's request-id is also its <c>msgID</c>, which is what any v3 reply correlates by
+/// (<see cref="BerSnmpCodec.TryPeekRequestId"/>), and every message goes out at <c>authPriv</c> with the
+/// context the codec was made for. The static <see cref="Encode(V3Message)"/> and <see cref="Decode"/> are the
+/// whole-message forms an agent answers with, where the context and the level come from the request.
+/// </para>
+/// <para>
+/// The context engine defaults to RFC 5343's <c>localEngineID</c> (<c>0x8000000006</c>), which an agent reads as its
+/// own: a TSM manager has no USM discovery to learn the agent's engine from.
+/// </para>
+/// </remarks>
+/// <param name="contextName">The context every message is in; the default context when empty.</param>
+/// <param name="contextEngineId">The context engine; RFC 5343's <c>localEngineID</c> when empty.</param>
+public sealed class TsmCodec(string contextName = "", ReadOnlyMemory<byte> contextEngineId = default) : ISnmpCodec
+{
+    /// <summary>The Transport Security Model's <c>SnmpSecurityModel</c> value (RFC 5591 §6).</summary>
+    public const int SecurityModel = 4;
+
+    /// <summary>RFC 5343's <c>localEngineID</c>: "the engine that receives this message".</summary>
+    public static ReadOnlyMemory<byte> LocalEngineId { get; } = new byte[] { 0x80, 0x00, 0x00, 0x00, 0x06 };
+
+    private const byte Seq = AsnIdentifiers.Sequence;
+    private readonly BerSnmpCodec _peek = new();
+    private readonly ReadOnlyMemory<byte> _contextEngineId = contextEngineId.IsEmpty ? LocalEngineId : contextEngineId;
+
+    /// <inheritdoc/>
+    public void Encode(SnmpMessage message, IBufferWriter<byte> writer)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.Write(Encode(new V3Message
+        {
+            MessageId = message.Pdu.RequestId,
+            Reportable = message.Pdu.Type is PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest
+                or PduType.SetRequest or PduType.InformRequest,
+            SecurityLevel = SnmpSecurityLevel.AuthPriv,
+            ScopedPdu = new ScopedPdu { ContextEngineId = _contextEngineId, ContextName = contextName, Pdu = message.Pdu },
+        }));
+    }
+
+    /// <inheritdoc/>
+    public SnmpMessage Parse(ReadOnlyMemory<byte> datagram)
+        => new() { Version = SnmpVersion.V3, Community = string.Empty, Pdu = Decode(datagram).ScopedPdu!.Pdu };
+
+    /// <inheritdoc/>
+    public bool TryPeekRequestId(ReadOnlyMemory<byte> datagram, out int requestId) => _peek.TryPeekRequestId(datagram, out requestId);
+
+    /// <inheritdoc/>
+    public bool TryPeekVersion(ReadOnlyMemory<byte> datagram, out SnmpVersion version) => _peek.TryPeekVersion(datagram, out version);
+
+    /// <summary>
+    /// Encode a whole TSM message: <c>msgFlags</c> from <see cref="V3Message.SecurityLevel"/> and
+    /// <see cref="V3Message.Reportable"/>, an empty <c>msgSecurityParameters</c> (RFC 5591 §4.2), the scoped PDU in the clear.
+    /// </summary>
+    /// <param name="message">The message; its <see cref="V3Message.Security"/> is not used.</param>
+    public static byte[] Encode(V3Message message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (message.ScopedPdu is not { } scoped)
+            throw new ArgumentException("a v3 message needs a scoped PDU to encode", nameof(message));
+        byte flags = (byte)(message.SecurityLevel switch
+        {
+            SnmpSecurityLevel.AuthPriv => 3,
+            SnmpSecurityLevel.AuthNoPriv => 1,
+            _ => 0,
+        } | (message.Reportable ? 4 : 0));
+
+        byte[] rent = ArrayPool<byte>.Shared.Rent(65535);
+        var w = new BerWriter(rent);
+        try
+        {
+            int message0 = w.Length;
+
+            // Tail-first, as V3Codec writes: msgData, msgSecurityParameters, msgGlobalData, msgVersion.
+            int scoped0 = w.Length;
+            PduCodec.WritePdu(ref w, scoped.Pdu);
+            w.WriteOctetString(SnmpText.AdminString.GetBytes(scoped.ContextName));
+            w.WriteOctetString(scoped.ContextEngineId.Span);
+            w.WriteHeader(Seq, w.Length - scoped0);
+
+            w.WriteOctetString([]);                                            // RFC 5591 §4.2: zero-length
+
+            int header0 = w.Length;
+            w.WriteSignedInteger(SecurityModel);
+            w.WriteOctetString([flags]);
+            w.WriteSignedInteger(message.MaxSize);
+            w.WriteSignedInteger(message.MessageId);
+            w.WriteHeader(Seq, w.Length - header0);
+
+            w.WriteSignedInteger(3);
+            w.WriteHeader(Seq, w.Length - message0);
+            return w.Encoded.ToArray();
+        }
+        finally
+        {
+            PooledScratch.Return(rent, w.Length);                              // the PDU travels in the clear here
+        }
+    }
+
+    /// <summary>
+    /// Decode a whole TSM message. A message under another security model is a <see cref="FormatException"/>
+    /// (RFC 3412 §7.2 step 5, <c>snmpUnknownSecurityModels</c>); the level its flags ask for is
+    /// <see cref="V3Message.SecurityLevel"/>, for the receiver to hold against the transport's (RFC 5591 §5.2).
+    /// </summary>
+    /// <param name="message">The encoded message.</param>
+    public static V3Message Decode(ReadOnlyMemory<byte> message)
+    {
+        var reader = new BerReader(message.Span);
+        BerReader msg = reader.ReadConstructed(Seq);
+        if (PduCodec.ReadInteger(ref msg) != 3) throw new BerException("not an SNMPv3 message");
+
+        BerReader header = msg.ReadConstructed(Seq);
+        int messageId = V3Codec.Bounded(PduCodec.ReadInteger(ref header), "msgID");
+        int maxSize = V3Codec.Bounded(PduCodec.ReadInteger(ref header), "msgMaxSize");
+        header.ReadTlv(out ReadOnlySpan<byte> flagsContent);
+        byte flags = flagsContent.Length > 0 ? flagsContent[0] : (byte)0;
+        long securityModel = PduCodec.ReadInteger(ref header);
+        if (securityModel != SecurityModel)
+            throw new FormatException($"msgSecurityModel {securityModel} is not TSM (4) (RFC 3412 §7.2 step 5)");
+        bool auth = (flags & 1) != 0, priv = (flags & 2) != 0;
+        if (priv && !auth) throw new FormatException("illegal msgFlags: privFlag without authFlag (RFC 3412 §7.2)");
+
+        msg.ReadTlv(out _);                                                    // msgSecurityParameters: TSM carries none
+        BerReader scoped = msg.ReadConstructed(Seq);
+        return new V3Message
+        {
+            MessageId = messageId,
+            MaxSize = maxSize,
+            Reportable = (flags & 4) != 0,
+            SecurityLevel = priv ? SnmpSecurityLevel.AuthPriv : auth ? SnmpSecurityLevel.AuthNoPriv : SnmpSecurityLevel.NoAuthNoPriv,
+            ScopedPdu = V3Codec.ReadScopedPdu(ref scoped),
+        };
+    }
+}

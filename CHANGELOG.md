@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **SNMPv3 over TLS (RFC 6353, RFC 5591).** `TlsSnmpListener` serves an agent over TLS and names each client by its
+  certificate through an `SnmpTlsCertificateMap` (fingerprint rules: a specified name, a subjectAltName, or the
+  CommonName). The agent sees that name under the Transport Security Model, so VACM grants it like any principal
+  (`Vacm.AddPrincipal`). On the manager side, `TlsSnmpExchange` and `TsmCodec` let the ordinary `SnmpChannel` read and
+  write over one TLS session per agent, pinned by fingerprint with `SnmpTls.Expect`.
 - **The notify view is enforced (RFC 3413 §3.3).** `sender.WithVacm(vacm)` sends a notification to a target only
   when its trap OID and every varbind lie in the notify view of the target's community or USM user; otherwise the
   send answers `false` and the withheld notification is logged.

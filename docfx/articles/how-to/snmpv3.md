@@ -158,6 +158,44 @@ v2c sender. A `UsmEngine` beside a `UdpSnmpNotificationReceiver` receives both: 
 engine (the keys derived for the engine ID the trap names), informs under the receiver's own, acknowledged
 with a v3 Response — see [Send and receive traps and informs](traps-and-informs.md#6-send-and-receive-under-snmpv3).
 
+## 7. Use TLS instead of USM keys
+
+SNMP over TLS (RFC 6353) authenticates both ends with certificates and encrypts with TLS, under the Transport
+Security Model (RFC 5591): no USM user, no keys to localize, no engine discovery. The agent names each client by
+its certificate, through a map whose rules are fingerprints, and access control sees that name under security
+model 4 at `authPriv`:
+
+<!-- snippet: snmpv3-tls-serve -->
+```csharp
+await using var listener = new TlsSnmpListener(
+    new SnmpAgent(values).WithVacm(new Vacm()
+        .AddPrincipal(TsmCodec.SecurityModel, "ops", "admins")
+        .AddView("all", "1.3.6.1")
+        .Grant("admins", readView: "all")),
+    new IPEndPoint(IPAddress.Any, SnmpTls.AgentPort),
+    agentCertificate,
+    new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(managerCertificate), SnmpTlsMapping.Specified, "ops"));
+```
+
+A rule can name a CA instead of a certificate, and then every certificate that chains to it is named by its
+subjectAltName or CommonName (`SnmpTlsMapping.SanDnsName`, `SanAny`, `CommonName`…). A client no rule names is
+refused in the handshake.
+
+The manager reads through the ordinary channel: a `TlsSnmpExchange` keeps one TLS session per agent, and a
+`TsmCodec` writes the v3 messages. `SnmpTls.Expect` pins the agent's certificate by its fingerprint:
+
+<!-- snippet: snmpv3-tls-read -->
+```csharp
+await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(
+    managerCertificate,
+    SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(agentCertificate))));
+await using var channel = new SnmpChannel(
+    new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
+    exchange,
+    new TsmCodec());
+SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
+```
+
 ## Next steps
 
 - [Manage credentials at scale](credentials-at-scale.md)
