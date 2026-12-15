@@ -13,7 +13,7 @@ namespace Fathom;
 /// the TLS transport takes: its first client certificate is presented, and its validation callback judges the agent's
 /// certificate (<see cref="SnmpTls.Expect(string)"/> pins it), with the platform's chain verdict when there is none.
 /// </summary>
-internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOptions options) : DefaultTlsClient(crypto)
+internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOptions options, SnmpTlstmStatistics statistics) : DefaultTlsClient(crypto)
 {
     /// <summary>How long a handshake may take before it is given up, in milliseconds.</summary>
     public const int HandshakeTimeout = 10_000;
@@ -32,9 +32,7 @@ internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOp
             using (leaf)
             using (chain)
             {
-                bool trusted = owner.Options.RemoteCertificateValidationCallback is { } judge
-                    ? judge(owner, leaf, chain, errors)
-                    : errors is SslPolicyErrors.None;
+                bool trusted = owner.Statistics.Judging(owner.Options.RemoteCertificateValidationCallback)(owner, leaf, chain, errors);
                 if (!trusted) throw new TlsFatalAlert(AlertDescription.bad_certificate);
             }
         }
@@ -46,6 +44,8 @@ internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOp
     }
 
     private SslClientAuthenticationOptions Options => options;
+
+    private SnmpTlstmStatistics Statistics => statistics;
 }
 
 /// <summary>
@@ -53,7 +53,7 @@ internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOp
 /// client through the same <see cref="SnmpTlsCertificateMap"/> the TLS listener uses; a certificate no rule names ends
 /// the handshake with <c>bad_certificate</c> (RFC 6353 §5.3.2).
 /// </summary>
-internal sealed class SnmpDtlsServer(TlsCrypto crypto, X509Certificate2 certificate, SnmpTlsCertificateMap clients) : DefaultTlsServer(crypto)
+internal sealed class SnmpDtlsServer(TlsCrypto crypto, X509Certificate2 certificate, SnmpTlsCertificateMap clients, SnmpTlstmStatistics statistics) : DefaultTlsServer(crypto)
 {
     private static readonly int[] EcdsaSuites =
     [
@@ -88,7 +88,12 @@ internal sealed class SnmpDtlsServer(TlsCrypto crypto, X509Certificate2 certific
         (X509Certificate2 leaf, X509Chain chain, SslPolicyErrors errors) = DtlsCertificates.Judge(clientCertificate);
         using (leaf)
         using (chain)
-            SecurityName = clients.NameOf(leaf, chain, errors is SslPolicyErrors.None) ?? throw new TlsFatalAlert(AlertDescription.bad_certificate);
+        {
+            SecurityName = clients.NameOf(leaf, chain, errors is SslPolicyErrors.None);
+            if (SecurityName is not null) return;
+            statistics.Count(SnmpTlstmStatistics.SessionInvalidClientCertificates);
+            throw new TlsFatalAlert(AlertDescription.bad_certificate);
+        }
     }
 
     protected override TlsCredentialedSigner GetECDsaSignerCredentials() => DtlsCertificates.Signer(m_context, Crypto, certificate);

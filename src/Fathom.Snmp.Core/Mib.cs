@@ -96,6 +96,15 @@ public sealed record MibNode : IComparable<MibNode>, IComparisonOperators<MibNod
     public IReadOnlyList<string> Members { get; init; } = [];
 
     /// <summary>
+    /// <b>How this statement refines the objects it covers</b> (RFC 2580): a MODULE-COMPLIANCE's OBJECT clauses (§5.4.4,
+    /// the least access and the syntax a compliant implementation may narrow an object to) and an AGENT-CAPABILITIES
+    /// statement's VARIATION clauses (§6.5.2, how the agent departs from the definition, down to not implementing it).
+    /// Empty for every other kind, and for the built-in corpus, whose index carries the groups but not these clauses: a
+    /// module compiled from its text has them.
+    /// </summary>
+    public IReadOnlyList<SmiRefinement> Refinements { get; init; } = [];
+
+    /// <summary>
     /// <b>Whether this object would accept <paramref name="value"/></b> — RFC 3416 §4.2.5(6)'s question,
     /// asked of the thing that knows the answer.
     /// </summary>

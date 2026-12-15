@@ -281,6 +281,9 @@ public static partial class SmiParser
                         Names(GroupClause().Matches(macroBody).Select(match => match.Groups["group"].Value))),
                 _ => ((string?)null, (string?)null, (string?)null),
             };
+            IReadOnlyList<SmiRefinement>? refinements = kind is MibNodeKind.ModuleCompliance or MibNodeKind.AgentCapabilities
+                ? Refinements(macroBody)
+                : null;
             defs.Add(new SmiRawDefinition(name, moduleName, anchor, subs, kind, syntax, access, typeName,
                 units.Success ? units.Groups["units"].Value : null,
                 index.Success ? string.Join(",", index.Groups["index"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(entry => WhiteSpace().Replace(entry, " "))) : null,
@@ -288,7 +291,7 @@ public static partial class SmiParser
                 // The text an operator reads, as one paragraph: a module lays it out over indented lines, and
                 // that layout is the file's, not the meaning's.
                 description.Success ? WhiteSpace().Replace(description.Groups["text"].Value, " ").Trim() : null,
-                members, mandatory, conditional));
+                members, mandatory, conditional, refinements));
         }
 
         foreach (Match m in PlainOid().Matches(clean))
@@ -556,6 +559,41 @@ public static partial class SmiParser
     [GeneratedRegex(@"(?<![\w-])GROUP\s+(?<group>[A-Za-z][\w-]*)")]
     private static partial Regex GroupClause();
 
+    // RFC 2580 §5.4.4 OBJECT and §6.5.2 VARIATION: one refinement each, up to the next clause that starts another (or
+    // another MODULE/SUPPORTS). Strings are already blanked in the body, so a DESCRIPTION cannot hide a keyword. Not
+    // OBJECT-GROUP, OBJECTS or OBJECT IDENTIFIER: the keyword is a word on its own followed by a descriptor.
+    [GeneratedRegex(@"(?<![\w-])(?:OBJECT|VARIATION)\s+(?!IDENTIFIER\b)(?<object>[a-z][\w-]*)(?<body>.*?)(?=(?<![\w-])(?:OBJECT\s+(?!IDENTIFIER\b)[a-z]|VARIATION\s|GROUP\s|MODULE\b|SUPPORTS\b)|\z)", RegexOptions.Singleline)]
+    private static partial Regex RefinementClause();
+
+    // A refinement's own clauses, each up to the next keyword. (?<![\w-]) keeps SYNTAX from matching inside WRITE-SYNTAX.
+    [GeneratedRegex(@"(?<![\w-])SYNTAX\s+(?<syntax>.+?)(?=\s+(?:WRITE-SYNTAX|MIN-ACCESS|ACCESS|CREATION-REQUIRES|DEFVAL|DESCRIPTION)\b|\z)", RegexOptions.Singleline)]
+    private static partial Regex RefinedSyntax();
+    [GeneratedRegex(@"\bWRITE-SYNTAX\s+(?<syntax>.+?)(?=\s+(?:MIN-ACCESS|ACCESS|CREATION-REQUIRES|DEFVAL|DESCRIPTION)\b|\z)", RegexOptions.Singleline)]
+    private static partial Regex RefinedWriteSyntax();
+    [GeneratedRegex(@"(?<![\w-])(?:MIN-ACCESS|ACCESS)\s+(?<access>[a-z-]+)")]
+    private static partial Regex RefinedAccess();
+
+    private static List<SmiRefinement>? Refinements(string body)
+    {
+        List<SmiRefinement>? refinements = null;
+        foreach (Match clause in RefinementClause().Matches(body))
+        {
+            string text = clause.Groups["body"].Value;
+            Match syntax = RefinedSyntax().Match(text);
+            Match write = RefinedWriteSyntax().Match(text);
+            Match access = RefinedAccess().Match(text);
+            string? level = access.Success ? access.Groups["access"].Value : null;
+            (refinements ??= []).Add(new SmiRefinement(
+                clause.Groups["object"].Value,
+                syntax.Success ? WhiteSpace().Replace(syntax.Groups["syntax"].Value, " ").Trim() : null,
+                write.Success ? WhiteSpace().Replace(write.Groups["syntax"].Value, " ").Trim() : null,
+                level is null or "not-implemented" ? null : ParseAccess("MAX-ACCESS " + level),
+                string.Equals(level, "not-implemented", StringComparison.Ordinal)));
+        }
+
+        return refinements;
+    }
+
     // A clause's names, comma-joined in its order, as the corpus writes INDEX: null when it names none.
     private static string? Names(IEnumerable<string> lists)
     {
@@ -589,7 +627,22 @@ public static partial class SmiParser
 /// </param>
 /// <param name="MandatoryGroups">A MODULE-COMPLIANCE's MANDATORY-GROUPS (RFC 2580 §5.4.2), every MODULE clause's, comma-joined.</param>
 /// <param name="ConditionalGroups">A MODULE-COMPLIANCE's GROUP refinements (RFC 2580 §5.4.3): required only where their DESCRIPTION's condition holds.</param>
-public sealed record SmiRawDefinition(string Name, string Module, string Anchor, IReadOnlyList<uint> SubIds, MibNodeKind Kind, string? Syntax, SmiAccess Access, string? SyntaxTypeName, string? Units = null, string? Index = null, string? Augments = null, string? Description = null, string? Members = null, string? MandatoryGroups = null, string? ConditionalGroups = null);
+/// <param name="Refinements">A MODULE-COMPLIANCE's OBJECT clauses (RFC 2580 §5.4.4) or an AGENT-CAPABILITIES statement's VARIATION clauses (§6.5.2).</param>
+public sealed record SmiRawDefinition(string Name, string Module, string Anchor, IReadOnlyList<uint> SubIds, MibNodeKind Kind, string? Syntax, SmiAccess Access, string? SyntaxTypeName, string? Units = null, string? Index = null, string? Augments = null, string? Description = null, string? Members = null, string? MandatoryGroups = null, string? ConditionalGroups = null, IReadOnlyList<SmiRefinement>? Refinements = null);
+
+/// <summary>
+/// <b>One object as a conformance statement refines it</b> (RFC 2580): a MODULE-COMPLIANCE's OBJECT clause (§5.4.4) or an
+/// AGENT-CAPABILITIES statement's VARIATION (§6.5.2).
+/// </summary>
+/// <param name="Object">The object refined, by descriptor.</param>
+/// <param name="Syntax">The narrower SYNTAX it may have, verbatim; null when the clause leaves it.</param>
+/// <param name="WriteSyntax">The narrower WRITE-SYNTAX a SET may carry, verbatim; null when the clause leaves it.</param>
+/// <param name="Access">
+/// A compliance's MIN-ACCESS (the least a compliant implementation may give) or a variation's ACCESS (what this agent
+/// gives); null when the clause leaves it, or when the agent does not implement the object at all.
+/// </param>
+/// <param name="NotImplemented">A variation's <c>ACCESS not-implemented</c>: the agent does not implement the object.</param>
+public sealed record SmiRefinement(string Object, string? Syntax, string? WriteSyntax, SmiAccess? Access, bool NotImplemented);
 
 /// <summary>One information module as parsed: its name (from its own header), the modules its IMPORTS clause references, and its definitions.</summary>
 /// <param name="Name">The module name — the identifier before <c>DEFINITIONS</c>, or the source name for a headerless fragment.</param>
