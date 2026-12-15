@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Refinements in the built-in MIB index.** The shipped corpus now carries each compliance's OBJECT refinements in a
+  `refinements` column (JSON), so `SnmpMib.Default["ifCompliance3"].Refinements` answers without compiling the module
+  text. `MibIndex.ParseRefinements` and `FormatRefinements` read and write the column for an index of your own.
 - **Notification configuration (RFC 3413 §4–§7).** `SnmpNotifyConfiguration` selects targets by tag as traps or
   informs and filters what each may see (`AddNotify`, `AddFilter`, `Filter`); `Senders(factory, targets)` sends
   accordingly (event 1508 for a filtered send), and `ToVarbinds(targets)` serves the SNMP-TARGET-MIB and
