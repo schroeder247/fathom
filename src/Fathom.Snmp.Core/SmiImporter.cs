@@ -174,6 +174,7 @@ public static class SmiImporter
                 Index = MibIndexCells.Index(d.Index),
                 Augments = d.Augments,
                 Members = MibIndexCells.Names(d.Members ?? d.MandatoryGroups),
+                Refinements = d.Refinements ?? [],
             });
         }
         return nodes.Values.ToList();

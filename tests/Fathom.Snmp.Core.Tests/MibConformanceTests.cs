@@ -98,6 +98,13 @@ public sealed class MibConformanceTests
                 VARIATION   ifAdminStatus
                     ACCESS      read-only
                     DESCRIPTION "Not writable."
+                VARIATION   ifPromiscuousMode
+                    ACCESS      not-implemented
+                    DESCRIPTION "No OBJECT is promiscuous here."
+                VARIATION   ifAlias
+                    SYNTAX      DisplayString (SIZE(0..32))
+                    WRITE-SYNTAX DisplayString (SIZE(1..32))
+                    DESCRIPTION "Shorter than the MIB allows."
             SUPPORTS        SNMPv2-MIB
                 INCLUDES    { snmpGroup }
             ::= { acmeAgentCaps 1 }
@@ -125,12 +132,52 @@ public sealed class MibConformanceTests
         Assert.False(identity.Implements("ifCounterDiscontinuityGroup"));
     }
 
+    /// <summary>
+    /// A compliance's OBJECT clauses (RFC 2580 §5.4.4) are kept as refinements: the least access a compliant
+    /// implementation may give, and nothing else of the clause is mistaken for another (its DESCRIPTION's words included).
+    /// </summary>
+    [Fact]
+    public void A_compliance_keeps_its_object_refinements()
+    {
+        SmiRefinement refinement = Assert.Single(Definition("acmeCompliance").Refinements!);
+
+        Assert.Equal(new SmiRefinement("acmeType", null, null, SmiAccess.ReadOnly, false), refinement);
+    }
+
+    /// <summary>
+    /// A capabilities statement's VARIATIONs (RFC 2580 §6.5.2) are kept, syntax, write syntax and access, and an object it
+    /// does not implement is said on the identity of a device that lists the statement, so nothing need ask for it.
+    /// </summary>
+    [Fact]
+    public void An_agent_capabilities_variation_says_what_the_agent_leaves_out()
+    {
+        SmiRawDefinition statement = Assert.Single(Assert.Single(SmiParser.ParseModules(Capabilities, "ACME-AGENT-CAP")).Definitions, definition => definition.Name == "acmeRouterAgent");
+
+        Assert.Equal(
+            [
+                new SmiRefinement("ifAdminStatus", null, null, SmiAccess.ReadOnly, false),
+                new SmiRefinement("ifPromiscuousMode", null, null, null, true),
+                new SmiRefinement("ifAlias", "DisplayString (SIZE(0..32))", "DisplayString (SIZE(1..32))", null, false),
+            ],
+            statement.Refinements!);
+
+        SnmpMib mib = SnmpMib.Default.With(SmiImporter.Import([("ACME-AGENT-CAP.mib", Capabilities)], SnmpMib.Default));
+        Assert.Equal(3, mib["acmeRouterAgent"].Refinements.Count);
+        SnmpDeviceIdentity identity = SnmpIdentification.Identity(
+            new SnmpV2Mib.SystemGroup { SysObjectID = Oid.Parse("1.3.6.1.4.1.99999.1"), SysDescr = "router" },
+            [new SnmpV2Mib.SysOREntry { Index = Oid.Parse("1"), SysORID = mib["acmeRouterAgent"].Oid, SysORDescr = "agent" }], mib);
+
+        Assert.Equal(["ifPromiscuousMode"], identity.NotImplemented);
+        Assert.True(identity.Implements("ifGeneralInformationGroup"));                // the group is still claimed, less that object
+    }
+
     [Fact]
     public void An_object_type_states_no_conformance()
     {
         SmiRawDefinition node = Definition("acmeGroups");
 
         Assert.Equal((null, null, null), (node.Members, node.MandatoryGroups, node.ConditionalGroups));
+        Assert.Null(node.Refinements);
     }
 
     // ── the shipped corpus ─────────────────────────────────────────────────────────────────────────

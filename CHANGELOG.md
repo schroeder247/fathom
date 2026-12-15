@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **RFC 2580 refinements.** The MIB compiler reads a MODULE-COMPLIANCE's OBJECT clauses and an AGENT-CAPABILITIES
+  statement's VARIATIONs (syntax, write syntax, least or actual access) into `MibNode.Refinements`. A device whose
+  `sysORTable` lists a capabilities statement has the objects it marks `not-implemented` in
+  `SnmpDeviceIdentity.NotImplemented`.
 - **SNMP-TLS-TM-MIB session counters (RFC 6353 §10).** Every TLS and DTLS listener and exchange counts its
   sessions in `Statistics` (`SnmpTlstmStatistics`): opens, closes, open errors, accepts, unnamed clients, and
   untrusted agents (unknown vs invalid certificate). `ToVarbinds()` gives the `snmpTlstmSession` group as an agent serves it.
