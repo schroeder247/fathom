@@ -116,4 +116,21 @@ internal static class Snmpv3
             Console.WriteLine($"{notification.Source}: {notification.TrapOid}");
         #endregion
     }
+
+    public static async Task ChangeKeysAsync(ISnmpChannelFactory factory, UsmUser user)
+    {
+        #region snmpv3-change-keys
+        await using ISnmpChannel channel = factory.Create(new SnmpTarget
+        {
+            Name = "vault-1",
+            EndPoint = IPEndPoint.Parse("10.0.0.5:161"),
+            Version = SnmpVersion.V3,
+            User = user,
+        });
+        UsmUser rotated = UsmUsers.Define("ops", u => u
+            .WithAuth(AuthProtocol.HmacSha256, "auth-pass-5678")
+            .WithPriv(PrivProtocol.Aes128, "priv-pass-5678"));
+        if (channel is V3SnmpChannel v3) await v3.ChangeKeysAsync(rotated);
+        #endregion
+    }
 }

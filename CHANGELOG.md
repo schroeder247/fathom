@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **USM key change (RFC 3414 §5).** `V3SnmpChannel.ChangeKeysAsync(replacement)` changes a user's keys on an
+  agent with one SET of `usmUserTable`'s `KeyChange` columns, so the new keys never cross the wire. `UsmEngine` takes
+  a user's change of its own keys. `UsmKeyChange` is the convention itself.
 - **Notifications over TLS (RFC 6353).** `TlsSnmpNotificationReceiver` takes traps and informs on port 10162 from
   senders its `SnmpTlsCertificateMap` names, and is the stream of what arrives, as the UDP receiver is. An inform is
   acknowledged on the session it came in on. The ordinary `SnmpNotificationSender` sends over TLS when composed with
