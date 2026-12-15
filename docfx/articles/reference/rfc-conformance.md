@@ -24,7 +24,7 @@ implementation) in the integration suite.
 | 3412 | Message Processing | the v3 message envelope (`V3Codec`), msgID correlation |
 | 3413 | Applications | GET/GETNEXT/GETBULK/SET/notify semantics, walk termination |
 | 3414 | USM | key localization, auth (HMAC), priv, **timeliness window** |
-| 3415 | VACM | view-based access control (`Vacm`, `VacmAgent`) — the group/view subset of §3.2 (see Deliberate scope) |
+| 3415 | VACM | view-based access control (`Vacm`, `VacmAgent`): groups, views with masks, grants selected by context, security model and level, `noSuchContext` (see Deliberate scope) |
 | 3416 | SNMPv2 PDUs | the operation semantics + full error-status + exception values |
 | 3417 | Transport Mappings | UDP substrate, message-size budget |
 | 3418 | MIB for SNMP | the notification preamble objects (`sysUpTime.0`, `snmpTrapOID.0`) |
@@ -254,7 +254,7 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   index 0, an EMPTY varbind list at v2c and v3, the request's own bindings at v1 (RFC 1157 §4.1.2) — when the
   response would exceed it (a SET is size-checked BEFORE the commit, so a tooBig answer never leaves the store
   half-written: `A_set_whose_answer_would_not_fit_is_tooBig_and_writes_nothing`).
-- **VACM implements the group/view subset of RFC 3415 §3.2**: community/USM principal → group, read/write
+- **VACM implements RFC 3415 §3.2 and §4**: community/USM principal → group, read/write
   views with subtree include/exclude and longest-prefix wins, enforced in the traversal. **Several
   communities really do map to different groups** — the com2sec half of the model, which was implemented but
   unreachable until a principal VACM has mapped became *vetted* (`SnmpRequestContext.PrincipalVetted`), the
@@ -264,13 +264,20 @@ a trap leaves an ephemeral port, so the match is on address rather than on the a
   that was granted no view of the kind an operation needs (RFC 3415's `noSuchView`, or `noAccessEntry` for a group
   granted nothing) is answered `authorizationError`, index 0 (RFC 3413 §3.2 (5)); at v1, which has no such status,
   `noSuchName` naming the binding. An unknown principal is still dropped unanswered.
-  NOT implemented:
-  contextName matching (`noSuchContext`), securityModel/securityLevel/contextPrefix dimensions in access
-  selection, view-family MASKS (wildcard bits), and enforcement of the notify view — the view itself is
-  modelled (`Grant(notifyView:)`, `AccessFor(group).Notify`, §2.5's third view), but no sender applies it
-  to the varbinds of a notification (RFC 3413 §3.3.1); that belongs in a sender decorator. The request's
-  securityLevel IS derived from the received msgFlags (RFC 3411) and carried on the context for when access
-  selection grows that dimension.
+  **Access selection is RFC 3415 §4's** (`VacmAccessSelectionTests`): a group's grants differ by context
+  (exact or prefix), security model (or any) and least security level, and a request is served by the grant
+  that fits it best — its own model before any, an exact context before a prefix, a longer prefix before a
+  shorter, a higher level before a lower. A v3 request in a context the agent does not serve (the default, every
+  exact grant's, and those `AddContext` declares — the `vacmContextTable`) is `noSuchContext`: counted in
+  `Vacm.UnknownContexts` and answered with a Report of `snmpUnknownContexts.0` (RFC 3413 §3.2(5)). **View families
+  carry masks** (`vacmViewTreeFamilyMask`): a cleared bit leaves that arc a wildcard, and between families of one
+  length the lexicographically greater subtree decides.
+  **The notify view is enforced on the sending path** (`VacmNotifyViewTests`): `sender.WithVacm(vacm)` sends a
+  notification to a target only when its `snmpTrapOID` and every varbind lie in the notify view of the target's
+  principal (RFC 3413 §3.3 step 3), and answers `false` otherwise.
+  NOT implemented: the VACM MIB itself
+  (the `vacm*` tables) is not served, and v1/v2c requests are always in the default context (RFC 3584's
+  community-to-context mapping is not modelled).
 - **Predicate views are a Fathom extension, above RFC 3415, not a reading of it.** A view may carry
   predicates (`AddView("ops", oid => …)`, or over MIB metadata, `AddView("writables", mib, node => …)`)
   alongside its vacmViewTreeFamily subtree rules. They express selections the table cannot — "every object
