@@ -1,0 +1,100 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Net;
+using System.Net.Sockets;
+using Fathom.Snmp;
+using Microsoft.Extensions.Logging.Testing;
+using Xunit;
+using Oid = Fathom.Snmp.Oid;
+
+namespace Fathom.Core.Tests;
+
+/// <summary>
+/// <b>SNMP over TCP</b> (RFC 3430): the same channels and codecs over one kept connection per agent, and a listener
+/// that answers each framed message as the UDP listener answers a datagram.
+/// </summary>
+public sealed class TcpTransportTests
+{
+    private static readonly Oid SysDescr = Oid.Parse("1.3.6.1.2.1.1.1.0");
+    private static readonly byte[] EngineId = [0x80, 0x00, 0x1f, 0x88, 0x80, 0x0e, 0x0f, 0x10, 0x11];
+
+    private static SnmpAgent Agent(string? community = null) => new(SnmpVariableSet.From(
+        [new Varbind(SysDescr, SnmpValue.OctetString("a switch"u8.ToArray()))], SnmpMib.Default), community);
+
+    private static SnmpTarget Target(IPEndPoint agent, UsmUser? user = null)
+        => new() { Name = "tcp", EndPoint = agent, User = user, Retries = 0, Timeout = TimeSpan.FromSeconds(5) };
+
+    /// <summary>A v2c channel reads twice over one kept connection.</summary>
+    [Fact]
+    public async Task A_v2c_channel_reads_over_tcp()
+    {
+        await using var listener = new TcpSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0));
+        await using var exchange = new TcpSnmpExchange();
+        await using var channel = new SnmpChannel(Target(listener.EndPoint), exchange, new BerSnmpCodec());
+
+        SnmpVariableSet read = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        SnmpVariableSet again = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("a switch", read.Get<string>(SysDescr.ToString()));
+        Assert.Equal("a switch", again.Get<string>(SysDescr.ToString()));
+    }
+
+    /// <summary>A v3 channel discovers the engine and reads under USM over TCP, through the engine beside the listener.</summary>
+    [Fact]
+    public async Task A_v3_channel_reads_over_tcp()
+    {
+        UsmUser user = UsmUsers.Define("ops", u => u.WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234").WithPriv(PrivProtocol.Aes128, "priv-pass-1234"));
+        await using var listener = new TcpSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), usm: new UsmEngine(EngineId, [user]));
+        await using var exchange = new TcpSnmpExchange();
+        await using var channel = new V3SnmpChannel(exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(), Target(listener.EndPoint, user));
+
+        SnmpVariableSet read = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("a switch", read.Get<string>(SysDescr.ToString()));
+    }
+
+    /// <summary>A community the agent declines gets no answer, and the read times out as unreachable.</summary>
+    [Fact]
+    public async Task A_declined_community_is_not_answered()
+    {
+        await using var listener = new TcpSnmpListener(Agent("secret"), new IPEndPoint(IPAddress.Loopback, 0));
+        await using var exchange = new TcpSnmpExchange();
+        await using var channel = new SnmpChannel(Target(listener.EndPoint) with { Timeout = TimeSpan.FromMilliseconds(300) }, exchange, new BerSnmpCodec());
+
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>A stream that stops framing is closed (event 1618), and the listener goes on serving others.</summary>
+    [Fact]
+    public async Task A_stream_that_is_not_snmp_is_closed()
+    {
+        var log = new FakeLogger<TcpSnmpListener>();
+        await using var listener = new TcpSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), logger: log);
+        using (var garbage = new TcpClient())
+        {
+            await garbage.ConnectAsync(listener.EndPoint, TestContext.Current.CancellationToken);
+            await garbage.GetStream().WriteAsync("GET / HTTP/1.1\r\n\r\n"u8.ToArray(), TestContext.Current.CancellationToken);
+            Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1618)));
+        }
+
+        await using var exchange = new TcpSnmpExchange();
+        await using var channel = new SnmpChannel(Target(listener.EndPoint), exchange, new BerSnmpCodec());
+        Assert.Equal("a switch", (await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
+    }
+
+    /// <summary>Nothing listening is unreachable, said once (event 1308), and a later request tries again.</summary>
+    [Fact]
+    public async Task Nothing_listening_is_unreachable()
+    {
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var closed = (IPEndPoint)probe.LocalEndpoint;
+        probe.Stop();
+        var log = new FakeLogger<TcpSnmpExchange>();
+        await using var exchange = new TcpSnmpExchange(log);
+        await using var channel = new SnmpChannel(Target(closed), exchange, new BerSnmpCodec());
+
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1308);
+    }
+}

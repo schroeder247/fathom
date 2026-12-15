@@ -21,7 +21,7 @@ blocks a deployment some users need, **Low** is completeness.
 | 7 | ~~USM MIB key change~~ Done (PR 16): `KeyChange` both sides; left: `usmUserTable` cloning and row creation | 3414 §5 | Medium | Rotating v3 keys over SNMP | `IncrementalHash`, the existing `UsmCrypto` key path |
 | 8 | DTLS transport | 6353 §5, 9147 | Medium | v3 over UDP with certificates | None in the BCL or Microsoft packages: platform interop or BouncyCastle, as a documented exception |
 | 9 | Context engine ID discovery | 5343 | Low | Reaching a context through a proxy without knowing its engine | One extra GET of `snmpEngineID.0` in the `localEngineID` context |
-| 10 | TCP transport mapping | 3430 | Low | SNMP over TCP (rare outside TLS) | The same stream substrate TSM needs |
+| 10 | ~~TCP transport mapping~~ Done (PR 17) | 3430 | Low | SNMP over TCP (rare outside TLS) | The same stream substrate TSM needs |
 | 11 | ~~`TestAndIncr` and `StorageType` semantics~~ Done (PR 12) | 2579 | Low | Advisory locking and persistence of rows | Fall out of the RowStatus work |
 | 12 | HMAC-SHA-224 auth | 7860 | Low | One rarely used auth protocol | Not in the BCL; stays omitted |
 

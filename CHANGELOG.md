@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **SNMP over TCP (RFC 3430).** `TcpSnmpListener` serves an agent over TCP, v1 and v2c through the codec and v3
+  through a `UsmEngine`, and `TcpSnmpExchange` lets every channel read over one kept connection per agent. TCP and
+  TLS now share one stream core, so the TLS session and connection events (1307, 1308, 1614, 1615, 1618) name their
+  transport.
 - **USM key change (RFC 3414 §5).** `V3SnmpChannel.ChangeKeysAsync(replacement)` changes a user's keys on an
   agent with one SET of `usmUserTable`'s `KeyChange` columns, so the new keys never cross the wire. `UsmEngine` takes
   a user's change of its own keys. `UsmKeyChange` is the convention itself.
