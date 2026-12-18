@@ -107,7 +107,7 @@ internal static class Components
     {
         #region components-plane
         await using var plane = new FathomDataPlane(context.Environments, new FathomPollPlan([mib.Reference("ifOperStatus")], TimeSpan.FromSeconds(30)));
-        await foreach (SnmpVariableSample down in plane.Where("Value.ToInt64() == 2"))
+        await foreach (SnmpVariableSample down in plane.Where("Value == 2"))
             Console.WriteLine($"{down.Target}: {down.Object.Name} is down");
         #endregion
     }

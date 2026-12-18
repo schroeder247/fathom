@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **A value compares with a number.** `SnmpValue` has `==`, `!=`, `<`, `>`, `<=`, `>=` with `int`, `long` and `double`
+  (`IComparisonOperators`), and `Number` (an `Int128?`): an INTEGER, a counter, a gauge and TimeTicks compare as the
+  number they are, a Counter64 past `long` exactly; a value that is no number matches no comparison. So a rule says
+  `Value > 90` rather than `Value.ToInt64() > 90`, and the docs, samples and Zabbix import now write it that way.
+
 - **A sample carries its target's tags.** `SnmpVariableSample.Tags` and `Tag(key)` are stamped by the target node
   with the target as the tree settled it, so a watch's `Where` (and any sample predicate) selects by them:
   `Tag("role") == "core"`.

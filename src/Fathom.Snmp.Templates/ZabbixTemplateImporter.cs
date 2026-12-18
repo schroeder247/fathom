@@ -163,7 +163,7 @@ public static partial class ZabbixTemplateImporter
                 key = Item(last.Groups["key"].Value);
                 string literal = last.Groups["literal"].Value;
                 string op = last.Groups["op"].Value switch { "=" => "==", "<>" => "!=", var same => same };
-                return literal is ['"', ..] ? $"Value.ToString(null) {op} {literal}" : $"Value.ToInt64() {op} {literal}";
+                return literal is ['"', ..] ? $"Value.ToString(null) {op} {literal}" : $"Value {op} {literal}";
             }
 
             Match find = Find().Match(text);

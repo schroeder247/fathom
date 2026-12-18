@@ -63,7 +63,7 @@ public sealed class FathomPolicyOptions : IFathomNamedOptions
 
     /// <summary>
     /// <b>Which samples, for a policy that reacts to what a device reports.</b> A predicate over a sample, in the
-    /// plane's grammar — <c>Object.Name == "hrStorageUsed.1" &amp;&amp; Value.ToInt64() > 90</c>. The policy is
+    /// plane's grammar — <c>Object.Name == "hrStorageUsed.1" &amp;&amp; Value > 90</c>. The policy is
     /// in force at a device from the sample that matches until a later sample of the same object does not
     /// (and <see cref="Holds"/> has passed); <see cref="When"/> still says which devices it may react at. The
     /// effect of an observed policy is one the plane can apply live: a cadence, a watch, a denial, an audit.

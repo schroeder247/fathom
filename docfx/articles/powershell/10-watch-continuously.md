@@ -115,7 +115,7 @@ sample has moved on.
 until `-First` (or Ctrl+C) stops it. Here, the first sample of a port that is down:
 
 ```powershell
-Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value
+Watch-SnmpValue -Where 'Value == 2' -First 1 | Format-Table -Property Target, Object, Value
 ```
 
 ```Output

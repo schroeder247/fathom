@@ -301,6 +301,15 @@ public sealed class SampleQueryTests
         Assert.Equal(1, await Read().Where("Value.ToInt64() > 1000").CountAsync());
     }
 
+    /// <summary>A rule says <c>Value &gt; 1000</c>: a numeric value compares as a number, and a string's never matches.</summary>
+    [Fact]
+    public async Task A_predicate_compares_a_value_with_a_number_as_written()
+    {
+        Assert.Equal("ifInOctets.1", Assert.Single(await Read().Where("Value > 1000").ToListAsync()).Object.Name);
+        Assert.Equal(1, await Read().Where("Value == 5000").CountAsync());
+        Assert.Equal(1, await Read().Where("Value >= 4999.5").CountAsync());
+    }
+
     /// <summary>
     /// A blank filter keeps everything. A query string a caller left empty means "no filter", never
     /// "nothing" — the opposite would silently drop every reading for a missing parameter.

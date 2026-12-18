@@ -684,7 +684,7 @@ core-1 sysName.0 core-1</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$configuration = New-FathomConfiguration |
-    Add-FathomPolicy -Name flapping -Observed 'Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
+    Add-FathomPolicy -Name flapping -Observed 'Object.Name == "ifOperStatus" &amp;&amp; Value == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
     Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Variables = 'lldpRemTable'; Tags = @{ lldp = 'yes' } }
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml</dev:code>
@@ -692,7 +692,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
           <maml:para>Fathom:
   Policies:
     flapping:
-      Observed: Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2
+      Observed: Object.Name == "ifOperStatus" &amp;&amp; Value == 2
       Holds: 00:05:00
       Effect: Audit
       Log:
@@ -1489,7 +1489,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Rules</maml:name>
         <maml:description>
-          <maml:para>Rules on the samples the watch sees, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.</maml:para>
+          <maml:para>Rules on the samples the watch sees, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" &amp;&amp; Value == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable[]</command:parameterValue>
         <dev:type>
@@ -1579,7 +1579,7 @@ core-2 sysName.0 core-2</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$portDown = @{
-    When    = 'Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2'
+    When    = 'Object.Name == "ifOperStatus" &amp;&amp; Value == 2'
     Level   = 'Warning'
     Message = 'port is down'
 }
@@ -1603,7 +1603,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
       Sinks:
       - audit
       Rules:
-      - When: Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2
+      - When: Object.Name == "ifOperStatus" &amp;&amp; Value == 2
         Level: Warning
         Message: port is down
   Sinks:
@@ -3755,7 +3755,7 @@ Get-Content -Path ./lab-switch.yaml | Where-Object { $_ -match 'template:|key: \
         <maml:title>--------- EXAMPLE 5 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$rule = @{ When = 'Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
+        <dev:code>$rule = @{ When = 'Object.Name == "ifOperStatus" &amp;&amp; Value == 2'; Level = 'Warning'; Message = 'port is down' }
 $configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml |
     Add-FathomScope -Environment lab -Path dc-a -Variables ifTable -Interval 30s |
     Add-FathomWatch -Name ports -Rules $rule
@@ -10182,7 +10182,7 @@ edge-9   False '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:p
     <maml:description>
       <maml:para>Watch-SnmpValue reads the context's plane: the one observation of everything the configuration's variables pull, started with the context and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the variables say (`Variables:` on an environment, scope or target).
 
--Watch reads one of the configuration's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples in the plane's own grammar, a predicate over the sample (`Target == "core-1"`, `Object.Name == "ifOperStatus.2"`, `Value.ToInt64() == 2`), compiled once and applied before a sample reaches the pipeline.
+-Watch reads one of the configuration's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples in the plane's own grammar, a predicate over the sample (`Target == "core-1"`, `Object.Name == "ifOperStatus.2"`, `Value == 2`), compiled once and applied before a sample reaches the pipeline.
 
 While it waits for the next sample, Watch-SnmpValue writes what the context logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the configuration's Logging section filters out is not written; about_Fathom (WHAT THE CONTEXT LOGS) has the whole mapping.
 
@@ -10296,7 +10296,7 @@ core-2             sysName.0                    core-2</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('ifOperStatus') } ) } }
-Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value</dev:code>
+Watch-SnmpValue -Where 'Value == 2' -First 1 | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
           <maml:para>Target Object         Value
 ------ ------         -----
@@ -10320,7 +10320,7 @@ core-2 ifOperStatus.2 is up</maml:para>
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$rule = @{ When = 'Object.Name == "ifOperStatus.2" &amp;&amp; Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port 2 is down' }
+        <dev:code>$rule = @{ When = 'Object.Name == "ifOperStatus.2" &amp;&amp; Value == 2'; Level = 'Warning'; Message = 'port 2 is down' }
 Set-FathomContext -Watches @{ ports = @{ Where = 'Object.Name == "ifOperStatus.2"'; Rules = @($rule) } }
 $samples = Watch-SnmpValue -Watch ports -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message</dev:code>
