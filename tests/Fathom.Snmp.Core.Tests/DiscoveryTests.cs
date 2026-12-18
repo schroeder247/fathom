@@ -75,8 +75,8 @@ public sealed class DiscoveryTests : IAsyncLifetime
         HostApplicationBuilder builder = Builder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Fathom:Environments:lab:Scopes:dc-b:Targets:0:Address"] = Address,
-            ["Fathom:Environments:lab:Scopes:dc-b:Targets:0:Community"] = "public",
+            ["Fathom:Environments:lab:Scopes:dc-b:Targets:edge-1:Address"] = Address,
+            ["Fathom:Environments:lab:Scopes:dc-b:Targets:edge-1:Community"] = "public",
         });
         builder.Services.AddSingleton<Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver>(
             _ => throw new ArgumentException("At least one DNS server is required. (Parameter 'options')"));

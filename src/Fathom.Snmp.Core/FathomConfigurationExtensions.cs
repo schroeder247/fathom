@@ -307,23 +307,29 @@ public static class FathomConfigurationExtensions
         return Set(words, o => configure(o.Scopes.Add(name)));
     }
 
-    /// <summary>A target held here, configured; the chain stays here, so a sibling follows.</summary>
+    /// <summary>A target held here, configured; the chain stays here, so a sibling follows. Targets are keyed by name,
+    /// so a name said twice at one level is one target, configured again, as a scope declared twice is one scope.</summary>
     /// <param name="words">The environment or a scope.</param>
     /// <param name="name">What an operator calls it.</param>
     /// <param name="address">Where it is: <c>host</c>, <c>host:port</c>, or <c>[::1]:161</c>.</param>
     /// <param name="configure">Its own words, if it has any.</param>
     public static T Target<T>(this T words, string name, string address, Action<SnmpTargetOptions>? configure = null) where T : class, IFathomScopeWords
-        => Set(words, o => o.Targets.Add(NewTarget(name, address, configure)));
+        => Set(words, o =>
+        {
+            if (!o.Targets.TryGetValue(name, out SnmpTargetOptions? target)) o.Targets[name] = target = NewTarget(name, address, null);
+            else target.Address = string.Equals(address, name, StringComparison.OrdinalIgnoreCase) ? string.Empty : address ?? string.Empty;
+            configure?.Invoke(target);
+        });
 
     /// <summary>A target held here — the handle, to descend from later: <c>var core = hq.Targets.Add("core-1", "10.40.1.1");</c>.</summary>
     /// <param name="targets">The level's targets.</param>
     /// <param name="name">What an operator calls it.</param>
     /// <param name="address">Where it is.</param>
-    public static SnmpTargetOptions Add(this IList<SnmpTargetOptions> targets, string name, string address)
+    public static SnmpTargetOptions Add(this IDictionary<string, SnmpTargetOptions> targets, string name, string address)
     {
         ArgumentNullException.ThrowIfNull(targets);
         SnmpTargetOptions target = NewTarget(name, address, null);
-        targets.Add(target);
+        targets.Add(name, target);
         return target;
     }
 
@@ -647,9 +653,11 @@ public static class FathomConfigurationExtensions
         }
     }
 
+    // The key is the name; an address the same as the name is left unsaid, as a file would leave it.
     private static SnmpTargetOptions NewTarget(string name, string address, Action<SnmpTargetOptions>? configure)
     {
-        var target = new SnmpTargetOptions { Name = name, Address = address };
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var target = new SnmpTargetOptions { Address = string.Equals(address, name, StringComparison.OrdinalIgnoreCase) ? string.Empty : address ?? string.Empty };
         configure?.Invoke(target);
         return target;
     }

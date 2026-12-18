@@ -39,7 +39,7 @@ Fathom:
       Variables:
         - { Objects: [ ifInOctets.1 ], Interval: 00:00:00.5 }
       Targets:
-        - { Name: core-1, Address: 10.0.0.1, Community: public }
+        core-1: { Address: 10.0.0.1, Community: public }
   # the store's own words may sit here too, as Store: { BatchSize: 500, Retention: 30.00:00:00 } -- the section
   # AddFathomStore claims; its database is code, below
 ```

@@ -24,10 +24,10 @@ public sealed class ProjectionTests
             "Policies": [ "drowning" ],
             "Variables": [ { "Name": "system", "Objects": [ "sysName.0", "sysUpTime.0" ], "Interval": "00:05:00" },
                            { "Name": "ports", "Objects": [ "ifTable" ], "Interval": "00:00:30" } ],
-            "Targets": [ { "Name": "core-1", "Address": "10.0.0.1", "Tags": { "role": "core", "site": "dc-a" } },
-                         { "Name": "core-2", "Address": "10.0.0.2", "Tags": { "role": "core" } },
-                         { "Name": "srv-1",  "Address": "10.0.0.9:1161", "Version": "V1", "Tags": { "role": "server" },
-                           "Variables": [ { "Name": "storage", "Objects": [ "hrStorageTable" ] } ] } ] } } } }
+            "Targets": { "core-1": { "Address": "10.0.0.1", "Tags": { "role": "core", "site": "dc-a" } },
+                         "core-2": { "Address": "10.0.0.2", "Tags": { "role": "core" } },
+                         "srv-1": { "Address": "10.0.0.9:1161", "Version": "V1", "Tags": { "role": "server" },
+                           "Variables": [ { "Name": "storage", "Objects": [ "hrStorageTable" ] } ] } } } } } }
     """;
 
     private static (FathomEnvironments Root, FathomConfiguration Configuration) Built()
@@ -86,9 +86,9 @@ public sealed class ProjectionTests
         IConfigurationSection section = new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("""
             { "Fathom": {
                 "Security": { "Users": [ { "Name": "ops", "Auth": "HmacSha256", "AuthPassword": "auth-secret-1", "Priv": "Aes128", "PrivPassword": "priv-secret-1" } ] },
-                "Environments": { "lab": { "Community": "lab-secret", "Targets": [
-                    { "Name": "core-1", "Address": "10.0.0.1" },
-                    { "Name": "vault-1", "Address": "10.0.0.2", "User": "ops" } ] } } } }
+                "Environments": { "lab": { "Community": "lab-secret", "Targets": {
+                    "core-1": { "Address": "10.0.0.1" },
+                    "vault-1": { "Address": "10.0.0.2", "User": "ops" } } } } } }
             """))).Build().GetSection("Fathom");
         await using FathomEnvironments root = FathomConfiguration.Build(section);
 
@@ -234,7 +234,7 @@ public sealed class ProjectionTests
         IConfigurationSection section = new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("""
             { "Fathom": {
                 "Watches": { "system": { "Rules": [ { "When": "Value.ToString(null).Length > 3", "Message": "long" } ] } },
-                "Environments": { "lab": { "Variables": [ { "Objects": [ "sysName.0" ] } ], "Targets": [ { "Name": "core-1", "Address": "10.0.0.1" } ] } } } }
+                "Environments": { "lab": { "Variables": [ { "Objects": [ "sysName.0" ] } ], "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }
             """))).Build().GetSection("Fathom");
         await using FathomEnvironments root = FathomConfiguration.Build(section);
 
@@ -270,8 +270,8 @@ public sealed class ProjectionTests
 
         FathomConfiguration imported = ZabbixTemplateImporter.Import(first);
 
-        SnmpTargetOptions core = Assert.Single(imported.Environments["lab"].Targets);
-        Assert.Equal("core-1", core.Name);
+        (string name, SnmpTargetOptions core) = Assert.Single(imported.Environments["lab"].Targets);
+        Assert.Equal("core-1", name);
         Assert.Equal("10.0.0.1", core.Address);
         Assert.Equal("dc-a", core.Tags["site"]);
         Assert.Equal(["ifTable", "system"], core.Variables.Select(v => v.Name!).Order(StringComparer.Ordinal));   // a template is what the host pulls

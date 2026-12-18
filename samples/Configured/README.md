@@ -82,9 +82,9 @@ Fathom:
             Providers:
               Console: Warning    # ... but the console sees only warnings from here down
           Targets:
-            - Name: core-1
+            core-1:
               Address: 127.0.0.1:18161
-            - Name: core-2
+            core-2:
               Address: 127.0.0.1:18162
               Interval: 00:00:03      # this target is slow; poll it every three seconds ...
               Variables:              # ... it adds the enterprise subtree to east's two, and names ifTable again
@@ -96,18 +96,18 @@ Fathom:
                 Retries: 0
         west:                     # says nothing: inherits the environment's two seconds
           Targets:
-            - Name: edge-1
+            edge-1:
               Address: 127.0.0.1:18163
               Community: public
               Variables:
                 - Objects: [system]       # edge-1 also pulls its system group
         secure:
           Targets:
-            - Name: vault-1       # says nothing about v3 at all: the policy above, matching its port, does
+            vault-1:
               Address: 127.0.0.1:18199
 
       Targets:                    # a target may also sit directly under the environment
-        - Name: stray-1
+        stray-1:
           Address: 127.0.0.1:18164
           Community: public
 
@@ -189,22 +189,19 @@ Fathom:
    Environments:lab:Scopes:east:Logging:Kinds:Wire = Debug
    Environments:lab:Scopes:east:Logging:Providers:Console = Warning
    Environments:lab:Scopes:east:Stagger = 00:00:01
-   Environments:lab:Scopes:east:Targets:0:Address = 127.0.0.1:18161
-   Environments:lab:Scopes:east:Targets:0:Name = core-1
-   Environments:lab:Scopes:east:Targets:1:Address = 127.0.0.1:18162
-   Environments:lab:Scopes:east:Targets:1:Channel:Retries = 0
-   Environments:lab:Scopes:east:Targets:1:Channel:Timeout = 00:00:00.25
-   Environments:lab:Scopes:east:Targets:1:Interval = 00:00:03
-   Environments:lab:Scopes:east:Targets:1:Name = core-2
-   Environments:lab:Scopes:east:Targets:1:Variables:0:Interval = 00:00:01
-   Environments:lab:Scopes:east:Targets:1:Variables:0:Objects:0 = ifTable
-   Environments:lab:Scopes:east:Targets:1:Variables:1:Objects:0 = 1.3.6.1.4.1
+   Environments:lab:Scopes:east:Targets:core-1:Address = 127.0.0.1:18161
+   Environments:lab:Scopes:east:Targets:core-2:Address = 127.0.0.1:18162
+   Environments:lab:Scopes:east:Targets:core-2:Channel:Retries = 0
+   Environments:lab:Scopes:east:Targets:core-2:Channel:Timeout = 00:00:00.25
+   Environments:lab:Scopes:east:Targets:core-2:Interval = 00:00:03
+   Environments:lab:Scopes:east:Targets:core-2:Variables:0:Interval = 00:00:01
+   Environments:lab:Scopes:east:Targets:core-2:Variables:0:Objects:0 = ifTable
+   Environments:lab:Scopes:east:Targets:core-2:Variables:1:Objects:0 = 1.3.6.1.4.1
    Environments:lab:Scopes:east:Timeout = 00:00:00.5
    Environments:lab:Scopes:east:Variables:0:Objects:0 = system
    Environments:lab:Scopes:east:Variables:1:Interval = 00:00:00.5
    Environments:lab:Scopes:east:Variables:1:Objects:0 = ifTable
-   Environments:lab:Scopes:secure:Targets:0:Address = 127.0.0.1:18199
-   Environments:lab:Scopes:secure:Targets:0:Name = vault-1
+   Environments:lab:Scopes:secure:Targets:vault-1:Address = 127.0.0.1:18199
    ... 59 keys in all
 ```
 

@@ -90,7 +90,7 @@ public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
             // The export read back is the plan: the same devices, the same objects, the same rule.
             FathomConfiguration imported = ZabbixTemplateImporter.Import(yaml, context.Mib);
             Assert.Equal(Lab.Agents.Count, imported.Environments[HostGroup].Targets.Count);
-            IList<SnmpVariableOptions> pulled = imported.Environments[HostGroup].Targets[0].Variables;
+            IList<SnmpVariableOptions> pulled = imported.Environments[HostGroup].Targets.Values.First().Variables;
             Assert.Equal(["ifTable", "system"], pulled.Select(v => v.Name!).Order(StringComparer.Ordinal));
             Assert.Equal("port is down", Assert.Single(imported.Watches.Values.SelectMany(w => w.Rules)).Message);
             Assert.Equal(["sysName.0", "sysUpTime.0"], pulled.Single(v => v.Name == "system").Objects.Order(StringComparer.Ordinal));

@@ -19,10 +19,10 @@ Fathom:
             - Objects: [ifTable]
               Interval: 00:00:02          # interface counters faster still — the deepest word wins
           Targets:
-            - Name: core-1
+            core-1:
               Address: 127.0.0.1:16161
               Community: public
-            - Name: core-2
+            core-2:
               Address: 127.0.0.1:16162
               Community: public
               Channel:
@@ -30,7 +30,7 @@ Fathom:
 
         dc-b:                   # says nothing: inherits the environment's ten seconds
           Targets:
-            - Name: edge-1
+            edge-1:
               Address: 127.0.0.1:16163
               Community: public
               Variables:

@@ -95,9 +95,9 @@ public sealed class BuilderTests : IAsyncLifetime
 
         Assert.Equal(TimeSpan.FromSeconds(3), built.Environments["lab"].Timeout);
         Assert.Equal(TimeSpan.FromSeconds(10), built.Environments["lab"].Scopes["hq"].Interval);
-        Assert.Equal(["core-1", "core-2"], built.Environments["lab"].Scopes["hq"].Targets.Select(t => t.Name));
-        Assert.Equal(_core1.EndPoint.ToString(), built.Environments["lab"].Scopes["hq"].Targets[0].Address);   // the prefix length an API adds is dropped
-        Assert.Equal("core", built.Environments["lab"].Scopes["hq"].Targets[0].Tags["role"]);
+        Assert.Equal(["core-1", "core-2"], built.Environments["lab"].Scopes["hq"].Targets.Keys);
+        Assert.Equal(_core1.EndPoint.ToString(), built.Environments["lab"].Scopes["hq"].Targets.Values.First().Address);   // the prefix length an API adds is dropped
+        Assert.Equal("core", built.Environments["lab"].Scopes["hq"].Targets.Values.First().Tags["role"]);
         Assert.Equal(["sysName.0", "sysUpTime.0", "ifTable"], built.Environments["lab"].Scopes["hq"].Variables.Select(v => v.Objects[0]));
         Assert.Equal(["audit"], built.Watches["system"].Sinks);
         Assert.Equal("port is down", Assert.Single(built.Watches["ports"].Rules).Message);
@@ -179,7 +179,7 @@ public sealed class BuilderTests : IAsyncLifetime
             var yaml = (FathomConfiguration)Run($"Import-FathomConfiguration '{Path.Combine(folder, "fathom.yaml")}'").Single().BaseObject;
             var json = (FathomConfiguration)Run($"Import-FathomConfiguration '{Path.Combine(folder, "fathom.json")}'").Single().BaseObject;
             Assert.Equal(FathomConfiguration.ToJson(yaml), FathomConfiguration.ToJson(json));
-            Assert.Equal(["core-1", "core-2"], yaml.Environments["lab"].Scopes["hq"].Targets.Select(t => t.Name));
+            Assert.Equal(["core-1", "core-2"], yaml.Environments["lab"].Scopes["hq"].Targets.Keys);
 
             Run("Set-FathomContext -Properties $configuration");
             Assert.Equal("core-1", Text(Run("Get-SnmpValue core-1 sysName.0").Single(), "Value"));
@@ -344,12 +344,12 @@ public sealed class BuilderTests : IAsyncLifetime
         {
             string path = Path.Combine(folder, "fathom.yaml");
             Run($$"""
-                @{ Environments = @{ lab = @{ Targets = @(@{ Name = 'core-1'; Address = '10.0.0.1' }) } } } |
+                @{ Environments = @{ lab = @{ Targets = @{ 'core-1' = @{ Address = '10.0.0.1' } } } } } |
                     Add-FathomWatch system -Where 'Object.Name == "sysName"' |
                     Export-FathomConfiguration -Path '{{path}}'
                 """);
             var read = (FathomConfiguration)Run($"Import-FathomConfiguration -Path '{path}'").Single().BaseObject;
-            Assert.Equal("10.0.0.1", read.Environments["lab"].Targets[0].Address);
+            Assert.Equal("10.0.0.1", read.Environments["lab"].Targets.Values.First().Address);
             Assert.Equal("Object.Name == \"sysName\"", read.Watches["system"].Where);
         }
         finally
@@ -405,7 +405,7 @@ public sealed class BuilderTests : IAsyncLifetime
             string[] lines = File.ReadAllLines(path);
 
             Assert.Contains("Fathom__Environments__lab__Community=***", lines);
-            Assert.Contains("Fathom__Environments__lab__Scopes__hq__Targets__0__Name=core-1", lines);
+            Assert.Contains($"Fathom__Environments__lab__Scopes__hq__Targets__core-1__Address={_core1.EndPoint}", lines);   // keyed by its name
             Assert.All(lines, line => Assert.Matches("^Fathom__[^=]+=", line));
         }
         finally

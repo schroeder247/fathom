@@ -43,9 +43,9 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-            - { Name: core-1, Address: 10.0.0.1 }
-            - { Name: core-2, Address: 10.0.0.2 }
-            - { Name: legacy-1, Address: 10.0.0.9, Community: public }   # the exception says its own
+            core-1: { Address: 10.0.0.1 }
+            core-2: { Address: 10.0.0.2 }
+            legacy-1: { Address: 10.0.0.9, Community: public }   # the exception says its own
 ```
 
 ---

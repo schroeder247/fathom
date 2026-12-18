@@ -278,11 +278,12 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
         IFathomScopeWords at = FathomConfigurationCmdlet.At(Configuration, Environment, Scope);
         // An address an API hands over may carry a prefix length (10.0.0.1/24); the device is the address.
         string address = Address.Contains('/', StringComparison.Ordinal) && !Address.StartsWith('[') ? Address[..Address.IndexOf('/', StringComparison.Ordinal)] : Address;
-        var target = new SnmpTargetOptions { Name = Name, Address = address, Community = Community, Version = Version, User = User };
+        // The name is the key; an address the same as the name is left unsaid, as a file leaves it.
+        var target = new SnmpTargetOptions { Address = string.Equals(address, Name, StringComparison.OrdinalIgnoreCase) ? string.Empty : address, Community = Community, Version = Version, User = User };
         foreach ((string key, string value) in Labels(Tags)) target.Tags[key] = value;
         foreach (object variable in Variables ?? []) target.Variables.Add(FathomVariableArgument.Of(variable));
         foreach (string policy in Policies ?? []) target.Policies.Add(policy);
-        at.Targets.Add(target);
+        at.Targets[Name] = target;
     }
 
     /// <inheritdoc/>

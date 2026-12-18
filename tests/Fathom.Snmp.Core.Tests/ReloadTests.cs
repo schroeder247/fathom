@@ -37,10 +37,10 @@ public sealed class ReloadTests
             => GetAsync([root], ct);
     }
 
-    private static Dictionary<string, object?> Target(string name, string address)
-        => new(StringComparer.OrdinalIgnoreCase) { ["Name"] = name, ["Address"] = address };
+    private static KeyValuePair<string, object?> Target(string name, string address)
+        => new(name, new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["Address"] = address });
 
-    private static Dictionary<string, object?> Configuration(params Dictionary<string, object?>[] targets) => new(StringComparer.OrdinalIgnoreCase)
+    private static Dictionary<string, object?> Configuration(params KeyValuePair<string, object?>[] targets) => new(StringComparer.OrdinalIgnoreCase)
     {
         ["Environments"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -49,7 +49,7 @@ public sealed class ReloadTests
                 ["Interval"] = "00:00:10",
                 ["Scopes"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["dc-a"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["Targets"] = new List<object?>(targets) },
+                    ["dc-a"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["Targets"] = new Dictionary<string, object?>(targets, StringComparer.OrdinalIgnoreCase) },
                 },
             },
         },
@@ -58,8 +58,8 @@ public sealed class ReloadTests
     private static Dictionary<string, object?> Lab_(Dictionary<string, object?> configuration)
         => (Dictionary<string, object?>)((Dictionary<string, object?>)configuration["Environments"]!)["lab"]!;
 
-    private static List<object?> Targets(Dictionary<string, object?> configuration)
-        => (List<object?>)((Dictionary<string, object?>)((Dictionary<string, object?>)Lab_(configuration)["Scopes"]!)["dc-a"]!)["Targets"]!;
+    private static Dictionary<string, object?> Targets(Dictionary<string, object?> configuration)
+        => (Dictionary<string, object?>)((Dictionary<string, object?>)((Dictionary<string, object?>)Lab_(configuration)["Scopes"]!)["dc-a"]!)["Targets"]!;
 
     private sealed class Lab : IAsyncDisposable
     {
@@ -143,7 +143,7 @@ public sealed class ReloadTests
         await using Lab lab = await Lab.StartAsync(Configuration(Target("core-1", "10.0.0.1")));
         IFathomTargetNode before = lab.Environment.Targets["core-1"];
 
-        Targets(lab.Configuration).Add(Target("core-2", "10.0.0.2"));
+        Targets(lab.Configuration).Add("core-2", Target("core-2", "10.0.0.2").Value);
         lab.Root.Reload();
 
         Assert.Equal(["core-1", "core-2"], lab.Environment.Targets.Select(target => target.Name));
@@ -163,7 +163,7 @@ public sealed class ReloadTests
         lab.Clock.Advance(TimeSpan.FromSeconds(10));
         Assert.True(await Until(() => lab.Reads("core-1") == 1 && lab.Reads("core-2") == 1));
 
-        Targets(lab.Configuration).RemoveAt(1);
+        Targets(lab.Configuration).Remove("core-2");
         lab.Root.Reload();
 
         Assert.False(lab.Environment.TryGet("core-2", out _));
@@ -183,7 +183,7 @@ public sealed class ReloadTests
         IFathomTargetNode untouched = lab.Environment.Targets["core-1"];
         IFathomTargetNode changed = lab.Environment.Targets["core-2"];
 
-        ((Dictionary<string, object?>)Targets(lab.Configuration)[1]!)["Community"] = "private";
+        ((Dictionary<string, object?>)Targets(lab.Configuration)["core-2"]!)["Community"] = "private";
         lab.Root.Reload();
 
         Assert.Same(untouched, lab.Environment.Targets["core-1"]);
@@ -295,7 +295,7 @@ public sealed class ReloadTests
         await using FathomContext context = FathomContext.From(Configuration(Target("core-1", "10.0.0.1")));
         Assert.Single(context.Environments.Targets);
 
-        context.Set("Environments:lab:Scopes:dc-a:Targets:1", Target("core-2", "10.0.0.2"));
+        context.Set("Environments:lab:Scopes:dc-a:Targets:core-2", Target("core-2", "10.0.0.2").Value);
 
         Assert.Equal(["core-1", "core-2"], context.Environments.Targets.Select(target => target.Name));
         Assert.Equal("10.0.0.2", context.Environments.Targets["core-2"].Target.ResolvedEndPoint.Address.ToString());

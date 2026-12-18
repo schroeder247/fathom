@@ -31,12 +31,11 @@ internal sealed class FathomLoggingFilters(IOptionsMonitor<FathomConfiguration> 
     {
         Add(filters, scope.Logging, path);
         foreach ((string name, FathomScopeOptions inner) in scope.Scopes) Scope(filters, inner, $"{path}.{inner.Name ?? name}");
-        foreach (SnmpTargetOptions target in scope.Targets) Target(filters, target, path);
+        foreach ((string key, SnmpTargetOptions target) in scope.Targets) Target(filters, target, $"{path}.{target.NameOr(key)}");
     }
 
-    private static void Target(LoggerFilterOptions filters, SnmpTargetOptions target, string parent)
+    private static void Target(LoggerFilterOptions filters, SnmpTargetOptions target, string path)
     {
-        string path = $"{parent}.{target.Name ?? target.Address}";
         Add(filters, target.Logging, path);
         // A branch has no category of its own: its word applies to the target's, which is the finest the
         // wire and the poll can be told apart at. Its rules are its own; its level is the target's.

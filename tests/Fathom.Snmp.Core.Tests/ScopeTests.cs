@@ -234,24 +234,21 @@ public class ConfiguredScopeTests
                   "lab": {
                     "Scopes": {
                       "dc-a": {
-                        "Targets": [
-                          {
-                            "Address": "10.0.0.1",
-                            "Name": "core-1"
+                        "Targets": {
+                          "core-1": {
+                            "Address": "10.0.0.1"
                           },
-                          {
-                            "Address": "10.0.0.2",
-                            "Name": "core-2"
+                          "core-2": {
+                            "Address": "10.0.0.2"
                           }
-                        ]
+                        }
                       },
                       "dc-b": {
-                        "Targets": [
-                          {
-                            "Address": "10.9.0.1",
-                            "Name": "edge-1"
+                        "Targets": {
+                          "edge-1": {
+                            "Address": "10.9.0.1"
                           }
-                        ]
+                        }
                       }
                     }
                   }

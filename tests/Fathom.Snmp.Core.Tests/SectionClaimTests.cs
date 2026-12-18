@@ -20,8 +20,7 @@ public sealed class SectionClaimTests
     private static IConfigurationRoot File(params (string Key, string Value)[] keys)
         => new ConfigurationBuilder().AddInMemoryCollection(
             keys.Select(key => KeyValuePair.Create(key.Key, (string?)key.Value))
-                .Append(KeyValuePair.Create("Fathom:Environments:lab:Targets:0:Name", (string?)"core-1"))
-                .Append(KeyValuePair.Create("Fathom:Environments:lab:Targets:0:Address", (string?)"127.0.0.1:1161"))).Build();
+                .Append(KeyValuePair.Create("Fathom:Environments:lab:Targets:core-1:Address", (string?)"127.0.0.1:1161"))).Build();
 
     private static IServiceCollection Archive(IServiceCollection services)
     {
@@ -37,7 +36,7 @@ public sealed class SectionClaimTests
         await using ServiceProvider provider = Archive(new ServiceCollection().AddFathom(file.GetSection("Fathom"))).BuildServiceProvider();
 
         Assert.Equal(("/var/fathom", 30), (provider.GetRequiredService<IOptions<ArchiveOptions>>().Value.Path, provider.GetRequiredService<IOptions<ArchiveOptions>>().Value.Keep));
-        Assert.Equal("127.0.0.1:1161", provider.GetRequiredService<IOptions<FathomConfiguration>>().Value.Environments["lab"].Targets[0].Address);
+        Assert.Equal("127.0.0.1:1161", provider.GetRequiredService<IOptions<FathomConfiguration>>().Value.Environments["lab"].Targets.Values.First().Address);
     }
 
     [Fact]

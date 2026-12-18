@@ -20,8 +20,7 @@ public sealed class HostingTests
     private static readonly Dictionary<string, string?> Configuration = new()
     {
         ["Fathom:Environments:lab:Interval"] = "00:00:10",
-        ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Name"] = "core-1",
-        ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Address"] = "10.0.0.1",
+        ["Fathom:Environments:lab:Scopes:dc-a:Targets:core-1:Address"] = "10.0.0.1",
         ["Fathom:Channels:uplink:Address"] = "10.0.0.254",
         ["Fathom:Channels:uplink:Community"] = "private",
         ["Fathom:Agents:sim:Bind"] = "127.0.0.1:0",
@@ -51,8 +50,7 @@ public sealed class HostingTests
         Assert.Equal("core-1", environment.Targets["core-1"].Target.Name);
 
         // And it follows the host's configuration, the way everything bound to it does.
-        builder.Configuration["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Name"] = "core-2";
-        builder.Configuration["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Address"] = "10.0.0.2";
+        builder.Configuration["Fathom:Environments:lab:Scopes:dc-a:Targets:core-2:Address"] = "10.0.0.2";
         ((IConfigurationRoot)builder.Configuration).Reload();
         Assert.Equal(["core-1", "core-2"], environment.Targets.Select(target => target.Name));
         await host.StopAsync();
@@ -99,9 +97,9 @@ public sealed class HostingTests
 
         Assert.Equal("00:00:10", environment["lab"].Configuration["Interval"]);
         Assert.Equal("10.0.0.1", environment.Targets["core-1"].Configuration["Address"]);
-        Assert.Equal("10.0.0.1", environment["lab"].Scopes["dc-a"].Configuration["Targets:0:Address"]);
+        Assert.Equal("10.0.0.1", environment["lab"].Scopes["dc-a"].Configuration["Targets:core-1:Address"]);
 
-        builder.Configuration["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Community"] = "private";
+        builder.Configuration["Fathom:Environments:lab:Scopes:dc-a:Targets:core-1:Community"] = "private";
         Assert.Equal("private", environment.Targets["core-1"].Configuration["Community"]);              // a view, so it reads what stands now
         await host.StopAsync();
     }

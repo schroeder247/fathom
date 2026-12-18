@@ -172,6 +172,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Ldap | 1701 | Warning | `LdapLog.NoAddress` | `{Dn} carries none of {Attributes}, so it is no device; it is left out` |
 | Fathom.Snmp.Ldap | 1702 | Error | `LdapLog.RefreshFailed` | `{BaseDn} could not be read again; the estate stands as it was` |
 | Fathom.Snmp.Ldap | 1703 | Warning | `LdapLog.Unnameable` | `{Dn}: '{Name}' cannot be a level's name because it contains ':', which separates configuration keys; the entry and everything under it is left out` |
+| Fathom.Snmp.Ldap | 1704 | Warning | `LdapLog.SameName` | `{Dn}: a device named '{Name}' is already at this level; a target is keyed by its name, so this one is left out` |
 
 ### 18xx: AgentX
 
@@ -321,8 +322,9 @@ SDK logs is on this list or one of the two after it, and
 - **1611** the host's addresses changed: a listener followed it.
 - **1801** an AgentX master listens where other hosts can reach it: AgentX authenticates no one, so anything that
   connects may register subtrees and answer for them.
-- **1701**, **1703** a directory entry was left out: it has no address, or a `:` in its name or a level's above it. The
-  estate is smaller than the directory, and **1700** counts what was left out.
+- **1701**, **1703**, **1704** a directory entry was left out: it has no address, a `:` in its name or a level's above
+  it, or a device of the same name is already at its level (a target is keyed by its name). The estate is smaller than
+  the directory, and **1700** counts what was left out.
 - **2001** a MIB object whose anchor no module defines is left out: every other name still resolves, but that one
   will not.
 - **2003**, **2004** a MIB module skipped: every other module still resolves, but a name from that one will not.

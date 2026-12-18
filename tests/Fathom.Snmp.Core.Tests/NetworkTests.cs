@@ -58,8 +58,7 @@ public sealed class NetworkTests
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Fathom:Environments:lab:Targets:0:Name"] = "named",
-            ["Fathom:Environments:lab:Targets:0:Address"] = $"localhost:{device.EndPoint.Port}",
+            ["Fathom:Environments:lab:Targets:named:Address"] = $"localhost:{device.EndPoint.Port}",
         });
         builder.Services.AddFathom();
         using IHost host = builder.Build();

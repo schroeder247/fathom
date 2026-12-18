@@ -22,8 +22,7 @@ public sealed class BufferingTests
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Fathom:Environments:lab:Logging:Buffer"] = "Debug",
-            ["Fathom:Environments:lab:Targets:0:Name"] = "core-1",
-            ["Fathom:Environments:lab:Targets:0:Address"] = "10.0.0.1",
+            ["Fathom:Environments:lab:Targets:core-1:Address"] = "10.0.0.1",
         }).Build();
         using ServiceProvider services = new ServiceCollection()
             .AddLogging(logging => { logging.SetMinimumLevel(LogLevel.Trace); logging.AddFakeLogging(); logging.AddGlobalBuffer(_ => { }); })

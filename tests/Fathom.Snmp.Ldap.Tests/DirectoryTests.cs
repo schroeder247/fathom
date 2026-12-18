@@ -130,7 +130,7 @@ public sealed class DirectoryTests
 
         FathomConfiguration configuration = Configuration(directory);
         FathomWatchOptions watch = configuration.Watches["ports"];
-        SnmpVariableOptions pulled = Assert.Single(configuration.Environments["acme"].Targets.Single(t => t.Name == "sw-1").Variables);
+        SnmpVariableOptions pulled = Assert.Single(configuration.Environments["acme"].Targets["sw-1"].Variables);
 
         Assert.Equal("Scope == \"dc-a\"", watch.Where);                     // what is reacted to: the watch
         Assert.Equal("ports", pulled.Name);                                                   // what is pulled: a variable where it is named
@@ -155,7 +155,7 @@ public sealed class DirectoryTests
         FathomConfiguration configuration = Configuration(directory);
 
         Assert.True(configuration.Watches.ContainsKey("ports"));
-        Assert.Equal(["ifTable"], Assert.Single(configuration.Environments["acme"].Targets.Single(t => t.Name == "sw-1").Variables, v => v.Name == "ports").Objects);
+        Assert.Equal(["ifTable"], Assert.Single(configuration.Environments["acme"].Targets["sw-1"].Variables, v => v.Name == "ports").Objects);
     }
 
     /// <summary>
@@ -288,7 +288,7 @@ public sealed class DirectoryTests
                 ("objectClass", "groupOfUniqueNames"), ("uniqueMember", $"CN=core-9,OU=lab,{Base}")),
         ]);
 
-        SnmpTargetOptions core = Configuration(directory).Environments["lab"].Targets[0];
+        SnmpTargetOptions core = Configuration(directory).Environments["lab"].Targets.Values.First();
 
         Assert.Contains(core.Variables, v => v.Name == "ports");
         Assert.Equal(string.Empty, core.Tags["critical"]);     // a bare label, assigned by the group
@@ -311,7 +311,7 @@ public sealed class DirectoryTests
                 ("objectClass", "groupOfNames"), ("member", $"CN=core-9,OU=lab,{Base}")),
         ]);
 
-        SnmpTargetOptions core = Configuration(directory).Environments["lab"].Targets[0];
+        SnmpTargetOptions core = Configuration(directory).Environments["lab"].Targets.Values.First();
 
         Assert.Equal(["ports"], core.Variables.Select(v => v.Name));   // once, not twice
     }
@@ -352,6 +352,26 @@ public sealed class DirectoryTests
     }
 
     /// <summary>
+    /// <b>A target is keyed by its name, so a second device of the same name at one level is left out and said.</b>
+    /// Two computer objects can share a <c>fathomName</c> in one OU; a file cannot say both, and the directory
+    /// does not get to either — the first is the device, the second is named in the log rather than merged into it.
+    /// </summary>
+    [Fact]
+    public void A_second_device_of_the_same_name_at_one_level_is_left_out_and_said()
+    {
+        Fake directory = Estate();
+        directory.Entries.Add(Entry($"CN=core-1b,OU=dc-a,OU=east,OU=acme,{Base}",
+            ("objectClass", "fathomDevice"), ("fathomName", "core-1"), ("fathomAddress", "10.40.0.99")));
+
+        var provider = new FakeLoggerProvider();
+        FathomConfiguration configuration = Configuration(directory, ldap => ldap.Loggers = new LoggerFactory([provider]));
+
+        Assert.Equal("10.40.0.1", Named(configuration, "core-1").ResolvedEndPoint.Address.ToString());   // the first stands
+        Assert.Equal(4, FathomConfiguration.Targets(configuration).Count());
+        Assert.Contains(provider.Collector.GetSnapshot(), r => r.Id.Id == 1704 && r.Message.Contains("core-1b", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// And a device under such a name is left out with it, rather than landing at a path its own tree does
     /// not describe. Stated separately because the device computes its level from its own ancestry, so it
     /// needs the same guard and would otherwise slip past the one above.
@@ -384,11 +404,11 @@ public sealed class DirectoryTests
 
         Assert.Equal(["acme", "globex"], configuration.Environments.Keys.Order(StringComparer.Ordinal));
         Assert.Empty(configuration.Environments["acme"].Scopes["east"].Scopes);                          // one level of sites
-        Assert.Equal(["core-1", "core-2"], configuration.Environments["acme"].Scopes["east"].Targets.Select(t => t.Name));
-        Assert.Equal("10.40.0.1", configuration.Environments["acme"].Scopes["east"].Targets[0].Address);
-        Assert.All(configuration.Environments["acme"].Scopes["east"].Targets, t => Assert.Equal("dc-a", t.Tags[FathomDirectoryProvider.OuTag]));
-        Assert.Equal("edge-1", Assert.Single(configuration.Environments["acme"].Targets).Name);      // directly under the environment
-        Assert.Equal("rtr-1", Assert.Single(configuration.Environments["globex"].Targets).Name);
+        Assert.Equal(["core-1", "core-2"], configuration.Environments["acme"].Scopes["east"].Targets.Keys);
+        Assert.Equal("10.40.0.1", configuration.Environments["acme"].Scopes["east"].Targets.Values.First().Address);
+        Assert.All(configuration.Environments["acme"].Scopes["east"].Targets.Values, t => Assert.Equal("dc-a", t.Tags[FathomDirectoryProvider.OuTag]));
+        Assert.Equal("edge-1", Assert.Single(configuration.Environments["acme"].Targets).Key);      // directly under the environment
+        Assert.Equal("rtr-1", Assert.Single(configuration.Environments["globex"].Targets).Key);
     }
 
     /// <summary>
@@ -441,9 +461,9 @@ public sealed class DirectoryTests
         Assert.Equal("switch-ro", sw1.Community.Reveal());                                       // switches is nearer than floor2
         Assert.Equal(TimeSpan.FromSeconds(3), sw1.Timeout);                                      // floor2's, nobody nearer said one
         Assert.Equal("own-ro", sw2.Community.Reveal());                                          // its own beats every OU
-        Assert.Equal("floor2/switches", dallas.Targets.Single(t => t.Name == "sw-1").Tags[FathomDirectoryProvider.OuTag]);
-        Assert.Equal("floor2", dallas.Targets.Single(t => t.Name == "sw-2").Tags[FathomDirectoryProvider.OuTag]);
-        Assert.Equal(["ports", "system"], dallas.Targets.Single(t => t.Name == "sw-1").Variables.Select(v => v.Name));   // floor2's group and its own, unioned
+        Assert.Equal("floor2/switches", dallas.Targets["sw-1"].Tags[FathomDirectoryProvider.OuTag]);
+        Assert.Equal("floor2", dallas.Targets["sw-2"].Tags[FathomDirectoryProvider.OuTag]);
+        Assert.Equal(["ports", "system"], dallas.Targets["sw-1"].Variables.Select(v => v.Name));   // floor2's group and its own, unioned
     }
 
     /// <summary>Labels come from the device's own attribute and from the groups it is in; a group Fathom does not name is not one of its own.</summary>
@@ -451,7 +471,7 @@ public sealed class DirectoryTests
     public void Groups_and_attributes_are_the_labels_and_the_assignments()
     {
         FathomConfiguration configuration = Configuration(Estate());
-        SnmpTargetOptions core = configuration.Environments["acme"].Scopes["east"].Targets[0];
+        SnmpTargetOptions core = configuration.Environments["acme"].Scopes["east"].Targets.Values.First();
 
         Assert.Equal("core", core.Tags["role"]);
         Assert.Equal(string.Empty, core.Tags["poe"]);
@@ -499,7 +519,7 @@ public sealed class DirectoryTests
         Assert.Equal(["ports", "system"], bound.Watches.Keys.Order(StringComparer.Ordinal));   // the file's
         Assert.Equal(["v3-only"], bound.Policies.Keys);
         Assert.Equal(["acme", "globex"], bound.Environments.Keys.Order(StringComparer.Ordinal));   // the directory's
-        Assert.Equal(["ports", "system"], bound.Environments["acme"].Scopes["east"].Targets[0].Variables.Select(v => v.Name));   // what each device pulls
+        Assert.Equal(["ports", "system"], bound.Environments["acme"].Scopes["east"].Targets.Values.First().Variables.Select(v => v.Name));   // what each device pulls
     }
 
     // A wire that answers nothing: the tree is what is under test, not the devices.
@@ -567,7 +587,7 @@ public sealed class DirectoryTests
 
         Assert.Equal(1, reloads);
         FathomConfiguration bound = FathomConfiguration.Bind(configuration.GetSection(FathomConfiguration.Section));
-        Assert.Equal(["core-1", "core-2", "core-3"], bound.Environments["acme"].Scopes["east"].Targets.Select(t => t.Name));
+        Assert.Equal(["core-1", "core-2", "core-3"], bound.Environments["acme"].Scopes["east"].Targets.Keys);
 
         static int Devices(FathomEnvironmentOptions environment)
         {
@@ -627,7 +647,7 @@ public sealed class DirectoryTests
 
         FathomConfiguration configuration = Configuration(directory, ldap => ldap.Loggers = new LoggerFactory([provider]));
 
-        Assert.Equal("real", Assert.Single(configuration.Environments["acme"].Targets).Name);
+        Assert.Equal("real", Assert.Single(configuration.Environments["acme"].Targets).Key);
         FakeLogRecord said = Assert.Single(provider.Collector.GetSnapshot(), r => r.Id.Id == 1701);
         Assert.Contains(said.StructuredState!, pair => pair.Key == "Dn" && pair.Value == $"CN=ghost,OU=acme,{Base}");
     }
@@ -916,9 +936,8 @@ public sealed class DirectoryTests
             });
 
         ISnmpListener listener = context.Agents.Create("sim");                                // bound: now we know the port
-        context.Set("Environments:lab:Targets:0", new Dictionary<string, object?>
+        context.Set("Environments:lab:Targets:sim-1", new Dictionary<string, object?>
         {
-            ["Name"] = "sim-1",
             ["Address"] = listener.EndPoint.ToString(),
             ["Version"] = "V3",
             ["User"] = "ops",
