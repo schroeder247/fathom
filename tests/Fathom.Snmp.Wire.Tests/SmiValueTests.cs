@@ -344,4 +344,24 @@ public sealed class SmiValueTests
         Assert.Equal("Zürich edge", SnmpValue.OctetString("Zürich edge").ToString());
         Assert.Throws<ArgumentNullException>(() => SnmpValue.OctetString((string)null!));
     }
+
+    /// <summary>
+    /// <b>A number is compared as the number it is</b>, whatever its SMI type, and exactly -- a Counter64 past long's
+    /// range included; a value that is no number holds no comparison and equals no number, rather than throwing.
+    /// </summary>
+    [Fact]
+    public void A_numeric_value_compares_with_a_number_and_one_that_is_not_holds_no_comparison()
+    {
+        Assert.True(SnmpValue.Integer(95) > 90);
+        Assert.True(SnmpValue.Gauge32(90) >= 90 && SnmpValue.Gauge32(90) == 90);
+        Assert.True(SnmpValue.Counter32(5) < 7.5);
+        Assert.True(SnmpValue.Counter64(ulong.MaxValue) > long.MaxValue);
+        Assert.True(SnmpValue.Integer(-1) < 0);
+
+        SnmpValue text = SnmpValue.OctetString("90"u8.ToArray());
+        Assert.False(text > 1 || text < 1 || text == 90);
+        Assert.True(text != 90);
+        Assert.Null(text.Number);
+        Assert.Null(text.CompareTo(1));
+    }
 }

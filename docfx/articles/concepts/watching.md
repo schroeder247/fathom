@@ -95,7 +95,7 @@ constructed over a pollable and a plan (`new FathomDataPlane(environment, plan)`
 `FathomContext.Plane` hands it out; `IFathomTargetNode.Observe` still works beside it for a one-off poll.
 
 The plane adds the operators an environment needs and nothing else: `Where(predicate)` and `Select(selector)`
-take Dynamic LINQ text (`Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2`), `Windows(width)` batches
+take Dynamic LINQ text (`Object.Name == "ifOperStatus.1" && Value == 2`), `Windows(width)` batches
 by time, `Log(logger, rules)` applies `FathomLogRule` predicates once for everybody, and `Serve()` turns the
 plane into one twin per target. The `Watches:` section names views of it: `plane.Watch("name")` is the
 samples one watch's `Where` admits, the sinks it names are fed from that view, and its `Rules` are these rules,

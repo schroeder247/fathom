@@ -403,7 +403,7 @@ public sealed class AddFathomWatchCommand : FathomConfigurationCmdlet
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
     public string[]? Sinks { get; set; }
-    /// <summary>Rules on the data: <c>@{ When = 'Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }</c>.</summary>
+    /// <summary>Rules on the data: <c>@{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }</c>.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
     public Hashtable[]? Rules { get; set; }

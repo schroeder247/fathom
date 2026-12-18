@@ -296,7 +296,8 @@ public static class SmiTypeExtensions
 /// common numeric/exception values are allocation-free.
 /// </summary>
 [DebuggerDisplay("{Type}: {ToString(),nq}")]
-public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFormattable, IUtf8SpanFormattable
+public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFormattable, IUtf8SpanFormattable,
+    IComparisonOperators<SnmpValue, int, bool>, IComparisonOperators<SnmpValue, long, bool>, IComparisonOperators<SnmpValue, double, bool>
 {
     private readonly long _num;
     private readonly object? _ref;   // byte[] for OctetString/Opaque/IpAddress; uint[] for OID
@@ -343,6 +344,78 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
 
     /// <summary>Semantic inequality.</summary>
     public static bool operator !=(SnmpValue left, SnmpValue right) => !left.Equals(right);
+
+    // ── a number is compared as the number it is ─────────────────────────────────────────────────────
+    // A rule says Value > 90, not Value.ToInt64() > 90: an INTEGER, a counter, a gauge and TimeTicks are numbers, and
+    // compare with a number as one -- exactly, a Counter64 past long's range included. A value that is no number (a
+    // string, an OID, an exception) holds no comparison and equals no number, as a missing tag reads as no match: a
+    // predicate over a fleet never throws on the device whose object is not a number.
+
+    /// <summary>The number this value is, exactly, or <see langword="null"/> when its syntax is not a number.</summary>
+    public Int128? Number => Type switch
+    {
+        SmiType.Integer => AsInt64(),
+        SmiType.Counter32 or SmiType.Gauge32 or SmiType.TimeTicks or SmiType.Counter64 => AsUInt64(),
+        _ => null,
+    };
+
+    private int? Order(long other) => Number is { } number ? number.CompareTo((Int128)other) : null;
+
+    private int? Order(double other) => Number is { } number && !double.IsNaN(other) ? ((double)number).CompareTo(other) : null;
+
+    // int as well as long: an expression tree binds an operator by its exact operand types, and a text predicate's
+    // literal (Value > 90) is an int -- so without these a rule written as text would not find the long ones.
+
+    /// <summary>Whether a numeric value is the number; a value that is no number is none.</summary>
+    public static bool operator ==(SnmpValue left, int right) => left.Order(right) == 0;
+    /// <summary>Whether the value is not that number (also when it is no number).</summary>
+    public static bool operator !=(SnmpValue left, int right) => left.Order(right) != 0;
+    /// <summary>Whether a numeric value is less than the number.</summary>
+    public static bool operator <(SnmpValue left, int right) => left.Order(right) < 0;
+    /// <summary>Whether a numeric value is greater than the number.</summary>
+    public static bool operator >(SnmpValue left, int right) => left.Order(right) > 0;
+    /// <summary>Whether a numeric value is at most the number.</summary>
+    public static bool operator <=(SnmpValue left, int right) => left.Order(right) <= 0;
+    /// <summary>Whether a numeric value is at least the number.</summary>
+    public static bool operator >=(SnmpValue left, int right) => left.Order(right) >= 0;
+
+    /// <summary>Whether a numeric value is the number; a value that is no number is none.</summary>
+    public static bool operator ==(SnmpValue left, long right) => left.Order(right) == 0;
+    /// <summary>Whether the value is not that number (also when it is no number).</summary>
+    public static bool operator !=(SnmpValue left, long right) => left.Order(right) != 0;
+    /// <summary>Whether a numeric value is less than the number.</summary>
+    public static bool operator <(SnmpValue left, long right) => left.Order(right) < 0;
+    /// <summary>Whether a numeric value is greater than the number.</summary>
+    public static bool operator >(SnmpValue left, long right) => left.Order(right) > 0;
+    /// <summary>Whether a numeric value is at most the number.</summary>
+    public static bool operator <=(SnmpValue left, long right) => left.Order(right) <= 0;
+    /// <summary>Whether a numeric value is at least the number.</summary>
+    public static bool operator >=(SnmpValue left, long right) => left.Order(right) >= 0;
+
+    /// <summary>Whether a numeric value is the number; a value that is no number is none.</summary>
+    public static bool operator ==(SnmpValue left, double right) => left.Order(right) == 0;
+    /// <summary>Whether the value is not that number (also when it is no number).</summary>
+    public static bool operator !=(SnmpValue left, double right) => left.Order(right) != 0;
+    /// <summary>Whether a numeric value is less than the number.</summary>
+    public static bool operator <(SnmpValue left, double right) => left.Order(right) < 0;
+    /// <summary>Whether a numeric value is greater than the number.</summary>
+    public static bool operator >(SnmpValue left, double right) => left.Order(right) > 0;
+    /// <summary>Whether a numeric value is at most the number.</summary>
+    public static bool operator <=(SnmpValue left, double right) => left.Order(right) <= 0;
+    /// <summary>Whether a numeric value is at least the number.</summary>
+    public static bool operator >=(SnmpValue left, double right) => left.Order(right) >= 0;
+
+    /// <summary>How a numeric value orders against a number: negative, zero or positive; <see langword="null"/> when it is no number.</summary>
+    /// <param name="other">The number.</param>
+    public int? CompareTo(long other) => Order(other);
+
+    /// <summary>How a numeric value orders against a number: negative, zero or positive; <see langword="null"/> when it is no number.</summary>
+    /// <param name="other">The number.</param>
+    public int? CompareTo(int other) => Order(other);
+
+    /// <summary>How a numeric value orders against a number: negative, zero or positive; <see langword="null"/> when it is no number.</summary>
+    /// <param name="other">The number.</param>
+    public int? CompareTo(double other) => Order(other);
 
     private SnmpValue(SmiType type, long num, object? @ref)
     {

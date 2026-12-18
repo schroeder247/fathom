@@ -199,7 +199,7 @@ public sealed class FindSnmpDeviceCommand : PSCmdlet
 [OutputType(typeof(SnmpVariableSample))]
 public sealed class WatchSnmpValueCommand : PSCmdlet
 {
-    /// <summary>Which samples: <c>Object.Name == "ifOperStatus.1" &amp;&amp; Value.ToInt64() == 2</c>.</summary>
+    /// <summary>Which samples: <c>Object.Name == "ifOperStatus.1" &amp;&amp; Value == 2</c>.</summary>
     [Parameter(Position = 0)]
     public string? Where { get; set; }
 

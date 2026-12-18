@@ -16,10 +16,10 @@ public sealed class ProjectionTests
 {
     private const string Lab = """
     { "Fathom": {
-        "Policies": { "drowning": { "Observed": "Object.Name == \"hrStorageUsed\" && Value.ToInt64() > 90", "Holds": "00:05:00", "Effect": "Deny" } },
+        "Policies": { "drowning": { "Observed": "Object.Name == \"hrStorageUsed\" && Value > 90", "Holds": "00:05:00", "Effect": "Deny" } },
         "Watches": {
             "system": { "Rules": [ { "When": "Object.Name == \"sysName.0\" && Value.ToString(null).Contains(\"lab\")", "Level": "Information", "Message": "a lab box" } ] },
-            "ports":  { "Rules": [ { "When": "Object.Name == \"ifOperStatus\" && Value.ToInt64() == 2", "Level": "Warning", "Message": "port is down" } ] } },
+            "ports":  { "Rules": [ { "When": "Object.Name == \"ifOperStatus\" && Value == 2", "Level": "Warning", "Message": "port is down" } ] } },
         "Environments": { "lab": {
             "Policies": [ "drowning" ],
             "Variables": [ { "Name": "system", "Objects": [ "sysName.0", "sysUpTime.0" ], "Interval": "00:05:00" },
@@ -282,7 +282,7 @@ public sealed class ProjectionTests
 
         Assert.Equal(["Fathom - ports", "Fathom - system"], imported.Watches.Keys.Order(StringComparer.Ordinal));   // its triggers, named for their template
         FathomLogRuleOptions down = Assert.Single(imported.Watches["Fathom - ports"].Rules);
-        Assert.Equal("Object.Name == \"ifOperStatus\" && Value.ToInt64() == 2", down.When);
+        Assert.Equal("Object.Name == \"ifOperStatus\" && Value == 2", down.When);
         Assert.Equal("port is down", down.Message);
         Assert.Equal("Object.Name == \"sysName.0\" && Value.ToString(null).Contains(\"lab\")", Assert.Single(imported.Watches["Fathom - system"].Rules).When);
 

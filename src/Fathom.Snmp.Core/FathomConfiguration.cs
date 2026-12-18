@@ -876,7 +876,7 @@ public sealed class FathomWatchOptions : IFathomNamedOptions
 {
     /// <summary>
     /// Which samples, as a predicate over a sample in the plane's grammar — <c>Object.Name.StartsWith("if")</c>,
-    /// <c>Target == "core-1"</c>, <c>Scope == "dc-a"</c>, <c>Value.ToInt64() == 2</c>. Every sample when unset.
+    /// <c>Target == "core-1"</c>, <c>Scope == "dc-a"</c>, <c>Value == 2</c>. Every sample when unset.
     /// Compiled when the configuration is read, so a typo is a startup failure naming the watch.
     /// </summary>
     public string? Where { get; set; }

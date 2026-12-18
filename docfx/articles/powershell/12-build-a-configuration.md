@@ -21,13 +21,13 @@ the ports that are down; and `Set-SnmpIdentify` asks
 every device what it is when the context starts, which is what the policy selects on.
 
 ```powershell
-$portDown = @{ When = 'Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
+$portDown = @{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }
 $configuration = New-FathomConfiguration |
     Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 -Policies lldp |
     Add-FathomScope -Environment lab -Path dc-a -Variables ifOperStatus -Interval 1s |
     Add-FathomWatch -Name ports -Sinks down -Rules $portDown |
     Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } |
-    Add-FathomSink -Name down -Kind log -Where 'Value.ToInt64() == 2' |
+    Add-FathomSink -Name down -Kind log -Where 'Value == 2' |
     Set-SnmpIdentify
 ```
 
@@ -109,13 +109,13 @@ Fathom:
       Sinks:
       - down
       Rules:
-      - When: Value.ToInt64() == 2
+      - When: Value == 2
         Level: Warning
         Message: port is down
   Sinks:
     down:
       Kind: log
-      Where: Value.ToInt64() == 2
+      Where: Value == 2
 ```
 
 ## Start it
@@ -132,7 +132,7 @@ while (($ctx.Environments.Targets.Target | Where-Object -FilterScript { -not $_.
 $role = @{ Name = 'role'; Expression = { $_.Tags['role'] } }
 $lldp = @{ Name = 'lldp'; Expression = { $_.Tags['lldp'] } }
 $ctx.Environments.Targets.Target | Format-Table -Property Name, EndPoint, Timeout, $role, $lldp
-Watch-SnmpValue -First 1 -Where 'Value.ToInt64() == 2' -WarningAction SilentlyContinue | Format-Table -Property Target, Object, Value
+Watch-SnmpValue -First 1 -Where 'Value == 2' -WarningAction SilentlyContinue | Format-Table -Property Target, Object, Value
 ```
 
 ```Output

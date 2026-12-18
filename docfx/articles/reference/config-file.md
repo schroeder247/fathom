@@ -337,7 +337,7 @@ Fathom:
       Effect: Audit
       Log: { Level: Warning, Message: a device in the quarantine range }
     port-down:                            # reacts to what the device reports
-      Observed: Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2
+      Observed: Object.Name == "ifOperStatus.1" && Value == 2
       Holds: 00:05:00
       Effect: Modify
       Set: { Interval: 00:00:10 }
@@ -370,7 +370,7 @@ FathomConfiguration configuration = new FathomConfiguration()
         .Where("In(\"10.99.0.0/16\")")
         .Audit("a device in the quarantine range", LogLevel.Warning))
     .Policy("port-down", policy => policy                 // reacts to what the device reports
-        .Observing("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2")
+        .Observing("Object.Name == \"ifOperStatus.1\" && Value == 2")
         .WithHolds(TimeSpan.FromMinutes(5))
         .Modify(set => set.WithInterval(TimeSpan.FromSeconds(10))))
     .Environment("acme", acme => acme
@@ -385,7 +385,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `When` | expression | which devices: a predicate over the target — `Tag("role") == "core"`, `Name.StartsWith("edge-")`, `In("10.0.0.0/8")`, `ResolvedEndPoint.Port == 161`, `Version == "V3"`, `Implements("ifCompliance3")`. Every device when unset |
-| `Observed` | expression | which samples put the policy in force: a predicate over a sample, in the plane's grammar — `Object.Name == "hrStorageUsed.1" && Value.ToInt64() > 90`. Unset, the policy applies when the tree composes; set, it applies at the device from the sample that matches |
+| `Observed` | expression | which samples put the policy in force: a predicate over a sample, in the plane's grammar — `Object.Name == "hrStorageUsed.1" && Value > 90`. Unset, the policy applies when the tree composes; set, it applies at the device from the sample that matches |
 | `Holds` | duration | how long an observed policy stays in force after its last matching sample — hysteresis, so a device flapping across a line is not re-paced every tick. Zero when unset; an observed `Deny` must state it |
 | `Effect` | `Modify` · `Append` · `Deny` · `Audit` | what happens to a device the condition selects; `Modify` by default |
 | `Set` | section | what `Modify` states: `Community`, `Version`, `User`, `Timeout`, `Retries`, `MaxRepetitions`, `Breaker`, `Deadline`, `InFlight`, `Rate`, `Resilience`, `Interval`, `Stagger` |
@@ -917,7 +917,7 @@ Fathom:
     core-ifs:
       Where: Target.StartsWith("core-")                         # the samples it subscribes to
       Rules:
-        - { When: 'Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2', Level: Warning, Message: "port 1 went down" }
+        - { When: 'Object.Name == "ifOperStatus.1" && Value == 2', Level: Warning, Message: "port 1 went down" }
 ```
 
 # [C#](#tab/csharp)
@@ -934,7 +934,7 @@ FathomConfiguration configuration = new FathomConfiguration()
             .Target("branch-1", "10.50.0.1")))
     .Watch("core-ifs", ifs => ifs
         .Where("Target.StartsWith(\"core-\")")           // the samples it subscribes to
-        .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 went down"));
+        .Rule("Object.Name == \"ifOperStatus.1\" && Value == 2", LogLevel.Warning, "port 1 went down"));
 ```
 
 ---
