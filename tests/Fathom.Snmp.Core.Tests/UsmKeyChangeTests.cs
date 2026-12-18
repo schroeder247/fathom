@@ -37,6 +37,7 @@ public sealed class UsmKeyChangeTests
     [InlineData(AuthProtocol.HmacMd5, 16)]
     [InlineData(AuthProtocol.HmacSha1, 20)]
     [InlineData(AuthProtocol.HmacSha1, 32)]      // an AES-256 key under SHA-1: two hash blocks, the second cut short
+    [InlineData(AuthProtocol.HmacSha224, 28)]
     [InlineData(AuthProtocol.HmacSha256, 32)]
     [InlineData(AuthProtocol.HmacSha512, 64)]
     public void A_key_change_decodes_to_the_new_key(AuthProtocol hash, int length)

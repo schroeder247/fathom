@@ -96,7 +96,7 @@ internal sealed class CliSyntax
 
     public Option<AuthProtocol?> AuthProtocol { get; } = new("--auth-protocol")
     {
-        Description = "SNMPv3 authentication: HmacMd5 (MD5), HmacSha1 (SHA), HmacSha256 (SHA-256), HmacSha384 (SHA-384), HmacSha512 (SHA-512). Its passphrase comes from FATHOM_AUTH_PASSPHRASE or a prompt.",
+        Description = "SNMPv3 authentication: HmacMd5 (MD5), HmacSha1 (SHA), HmacSha224 (SHA-224), HmacSha256 (SHA-256), HmacSha384 (SHA-384), HmacSha512 (SHA-512). Its passphrase comes from FATHOM_AUTH_PASSPHRASE or a prompt.",
         HelpName = "protocol",
         CustomParser = ParseAuth,
     };
