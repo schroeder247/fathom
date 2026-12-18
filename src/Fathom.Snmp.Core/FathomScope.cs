@@ -353,8 +353,9 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
     public IReadOnlyList<string> Armed => [.. ArmedPolicies.Select(policy => policy.Name)];
 
     /// <summary>What composition settled here: the variables this device polls, the cadence enforced, the observed policies armed.</summary>
-    internal void Composed(IReadOnlyList<FathomPull> pulls, FathomPollOverrides? cadence, IReadOnlyList<FathomPolicy> armed)
+    internal void Composed(IReadOnlyList<FathomPull> pulls, FathomPollOverrides? cadence, IReadOnlyList<FathomPolicy> armed, IReadOnlyList<FathomInForce> inForce)
     {
+        InForce = inForce;
         lock (_observing)
         {
             _pulls = pulls;
@@ -368,6 +369,10 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
     /// named it: the variables declared on the path above it and on its own row, the ones a policy appended — at
     /// composition, or live, while an observed policy holds. What <see cref="FathomPollPlan.Declared"/> polls here.
     /// </summary>
+    /// <inheritdoc/>
+    public IReadOnlyList<FathomInForce> InForce { get; private set; } = [];
+
+    /// <inheritdoc/>
     public IReadOnlyList<FathomPull> Pulls
     {
         get

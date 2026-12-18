@@ -125,6 +125,35 @@ public sealed class WatchTests
         Assert.Equal(4 + 3, context.Plane!.Leaves);                                          // system at four, ports at three
     }
 
+    /// <summary>
+    /// <b>A device says what is in force there and which level put it there</b>: each variable by the level that
+    /// declared it or the policy that appended it, each policy by the nearest level that assigns it, an observed policy
+    /// as armed. One record, decided when the tree was composed.
+    /// </summary>
+    [Fact]
+    public async Task A_device_says_what_is_in_force_there_and_who_put_it_there()
+    {
+        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+            .Policy("deep", p => p.Where("Name == \"core-1\"").Append(a => a.Variables.Add(new SnmpVariableOptions { Name = "neighbours", Objects = { "lldpRemTable" } })))
+            .Policy("flapping", p => p.Observing("Object.Name == \"ifOperStatus.1\" && Value == 2").Audit("port 1 is flapping"))
+            .Environment("lab", lab => lab
+                .Variable("sysUpTime.0")
+                .Assign("deep")
+                .Scope("hq", hq => hq
+                    .Assign("flapping")
+                    .Target("core-1", "10.0.0.1", t => t.Variable("ifInOctets.1")))));
+
+        IReadOnlyList<FathomInForce> inForce = context.Environments.Targets["core-1"].InForce;
+
+        Assert.Equal(
+            ["Variable sysUpTime.0 at environment lab", "Variable ifInOctets.1 at target row", "Variable neighbours at policy deep",
+             "Policy deep at environment lab", "Policy flapping at scope lab/hq"],
+            inForce.Select(entry => $"{entry.Kind} {entry.Name} at {entry.AssignedAt}"));
+        Assert.Equal(["lldpRemTable"], inForce[2].Objects);
+        Assert.True(inForce[4].Armed);
+        Assert.False(inForce[3].Armed);
+    }
+
     /// <summary>Said again nearer with its own cadence, the same object is re-paced there, not pulled twice.</summary>
     [Fact]
     public async Task A_nearer_variable_repaces_the_same_object()
