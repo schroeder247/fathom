@@ -963,6 +963,7 @@ public abstract class FathomWatchCmdlet : FathomConfigurationCmdlet
 
     /// <summary>Which samples, in the sample grammar: <c>Object.Name == "ifOperStatus" &amp;&amp; Scope == "hq"</c>. Every sample when unset.</summary>
     [Parameter(Position = 1)]
+    [PredicateTransformation]
     public string? Where { get; set; }
 
     /// <summary>The sinks the watch feeds, by name.</summary>
@@ -1001,7 +1002,7 @@ public abstract class FathomWatchCmdlet : FathomConfigurationCmdlet
             {
                 watch.Rules.Add(new FathomLogRuleOptions
                 {
-                    When = rule["When"]?.ToString() ?? string.Empty,
+                    When = (rule["When"] is PSObject { BaseObject: var inner } ? inner : rule["When"]) is ScriptBlock when ? FathomPredicateText.Of(when, SessionState) : rule["When"]?.ToString() ?? string.Empty,
                     Level = rule["Level"] is { } level && Enum.TryParse(level.ToString(), ignoreCase: true, out LogLevel parsed) ? parsed : LogLevel.Information,
                     Message = rule["Message"]?.ToString() ?? string.Empty,
                 });
@@ -1087,10 +1088,12 @@ public abstract class FathomPolicyCmdlet : FathomConfigurationCmdlet
 
     /// <summary>Which devices: <c>Implements("LLDP-MIB")</c>, <c>Tag("role") == "core"</c>, <c>In("10.0.0.0/8")</c>.</summary>
     [Parameter]
+    [PredicateTransformation]
     public string? When { get; set; }
 
     /// <summary>Which samples put it in force, for a policy that reacts to what a device reports.</summary>
     [Parameter]
+    [PredicateTransformation]
     public string? Observed { get; set; }
 
     /// <summary>How long an observed policy stays in force after its last matching sample.</summary>
@@ -1310,6 +1313,7 @@ public abstract class FathomSinkCmdlet : FathomConfigurationCmdlet
 
     /// <summary>Which samples, in the plane's grammar.</summary>
     [Parameter]
+    [PredicateTransformation]
     public string? Where { get; set; }
 
     /// <summary>The kind's own words; on Set, the whole of them.</summary>
