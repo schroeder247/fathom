@@ -20,6 +20,8 @@ internal static class Index
                 new(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(123456)),
                 new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(name)),
                 new(Oid.Parse("1.3.6.1.2.1.2.1.0"), SnmpValue.Integer(interfaces)),
+                new(Oid.Parse("1.3.6.1.4.1.99999.7.2.1.3.1.1"), SnmpValue.Gauge32(4200)),   // a vendor's object, ACME-FAN-MIB (step 3)
+                new(Oid.Parse("1.3.6.1.4.1.99999.7.2.1.3.1.2"), SnmpValue.Gauge32(3900)),
             };
             for (int i = 1; i <= interfaces; i++)
             {

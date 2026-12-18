@@ -6,7 +6,7 @@ Prometheus `snmp_exporter` module. A variable set exports the same way.
 
 ## Prerequisites
 
-[Step 4](04-watch.md): a plan; `mib` (`context.Mib`); `core` from [step 2](02-the-environment.md). The exporters are
+[Step 5](05-watch.md): a plan; `mib` (`context.Mib`); `core` from [step 2](02-the-environment.md). The exporters are
 `src/Fathom.Snmp.Templates` (`using Fathom;` — the exporters share the root namespace).
 
 ## Zabbix

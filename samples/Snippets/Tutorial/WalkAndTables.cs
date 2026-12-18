@@ -5,7 +5,7 @@ using Fathom.Mibs;
 
 namespace Snippets.Tutorial;
 
-// docfx/articles/tutorial/03-walk-and-tables.md: a walk is a stream of samples; a table is those samples shaped into rows.
+// docfx/articles/tutorial/04-walk-and-tables.md: a walk is a stream of samples; a table is those samples shaped into rows.
 internal static class WalkAndTables
 {
     public static async Task WalkAsync(IFathomTargetNode core)

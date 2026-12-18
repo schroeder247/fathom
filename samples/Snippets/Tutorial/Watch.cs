@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Snippets.Tutorial;
 
-// docfx/articles/tutorial/04-watch.md: the environment polled on a plan, the stream queried, the plane shared.
+// docfx/articles/tutorial/05-watch.md: the environment polled on a plan, the stream queried, the plane shared.
 internal static class Watch
 {
     public static async Task ObserveAsync(FathomEnvironment environment, Func<FathomMonitor, Task> steps)

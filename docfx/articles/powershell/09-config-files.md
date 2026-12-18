@@ -220,7 +220,7 @@ same tree; without it, it describes the configuration and keeps the credential o
 ## The same configuration in code
 
 The C# side makes the same tree with `FathomContext.From(options)`, `FathomContext.From(configuration)` or
-`AddFathom()` on a host ([Configure from a file](../tutorial/05-configure-from-a-file.md)), and a service that
+`AddFathom()` on a host ([Configure from a file](../tutorial/06-configure-from-a-file.md)), and a service that
 runs it is [Run as a service](../how-to/run-as-a-service.md). What you wrote at the prompt is what it runs.
 
 ## Next steps

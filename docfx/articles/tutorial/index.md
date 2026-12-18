@@ -14,10 +14,10 @@ programs that do the same things end to end are `samples/Tour`, `samples/Cookboo
 | --- | --- | --- |
 | [1. Read a device](01-read-a-device.md) | name a device in a configuration and read it by name, then typed | the context is the front door |
 | [2. The environment](02-the-environment.md) | describe three devices as one configuration and read them with one verb | the tree, the cascade |
-| [3. Walk a subtree and read a table](03-walk-and-tables.md) | walk `ifTable`, read it as rows, typed rows and your own row type, diff two snapshots | a walk is a stream; a table is rows |
-| [4. Watch the environment](04-watch.md) | poll on a plan, query the stream with LINQ, read the status | monitors, the plane, rules |
-| [5. Configure from a file](05-configure-from-a-file.md) | bind the same configuration from YAML; follow it live; discover targets | the configuration is the tree |
-| [6. Names and MIBs](06-names-and-mibs.md) | resolve names both ways; add a vendor's modules | the MIB corpus |
+| [3. Your MIBs](03-your-mibs.md) | configure a vendor's MIB, read its objects by name, compile it into C# types | the MIB is the vocabulary |
+| [4. Walk a subtree and read a table](04-walk-and-tables.md) | walk `ifTable`, read it as rows, typed rows and your own row type, diff two snapshots | a walk is a stream; a table is rows |
+| [5. Watch the environment](05-watch.md) | poll on a plan, query the stream with LINQ, read the status | monitors, the plane, rules |
+| [6. Configure from a file](06-configure-from-a-file.md) | bind the same configuration from YAML; follow it live; discover targets | the configuration is the tree |
 | [7. Serve and proxy](07-serve-and-proxy.md) | serve a set as an agent; serve the plane as twins; replay history | the other side of the same engine |
 | [8. Export a template](08-export-a-template.md) | export a plan for Zabbix and a set for Prometheus | a plan is data |
 | [9. Keep history](09-keep-history.md) | keep the stream in a database and read it back | the store is a sink |
@@ -38,6 +38,8 @@ static ISnmpListener Serve(string name, int port, int interfaces)
         new(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(123456)),
         new(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(name)),
         new(Oid.Parse("1.3.6.1.2.1.2.1.0"), SnmpValue.Integer(interfaces)),
+        new(Oid.Parse("1.3.6.1.4.1.99999.7.2.1.3.1.1"), SnmpValue.Gauge32(4200)),   // a vendor's object, ACME-FAN-MIB (step 3)
+        new(Oid.Parse("1.3.6.1.4.1.99999.7.2.1.3.1.2"), SnmpValue.Gauge32(3900)),
     };
     for (int i = 1; i <= interfaces; i++)
     {

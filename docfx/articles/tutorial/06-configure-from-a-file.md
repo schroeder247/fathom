@@ -1,4 +1,4 @@
-# 5. Configure from a file
+# 6. Configure from a file
 
 The configuration of [step 2](02-the-environment.md) is the same words in a file. Any configuration provider binds it — YAML, JSON,
 environment variables, a secrets directory — and the tree follows the file while it runs.
@@ -159,4 +159,4 @@ demand), `Receivers`, `Agents`, `Watches`, `Sinks`, `Api`, `Logging`, `Exchange`
 
 ## Next steps
 
-[6. Names and MIBs](06-names-and-mibs.md): where the names come from, and your vendor's modules.
+[7. Serve and proxy](07-serve-and-proxy.md): the other side of the same engine.

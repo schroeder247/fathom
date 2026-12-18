@@ -7,7 +7,7 @@ Fathom's own; it is the worker-service shape with `AddFathom()` in it.
 
 ## Prerequisites
 
-- The [Configure from a file](../tutorial/05-configure-from-a-file.md) tutorial step: the configuration under a `Fathom` section, bound by `AddFathom()`.
+- The [Configure from a file](../tutorial/06-configure-from-a-file.md) tutorial step: the configuration under a `Fathom` section, bound by `AddFathom()`.
 - The `Microsoft.Extensions.Hosting.Systemd` and `Microsoft.Extensions.Hosting.WindowsServices` packages, and `Microsoft.Extensions.Configuration.KeyPerFile` for secrets as files.
 
 ## 1. The host
@@ -50,7 +50,7 @@ info: Microsoft.Hosting.Lifetime[0]
 The host's `Fathom` section: `appsettings.json` is the file the generic host reads with nothing added. The same
 words in code take `.AddFathom()`'s place in §1, and layer over a file when both are said; as YAML, the host adds
 the file first (`builder.Configuration.AddYamlFile("fathom.yaml")`, the provider
-[Configure from a file](../tutorial/05-configure-from-a-file.md) uses).
+[Configure from a file](../tutorial/06-configure-from-a-file.md) uses).
 
 # [C#](#tab/csharp)
 

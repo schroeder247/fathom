@@ -1,4 +1,4 @@
-# 3. Walk a subtree and read a table
+# 4. Walk a subtree and read a table
 
 A walk is a stream of samples; a table is those samples shaped into rows by what the MIB says a row is.
 
@@ -117,4 +117,4 @@ foreach (SnmpVariableDelta change in diff.Changed) Console.WriteLine(change);
 
 ## Next steps
 
-[4. Watch the environment](04-watch.md): the same tree, polled on a plan.
+[5. Watch the environment](05-watch.md): the same tree, polled on a plan.
