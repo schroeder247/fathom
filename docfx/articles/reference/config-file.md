@@ -1080,6 +1080,10 @@ hashtable the context was made from) or `default`; an origin is `default`, `envi
 `target row` or `policy <name>`. Secrets are withheld in every one. `fathom config validate --config fathom.yaml` exits
 `0` for a configuration that composes and `2` with the problem and its key for one that does not.
 
+The running tree says the same of a device as objects: `context.Environments.Targets["core-1"].InForce` lists each
+variable it pulls and each policy in force there (`Kind`, `Name`, `AssignedAt`, and a variable's `Objects` and
+`Interval`, a policy's `Armed`), outermost first, each with the level that assigned it or the policy that appended it.
+
 ## What stays in code
 
 Everything a file can carry is a key. Three things are not, deliberately, because they are code rather than data:
