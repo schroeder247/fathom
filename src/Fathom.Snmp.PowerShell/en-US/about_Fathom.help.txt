@@ -153,10 +153,10 @@ Get-Content -Path ./fathom.yaml
 Fathom:
   Environments:
     lab:
-      Interval: 00:00:30
+      Community: public
       Timeout: 00:00:02
       Retries: 1
-      Community: public
+      Interval: 00:00:30
       Scopes:
         dc-a:
           Targets:

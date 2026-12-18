@@ -74,11 +74,28 @@ public interface ISnmpReachWords : ISnmpWireWords
 /// It carries no behaviour and no words of its own. A member here is a member both option classes already
 /// have, with the same name and the same type — the interface states the overlap, it does not create it.
 /// </remarks>
-public interface IFathomScopeWords : ISnmpReachWords
+public interface IFathomScopeWords : IFathomLevelWords
 {
     /// <summary>What to call it; the configuration key when this is not set.</summary>
     string? Name { get; set; }
 
+    /// <summary>The scopes beneath this one.</summary>
+    IDictionary<string, FathomScopeOptions> Scopes { get; }
+
+    /// <summary>The targets held here.</summary>
+    IList<SnmpTargetOptions> Targets { get; }
+
+    /// <inheritdoc cref="FathomDiscoverOptions"/>
+    FathomDiscoverOptions? Discover { get; set; }
+}
+
+/// <summary>
+/// <b>What every level of the tree says</b> — an environment, a scope, a target alike: how to reach what is beneath
+/// (<see cref="ISnmpReachWords"/>), how often it polls, what it pulls, which policies are in force there and which it
+/// is exempt from. One level type: the three differ only in what they hold beneath them.
+/// </summary>
+public interface IFathomLevelWords : ISnmpReachWords
+{
     /// <summary>How often everything beneath polls, unless something nearer says otherwise, for a variable that names no cadence of its own.</summary>
     TimeSpan? Interval { get; set; }
 
@@ -88,17 +105,8 @@ public interface IFathomScopeWords : ISnmpReachWords
     /// <inheritdoc cref="FathomLoggingOptions"/>
     FathomLoggingOptions? Logging { get; set; }
 
-    /// <summary>The scopes beneath this one.</summary>
-    IDictionary<string, FathomScopeOptions> Scopes { get; }
-
-    /// <summary>What every target beneath polls, added to whatever the levels above poll: the variables, each its objects and its cadence.</summary>
+    /// <summary>What every target beneath pulls, added to whatever the levels above pull: the variables, each its objects and its cadence.</summary>
     IList<SnmpVariableOptions> Variables { get; }
-
-    /// <summary>The targets held here.</summary>
-    IList<SnmpTargetOptions> Targets { get; }
-
-    /// <inheritdoc cref="FathomDiscoverOptions"/>
-    FathomDiscoverOptions? Discover { get; set; }
 
     /// <summary>The policies assigned here, by name: in force for everything beneath.</summary>
     IList<string> Policies { get; }

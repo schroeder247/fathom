@@ -46,9 +46,14 @@ Get-Content -Path ./fathom.yaml
 Fathom:
   Environments:
     lab:
+      Community: '***'
       Timeout: 00:00:02
       Retries: 1
-      Community: '***'
+      Variables:
+      - Name: ports
+        Objects:
+        - ifOperStatus
+        Interval: 00:00:01
       Scopes:
         dc-a:
           Targets:
@@ -56,11 +61,6 @@ Fathom:
             Name: core-1
           - Address: 127.0.0.1:1162
             Name: core-2
-      Variables:
-      - Name: ports
-        Objects:
-        - ifOperStatus
-        Interval: 00:00:01
 ```
 
 ## The status
@@ -208,9 +208,13 @@ Get-Content -Path ./fathom.yaml
 Fathom:
   Environments:
     lab:
+      Community: '***'
       Timeout: 00:00:01
       Retries: 0
-      Community: '***'
+      Variables:
+      - Objects:
+        - sysUpTime
+        Interval: 00:00:01
       Scopes:
         dc-a:
           Targets:
@@ -220,10 +224,6 @@ Fathom:
             Name: core-2
           - Address: 127.0.0.1:1
             Name: edge-9
-      Variables:
-      - Objects:
-        - sysUpTime
-        Interval: 00:00:01
 ```
 
 ## The stream is the C# side

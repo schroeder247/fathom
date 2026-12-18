@@ -155,9 +155,9 @@ Get-Content -Path ./fathom.yaml
 Fathom:
   Environments:
     lab:
+      Community: '***'
       Timeout: 00:00:01
       Retries: 0
-      Community: '***'
       Scopes:
         dc-a:
           Targets:

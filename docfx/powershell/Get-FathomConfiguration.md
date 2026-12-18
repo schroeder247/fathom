@@ -130,9 +130,9 @@ Get-Content -Path ./fathom.yaml
 Fathom:
   Environments:
     lab:
+      Community: '***'
       Timeout: 00:00:02
       Retries: 1
-      Community: '***'
       Scopes:
         dc-a:
           Timeout: 00:00:05
@@ -154,9 +154,9 @@ Get-FathomConfiguration -AsHashtable | ConvertTo-Json -Depth 32
 {
   "Environments": {
     "lab": {
+      "Community": "***",
       "Timeout": "00:00:02",
       "Retries": 1.0,
-      "Community": "***",
       "Scopes": {
         "dc-a": {
           "Timeout": "00:00:05",

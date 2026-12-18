@@ -81,9 +81,9 @@ Get-SnmpValue -Target core-1 -Object sysName | Format-Table -Property Target, Ob
 Fathom:
   Environments:
     lab:
+      Community: public
       Timeout: 00:00:02
       Retries: 1
-      Community: public
       Scopes:
         dc-a:
           Targets:
