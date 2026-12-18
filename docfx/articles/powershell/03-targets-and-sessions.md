@@ -87,29 +87,17 @@ core-2             sysUpTimeInstance            3.04:05:06.00
 
 ## Write the configuration
 
-`Set-FathomContext` writes the configuration. `-Path` reads a file, as in step 0; `-Properties` takes the whole
-tree as a hashtable — the same tree the file holds. Here the environment says the timeout, the scope says the
-retries, and `core-2` says its own of both:
+The configuration is written a section at a time, each with its own cmdlets: `Add-FathomEnvironment`,
+`Add-FathomScope` and `Add-SnmpTarget` put a level in, and `Set-` and `Remove-` change and take out what is
+there. Start from an empty context with `New-FathomContext | Set-FathomContext`. Here the environment says the
+timeout, the scope says the retries, and `core-2` says its own of both:
 
 ```powershell
-$properties = @{
-    Environments = @{
-        lab = @{
-            Community = 'public'
-            Timeout   = '00:00:03'
-            Scopes    = @{
-                'dc-a' = @{
-                    Retries = 2
-                    Targets = @{
-                        'core-1' = @{ Address = '127.0.0.1:1161' }
-                        'core-2' = @{ Address = '127.0.0.1:1162'; Channel = @{ Timeout = '00:00:01'; Retries = 0 } }
-                    }
-                }
-            }
-        }
-    }
-}
-Set-FathomContext -Properties $properties
+New-FathomContext | Set-FathomContext
+Add-FathomEnvironment -Name lab -Community public -Timeout 3s | Out-Null
+Add-FathomScope -Environment lab -Path dc-a -Retries 2 | Out-Null
+Add-SnmpTarget -Name core-1 -Address 127.0.0.1:1161 -Environment lab -Scope dc-a | Out-Null
+Add-SnmpTarget -Name core-2 -Address 127.0.0.1:1162 -Environment lab -Scope dc-a -Timeout 1s -Retries 0 | Out-Null
 (Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, Timeout, Retries
 ```
 
@@ -121,7 +109,7 @@ core-2 00:00:01       0
 ```
 
 `core-1` got the environment's timeout and the scope's retries; `core-2` said its own, and the nearest word
-wins. A target's row says the words of the conversation under `Channel`, since the row itself is the device. Inside a hashtable an interval is written as a literal (`'00:00:03'`); see
+wins. An interval is written with its unit (`3s`, `1m`); see
 [about_Fathom](../../powershell/about_Fathom.md#intervals) for the forms a parameter takes.
 
 The context's configuration is its `Options`, and `Export-FathomConfiguration` writes it as the YAML a file says
@@ -146,9 +134,8 @@ Fathom:
               Address: 127.0.0.1:1161
             core-2:
               Address: 127.0.0.1:1162
-              Channel:
-                Timeout: 00:00:01
-                Retries: 0
+              Timeout: 00:00:01
+              Retries: 0
 ```
 
 Written with `-IncludeSecret`, the file is a working configuration: `Set-FathomContext -Path ./fathom.yaml` makes
@@ -172,14 +159,12 @@ The lab answers `public` only, and a wrong community is silence.
 
 ## Edit the configuration while it runs
 
-Keys given alone write the current context in place: nothing is disposed, and the tree follows. A key
-replaces its whole section, so `-Environments` gives the whole environment — here with a third target,
-`edge-1`, at an address where nothing answers:
+Every noun cmdlet writes the current context in place: nothing is disposed, and the tree follows. Here a third
+target, `edge-1`, goes in at an address where nothing answers:
 
 ```powershell
 $ctx = Get-FathomContext
-$properties.Environments.lab.Scopes['dc-a'].Targets['edge-1'] = @{ Address = '127.0.0.1:1'; Channel = @{ Timeout = '00:00:01'; Retries = 0 } }
-Set-FathomContext -Environments $properties.Environments
+Add-SnmpTarget -Name edge-1 -Address 127.0.0.1:1 -Environment lab -Scope dc-a -Timeout 1s -Retries 0 | Out-Null
 [object]::ReferenceEquals($ctx, (Get-FathomContext))
 $ctx.Environments.Targets.Name
 ```
@@ -209,15 +194,16 @@ Get-SnmpValue: '127.0.0.1:1' did not answer within 1s
 ```
 
 To ask which targets answer without an error, pipe the tree into `Test-SnmpTarget`
-([step 11](11-compare-and-test.md)). A key the configuration does not have is refused naming it, and nothing
+([step 11](11-compare-and-test.md)). A word the configuration refuses is refused naming it, and nothing
 changes:
 
 ```powershell
-Set-FathomContext -Watches @{ system = @{ Objcets = 'sysName' } }
+Set-SnmpTarget -Name edge-1 -Retries -1
 ```
 
 ```Output
-Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomWatchOptions: 'Objcets'
+Set-SnmpTarget: the Fathom configuration is not usable:
+  • Fathom:Environments:lab:Scopes:dc-a:Targets:edge-1: Retries: The field SnmpChannelOptions.Retries must be between 0 and 16.
 ```
 
 ## Back to the lab's configuration

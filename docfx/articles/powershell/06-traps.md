@@ -15,8 +15,10 @@ cmdlet: this step sends with the SDK's own verbs from the prompt, through the co
 ## Declare a receiver
 
 ```powershell
-Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 256 } }
-$receiver = (Get-FathomContext).Receivers.Create('traps')
+$ctx = Get-FathomContext
+$ctx['Receivers:traps:Bind'] = '127.0.0.1:0'
+$ctx['Receivers:traps:Buffer'] = 256
+$receiver = $ctx.Receivers.Create('traps')
 $receiver.EndPoint.Address.ToString()
 ```
 
@@ -24,7 +26,7 @@ $receiver.EndPoint.Address.ToString()
 127.0.0.1
 ```
 
-`Bind` is where it listens: port 0 takes any free port, and a real manager binds 162, which needs
+A section with no cmdlet of its own is written through the context by its key path, in place. `Bind` is where it listens: port 0 takes any free port, and a real manager binds 162, which needs
 privileges. `Buffer` is how many notifications it holds for a reader that has not caught up, and `WhenFull`
 what it does beyond that. `Create` opens the socket on first use and hands the same receiver back each time.
 

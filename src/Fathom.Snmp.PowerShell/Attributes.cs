@@ -97,7 +97,7 @@ public sealed class IntervalTransformationAttribute : ArgumentTransformationAttr
     // A bare number is seconds -- the one form a configuration does not take, because there a number is as likely a
     // count -- and every written unit is the SDK's own rule (FathomDuration), so the shell and a configuration agree
     // on what `500ms` and `5m` mean.
-    private static TimeSpan Parse(string text)
+    internal static TimeSpan Parse(string text)
     {
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
             return TimeSpan.FromSeconds(seconds);
@@ -127,7 +127,7 @@ public sealed class FathomConfigurationTransformationAttribute : ArgumentTransfo
 /// Bind a configuration in whatever form the shell holds it. A hashtable — the form PowerShell writes — becomes
 /// the framework's own configuration through the one flattening every form goes through
 /// (<see cref="FathomConfiguration.ToConfiguration"/>); a <see cref="FathomContext"/> already <i>is</i> one, so
-/// <c>Get-FathomContext | Set-FathomContext -Interval 30s</c> builds on the current configuration. Values the shell
+/// <c>Get-FathomContext | Export-FathomConfiguration</c> writes the current configuration. Values the shell
 /// wrapped in <see cref="PSObject"/> are unwrapped on the way, so the SDK only ever sees plain values.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]

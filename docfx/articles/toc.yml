@@ -146,8 +146,6 @@
       href: powershell/11-compare-and-test.md
     - name: 12. Build a configuration in the shell
       href: powershell/12-build-a-configuration.md
-    - name: 13. Explore the drive
-      href: powershell/13-explore-the-drive.md
 - name: Cookbook
   href: cookbook.md
 - name: Reference

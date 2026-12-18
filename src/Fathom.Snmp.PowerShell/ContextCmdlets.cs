@@ -187,107 +187,38 @@ public abstract class FathomCmdlet : PSCmdlet
 }
 
 /// <summary>
-/// <b>Set the session's root context.</b> Given a configuration — a hashtable through <c>-Properties</c>, the
-/// escape hatch that takes the whole tree at once, the same tree a YAML or JSON file is; a file through
-/// <c>-Path</c>; or a context through the pipeline — it becomes the session's root, the previous one disposed.
-/// Given only keys — <c>-Name</c>, <c>-Interval</c>, <c>-Scopes</c>, <c>-Targets</c>, <c>-Watch</c>… are the
-/// configuration's own top-level keys, offered by tab completion, typed as the keys are — the <i>current</i> context
-/// is written in place: the keys go into its configuration, validated as it would then stand, and everything bound
-/// to it follows. <c>$ctx = Get-FathomContext; Set-FathomContext -Interval 30s</c> leaves <c>$ctx</c> the same object
-/// with a new interval. Keys given beside a configuration apply to the new context the same way.
+/// <b>Make a context the session's.</b> A file through <c>-Path</c>, read and followed as it is saved; or a context
+/// through the pipeline, as <c>New-FathomContext</c> makes one. It becomes the session's root, and the previous one ends
+/// its polls first. What is in a context is written with the noun cmdlets (<c>Add-SnmpTarget</c>, <c>Set-FathomScope</c>…),
+/// not here.
 /// </summary>
 /// <example>
-///   <code>Set-FathomContext -Name lab -Interval 30s -Targets @{ Name = 'core-1'; Address = '10.0.0.1' } -Watch @{ Objects = 'sysUpTime.0' }</code>
+///   <code>Set-FathomContext -Path ./fathom.yaml</code>
 /// </example>
-[Cmdlet(VerbsCommon.Set, "FathomContext", DefaultParameterSetName = "Configuration")]
+[Cmdlet(VerbsCommon.Set, "FathomContext", DefaultParameterSetName = "Context")]
 [OutputType(typeof(FathomContext))]
-public sealed class SetFathomContextCommand : PSCmdlet, IDynamicParameters
+public sealed class SetFathomContextCommand : PSCmdlet
 {
-    private RuntimeDefinedParameterDictionary? _keys;
-
-    /// <summary>The configuration, as a hashtable — or a context to build on.</summary>
-    [Parameter(Position = 0, ParameterSetName = "Configuration", ValueFromPipeline = true)]
-    [ConfigurationTransformation]
-    public IConfiguration? Properties { get; set; }
-
-    /// <summary>The configuration, as a JSON or YAML file (<c>fathom.yaml</c>) with a <c>Fathom</c> root.</summary>
-    [Parameter(Mandatory = true, ParameterSetName = "File", ValueFromPipelineByPropertyName = true)]
+    /// <summary>The configuration file (<c>fathom.yaml</c>, JSON too) with a <c>Fathom</c> root.</summary>
+    [Parameter(Mandatory = true, Position = 0, ParameterSetName = "File", ValueFromPipelineByPropertyName = true)]
     [Alias("PSPath", "FullName")]
     public string Path { get; set; } = string.Empty;
 
-    /// <summary>
-    /// The configuration as JSON text: its own shape, as <c>Get-FathomConfiguration -AsHashtable | ConvertTo-Json</c> writes
-    /// it, or a whole file's, its <c>Fathom</c> root and all.
-    /// </summary>
-    [Parameter(Mandatory = true, ParameterSetName = "Json")]
-    public string Json { get; set; } = string.Empty;
+    /// <summary>The context to make the session's, as <c>New-FathomContext</c> made it.</summary>
+    [Parameter(Mandatory = true, ParameterSetName = "Context", ValueFromPipeline = true)]
+    public FathomContext Context { get; set; } = null!;
 
     /// <summary>Also write the context to the pipeline.</summary>
     [Parameter]
     public SwitchParameter PassThru { get; set; }
 
     /// <inheritdoc/>
-    public object GetDynamicParameters() => _keys ??= FathomConfigurationParameters.Define();
-
-    // The parameters named on the command line: at BeginProcessing the bound set holds only those, before any
-    // pipeline record binds more.
-    private HashSet<string> _named = [];
-
-    /// <inheritdoc/>
-    protected override void BeginProcessing()
-        => _named = new HashSet<string>(MyInvocation.BoundParameters.Keys, StringComparer.OrdinalIgnoreCase);
-
-    /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        // A file is watched: save it, and the context's tree follows -- the same reload the framework gives a host's appsettings.
-        IConfiguration? given = ParameterSetName switch
-        {
-            "File" => FathomConfigurationFiles.Read(GetUnresolvedProviderPathFromPSPath(Path), reloadOnChange: true),
-            "Json" => FathomConfigurationFiles.FromJson(Json),
-            _ => Properties,
-        };
-        System.Collections.IDictionary keys = _keys is null ? new Dictionary<string, object?>() : FathomConfigurationParameters.Given(_keys);
-
-        // A configuration piped in also binds its own sections to the key parameters, by property name -- the same
-        // sections, as option objects. It already is those sections, and a section written replaces the
-        // section, so only the keys named on the command line apply to it.
-        if (given is not null && !_named.Contains(nameof(Properties)) && !_named.Contains(nameof(Path)) && !_named.Contains(nameof(Json)))
-            keys = keys.Keys.Cast<string>().Where(_named.Contains).ToDictionary(key => key, key => keys[key], StringComparer.OrdinalIgnoreCase);
-
-        FathomContext context;
-        if (given is null)
-        {
-            // Keys alone: the current context, written in place. Nothing is disposed; what follows the configuration follows.
-            context = FathomContexts.Current(Runspace.DefaultRunspace);
-            if (keys.Count > 0) context.Set(keys);
-        }
-        else
-        {
-            try
-            {
-                context = FathomContext.From(given, PowerShellLog.Compose);
-            }
-            catch
-            {
-                if (ParameterSetName == "File") (given as IDisposable)?.Dispose();
-                throw;
-            }
-
-            if (ParameterSetName == "File" && given is IDisposable read) FathomContexts.Owning(context, read);   // the file's root: the session's now
-            try
-            {
-                if (keys.Count > 0) context.Set(keys);
-            }
-            catch
-            {
-                FathomContexts.End(context);
-                throw;
-            }
-
-            FathomContexts.Set(Runspace.DefaultRunspace, FathomContexts.Started(context));
-        }
-
+        FathomContext context = ParameterSetName == "Context"
+            ? Context
+            : FathomContexts.Started(FathomContexts.Read(GetUnresolvedProviderPathFromPSPath(Path)));
+        FathomContexts.Set(Runspace.DefaultRunspace, context);
         this.WriteLog(context);                                                          // what starting it said: a sink fed, a sink refused
         if (PassThru) WriteObject(context);
     }

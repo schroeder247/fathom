@@ -28,7 +28,7 @@ A context that was not read from a file asks for -Path rather than guess where t
 
 ### EXAMPLE 1
 ```powershell
-Set-FathomContext -Environments @{ lab = @{ Retries = 3 } }
+Set-FathomEnvironment -Name lab -Retries 3 | Out-Null
 (Get-FathomContext).IsModified
 Save-FathomContext
 (Get-FathomContext).IsModified

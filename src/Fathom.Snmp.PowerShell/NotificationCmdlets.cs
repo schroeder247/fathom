@@ -69,7 +69,7 @@ public sealed class ReceiveSnmpTrapCommand : FathomCmdlet
         {
             1 => names.Single(),
             0 => throw new PSInvalidOperationException(
-                "the context declares no receiver: give it one (Set-FathomContext -Receivers @{ traps = @{ Bind = '0.0.0.0:162' } }, or Receivers: in the configuration) before receiving"),
+                "the context declares no receiver: give it one ($ctx['Receivers:traps:Bind'] = '0.0.0.0:162', or Receivers: in the configuration) before receiving"),
             _ => throw new PSArgumentException(
                 $"the context declares {names.Count} receivers ({string.Join(", ", names.Order(StringComparer.OrdinalIgnoreCase))}): say which with -Receiver"),
         };

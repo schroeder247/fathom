@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **A logging word written into a running context is in force at once.** The configuration's `Logging` words become the
+  host's filter and buffer rules again whenever the context changes, not only at start.
+
 - **The context, a noun at a time.** `Get-`, `Add-`, `Set-` and `Remove-` for every section a configuration holds:
   `FathomEnvironment`, `FathomScope`, `SnmpTarget`, `SnmpUser`, `FathomWatch`, `FathomPolicy` and `FathomSink`. Each
   writes straight into the session's context (or `-Context`), validated and announced once per pipeline, so what is
@@ -925,6 +928,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **One way into the context, and the drive is gone.** `Set-FathomContext` takes a file (`-Path`) or a context piped in
+  (`New-FathomContext | Set-FathomContext`); its `-Properties` hashtable, `-Json` text and per-section key parameters
+  (`-Environments`, `-Watches`, `-Security`…) are removed, and so is `Import-FathomConfiguration` (use
+  `New-FathomContext -Path`) and the `Fathom:` drive (use `Get-SnmpTarget`, `Get-SnmpNeighbor`, `Get-SnmpArpEntry`,
+  `Get-SnmpIdentity`). Each section is written with its noun cmdlets; one with no noun by its key path through the
+  context, `$ctx['Receivers:traps:Bind'] = '127.0.0.1:0'`.
 
 - **`New-FathomConfiguration` is gone, and the `Add-*` cmdlets write the context.** The builder verbs no longer take or
   pipe a `-Configuration` object: `Add-FathomEnvironment`, `Add-FathomScope`, `Add-SnmpTarget`, `Add-SnmpUser`,

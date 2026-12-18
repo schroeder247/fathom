@@ -265,8 +265,10 @@ public static class FathomServiceCollectionExtensions
         });
         // The configuration's logging blocks become filter rules on the host's logging, live-reloaded with the options.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<LoggerFilterOptions>, FathomLoggingFilters>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOptionsChangeTokenSource<LoggerFilterOptions>, FathomOptionsFollowing<LoggerFilterOptions>>());
         // -- and its Buffer words become rules on the host's log buffer, when the host adds one.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<Microsoft.Extensions.Diagnostics.Buffering.GlobalLogBufferingOptions>, FathomLoggingBuffers>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOptionsChangeTokenSource<Microsoft.Extensions.Diagnostics.Buffering.GlobalLogBufferingOptions>, FathomOptionsFollowing<Microsoft.Extensions.Diagnostics.Buffering.GlobalLogBufferingOptions>>());
 
         // One engine cache for the process: USM engine state is per (endpoint, user) and discovering it
         // is a round trip, so it must outlive the channels that use it.

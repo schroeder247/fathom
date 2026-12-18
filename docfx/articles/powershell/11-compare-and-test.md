@@ -109,25 +109,11 @@ Every target of the context, one line each, none of them a failure. The configur
 where nothing listens:
 
 ```powershell
-$properties = @{
-    Environments = @{
-        lab = @{
-            Community = 'public'
-            Timeout   = '1s'
-            Retries   = 0
-            Scopes    = @{
-                'dc-a' = @{
-                    Targets = @{
-                        'core-1' = @{ Address = '127.0.0.1:1161' }
-                        'core-2' = @{ Address = '127.0.0.1:1162' }
-                        'edge-9' = @{ Address = '127.0.0.1:1' }
-                    }
-                }
-            }
-        }
-    }
-}
-Set-FathomContext -Properties $properties
+New-FathomContext | Set-FathomContext
+Add-FathomEnvironment -Name lab -Community public -Timeout 1s -Retries 0 | Out-Null
+Add-SnmpTarget -Name core-1 -Address 127.0.0.1:1161 -Environment lab -Scope dc-a | Out-Null
+Add-SnmpTarget -Name core-2 -Address 127.0.0.1:1162 -Environment lab -Scope dc-a | Out-Null
+Add-SnmpTarget -Name edge-9 -Address 127.0.0.1:1 -Environment lab -Scope dc-a | Out-Null
 (Get-FathomContext).Environments | Test-SnmpTarget | Sort-Object -Property Target | Format-Table -Property Target, Reachable, Answers, SysName, Error
 ```
 
@@ -144,7 +130,7 @@ The probes run side by side and arrive in whatever order they finish, so the lis
 wrong passphrase is not: the agent reports the bad digest); the rest of
 `Test-SnmpTarget`'s forms are on [its reference page](../../powershell/Test-SnmpTarget.md).
 
-The configuration that `-Properties` set, as a file says it:
+The configuration those cmdlets wrote, as a file says it:
 
 ```powershell
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml

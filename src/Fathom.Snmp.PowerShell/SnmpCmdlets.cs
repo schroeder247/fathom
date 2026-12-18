@@ -282,7 +282,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
             IReadOnlyDictionary<string, UsmUser> users = FathomEnvironmentComposition.Users(Session.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<FathomConfiguration>>().CurrentValue.Security);   // the credentials themselves, deliberately: Options withholds them
             if (!users.TryGetValue(user, out UsmUser? known))
                 throw new PSArgumentException(
-                    $"'{user}' is not a user the context declares; declare it with Set-FathomContext -Security (known: {(users.Count == 0 ? "none" : string.Join(", ", users.Keys))})");
+                    $"'{user}' is not a user the context declares; declare it with Add-SnmpUser (known: {(users.Count == 0 ? "none" : string.Join(", ", users.Keys))})");
             target = target with { Version = SnmpVersion.V3, User = known };
         }
 
@@ -1012,7 +1012,6 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
         ISnmpChannel channel = Session.Channels.Create(device);
         WriteProgress(new ProgressRecord(1, "Setting SNMP values", $"{target.Name} on {device.Name}") { CurrentOperation = $"{++_set:N0} so far" });
         WriteAll(channel.SetAsync([new Varbind(target.Oid, value)]).Select(object (sample) => sample));
-        FathomProvider.Forget();                                                     // the drive shows what is there now
     }
 
     private int _set;

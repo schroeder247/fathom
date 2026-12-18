@@ -58,7 +58,6 @@
         'Remove-FathomSink',
         'Set-SnmpIdentify',
         'Export-FathomConfiguration',
-        'Import-FathomConfiguration',
         'Get-SnmpIdentity',
         'Get-SnmpNeighbor',
         'Get-SnmpLink',
