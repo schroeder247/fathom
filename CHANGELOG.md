@@ -6,6 +6,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **A sample carries its target's tags.** `SnmpVariableSample.Tags` and `Tag(key)` are stamped by the target node
+  with the target as the tree settled it, so a watch's `Where` (and any sample predicate) selects by them:
+  `Tag("role") == "core"`.
+
+- **A cmdlet variable has a name.** `-Variables` on Add-FathomEnvironment, Add-FathomScope and Add-SnmpTarget, and
+  `Add-FathomPolicy -Add @{ Variables }`, take an object's name (a variable of it, named after it) or a hashtable of a
+  variable's own keys: `@{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' }`.
+
 - **HMAC-SHA-224 (RFC 7860 `usmHMAC128SHA224AuthProtocol`).** `AuthProtocol.HmacSha224`, read as `SHA-224` on every
   face: 28-octet keys, a 16-octet MAC. .NET ships no SHA-224, so it is the one hash Fathom computes itself, held to
   FIPS 180-4's examples and RFC 4231's HMAC vectors; every other algorithm is still the platform's.

@@ -107,6 +107,40 @@ public sealed class BuilderTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// <b>A variable is an object's name, or a hashtable of its own keys</b>: a name is a variable of that object named
+    /// after it; a hashtable says its name, objects and cadence as the file's <c>Variables:</c> entry does.
+    /// </summary>
+    [Fact]
+    public void A_variable_is_a_name_or_a_hashtable_of_its_keys()
+    {
+        var built = (FathomConfiguration)Run("""
+            New-FathomConfiguration |
+                Add-FathomEnvironment lab -Variables sysUpTime.0, @{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' } |
+                Add-FathomPolicy deep -Effect Append -Add @{ Variables = @{ Name = 'neighbours'; Objects = 'lldpRemTable', 'lldpLocPortTable' } }
+            """).Single().BaseObject;
+
+        IList<SnmpVariableOptions> variables = built.Environments["lab"].Variables;
+        Assert.Equal(["sysUpTime.0", "cpu"], variables.Select(v => v.Name));
+        Assert.Equal(["hrProcessorLoad"], variables[1].Objects);
+        Assert.Equal(TimeSpan.FromSeconds(30), variables[1].Interval);
+        SnmpVariableOptions neighbours = Assert.Single(built.Policies["deep"].Add!.Variables);
+        Assert.Equal(("neighbours", 2), (neighbours.Name, neighbours.Objects.Count));
+    }
+
+    /// <summary>A hashtable key a variable does not have is refused by its name, as the file's binder refuses it.</summary>
+    [Fact]
+    public void A_variable_key_it_does_not_have_is_refused_by_its_name()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("New-FathomConfiguration | Add-FathomEnvironment lab -Variables @{ Objcets = 'sysUpTime' }");
+        shell.Invoke();
+
+        Assert.True(shell.HadErrors);
+        Assert.Contains("Objcets", string.Join("; ", shell.Streams.Error.Select(e => e.ToString())), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A Modify policy's <c>-Set</c> takes every word the configuration's policy <c>Set</c> does: the walk's page
     /// size and the breaker's section too, not only the reach and cadence words.
     /// </summary>
