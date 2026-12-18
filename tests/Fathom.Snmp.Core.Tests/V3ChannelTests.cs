@@ -238,6 +238,22 @@ public class V3ChannelTests
         Assert.Single(await DrainAsync(channel.GetAsync(["1.3.6.1.2.1.1.5.0"])));
     }
 
+    /// <summary>
+    /// RFC 7860's usmHMAC128SHA224AuthProtocol, which .NET has no SHA-224 for, authenticates end to end: keys localized
+    /// with SHA-224, a 16-octet MAC, and AES on top.
+    /// </summary>
+    [Fact]
+    public async Task A_sha_224_user_reads()
+    {
+        UsmUser user = UsmUsers.Define("operator", u => u.WithAuth(AuthProtocol.HmacSha224, "auth-pass-1234").WithPriv(PrivProtocol.Aes128, "priv-pass-1234"));
+        var agent = new V3Agent(user);
+        await using V3SnmpChannel channel = Channel(agent, user);
+
+        Assert.Single(await DrainAsync(channel.GetAsync(["1.3.6.1.2.1.1.5.0"])));
+        Assert.Equal(28, UsmCrypto.KeyLength(AuthProtocol.HmacSha224));
+        Assert.True(UsmCrypto.IsSupported(AuthProtocol.HmacSha224));
+    }
+
     /// <summary>A walk over v3 is GETBULK in a loop (RFC 3416 §4.2.3), and it still yields as it goes.</summary>
     [Fact]
     public async Task A_v3_walk_streams()

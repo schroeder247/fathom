@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **HMAC-SHA-224 (RFC 7860 `usmHMAC128SHA224AuthProtocol`).** `AuthProtocol.HmacSha224`, read as `SHA-224` on every
+  face: 28-octet keys, a 16-octet MAC. .NET ships no SHA-224, so it is the one hash Fathom computes itself, held to
+  FIPS 180-4's examples and RFC 4231's HMAC vectors; every other algorithm is still the platform's.
+
 - **SNMP-TLS-TM-MIB's outgoing tables (RFC 6353 §5.3.1, §7).** `SnmpTlsTargetMap` says, per target, which certificate a
   TLS or DTLS session presents (`snmpTlstmParamsTable`) and how the agent is known: a pinned fingerprint, or an identity
   its validated certificate must carry, `*` for any (`snmpTlstmAddrTable`). `Options(targets)` is what a

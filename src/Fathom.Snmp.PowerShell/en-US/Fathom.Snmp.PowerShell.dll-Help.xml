@@ -2079,6 +2079,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
             <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacMd5</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha1</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha224</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha256</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha384</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha512</command:parameterValue>
@@ -2163,6 +2164,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
             <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacMd5</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha1</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha224</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha256</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha384</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha512</command:parameterValue>
@@ -2219,12 +2221,13 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Auth</maml:name>
         <maml:description>
-          <maml:para>The authentication protocol, by net-snmp's name or the enumeration's: `MD5` (`HmacMd5`), `SHA` (`HmacSha1`), `SHA-256` (`HmacSha256`), `SHA-384` (`HmacSha384`) or `SHA-512` (`HmacSha512`), in any case. `None`, the default, is noAuthNoPriv.</maml:para>
+          <maml:para>The authentication protocol, by net-snmp's name or the enumeration's: `MD5` (`HmacMd5`), `SHA` (`HmacSha1`), `SHA-224` (`HmacSha224`), `SHA-256` (`HmacSha256`), `SHA-384` (`HmacSha384`) or `SHA-512` (`HmacSha512`), in any case. `None`, the default, is noAuthNoPriv.</maml:para>
         </maml:description>
         <command:parameterValueGroup>
           <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
           <command:parameterValue required="false" variableLength="false">HmacMd5</command:parameterValue>
           <command:parameterValue required="false" variableLength="false">HmacSha1</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacSha224</command:parameterValue>
           <command:parameterValue required="false" variableLength="false">HmacSha256</command:parameterValue>
           <command:parameterValue required="false" variableLength="false">HmacSha384</command:parameterValue>
           <command:parameterValue required="false" variableLength="false">HmacSha512</command:parameterValue>
@@ -2460,6 +2463,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
             <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacMd5</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha1</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">HmacSha224</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha256</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha384</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">HmacSha512</command:parameterValue>
@@ -2500,12 +2504,13 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="1" aliases="none">
         <maml:name>Auth</maml:name>
         <maml:description>
-          <maml:para>The authentication protocol whose hash expands the passphrase, by net-snmp's name or the enumeration's: `MD5` (`HmacMd5`), `SHA` (`HmacSha1`), `SHA-256` (`HmacSha256`), `SHA-384` (`HmacSha384`) or `SHA-512` (`HmacSha512`), in any case. `None` is refused.</maml:para>
+          <maml:para>The authentication protocol whose hash expands the passphrase, by net-snmp's name or the enumeration's: `MD5` (`HmacMd5`), `SHA` (`HmacSha1`), `SHA-224` (`HmacSha224`), `SHA-256` (`HmacSha256`), `SHA-384` (`HmacSha384`) or `SHA-512` (`HmacSha512`), in any case. `None` is refused.</maml:para>
         </maml:description>
         <command:parameterValueGroup>
           <command:parameterValue required="false" variableLength="false">None</command:parameterValue>
           <command:parameterValue required="false" variableLength="false">HmacMd5</command:parameterValue>
           <command:parameterValue required="false" variableLength="false">HmacSha1</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">HmacSha224</command:parameterValue>
           <command:parameterValue required="false" variableLength="false">HmacSha256</command:parameterValue>
           <command:parameterValue required="false" variableLength="false">HmacSha384</command:parameterValue>
           <command:parameterValue required="false" variableLength="false">HmacSha512</command:parameterValue>
