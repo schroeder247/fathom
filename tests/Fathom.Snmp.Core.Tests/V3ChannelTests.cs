@@ -373,10 +373,9 @@ public class V3ChannelTests
                 new("Fathom:Security:Users:0:AuthPassword", "auth-pass-1234"),
                 new("Fathom:Security:Users:0:Priv", "Aes128"),
                 new("Fathom:Security:Users:0:PrivPassword", "priv-pass-1234"),
-                new("Fathom:Environments:lab:Targets:0:Address", "10.0.0.1"),
-                new("Fathom:Environments:lab:Targets:0:Name", "core-1"),
-                new("Fathom:Environments:lab:Targets:0:Version", "V3"),
-                new("Fathom:Environments:lab:Targets:0:User", "operator"),
+                new("Fathom:Environments:lab:Targets:core-1:Address", "10.0.0.1"),
+                new("Fathom:Environments:lab:Targets:core-1:Version", "V3"),
+                new("Fathom:Environments:lab:Targets:core-1:User", "operator"),
             ]).Build().GetSection("Fathom"))
             .BuildValidated();
 
@@ -405,9 +404,9 @@ public class V3ChannelTests
             new ServiceCollection()
                 .AddFathom(new ConfigurationBuilder().AddInMemoryCollection(
                 [
-                    new("Fathom:Environments:lab:Targets:0:Address", "10.0.0.1"),
-                    new("Fathom:Environments:lab:Targets:0:Version", "V3"),
-                    new("Fathom:Environments:lab:Targets:0:User", "nobody"),
+                    new("Fathom:Environments:lab:Targets:core-1:Address", "10.0.0.1"),
+                    new("Fathom:Environments:lab:Targets:core-1:Version", "V3"),
+                    new("Fathom:Environments:lab:Targets:core-1:User", "nobody"),
                 ]).Build().GetSection("Fathom"))
                 .BuildValidated()
                 .GetRequiredService<FathomEnvironments>());

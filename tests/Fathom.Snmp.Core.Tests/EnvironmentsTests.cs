@@ -183,10 +183,10 @@ public sealed class EnvironmentsTests
                 ["acme"] = new System.Collections.Hashtable
                 {
                     ["Timeout"] = "00:00:09",
-                    ["Targets"] = new object[]
+                    ["Targets"] = new System.Collections.Hashtable
                     {
-                        new System.Collections.Hashtable { ["Name"] = "core-1", ["Address"] = "10.40.1.1", ["Timeout"] = "00:00:03", ["Retries"] = 4 },
-                        new System.Collections.Hashtable { ["Name"] = "sw-1", ["Address"] = "10.40.1.2" },
+                        ["core-1"] = new System.Collections.Hashtable { ["Address"] = "10.40.1.1", ["Timeout"] = "00:00:03", ["Retries"] = 4 },
+                        ["sw-1"] = new System.Collections.Hashtable { ["Address"] = "10.40.1.2" },
                     },
                 },
             },
@@ -224,7 +224,7 @@ public sealed class EnvironmentsTests
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind((System.Collections.IDictionary)FathomConfiguration.ToDictionary(configuration)));
 
-        Assert.Contains("Fathom:Environments:acme:Targets:0 (core-1):Timeout", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Fathom:Environments:acme:Targets:core-1:Timeout", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Channel:Timeout", refused.Message, StringComparison.Ordinal);
     }
 
@@ -237,7 +237,7 @@ public sealed class EnvironmentsTests
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind((System.Collections.IDictionary)FathomConfiguration.ToDictionary(configuration)));
 
-        Assert.Contains("Fathom:Environments:acme:Targets:0 (core-1)", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Fathom:Environments:acme:Targets:core-1", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Retries", refused.Message, StringComparison.Ordinal);
     }
 

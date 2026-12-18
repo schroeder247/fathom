@@ -25,7 +25,7 @@ Fathom:
   Environments:
     lab:
       Targets:
-        - { Name: core-1, Address: 10.0.0.1, Community: public }
+        core-1: { Address: 10.0.0.1, Community: public }
 ```
 
 ---

@@ -19,8 +19,7 @@ public sealed class StoreSectionTests
     private static IConfigurationRoot File(params (string Key, string Value)[] store)
         => new ConfigurationBuilder().AddInMemoryCollection(
             store.Select(word => KeyValuePair.Create($"Fathom:Store:{word.Key}", (string?)word.Value))
-                .Append(KeyValuePair.Create("Fathom:Environments:lab:Targets:0:Name", (string?)"core-1"))
-                .Append(KeyValuePair.Create("Fathom:Environments:lab:Targets:0:Address", (string?)"127.0.0.1:1161"))).Build();
+                .Append(KeyValuePair.Create("Fathom:Environments:lab:Targets:core-1:Address", (string?)"127.0.0.1:1161"))).Build();
 
     [Fact]
     public async Task The_stores_words_come_from_its_section_and_code_speaks_over_them()

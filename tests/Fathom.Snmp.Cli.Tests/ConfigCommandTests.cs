@@ -33,7 +33,7 @@ public sealed class ConfigCommandTests : IDisposable
                 dc-a:
                   Timeout: 00:00:04
                   Targets:
-                    - Name: core-1
+                    core-1:
                       Address: 127.0.0.1:1161
                       Retries: 3
         """);
@@ -71,7 +71,7 @@ public sealed class ConfigCommandTests : IDisposable
         Assert.Equal(0, code);
         using var json = System.Text.Json.JsonDocument.Parse(output);
         Assert.Contains(json.RootElement.EnumerateArray(), row =>
-            row.GetProperty("key").GetString() == "Environments:lab:Scopes:dc-a:Targets:0:Retries" && row.GetProperty("value").GetString() == "3");
+            row.GetProperty("key").GetString() == "Environments:lab:Scopes:dc-a:Targets:core-1:Retries" && row.GetProperty("value").GetString() == "3");
         Assert.DoesNotContain("s3cret-ro", output, StringComparison.Ordinal);
     }
 

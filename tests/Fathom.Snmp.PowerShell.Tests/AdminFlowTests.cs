@@ -236,7 +236,7 @@ public sealed class AdminFlowTests : IAsyncLifetime
                   Scopes:
                     dc-a:
                       Targets:
-                        - Name: core-1
+                        core-1:
                           Address: {Address}
                           Community: public
             """);

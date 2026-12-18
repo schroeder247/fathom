@@ -40,23 +40,23 @@ public sealed class ConfigurationKeyTests
                 ["lab"] = new Dictionary<string, object?>
                 {
                     ["MaxRepetitions"] = 10,
-                    ["Targets"] = new List<object?> { new Dictionary<string, object?> { ["Name"] = "edge-1", ["Address"] = "10.9.0.1" } },
+                    ["Targets"] = new Dictionary<string, object?> { ["edge-1"] = new Dictionary<string, object?> { ["Address"] = "10.9.0.1" } },
                     ["Scopes"] = new Dictionary<string, object?>
                     {
                         ["dc-a"] = new Dictionary<string, object?>
                         {
                             ["MaxRepetitions"] = 40,
-                            ["Targets"] = new List<object?>
+                            ["Targets"] = new Dictionary<string, object?>
                             {
-                                new Dictionary<string, object?> { ["Name"] = "core-1", ["Address"] = "10.0.0.1" },
-                                new Dictionary<string, object?> { ["Name"] = "core-2", ["Address"] = "10.0.0.2", ["MaxRepetitions"] = 5 },
+                                ["core-1"] = new Dictionary<string, object?> { ["Address"] = "10.0.0.1" },
+                                ["core-2"] = new Dictionary<string, object?> { ["Address"] = "10.0.0.2", ["MaxRepetitions"] = 5 },
                             },
                         },
                     },
                 },
                 ["other"] = new Dictionary<string, object?>
                 {
-                    ["Targets"] = new List<object?> { new Dictionary<string, object?> { ["Name"] = "lone-1", ["Address"] = "10.8.0.1" } },
+                    ["Targets"] = new Dictionary<string, object?> { ["lone-1"] = new Dictionary<string, object?> { ["Address"] = "10.8.0.1" } },
                 },
             },
         });

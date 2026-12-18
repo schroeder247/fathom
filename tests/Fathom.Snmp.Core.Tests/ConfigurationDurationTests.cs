@@ -24,7 +24,7 @@ public sealed class ConfigurationDurationTests
     private static IConfiguration Configuration(params (string Key, string Value)[] words)
         => new ConfigurationBuilder().AddInMemoryCollection(
             words.Select(word => KeyValuePair.Create(word.Key, (string?)word.Value))
-                .Append(KeyValuePair.Create("Environments:lab:Targets:0:Address", (string?)"127.0.0.1:1161"))).Build();
+                .Append(KeyValuePair.Create("Environments:lab:Targets:core-1:Address", (string?)"127.0.0.1:1161"))).Build();
 
     [Theory]
     [InlineData("500ms", 0.5)]
@@ -46,15 +46,15 @@ public sealed class ConfigurationDurationTests
         FathomConfiguration bound = FathomConfiguration.Bind(Configuration(
             ("Environments:lab:Interval", "30s"),
             ("Environments:lab:Scopes:dc-a:Stagger", "250ms"),
-            ("Environments:lab:Scopes:dc-a:Targets:0:Address", "127.0.0.1:1162"),
-            ("Environments:lab:Scopes:dc-a:Targets:0:Channel:Timeout", "1500ms"),
+            ("Environments:lab:Scopes:dc-a:Targets:core-1:Address", "127.0.0.1:1162"),
+            ("Environments:lab:Scopes:dc-a:Targets:core-1:Channel:Timeout", "1500ms"),
             ("Environments:lab:Variables:0:Interval", "1m"),
             ("Environments:lab:Variables:0:Objects:0", "sysUpTime.0"),
             ("Identify:Every", "1h")));
 
         Assert.Equal(TimeSpan.FromSeconds(30), bound.Environments["lab"].Interval);
         Assert.Equal(TimeSpan.FromMilliseconds(250), bound.Environments["lab"].Scopes["dc-a"].Stagger);
-        Assert.Equal(TimeSpan.FromMilliseconds(1500), bound.Environments["lab"].Scopes["dc-a"].Targets[0].Channel!.Timeout);
+        Assert.Equal(TimeSpan.FromMilliseconds(1500), bound.Environments["lab"].Scopes["dc-a"].Targets.Values.First().Channel!.Timeout);
         Assert.Equal(TimeSpan.FromMinutes(1), bound.Environments["lab"].Variables[0].Interval);
         Assert.Equal(TimeSpan.FromHours(1), bound.Identify!.Every);
     }

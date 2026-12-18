@@ -71,8 +71,8 @@ Fathom:
         dc-a:
           Retries: 2
           Targets:
-            - { Name: core-1, Address: 10.0.0.1 }
-            - { Name: core-2, Address: 10.0.0.2, Channel: { Retries: 0 } }
+            core-1: { Address: 10.0.0.1 }
+            core-2: { Address: 10.0.0.2, Channel: { Retries: 0 } }
 ```
 
 ---

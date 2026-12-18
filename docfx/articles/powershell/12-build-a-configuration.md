@@ -48,14 +48,14 @@ property name with aliases for the names inventories use (`Hostname`, `ComputerN
 ```powershell
 $devices = '[{ "hostname": "core-1", "primary_ip4": "127.0.0.1:1161", "role": "core" }, { "hostname": "core-2", "primary_ip4": "127.0.0.1:1162", "role": "core" }]' | ConvertFrom-Json
 $devices | Where-Object -Property role -EQ -Value core | Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Tags @{ role = 'core' } | Out-Null
-$configuration.Environments['lab'].Scopes['dc-a'].Targets | Format-Table -Property Name, Address, Tags
+$configuration.Environments['lab'].Scopes['dc-a'].Targets
 ```
 
 ```Output
-Name   Address         Tags
-----   -------         ----
-core-1 127.0.0.1:1161 {[role, core]}
-core-2 127.0.0.1:1162 {[role, core]}
+Key    Value
+---    -----
+core-1 127.0.0.1:1161
+core-2 127.0.0.1:1162
 ```
 
 `Import-Csv -Path devices.csv | Add-SnmpTarget …` reads a spreadsheet the same way.
@@ -96,14 +96,14 @@ Fathom:
             Objects:
             - ifOperStatus
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-            Tags:
-              role: core
-          - Address: 127.0.0.1:1162
-            Name: core-2
-            Tags:
-              role: core
+            core-1:
+              Address: 127.0.0.1:1161
+              Tags:
+                role: core
+            core-2:
+              Address: 127.0.0.1:1162
+              Tags:
+                role: core
   Watches:
     ports:
       Sinks:

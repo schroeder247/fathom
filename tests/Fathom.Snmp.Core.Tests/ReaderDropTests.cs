@@ -133,8 +133,7 @@ public sealed class ReaderDropTests
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Fathom:Environments:lab:Variables:0:Objects:0"] = "sysUpTime.0",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Name"] = "core-1",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Address"] = "10.0.0.1",
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:core-1:Address"] = "10.0.0.1",
         }).Build();
         await using ServiceProvider services = new ServiceCollection()
             .AddSingleton<TimeProvider>(new FakeTimeProvider())                   // the polls never tick

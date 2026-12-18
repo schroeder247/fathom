@@ -205,8 +205,8 @@ public sealed class FathomDiscovery : IDisposable
         foreach (IFathomScopeWords level in configuration.Environments.Values.SelectMany(Descend))
         {
             if (level.Discover is { Service: { Length: > 0 } service }) yield return service;
-            foreach (SnmpTargetOptions target in level.Targets)
-                if (Host(target.Address, target.Channel?.Port) is { } host) yield return host;
+            foreach ((string key, SnmpTargetOptions target) in level.Targets)
+                if (Host(target.AddressOr(key), target.Channel?.Port) is { } host) yield return host;
         }
 
         foreach (SnmpChannelProfileOptions profile in configuration.Channels.Values)

@@ -27,13 +27,13 @@ The host's configuration is the configuration: a `Fathom` section beside the hos
       "lab": {
         "Scopes": {
           "dallas": {
-            "Targets": [
-              { "Name": "fan-1", "Address": "10.0.0.5" },
-              { "Name": "fan-2", "Address": "10.0.0.6" }
-            ]
+            "Targets": {
+              "fan-1": { "Address": "10.0.0.5" },
+              "fan-2": { "Address": "10.0.0.6" }
+            }
           }
         },
-        "Targets": [ { "Name": "core-1", "Address": "10.0.0.1", "Community": "private" } ]
+        "Targets": { "core-1": { "Address": "10.0.0.1", "Community": "private" } }
       }
     }
   }

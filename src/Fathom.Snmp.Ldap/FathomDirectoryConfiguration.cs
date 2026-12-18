@@ -223,7 +223,7 @@ public sealed class FathomDirectoryProvider : ConfigurationProvider, IDisposable
 
         int skipped = 0;
         int rendered = 0;
-        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (LdapEntry device in devices)
         {
             string? address = device.Value(map.Address);
@@ -243,10 +243,23 @@ public sealed class FathomDirectoryProvider : ConfigurationProvider, IDisposable
             }
 
             string level = root + Level(where);
-            counts.TryGetValue(level, out int index);
-            counts[level] = index + 1;
-            string here = $"{level}:Targets:{index.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
-            data[$"{here}:Name"] = device.Value(map.Name) ?? device.Rdn;
+            // A target is keyed by its name, as a file keys it; two devices of one name at one level would be one.
+            string name = device.Value(map.Name) ?? device.Rdn;
+            string here = $"{level}:Targets:{name}";
+            if (name.Contains(':', StringComparison.Ordinal))
+            {
+                LdapLog.Unnameable(_logger, device.Dn, name);
+                skipped++;
+                continue;
+            }
+
+            if (!names.Add(here))
+            {
+                LdapLog.SameName(_logger, device.Dn, name);
+                skipped++;
+                continue;
+            }
+
             data[$"{here}:Address"] = address;
 
             // The OUs between the device's site and the device, shallowest first, then the device itself: each
@@ -451,4 +464,8 @@ internal static partial class LdapLog
     [LoggerMessage(EventId = 1703, Level = LogLevel.Warning,
         Message = "{Dn}: '{Name}' cannot be a level's name because it contains ':', which separates configuration keys; the entry and everything under it is left out")]
     public static partial void Unnameable(ILogger logger, string dn, string name);
+
+    [LoggerMessage(EventId = 1704, Level = LogLevel.Warning,
+        Message = "{Dn}: a device named '{Name}' is already at this level; a target is keyed by its name, so this one is left out")]
+    public static partial void SameName(ILogger logger, string dn, string name);
 }

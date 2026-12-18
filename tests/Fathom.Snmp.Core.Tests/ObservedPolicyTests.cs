@@ -49,7 +49,7 @@ public sealed class ObservedPolicyTests
             "Policies": [ "{{System.Text.RegularExpressions.Regex.Match(policy, "\"([^\"]+)\"").Groups[1].Value}}" ],
             "Variables": [ { "Objects": [ "ifOperStatus.1" ], "Interval": "00:00:10" } ],
             "Scopes": { "dc-a": {
-            "Targets": [ { "Name": "core-1", "Address": "10.0.0.1" }, { "Name": "core-2", "Address": "10.0.0.2" } ] } } } } } }
+            "Targets": { "core-1": { "Address": "10.0.0.1" }, "core-2": { "Address": "10.0.0.2" } } } } } } } }
     """;
 
     private sealed class Rig : IAsyncDisposable

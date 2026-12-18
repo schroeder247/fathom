@@ -82,8 +82,8 @@ public interface IFathomScopeWords : IFathomLevelWords
     /// <summary>The scopes beneath this one.</summary>
     IDictionary<string, FathomScopeOptions> Scopes { get; }
 
-    /// <summary>The targets held here.</summary>
-    IList<SnmpTargetOptions> Targets { get; }
+    /// <summary>The targets held here, by name: the key is the target's name, and its address when it states none.</summary>
+    IDictionary<string, SnmpTargetOptions> Targets { get; }
 
     /// <inheritdoc cref="FathomDiscoverOptions"/>
     FathomDiscoverOptions? Discover { get; set; }

@@ -57,10 +57,10 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
 ```
 
 ## The status
@@ -160,11 +160,11 @@ $properties = @{
             Retries   = 0
             Scopes    = @{
                 'dc-a' = @{
-                    Targets = @(
-                        @{ Name = 'core-1'; Address = '127.0.0.1:1161' }
-                        @{ Name = 'core-2'; Address = '127.0.0.1:1162' }
-                        @{ Name = 'edge-9'; Address = '127.0.0.1:1' }
-                    )
+                    Targets = @{
+                        'core-1' = @{ Address = '127.0.0.1:1161' }
+                        'core-2' = @{ Address = '127.0.0.1:1162' }
+                        'edge-9' = @{ Address = '127.0.0.1:1' }
+                    }
                 }
             }
             Variables = @( @{ Objects = @('sysUpTime'); Interval = '1s' } )
@@ -218,12 +218,12 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
-          - Address: 127.0.0.1:1
-            Name: edge-9
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
+            edge-9:
+              Address: 127.0.0.1:1
 ```
 
 ## The stream is the C# side

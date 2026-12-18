@@ -126,7 +126,7 @@ public sealed class DirectoryLabTests(ITestOutputHelper output)
         Assert.Equal(60, bound.Environments["acme"].Scopes["east"].Scopes["dc-a"].Targets.Count);
         Assert.Equal("acme-ro", bound.Environments["acme"].Community);                     // the OU's description, cascading
         Assert.Equal("globex-ro", bound.Environments["globex"].Community);
-        Assert.Equal("rtr-ro", Assert.Single(bound.Environments["globex"].Targets).Community);   // its own word beats the level's
+        Assert.Equal("rtr-ro", Assert.Single(bound.Environments["globex"].Targets).Value.Community);   // its own word beats the level's
 
         SnmpTarget core = FathomConfiguration.Targets(bound).Single(target => target.Name == "core-01");
         Assert.Equal("10.40.0.1", core.ResolvedEndPoint.Address.ToString());

@@ -23,7 +23,7 @@ internal static class Assigned
     {
         named.UnionWith(level.Policies);
         foreach (SnmpVariableOptions variable in level.Variables) named.UnionWith(variable.Policies);
-        foreach (SnmpTargetOptions target in level.Targets)
+        foreach (SnmpTargetOptions target in level.Targets.Values)
         {
             named.UnionWith(target.Policies);
             foreach (SnmpVariableOptions variable in target.Variables) named.UnionWith(variable.Policies);
