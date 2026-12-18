@@ -27,6 +27,9 @@ Write the context's configuration, and everything written in place, to its file.
 ### [Get-FathomConfiguration](Get-FathomConfiguration.md)
 The configuration as written, every key in force with the source that supplied it, or one target's settled words with where each came from.
 
+### [Get-FathomInForce](Get-FathomInForce.md)
+List what is in force at a device, and the level that put it there.
+
 ## The configuration, a noun at a time
 Each section of the configuration has its noun and four verbs; each writes the context in place.
 

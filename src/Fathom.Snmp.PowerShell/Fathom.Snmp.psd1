@@ -29,6 +29,7 @@
         'Save-FathomContext',
         'Get-FathomConfiguration',
         'Get-FathomEnvironment',
+        'Get-FathomInForce',
         'Add-FathomEnvironment',
         'Set-FathomEnvironment',
         'Remove-FathomEnvironment',
