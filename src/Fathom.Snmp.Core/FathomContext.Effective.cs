@@ -159,9 +159,7 @@ public sealed partial class FathomContext
         return settings;
 
         static string Assigned(System.Collections.Immutable.ImmutableList<FathomEnvironmentComposition.Level> levels, string policy)
-            => levels.LastOrDefault(level => level.Policies.Contains(policy, StringComparer.OrdinalIgnoreCase)) is { Origin: { } at }
-                ? $"assigned at {at}"
-                : "assigned on a variable";
+            => FathomEnvironmentComposition.AssignedAt(levels, policy) is "a variable" ? "assigned on a variable" : $"assigned at {FathomEnvironmentComposition.AssignedAt(levels, policy)}";
     }
 
     // A secret, by its classification, as the redactor renders it; anything else as it stands.

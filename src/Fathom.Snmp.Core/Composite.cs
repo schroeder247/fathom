@@ -170,6 +170,12 @@ public interface IFathomTargetNode : IFathomScope
 
     /// <summary>The cadence the policies in force here enforce, over a watch's own and the tree's; <see langword="null"/> for none.</summary>
     FathomPollOverrides? Enforced { get; }
+
+    /// <summary>
+    /// <b>What is in force here, and where each came from</b>: the variables it pulls and the policies applied or armed,
+    /// outermost first, each with the level that assigned it — decided when the tree was composed.
+    /// </summary>
+    IReadOnlyList<FathomInForce> InForce { get; }
 }
 
 /// <summary>

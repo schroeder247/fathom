@@ -568,9 +568,42 @@ public static class FathomEnvironmentComposition
             settled.Section,
             context.Metrics)
         { CompositionKey = key, Wire = reached as ISnmpChannel, LeaveOpen = true };      // the root's, which closes its channel
-        node.Composed(FathomPull.Settle(polled.Select(entry => entry.Declared.Variable), mib), settled.Shaped.Cadence, settled.Shaped.Armed);
+        node.Composed(FathomPull.Settle(polled.Select(entry => entry.Declared.Variable), mib), settled.Shaped.Cadence, settled.Shaped.Armed,
+            InForce(settled, polled.Select(entry => entry.Declared)));
         return node;
     }
+
+    /// <summary>
+    /// <b>What is in force at a settled device, each with the level that put it there</b>: the variables it pulls, a
+    /// declared one by the level whose section holds it and an appended one by the policy that appended it, then the
+    /// policies applied and armed, each by the nearest level that assigns it.
+    /// </summary>
+    internal static IReadOnlyList<FathomInForce> InForce(SnmpSettled settled, IEnumerable<Declared> variables)
+    {
+        List<FathomInForce> inForce = [];
+        foreach (Declared declared in variables)
+        {
+            SnmpVariableOptions variable = declared.Variable;
+            string at = declared.Section is null
+                ? variable.Objects.Select(@object => settled.Shaped.SetBy.GetValueOrDefault($"Variables:{@object}")).FirstOrDefault(said => said is not null) ?? "a policy"
+                : settled.Levels.LastOrDefault(level => declared.Here.StartsWith(level.Here + ":", StringComparison.OrdinalIgnoreCase)) is { Origin: { } origin } ? origin : declared.Here;
+            inForce.Add(new FathomInForce(FathomInForceKind.Variable, variable.Name ?? variable.Objects.FirstOrDefault() ?? string.Empty, at)
+            {
+                Objects = [.. variable.Objects],
+                Interval = variable.Interval,
+            });
+        }
+
+        foreach (string policy in settled.Shaped.Applied)
+            inForce.Add(new FathomInForce(FathomInForceKind.Policy, policy, AssignedAt(settled.Levels, policy)));
+        foreach (FathomPolicy armed in settled.Shaped.Armed)
+            inForce.Add(new FathomInForce(FathomInForceKind.Policy, armed.Name, AssignedAt(settled.Levels, armed.Name)) { Armed = true });
+        return inForce;
+    }
+
+    /// <summary>The nearest level on a device's path that assigns a policy; one no level assigns was assigned on a variable.</summary>
+    internal static string AssignedAt(ImmutableList<Level> levels, string policy)
+        => levels.LastOrDefault(level => level.Policies.Contains(policy, StringComparer.OrdinalIgnoreCase)) is { Origin: { } at } ? at : "a variable";
 
     /// <summary>Every target a graph declares, at whatever depth, settled exactly as the tree settles them — without building the tree.</summary>
     /// <param name="options">The graph.</param>
