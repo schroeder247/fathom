@@ -10,8 +10,8 @@ credentials on the call.
 
 - The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's context is
   `./samples/Lab/lab.yaml`.
-- The lab's switches speak v1 and v2c only, so this step serves a v3 agent of its own from the prompt,
-  with the SDK types the module already loaded.
+- The lab's switches speak v1 and v2c only, so this step serves a v3 agent of its own from the prompt, from
+  a recording of core-1.
 
 ## The three security levels
 
@@ -23,74 +23,60 @@ credentials on the call.
 
 Privacy without authentication is not a level RFC 3414 has, and the configuration refuses a user shaped that way.
 
-## Serve a v3 agent
+## The user
 
-The SDK serves v3 through a `UsmEngine` — an engine identity and the users it knows — handed to the
-listener. This one serves core-1's `system` group again to the user `operator`, authPriv only — a request at a
-lower level is refused with `authorizationError`, never answered in the clear — on any free
-loopback port:
-
-```powershell
-$user = [Fathom.Snmp.UsmUser]@{ UserName = 'operator'; Auth = 'HmacSha256'; AuthPassword = 'auth-pass-2026'; Priv = 'Aes128'; PrivPassword = 'priv-pass-2026' }
-$engine = [Fathom.UsmEngine]::new([Fathom.Snmp.SnmpEngineIdentity]::Create(99999), [Fathom.Snmp.InMemoryUsmUserStore]::new([Fathom.Snmp.UsmUser[]]@($user)), $null, $null)
-$values = [Fathom.SnmpVariableSet]::From([Fathom.SnmpVariableSample[]]@(Invoke-SnmpWalk -Target core-1 -Subtree system), (Get-FathomContext).Mib, $null)
-$bind = [System.Net.IPEndPoint]::new([System.Net.IPAddress]::Loopback, 0)
-$listener = [Fathom.UdpSnmpListener]::new([Fathom.SnmpAgent]::new($values, $null), $bind, $null, $null, $null, $engine)
-$values.Count
-```
-
-```Output
-17
-```
-
-Seventeen objects, read from core-1 over v2c and served again under v3. `99999` is the enterprise number the
-engine id is minted under; it is assigned to nobody, which is right for a lab and wrong for a device of your
-own. `$listener.EndPoint` is where it answers.
-
-## A first authenticated read
-
-`Add-SnmpUser` puts the user in the context's `Security.Users`, in place beside the lab's two switches. The
-context's configuration, written out with `Export-FathomConfiguration`, is the YAML a file says for it — the
-passphrases as `***`, unless `-IncludeSecret` asks for them. A passphrase is a secure string, so it is never
+`Add-SnmpUser` puts a user in the context's `Security.Users`, in place beside the lab's two switches; the
+agent below serves it, and the target after that reads as it. A passphrase is a secure string, so it is never
 text in the shell's history or a transcript: at a prompt it comes from `Read-Host -AsSecureString` or a vault,
 and this page builds its own from text only so that it runs unattended:
 
 ```powershell
 $auth = ConvertTo-SecureString -String 'auth-pass-2026' -AsPlainText -Force
 $priv = ConvertTo-SecureString -String 'priv-pass-2026' -AsPlainText -Force
-Add-SnmpUser -Name operator -Auth HmacSha256 -AuthPassword $auth -Priv Aes128 -PrivPassword $priv | Out-Null
-(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
-Get-Content -Path ./fathom.yaml
+Add-SnmpUser -Name operator -Auth HmacSha256 -AuthPassword $auth -Priv Aes128 -PrivPassword $priv | Format-List -Property Name, Auth, AuthPassword, Priv, PrivPassword
 ```
 
 ```Output
-Fathom:
-  Security:
-    Users:
-    - Name: operator
-      Auth: HmacSha256
-      AuthPassword: '***'
-      Priv: Aes128
-      PrivPassword: '***'
-  Environments:
-    lab:
-      Community: '***'
-      Timeout: 00:00:02
-      Retries: 1
-      Scopes:
-        dc-a:
-          Targets:
-            core-1:
-              Address: 127.0.0.1:1161
-            core-2:
-              Address: 127.0.0.1:1162
+Name         : operator
+Auth         : HmacSha256
+AuthPassword : ***
+Priv         : Aes128
+PrivPassword : ***
 ```
+
+## Serve a v3 agent
+
+An agent is a section of the context too. `Add-SnmpAgent` puts one in and it serves from then on: what it
+serves is a recording (here core-1's `system` group, read over v2c), `-Bind` is where it listens (port 0 takes
+any free one), and `-EngineIdFile` is where its engine identity is minted once and kept, with the count of its
+starts that v3's replay protection rests on. `-SecurityLevel AuthPriv` is the least it answers at: signed and
+encrypted v3 only, with v1 and v2c silenced:
+
+```powershell
+Export-SnmpSnapshot -Target core-1 -Subtree system -Path ./core-1.snmprec
+Add-SnmpAgent -Name lab-v3 -Bind 127.0.0.1:0 -Serves ./core-1.snmprec -EngineIdFile ./lab-v3.engine -SecurityLevel AuthPriv | Format-List -Property Name, Bind, Serves, SecurityLevel, EngineIdFile
+```
+
+```Output
+Name          : lab-v3
+Bind          : 127.0.0.1:0
+Serves        : ./core-1.snmprec
+SecurityLevel : AuthPriv
+EngineIdFile  : ./lab-v3.engine
+```
+
+Its identity is minted under the enterprise number 99999, which is assigned to nobody: right for a lab, wrong
+for a device of your own (`Enterprise` says yours). In a file these are the words of an entry under `Agents:`;
+the item also carries the `EndPoint` the agent answers at, which `Get-SnmpAgent` hands back whenever it is asked.
+
+## A first authenticated read
 
 The target says `-Version V3` and names the user — in a file, `Version: V3` and `User: operator` on its row.
 Here it is the agent just served, at whatever port it bound:
 
 ```powershell
-Add-SnmpTarget -Name core-1-v3 -Address $listener.EndPoint.ToString() -Environment lab -Scope dc-a -Version V3 -User operator | Out-Null
+$agent = Get-SnmpAgent -Name lab-v3
+Add-SnmpTarget -Name core-1-v3 -Address $agent.EndPoint.ToString() -Environment lab -Scope dc-a -Version V3 -User operator | Out-Null
 Get-SnmpValue -Target core-1-v3 -Object sysName, sysLocation
 ```
 
@@ -140,9 +126,24 @@ Target             Object                       Value
 core-1-v3          sysLocation.0                dc-a, rack 4
 ```
 
-An agent that should take writes from `operator` says so where it is made —
-`[Fathom.SnmpAgent]::new($values, $null, $null, [string[]]@('operator'))` — or stands behind a VACM that
-grants the user a write view.
+An agent that should take writes from `operator` names it: `Set-SnmpAgent -Name lab-v3 -WriteUsers operator`
+binds the agent again on its new words. The same request then writes:
+
+```powershell
+Set-SnmpAgent -Name lab-v3 -WriteUsers operator | Out-Null
+$agent = Get-SnmpAgent -Name lab-v3
+Set-SnmpTarget -Name core-1-v3 -Address $agent.EndPoint.ToString() | Out-Null
+Set-SnmpValue -Target core-1-v3 -Object sysLocation -Value 'dc-b' -Confirm:$false | Format-Table -Property Target, Object, Value
+```
+
+```Output
+Target    Object        Value
+------    ------        -----
+core-1-v3 sysLocation.0 dc-b
+```
+
+It is bound again on a new free port, so the target follows it there. A recording serves what was recorded,
+and a write is kept for as long as the agent runs.
 
 ## Supported protocols
 
@@ -155,12 +156,17 @@ can carry keys instead of passphrases (`AuthKey`, `PrivKey`), so no passphrase i
 ## When authentication fails
 
 A known user with the wrong passphrase is answered with a `usmStatsWrongDigests` report — RFC 3414 has the
-engine say that the digest did not verify — so it reads as a refused credential, not a dead agent:
+engine say that the digest did not verify — so it reads as a refused credential, not a dead agent. The agent
+serves the session context's users, so the wrong passphrase goes in a second context, made beside it with
+`New-FathomContext` and named with `-Context`, the way a manager elsewhere would hold its own:
 
 ```powershell
+$other = New-FathomContext
 $wrong = ConvertTo-SecureString -String 'wrong-pass-2026' -AsPlainText -Force
-Set-SnmpUser -Name operator -Auth HmacSha256 -AuthPassword $wrong -Priv Aes128 -PrivPassword $priv | Out-Null
-Get-SnmpValue -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable failed -ErrorAction SilentlyContinue
+Add-SnmpUser -Context $other -Name operator -Auth HmacSha256 -AuthPassword $wrong -Priv Aes128 -PrivPassword $priv | Out-Null
+Add-FathomEnvironment -Context $other -Name lab -Timeout 1s | Out-Null
+Add-SnmpTarget -Context $other -Name core-1-v3 -Address $agent.EndPoint.ToString() -Environment lab -Version V3 -User operator | Out-Null
+Get-SnmpValue -Context $other -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable failed -ErrorAction SilentlyContinue
 $failed.CategoryInfo.Category
 $failed.Exception.GetType().Name
 ```
@@ -171,12 +177,12 @@ SnmpAuthenticationException
 ```
 
 A user the engine does not know is a `usmStatsUnknownUserNames` report, which arrives as the SDK's
-`SnmpAuthenticationException`. The user goes in first, so the target never names a user no section declares:
+`SnmpAuthenticationException` too:
 
 ```powershell
-Add-SnmpUser -Name nobody | Out-Null
-Set-SnmpTarget -Name core-1-v3 -User nobody | Out-Null
-Get-SnmpValue -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable refused -ErrorAction SilentlyContinue
+Add-SnmpUser -Context $other -Name nobody -Auth HmacSha256 -AuthPassword $wrong | Out-Null
+Set-SnmpTarget -Context $other -Name core-1-v3 -User nobody | Out-Null
+Get-SnmpValue -Context $other -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable refused -ErrorAction SilentlyContinue
 $refused.CategoryInfo.Category
 $refused.Exception.GetType().Name
 ```
@@ -191,10 +197,10 @@ The categories are the ones [about_Fathom](../../powershell/about_Fathom.md) lis
 
 ## Clean up
 
-Stop the agent, and point the session at the lab's own configuration again:
+Take the agent out, which closes its socket, and point the session at the lab's own configuration again:
 
 ```powershell
-$listener.Dispose()
+Remove-SnmpAgent -Name lab-v3 -Confirm:$false -WarningAction SilentlyContinue
 Set-FathomContext -Path ./samples/Lab/lab.yaml
 ```
 

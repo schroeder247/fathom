@@ -57,6 +57,8 @@ internal sealed class FathomHostedConfiguration(
         if (Pulls(configuration)) _plane = plane.GetRequiredService<FathomDataPlane>();
 
         foreach (string name in configuration.Agents.Keys) agents.Create(name);
+        // An agent written into the running configuration serves then; one changed is bound again, one removed is closed.
+        if (agents is SnmpAgentHostFactory following) _following = Chain(_following, options.OnChange(following.Follow));
         foreach (string name in configuration.Receivers.Keys) receivers.Create(name);
 
         // The sinks the configuration's watches name are fed from the plane, from now; a changed configuration feeds them again.

@@ -1,7 +1,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics.CodeAnalysis;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
+using Fathom.Snmp;
 
 namespace Fathom.PowerShell;
 
@@ -105,4 +107,101 @@ public static class SnmpNotificationView
 
     // As SnmpSampleView: the session's MIB, or the built-in one where there is no runspace.
     private static SnmpMib Mib => Runspace.DefaultRunspace is { } runspace ? FathomContexts.Current(runspace).Mib : SnmpMib.Default;
+}
+
+/// <summary>
+/// <b>Send a trap, or an inform, to a manager.</b> The notification by its MIB name (<c>linkDown</c>), its payload as
+/// a hashtable of names and values typed by their MIB definitions, sent through the context's sender for the
+/// manager: a name in the context, an address, or the endpoint a receiver listens on.
+/// </summary>
+/// <remarks>
+/// A trap is sent once and not answered. <c>-Inform</c> asks the manager to acknowledge it, retransmitting up to the
+/// target's <c>Retries</c>; an inform nobody acknowledges is an error naming the manager. Nothing is written on
+/// success, as for any Send verb; <c>-PassThru</c> writes the notification that went.
+/// </remarks>
+/// <example>
+///   <code>Send-SnmpTrap -Target nms-1 -Notification linkDown -Payload @{ 'ifIndex.2' = 2 }</code>
+/// </example>
+[Cmdlet(VerbsCommunications.Send, "SnmpTrap", SupportsShouldProcess = true)]
+[OutputType(typeof(SnmpNotification))]
+public sealed class SendSnmpTrapCommand : SnmpCmdletBase
+{
+    /// <summary>The notification, by its MIB name (<c>linkDown</c>, <c>coldStart</c>) or a dotted OID.</summary>
+    [Parameter(Mandatory = true, Position = 1)]
+    [ArgumentCompleter(typeof(MibNameCompleter))]
+    public string Notification { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The varbinds it carries: object names (or OIDs) to values, each value typed by its MIB definition, so an
+    /// enumeration takes its label (<c>@{ 'ifOperStatus.2' = 'down' }</c>). A value already an <c>SnmpValue</c> is sent as it is.
+    /// The varbinds go in tree order, or in the order an <c>[ordered]</c> hashtable gives.
+    /// </summary>
+    [Parameter(Position = 2)]
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "A PowerShell parameter binds a hashtable.")]
+    public System.Collections.IDictionary? Payload { get; set; }
+
+    /// <summary>The sender's uptime at the event (<c>sysUpTime.0</c>); how long this session's process has been up when not given.</summary>
+    [Parameter]
+    public TimeSpan? Uptime { get; set; }
+
+    /// <summary>Send an InformRequest, which the manager acknowledges, rather than a trap.</summary>
+    [Parameter]
+    public SwitchParameter Inform { get; set; }
+
+    /// <summary>Write the notification that went.</summary>
+    [Parameter]
+    public SwitchParameter PassThru { get; set; }
+
+    /// <inheritdoc/>
+    protected override void ProcessTarget()
+    {
+        SnmpMib mib = Mib;
+        SnmpTarget manager = Device;
+        Oid identity = Oid.TryParse(Notification, out Oid dotted) ? dotted : mib.Resolve(Notification).Oid;
+
+        var payload = new List<Varbind>();
+        foreach (System.Collections.DictionaryEntry entry in Payload ?? new System.Collections.Hashtable())
+        {
+            string name = entry.Key.ToString() ?? string.Empty;
+            SnmpObjectReference instance = mib.Resolve(name);
+            object? given = entry.Value is PSObject wrapped ? wrapped.BaseObject : entry.Value;
+            MibNode? found = mib.Find(instance.Oid);
+            try
+            {
+                payload.Add(new Varbind(instance.Oid, given switch
+                {
+                    SnmpValue value => value,
+                    _ when found?.IsObjectType == true => mib.Parse(Convert.ToString(given, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty, found),
+                    _ => throw new FormatException($"no loaded MIB defines {name}, so the type of '{given}' is not known: give an SnmpValue, or load the MIB that defines it"),
+                }));
+            }
+            catch (FormatException wrong)
+            {
+                ThrowTerminatingError(new ErrorRecord(new PSArgumentException(wrong.Message, wrong), "InvalidSnmpValue", ErrorCategory.InvalidArgument, entry.Value));
+                return;
+            }
+        }
+
+        string kind = Inform ? "inform" : "trap";
+        // A hashtable has no order, so its varbinds go in tree order, which is the order of a notification's OBJECTS
+        // clause for the MIBs that matter (linkDown: ifIndex, ifAdminStatus, ifOperStatus); [ordered]@{} keeps its own.
+        if (Payload is not System.Collections.Specialized.IOrderedDictionary) payload.Sort((left, right) => left.Oid.CompareTo(right.Oid));
+        if (!ShouldProcess(manager.Name, $"Send {kind} {Notification}")) return;
+
+        ISnmpNotificationSender sender = Session.Senders.Create(manager);
+        SnmpNotificationBuilder built = (Inform ? sender.Inform(identity) : sender.Trap(identity)).Add(payload);
+        if (Uptime is { } uptime) built = built.WithUptime(uptime);
+        SnmpNotification notification = built.Build();
+        if (!TryRun(async () => await sender.SendAsync(notification, StoppingToken).ConfigureAwait(false), out bool went)) return;
+
+        if (!went)
+        {
+            WriteError(new ErrorRecord(
+                new TimeoutException($"{manager.Name} did not acknowledge the inform within {manager.Retries + 1} attempt(s) of {manager.Timeout.TotalSeconds:0.###}s"),
+                "InformNotAcknowledged", ErrorCategory.OperationTimeout, manager.Name));
+            return;
+        }
+
+        if (PassThru) WriteObject(notification);
+    }
 }

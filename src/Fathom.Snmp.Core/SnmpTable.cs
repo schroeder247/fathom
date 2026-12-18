@@ -112,6 +112,19 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
             ? row
             : throw new KeyNotFoundException($"'{Name}' has no row indexed {index}");
 
+    /// <summary>The row with a given INDEX, written as text: <c>"3"</c>, or <c>"10.0.0.1"</c> for a table indexed by address.</summary>
+    /// <param name="index">The row's index, as dotted text.</param>
+    public SnmpRow this[string index] => this[Oid.Parse(index)];
+
+    /// <summary>The row with a given INDEX written as text, if the agent reported one.</summary>
+    /// <param name="index">The row's index, as dotted text.</param>
+    /// <param name="row">What was found.</param>
+    public bool TryGetRow(string index, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SnmpRow? row)
+    {
+        row = null;
+        return Oid.TryParse(index, out Oid parsed) && TryGetRow(parsed, out row);
+    }
+
     /// <summary>The row with a given INDEX, if the agent reported one.</summary>
     /// <param name="index">The row's index.</param>
     /// <param name="row">What was found.</param>

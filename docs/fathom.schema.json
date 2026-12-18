@@ -261,6 +261,7 @@
         "EngineId": { "type": "string" },
         "EngineIdFile": { "type": "string" },
         "Enterprise": { "type": "integer" },
+        "SecurityLevel": { "enum": ["NoAuthNoPriv", "AuthNoPriv", "AuthPriv"] },
         "Serves": { "type": "string" },
         "WriteCommunities": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
         "WriteCommunity": { "type": "string" },

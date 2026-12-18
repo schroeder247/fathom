@@ -729,11 +729,18 @@ public sealed class SnmpAgentOptions : IFathomNamedOptions
     public IList<string> WriteUsers { get; } = [];
 
     /// <summary>
-    /// What it serves, as a file: a variable set saved as JSON (<see cref="SnmpVariableSet.ToJson"/>) — a
-    /// capture served as a simulator. Relative to the working directory. Code supplies anything richer
+    /// What it serves, as a file: a recording in snmpsim's <c>.snmprec</c> format (what <c>Export-SnmpSnapshot</c> and
+    /// <see cref="SnmpRecording.SaveSnmprec"/> write), or a variable set saved as JSON (<see cref="SnmpVariableSet.ToJson"/>)
+    /// — a capture served as a simulator. Relative to the working directory. Code supplies anything richer
     /// (<c>AddSnmpAgent</c>); an agent is given one or the other.
     /// </summary>
     public string? Serves { get; set; }
+
+    /// <summary>
+    /// The least security level it answers at (<see cref="SnmpSecurityFloor"/>): <c>AuthPriv</c> serves only signed and
+    /// encrypted v3 requests, and silences v1 and v2c. Every level when not set.
+    /// </summary>
+    public SnmpSecurityLevel? SecurityLevel { get; set; }
 
     /// <summary>How many requests it may handle at once.</summary>
     [Range(1, 4096)]

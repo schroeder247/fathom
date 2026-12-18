@@ -86,7 +86,7 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
             // A capture that is not there is a typo in a path, and it should stop a deployment with the path to it
             // rather than leave an agent with nothing to answer from at the first request.
             if (agent.Serves is { Length: > 0 } serves && !File.Exists(serves))
-                problems.Add($"Fathom:Agents:{agentName}:Serves: '{serves}' does not exist; it names a variable set saved as JSON (SnmpVariableSet.ToJson)");
+                problems.Add($"Fathom:Agents:{agentName}:Serves: '{serves}' does not exist; it names a recording (.snmprec, as Export-SnmpSnapshot writes one) or a variable set saved as JSON (SnmpVariableSet.ToJson)");
         }
 
         // Compiled here rather than trusted: a condition that does not parse, a user nothing declares and an

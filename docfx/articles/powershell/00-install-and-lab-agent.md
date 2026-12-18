@@ -44,8 +44,10 @@ Add-FathomPolicy
 Add-FathomScope
 Add-FathomSink
 Add-FathomWatch
+Add-SnmpAgent
 Add-SnmpTarget
 Add-SnmpUser
+Compare-SnmpValue
 ConvertTo-SnmpUsmKey
 Export-FathomConfiguration
 Export-SnmpSnapshot
@@ -59,6 +61,7 @@ Get-FathomPolicy
 Get-FathomScope
 Get-FathomSink
 Get-FathomWatch
+Get-SnmpAgent
 Get-SnmpArpEntry
 Get-SnmpIdentity
 Get-SnmpLink
@@ -79,16 +82,19 @@ Remove-FathomPolicy
 Remove-FathomScope
 Remove-FathomSink
 Remove-FathomWatch
+Remove-SnmpAgent
 Remove-SnmpTarget
 Remove-SnmpUser
 Resolve-SnmpName
 Save-FathomContext
+Send-SnmpTrap
 Set-FathomContext
 Set-FathomEnvironment
 Set-FathomPolicy
 Set-FathomScope
 Set-FathomSink
 Set-FathomWatch
+Set-SnmpAgent
 Set-SnmpIdentify
 Set-SnmpTarget
 Set-SnmpUser
@@ -97,7 +103,7 @@ Test-SnmpTarget
 Watch-SnmpValue
 ```
 
-Fifty-five cmdlets. Most carry the `Snmp` noun; the ones that write or read the session's configuration carry
+Sixty-one cmdlets. Most carry the `Snmp` noun; the ones that write or read the session's configuration carry
 `Fathom`. [about_Fathom](../../powershell/about_Fathom.md#the-cmdlets) groups them by task.
 
 A session holds one version of each assembly, and the module ships its dependencies (`Microsoft.Extensions.*`

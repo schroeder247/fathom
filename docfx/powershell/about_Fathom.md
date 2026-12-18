@@ -18,13 +18,13 @@ This topic holds the rules that are the same for every cmdlet, so that each cmdl
 The context               Set-FathomContext, Get-FathomContext, New-FathomContext, Save-FathomContext,
                           Get-FathomConfiguration, Get-FathomInForce
 The configuration         Get-, Add-, Set- and Remove- with FathomEnvironment, FathomScope, SnmpTarget,
-                          SnmpUser, FathomWatch, FathomPolicy, FathomSink; Set-SnmpIdentify,
+                          SnmpUser, FathomWatch, FathomPolicy, FathomSink, SnmpAgent; Set-SnmpIdentify,
                           Export-FathomConfiguration
 Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue,
-                          Test-SnmpTarget
+                          Test-SnmpTarget, Compare-SnmpValue
 Explore the network       Get-SnmpIdentity, Get-SnmpNeighbor, Get-SnmpLink,
                           Get-SnmpArpEntry, Find-SnmpDevice
-Watch and listen          Watch-SnmpValue, Receive-SnmpTrap
+Watch and listen          Watch-SnmpValue, Receive-SnmpTrap, Send-SnmpTrap
 The MIB                   Get-SnmpMibNode, Resolve-SnmpName, Import-SnmpMib
 Credentials and templates ConvertTo-SnmpUsmKey, Export-SnmpTemplate
 Recordings                Export-SnmpSnapshot, Import-SnmpSnapshot
