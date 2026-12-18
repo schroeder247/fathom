@@ -70,25 +70,30 @@ public sealed class BuilderTests : IAsyncLifetime
         return results;
     }
 
+    // The context's configuration with its credentials: the view a reader sees withholds them, and reads back as what it views.
+    private static FathomConfiguration WithSecrets(Collection<PSObject> results)
+        => FathomConfiguration.Bind((System.Collections.IDictionary)FathomConfiguration.ToDictionary((FathomConfiguration)Assert.Single(results).BaseObject));
+
     private static string Text(PSObject item, string property) => item.Properties[property].Value?.ToString() ?? "";
 
     private string Plan => $$"""
-        $configuration = New-FathomConfiguration |
-            Add-FathomEnvironment lab -Community public -Timeout 3s -Policies lldp-capable |
-            Add-FathomScope lab hq -Interval 10s -Variables sysName.0, sysUpTime.0, ifTable |
-            Add-FathomWatch system -Where 'Object.Name.StartsWith("sys")' -Sinks audit |
-            Add-FathomWatch ports -Rules @{ When = 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' } |
-            Add-FathomPolicy lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } |
-            Add-FathomSink audit log -Where 'Object.Name == "sysName.0"' -Settings @{ Level = 'Warning' }
+        Set-FathomContext -Properties @{}
+        Add-FathomPolicy lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } | Out-Null
+        Add-FathomSink audit log -Where 'Object.Name == "sysName.0"' -Settings @{ Level = 'Warning' } | Out-Null
+        Add-FathomEnvironment lab -Community public -Timeout 3s -Policies lldp-capable | Out-Null
+        Add-FathomScope lab hq -Interval 10s -Variables sysName.0, sysUpTime.0, ifTable | Out-Null
+        Add-FathomWatch system -Where 'Object.Name.StartsWith("sys")' -Sinks audit | Out-Null
+        Add-FathomWatch ports -Rules @{ When = 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' } | Out-Null
         @(
             [pscustomobject]@{ hostname = 'core-1'; primary_ip4 = '{{_core1.EndPoint}}/24'; role = 'core' },
             [pscustomobject]@{ hostname = 'core-2'; primary_ip4 = '{{_core2.EndPoint}}'; role = 'core' }
-        ) | Add-SnmpTarget -Configuration $configuration -Environment lab -Scope hq -Tags @{ role = 'core' } | Out-Null
+        ) | Add-SnmpTarget -Environment lab -Scope hq -Tags @{ role = 'core' } | Out-Null
+        $configuration = (Get-FathomContext).Options
         """;
 
-    /// <summary>A configuration is written a verb at a time, targets come from an API's own records, and the configuration is what the fluent chain would have made.</summary>
+    /// <summary>The context is written a noun at a time, targets come from an API's own records, and the configuration is what the fluent chain would have made.</summary>
     [Fact]
-    public void The_module_builds_the_configuration_a_verb_at_a_time()
+    public void The_module_writes_the_context_a_noun_at_a_time()
     {
         Run(Plan);
         var built = (FathomConfiguration)Run("$configuration").Single().BaseObject;
@@ -114,9 +119,10 @@ public sealed class BuilderTests : IAsyncLifetime
     public void A_variable_is_a_name_or_a_hashtable_of_its_keys()
     {
         var built = (FathomConfiguration)Run("""
-            New-FathomConfiguration |
-                Add-FathomEnvironment lab -Variables sysUpTime.0, @{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' } |
-                Add-FathomPolicy deep -Effect Append -Add @{ Variables = @{ Name = 'neighbours'; Objects = 'lldpRemTable', 'lldpLocPortTable' } }
+            Set-FathomContext -Properties @{}
+            Add-FathomEnvironment lab -Variables sysUpTime.0, @{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' } | Out-Null
+            Add-FathomPolicy deep -Effect Append -Add @{ Variables = @{ Name = 'neighbours'; Objects = 'lldpRemTable', 'lldpLocPortTable' } } | Out-Null
+            (Get-FathomContext).Options
             """).Single().BaseObject;
 
         IList<SnmpVariableOptions> variables = built.Environments["lab"].Variables;
@@ -133,7 +139,7 @@ public sealed class BuilderTests : IAsyncLifetime
     {
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
-        shell.AddScript("New-FathomConfiguration | Add-FathomEnvironment lab -Variables @{ Objcets = 'sysUpTime' }");
+        shell.AddScript("Set-FathomContext -Properties @{}; Add-FathomEnvironment lab -Variables @{ Objcets = 'sysUpTime' }");
         shell.Invoke();
 
         Assert.True(shell.HadErrors);
@@ -148,11 +154,12 @@ public sealed class BuilderTests : IAsyncLifetime
     public void A_policy_sets_the_page_size_and_the_breaker_as_the_configuration_does()
     {
         var built = (FathomConfiguration)Run("""
-            New-FathomConfiguration |
-                Add-FathomPolicy slow-agents -When 'Tag("role") == "edge"' -Set @{
-                    MaxRepetitions = 10
-                    Breaker = @{ FailureRatio = 0.25; MinimumThroughput = 20; SamplingDuration = '1m'; BreakDuration = '15s' }
-                }
+            Set-FathomContext -Properties @{}
+            Add-FathomPolicy slow-agents -When 'Tag("role") == "edge"' -Set @{
+                MaxRepetitions = 10
+                Breaker = @{ FailureRatio = 0.25; MinimumThroughput = 20; SamplingDuration = '1m'; BreakDuration = '15s' }
+            } | Out-Null
+            (Get-FathomContext).Options
             """).Single().BaseObject;
 
         FathomPolicySetOptions set = built.Policies["slow-agents"].Set!;
@@ -333,29 +340,78 @@ public sealed class BuilderTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>Wherever a configuration is taken, a hashtable is one</b>: piped into a builder verb, it is read into a
-    /// configuration the verb writes on and hands on, and an export writes it like any other.
+    /// <b>A noun writes the context it is given</b>, and leaves the session's alone: <c>-Context</c> takes one
+    /// <c>New-FathomContext</c> made, and the item handed back carries it, so the next verb binds it by name.
     /// </summary>
     [Fact]
-    public void A_hashtable_is_a_configuration_wherever_one_is_taken()
+    public void A_noun_writes_the_context_it_is_given()
     {
-        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
-        try
+        var results = Run("""
+            Set-FathomContext -Properties @{}
+            $side = New-FathomContext
+            Add-FathomEnvironment lab -Community public -Context $side | Out-Null
+            Get-FathomEnvironment -Context $side | Add-SnmpTarget core-1 10.0.0.1 -Environment lab | Out-Null
+            @($side.Options.Environments['lab'].Targets.Keys).Count
+            @((Get-FathomContext).Options.Environments.Keys).Count
+            (Get-SnmpTarget -Context $side).Name
+            """);
+        Assert.Equal(["1", "0", "core-1"], results.Select(item => item.ToString()));
+    }
+
+    /// <summary>
+    /// <b>Add puts in, Set changes, Remove takes out</b>: Add refuses a name the context has, Set one it has not, and
+    /// what Set leaves unsaid stays as it was.
+    /// </summary>
+    [Fact]
+    public void Add_puts_in_Set_changes_and_Remove_takes_out()
+    {
+        Run("""
+            Set-FathomContext -Properties @{}
+            Add-FathomEnvironment lab -Community public -Timeout 3s | Out-Null
+            Add-FathomScope lab dc-a/rack-4 -Interval 30s | Out-Null
+            Add-SnmpTarget core-1 -Environment lab -Scope dc-a/rack-4 -Tags role=core | Out-Null
+            Set-FathomEnvironment lab -Timeout 5s | Out-Null
+            Set-SnmpTarget core-1 -Address 10.0.0.9 | Out-Null
+            """);
+        var built = (FathomConfiguration)Run("(Get-FathomContext).Options").Single().BaseObject;
+        Assert.Equal(TimeSpan.FromSeconds(5), built.Environments["lab"].Timeout);
+        Assert.Equal("***", built.Environments["lab"].Community);                             // left as it was; a view withholds it
+        SnmpTargetOptions target = built.Environments["lab"].Scopes["dc-a"].Scopes["rack-4"].Targets["core-1"];
+        Assert.Equal(("10.0.0.9", "core"), (target.Address, target.Tags["role"]));
+        Assert.Equal(["dc-a", "dc-a/rack-4"], Run("(Get-FathomScope lab).Path").Select(item => item.ToString()));
+
+        using (var shell = System.Management.Automation.PowerShell.Create())
         {
-            string path = Path.Combine(folder, "fathom.yaml");
-            Run($$"""
-                @{ Environments = @{ lab = @{ Targets = @{ 'core-1' = @{ Address = '10.0.0.1' } } } } } |
-                    Add-FathomWatch system -Where 'Object.Name == "sysName"' |
-                    Export-FathomConfiguration -Path '{{path}}'
-                """);
-            var read = (FathomConfiguration)Run($"Import-FathomConfiguration -Path '{path}'").Single().BaseObject;
-            Assert.Equal("10.0.0.1", read.Environments["lab"].Targets.Values.First().Address);
-            Assert.Equal("Object.Name == \"sysName\"", read.Watches["system"].Where);
+            shell.Runspace = _runspace;
+            shell.AddScript("Add-FathomEnvironment lab; Set-FathomWatch nothing -Where 'true'").Invoke();
+            Assert.Equal(["AlreadyExists", "NotFound"], shell.Streams.Error.Select(error => error.FullyQualifiedErrorId.Split(',')[0]));
         }
-        finally
-        {
-            Directory.Delete(folder, recursive: true);
-        }
+
+        Run("Get-SnmpTarget core-1 | Set-SnmpTarget -Timeout 2s | Out-Null");                  // a piped item carries no credential to write back
+        FathomConfiguration said = WithSecrets(Run("(Get-FathomContext).Options"));
+        Assert.Equal(("public", null), (said.Environments["lab"].Community, said.Environments["lab"].Scopes["dc-a"].Scopes["rack-4"].Targets["core-1"].Community));
+        Run("Get-SnmpTarget core-* | Remove-SnmpTarget -Confirm:$false; Remove-FathomScope lab dc-a -Confirm:$false");
+        built = (FathomConfiguration)Run("(Get-FathomContext).Options").Single().BaseObject;
+        Assert.Empty(built.Environments["lab"].Scopes);
+        Run("Remove-FathomEnvironment lab -Confirm:$false");
+        Assert.Empty(((FathomConfiguration)Run("(Get-FathomContext).Options").Single().BaseObject).Environments);
+    }
+
+    /// <summary>Removing a policy takes it out of every level that assigns it, so what is left still validates.</summary>
+    [Fact]
+    public void Removing_a_policy_unassigns_it_everywhere()
+    {
+        var built = (FathomConfiguration)Run("""
+            Set-FathomContext -Properties @{}
+            Add-FathomPolicy quiet -Effect Modify -Set @{ Interval = '5m' } | Out-Null
+            Add-FathomEnvironment lab -Policies quiet | Out-Null
+            Add-SnmpTarget core-1 -Environment lab -Policies quiet | Out-Null
+            Remove-FathomPolicy quiet -Confirm:$false
+            (Get-FathomContext).Options
+            """).Single().BaseObject;
+        Assert.Empty(built.Policies);
+        Assert.Empty(built.Environments["lab"].Policies);
+        Assert.Empty(built.Environments["lab"].Targets["core-1"].Policies);
     }
 
     /// <summary>
@@ -476,7 +532,7 @@ public sealed class BuilderTests : IAsyncLifetime
         try
         {
             string path = Path.Combine(folder, "agents.yaml");
-            Run("$doc = New-FathomConfiguration -Properties @{ Agents = @{ lab = @{ Bind = '127.0.0.1:16161'; Community = 'agent-secret'; Communities = @{ '10.0.0.0/8' = 'net-secret' } } } }");
+            Run("$doc = Import-FathomConfiguration -Properties @{ Agents = @{ lab = @{ Bind = '127.0.0.1:16161'; Community = 'agent-secret'; Communities = @{ '10.0.0.0/8' = 'net-secret' } } } }");
 
             Run($"$doc | Export-FathomConfiguration '{path}'");
 
@@ -620,11 +676,13 @@ public sealed class BuilderTests : IAsyncLifetime
     [Fact]
     public void A_user_is_added_with_its_secrets_held_securely()
     {
-        var configuration = (FathomConfiguration)Assert.Single(Run("""
+        FathomConfiguration configuration = WithSecrets(Run("""
             $auth = ConvertTo-SecureString -String 'auth-passphrase-1' -AsPlainText -Force
             $priv = ConvertTo-SecureString -String 'priv-passphrase-1' -AsPlainText -Force
-            New-FathomConfiguration | Add-SnmpUser -Name ops -Auth HmacSha256 -AuthPassword $auth -Priv Aes128 -PrivPassword $priv
-            """)).BaseObject;
+            Set-FathomContext -Properties @{}
+            Add-SnmpUser -Name ops -Auth HmacSha256 -AuthPassword $auth -Priv Aes128 -PrivPassword $priv | Out-Null
+            (Get-FathomContext).Options
+            """));
 
         SnmpUserOptions user = Assert.Single(configuration.Security!.Users);
         Assert.Equal("ops", user.Name);
@@ -641,16 +699,18 @@ public sealed class BuilderTests : IAsyncLifetime
     [Fact]
     public void A_users_protocols_are_named_as_snmpd_conf_names_them()
     {
-        var configuration = (FathomConfiguration)Assert.Single(Run("""
+        FathomConfiguration configuration = WithSecrets(Run("""
             $auth = ConvertTo-SecureString -String 'auth-passphrase-1' -AsPlainText -Force
-            New-FathomConfiguration | Add-SnmpUser -Name ops -Auth SHA -AuthPassword $auth -Priv AES-256C -PrivPassword $auth
-            """)).BaseObject;
+            Set-FathomContext -Properties @{}
+            Add-SnmpUser -Name ops -Auth SHA -AuthPassword $auth -Priv AES-256C -PrivPassword $auth | Out-Null
+            (Get-FathomContext).Options
+            """));
 
         SnmpUserOptions user = Assert.Single(configuration.Security!.Users);
         Assert.Equal((AuthProtocol.HmacSha1, PrivProtocol.Aes256Reeder), (user.Auth, user.Priv));
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
-        shell.AddScript("New-FathomConfiguration | Add-SnmpUser -Name ops -Auth SHA3").Invoke();
+        shell.AddScript("Set-FathomContext -Properties @{}; Add-SnmpUser -Name ops -Auth SHA3").Invoke();
         Assert.Contains("SHA-256", string.Join(" ", shell.Streams.Error.Select(error => error.ToString())), StringComparison.Ordinal);   // the names that would be
     }
 
@@ -658,10 +718,12 @@ public sealed class BuilderTests : IAsyncLifetime
     [Fact]
     public void A_credential_names_the_user_and_carries_its_passphrase()
     {
-        var configuration = (FathomConfiguration)Assert.Single(Run("""
+        FathomConfiguration configuration = WithSecrets(Run("""
             $credential = [pscredential]::new('ops', (ConvertTo-SecureString -String 'auth-passphrase-1' -AsPlainText -Force))
-            New-FathomConfiguration | Add-SnmpUser -Credential $credential -Auth HmacSha256
-            """)).BaseObject;
+            Set-FathomContext -Properties @{}
+            Add-SnmpUser -Credential $credential -Auth HmacSha256 | Out-Null
+            (Get-FathomContext).Options
+            """));
 
         SnmpUserOptions user = Assert.Single(configuration.Security!.Users);
         Assert.Equal("ops", user.Name);
@@ -672,11 +734,14 @@ public sealed class BuilderTests : IAsyncLifetime
     [Fact]
     public void Adding_a_user_again_replaces_it()
     {
-        var configuration = (FathomConfiguration)Assert.Single(Run("""
+        FathomConfiguration configuration = WithSecrets(Run("""
             $first = ConvertTo-SecureString -String 'first-passphrase' -AsPlainText -Force
             $second = ConvertTo-SecureString -String 'second-passphrase' -AsPlainText -Force
-            New-FathomConfiguration | Add-SnmpUser -Name ops -Auth HmacSha1 -AuthPassword $first | Add-SnmpUser -Name ops -Auth HmacSha256 -AuthPassword $second
-            """)).BaseObject;
+            Set-FathomContext -Properties @{}
+            Add-SnmpUser -Name ops -Auth HmacSha1 -AuthPassword $first | Out-Null
+            Set-SnmpUser -Name ops -Auth HmacSha256 -AuthPassword $second | Out-Null
+            (Get-FathomContext).Options
+            """));
 
         SnmpUserOptions user = Assert.Single(configuration.Security!.Users);
         Assert.Equal(AuthProtocol.HmacSha256, user.Auth);

@@ -298,22 +298,19 @@ Resolve-SnmpName -Name 1.3.6.1.2.1.1.5.0
 sysName.0
 ```
 
-## 16. Build a configuration a verb at a time
+## 16. Build a configuration a noun at a time
 
-Each verb writes one part of the configuration and hands it down the pipeline; the result sets the context
-like a file would, and [recipe 17](#17-save-the-configuration-to-a-file-and-open-it-again) writes it as the YAML a
-file says.
+Each noun cmdlet writes one part of the running context; [recipe 17](#17-save-the-configuration-to-a-file-and-open-it-again)
+writes it as the YAML a file says.
 
 ```powershell
-$configuration = New-FathomConfiguration |
-    Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 |
-    Add-FathomScope -Environment lab -Path dc-a
+New-FathomContext | Set-FathomContext
+Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 | Out-Null
 $switches = @(
     [pscustomobject]@{ Name = 'core-1'; Address = '127.0.0.1:1161'; Tags = @{ role = 'core' } }
     [pscustomobject]@{ Name = 'core-2'; Address = '127.0.0.1:1162'; Tags = @{ role = 'core' } }
 )
-$switches | Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a | Out-Null
-Set-FathomContext -Properties $configuration
+$switches | Add-SnmpTarget -Environment lab -Scope dc-a | Out-Null
 Get-SnmpValue -Target core-2 -Object sysName
 ```
 
@@ -329,9 +326,9 @@ A configuration written to a file carries no community or passphrase unless you 
 `-IncludeSecret`; the file is meant to be committed and shared.
 
 ```powershell
-$configuration | Export-FathomConfiguration -Path ./lab-copy.yaml
+Export-FathomConfiguration -Path ./lab-copy.yaml
 Get-Content -Path ./lab-copy.yaml
-$configuration | Export-FathomConfiguration -Path ./lab-copy.yaml -IncludeSecret
+Save-FathomContext -Path ./lab-copy.yaml
 Set-FathomContext -Path ./lab-copy.yaml
 Get-SnmpValue -Target core-1 -Object sysName
 ```

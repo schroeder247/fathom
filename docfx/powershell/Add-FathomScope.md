@@ -10,25 +10,21 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Write a scope into the configuration: a named group of targets under an environment, and the words every target beneath it inherits.
+Put a scope in the context: a site, a rack, a group of devices that share words.
 
 ## SYNTAX
 
 ```
-Add-FathomScope [-Environment] <string> [-Path] <string> [-Community <string>] [-Version <SnmpVersion>]
- [-User <string>] [-Timeout <timespan>] [-Retries <int>] [-Interval <timespan>] [-Variables <Object[]>]
- [-Policies <string[]>] [-Discover <string>] [-Configuration <FathomConfiguration>] [<CommonParameters>]
+Add-FathomScope [-Environment] <String> [-Path] <String> [-Community <String>] [-Version <SnmpVersion>] [-User <String>] [-Timeout <TimeSpan>] [-Retries <Int32>]
+ [-Interval <TimeSpan>] [-Variables <Object[]>] [-Policies <String[]>]
+ [-Discover <String>] [-Networks <String[]>] [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Add-FathomScope writes the scope that -Path names under the environment -Environment names, and hands the configuration on. The environment is made on the way when the configuration does not have it yet.
+Add-FathomScope puts a scope in an environment, at the path -Path names, making the levels on the way. A scope says the same words an environment does, narrower: each one it says is in force for everything beneath it, and a word it does not say is inherited. -Discover names a service the scope discovers targets from.
 
-The cmdlet accepts a path of several segments (`dc-a/rack-4`; `\` and `:` separate segments too) and writes a scope inside a scope for it: the targets beneath take the nearest level's words. To group targets across scopes, give them a tag (Add-SnmpTarget -Tags) and select on it with a policy (Add-FathomPolicy -When).
-
-The scope holds the same words an environment does — community, version, v3 user, timeout, retries, interval — and the targets beneath inherit them, the nearest level's word taking precedence. -Variables says what the targets beneath pull: each object (a MIB name or OID; a whole table such as `ifTable` too) is a variable of the scope, polled at the scope's interval, and adds to what the levels above pull. -Policies assigns entries of the configuration's `Policies:` section, by name, to every target beneath; the names must be declared in the configuration (Add-FathomPolicy) by the time it becomes the context, or Set-FathomContext refuses it naming the one that is missing. -Discover makes the scope find its targets instead of listing them.
-
-The cmdlet writes; it never removes. When the scope already exists, only the words given on this call are written, and the objects in -Variables and the names in -Policies are added to the ones it has.
+A scope the context already has is an error: Set-FathomScope changes it. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -36,112 +32,59 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a -Timeout 1s | Export-FathomConfiguration -Path ./fathom.yaml
-Get-Content -Path ./fathom.yaml
+Add-FathomScope -Environment lab -Path dc-a/rack-4 -Timeout 1s | Format-List -Property Name, Environment, Path, Timeout
+Get-FathomScope -Environment lab | Format-Table -Property Path, Timeout
 ```
 
 ```Output
-Fathom:
-  Environments:
-    lab:
-      Scopes:
-        dc-a:
-          Timeout: 00:00:01
+Name        : rack-4
+Environment : lab
+Path        : dc-a/rack-4
+Timeout     : 00:00:01
+
+
+Path        Timeout
+----        -------
+dc-a
+dc-a/rack-4 00:00:01
 ```
 
-A scope `dc-a` under `lab`; the environment is made along the way.
+A rack beneath the lab's data centre, with a timeout of its own; Get-FathomScope lists every level.
 
 ### EXAMPLE 2
 ```powershell
-$configuration = New-FathomConfiguration |
-    Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 |
-    Add-FathomScope -Environment lab -Path dc-a |
-    Add-FathomScope -Environment lab -Path dc-b -Timeout 1s -Retries 3
-Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1 -Address 127.0.0.1:1161 | Out-Null
-Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-b -Name core-2 -Address 127.0.0.1:1162 | Out-Null
-Set-FathomContext -Properties $configuration
-(Get-FathomContext).Environments.Targets | Sort-Object -Property Name | ForEach-Object { $_.Target } | Format-Table Name, EndPoint, Timeout, Retries
-Get-ChildItem -Path Fathom:\lab -Name
+Add-FathomScope -Environment lab -Path dc-b -Retries 3 | Out-Null
+Add-SnmpTarget -Name core-3 -Address 127.0.0.1:1161 -Environment lab -Scope dc-b | Out-Null
+(Get-FathomContext).Environments.Targets['core-3'].Target | Format-List -Property Name, Timeout, Retries
 ```
 
 ```Output
-Name   EndPoint        Timeout  Retries
-----   --------        -------  -------
-core-1 127.0.0.1:1161 00:00:02       1
-core-2 127.0.0.1:1162 00:00:01       3
-
-dc-a
-dc-b
+Name    : core-3
+Timeout : 00:00:02
+Retries : 3
 ```
 
-Two scopes: core-2, under `dc-b`, takes that scope's timeout and retries, while core-1, under `dc-a`, keeps the environment's; the scopes are the folders under the environment on the `Fathom:` drive.
+A target in the new scope takes its retries and the environment's timeout.
 
 ### EXAMPLE 3
 ```powershell
-$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a/rack-4 -Timeout 1s
-Set-FathomContext -Properties $configuration
-Get-ChildItem -Path Fathom:\lab\dc-a -Name
+Add-FathomScope -Environment lab -Path edge -Discover 10.40.0.0/30 | Out-Null
+Get-FathomConfiguration -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
 ```
 
 ```Output
-rack-4
-core-1
+Environments:lab:Scopes:dc-a:Scopes:rack-4:Timeout = 00:00:01
+Environments:lab:Scopes:dc-b:Retries = 3
+Environments:lab:Scopes:dc-b:Targets:core-3:Address = 127.0.0.1:1161
+Environments:lab:Scopes:edge:Discover:Service = 10.40.0.0/30
 ```
 
-A path of two segments writes a scope inside a scope, and the context composes it as a folder under `dc-a` on the `Fathom:` drive, beside the target `dc-a` already held.
-
-### EXAMPLE 4
-```powershell
-$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a -Policies lldp-capable
-Set-FathomContext -Properties $configuration
-Get-SnmpValue -Target core-1 -Object sysName | Format-Table Target, Object, Value
-```
-
-```Output
-Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
-
-
-Set-FathomContext: the Fathom configuration is not usable:
-  • Fathom:Environments:lab:Scopes:dc-a:Policies: names policy 'lldp-capable', which the configuration does not declare
-```
-
-A scope that assigns a policy the configuration does not declare is refused when the configuration becomes the context, and the previous context stays.
-
-### EXAMPLE 5
-```powershell
-$configuration = New-FathomConfiguration |
-    Add-FathomScope -Environment lab -Path dc-a -Variables sysName -Interval 30s |
-    Add-FathomScope -Environment lab -Path edge -Community public -Discover 10.40.0.0/30
-$configuration | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
-Get-Content -Path ./fathom.yaml
-```
-
-```Output
-Fathom:
-  Environments:
-    lab:
-      Scopes:
-        dc-a:
-          Interval: 00:00:30
-          Variables:
-          - Name: sysName
-            Objects:
-            - sysName
-        edge:
-          Community: public
-          Discover:
-            Service: 10.40.0.0/30
-            Community: public
-```
-
-A scope whose targets pull sysName every 30 seconds, and a scope that discovers its targets by sweeping a network; the community given on the same call goes to the discovery too.
+A scope that discovers its targets from a network.
 
 ## PARAMETERS
 
 ### -Environment
-The environment the scope is under. Made in the configuration when it does not have it.
+The environment the scope is in.
 
 ```yaml
 Type: String
@@ -151,12 +94,12 @@ Aliases:
 Required: True
 Position: 0
 Default value: None
-Accept pipeline input: False
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
 ### -Path
-The scope's name under the environment: `dc-a`. Writing a scope the configuration already has adds to it. A path of several segments (`dc-a/rack-4`; `/`, `\` and `:` all separate segments) is written as a scope inside a scope.
+The scope's path under the environment: `dc-a`, `dc-a/rack-4`. A scope a file keys by path (`london/bldg-a`) is found under that key; a level not there yet is made.
 
 ```yaml
 Type: String
@@ -166,12 +109,12 @@ Aliases:
 Required: True
 Position: 1
 Default value: None
-Accept pipeline input: False
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
 ### -Community
-The community string every v1 and v2c target beneath inherits, and the one -Discover probes with when given on the same call. Export-FathomConfiguration writes it as `***` unless it is given -IncludeSecret.
+The community string, for v1 and v2c, as a SecureString or text. Never bound from a piped item, which withholds it.
 
 ```yaml
 Type: String
@@ -186,23 +129,22 @@ Accept wildcard characters: False
 ```
 
 ### -Version
-The protocol version every target beneath inherits: `V1`, `V2c` or `V3`; also the version -Discover probes with when given on the same call.
+Which protocol version: V1, V2c or V3.
 
 ```yaml
 Type: SnmpVersion
 Parameter Sets: (All)
 Aliases:
-Accepted values: V1, V2c, V3
 
 Required: False
 Position: Named
 Default value: None
-Accept pipeline input: False
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3: the name of a user the configuration's `Security` section declares, inherited by every target beneath, and used by -Discover when given on the same call.
+The SNMPv3 user, by the name Add-SnmpUser gave it.
 
 ```yaml
 Type: String
@@ -212,12 +154,12 @@ Aliases:
 Required: False
 Position: Named
 Default value: None
-Accept pipeline input: False
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
 ### -Timeout
-How long one exchange with a target beneath may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`).
+How long to wait for an answer: `2s`, `500ms`, a bare number of seconds.
 
 ```yaml
 Type: TimeSpan
@@ -232,7 +174,7 @@ Accept wildcard characters: False
 ```
 
 ### -Retries
-How many times a target beneath asks again after a timeout.
+How many times to ask again.
 
 ```yaml
 Type: Int32
@@ -247,7 +189,7 @@ Accept wildcard characters: False
 ```
 
 ### -Interval
-How often the targets beneath are polled, for the variables that do not state their own: seconds (`30`), a number with a unit (`30s`, `5m`), or a timespan.
+How often to poll, for a variable that names no cadence of its own.
 
 ```yaml
 Type: TimeSpan
@@ -262,7 +204,7 @@ Accept wildcard characters: False
 ```
 
 ### -Variables
-What the targets beneath pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, named after the object. A hashtable is one variable by its own keys, as the file's `Variables:` entry says it: `@{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' }`; a key a variable does not have is refused by its name. Names tab-complete from the context's MIB. Added to the variables the scope already has.
+What to pull here and beneath: an object name or OID (`sysUpTime`, `ifTable`), one variable each, or a hashtable of a variable's keys (`@{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '30s' }`).
 
 ```yaml
 Type: Object[]
@@ -277,7 +219,7 @@ Accept wildcard characters: False
 ```
 
 ### -Policies
-Names of entries in the configuration's `Policies:` section to put in force at this scope. Added to the names the scope already has. A policy assigned nowhere is in force nowhere.
+The policies assigned here, by name or as the items Add-FathomPolicy handed back: in force for everything beneath. A policy no level assigns is in force nowhere.
 
 ```yaml
 Type: String[]
@@ -292,7 +234,7 @@ Accept wildcard characters: False
 ```
 
 ### -Discover
-Where the scope's targets come from when it does not list them: a network in CIDR notation to sweep (`10.40.0.0/22`), a hostname, or a neighbour's cables (`lldp://core-1`). Written as the scope's `Discover:` section, with the -Community, -Version and -User of the same call.
+A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1`), a hostname.
 
 ```yaml
 Type: String
@@ -307,7 +249,7 @@ Accept wildcard characters: False
 ```
 
 ### -Networks
-The networks a -Discover source may discover into, in CIDR notation (`10.0.0.0/8`); `0.0.0.0/0` and `::/0` together are every address there is (membership is per family, so `0.0.0.0/0` alone leaves out an IPv6-only neighbour). A discovered address in none of them does not become a target. A neighbour source (`lldp://`) must name at least one, and a configuration that names none is refused when it binds: every other source states its own extent — a sweep is a prefix, a hostname is one device — so a neighbour's cables are the one source that has to say what they reach.
+The networks a -Discover source may discover into, in CIDR notation. A neighbour source must name at least one.
 
 ```yaml
 Type: String[]
@@ -321,18 +263,18 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Configuration
-The configuration to write, usually from the pipeline (New-FathomConfiguration or another Add- cmdlet). A new, empty configuration when none is given.
+### -Context
+The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
 
 ```yaml
-Type: FathomConfiguration
+Type: FathomContext
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: A new, empty configuration
-Accept pipeline input: True (ByValue)
+Default value: The session's context
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
@@ -341,26 +283,22 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
-### Fathom.FathomConfiguration
-The configuration to write.
+### System.String
+Environment and Path, by property name.
 
 ## OUTPUTS
 
-### Fathom.FathomConfiguration
-The same configuration, written.
+### Fathom.FathomScopeOptions
+The scope as the context holds it, with its Name, Environment, Path and Context.
 
 ## RELATED LINKS
 
-[New-FathomConfiguration](New-FathomConfiguration.md)
+[Get-FathomScope](Get-FathomScope.md)
+
+[Set-FathomScope](Set-FathomScope.md)
+
+[Remove-FathomScope](Remove-FathomScope.md)
 
 [Add-FathomEnvironment](Add-FathomEnvironment.md)
 
 [Add-SnmpTarget](Add-SnmpTarget.md)
-
-[Add-FathomWatch](Add-FathomWatch.md)
-
-[Add-FathomPolicy](Add-FathomPolicy.md)
-
-[Set-FathomContext](Set-FathomContext.md)
-
-[about_Fathom](about_Fathom.md)

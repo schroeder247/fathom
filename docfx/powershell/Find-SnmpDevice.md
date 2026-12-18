@@ -44,8 +44,7 @@ The lab's configuration names no lldp:// seed, so nothing new is found, but ever
 
 ### EXAMPLE 2
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomScope -Environment lab -Path dc-a -Discover 'lldp://core-1' -Networks '127.0.0.0/8'
-Set-FathomContext -Properties $configuration
+Set-FathomScope -Environment lab -Path dc-a -Discover 'lldp://core-1' -Networks '127.0.0.0/8' | Out-Null
 Find-SnmpDevice
 Get-ChildItem -Path Fathom:\lab\dc-a -Name
 ```
@@ -59,8 +58,7 @@ With core-1 as a seed, the neighbour it hears is core-2 — LLDP reports that sy
 
 ### EXAMPLE 3
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomScope -Environment lab -Path dc-a -Discover 'lldp://nosuch' -Networks '127.0.0.0/8'
-Set-FathomContext -Properties $configuration
+Set-FathomScope -Environment lab -Path dc-a -Discover 'lldp://nosuch' -Networks '127.0.0.0/8' | Out-Null
 Find-SnmpDevice
 ```
 

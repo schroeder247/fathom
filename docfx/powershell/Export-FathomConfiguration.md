@@ -21,7 +21,7 @@ Export-FathomConfiguration [-Path] <String> [-Configuration <FathomConfiguration
 
 ## DESCRIPTION
 
-Export-FathomConfiguration writes a configuration under a `Fathom:` root. The configuration is the SDK's FathomConfiguration, as New-FathomConfiguration, Import-FathomConfiguration and the configuration's verbs hand it on, or a hashtable in its shape; with none given, it is the session's own. The file's extension says the format, or -Format does:
+Export-FathomConfiguration writes a configuration under a `Fathom:` root. The configuration is the SDK's FathomConfiguration, as Import-FathomConfiguration hands it on and a context's Options are, or a hashtable in its shape; with none given, it is the context's own (-Context, or the session's). The file's extension says the format, or -Format does:
 
 - YAML (`.yaml`, `.yml`) and JSON (`.json`): the files the SDK, the CLI, Set-FathomContext -Path and Import-FathomConfiguration read.
 - INI (`.ini`): a section per parent key, `Key=value` beneath it, as .NET's INI provider reads it.
@@ -38,7 +38,7 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-New-FathomConfiguration | Add-FathomEnvironment -Name lab -Community public | Export-FathomConfiguration -Path ./fathom.yaml
+Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
 
@@ -47,9 +47,18 @@ Fathom:
   Environments:
     lab:
       Community: '***'
+      Timeout: 00:00:02
+      Retries: 1
+      Scopes:
+        dc-a:
+          Targets:
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
 ```
 
-A configuration built at the prompt, written as YAML; the community is a secret, so it is redacted.
+The session's configuration, written as YAML; the community is a secret, so it is redacted.
 
 ### EXAMPLE 2
 ```powershell
@@ -333,8 +342,6 @@ The file is the output.
 ## RELATED LINKS
 
 [Import-FathomConfiguration](Import-FathomConfiguration.md)
-
-[New-FathomConfiguration](New-FathomConfiguration.md)
 
 [Set-FathomContext](Set-FathomContext.md)
 

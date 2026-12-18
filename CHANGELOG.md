@@ -6,6 +6,17 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **The context, a noun at a time.** `Get-`, `Add-`, `Set-` and `Remove-` for every section a configuration holds:
+  `FathomEnvironment`, `FathomScope`, `SnmpTarget`, `SnmpUser`, `FathomWatch`, `FathomPolicy` and `FathomSink`. Each
+  writes straight into the session's context (or `-Context`), validated and announced once per pipeline, so what is
+  running follows at once; `Save-FathomContext` keeps it. `Add` refuses a name that is there, `Set` changes only the
+  words it is given (a list given is the whole list), `Remove` takes the item out, and removing a policy or a sink also
+  unassigns it everywhere it was named. Items pipe between them (`Get-SnmpTarget -Environment lab | Set-SnmpTarget
+  -Timeout 5s`), never carrying a redacted community back.
+
+- **Identification follows the configuration.** An `Identify` section written into a running context (`Set-SnmpIdentify`,
+  or `context.Set("Identify:Hops", 1)`) starts, re-paces or stops identification in place.
+
 - **One context per session, started from your own file, and others beside it.** A PowerShell session's context
   starts from `$env:FATHOM_CONFIG`, else `fathom.yaml`/`.yml`/`.json` in the user's Fathom folder (`~/.config/fathom`,
   `%APPDATA%\Fathom`), else empty. Every cmdlet that works in a context takes `-Context` (bound by property name too);
@@ -914,6 +925,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **`New-FathomConfiguration` is gone, and the `Add-*` cmdlets write the context.** The builder verbs no longer take or
+  pipe a `-Configuration` object: `Add-FathomEnvironment`, `Add-FathomScope`, `Add-SnmpTarget`, `Add-SnmpUser`,
+  `Add-FathomWatch`, `Add-FathomPolicy` and `Add-FathomSink` write the session's context (or `-Context`), and
+  `Set-SnmpIdentify` too. Start a new configuration with `New-FathomContext`, build it with the nouns, and write it with
+  `Save-FathomContext`. The unused-definition warning (1038) is now said once, when a definition becomes unused.
 
 - **Targets are keyed by name.** A level's `Targets` is a map, not a list: `Targets: { core-1: { Address: 10.0.0.1 } }`.
   The key is the device's name, unique at its level, and its address when the row states none, so a device known by

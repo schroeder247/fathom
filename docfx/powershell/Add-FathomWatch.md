@@ -10,22 +10,20 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Write an entry into the configuration's Watches section: a named view of the samples the tree pulls, the sinks it feeds, and the rules on what it sees.
+Put a watch in the context: a named subscription to what the context pulls.
 
 ## SYNTAX
 
 ```
-Add-FathomWatch [-Name] <string> [[-Where] <string>] [-Sinks <string[]>] [-Rules <hashtable[]>]
- [-Configuration <FathomConfiguration>] [<CommonParameters>]
+Add-FathomWatch [-Name] <String> [[-Where] <String>] [-Sinks <String[]>] [-Rules <Hashtable[]>]
+ [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Add-FathomWatch writes the entry `Watches:<Name>` into the configuration it is given and hands the configuration on. A watch polls nothing: what is pulled, and how often, is what the levels' variables say (Add-FathomEnvironment, Add-FathomScope or Add-SnmpTarget -Variables). A watch is a subscription to those samples: -Where narrows them, -Sinks names the sinks it feeds, and -Rules log a message when a sample matches.
+Add-FathomWatch puts a watch in the context: which of the samples the context pulls it takes (-Where), the sinks it feeds (-Sinks), and the rules it logs by (-Rules). A watch never polls; what is pulled is the levels' -Variables. Watch-SnmpValue -Watch reads one in the shell.
 
-Once the configuration is the context, `Watch-SnmpValue -Watch <Name>` reads the watch's stream, and each sink named in -Sinks receives what the watch lets through. A sink no watch names receives nothing, and the context warns about it.
-
-The cmdlet writes; it never removes. When the configuration already declares the name, the sinks and rules given are added to the ones it has, and -Where replaces its condition only when given.
+A watch the context already has is an error: Set-FathomWatch changes it. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -33,26 +31,9 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-New-FathomConfiguration | Add-FathomWatch -Name names -Where 'Object.Name == "sysName.0"' | Export-FathomConfiguration -Path ./fathom.yaml
-Get-Content -Path ./fathom.yaml
-```
-
-```Output
-Fathom:
-  Watches:
-    names:
-      Where: Object.Name == "sysName.0"
-```
-
-A watch named `names` that sees the sysName samples only, wherever they are pulled.
-
-### EXAMPLE 2
-```powershell
-$configuration = Get-FathomContext | New-FathomConfiguration |
-    Add-FathomScope -Environment lab -Path dc-a -Variables sysName, sysUpTime -Interval 1s |
-    Add-FathomWatch -Name names -Where 'Object.Name == "sysName.0"'
-Set-FathomContext -Properties $configuration
-Watch-SnmpValue -Watch names -First 2 | Sort-Object -Property Target | Format-Table Target, Object, Value
+Set-FathomScope -Environment lab -Path dc-a -Variables sysName, sysUpTime -Interval 1s | Out-Null
+Add-FathomWatch -Name names -Where 'Object.Name == "sysName.0"' | Out-Null
+Watch-SnmpValue -Watch names -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
@@ -62,67 +43,30 @@ core-1 sysName.0 core-1
 core-2 sysName.0 core-2
 ```
 
-The scope `dc-a` pulls two objects from both switches every second; the watch `names` sees only the sysName samples among them.
+The scope pulls two objects every second; the watch takes only the names.
 
-### EXAMPLE 3
+### EXAMPLE 2
 ```powershell
-$portDown = @{
-    When    = 'Object.Name == "ifOperStatus" && Value == 2'
-    Level   = 'Warning'
-    Message = 'port is down'
-}
-$configuration = New-FathomConfiguration |
-    Add-FathomEnvironment -Name lab -Variables ifTable -Interval 30s |
-    Add-FathomWatch -Name ports -Where 'Scope == "dc-a"' -Sinks audit -Rules $portDown |
-    Add-FathomSink -Name audit -Kind log
-$configuration | Export-FathomConfiguration -Path ./fathom.yaml
-Get-Content -Path ./fathom.yaml
+$portDown = @{ When = 'Object.Name == "ifOperStatus" && Value == 2'; Level = 'Warning'; Message = 'port is down' }
+Add-FathomSink -Name audit -Kind log | Out-Null
+Add-FathomWatch -Name ports -Where 'Scope == "dc-a"' -Sinks audit -Rules $portDown | Format-List -Property Name, Where, Sinks
 ```
 
 ```Output
-Fathom:
-  Environments:
-    lab:
-      Interval: 00:00:30
-      Variables:
-      - Name: ifTable
-        Objects:
-        - ifTable
-  Watches:
-    ports:
-      Where: Scope == "dc-a"
-      Sinks:
-      - audit
-      Rules:
-      - When: Object.Name == "ifOperStatus" && Value == 2
-        Level: Warning
-        Message: port is down
-  Sinks:
-    audit:
-      Kind: log
+Name  : ports
+Where : Scope == "dc-a"
+Sinks : {audit}
+
+
+WARNING: Fathom:Sinks:audit: no watch feeds it, so it receives nothing; name it under Sinks: on the watch whose samples it is for
 ```
 
-The environment pulls the whole interface table every 30 seconds; the watch `ports` sees the samples from the scope `dc-a`, feeds them to the sink `audit`, and logs a warning for a port whose operational status is down.
-
-### EXAMPLE 4
-```powershell
-$configuration = New-FathomConfiguration |
-    Add-FathomWatch -Name ports -Where 'Object.Name == "ifOperStatus"' -Sinks audit |
-    Add-FathomWatch -Name ports -Where 'Object.Name == "ifOperStatus" && Scope == "dc-a"' -Sinks pager
-$configuration.Watches['ports'] | Format-List Where, Sinks
-```
-
-```Output
-Where : Object.Name == "ifOperStatus" && Scope == "dc-a"
-Sinks : {audit, pager}
-```
-
-A second call with the same name adds the sinks the entry does not feed yet and replaces its condition.
+A watch that feeds a sink and logs a warning when a port goes down. The sink says once that no watch feeds it, until the watch is in.
 
 ## PARAMETERS
 
 ### -Name
-The entry's name: the key under `Watches:` in the configuration, and the name Watch-SnmpValue -Watch reads it by. Writing a name the configuration already has adds to that entry.
+The watch's name: its key under `Watches:`, and what Watch-SnmpValue -Watch names.
 
 ```yaml
 Type: String
@@ -132,12 +76,12 @@ Aliases:
 Required: True
 Position: 0
 Default value: None
-Accept pipeline input: False
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
 ### -Where
-Which samples the watch sees, as a condition over a sample in the plane's grammar: `Object.Name == "ifOperStatus"`, `Scope == "dc-a"`, `Target.StartsWith("edge-")`, `Tag("role") == "core"` (the tags of the target the sample came from), `Environment == "lab"`. Every sample when not given. Replaces the condition the entry has.
+Which samples, as a condition over a sample: `Object.Name == "ifOperStatus" && Scope == "dc-a"`, `Tag("role") == "core"`. Every sample when not given.
 
 ```yaml
 Type: String
@@ -152,7 +96,7 @@ Accept wildcard characters: False
 ```
 
 ### -Sinks
-The sinks the watch feeds, by name (Add-FathomSink). A sink receives only what the watches that name it let through. Added to the sinks the entry already feeds.
+The sinks the watch feeds, by name or as the items Add-FathomSink handed back.
 
 ```yaml
 Type: String[]
@@ -167,7 +111,7 @@ Accept wildcard characters: False
 ```
 
 ### -Rules
-Rules on the samples the watch sees, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" && Value == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.
+Rules on the samples: `@{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }`; a sample that matches is logged at that level.
 
 ```yaml
 Type: Hashtable[]
@@ -181,18 +125,18 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Configuration
-The configuration to write, usually from the pipeline (New-FathomConfiguration or another Add- cmdlet). A new, empty configuration when none is given.
+### -Context
+The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
 
 ```yaml
-Type: FathomConfiguration
+Type: FathomContext
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: A new, empty configuration
-Accept pipeline input: True (ByValue)
+Default value: The session's context
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
@@ -201,32 +145,21 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
-### Fathom.FathomConfiguration
-The configuration to write.
+### None
 
 ## OUTPUTS
 
-### Fathom.FathomConfiguration
-The same configuration, written.
-
-## NOTES
-
-A rule's Level that is not a log level's name (`Warn`, for instance) is not refused: it is written as `Information`. Spell the level in full.
+### Fathom.FathomWatchOptions
+The watch as the context holds it, with its Name and Context.
 
 ## RELATED LINKS
 
-[New-FathomConfiguration](New-FathomConfiguration.md)
+[Get-FathomWatch](Get-FathomWatch.md)
 
-[Add-FathomScope](Add-FathomScope.md)
+[Set-FathomWatch](Set-FathomWatch.md)
 
-[Add-SnmpTarget](Add-SnmpTarget.md)
-
-[Add-FathomPolicy](Add-FathomPolicy.md)
+[Remove-FathomWatch](Remove-FathomWatch.md)
 
 [Add-FathomSink](Add-FathomSink.md)
 
-[Set-FathomContext](Set-FathomContext.md)
-
-[Get-FathomContext](Get-FathomContext.md)
-
-[about_Fathom](about_Fathom.md)
+[Watch-SnmpValue](Watch-SnmpValue.md)
