@@ -10,22 +10,20 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Write a sink into the configuration: where the plane's samples go, and which of them.
+Put a sink in the context: where the samples the watches feed it go.
 
 ## SYNTAX
 
 ```
-Add-FathomSink [-Name] <string> [-Kind] <string> [-Where <string>] [-Settings <hashtable>]
- [-Configuration <FathomConfiguration>] [<CommonParameters>]
+Add-FathomSink [-Name] <String> [[-Kind] <String>] [-Where <String>] [-Settings <Hashtable>]
+ [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Add-FathomSink writes the entry `Sinks:<Name>` into the configuration it is given and hands the configuration on. A sink takes the samples the plane polls — the ones -Where selects, or all of them — and hands them to a kind of destination the host has registered, configured by that kind's own -Settings.
+Add-FathomSink puts a sink in the context: a kind of destination the host registered, configured by that kind's own -Settings. A sink is fed only by the watches that name it; one no watch feeds is a warning, not an error. The PowerShell module's host registers `log`: each sample it takes is a log record at the sink's Level, which reaches the shell's streams.
 
-The kind is not checked when the cmdlet writes it; Set-FathomContext refuses a configuration whose sink names a kind the host has not registered, and lists the kinds it has. The PowerShell module's host registers `log`: each sample it takes is a log record at the sink's Level (Information by default), which reaches the shell's streams — a warning at Warning — through Watch-SnmpValue live, or Get-FathomContext afterwards (about_Fathom, WHAT THE CONTEXT LOGS).
-
-Writing a name the configuration already has replaces that sink whole.
+A sink the context already has is an error: Set-FathomSink changes it. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -33,71 +31,26 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-New-FathomConfiguration | Add-FathomSink -Name audit -Kind log | Export-FathomConfiguration -Path ./fathom.yaml
-Get-Content -Path ./fathom.yaml
+Add-FathomSink -Name audit -Kind log -Settings @{ Level = 'Warning' } | Out-Null
+Add-FathomWatch -Name names -Where 'Object.Name == "sysName.0"' -Sinks audit | Out-Null
+Get-FathomConfiguration -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
 ```
 
 ```Output
-Fathom:
-  Sinks:
-    audit:
-      Kind: log
+Sinks:audit:Kind = log
+Sinks:audit:Settings:Level = Warning
+Watches:names:Sinks:0 = audit
+Watches:names:Where = Object.Name == "sysName.0"
+
+WARNING: Fathom:Sinks:audit: no watch feeds it, so it receives nothing; name it under Sinks: on the watch whose samples it is for
 ```
 
-A sink named `audit` of the kind `log`, taking every sample the plane polls.
-
-### EXAMPLE 2
-```powershell
-New-FathomConfiguration | Add-FathomSink -Name names -Kind log -Where 'Object.Name == "sysName.0"' -Settings @{ Level = 'Warning' } | Export-FathomConfiguration -Path ./fathom.yaml
-Get-Content -Path ./fathom.yaml
-```
-
-```Output
-Fathom:
-  Sinks:
-    names:
-      Kind: log
-      Where: Object.Name == "sysName.0"
-      Settings:
-        Level: Warning
-```
-
-A sink that takes only the samples -Where selects, with the `log` kind's own Level setting: the settings are a section of the sink's own in the file.
-
-### EXAMPLE 3
-```powershell
-$configuration = Get-FathomContext | New-FathomConfiguration |
-    Add-FathomScope -Environment lab -Path dc-a -Variables sysName, sysUpTime -Interval 30s |
-    Add-FathomWatch -Name system -Sinks names |
-    Add-FathomSink -Name names -Kind log -Where 'Object.Name == "sysName.0"' -Settings @{ Level = 'Warning' }
-Set-FathomContext -Properties $configuration
-(Get-FathomContext).Options.Sinks['names'] | Format-List Kind, Where, Settings
-```
-
-```Output
-Kind     : log
-Where    : Object.Name == "sysName.0"
-Settings : {[Level, Warning]}
-```
-
-The same sink over the lab's plane, fed by the watch `system` over what `dc-a` pulls: it takes only the `sysName.0` samples, and the context's bound configuration holds it.
-
-### EXAMPLE 4
-```powershell
-$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomSink -Name history -Kind store
-Set-FathomContext -Properties $configuration
-```
-
-```Output
-Set-FathomContext: Fathom:Sinks:history:Kind: 'store' is not a registered sink kind; the host registers log (AddFathomSink)
-```
-
-A kind the host has not registered is refused when the configuration becomes the context, naming the kinds it has.
+A sink, and the watch that feeds it.
 
 ## PARAMETERS
 
 ### -Name
-The sink's name: the key under `Sinks:` in the configuration. Writing a name the configuration already has replaces that sink.
+The sink's name: its key under `Sinks:`, and what a watch's -Sinks names.
 
 ```yaml
 Type: String
@@ -107,19 +60,19 @@ Aliases:
 Required: True
 Position: 0
 Default value: None
-Accept pipeline input: False
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
 ### -Kind
-The kind of destination, by the name the host registered it under (`log` in the PowerShell module; a host built on the SDK registers others with AddFathomSink).
+The kind of destination, by the name the host registered it under (`log` in the PowerShell module). Required for a new sink.
 
 ```yaml
 Type: String
 Parameter Sets: (All)
 Aliases:
 
-Required: True
+Required: False
 Position: 1
 Default value: None
 Accept pipeline input: False
@@ -127,7 +80,7 @@ Accept wildcard characters: False
 ```
 
 ### -Where
-Which samples the sink takes, as a condition over a sample in the plane's grammar: `Object.Name == "sysName.0"`, `Value > 90`. Every sample when not given.
+Which of the samples the watches feed it the sink takes, as a condition over a sample. Every one when not given.
 
 ```yaml
 Type: String
@@ -156,18 +109,18 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Configuration
-The configuration to write, usually from the pipeline (New-FathomConfiguration or another Add- cmdlet). A new, empty configuration when none is given.
+### -Context
+The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
 
 ```yaml
-Type: FathomConfiguration
+Type: FathomContext
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: A new, empty configuration
-Accept pipeline input: True (ByValue)
+Default value: The session's context
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
@@ -176,22 +129,19 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
-### Fathom.FathomConfiguration
-The configuration to write.
+### None
 
 ## OUTPUTS
 
-### Fathom.FathomConfiguration
-The same configuration, written.
+### Fathom.FathomSinkOptions
+The sink as the context holds it, with its Name and Context.
 
 ## RELATED LINKS
 
-[New-FathomConfiguration](New-FathomConfiguration.md)
+[Get-FathomSink](Get-FathomSink.md)
+
+[Set-FathomSink](Set-FathomSink.md)
+
+[Remove-FathomSink](Remove-FathomSink.md)
 
 [Add-FathomWatch](Add-FathomWatch.md)
-
-[Add-FathomPolicy](Add-FathomPolicy.md)
-
-[Set-FathomContext](Set-FathomContext.md)
-
-[about_Fathom](about_Fathom.md)

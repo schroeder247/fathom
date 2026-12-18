@@ -15,11 +15,11 @@ This topic holds the rules that are the same for every cmdlet, so that each cmdl
 ## THE CMDLETS
 
 ```
-The context               Set-FathomContext, Get-FathomContext, Get-FathomConfiguration
-The configuration         New-FathomConfiguration, Add-FathomEnvironment, Add-FathomScope,
-                          Add-SnmpTarget, Add-SnmpUser, Add-FathomWatch, Add-FathomPolicy,
-                          Add-FathomSink, Set-SnmpIdentify, Export-FathomConfiguration,
-                          Import-FathomConfiguration
+The context               Set-FathomContext, Get-FathomContext, New-FathomContext, Save-FathomContext,
+                          Get-FathomConfiguration
+The configuration         Get-, Add-, Set- and Remove- with FathomEnvironment, FathomScope, SnmpTarget,
+                          SnmpUser, FathomWatch, FathomPolicy, FathomSink; Set-SnmpIdentify,
+                          Export-FathomConfiguration, Import-FathomConfiguration
 Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue,
                           Test-SnmpTarget
 Explore the network       Get-SnmpIdentity, Get-SnmpNeighbor, Get-SnmpLink,
@@ -111,7 +111,7 @@ The module ships views for the SDK's own types, so a sample, a probe, a target, 
 A parameter problem is refused before anything is sent: a name no loaded MIB defines is an error record naming it (Get-SnmpMibNode, Resolve-SnmpName); a -Target that is neither a name in the context nor an address that resolves is refused as no target named 'x' in the context (category ObjectNotFound, FullyQualifiedErrorId TargetNotFound); and a configuration key the options do not have is refused by Set-FathomContext naming the key.
 
 ## SECRETS
-The SDK decides which fields are secrets — a community, a v3 user's AuthPassword, PrivPassword, AuthKey and PrivKey, an agent's community per network — by its [Secret] classification, and every view follows it. A target's Community renders as *** in every view (Format-List, ConvertTo-Json, Export-Csv); only a deliberate .Reveal() on the secret yields it. The context's own views do the same: $ctx.Options, and anything made from it (Format-List, Format-Table, ConvertTo-Json), $ctx['…:Community'] and $ctx.ToDictionary() show *** where a secret is, rendered by the redactor the context's host registers for the secret classification. What needs the value still has it — the channel a read goes through, the USM keys a v3 user is localised with — and $ctx.Options | Export-FathomConfiguration -IncludeSecret, the deliberate way out, writes the configuration as it is. An error record names the target but never its community. A configuration built at the prompt (New-FathomConfiguration and the verbs that write it) is your own object and carries its secrets as you gave them; Export-FathomConfiguration writes *** in their place unless -IncludeSecret asks for them, and a file written with them carries them, so keep it where a credential belongs.
+The SDK decides which fields are secrets — a community, a v3 user's AuthPassword, PrivPassword, AuthKey and PrivKey, an agent's community per network — by its [Secret] classification, and every view follows it. A target's Community renders as *** in every view (Format-List, ConvertTo-Json, Export-Csv); only a deliberate .Reveal() on the secret yields it. The context's own views do the same: $ctx.Options, and anything made from it (Format-List, Format-Table, ConvertTo-Json), $ctx['…:Community'] and $ctx.ToDictionary() show *** where a secret is, rendered by the redactor the context's host registers for the secret classification. What needs the value still has it — the channel a read goes through, the USM keys a v3 user is localised with — and $ctx.Options | Export-FathomConfiguration -IncludeSecret, the deliberate way out, writes the configuration as it is. An error record names the target but never its community. A configuration read at the prompt (Import-FathomConfiguration) is your own object and carries its secrets as the file gave them; Export-FathomConfiguration writes *** in their place unless -IncludeSecret asks for them, and a file written with them carries them, so keep it where a credential belongs.
 
 ## OIDS
 An OID (a Fathom.Snmp.Oid — a MibNode's Oid, a sample's Object.Oid, a row's Index) is a list of its arcs: $oid[0] is the first, $oid[-1] the last, $oid.Count how many, and foreach walks them. Every view prints it dotted, 1.3.6.1.2.1.1.5. Because it is a list, PowerShell itself joins it with spaces when it is put in a string or cast — "$oid" and [string]$oid are 1 3 6 1 2 1 1 5 — so for the dotted text name it: $oid.Text, or $oid.ToString(), as in "sysName is at $($oid.Text)".

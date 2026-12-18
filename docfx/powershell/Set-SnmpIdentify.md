@@ -15,12 +15,12 @@ Write the configuration's Identify section: when the tree asks its devices what 
 ## SYNTAX
 
 ```
-Set-SnmpIdentify [-Every <TimeSpan>] [-Hops <Int32>] [-Configuration <FathomConfiguration>] [<CommonParameters>]
+Set-SnmpIdentify [-Every <TimeSpan>] [-Hops <Int32>] [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Set-SnmpIdentify is one of the configuration's verbs (New-FathomConfiguration, Add-FathomEnvironment, Add-FathomWatch and the rest): it writes the configuration's `Identify:` section and hands the configuration on down the pipeline. Given no -Configuration it starts a new one.
+Set-SnmpIdentify writes the context's `Identify:` section in place, as the noun cmdlets write theirs, and hands the section back as the context now holds it.
 
 A configuration with an Identify section asks every device what it is when its context starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets over LLDP (`Discover: lldp://...`), the same pass explores -Hops cables out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does.
 
@@ -32,8 +32,7 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-$configuration = Set-SnmpIdentify
-$configuration.Identify
+Set-SnmpIdentify | Format-Table -Property Every, Hops
 ```
 
 ```Output
@@ -42,12 +41,11 @@ Every Hops
          1
 ```
 
-A new configuration with an Identify section: identify once, at start, one hop out.
+An Identify section: identify once, at start, one hop out.
 
 ### EXAMPLE 2
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Set-SnmpIdentify
-Set-FathomContext -Properties $configuration
+Set-SnmpIdentify | Out-Null
 $deadline = (Get-Date).AddSeconds(5)
 while ((Get-FathomContext).Environments.Targets.Target | Where-Object -FilterScript { -not $_.Identity }) {
     if ((Get-Date) -gt $deadline) { break }
@@ -63,7 +61,7 @@ core-1 linux (netSnmp): IF-MIB, IP-MIB, LLDP-MIB
 core-2 linux (netSnmp): IF-MIB, IP-MIB, LLDP-MIB
 ```
 
-The lab's configuration, identified when its context starts: both switches say what they are and which modules they implement.
+The lab, identified as soon as the section is in: both switches say what they are and which modules they implement.
 
 ### EXAMPLE 3
 ```powershell
@@ -82,10 +80,9 @@ What one target said: the product its `sysObjectID` names, the enterprise it sit
 
 ### EXAMPLE 4
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Set-SnmpIdentify
-$configuration = $configuration | Add-FathomPolicy -Name lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } |
-    Add-FathomEnvironment -Name lab -Policies lldp-capable
-Set-FathomContext -Properties $configuration
+Set-SnmpIdentify | Out-Null
+Add-FathomPolicy -Name lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } | Out-Null
+Set-FathomEnvironment -Name lab -Policies lldp-capable | Out-Null
 $deadline = (Get-Date).AddSeconds(5)
 while ((Get-FathomContext).Environments.Targets.Target | Where-Object -FilterScript { -not $_.Tags['lldp'] }) {
     if ((Get-Date) -gt $deadline) { break }
@@ -99,24 +96,25 @@ Name   lldp
 ----   ----
 core-1 yes
 core-2 yes
+
+
+WARNING: Fathom:Policies:lldp-capable: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
 ```
 
-A policy that selects on what a device said, assigned to the lab: once identified, every target in it that implements LLDP-MIB carries the tag.
+A policy that selects on what a device said, assigned to the lab (until then it says once that it is in force nowhere): once identified, every target in it that implements LLDP-MIB carries the tag.
 
 ### EXAMPLE 5
 ```powershell
-New-FathomConfiguration | Set-SnmpIdentify -Every 1h -Hops 2 | Export-FathomConfiguration -Path ./fathom.yaml
-Get-Content -Path ./fathom.yaml
+Set-SnmpIdentify -Every 1h -Hops 2 | Out-Null
+Get-FathomConfiguration -Effective | Where-Object -Property Key -Like 'Identify:*' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
 ```
 
 ```Output
-Fathom:
-  Identify:
-    Every: 01:00:00
-    Hops: 2
+Identify:Every = 01:00:00
+Identify:Hops = 2
 ```
 
-Ask again every hour, and follow LLDP two cables out from each `lldp://` seed: the section as a file writes it.
+Ask again every hour, and follow LLDP two cables out from each `lldp://` seed.
 
 ## PARAMETERS
 
@@ -150,18 +148,18 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Configuration
-The configuration to write, usually from the pipeline (New-FathomConfiguration, Import-FathomConfiguration, another verb). A new configuration when none is given.
+### -Context
+The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
 
 ```yaml
-Type: FathomConfiguration
+Type: FathomContext
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: None
-Accept pipeline input: True (ByValue)
+Default value: The session's context
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
@@ -170,23 +168,20 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
-### Fathom.FathomConfiguration
-The configuration to write.
+### None
 
 ## OUTPUTS
 
-### Fathom.FathomConfiguration
-The same configuration, with its Identify section written.
+### Fathom.SnmpIdentifyOptions
+The Identify section as the context now holds it.
 
 ## NOTES
 
-Identification starts with the context. A configuration carrying the section, set with `Set-FathomContext -Properties` or `-Path`, identifies its targets as its context starts; writing the section into the running context in place (`Set-FathomContext -Identify @{ Hops = 1 }`) records it in the configuration but starts no pass.
+Identification follows the section: written into the running context it starts a pass then, changed it starts again on the new cadence, removed it stops.
 
-The -Hops range (1 to 16) is enforced twice: by the parameter at binding, and by the configuration's validation when a context starts, so `Identify:Hops` written as 0 or 20 in a file or a hashtable is refused naming the key.
+The -Hops range (1 to 16) is enforced twice: by the parameter at binding, and by the configuration's validation, so `Identify:Hops` written as 0 or 20 in a file or a hashtable is refused naming the key.
 
 ## RELATED LINKS
-
-[New-FathomConfiguration](New-FathomConfiguration.md)
 
 [Set-FathomContext](Set-FathomContext.md)
 

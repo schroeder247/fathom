@@ -28,15 +28,15 @@ core-1 127.0.0.1:1161 00:00:02       1
 core-2 127.0.0.1:1162 00:00:02       1
 ```
 
-The same context needs no file. The cmdlets of [step 12](12-build-a-configuration.md) build it a verb at a time —
-the environment with the words its targets inherit, then the two switches, each in the scope `dc-a` (`-Scope`
-makes it on first use) — and `Set-FathomContext -Properties` takes what they built:
+The same context needs no file. Start from an empty one and write it a noun at a time, as
+[step 12](12-build-a-configuration.md) does: the environment with the words its targets inherit, then the two
+switches, each in the scope `dc-a` (`-Scope` makes it on first use):
 
 ```powershell
-$configuration = New-FathomConfiguration | Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1
-Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1 -Address 127.0.0.1:1161 | Out-Null
-Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-2 -Address 127.0.0.1:1162 | Out-Null
-Set-FathomContext -Properties $configuration
+New-FathomContext | Set-FathomContext
+Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 | Out-Null
+Add-SnmpTarget -Name core-1 -Address 127.0.0.1:1161 -Environment lab -Scope dc-a | Out-Null
+Add-SnmpTarget -Name core-2 -Address 127.0.0.1:1162 -Environment lab -Scope dc-a | Out-Null
 (Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, EndPoint, Timeout, Retries
 ```
 
@@ -47,11 +47,11 @@ core-1 127.0.0.1:1161 00:00:02       1
 core-2 127.0.0.1:1162 00:00:02       1
 ```
 
-`Export-FathomConfiguration` writes what they built as the YAML the lab's file says — its comments aside, and with
-the community as it is because `-IncludeSecret` asks for it ([below](#write-the-configuration-you-have)):
+`Save-FathomContext` writes what they said as the YAML the lab's file says, its comments aside, with the
+community as it is, so the file works as the context's configuration:
 
 ```powershell
-Export-FathomConfiguration -Path ./fathom.yaml -Configuration $configuration -IncludeSecret
+Save-FathomContext -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
 

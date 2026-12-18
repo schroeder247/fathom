@@ -126,10 +126,8 @@ A device that does not answer is a non-terminating error, and no template is wri
 ### EXAMPLE 5
 ```powershell
 $rule = @{ When = 'Object.Name == "ifOperStatus" && Value == 2'; Level = 'Warning'; Message = 'port is down' }
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml |
-    Add-FathomScope -Environment lab -Path dc-a -Variables ifTable -Interval 30s |
-    Add-FathomWatch -Name ports -Rules $rule
-Set-FathomContext -Properties $configuration
+Set-FathomScope -Environment lab -Path dc-a -Variables ifTable -Interval 30s | Out-Null
+Add-FathomWatch -Name ports -Rules $rule | Out-Null
 (Export-SnmpTemplate -Scope lab -TemplateName Lab) -split '\r?\n' | Where-Object { $_ -match '^\s*(- host|template:|expression|name: port)' }
 ```
 

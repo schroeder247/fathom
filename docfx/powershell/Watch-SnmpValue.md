@@ -83,7 +83,7 @@ $fired[0].Message
 ```
 
 ```Output
-port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T17:02:03.0080306+00:00
+port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T20:58:26.1473359+00:00
 ```
 
 A rule on a watch, read through that watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.
@@ -113,7 +113,8 @@ The lab's configuration pulls nothing, so its context has no plane to read.
 
 ### EXAMPLE 7
 ```powershell
-Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomEnvironment -Name lab -Variables sysName -Interval 1s | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
+Set-FathomEnvironment -Name lab -Variables sysName -Interval 1s | Out-Null
+Save-FathomContext -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 Set-FathomContext -Path ./fathom.yaml
 Watch-SnmpValue -First 2 | Sort-Object -Property Target

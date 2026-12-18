@@ -115,7 +115,11 @@ public static class FathomEnvironmentComposition
         if (loggers is not null)
         {
             ILogger unusedLog = loggers.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null));
-            foreach (string unused in FathomEnvironmentGraphValidator.Unused(options)) FathomLog.Unused(unusedLog, unused);
+            // Said once, when a definition becomes unused: a shell that adds a policy and then assigns it, or edits
+            // something else meanwhile, is told the once, not on every recomposition while it stays so.
+            HashSet<string> before = previous?.LastOptions is { } last ? [.. FathomEnvironmentGraphValidator.Unused(last)] : [];
+            foreach (string unused in FathomEnvironmentGraphValidator.Unused(options))
+                if (!before.Contains(unused)) FathomLog.Unused(unusedLog, unused);
         }
 
         Composing context = Composing.Of(options, mib, configuration, discovered, resolve, loggers, identities) with

@@ -175,4 +175,22 @@ public sealed class IdentityTests
         Assert.True(told.Environments.Identity("lab", "core-1")!.Implements("LLDP-MIB"));
         Assert.True(told.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB"));           // recomposed with the answer on it
     }
+
+    /// <summary>
+    /// <b>An Identify section written into a running context starts identification then</b>, as one in the file does at
+    /// start: a shell that adds the section in place is answered without starting a new context.
+    /// </summary>
+    [Fact]
+    public async Task An_identify_section_written_in_place_starts_identifying()
+    {
+        await using ISnmpListener agent = Twin("core-1", LldpMib.Module.Identity!.Value).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        await context.StartAsync();
+        Assert.Null(context.Environments.Identity("lab", "core-1"));
+
+        context.Set("Identify:Hops", 1);
+        for (int i = 0; i < 1500 && !context.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB"); i++) await Task.Delay(10);
+
+        Assert.True(context.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB"));
+    }
 }
