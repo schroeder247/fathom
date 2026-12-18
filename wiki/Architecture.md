@@ -1,11 +1,10 @@
-# Architecture
-
 One idea, applied all the way down: **a tree of containers, every node answering the same two
 interfaces.** Commands travel down the tree and are refined by each node; data travels up as the merge of
 the children's streams. The things an SDK like this usually has to write — a scheduler, a merger, a policy
-resolver, a fan-out manager — fall out of that shape instead. The source map is
-`docs/ARCHITECTURE.md` in the repository; this page is the map of the design, with the type that holds
-each part.
+resolver, a fan-out manager — fall out of that shape instead. The file-by-file source map is
+[`docs/ARCHITECTURE.md`](https://github.com/schroeder247/fathom/blob/main/docs/ARCHITECTURE.md); this page is the map of the design, with the type
+that holds each part. The docs teach the same model from the reader's side: [The model](https://schroeder247.github.io/fathom/articles/concepts/model.html)
+and [Components](https://schroeder247.github.io/fathom/articles/concepts/components.html).
 
 ## The two interfaces
 
@@ -108,19 +107,29 @@ the log categories `Fathom.{Kind}.{path}`.
 | Assembly | Holds |
 | --- | --- |
 | `Fathom.Snmp.Asn` | BER, with `System.Formats.Asn1` as the tests' oracle |
-| `Fathom.Snmp.Wire` | the messages, PDUs, values, targets, USM and the codec: what the RFCs say, no shape |
-| `Fathom.Snmp.Core` | the tree, the wire's substrate, the configuration, discovery, the corpus, agents, notifications, telemetry; the standard modules as types (`Fathom.Mibs`) |
+| `Fathom.Snmp.Wire` | the messages, PDUs, values, targets, USM, TSM and the codecs: what the RFCs say, no shape |
+| `Fathom.Snmp.Core` | the tree, the wire's substrate (UDP, TCP, TLS), the configuration, discovery, the corpus, agents, notifications, telemetry; the standard modules as types (`Fathom.Mibs`) |
+| `Fathom.Snmp.Configuration` | every source a configuration is read from: `AddYamlFile`, `AddFathomConfiguration` |
+| `Fathom.Snmp.Configuration.Generator` | the source generator that folds every options section into the graph |
 | `Fathom.Snmp.Mib.Generator` | the source generator that fills a `[MibModule("X")]` class from a `.mib` file |
+| `Fathom.Snmp.Mib.Runtime` | compiles MIB modules into typed, signed assemblies at run time (`Import-SnmpMib`) |
 | `Fathom.Snmp.Templates` | `ZabbixTemplateExporter`, `ZabbixTemplateImporter`, `PrometheusTemplateExporter` |
+| `Fathom.Snmp.Compute` | mergeable aggregates over a series (moments, correlation), vectorized with `TensorPrimitives` |
 | `Fathom.Snmp.Analysis` | the `spikes` sink and `FathomAnomalies` over ML.NET (`AddFathomAnalysis`) |
 | `Fathom.Snmp.Store` | the `store` sink over EF Core (`AddFathomStore`, `FathomSampleStore`) |
 | `Fathom.Snmp.AspNetCore` | `MapFathom`: the configuration, the tree and the plane over HTTP |
+| `Fathom.Snmp.AgentX` | AgentX (RFC 2741): a master for snmpd's subagents, and a subagent of another master |
+| `Fathom.Snmp.Dtls` | SNMP over DTLS (RFC 6353 §5), on BouncyCastle, kept out of the core |
+| `Fathom.Snmp.Ldap` | the environment read out of an LDAP directory |
 | `Fathom.Snmp.Cli` | the `fathom` command |
 | `Fathom.Snmp.PowerShell` | the module: `Set-FathomContext`, `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget`, `Export-SnmpTemplate`, ... |
-| `Fathom.Snmp.Configuration.Generator` | the source generator that folds every `[OptionsSection]` type into the graph |
 
 ## What falls out, and therefore must never be written
 
 No scheduler, no merger, no policy resolver, no fan-out manager, no cache of the last value, no re-projection
 after a configuration change. Each is a consequence of the tree; a hand-written one would be a second model of
 the tree free to disagree with it.
+
+## See also
+
+[[Design Conventions]] · [[Roadmap]]

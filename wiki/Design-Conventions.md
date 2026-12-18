@@ -1,7 +1,5 @@
-# Conventions
-
-The binding contract for code in this repository is `docs/CONVENTIONS.md`, read before any change, with the five
-design audits in `docs/PHILOSOPHY.md`. This page is the short form, with the type that holds each rule today.
+The binding contract for code in this repository is [`docs/CONVENTIONS.md`](https://github.com/schroeder247/fathom/blob/main/docs/CONVENTIONS.md), read
+before any change, with the five design audits in [`docs/PHILOSOPHY.md`](https://github.com/schroeder247/fathom/blob/main/docs/PHILOSOPHY.md). This page is the short form, with the type that holds each rule today.
 
 ## Investigate the language and framework first
 
@@ -77,3 +75,7 @@ loopback with a `FakeTimeProvider`; the tiers (CLI, PowerShell, templates) again
 (`tests/Fathom.Snmp.Integration.Tests`) against real net-snmp agents and a real Zabbix, opt-in. Every test project
 pins its own case count. Design-conformance tests (`DesignConformanceTests`) lock the event catalogue to the
 attributes, the naming rules to the types, and every `Add*` verb to a container that validates.
+
+## See also
+
+[[Contributing]] · [[Architecture]]

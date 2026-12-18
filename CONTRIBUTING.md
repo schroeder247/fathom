@@ -142,9 +142,19 @@ the agents are reachable at their own addresses whatever the engine or OS. See
 
 ## Documentation
 
-[`design/DOCS-PLAN.md`](design/DOCS-PLAN.md) is binding for every page under `docfx/` and for the README: the site map,
-the vocabulary, and the page rules (every identifier defined on the page, simplest example first, every example
-followed by its output). Read it before adding or moving a page.
+Fathom's documentation has three homes, each doing what it does best:
+
+- **The README** is the front door: what Fathom is, a quickstart, the components, and links onward. Keep it short.
+- **The docs site** (`docfx/`, published to [GitHub Pages](https://schroeder247.github.io/fathom/)) is the learning path: quickstarts, the tutorial,
+  concepts, how-to guides, the PowerShell path, the cookbook and the reference.
+- **The wiki** (`wiki/`, published to the [GitHub wiki](https://github.com/schroeder247/fathom/wiki) by `.github/workflows/wiki.yml` when it merges) is the
+  project around the code: FAQ, glossary, coming from Net-SNMP, releases, architecture, roadmap, contributing. Edit
+  it here, in a pull request; an edit in the wiki's web editor is overwritten by the next publish. `WikiTests` fails on
+  a `[[Page]]` link to no page and on a page the sidebar does not list.
+
+[`design/DOCS-PLAN.md`](design/DOCS-PLAN.md) is binding for all three: what goes where, the site map, the vocabulary,
+and the page rules (every identifier defined on the page, simplest example first, every example followed by its
+output). Read it before adding or moving a page.
 
 **PowerShell examples are run, not trusted.** A page that carries
 `<!-- examples: run against samples/Lab by DocumentationExampleTests -->` has every `powershell` block run in order

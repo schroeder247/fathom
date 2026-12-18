@@ -4,7 +4,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 -->
 # The documentation: information architecture and style contract
 
-This is the binding contract for every page under `docfx/` and for the repository README. It was written
+This is the binding contract for every page under `docfx/`, for the repository README and for the wiki (`wiki/`). It was written
 on 2026-09-03 after a page-by-page review found the same four defects on most pages: identifiers used
 without being defined (`mib`, `env`, `factory`, `watcher`), whole test methods shown as examples, sections
 ordered by audience rather than by what a reader must already know, and the same block repeated on three
@@ -12,6 +12,22 @@ or four pages. The goals, in order: **ease of learning**, **completeness**, **on
 
 The shape follows Microsoft Learn's SDK documentation (Overview → Get started → Tutorials → Concepts →
 How-to guides → Reference → Samples) and the Azure SDK for .NET conventions for test-verified snippets.
+
+## 0. Three homes, one voice (2026-12-18)
+
+Each home does what it is best at, and none repeats another: one links to the other.
+
+| Home | Its strength, so its job | Never |
+| --- | --- | --- |
+| **README** | the first screen a visitor sees on GitHub: what Fathom is, a quickstart a reader runs in five minutes (tested like a page: its C# is regions, its YAML paired, its PowerShell run), the components in one table, and links to the docs and the wiki | an install manual, a feature tour, a contributor guide |
+| **Docs** (`docfx/`, GitHub Pages) | a versioned, searchable, built and tested site: the learning path (overview, get started, tutorial, concepts, how-to, PowerShell, cookbook) and the reference (API, cmdlets, configuration, errors, diagnostics, RFC conformance) | pages about the project rather than its use |
+| **Wiki** (`wiki/`, published by `.github/workflows/wiki.yml`) | a light, linked, quickly navigated set of pages about the project: Home, FAQ, Glossary, Coming from Net-SNMP, Releases, Architecture, Design Conventions, Roadmap, Contributing; a sidebar and footer on every page; links straight into the repository's files | teaching (that is the docs' job); links into `design/` |
+
+One voice across all three: the same mark (`docfx/images/fathom.svg`), the same one-line description ("an SNMP SDK
+for .NET: the network as ordinary C#"), the same vocabulary (§2), and the same link row in the same order — Docs ·
+Wiki · Releases · Changelog — under the README's badges, in the wiki's footer and in the site's footer. Wiki pages carry
+no H1 (GitHub prints the page name) and end with a *See also* line of `[[Page]]` links. `WikiTests` holds the wiki's
+links and sidebar; the wiki is written in `wiki/` and reviewed like code, never in the web editor.
 
 ## 1. The site map
 
@@ -93,11 +109,8 @@ docfx/
       errors.md
       diagnostics.md
       rfc-conformance.md                (generated from docs/)
-      architecture.md                   (generated from docs/) — build log/backlog moved to roadmap.md
-      roadmap.md
-      conventions.md                    (generated from docs/) — for contributors
-      coverage.md                       (generated from docs/)
       feature-catalog.md                every feature → the page that teaches it
+                                        (architecture, roadmap and conventions are wiki pages, §0)
     cookbook.md                         recipes; first rungs first; every recipe a usage-only snippet
   powershell/                           platyPS cmdlet pages (unchanged location)
   api/                                  generated
@@ -371,8 +384,8 @@ The reader must be able to SEE the components and use each one at the smallest l
   a method no page shows, and a YAML face whose C# face is not on the same page (§3, rule 10).
 - `SnippetTests` (`tests/Fathom.Snmp.Core.Tests`) fails on a marked C# fence that differs from its `#region` (§4), a
   marker naming no region, and a region no page shows; `FATHOM_WRITE_SNIPPETS=1` renders the fences.
-- `MirroredPageTests` (`tests/Fathom.Snmp.Core.Tests`) renders the design documents the site publishes
-  (`reference/coverage.md`, `reference/rfc-conformance.md`) from `docs/` and fails on a copy that drifted;
+- `MirroredPageTests` (`tests/Fathom.Snmp.Core.Tests`) renders the design document the site publishes
+  (`reference/rfc-conformance.md`) from `docs/` and fails on a copy that drifted;
   `FATHOM_WRITE_PAGES=1` renders them. Edit the file in `docs/`, never the copy.
 - `DesignConformanceTests.The_diagnostics_page_shows_the_catalogue_block_by_block` (`tests/Fathom.Snmp.Core.Tests`) renders
   `reference/diagnostics.md`'s event tables, each marked `<!-- event-ids: 10xx -->`, from the `[LoggerMessage]` attributes

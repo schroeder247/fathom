@@ -168,7 +168,7 @@ your own is `System.Threading.Channels` or TPL Dataflow with the plane at its he
 
 ## If you are contributing
 
-[Design conventions](../reference/conventions.md) is the binding contract. The short version:
+The wiki's [Design conventions](https://github.com/schroeder247/fathom/wiki/Design-Conventions) is the short form of the binding contract. In brief:
 
 1. Investigate the built-in first; hand-rolling is the last resort.
 2. Design around the protocol, express it in the most native C#.
@@ -182,4 +182,4 @@ your own is `System.Threading.Channels` or TPL Dataflow with the plane at its he
 
 - [Write handlers and decorators](handlers-and-decorators.md)
 - [Test SNMP code](test-snmp-code.md)
-- [Architecture](../reference/architecture.md)
+- [Architecture](https://github.com/schroeder247/fathom/wiki/Architecture), on the wiki
