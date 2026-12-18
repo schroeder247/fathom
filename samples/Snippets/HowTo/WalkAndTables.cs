@@ -6,26 +6,26 @@ namespace Snippets.HowTo;
 // docfx/articles/how-to/walk-and-tables.md: a walk, a table, a typed row, and the walk across every target.
 internal static class WalkAndTables
 {
-    public static async Task WalkAsync(ISnmpChannel channel, SnmpMib mib)
+    public static async Task WalkAsync(IFathomTargetNode core, SnmpMib mib)
     {
         #region walk-and-tables-walk
-        await foreach (SnmpVariableSample cell in channel.WalkAsync(mib.Reference("ifTable")))
+        await foreach (SnmpVariableSample cell in core.WalkAsync(mib.Reference("ifTable")))
             Console.WriteLine($"{cell.Object.Name} = {cell.Value}");
         #endregion
     }
 
-    public static async Task<int> FilterAsync(ISnmpChannel channel, SnmpMib mib)
+    public static async Task<int> FilterAsync(IFathomTargetNode core, SnmpMib mib)
     {
         #region walk-and-tables-filter
-        int up = await channel.WalkAsync(mib.Reference("ifOperStatus")).CountAsync(cell => cell.Value.As<int>() == 1);
+        int up = await core.WalkAsync(mib.Reference("ifOperStatus")).CountAsync(cell => cell.Value.As<int>() == 1);
         #endregion
         return up;
     }
 
-    public static async Task<SnmpTable> TableAsync(ISnmpChannel channel)
+    public static async Task<SnmpTable> TableAsync(IFathomTargetNode core)
     {
         #region walk-and-tables-table
-        SnmpTable table = await channel.TableAsync("ifTable");
+        SnmpTable table = await core.TableAsync("ifTable");
 
         Console.WriteLine($"{table.Name}: {table.Count} rows");
         foreach (SnmpRow row in table)
@@ -47,10 +47,10 @@ internal static class WalkAndTables
     }
     #endregion
 
-    public static async Task TypedRowsAsync(ISnmpChannel channel)
+    public static async Task TypedRowsAsync(IFathomTargetNode core)
     {
         #region walk-and-tables-typed-rows
-        IReadOnlyList<Interface> interfaces = await channel.TableAsync<Interface>();
+        IReadOnlyList<Interface> interfaces = await core.TableAsync<Interface>();
         foreach (Interface iface in interfaces)
             Console.WriteLine($"{iface.Description}: {iface.InOctets} octets in, {(iface.Up ? "up" : "down")}");
         #endregion

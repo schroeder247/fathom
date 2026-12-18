@@ -23,36 +23,40 @@ internal static class ComposeARequest
         #region compose-a-request-setup
         await using FathomContext context = FathomContext.From(configuration);
 
+        IFathomTargetNode core = context.Environments.Targets["core-1"];   // the device, by its name
+        SnmpMib mib = context.Mib;                                         // the names the context resolves against
+        #endregion
+
+        #region compose-a-request-setup-channel
         ISnmpChannelFactory factory = context.Channels;        // mints channels over the context's one socket set
-        SnmpMib mib = context.Mib;                             // the names the context resolves against
-        SnmpTarget target = context.Environments.Targets["core-1"].Target;
+        SnmpTarget target = core.Target;
         await using ISnmpChannel channel = factory.Create(target);
         #endregion
     }
 
-    public static async Task<SnmpVariableSet> ReadSeveralAsync(ISnmpChannel channel)
+    public static async Task<SnmpVariableSet> ReadSeveralAsync(IFathomTargetNode core)
     {
         #region compose-a-request-read-several
-        SnmpVariableSet read = await channel.ReadAsync(["sysName", "sysUpTime", "sysContact"]);
+        SnmpVariableSet read = await core.ReadAsync(["sysName", "sysUpTime", "sysContact"]);
 
         Console.WriteLine($"{read.Get<string>("sysName")} up {read.Get<TimeSpan>("sysUpTime")}");
         #endregion
         return read;
     }
 
-    public static async Task StreamAsync(ISnmpChannel channel, SnmpMib mib)
+    public static async Task StreamAsync(IFathomTargetNode core, SnmpMib mib)
     {
         #region compose-a-request-stream
-        await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName"), mib.Reference("ifNumber")]))
+        await foreach (SnmpVariableSample sample in core.GetAsync([mib.Reference("sysName"), mib.Reference("ifNumber")]))
             Console.WriteLine($"{sample.Object.Name} = {sample.Value} at {sample.At:HH:mm:ss}");
         #endregion
     }
 
-    public static async Task SnapshotAsync(ISnmpChannel channel)
+    public static async Task SnapshotAsync(IFathomTargetNode core)
     {
         #region compose-a-request-snapshot
-        SnmpVariableSet system = await channel.SnapshotAsync("system");
-        SnmpVariableSet later = await channel.SnapshotAsync("system");
+        SnmpVariableSet system = await core.SnapshotAsync("system");
+        SnmpVariableSet later = await core.SnapshotAsync("system");
 
         foreach (SnmpVariableDelta change in system.Diff(later).Changed)
             Console.WriteLine(change);                          // sysUpTimeInstance: 00:20:34.57 → 00:20:34.58

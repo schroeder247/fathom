@@ -6,10 +6,10 @@ generator or by hand. This page is both, and how a vendor module joins the corpu
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `channel`, `mib`.
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `core`, `mib`.
 
 - **Minimum:** `SnmpMib.Default` — the corpus, the generated types and a hand-written binding all work with
-  no channel and no container.
+  no device and no container.
 - **Fits into:** `TableAsync<TRow>` on any `ISnmpQueryable`, the configuration's `Mibs:` section, and the
   corpus following its files (§6).
 
@@ -55,7 +55,7 @@ and says the same thing in C#. `ifTable` is `IfMib.IfTable`, its rows are `IfMib
 
 <!-- snippet: typed-mibs-compiled-types -->
 ```csharp
-IReadOnlyDictionary<int, IfMib.IfEntry> rows = await channel.TableAsync(IfMib.IfTable);   // keyed by ifIndex
+IReadOnlyDictionary<int, IfMib.IfEntry> rows = await core.TableAsync(IfMib.IfTable);   // keyed by ifIndex
 foreach (IfMib.IfEntry row in rows.Values)
     Console.WriteLine($"{row.IfDescr}: {row.IfInOctets} octets in, {row.IfOperStatus}");
 ```
@@ -162,8 +162,8 @@ public sealed record Uplink(string Name, ulong InOctets) : IMibRowBound<Uplink>
 
 <!-- snippet: typed-mibs-bound-type-read -->
 ```csharp
-IReadOnlyList<Uplink> uplinks = await channel.TableAsync<Uplink>();
-SnmpTable shaped = await channel.TableAsync("ifTable");            // the same rows, untyped
+IReadOnlyList<Uplink> uplinks = await core.TableAsync<Uplink>();
+SnmpTable shaped = await core.TableAsync("ifTable");            // the same rows, untyped
 ```
 
 `SnmpTable.Shape(mib, "ifTable", walk)` shapes samples you already hold, so a stored walk binds the same
