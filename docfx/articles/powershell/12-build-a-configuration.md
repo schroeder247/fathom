@@ -228,7 +228,6 @@ core-2 sysName.0 core-2
 
 ## Next steps
 
-- [13. Explore the drive](13-explore-the-drive.md): the context as `Fathom:\`.
 - [The configuration file](../reference/config-file.md): every key the nouns write.
 - Reference: [Add-SnmpTarget](../../powershell/Add-SnmpTarget.md) ·
   [Save-FathomContext](../../powershell/Save-FathomContext.md) ·

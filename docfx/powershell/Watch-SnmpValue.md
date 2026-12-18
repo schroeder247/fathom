@@ -26,7 +26,7 @@ Watch-SnmpValue reads the context's plane: the one observation of everything the
 
 While it waits for the next sample, Watch-SnmpValue writes what the context logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the configuration's Logging section filters out is not written; about_Fathom (WHAT THE CONTEXT LOGS) has the whole mapping.
 
-A context that pulls nothing has no plane, and Watch-SnmpValue says so. Give a level a variable first: `Set-FathomContext -Environments @{ lab = @{ Variables = ... } }`, Add-FathomEnvironment, Add-FathomScope or Add-SnmpTarget -Variables on a configuration, or `Variables:` in the file.
+A context that pulls nothing has no plane, and Watch-SnmpValue says so. Give a level a variable first: -Variables on Add- or Set-FathomEnvironment, Add- or Set-FathomScope, or Add- or Set-SnmpTarget, or `Variables:` in the file.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -34,7 +34,7 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('sysName') } ) } }
+Set-FathomEnvironment -Name lab -Interval 1s -Variables sysName | Out-Null
 Watch-SnmpValue -First 2 | Sort-Object -Property Target
 ```
 
@@ -49,7 +49,7 @@ A variable written into the lab's environment, then the first two samples the pl
 
 ### EXAMPLE 2
 ```powershell
-Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('ifOperStatus') } ) } }
+Set-FathomEnvironment -Name lab -Interval 1s -Variables ifOperStatus | Out-Null
 Watch-SnmpValue -Where 'Value == 2' -First 1 | Format-Table -Property Target, Object, Value
 ```
 
@@ -77,13 +77,13 @@ A list written in place is the whole list at that place, so the lab now pulls if
 ### EXAMPLE 4
 ```powershell
 $rule = @{ When = 'Object.Name == "ifOperStatus.2" && Value == 2'; Level = 'Warning'; Message = 'port 2 is down' }
-Set-FathomContext -Watches @{ ports = @{ Where = 'Object.Name == "ifOperStatus.2"'; Rules = @($rule) } }
+Add-FathomWatch -Name ports -Where 'Object.Name == "ifOperStatus.2"' -Rules $rule | Out-Null
 $samples = Watch-SnmpValue -Watch ports -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message
 ```
 
 ```Output
-port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T20:58:26.1473359+00:00
+port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T21:34:57.8920944+00:00
 ```
 
 A rule on a watch, read through that watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.

@@ -21,9 +21,9 @@ Export-FathomConfiguration [-Path] <String> [-Configuration <FathomConfiguration
 
 ## DESCRIPTION
 
-Export-FathomConfiguration writes a configuration under a `Fathom:` root. The configuration is the SDK's FathomConfiguration, as Import-FathomConfiguration hands it on and a context's Options are, or a hashtable in its shape; with none given, it is the context's own (-Context, or the session's). The file's extension says the format, or -Format does:
+Export-FathomConfiguration writes a configuration under a `Fathom:` root. The configuration is the SDK's FathomConfiguration, as a context's Options are, or a hashtable in its shape; with none given, it is the context's own (-Context, or the session's). The file's extension says the format, or -Format does:
 
-- YAML (`.yaml`, `.yml`) and JSON (`.json`): the files the SDK, the CLI, Set-FathomContext -Path and Import-FathomConfiguration read.
+- YAML (`.yaml`, `.yml`) and JSON (`.json`): the files the SDK, the CLI, Set-FathomContext -Path and New-FathomContext read.
 - INI (`.ini`): a section per parent key, `Key=value` beneath it, as .NET's INI provider reads it.
 - An environment file (`.env`): one `Fathom__…=value` line per key, as `docker run --env-file` and systemd's EnvironmentFile take them and a host's environment-variable provider reads them. A shell reads the variables, not the file.
 - A key-per-file directory (`-Format KeyPerFile`): one file per key, named `Fathom__…`, as Docker and Kubernetes mount secrets. The directory must be new or empty.
@@ -62,7 +62,7 @@ The session's configuration, written as YAML; the community is a secret, so it i
 
 ### EXAMPLE 2
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml
+$configuration = (New-FathomContext -Path ./samples/Lab/lab.yaml).Options
 $configuration | Export-FathomConfiguration -Path ./lab.json
 Get-Content -Path ./lab.json
 ```
@@ -100,7 +100,7 @@ The lab's configuration as JSON: the extension chooses the spelling, and the tre
 $configuration | Export-FathomConfiguration -Path ./working.yaml -IncludeSecret
 Set-FathomContext -Path ./working.yaml
 Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string]$_.Value }
-(Import-FathomConfiguration -Path ./lab.json).Environments['lab'].Community
+(Get-Content -Path ./lab.json -Raw | ConvertFrom-Json).Fathom.Environments.lab.Community
 ```
 
 ```Output
@@ -112,7 +112,7 @@ With -IncludeSecret the file is a working configuration: set as the context, it 
 
 ### EXAMPLE 4
 ```powershell
-Set-FathomContext -Environments @{ lab = @{ Variables = @( @{ Objects = @('sysName'); Interval = '30s' } ) } }
+Set-FathomEnvironment -Name lab -Variables @{ Objects = 'sysName'; Interval = '30s' } | Out-Null
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./running.yaml
 Get-Content -Path ./running.yaml
 ```
@@ -125,7 +125,8 @@ Fathom:
       Timeout: 00:00:02
       Retries: 1
       Variables:
-      - Objects:
+      - Name: sysName
+        Objects:
         - sysName
         Interval: 00:00:30
       Scopes:
@@ -150,6 +151,9 @@ Get-Content -Path ./running.ini
 Community=***
 Timeout=00:00:02
 Retries=1
+
+[Fathom:Environments:lab:Variables:0]
+Name=sysName
 
 [Fathom:Environments:lab:Variables:0:Objects]
 0=sysName
@@ -176,6 +180,7 @@ Get-Content -Path ./running.env
 Fathom__Environments__lab__Community=***
 Fathom__Environments__lab__Timeout=00:00:02
 Fathom__Environments__lab__Retries=1
+Fathom__Environments__lab__Variables__0__Name=sysName
 Fathom__Environments__lab__Variables__0__Objects__0=sysName
 Fathom__Environments__lab__Variables__0__Interval=00:00:30
 Fathom__Environments__lab__Scopes__dc-a__Targets__core-1__Address=127.0.0.1:1161
@@ -249,7 +254,7 @@ Accept wildcard characters: False
 ```
 
 ### -IncludeSecret
-Write the credentials as they are, so Import-FathomConfiguration or Set-FathomContext -Path can read the file back into the same tree. Without it every secret is written as `***`. On macOS and Linux a file written with it is its owner's alone (mode 0600, a key-per-file directory 0700), whatever the umask; on Windows it takes its folder's permissions. Keep it where a credential belongs.
+Write the credentials as they are, so Set-FathomContext -Path or New-FathomContext can read the file back into the same tree. Without it every secret is written as `***`. On macOS and Linux a file written with it is its owner's alone (mode 0600, a key-per-file directory 0700), whatever the umask; on Windows it takes its folder's permissions. Keep it where a credential belongs.
 
 ```yaml
 Type: SwitchParameter
@@ -341,7 +346,7 @@ The file is the output.
 
 ## RELATED LINKS
 
-[Import-FathomConfiguration](Import-FathomConfiguration.md)
+[New-FathomContext](New-FathomContext.md)
 
 [Set-FathomContext](Set-FathomContext.md)
 

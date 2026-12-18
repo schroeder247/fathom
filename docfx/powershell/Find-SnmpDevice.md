@@ -46,7 +46,7 @@ The lab's configuration names no lldp:// seed, so nothing new is found, but ever
 ```powershell
 Set-FathomScope -Environment lab -Path dc-a -Discover 'lldp://core-1' -Networks '127.0.0.0/8' | Out-Null
 Find-SnmpDevice
-Get-ChildItem -Path Fathom:\lab\dc-a -Name
+(Get-SnmpTarget -Environment lab -Scope dc-a).Name
 ```
 
 ```Output

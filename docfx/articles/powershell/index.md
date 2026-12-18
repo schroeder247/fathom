@@ -28,17 +28,16 @@ two switches served on your own machine — and every later step reads, writes, 
 | [0. Install and start the lab](00-install-and-lab-agent.md) | build, import, start the lab, point the session at it, read a value | `Set-FathomContext`, `Get-SnmpValue`, `Test-SnmpTarget` |
 | [1. Read a device](01-read-a-device.md) | read one object, several in one request; compute with the value; handle a target that does not answer | `Get-SnmpValue` |
 | [2. Walk and read tables](02-walks-and-tables.md) | stream a subtree; read a conceptual table as rows | `Invoke-SnmpWalk`, `Get-SnmpTable` |
-| [3. Targets and the context](03-targets-and-sessions.md) | look inside the context, read across its tree, write the configuration and edit it live | `Get-FathomContext`, `Set-FathomContext` |
+| [3. Targets and the context](03-targets-and-sessions.md) | look inside the context, read across its tree, write the configuration and edit it live | `Get-FathomContext`, `Add-SnmpTarget` |
 | [4. Write safely](04-write-safely.md) | rehearse a write, then do it | `Set-SnmpValue` |
-| [5. SNMPv3](05-snmpv3.md) | read through a v3 user the configuration declares | `Set-FathomContext -Security` |
-| [6. Traps and informs](06-traps.md) | bind a receiver from the configuration; send a trap and an inform; read what arrived | `Set-FathomContext -Receivers`, `Receive-SnmpTrap` |
+| [5. SNMPv3](05-snmpv3.md) | read through a v3 user the configuration declares | `Add-SnmpUser` |
+| [6. Traps and informs](06-traps.md) | bind a receiver from the configuration; send a trap and an inform; read what arrived | `$ctx['Receivers:…']`, `Receive-SnmpTrap` |
 | [7. Explore the MIB](07-explore-the-mib.md) | translate names, describe objects, list a subtree, load a vendor MIB | `Resolve-SnmpName`, `Get-SnmpMibNode`, `Import-SnmpMib` |
 | [8. Export a template](08-export-a-template.md) | turn what a device implements into a Zabbix or Prometheus template | `Export-SnmpTemplate` |
 | [9. Configuration files](09-config-files.md) | run the same file a service runs, and follow it as it changes | `Set-FathomContext -Path` |
-| [10. Watch continuously](10-watch-continuously.md) | poll every target on an interval; read the status and the latest values | `Set-FathomContext -Watches`, `Watch-SnmpValue` |
+| [10. Watch continuously](10-watch-continuously.md) | poll every target on an interval; read the status and the latest values | `Add-FathomWatch`, `Watch-SnmpValue` |
 | [11. Compare and test](11-compare-and-test.md) | find what changed between two reads; check which devices answer | `Test-SnmpTarget` |
 | [12. Build a configuration in the shell](12-build-a-configuration.md) | write the context a noun at a time, and save it | `Add-FathomEnvironment`, `Add-SnmpTarget`, `Set-SnmpTarget`, `Save-FathomContext` |
-| [13. Explore the drive](13-explore-the-drive.md) | walk the context's tree, a device's neighbours and its ARP cache as the `Fathom:` drive | `Get-ChildItem -Path Fathom:\` |
 
 For one task at a time, see the [PowerShell cookbook](cookbook.md); for one cmdlet's parameters, the
 [cmdlet reference](../../powershell/Fathom.md); the rules every cmdlet shares are in
@@ -53,12 +52,12 @@ context's tree piped in. They differ only in how much you have set up;
 [about_Fathom](../../powershell/about_Fathom.md#which-target-a-call-addresses) shows all three side by side.
 Step 1 uses names and an address, step 3 the tree, and step 9 is where the configuration comes from a file.
 
-## The context is written a noun at a time, and the environment is a drive
+## The context is written a noun at a time
 
 The context is written a noun at a time (`Add-FathomEnvironment -Name lab`, `Add-FathomScope -Environment lab -Path dc-a`, `Set-SnmpTarget`, `Remove-FathomWatch`),
 targets come from any object with a name and an address (`Import-Csv -Path hosts.csv | Add-SnmpTarget …`),
-and once the context is set, `Fathom:\` is the tree: `Set-Location -Path Fathom:\lab\dc-a\core-1\neighbors\core-2`
-walks a cable. [12. Build a configuration in the shell](12-build-a-configuration.md) · [13. Explore the drive](13-explore-the-drive.md).
+and a section with no cmdlet of its own is written by its key path (`$ctx['Logging:Level'] = 'Debug'`).
+[12. Build a configuration in the shell](12-build-a-configuration.md).
 
 ## Two words that recur
 

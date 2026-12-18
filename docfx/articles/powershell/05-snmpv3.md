@@ -49,7 +49,7 @@ own. `$listener.EndPoint` is where it answers.
 
 ## A first authenticated read
 
-The user goes in `Security.Users`, written into the context in place beside the lab's two switches. The
+`Add-SnmpUser` puts the user in the context's `Security.Users`, in place beside the lab's two switches. The
 context's configuration, written out with `Export-FathomConfiguration`, is the YAML a file says for it — the
 passphrases as `***`, unless `-IncludeSecret` asks for them. A passphrase is a secure string, so it is never
 text in the shell's history or a transcript: at a prompt it comes from `Read-Host -AsSecureString` or a vault,
@@ -58,7 +58,7 @@ and this page builds its own from text only so that it runs unattended:
 ```powershell
 $auth = ConvertTo-SecureString -String 'auth-pass-2026' -AsPlainText -Force
 $priv = ConvertTo-SecureString -String 'priv-pass-2026' -AsPlainText -Force
-Set-FathomContext -Security @{ Users = @( @{ Name = 'operator'; Auth = 'HmacSha256'; AuthPassword = $auth; Priv = 'Aes128'; PrivPassword = $priv } ) }
+Add-SnmpUser -Name operator -Auth HmacSha256 -AuthPassword $auth -Priv Aes128 -PrivPassword $priv | Out-Null
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
@@ -86,16 +86,11 @@ Fathom:
               Address: 127.0.0.1:1162
 ```
 
-The target says `Version = 'V3'` and names the user — in a file, `Version: V3` and `User: operator` on its row.
+The target says `-Version V3` and names the user — in a file, `Version: V3` and `User: operator` on its row.
 Here it is the agent just served, at whatever port it bound:
 
 ```powershell
-$targets = @(
-    @{ Name = 'core-1'; Address = '127.0.0.1:1161' }
-    @{ Name = 'core-2'; Address = '127.0.0.1:1162' }
-    @{ Name = 'core-1-v3'; Address = $listener.EndPoint.ToString(); Version = 'V3'; User = 'operator' }
-)
-Set-FathomContext -Environments @{ lab = @{ Community = 'public'; Timeout = '2s'; Retries = 1; Scopes = @{ 'dc-a' = @{ Targets = $targets } } } }
+Add-SnmpTarget -Name core-1-v3 -Address $listener.EndPoint.ToString() -Environment lab -Scope dc-a -Version V3 -User operator | Out-Null
 Get-SnmpValue -Target core-1-v3 -Object sysName, sysLocation
 ```
 
@@ -154,8 +149,8 @@ grants the user a write view.
 `Auth`: `HmacMd5`, `HmacSha1`, `HmacSha256`, `HmacSha384`, `HmacSha512`. `Priv`: `Des`, `Aes128`,
 `Aes192`, `Aes256`. Prefer SHA-2 and AES; MD5 and DES are there for devices that have nothing newer. A user
 can carry keys instead of passphrases (`AuthKey`, `PrivKey`), so no passphrase is written anywhere:
-[ConvertTo-SnmpUsmKey](../../powershell/ConvertTo-SnmpUsmKey.md). In a configuration built a verb at a time, a
-user is [Add-SnmpUser](../../powershell/Add-SnmpUser.md).
+[ConvertTo-SnmpUsmKey](../../powershell/ConvertTo-SnmpUsmKey.md). A user is [Add-SnmpUser](../../powershell/Add-SnmpUser.md), and
+[Set-SnmpUser](../../powershell/Set-SnmpUser.md) changes one.
 
 ## When authentication fails
 
@@ -164,7 +159,7 @@ engine say that the digest did not verify — so it reads as a refused credentia
 
 ```powershell
 $wrong = ConvertTo-SecureString -String 'wrong-pass-2026' -AsPlainText -Force
-Set-FathomContext -Security @{ Users = @( @{ Name = 'operator'; Auth = 'HmacSha256'; AuthPassword = $wrong; Priv = 'Aes128'; PrivPassword = $priv } ) }
+Set-SnmpUser -Name operator -Auth HmacSha256 -AuthPassword $wrong -Priv Aes128 -PrivPassword $priv | Out-Null
 Get-SnmpValue -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable failed -ErrorAction SilentlyContinue
 $failed.CategoryInfo.Category
 $failed.Exception.GetType().Name
@@ -176,13 +171,11 @@ SnmpAuthenticationException
 ```
 
 A user the engine does not know is a `usmStatsUnknownUserNames` report, which arrives as the SDK's
-`SnmpAuthenticationException`. The user and the target that names it are written in one call, so the configuration
-is never in between: written one after the other, the tree could not follow the first write (the target would
-name a user no section declares) and the context would say so as a warning.
+`SnmpAuthenticationException`. The user goes in first, so the target never names a user no section declares:
 
 ```powershell
-$targets[2].User = 'nobody'
-Set-FathomContext -Security @{ Users = @( @{ Name = 'nobody' } ) } -Environments @{ lab = @{ Community = 'public'; Timeout = '2s'; Retries = 1; Scopes = @{ 'dc-a' = @{ Targets = $targets } } } }
+Add-SnmpUser -Name nobody | Out-Null
+Set-SnmpTarget -Name core-1-v3 -User nobody | Out-Null
 Get-SnmpValue -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable refused -ErrorAction SilentlyContinue
 $refused.CategoryInfo.Category
 $refused.Exception.GetType().Name

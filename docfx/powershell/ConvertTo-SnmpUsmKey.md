@@ -81,8 +81,9 @@ Rows from the pipeline bind by property name: the same passphrase gives a differ
 ```powershell
 $passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
 $key = ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256 -Priv Aes128
-$user = @{ Name = 'monitor'; Auth = [string]$key.Auth; AuthKey = $key.AuthKey; Priv = [string]$key.Priv; PrivKey = $key.PrivKey }
-Set-FathomContext -Security @{ Users = @($user) }
+$authKey = ConvertTo-SecureString -String $key.AuthKey -AsPlainText -Force
+$privKey = ConvertTo-SecureString -String $key.PrivKey -AsPlainText -Force
+Add-SnmpUser -Name monitor -Auth $key.Auth -AuthKey $authKey -Priv $key.Priv -PrivKey $privKey | Out-Null
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./with-user.yaml
 Get-Content -Path ./with-user.yaml | Select-Object -First 8
 ```

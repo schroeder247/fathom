@@ -163,7 +163,7 @@ core-2             sysName.0                    core-2
 ```
 
 A target added is read at once and polled at the plane's next tick; an interval changed is the next tick's.
-Keys written in place with `Set-FathomContext -Logging …` layer over the file until the next full configuration:
+What the noun cmdlets write in place layers over the file until `Save-FathomContext` writes it there:
 named entries are added beside the file's, and a list a key gives — a level's `Variables`, the `Security`
 section's `Users` — is the whole list at that place, the file's items there hidden rather than merged into it.
 
@@ -172,7 +172,7 @@ good configuration stays live, every read and poll carries on, `$ctx.Configurati
 `Get-FathomContext` repeats it as a warning, and the host logs it (event 1027). Fix the file and the next save is
 taken. A file deleted, unreadable or left without a `Fathom:` root is treated the same way — a lost configuration, not
 an order to drop every target — so its targets keep polling until a configuration is saved there again; to empty the
-context, give `Set-FathomContext` a new configuration.
+context, make a new one with `New-FathomContext | Set-FathomContext`.
 
 ## Write the configuration you have
 
@@ -181,7 +181,7 @@ A context built at the prompt goes back out as a file with
 community written as `***` unless `-IncludeSecret` is given.
 
 ```powershell
-Set-FathomContext -Watches @{ uptime = @{ Where = 'Object.Name == "sysUpTimeInstance"' } }
+Add-FathomWatch -Name uptime -Where 'Object.Name == "sysUpTimeInstance"' | Out-Null
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./running.yaml
 Get-Content -Path ./running.yaml
 ```

@@ -22,9 +22,9 @@ Get-FathomContext [-Context <FathomContext>] [<CommonParameters>]
 
 A runspace has one context from the moment anything asks for one until Set-FathomContext says otherwise. It starts from the file $env:FATHOM_CONFIG names, else from fathom.yaml, fathom.yml or fathom.json in the user's Fathom folder (~/.config/fathom on Linux and macOS, %APPDATA%\Fathom on Windows), else empty (no targets, no plane, the standard MIB). With -Context, it returns the context given, which is how a context New-FathomContext made is looked at the same way. Get-FathomContext returns it, and writes a warning when the file the context follows was saved with a change that was not taken (the reason is $ctx.ConfigurationError).
 
-The context is the SDK's FathomContext. It reads like configuration, by key path (`$ctx['Environments:lab:Timeout']`, `$ctx['Environments:lab:Scopes:dc-a:Targets:core-1:Address']`, `$ctx.GetSection('Environments:lab:Variables')`), and what the configuration made is on it: Environments (the tree; `$ctx.Environments.Targets['core-1']` is a target node, `$ctx.Environments['lab'].Scopes['dc-a']` a scope, `$ctx.Environments.Targets` every target node), Plane (the observation of everything the configuration's variables pull, or `$null` when nothing is pulled), Status (what the plane's polls know about themselves: Polls, Answering, Broken, Ticks, Failures, LastTickAt, LastDuration, LastFailureAt, LastFailure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), Mib (the MIB names resolve against), Options (the configuration bound and validated, a FathomConfiguration like the one Import-FathomConfiguration returns), Files (the files the configuration was read from, as full paths) and ToDictionary() (the configuration as a plain tree). Shown on its own, a context is a summary: its files, any configuration error, its environments and targets, how its polls are going, its receivers and agents, and how many modules its MIB has; `Format-List *` shows everything on it.
+The context is the SDK's FathomContext. It reads like configuration, by key path (`$ctx['Environments:lab:Timeout']`, `$ctx['Environments:lab:Scopes:dc-a:Targets:core-1:Address']`, `$ctx.GetSection('Environments:lab:Variables')`), and what the configuration made is on it: Environments (the tree; `$ctx.Environments.Targets['core-1']` is a target node, `$ctx.Environments['lab'].Scopes['dc-a']` a scope, `$ctx.Environments.Targets` every target node), Plane (the observation of everything the configuration's variables pull, or `$null` when nothing is pulled), Status (what the plane's polls know about themselves: Polls, Answering, Broken, Ticks, Failures, LastTickAt, LastDuration, LastFailureAt, LastFailure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), Mib (the MIB names resolve against), Options (the configuration bound and validated, a FathomConfiguration), Files (the files the configuration was read from, as full paths) and ToDictionary() (the configuration as a plain tree). Shown on its own, a context is a summary: its files, any configuration error, its environments and targets, how its polls are going, its receivers and agents, and how many modules its MIB has; `Format-List *` shows everything on it.
 
-The same object comes back after every Set-FathomContext that writes keys in place or that a saved file changes; a new configuration, through -Properties, -Path or the pipeline, replaces it.
+The same object comes back after every noun cmdlet that writes it in place, and after a saved file changes it; Set-FathomContext, with -Path or a context piped in, replaces it.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -108,7 +108,7 @@ A target node by name, wherever the tree holds it, and a scope's targets by the 
 
 ### EXAMPLE 6
 ```powershell
-Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Name = 'system'; Objects = @('sysName', 'sysUpTime') } ) } }
+Set-FathomEnvironment -Name lab -Interval 1s -Variables @{ Name = 'system'; Objects = 'sysName', 'sysUpTime' } | Out-Null
 $ctx = Get-FathomContext
 $deadline = (Get-Date).AddSeconds(5)
 while ($ctx.Status.Answering -lt 2 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
@@ -160,12 +160,12 @@ Fathom:
               Address: 127.0.0.1:1162
 ```
 
-The context's Options as a file says them: the lab's file, and the variable the key in Example 6 wrote in place.
+The context's Options as a file says them: the lab's file, and the variable Example 6 wrote in place.
 
 ### EXAMPLE 8
 ```powershell
 $ctx = Get-FathomContext
-Set-FathomContext -Logging @{ Level = 'Warning' }
+$ctx['Logging:Level'] = 'Warning'
 [object]::ReferenceEquals($ctx, (Get-FathomContext))
 Set-FathomContext -Path ./samples/Lab/lab.yaml
 [object]::ReferenceEquals($ctx, (Get-FathomContext))
@@ -176,7 +176,7 @@ True
 False
 ```
 
-Keys written in place leave the same context; a new configuration replaces it, and the old one is disposed.
+A key written in place leaves the same context; a new one set replaces it, and the old one is disposed.
 
 ## PARAMETERS
 

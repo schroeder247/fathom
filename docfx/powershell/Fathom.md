@@ -13,7 +13,7 @@ The rules every cmdlet shares — the one context a runspace holds, which target
 
 ## The context
 ### [Set-FathomContext](Set-FathomContext.md)
-Realise a configuration — a hashtable, a JSON or YAML file, or the configuration's keys as parameters — as the runspace's context, or write keys into the current one in place.
+Make a context the runspace's: one read from a file, or one piped in.
 
 ### [Get-FathomContext](Get-FathomContext.md)
 The runspace's context: its environments, plane, status, channels, receivers, senders, agents and MIB, and the configuration itself.
@@ -119,9 +119,6 @@ Say when the tree asks its devices what they are: at start, on a period, and how
 
 ### [Export-FathomConfiguration](Export-FathomConfiguration.md)
 Write a configuration to a JSON or YAML file, without its secrets unless asked.
-
-### [Import-FathomConfiguration](Import-FathomConfiguration.md)
-Read a configuration from a JSON or YAML file — the same file the SDK and the CLI read.
 
 ## Read and write
 ### [Get-SnmpValue](Get-SnmpValue.md)

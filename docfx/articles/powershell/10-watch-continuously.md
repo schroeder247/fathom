@@ -21,7 +21,7 @@ one at once; the variable here pulls the operational status of every port on bot
 `ifOperStatus` is a column, and its name means every row of it:
 
 ```powershell
-Set-FathomContext -Environments @{ lab = @{ Variables = @( @{ Name = 'ports'; Objects = @('ifOperStatus'); Interval = '1s' } ) } }
+Set-FathomEnvironment -Name lab -Variables @{ Name = 'ports'; Objects = 'ifOperStatus'; Interval = '1s' } | Out-Null
 (Get-FathomContext).Plane | Format-Table -Property Leaves, Readers
 ```
 
@@ -133,7 +133,7 @@ samples with `Where`, feeds the sinks it names, and carries rules that log when 
 view of core-1's ports:
 
 ```powershell
-Set-FathomContext -Watches @{ 'core-1-ports' = @{ Where = 'Target == "core-1"' } }
+Add-FathomWatch -Name core-1-ports -Where 'Target == "core-1"' | Out-Null
 Watch-SnmpValue -Watch core-1-ports -First 2 | Sort-Object -Property { $_.Object.Name } | Format-Table -Property Target, Object, Value
 ```
 
@@ -148,30 +148,15 @@ Only core-1's samples come through, though the plane still pulls both switches.
 
 ## A target that does not answer
 
-A target that is down is counted, not fatal. Here the configuration gains a third target at an address where
+A target that is down is counted, not fatal. Here a new configuration has a third target at an address where
 nothing listens, with a short timeout and no retries so its failure comes quickly:
 
 ```powershell
-$properties = @{
-    Environments = @{
-        lab = @{
-            Community = 'public'
-            Timeout   = '1s'
-            Retries   = 0
-            Scopes    = @{
-                'dc-a' = @{
-                    Targets = @{
-                        'core-1' = @{ Address = '127.0.0.1:1161' }
-                        'core-2' = @{ Address = '127.0.0.1:1162' }
-                        'edge-9' = @{ Address = '127.0.0.1:1' }
-                    }
-                }
-            }
-            Variables = @( @{ Objects = @('sysUpTime'); Interval = '1s' } )
-        }
-    }
-}
-Set-FathomContext -Properties $properties
+New-FathomContext | Set-FathomContext
+Add-FathomEnvironment -Name lab -Community public -Timeout 1s -Retries 0 -Variables @{ Objects = 'sysUpTime'; Interval = '1s' } | Out-Null
+Add-SnmpTarget -Name core-1 -Address 127.0.0.1:1161 -Environment lab -Scope dc-a | Out-Null
+Add-SnmpTarget -Name core-2 -Address 127.0.0.1:1162 -Environment lab -Scope dc-a | Out-Null
+Add-SnmpTarget -Name edge-9 -Address 127.0.0.1:1 -Environment lab -Scope dc-a | Out-Null
 $ctx = Get-FathomContext
 $deadline = (Get-Date).AddSeconds(10)
 while (($ctx.Status.Answering -lt 2 -or $ctx.Status.Failures -lt 1) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
@@ -197,7 +182,7 @@ value, since it never answered. `Broken` would count targets whose breaker is op
 declared a `Breaker`. When the device comes back, `Answering` climbs again at the next tick, and the polls
 never restart.
 
-The configuration that `-Properties` set, as a file says it:
+The configuration those cmdlets wrote, as a file says it:
 
 ```powershell
 $ctx.Options | Export-FathomConfiguration -Path ./fathom.yaml
@@ -212,7 +197,8 @@ Fathom:
       Timeout: 00:00:01
       Retries: 0
       Variables:
-      - Objects:
+      - Name: sysUpTime
+        Objects:
         - sysUpTime
         Interval: 00:00:01
       Scopes:
@@ -234,8 +220,7 @@ axis. Reacting to samples in code is [Watch](../tutorial/05-watch.md) in the C# 
 
 ## Clean up
 
-The next configuration set with `Set-FathomContext -Properties` or `-Path` replaces the context, and the plane
-stops with it:
+The next context set with `Set-FathomContext` replaces this one, and the plane stops with it:
 
 ```powershell
 Set-FathomContext -Path ./samples/Lab/lab.yaml
