@@ -126,7 +126,7 @@ public sealed class IdentityTests
             { "Fathom": {
                 "Policies": { "lldp-capable": { "When": "Implements(\"LLDP-MIB\")", "Effect": "Modify", "Set": { "Retries": 9 } },
                               "net-snmp": { "When": "Identity != null && Identity.Enterprise == 8072", "Effect": "Append", "Add": { "Tags": { "agent": "net-snmp" } } } },
-                "Environments": { "lab": { "Targets": [
+                "Environments": { "lab": { "Policies": [ "lldp-capable", "net-snmp" ], "Targets": [
                     { "Name": "core-1", "Address": "{{lldp.EndPoint}}" },
                     { "Name": "edge-1", "Address": "{{plain.EndPoint}}" } ] } } } }
             """));

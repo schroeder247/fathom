@@ -7,7 +7,7 @@ them back as the same `SnmpVariableSample` records everything above the environm
 ## Prerequisites
 
 The Setup block from [Compose a request](compose-a-request.md#prerequisites), its `configuration` given a
-`Watches:` section (§1) so `context.Plane` exists, plus the `Fathom.Snmp.Store` package, an EF Core provider
+variable (§1) so `context.Plane` exists, plus the `Fathom.Snmp.Store` package, an EF Core provider
 (`Microsoft.EntityFrameworkCore.Sqlite` here), `using Microsoft.EntityFrameworkCore;`,
 `using Microsoft.Extensions.DependencyInjection;` and `using System.Net;`.
 
@@ -24,8 +24,9 @@ The configuration says what is collected — here port 1's octets, twice a secon
 <!-- snippet: durability-configuration -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
-    .Environment("lab", lab => lab.Target("core-1", "10.0.0.1", target => target.WithCommunity("public")))
-    .Watch("octets", octets => octets.WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("ifInOctets.1"));
+    .Environment("lab", lab => lab
+        .Variable("ifInOctets.1", octets => octets.WithInterval(TimeSpan.FromMilliseconds(500)))
+        .Target("core-1", "10.0.0.1", target => target.WithCommunity("public")));
 ```
 
 # [fathom.yaml](#tab/yaml)
@@ -35,10 +36,10 @@ FathomConfiguration configuration = new FathomConfiguration()
 Fathom:
   Environments:
     lab:
+      Variables:
+        - { Objects: [ ifInOctets.1 ], Interval: 00:00:00.5 }
       Targets:
         - { Name: core-1, Address: 10.0.0.1, Community: public }
-  Watches:
-    octets: { Interval: 00:00:00.5, Objects: [ ifInOctets.1 ] }
   # the store's own words may sit here too, as Store: { BatchSize: 500, Retention: 30.00:00:00 } -- the section
   # AddFathomStore claims; its database is code, below
 ```

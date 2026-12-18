@@ -14,8 +14,8 @@ internal static class ConfigureFromAFile
     {
         #region tutorial-configure-from-a-file-the-file
         FathomConfiguration configuration = new FathomConfiguration()
-            .Watch("counters", counters => counters.WithInterval(TimeSpan.FromSeconds(1)).WithObjects("sysUpTime", "ifInOctets.1"))
             .Environment("lab", lab => lab
+                .Variable("sysUpTime", counters => counters.WithObjects("ifInOctets.1").WithInterval(TimeSpan.FromSeconds(1)))
                 .WithInterval(TimeSpan.FromSeconds(10))         // the environment's word
                 .WithStagger(TimeSpan.FromSeconds(4))
                 .WithTimeout(TimeSpan.FromSeconds(2))

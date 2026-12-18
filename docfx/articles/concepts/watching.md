@@ -90,13 +90,16 @@ through which scope. That is what `SnmpVariableSampleBatch.For(target)` groups b
 
 An environment has one thing worth polling and many consumers who want it. `FathomDataPlane` is one monitor shared:
 constructed over a pollable and a plan (`new FathomDataPlane(environment, plan)`), or over any stream
-(`FathomDataPlane.Over(samples)`) for a replay. In a container, the configuration's `Watches:` section declares it and
+(`FathomDataPlane.Over(samples)`) for a replay. In a container, the configuration's variables declare it — the plane is
+`root.Observe(FathomPollPlan.Declared)`, every target pulling what the levels above it say — and
 `FathomContext.Plane` hands it out; `IFathomTargetNode.Observe` still works beside it for a one-off poll.
 
 The plane adds the operators an environment needs and nothing else: `Where(predicate)` and `Select(selector)`
 take Dynamic LINQ text (`Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2`), `Windows(width)` batches
 by time, `Log(logger, rules)` applies `FathomLogRule` predicates once for everybody, and `Serve()` turns the
-plane into one twin per target. The `Watches:` section's `Rules` are these rules, written as text.
+plane into one twin per target. The `Watches:` section names views of it: `plane.Watch("name")` is the
+samples one watch's `Where` admits, the sinks it names are fed from that view, and its `Rules` are these rules,
+written as text. A watch polls nothing; reading one does not add a poll.
 
 ## Lifetime
 

@@ -42,7 +42,7 @@ public sealed class EndpointTests
         builder.Services.AddFathom(snmp =>
         {
             snmp.Environment("lab", lab => lab.Scope("hq", hq => hq.Target("core-1", agent.EndPoint.ToString(), t => t.WithTags("role=core"))))
-                .Watch("system", w => w.WithObjects("sysName.0").WithInterval(TimeSpan.FromSeconds(10)))
+                .Environment("lab", e => e.Variable("sysName.0", v => v.WithInterval(TimeSpan.FromSeconds(10))))
                 .WithApi(api => { api.Path = "/snmp"; api.AllowAnonymous = !secured; });
             more?.Invoke(snmp);
         });

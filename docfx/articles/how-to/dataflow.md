@@ -6,8 +6,8 @@ This page is how the SDK's streams meet those.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context` with a `Watches:`
-section so `context.Plane` exists, plus `using System.Threading.Channels;` and, for §4,
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context` whose configuration
+gives a level `Variables:` so `context.Plane` exists, plus `using System.Threading.Channels;` and, for §4,
 `using System.Threading.Tasks.Dataflow;` (TPL Dataflow ships with .NET; no package).
 
 - **Minimum:** one `FathomDataPlane` and async LINQ.

@@ -40,11 +40,11 @@ Set-FathomContext -Json <String> [-PassThru] [-Exchange <IDictionary>] [-Logging
 
 ## DESCRIPTION
 
-A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane its `Watches:` section declares, its receivers, agents and channel profiles, its MIB. Set-FathomContext is how the configuration gets there.
+A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane of everything its variables pull, and the watches over it, its receivers, agents and channel profiles, its MIB. Set-FathomContext is how the configuration gets there.
 
 Given a configuration, it becomes the runspace's context, started, and the previous context ends its polls and is disposed. The configuration is a hashtable through -Properties (the whole tree at once, the same tree a file holds), a configuration object from New-FathomConfiguration or Import-FathomConfiguration, a context through the pipeline, or a YAML or JSON file with a `Fathom:` root through -Path. A file is followed: save it, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A configuration that cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's context, untouched.
 
-Given only keys (-Environments, -Watches, -Security and the rest are the configuration's own top-level sections, offered by tab completion), the *current* context is written in place: the keys go into its configuration, validated as the configuration would then stand, and everything bound to it follows. `$ctx = Get-FathomContext; Set-FathomContext -Watches @{ ... }` leaves `$ctx` the same object, now with a plane. A key replaces that whole section and leaves the other sections as they were — on a context made from a hashtable or a configuration: the users a -Security key gives are the users, and nothing of the ones before stays. On a context that follows a file (-Path), a key is layered over the file instead: its named entries (an environment, a watch, a channel profile) are added to the file's section, and the file's own entries stay (see [step 9 of the guide](../articles/powershell/09-config-files.md)). A list is never layered item by item, because its items have no names to layer by: the list a key gives (a scope's Targets, Security's Users) is the whole list at that place, and the file's items there are hidden, so one item can never take another's words — or its credentials. Keys given beside a configuration apply to the new context the same way; a configuration piped in brings its own sections, so only the keys named on the command line are applied to it. A key the configuration does not have, or a value its validation refuses, is refused naming the key, and nothing changes.
+Given only keys (-Environments, -Watches, -Security and the rest are the configuration's own top-level sections, offered by tab completion), the *current* context is written in place: the keys go into its configuration, validated as the configuration would then stand, and everything bound to it follows. `$ctx = Get-FathomContext; Set-FathomContext -Environments @{ lab = @{ Variables = ... } }` leaves `$ctx` the same object, now with a plane. A key replaces that whole section and leaves the other sections as they were — on a context made from a hashtable or a configuration: the users a -Security key gives are the users, and nothing of the ones before stays. On a context that follows a file (-Path), a key is layered over the file instead: its named entries (an environment, a watch, a channel profile) are added to the file's section, and the file's own entries stay (see [step 9 of the guide](../articles/powershell/09-config-files.md)). A list is never layered item by item, because its items have no names to layer by: the list a key gives (a scope's Targets, Security's Users) is the whole list at that place, and the file's items there are hidden, so one item can never take another's words — or its credentials. Keys given beside a configuration apply to the new context the same way; a configuration piped in brings its own sections, so only the keys named on the command line are applied to it. A key the configuration does not have, or a value its validation refuses, is refused naming the key, and nothing changes.
 
 The key parameters are dynamic: they are read from the shape the SDK generated for the configuration, so a section added to the configuration is a parameter, with completion, on the next build. Each takes a hashtable for its section; an interval inside one is written `'00:00:30'` or with its unit (`'30s'`, `'5m'`), as about_Fathom describes.
 
@@ -101,18 +101,16 @@ The same context without the file: the configuration's verbs write the lab's con
 
 ### EXAMPLE 3
 ```powershell
-Set-FathomContext -Watches @{ system = @{ Objects = @('sysName'); Interval = '1s' } }
-(Get-FathomContext).Options.Watches.Keys
+Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('sysName') } ) } }
+(Get-FathomContext).Options.Environments['lab'].Variables.Objects
 (Get-FathomContext).Environments.Targets.Name
 ```
 
 ```Output
-system
-core-1
-core-2
+sysName
 ```
 
-A key alone writes the current context in place: the Watches section is added, the environments are as they were, and the plane starts.
+A key alone writes the current context in place: over the followed file the lab environment gains a variable, its targets are as they were, and the plane starts.
 
 ### EXAMPLE 4
 ```powershell
@@ -121,6 +119,7 @@ $configuration = @{
         lab = @{
             Community = 'public'
             Timeout   = '2s'
+            Variables = @( @{ Objects = @('ifOperStatus'); Interval = '30s' } )
             Scopes    = @{
                 'dc-a' = @{
                     Targets = @(
@@ -131,7 +130,6 @@ $configuration = @{
             }
         }
     }
-    Watches      = @{ ports = @{ Objects = @('ifOperStatus'); Interval = '30s' } }
 }
 Set-FathomContext -Properties $configuration
 (Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, EndPoint, Version, Community, Timeout, Retries
@@ -144,7 +142,7 @@ core-1 127.0.0.1:1161     V2c ***       00:00:02       2
 core-2 127.0.0.1:1162     V2c ***       00:00:02       2
 ```
 
-The whole tree as a hashtable: a scope holding two targets, and a watch. It is a new configuration, so the context is a new one; the community renders as `***`.
+The whole tree as a hashtable: a scope holding two targets, and a variable the environment pulls. It is a new configuration, so the context is a new one; the community renders as `***`.
 
 ### EXAMPLE 5
 ```powershell
@@ -167,12 +165,12 @@ A file is followed: the file is saved with a new timeout, and the same context r
 
 ### EXAMPLE 6
 ```powershell
-Set-FathomContext -Watches @{ system = @{ Objcets = 'sysName' } }
+Set-FathomContext -Watches @{ system = @{ Wehre = 'Scope == "dc-a"' } }
 Set-FathomContext -Environments @{ lab = @{ Breaker = @{ FailureRatio = 1.5 } } }
 ```
 
 ```Output
-Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomWatchOptions: 'Objcets'
+Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomWatchOptions: 'Wehre'
 Set-FathomContext: the Fathom configuration is not usable:
   • Fathom:Environments:lab:Breaker: FailureRatio: The field FathomBreakerOptions.FailureRatio must be between 0 and 1.
 ```
@@ -194,7 +192,7 @@ A context piped in is a configuration to build on: the new context starts from t
 
 ### EXAMPLE 8
 ```powershell
-Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysUpTime -Interval 1s | Set-FathomContext
+Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomEnvironment -Name lab -Variables sysUpTime -Interval 1s | Set-FathomContext
 Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
 ```
 
@@ -205,7 +203,7 @@ core-1 sysUpTimeInstance 3.04:05:06
 core-2 sysUpTimeInstance 3.04:05:06
 ```
 
-A configuration object from the builder verbs, piped in: the file read, a watch added, and the context its plane reads from.
+A configuration object from the builder verbs, piped in: the file read, a variable added to its environment, and the context its plane reads from.
 
 ### EXAMPLE 9
 ```powershell
@@ -433,7 +431,7 @@ Accept wildcard characters: False
 ```
 
 ### -Watches
-The configuration's Watches section, as a hashtable of keyed by watch name: what to collect and how often, in force wherever a node assigns it. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
+The configuration's Watches section, as a hashtable keyed by watch name: named views of the samples the variables pull, each with its condition, the sinks it feeds and its rules. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
 
 ```yaml
 Type: IDictionary

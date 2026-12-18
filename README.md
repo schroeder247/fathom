@@ -226,9 +226,10 @@ sysUpTimeInstance = 3.04:05:06
   `fathom.yaml` or `appsettings.json` binds it, `FathomContext.From(...)` or `AddFathom()` composes it, and a
   change to the configuration re-composes only what changed while the readers stay attached.
 - **Three layers, three questions.** `Environments` is the tree: an address space and how it is reached —
-  `Community`, `User`, `Timeout`, `Retries` cascade down, nearest wins. `Watches` is the ask: what to
-  collect and how often, in force wherever assigned or wherever its `Where` selects. `Policies` is
-  enforcement: *if the device is this, then this must hold*, over whatever the row said, the nearest
+  `Community`, `User`, `Timeout`, `Retries` cascade down, nearest wins. Its `Variables` are the ask:
+  what every device beneath is pulled for and how often, adding up level by level. `Watches` are
+  subscriptions: named views of what is pulled, feeding the sinks they name; they poll nothing. `Policies` is
+  enforcement, in force where a level assigns it and nowhere else: *if the device is this, then this must hold*, over whatever the row said, the nearest
   assignment speaking last.
 - **Streams, not callbacks.** A monitor is `IAsyncEnumerable<SnmpVariableSample>`; a query over it is LINQ;
   the data plane (`FathomDataPlane`) is the one shared poll every consumer plugs into, with `Where(string)`

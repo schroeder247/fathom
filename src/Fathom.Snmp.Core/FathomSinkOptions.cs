@@ -9,8 +9,9 @@ namespace Fathom;
 /// <summary>
 /// <b>Where the data goes.</b> A sink is a kind registered in code (<c>AddFathomSink("store", …)</c>, the way
 /// a logging provider is registered) and named in the configuration, the way <c>Logging: Providers</c> names one:
-/// the data plane feeds every declared sink every sample its <see cref="Where"/> admits, from the host's start,
-/// and the sink takes it from there — windows it, rates it, stores it, scores it — with the words
+/// the data plane feeds a sink the samples of the watches that name it (<c>Watches: { down: { Sinks: [pager] } }</c>),
+/// narrowed by its own <see cref="Where"/>, from the host's start — a sink no watch names receives nothing — and the
+/// sink takes it from there — windows it, rates it, stores it, scores it — with the words
 /// <see cref="Settings"/> gives it. Declared in the configuration, so the same configuration says what is collected and where it goes.
 /// </summary>
 [OptionsSection("sinks", FathomOptionsCardinality.Named, Order = 150)]
@@ -20,7 +21,7 @@ public sealed class FathomSinkOptions : IFathomNamedOptions
     [Required(AllowEmptyStrings = false, ErrorMessage = "a sink needs a Kind")]
     public string Kind { get; set; } = string.Empty;
 
-    /// <summary>Which samples, in the plane's grammar (<c>Object.Name.StartsWith("if")</c>); every sample when unset.</summary>
+    /// <summary>Which of the samples its watches send, in the plane's grammar (<c>Object.Name.StartsWith("if")</c>); all of them when unset.</summary>
     public string? Where { get; set; }
 
     /// <summary>The kind's own words — <c>Level</c> for <c>log</c>, <c>Confidence</c> for <c>spikes</c>.</summary>

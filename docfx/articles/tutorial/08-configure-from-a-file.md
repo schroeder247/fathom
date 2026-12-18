@@ -15,8 +15,8 @@ reads YAML as JSON is read (YAML 1.2, so any JSON document is a valid file). JSO
 <!-- snippet: tutorial-configure-from-a-file-the-file -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
-    .Watch("counters", counters => counters.WithInterval(TimeSpan.FromSeconds(1)).WithObjects("sysUpTime", "ifInOctets.1"))
     .Environment("lab", lab => lab
+        .Variable("sysUpTime", counters => counters.WithObjects("ifInOctets.1").WithInterval(TimeSpan.FromSeconds(1)))
         .WithInterval(TimeSpan.FromSeconds(10))         // the environment's word
         .WithStagger(TimeSpan.FromSeconds(4))
         .WithTimeout(TimeSpan.FromSeconds(2))
@@ -39,23 +39,21 @@ FathomConfiguration configuration = new FathomConfiguration()
 <!-- configuration: tutorial-configure-from-a-file-the-file -->
 ```yaml
 Fathom:
-  Watches:
-    counters:
-      Interval: 00:00:01
-      Objects: [ sysUpTime, ifInOctets.1 ]
   Environments:
     lab:
       Interval: 00:00:10        # the environment's word
       Stagger: 00:00:04
       Timeout: 00:00:02
       Retries: 1
+      Variables:                # what every target in lab pulls, at its own cadence
+        - { Objects: [ sysUpTime, ifInOctets.1 ], Interval: 00:00:01 }
       Scopes:
         dc-a:
           Interval: 00:00:05
           Stagger: 00:00:02
           Variables:
-            - OidPrefix: system
-            - OidPrefix: ifTable
+            - Objects: [system]
+            - Objects: [ifTable]
               Interval: 00:00:02          # the deepest word wins
           Targets:
             - Name: core-1
@@ -72,7 +70,7 @@ Fathom:
               Address: 127.0.0.1:17163
               Community: public
               Variables:
-                - OidPrefix: system
+                - Objects: [system]
 ```
 
 ---
@@ -155,7 +153,7 @@ when the host's addresses change.
 ## Every section
 
 `Security` (USM users a target names), `Mibs`, `Identify`, `Policies`, `Environments` (each holding `Scopes`,
-`Targets`, `Variables`, `Discover`, `Policies`, `Watches`, `Exempt`), `Channels` (named profiles, minted on
+`Targets`, `Variables`, `Discover`, `Policies`, `Exempt`), `Channels` (named profiles, minted on
 demand), `Receivers`, `Agents`, `Watches`, `Sinks`, `Api`, `Logging`, `Exchange`. Every word is a property of
 `FathomConfiguration` and its sections, so IntelliSense on the fluent verbs is the reference for the file.
 

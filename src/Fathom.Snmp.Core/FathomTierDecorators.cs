@@ -109,7 +109,7 @@ internal sealed class FathomDecoratedTargetNode(IFathomTargetNode inner, Func<IF
         => new(inner.Variables.Select(branch => new SnmpDecoratedVariableScope(branch, Decoration)), inner.Variables.Mib);
 
     /// <inheritdoc/>
-    public IReadOnlySet<string> Watches => inner.Watches;
+    public IReadOnlyList<FathomPull> Pulls => inner.Pulls;
 
     /// <inheritdoc/>
     public FathomPollOverrides? Enforced => inner.Enforced;

@@ -27,7 +27,8 @@ public sealed class SinkTests
         await using FathomContext context = FathomContext.From(
             new FathomConfiguration()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
-                .Watch("system", w => w.WithObjects("sysName.0", "sysUpTime.0").WithInterval(TimeSpan.FromSeconds(10)))
+                .Environment("lab", e => e.Variable("sysName.0", v => v.WithObjects("sysUpTime.0").WithInterval(TimeSpan.FromSeconds(10))))
+                .Watch("system", w => w.WithSinks("names"))
                 .Sink("names", s => s.WithKind("log").Where("Object.Name == \"sysName.0\"").WithSetting("Level", "Warning")),
             services =>
             {
@@ -55,7 +56,8 @@ public sealed class SinkTests
     {
         await using FathomContext context = FathomContext.From(new FathomConfiguration()
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
-            .Watch("system", w => w.WithObjects("sysName.0"))
+            .Environment("lab", e => e.Variable("sysName.0"))
+            .Watch("system", w => w.WithSinks("history"))
             .Sink("history", s => s.WithKind("warehouse")));
 
         InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() => context.StartAsync());
@@ -84,7 +86,8 @@ public sealed class SinkTests
         await using FathomContext context = FathomContext.From(
             new FathomConfiguration()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
-                .Watch("system", w => w.WithObjects("sysName.0").WithInterval(TimeSpan.FromSeconds(10)))
+                .Environment("lab", e => e.Variable("sysName.0", v => v.WithInterval(TimeSpan.FromSeconds(10))))
+                .Watch("system", w => w.WithSinks("mine"))
                 .Sink("mine", s => s.WithKind("counting").WithSetting("Tag", "x")),
             services =>
             {

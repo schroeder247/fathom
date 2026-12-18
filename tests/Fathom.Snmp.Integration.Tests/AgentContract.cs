@@ -120,7 +120,7 @@ public abstract class AgentContract(IAgentEstate estate, ITestOutputHelper outpu
     {
         RequireEstate();
         FathomConfiguration configuration = estate.Configuration(TimeSpan.FromSeconds(2), stagger: TimeSpan.FromSeconds(1))
-            .Watch("system", w => w.WithObjects("sysUpTime.0", "sysName.0"));
+            .Environment("lab", e => e.Variable("sysUpTime.0", v => v.WithObjects("sysName.0")));
         using FathomContext context = FathomContext.From(configuration);
         await context.StartAsync();
 

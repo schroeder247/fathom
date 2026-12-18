@@ -533,12 +533,13 @@ Output:
 core-1:Gi1/0/1	core-2:Gi1/0/24
 ```
 
-`watch` runs the configuration's `Watches:` and prints every sample until Ctrl-C — or those a predicate selects, in the
-plane's grammar (`fathom watch 'Object.Name == "ifOperStatus"' --config fathom.yaml`). The lab's configuration declares
-no watches, so there it says `watch: the configuration declares no watches; add a Watches: section`.
+`watch` runs the configuration's plane — everything its `Variables:` pull — and prints every sample until Ctrl-C;
+`--watch <name>` prints only what one of its `Watches:` lets through, and a predicate narrows either, in the plane's
+grammar (`fathom watch 'Object.Name == "ifOperStatus"' --config fathom.yaml`). The lab's configuration pulls nothing,
+so there it says `watch: the configuration pulls nothing; give an environment, scope or target Variables: (the objects to pull)`.
 
-`export` of a scope writes what the configuration says of it: a host per target and, per watch, a Zabbix template
-(`<template-name> - <watch>`) with its triggers; each host carries the `{$SNMP_COMMUNITY}` (or v3) macros its
+`export` of a scope writes what the configuration says of it: a host per target and, per variable pulled there, a Zabbix
+template (`<template-name> - <variable>`) carrying the watches' rules about its items as triggers; each host carries the `{$SNMP_COMMUNITY}` (or v3) macros its
 interface uses, never the configuration's secret. As Prometheus, one module with the same `lookups` the module's export
 writes.
 

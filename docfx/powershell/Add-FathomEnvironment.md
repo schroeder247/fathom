@@ -16,15 +16,15 @@ Write an environment into the configuration: an address space, and the words eve
 
 ```
 Add-FathomEnvironment [-Name] <string> [-Community <string>] [-Version <SnmpVersion>] [-User <string>]
- [-Timeout <timespan>] [-Retries <int>] [-Interval <timespan>] [-Bind <string>]
- [-Configuration <FathomConfiguration>] [<CommonParameters>]
+ [-Timeout <timespan>] [-Retries <int>] [-Interval <timespan>] [-Bind <string>] [-Variables <string[]>]
+ [-Policies <string[]>] [-Configuration <FathomConfiguration>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Add-FathomEnvironment writes the entry `Environments:<Name>` into the configuration it is given and hands the configuration on. The words it writes — community, version, v3 user, timeout, retries, interval — are the environment's, and every scope and target beneath it inherits them unless a nearer level says otherwise. -Bind gives the environment sockets of its own, bound to that address.
+Add-FathomEnvironment writes the entry `Environments:<Name>` into the configuration it is given and hands the configuration on. The words it writes — community, version, v3 user, timeout, retries, interval — are the environment's, and every scope and target beneath it inherits them unless a nearer level says otherwise. -Bind gives the environment sockets of its own, bound to that address. -Variables says what every target in the environment pulls, one variable per object, and -Policies assigns entries of the configuration's `Policies:` section, by name, to everything in it; a policy no level assigns is in force nowhere.
 
-The cmdlet writes; it never removes. When the configuration already declares the environment, only the words given on this call are written and the rest stay as they were, so a second call adds to the first. A word not given is not written at all, so the level above (or the SDK's default) decides it.
+The cmdlet writes; it never removes. When the configuration already declares the environment, only the words given on this call are written and the rest stay as they were, so a second call adds to the first; the objects in -Variables and the names in -Policies are added to the ones it has. A word not given is not written at all, so the level above (or the SDK's default) decides it.
 
 With no configuration on the pipeline and no -Configuration, the cmdlet starts from a new, empty one. An environment with no words, no scopes and no targets is not written when the configuration becomes a file or is copied.
 
@@ -225,6 +225,36 @@ The local address the environment's own sockets bind to, for an environment that
 
 ```yaml
 Type: String
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Variables
+What every target in the environment pulls: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, polled at the environment's interval. Names tab-complete from the context's MIB. Added to the variables the environment already has.
+
+```yaml
+Type: String[]
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Policies
+Names of entries in the configuration's `Policies:` section to assign to everything in the environment. The names must be declared (Add-FathomPolicy) by the time the configuration becomes the context. Added to the names the environment already has.
+
+```yaml
+Type: String[]
 Parameter Sets: (All)
 Aliases:
 

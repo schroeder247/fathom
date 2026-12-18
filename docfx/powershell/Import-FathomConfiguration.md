@@ -90,7 +90,7 @@ The configuration is an object: the environment's words, and the targets its sco
 
 ### EXAMPLE 3
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysName -Interval 1s
+$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomEnvironment -Name lab -Variables sysName -Interval 1s
 Set-FathomContext -Properties $configuration
 Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
 ```
@@ -102,7 +102,7 @@ core-1 sysName.0 core-1
 core-2 sysName.0 core-2
 ```
 
-A file read, written further with a watch, and set as the context: the plane polls both switches.
+A file read, written further with a variable, and set as the context: the plane polls both switches.
 
 ### EXAMPLE 4
 ```powershell

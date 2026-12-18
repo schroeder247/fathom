@@ -34,7 +34,7 @@ public class OptionsGraphTests
             "Scopes": { "dc-a": { "Stagger": "00:00:08",
                 "Targets": [ { "Address": "10.0.0.1", "Name": "core-1",
                     "Channel": { "Port": 1161, "Timeout": "00:00:03" },
-                    "Variables": [ { "OidPrefix": "system", "Interval": "00:00:05" } ] } ] } } } } } }
+                    "Variables": [ { "Objects": [ "system" ], "Interval": "00:00:05" } ] } ] } } } } } }
         """).GetSection("Fathom"));
 
         FathomEnvironmentOptions lab = graph.Environments["lab"];
@@ -45,7 +45,7 @@ public class OptionsGraphTests
         SnmpTargetOptions core1 = Assert.Single(dcA.Targets);
         Assert.Equal("10.0.0.1", core1.Address);
         Assert.Equal(1161, core1.Channel!.Port);
-        Assert.Equal("system", Assert.Single(core1.Variables).OidPrefix);
+        Assert.Equal("system", Assert.Single(core1.Variables).Objects[0]);
     }
 
     /// <summary>Every section the generator knows about is composed; the enum is the checklist.</summary>
@@ -103,7 +103,7 @@ public class OptionsGraphTests
             { "Fathom": { "Environments": { "lab": { "Targets": [ { "Address": "10.0.0.1", "Variables": [ { "Interval": "00:00:05" } ] } ] } } } }
             """).GetSection("Fathom")));
 
-        Assert.Contains("OidPrefix", failed.Message, StringComparison.Ordinal);
+        Assert.Contains("names no Objects", failed.Message, StringComparison.Ordinal);
     }
 
     [Fact]

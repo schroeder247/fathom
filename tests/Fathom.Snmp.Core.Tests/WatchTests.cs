@@ -2,14 +2,18 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Xunit;
 
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>The ask: a watch is a data collection rule.</b> What to collect and how often, declared once by name,
-/// and in force wherever it is assigned, wherever its own <c>When</c> selects, and everywhere when neither is
-/// said. Its cadence is the item's: the tree's words are the default for a watch that names none.
+/// <b>What is pulled, and what is watched.</b> A variable is what a level pulls: said on an environment, a scope
+/// or a target, it is pulled at every target beneath, the levels adding up going down; its cadence is its own, the
+/// tree's words the default for one that names none. A watch is a named subscription to what was pulled: which
+/// samples, the sinks they feed, the rules on them. A watch never polls, so naming one changes no poll.
 /// </summary>
 public sealed class WatchTests
 {
@@ -68,7 +72,8 @@ public sealed class WatchTests
                 .Target("b", "10.0.0.2", t => t.WithTags("site=dc-b"))
                 .Target("c", "10.0.0.3", t => t.WithTags("poe")))
             .Policy("a-only", p => p.Where("Tag(\"site\") == \"dc-a\"").Modify(s => s.Community = "a-only"))
-            .Policy("sited", p => p.Where("Tag(\"site\") != null").Modify(s => s.Retries = 9));
+            .Policy("sited", p => p.Where("Tag(\"site\") != null").Modify(s => s.Retries = 9))
+            .Environment("lab", lab => lab.Assign("a-only", "sited"));
 
         Assert.Equal("a-only", Named(configuration, "a").Community.Reveal());
         Assert.NotEqual("a-only", Named(configuration, "b").Community.Reveal());
@@ -83,135 +88,171 @@ public sealed class WatchTests
         Assert.Contains("Tags = [role=core, site=dc-a]", Named(configuration, "a").ToString(), StringComparison.Ordinal);
     }
 
-    // ── where a watch is in force ──────────────────────────────────────────────────────────────────
+    // ── what is pulled ─────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>A watch assigned nowhere and selecting nothing is in force at every device.</summary>
+    private static IReadOnlyList<string> Pulled(FathomContext context, string target)
+        => [.. context.Environments.Targets[target].Pulls.Select(pull => pull.Name).Order(StringComparer.Ordinal)];
+
+    /// <summary>A variable said at a level is pulled at every target beneath it, and nowhere else: nothing is in force everywhere.</summary>
     [Fact]
-    public async Task A_watch_assigned_nowhere_is_in_force_everywhere()
-    {
-        await using FathomContext context = FathomContext.From(Estate().Watch("system", w => w.WithObjects("sysUpTime.0")));
-
-        Assert.All(context.Environments, node => Assert.Contains("system", node.Watches));
-        Assert.Equal(4, context.Plane!.Leaves);                                              // one poll per device
-    }
-
-    /// <summary>A watch's own selection puts it in force at the devices it selects, wherever the tree put them.</summary>
-    [Fact]
-    public async Task A_watch_selects_its_own_devices_by_condition()
-    {
-        await using FathomContext context = FathomContext.From(Estate()
-            .Watch("core-ifs", w => w.WithObjects("ifInOctets.1").Where("Tag(\"core\") != null")));
-
-        Assert.Contains("core-ifs", context.Environments.Targets["core-1"].Watches);
-        Assert.Contains("core-ifs", context.Environments.Targets["core-9"].Watches);                 // the other branch entirely
-        Assert.DoesNotContain("core-ifs", context.Environments.Targets["edge-1"].Watches);
-        Assert.Equal(3, context.Plane!.Leaves);
-    }
-
-    /// <summary>Assigned at a node, a watch is in force beneath that node — and only there.</summary>
-    [Fact]
-    public async Task A_watch_assigned_at_a_scope_is_in_force_beneath_it_only()
-    {
-        FathomConfiguration configuration = Estate().Watch("dc-a-only", w => w.WithObjects("sysUpTime.0"));
-        configuration.Environments["lab"].Scopes["dc-a"].Watches.Add("dc-a-only");
-        await using FathomContext context = FathomContext.From(configuration);
-
-        Assert.Contains("dc-a-only", context.Environments.Targets["core-1"].Watches);
-        Assert.Contains("dc-a-only", context.Environments.Targets["core-2"].Watches);
-        Assert.DoesNotContain("dc-a-only", context.Environments.Targets["edge-1"].Watches);
-        Assert.DoesNotContain("dc-a-only", context.Environments.Targets["core-9"].Watches);
-        Assert.Equal(2, context.Plane!.Leaves);
-    }
-
-    /// <summary>The same, said in the chain: <c>.Watch("name")</c> at a scope or a target is the association.</summary>
-    [Fact]
-    public async Task An_association_is_a_word_in_the_path()
-    {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
-            .Watch("system", w => w.WithObjects("sysUpTime.0"))
-            .Watch("ports", w => w.WithObjects("ifInOctets.1"))
-            .Environment("lab", lab => lab
-                .Scope("hq", hq => hq.WithWatches("ports").Target("core-1", "10.0.0.1").Target("sw-1", "10.0.0.2"))
-                .Target("edge-1", "10.1.0.9", t => t.WithWatches("ports"))
-                .Target("edge-2", "10.1.0.10")));
-
-        Assert.Equal(["ports", "system"], context.Environments.Targets["core-1"].Watches.Order(StringComparer.Ordinal));
-        Assert.Equal(["ports", "system"], context.Environments.Targets["edge-1"].Watches.Order(StringComparer.Ordinal));
-        Assert.Equal(["system"], context.Environments.Targets["edge-2"].Watches.Order(StringComparer.Ordinal));
-        Assert.Equal(4 + 3, context.Plane!.Leaves);                                          // system everywhere, ports at three
-    }
-
-    /// <summary>A watch assigned somewhere is not in force everywhere: naming a node is what narrows it.</summary>
-    [Fact]
-    public async Task Assigning_a_watch_anywhere_takes_it_out_of_force_everywhere_else()
-    {
-        FathomConfiguration configuration = Estate().Watch("narrow", w => w.WithObjects("sysUpTime.0"));
-        configuration.Environments["lab"].Scopes["west"].Watches.Add("narrow");
-        await using FathomContext context = FathomContext.From(configuration);
-
-        Assert.DoesNotContain("narrow", context.Environments.Targets["core-1"].Watches);
-        Assert.Contains("narrow", context.Environments.Targets["core-9"].Watches);
-    }
-
-    /// <summary>An association names a watch the configuration declares, or it is a typo refused where it is.</summary>
-    [Fact]
-    public void Naming_an_undeclared_watch_is_refused_where_it_is()
+    public async Task A_variable_is_pulled_beneath_the_level_that_says_it_and_only_there()
     {
         FathomConfiguration configuration = Estate();
-        configuration.Environments["lab"].Scopes["west"].Watches.Add("ghost");
+        configuration.Environments["lab"].Scopes["dc-a"].Variable("sysUpTime.0");
+        await using FathomContext context = FathomContext.From(configuration);
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(
-            () => FathomConfiguration.Bind((System.Collections.IDictionary)FathomConfiguration.ToDictionary(configuration)));
-
-        Assert.Contains("Fathom:Environments:lab:Scopes:west:Watches", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("ghost", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(["sysUpTime.0"], Pulled(context, "core-1"));
+        Assert.Equal(["sysUpTime.0"], Pulled(context, "core-2"));
+        Assert.Empty(Pulled(context, "edge-1"));
+        Assert.Empty(Pulled(context, "core-9"));
+        Assert.Equal(2, context.Plane!.Leaves);                                              // one poll per device that pulls
     }
 
-    /// <summary>The same selection written as a lambda selects identically through the container, and is refused where only a configuration can be carried.</summary>
+    /// <summary>The levels add up going down: what the environment pulls, what the scope adds, what the device adds.</summary>
     [Fact]
-    public async Task A_lambda_selection_composes_through_the_container_and_is_refused_by_a_configuration()
+    public async Task Variables_add_up_going_down()
     {
-        FathomConfiguration configuration = Estate().Watch("core-ifs", w => w.WithObjects("ifInOctets.1").Where(t => t.Tags.ContainsKey("core")));
+        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+            .Environment("lab", lab => lab
+                .Variable("sysUpTime.0")
+                .Scope("hq", hq => hq.Variable("ifInOctets.1").Target("core-1", "10.0.0.1").Target("sw-1", "10.0.0.2"))
+                .Target("edge-1", "10.1.0.9", t => t.Variable("ifInOctets.1"))
+                .Target("edge-2", "10.1.0.10")));
+
+        Assert.Equal(["ifInOctets.1", "sysUpTime.0"], Pulled(context, "core-1"));
+        Assert.Equal(["ifInOctets.1", "sysUpTime.0"], Pulled(context, "edge-1"));
+        Assert.Equal(["sysUpTime.0"], Pulled(context, "edge-2"));
+        Assert.Equal(4 + 3, context.Plane!.Leaves);                                          // system at four, ports at three
+    }
+
+    /// <summary>Said again nearer with its own cadence, the same object is re-paced there, not pulled twice.</summary>
+    [Fact]
+    public async Task A_nearer_variable_repaces_the_same_object()
+    {
+        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+            .Environment("lab", lab => lab
+                .Variable("ifTable", v => v.WithInterval(TimeSpan.FromMinutes(1)))
+                .Target("core-1", "10.0.0.1", t => t.Variable("ifTable", v => v.WithInterval(TimeSpan.FromSeconds(5))))
+                .Target("core-2", "10.0.0.2")));
+
+        FathomPull near = Assert.Single(context.Environments.Targets["core-1"].Pulls);
+        Assert.Equal(TimeSpan.FromSeconds(5), near.Interval);
+        Assert.Equal(TimeSpan.FromMinutes(1), Assert.Single(context.Environments.Targets["core-2"].Pulls).Interval);
+    }
+
+    /// <summary>A configuration that pulls nothing has no plane: there is nothing to subscribe to.</summary>
+    [Fact]
+    public async Task Nothing_pulled_is_no_plane()
+    {
+        await using FathomContext context = FathomContext.From(Estate().Watch("all", w => w.Where("Object.Name != null")));
+
+        Assert.Null(context.Plane);
+    }
+
+    // ── what is watched ────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>A watch is a view of the plane by name: declaring one adds no poll, and naming one the configuration does not have says which it has.</summary>
+    [Fact]
+    public async Task A_watch_is_a_named_view_of_the_plane_and_polls_nothing()
+    {
+        FathomConfiguration pulling = Estate().Environment("lab", lab => lab.Variable("sysUpTime.0"));
+        await using FathomContext bare = FathomContext.From(pulling);
+        await using FathomContext watched = FathomContext.From(Estate()
+            .Environment("lab", lab => lab.Variable("sysUpTime.0"))
+            .Watch("cores", w => w.Where("Target.StartsWith(\"core\")")));
+
+        Assert.Equal(bare.Plane!.Leaves, watched.Plane!.Leaves);
+        Assert.Equal(4, watched.Plane.Leaves);
+        Assert.Contains("cores", watched.Plane.Watches.Keys);
+        Assert.NotNull(watched.Plane.Watch("cores"));
+        KeyNotFoundException unknown = Assert.Throws<KeyNotFoundException>(() => watched.Plane.Watch("ghost"));
+        Assert.Contains("cores", unknown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A watch admits the samples its Where holds for; one its Where cannot judge is not admitted, never a fault.</summary>
+    [Fact]
+    public void A_watch_admits_what_its_where_holds_for()
+    {
+        FathomWatch cores = Assert.Single(FathomEnvironmentComposition.Watches(new FathomConfiguration()
+            .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
+            .Watch("up", w => w.Where("Object.Name == \"sysUpTime.0\" && Value.ToInt64() > 100"))));
+
+        Assert.True(cores.Admits(Sample("sysUpTime.0", SnmpValue.TimeTicks(500))));
+        Assert.False(cores.Admits(Sample("sysUpTime.0", SnmpValue.TimeTicks(5))));
+        Assert.False(cores.Admits(Sample("sysName.0", SnmpValue.OctetString("core-1"))));
+    }
+
+    private static SnmpVariableSample Sample(string name, SnmpValue value)
+    {
+        SnmpObjectReference reference = SnmpMib.Default.Reference(name);
+        return new SnmpVariableSample(reference, value, DateTimeOffset.UnixEpoch) { Target = "core-1" };
+    }
+
+    /// <summary>A watch's Where is a predicate over a sample; one that does not parse is refused by its key at start.</summary>
+    [Fact]
+    public void A_watch_where_that_does_not_parse_is_refused_by_its_key()
+    {
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomContext.From(Estate()
+            .Environment("lab", lab => lab.Variable("sysUpTime.0"))
+            .Watch("broken", w => w.Where("Object.Nme == 1"))));
+
+        Assert.Contains("Fathom:Watches:broken:Where", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A sink no watch names receives nothing, and the composition says so rather than leave it silent.</summary>
+    [Fact]
+    public async Task A_sink_no_watch_feeds_is_said()
+    {
+        await using FathomContext context = FathomContext.From(Estate()
+            .Environment("lab", lab => lab.Variable("sysUpTime.0"))
+            .Sink("orphan", s => s.WithKind("log")), services => services.AddLogging(logging => logging.AddFakeLogging()));
+
+        _ = context.Environments.Targets;
+        FakeLogRecord said = Assert.Single(context.Services.GetRequiredService<FakeLogCollector>().GetSnapshot(), r => r.Id.Id == 1038);
+        Assert.Contains("Fathom:Sinks:orphan: no watch feeds it", said.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A lambda Where composes through the container and is refused where only a configuration can be carried.</summary>
+    [Fact]
+    public async Task A_lambda_where_composes_through_the_container_and_is_refused_by_a_configuration()
+    {
+        FathomConfiguration configuration = Estate()
+            .Environment("lab", lab => lab.Variable("ifInOctets.1"))
+            .Watch("cores", w => w.Where(sample => sample.Target?.StartsWith("core", StringComparison.Ordinal) == true));
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomContext.From(configuration));
-        Assert.Contains("Fathom:Watches:core-ifs:Where", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Fathom:Watches:cores:Where", refused.Message, StringComparison.Ordinal);
 
         await using FathomContext context = FathomContext.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp =>
         {
             foreach ((string name, FathomEnvironmentOptions environment) in configuration.Environments) snmp.Environments[name] = environment;
             foreach ((string name, FathomWatchOptions watch) in configuration.Watches) snmp.Watches[name] = watch;
         }));
-        Assert.Contains("core-ifs", context.Environments.Targets["core-1"].Watches);
-        Assert.DoesNotContain("core-ifs", context.Environments.Targets["edge-1"].Watches);
+        Assert.Contains("cores", context.Plane!.Watches.Keys);
     }
 
     // ── the cadence ────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <b>The watch's own cadence wins over the tree's.</b> The tree's words are the default for a watch that
-    /// names none — the device's polling interval is the default for a sensor with no word of its own.
+    /// <b>A variable's own cadence wins over the tree's.</b> The tree's words are the default for one that names
+    /// none — the device's polling interval is the default for a sensor with no word of its own.
     /// </summary>
     [Fact]
-    public void A_watch_with_a_cadence_polls_at_it_and_one_without_takes_the_trees_word()
+    public void A_variable_with_a_cadence_polls_at_it_and_one_without_takes_the_trees_word()
     {
         FathomConfiguration configuration = new FathomConfiguration()
-            .Watch("own", w => w.WithInterval(TimeSpan.FromSeconds(30)).WithObjects("sysUpTime.0"))
-            .Watch("inherits", w => w.WithObjects("sysName.0"))
-            .Environment("lab", lab => lab.WithInterval(TimeSpan.FromSeconds(7)).Target("core-1", "10.0.0.1"));
+            .Environment("lab", lab => lab
+                .WithInterval(TimeSpan.FromSeconds(7))
+                .Variable("sysUpTime.0", v => v.WithInterval(TimeSpan.FromSeconds(30)))
+                .Variable("sysName.0")
+                .Target("core-1", "10.0.0.1"));
         using FathomContext context = FathomContext.From(configuration);
-        FathomPollOverrides? tree = context.Environments["lab"].PollOverrides;
+        IReadOnlyList<FathomPull> pulls = context.Environments.Targets["core-1"].Pulls;
 
-        FathomPollPlan own = Plan(context, "own");
-        FathomPollPlan inherits = Plan(context, "inherits");
-        Assert.True(own.IntervalFixed);
-        Assert.Equal(TimeSpan.FromSeconds(30), own.With(tree).Interval);                     // the watch's word, at every level
-        Assert.False(inherits.IntervalFixed);
-        Assert.Equal(TimeSpan.FromSeconds(7), inherits.With(tree).Interval);                 // the tree's word, for a watch that has none
-        Assert.Equal(TimeSpan.FromMinutes(1), inherits.Interval);                            // and a minute where the tree says nothing either
+        Assert.Equal(TimeSpan.FromSeconds(30), pulls.Single(pull => pull.Name == "sysUpTime.0").Interval);   // the variable's word
+        Assert.Null(pulls.Single(pull => pull.Name == "sysName.0").Interval);                                 // none: the tree's seven seconds
+        Assert.Equal(TimeSpan.FromSeconds(7), context.Environments["lab"].PollOverrides?.Interval);
     }
-
-    private static FathomPollPlan Plan(FathomContext context, string watch)
-        => FathomEnvironmentComposition.Watches(context.Options, context.Mib).Single(w => w.Name == watch).Plan;
 
     // ── a view is not a place ──────────────────────────────────────────────────────────────────────
 
@@ -243,7 +284,8 @@ public sealed class WatchTests
         InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
             await using FathomContext context = FathomContext.From(Estate()
-                .Watch("core-ifs", w => w.WithObjects("ifInOctets.1").Where("Tags.ContainsKey(\"core\")")));
+                .Policy("cores", p => p.Where("Tags.ContainsKey(\"core\")").Modify(set => set.WithRetries(1)))
+                .Environment("lab", e => e.Assign("cores")));
         });
 
         Assert.Contains("'Tags.ContainsKey(\"core\")' is not a predicate over a target", refused.Message, StringComparison.Ordinal);
@@ -257,7 +299,7 @@ public sealed class WatchTests
         FathomConfiguration chained = new FathomConfiguration()
             .Policy("b-second", p => p.Where("Tag(\"t\") != null").Modify(s => s.Community = "second"))
             .Policy("a-first", p => p.Where("Tag(\"t\") != null").Modify(s => s.Community = "first"))
-            .Environment("lab", lab => lab.Target("t", "10.0.0.1", t => t.WithTags("t")));
+            .Environment("lab", lab => lab.Assign("b-second", "a-first").Target("t", "10.0.0.1", t => t.WithTags("t")));
 
         FathomConfiguration bound = FathomConfiguration.Bind(
             new ConfigurationBuilder()
@@ -267,6 +309,8 @@ public sealed class WatchTests
                     ["Policies:b-second:Set:Community"] = "second",
                     ["Policies:a-first:When"] = "Tag(\"t\") != null",
                     ["Policies:a-first:Set:Community"] = "first",
+                    ["Environments:lab:Policies:0"] = "b-second",
+                    ["Environments:lab:Policies:1"] = "a-first",
                     ["Environments:lab:Targets:0:Name"] = "t",
                     ["Environments:lab:Targets:0:Address"] = "10.0.0.1",
                     ["Environments:lab:Targets:0:Tags:t"] = "",

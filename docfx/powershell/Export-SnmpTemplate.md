@@ -30,7 +30,7 @@ Export-SnmpTemplate [[-Format] <string>] -Scope <string> [-Subtree <string>] [-T
 
 With -Target, Export-SnmpTemplate walks -Subtree on the device (the whole of mib-2 when not given), keeps what the device actually answered, and writes it in the format -Format names: a Zabbix template (YAML the Zabbix importer accepts — items for the scalars, a discovery rule with item prototypes for each table) or a Prometheus snmp_exporter generator module (the OIDs to walk, with an ifDescr lookup for tables indexed by ifIndex). A Zabbix template's name is -TemplateName, or the target's own name; a Prometheus module's is -TemplateName, a target's name in the context, or else the device's own `sysName.0` (`fathom` when the walk did not read it) — never the address it was read at.
 
-With -Scope, it walks nothing: it projects a scope of the context's tree (`lab`, `lab/dc-a`, `*`) from its configuration. As Zabbix, that is a host group per scope, a host per target, a template per watch assigned there (named `<TemplateName> - <watch>`, `Fathom - <watch>` when not given — cut by what each collects, as Zabbix's own templates are, so a host links one per concern and devices sharing a watch share its template) and a trigger for each of the watch's rules; an observed policy armed at a device is a trigger in the template whose items it is about, and adds its name to that template's (`Fathom - storage - drowning`). Each host defines the macros its interface uses — `{$SNMP_COMMUNITY}` (placeholder `public`), or for a v3 host `{$SNMPV3_AUTHPASS}`/`{$SNMPV3_PRIVPASS}` beside its security name, level and protocols — and never carries the configuration's secret; as Prometheus, one module (named -TemplateName, or the scope's name) walking what the watches poll. -Subtree, -Community, -Timeout, -Version and -User have no effect on a scope.
+With -Scope, it walks nothing: it projects a scope of the context's tree (`lab`, `lab/dc-a`, `*`) from its configuration. As Zabbix, that is a host group per scope, a host per target, a template per variable pulled there (named `<TemplateName> - <variable>`, `Fathom - <variable>` when not given, a variable without a name going by its first object — cut by what each pulls, as Zabbix's own templates are, so a host links one per concern and devices sharing a variable share its template) and a trigger for each watch rule, in the template whose items it is about; an observed policy armed at a device is a trigger in the template whose items it is about, and adds its name to that template's (`Fathom - storage - drowning`). Each host defines the macros its interface uses — `{$SNMP_COMMUNITY}` (placeholder `public`), or for a v3 host `{$SNMPV3_AUTHPASS}`/`{$SNMPV3_PRIVPASS}` beside its security name, level and protocols — and never carries the configuration's secret; as Prometheus, one module (named -TemplateName, or the scope's name) walking what the variables pull. -Subtree, -Community, -Timeout, -Version and -User have no effect on a scope.
 
 Either way the template is one string, the same on every run for the same input; pipe it to Set-Content. The exporters are the SDK's ZabbixTemplateExporter and PrometheusTemplateExporter; the same export from a variable set or a plan is the C# side of the documentation site.
 
@@ -127,21 +127,21 @@ A device that does not answer is a non-terminating error, and no template is wri
 ```powershell
 $rule = @{ When = 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
 $configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml |
-    Add-FathomWatch -Name ports -Objects ifTable -Interval 30s -Rules $rule |
-    Add-FathomScope -Environment lab -Path dc-a -Watches ports
+    Add-FathomScope -Environment lab -Path dc-a -Variables ifTable -Interval 30s |
+    Add-FathomWatch -Name ports -Rules $rule
 Set-FathomContext -Properties $configuration
 (Export-SnmpTemplate -Scope lab -TemplateName Lab) -split '\r?\n' | Where-Object { $_ -match '^\s*(- host|template:|expression|name: port)' }
 ```
 
 ```Output
-    template: Lab - ports
-        expression: last(/Lab - ports/ifOperStatus[{#SNMPINDEX}])=2
+    template: Lab - ifTable
+        expression: last(/Lab - ifTable/ifOperStatus[{#SNMPINDEX}])=2
         name: port is down ({#SNMPINDEX})
   - host: core-1
   - host: core-2
 ```
 
-The lab projected: a host per switch, a template for the ports watch the scope is assigned, and the watch's rule as a trigger prototype.
+The lab projected: a host per switch, a template for the variable the scope pulls, and the watch's rule as a trigger prototype in the template whose items it is about.
 
 ### EXAMPLE 6
 ```powershell
@@ -159,7 +159,7 @@ modules:
       lookup: ifDescr
 ```
 
-The same scope as one snmp_exporter module, named after the scope, walking what its watches poll.
+The same scope as one snmp_exporter module, named after the scope, walking what its variables pull.
 
 ## PARAMETERS
 
@@ -240,7 +240,7 @@ Accept wildcard characters: False
 ```
 
 ### -TemplateName
-What to call the template. For a device, the target's own name when not given. For a scope, the prefix of each watch's Zabbix template (`Fathom` when not given) or the Prometheus module's name (the scope's name when not given).
+What to call the template. For a device, the target's own name when not given. For a scope, the prefix of each variable's Zabbix template (`Fathom` when not given) or the Prometheus module's name (the scope's name when not given).
 
 ```yaml
 Type: String

@@ -105,7 +105,7 @@ With -IncludeSecret the file is a working configuration: set as the context, it 
 
 ### EXAMPLE 4
 ```powershell
-Set-FathomContext -Watches @{ system = @{ Objects = @('sysName'); Interval = '30s' } }
+Set-FathomContext -Environments @{ lab = @{ Variables = @( @{ Objects = @('sysName'); Interval = '30s' } ) } }
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./running.yaml
 Get-Content -Path ./running.yaml
 ```
@@ -124,11 +124,10 @@ Fathom:
             Name: core-1
           - Address: 127.0.0.1:1162
             Name: core-2
-  Watches:
-    system:
-      Objects:
-      - sysName
-      Interval: 00:00:30
+      Variables:
+      - Objects:
+        - sysName
+        Interval: 00:00:30
 ```
 
 The running context's configuration, after a key was written into it in place: its Options are a configuration like any other. A context's Options show its secrets as `***`, as every view of the context does; exported with -IncludeSecret they are written as the context holds them, so the file reads back into the same tree.
@@ -153,10 +152,10 @@ Name=core-1
 Address=127.0.0.1:1162
 Name=core-2
 
-[Fathom:Watches:system:Objects]
+[Fathom:Environments:lab:Variables:0:Objects]
 0=sysName
 
-[Fathom:Watches:system]
+[Fathom:Environments:lab:Variables:0]
 Interval=00:00:30
 ```
 
@@ -176,8 +175,8 @@ Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address=127.0.0.1:1161
 Fathom__Environments__lab__Scopes__dc-a__Targets__0__Name=core-1
 Fathom__Environments__lab__Scopes__dc-a__Targets__1__Address=127.0.0.1:1162
 Fathom__Environments__lab__Scopes__dc-a__Targets__1__Name=core-2
-Fathom__Watches__system__Objects__0=sysName
-Fathom__Watches__system__Interval=00:00:30
+Fathom__Environments__lab__Variables__0__Objects__0=sysName
+Fathom__Environments__lab__Variables__0__Interval=00:00:30
 ```
 
 The same configuration as an environment file, for `docker run --env-file`: each key with `:` written `__`, the way a host's environment-variable provider reads it.

@@ -38,10 +38,11 @@ internal static class Composition
     {
         #region composition-through-configuration
         FathomConfiguration configuration = new FathomConfiguration()
-            .Environment("lab", lab => lab.Scope("dc-a", scope => scope
-                .Target("core-1", "10.0.0.1")
-                .Target("core-2", "10.0.0.2")))
-            .Watch("up", watch => watch.WithInterval(TimeSpan.FromSeconds(10)).WithObjects("sysUpTime"));
+            .Environment("lab", lab => lab
+                .Variable("sysUpTime", up => up.WithInterval(TimeSpan.FromSeconds(10)))      // what every target beneath pulls
+                .Scope("dc-a", scope => scope
+                    .Target("core-1", "10.0.0.1")
+                    .Target("core-2", "10.0.0.2")));
         #endregion
         return configuration;
     }

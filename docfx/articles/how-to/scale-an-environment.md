@@ -34,8 +34,8 @@ provider the host adds.
 <!-- snippet: scale-an-environment-discovered -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
-    .Watch("counters", counters => counters.WithObjects("sysUpTime", "ifHCInOctets"))
     .Environment("lab", lab => lab
+        .Variable("sysUpTime", counters => counters.WithObjects("ifHCInOctets"))
         .WithInterval(TimeSpan.FromMinutes(1))
         .WithStagger(TimeSpan.FromSeconds(30))              // spread the first ticks across half the interval
         .WithTimeout(TimeSpan.FromSeconds(2))
@@ -52,11 +52,10 @@ FathomConfiguration configuration = new FathomConfiguration()
 <!-- configuration: scale-an-environment-discovered -->
 ```yaml
 Fathom:
-  Watches:
-    counters:
-      Objects: [ sysUpTime, ifHCInOctets ]
   Environments:
     lab:
+      Variables:
+        - { Objects: [ sysUpTime, ifHCInOctets ] }
       Interval: 00:01:00
       Stagger: 00:00:30                  # spread the first ticks across half the interval
       Timeout: 00:00:02

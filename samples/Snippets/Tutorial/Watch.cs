@@ -58,7 +58,8 @@ internal static class Watch
     {
         #region tutorial-watch-rules
         FathomConfiguration configuration = /* step 4 */ new FathomConfiguration()
-            .Watch("ports", w => w.WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("ifOperStatus.1")
+            .Environment("lab", lab => lab.Variable("ifOperStatus.1", port => port.WithInterval(TimeSpan.FromMilliseconds(500))))
+            .Watch("ports", w => w
                 .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 is down"));
         #endregion
         return configuration;

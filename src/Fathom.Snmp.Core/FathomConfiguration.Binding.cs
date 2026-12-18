@@ -48,7 +48,7 @@ public sealed partial class FathomConfiguration
         // part's to bind (CONVENTIONS §2b), so the core binds the rest.
         FathomClaimedSection.Unclaimed(section, claimed).Bind(options, binder => binder.ErrorOnUnknownConfiguration = true);
 
-        // Checked here, not at the first poll. An unparseable endpoint or a variable with no OidPrefix is a
+        // Checked here, not at the first poll. An unparseable endpoint or a variable with no Objects is a
         // typo, and a typo should stop a deployment starting -- with the path to it -- rather than make one
         // device silently mute. In DI the same validator runs under ValidateOnStart.
         Microsoft.Extensions.Options.ValidateOptionsResult result =

@@ -21,7 +21,8 @@ public sealed class StoreSinkTests
         await using FathomContext context = FathomContext.From(
             new FathomConfiguration()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
-                .Watch("system", w => w.WithObjects("sysName.0", "sysUpTime.0").WithInterval(TimeSpan.FromSeconds(10)))
+                .Environment("lab", e => e.Variable("sysName.0", v => v.WithObjects("sysUpTime.0").WithInterval(TimeSpan.FromSeconds(10))))
+                .Watch("system", w => w.WithSinks("history"))
                 .Sink("history", s => s.WithKind("store").Where("Object.Name == \"sysName.0\"")),
             services =>
             {

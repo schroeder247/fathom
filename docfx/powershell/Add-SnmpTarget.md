@@ -17,7 +17,7 @@ Write targets into the configuration, from anything that has a name and an addre
 ```
 Add-SnmpTarget [-Name] <string> [-Address] <string> -Configuration <FathomConfiguration> -Environment <string>
  [-Scope <string>] [-Community <string>] [-Version <SnmpVersion>] [-User <string>] [-Tags <Object>]
- [-Watches <string[]>] [-Policies <string[]>] [<CommonParameters>]
+ [-Variables <string[]>] [-Policies <string[]>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -101,8 +101,8 @@ Tags as a hashtable or as `key=value` text, written as the target's `Tags:` map;
 
 ### EXAMPLE 4
 ```powershell
-$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 1s
-Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1b -Address 127.0.0.1:1161 -Community public -Version V1 -Watches system | Out-Null
+$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a -Interval 1s
+Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1b -Address 127.0.0.1:1161 -Community public -Version V1 -Variables sysName, sysUpTime | Out-Null
 Set-FathomContext -Properties $configuration
 Start-Sleep -Seconds 3
 (Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object | Format-Table Target, Object, Value
@@ -115,7 +115,7 @@ core-1b sysName.0         core-1
 core-1b sysUpTimeInstance 3.04:05:06
 ```
 
-A second name for core-1's address, with words and a Watches entry of its own: only core-1b is assigned `system`, so it is the only target the plane polls.
+A second name for core-1's address, with words and variables of its own: only core-1b pulls anything, so it is the only target the plane polls.
 
 ## PARAMETERS
 
@@ -241,7 +241,7 @@ Accept wildcard characters: False
 ```
 
 ### -Tags
-Labels on the target, which a policy's or a Watches entry's condition can select on (`Tag("role") == "core"`): a hashtable (`@{ role = 'core'; site = 'dc-a' }`), `key=value` text, or several of them (`'role=core', 'poe'`); a word with no `=` is a tag with an empty value.
+Labels on the target, which a policy's condition can select on (`Tag("role") == "core"`): a hashtable (`@{ role = 'core'; site = 'dc-a' }`), `key=value` text, or several of them (`'role=core', 'poe'`); a word with no `=` is a tag with an empty value.
 
 ```yaml
 Type: Object
@@ -255,8 +255,8 @@ Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
-### -Watches
-Names of entries in the configuration's `Watches:` section to assign to these targets. The names must be declared (Add-FathomWatch) by the time the configuration becomes the context.
+### -Variables
+What these targets pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, added to what the levels above pull. Names tab-complete from the context's MIB.
 
 ```yaml
 Type: String[]

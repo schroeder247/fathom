@@ -105,8 +105,7 @@
         "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "User": { "type": "string" },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
-        "Version": { "enum": ["V1", "V2c", "V3"] },
-        "Watches": { "type": "array", "items": { "type": "string" } }
+        "Version": { "enum": ["V1", "V2c", "V3"] }
       }
     },
     "FathomLogRuleOptions": {
@@ -133,8 +132,7 @@
       "additionalProperties": false,
       "properties": {
         "Tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
-        "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
-        "Watches": { "type": "array", "items": { "type": "string" } }
+        "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } }
       }
     },
     "FathomPolicyLogOptions": {
@@ -211,8 +209,7 @@
         "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "User": { "type": "string" },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
-        "Version": { "enum": ["V1", "V2c", "V3"] },
-        "Watches": { "type": "array", "items": { "type": "string" } }
+        "Version": { "enum": ["V1", "V2c", "V3"] }
       }
     },
     "FathomSinkOptions": {
@@ -228,10 +225,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
-        "Objects": { "type": "array", "items": { "type": "string" } },
         "Rules": { "type": "array", "items": { "$ref": "#/$defs/FathomLogRuleOptions" } },
-        "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Sinks": { "type": "array", "items": { "type": "string" } },
         "Where": { "type": "string" }
       }
     },
@@ -375,8 +370,7 @@
         "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "User": { "type": "string" },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
-        "Version": { "enum": ["V1", "V2c", "V3"] },
-        "Watches": { "type": "array", "items": { "type": "string" } }
+        "Version": { "enum": ["V1", "V2c", "V3"] }
       }
     },
     "SnmpUserOptions": {
@@ -399,7 +393,8 @@
         "Exempt": { "type": "array", "items": { "type": "string" } },
         "Interval": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Logging": { "$ref": "#/$defs/FathomLoggingOptions" },
-        "OidPrefix": { "type": "string", "x-required": true },
+        "Name": { "type": "string" },
+        "Objects": { "type": "array", "items": { "type": "string" } },
         "Policies": { "type": "array", "items": { "type": "string" } },
         "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
       }

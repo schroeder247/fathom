@@ -111,10 +111,14 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         foreach ((string watchName, FathomWatchOptions watch) in options.Watches)
         {
             string here = $"Fathom:Watches:{watchName}";
-            if (watch.Interval is { } cadence && cadence <= TimeSpan.Zero) problems.Add($"{here}:Interval: {cadence} is not a cadence; it must be positive");
             if (watch.Where is { Length: > 0 } where)
-                try { _ = FathomPolicies.Predicate(where, here); }
-                catch (InvalidOperationException failure) { problems.Add(failure.Message.Replace(":When:", ":Where:", StringComparison.Ordinal)); }
+            {
+                try { FathomPredicates.Compile(where); }
+                catch (ArgumentException failure) { problems.Add($"{here}:Where: {failure.Message}"); }
+            }
+
+            foreach (string sink in watch.Sinks)
+                if (!options.Sinks.ContainsKey(sink)) problems.Add($"{here}:Sinks: names sink '{sink}', which the configuration does not declare");
             for (int i = 0; i < watch.Rules.Count; i++) Rule($"{here}:Rules:{i}", watch.Rules[i], problems);
         }
 
@@ -139,6 +143,24 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         Leaf(path, new SnmpExchangeOptionsValidator().Validate(null, exchange), problems);
         if (exchange.Bind is { Length: > 0 } bind && !System.Net.IPAddress.TryParse(bind, out _))
             problems.Add($"{path}:Bind: '{bind}' is not an IP address of this host");
+    }
+
+    /// <summary>
+    /// The definitions nothing names: a policy no level assigns and a sink no watch feeds. Each is in force nowhere --
+    /// a library entry kept for later, or a file written when an unassigned definition was in force everywhere -- so it
+    /// is said, as a warning, whenever the tree is composed, and never refused: a central library assigned elsewhere is
+    /// a configuration, not a mistake.
+    /// </summary>
+    internal static IEnumerable<string> Unused(FathomConfiguration options)
+    {
+        IReadOnlySet<string> assigned = FathomPolicies.Assigned(options);
+        foreach (string policy in options.Policies.Keys.Order(StringComparer.Ordinal))
+            if (!assigned.Contains(policy))
+                yield return $"Fathom:Policies:{policy}: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for";
+
+        foreach (string sink in options.Sinks.Keys.Order(StringComparer.Ordinal))
+            if (!options.Watches.Values.Any(watch => watch.Sinks.Contains(sink, StringComparer.OrdinalIgnoreCase)))
+                yield return $"Fathom:Sinks:{sink}: no watch feeds it, so it receives nothing; name it under Sinks: on the watch whose samples it is for";
     }
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "compiling a rule written as text is what validating it means; a configuration without one compiles nothing")]
@@ -181,7 +203,7 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
             problems.Add($"{here}:Discover:Networks: a neighbour source ('{neighbours}') must name the networks it may discover into, in CIDR notation; '0.0.0.0/0' and '::/0' together ask for every address there is, and '0.0.0.0/0' alone leaves out a neighbour that advertises only IPv6");
         Breaker(here, level.Breaker, level.Deadline, level.Timeout, problems);
         if (level.Discover is { } discover) Leaf($"{here}:Discover", new FathomDiscoverOptionsValidator().Validate(null, discover), problems);
-        Assigned(here, level.Policies, level.Exempt, level.Watches, configuration, problems);
+        Assigned(here, level.Policies, level.Exempt, configuration, problems);
         Resilience(here, level.Resilience, configuration, problems);
         for (int i = 0; i < level.Targets.Count; i++) Target($"{here}:Targets:{i}", level.Targets[i], configuration, problems);
         for (int i = 0; i < level.Variables.Count; i++) Variable($"{here}:Variables:{i}", level.Variables[i], configuration, problems);
@@ -211,14 +233,12 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
 
     // A name assigned here must be a name the configuration declares: an assignment of nothing is a typo, and the
     // policy the operator meant is not in force while it stands.
-    private static void Assigned(string here, IList<string> policies, IList<string> exempt, IList<string>? watches, FathomConfiguration configuration, List<string> problems)
+    private static void Assigned(string here, IList<string> policies, IList<string> exempt, FathomConfiguration configuration, List<string> problems)
     {
         foreach (string policy in policies)
             if (!configuration.Policies.ContainsKey(policy)) problems.Add($"{here}:Policies: names policy '{policy}', which the configuration does not declare");
         foreach (string policy in exempt)
             if (!configuration.Policies.ContainsKey(policy)) problems.Add($"{here}:Exempt: names policy '{policy}', which the configuration does not declare");
-        foreach (string watch in watches ?? [])
-            if (!configuration.Watches.ContainsKey(watch)) problems.Add($"{here}:Watches: names watch '{watch}', which the configuration does not declare");
     }
 
     // The same rule for a level's resilience: a pipeline named and not declared is a typo, and the exchange the
@@ -336,7 +356,7 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
                 (nameof(ISnmpWireWords.Rate), target.Rate is not null && said.Rate is not null)])
                 if (both) problems.Add($"{here}:{word} is also said at {here}:Channel:{word}; a target says a wire word once, on the row or in its Channel");
         if (target.Interval is { } cadence && cadence <= TimeSpan.Zero) problems.Add($"{here}:Interval: {cadence} is not a cadence; it must be positive");
-        Assigned(here, target.Policies, target.Exempt, target.Watches, configuration, problems);
+        Assigned(here, target.Policies, target.Exempt, configuration, problems);
         Resilience(here, target.Resilience, configuration, problems);
 
         for (int i = 0; i < target.Variables.Count; i++) Variable($"{here}:Variables:{i}", target.Variables[i], configuration, problems);
@@ -344,10 +364,12 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
 
     private static void Variable(string path, SnmpVariableOptions variable, FathomConfiguration configuration, List<string> problems)
     {
-        if (string.IsNullOrWhiteSpace(variable.OidPrefix))
-            problems.Add($"{path}: a variable has no OidPrefix");
+        if (variable.Objects.Count == 0)
+            problems.Add($"{path}: a variable names no Objects; say what to pull");
+        foreach (string @object in variable.Objects)
+            if (string.IsNullOrWhiteSpace(@object)) problems.Add($"{path}:Objects: an object has no name");
         if (variable.Interval is { } cadence && cadence <= TimeSpan.Zero) problems.Add($"{path}:Interval: {cadence} is not a cadence; it must be positive");
-        Assigned(path, variable.Policies, variable.Exempt, null, configuration, problems);
+        Assigned(path, variable.Policies, variable.Exempt, configuration, problems);
     }
 
     /// <summary>Every problem on one line, for a message a person reads once and acts on.</summary>

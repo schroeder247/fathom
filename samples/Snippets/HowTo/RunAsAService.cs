@@ -38,8 +38,8 @@ internal static class RunAsAService
             .WithLogging(logging => logging.WithBuffer(LogLevel.Debug))
             .Environment("site", site => site
                 .WithInterval(TimeSpan.FromSeconds(2))
-                .Scope("lab", lab => lab.Target("sim-1", "127.0.0.1:18171", sim => sim.WithCommunity("public"))))
-            .Watch("counters", counters => counters.WithObjects("sysName", "sysUpTime")));
+                .Variable("sysName", counters => counters.WithObjects("sysUpTime"))
+                .Scope("lab", lab => lab.Target("sim-1", "127.0.0.1:18171", sim => sim.WithCommunity("public")))));
         #endregion
         using ServiceProvider provider = builder.Services.BuildServiceProvider();
         return provider.GetRequiredService<IOptions<FathomConfiguration>>().Value;

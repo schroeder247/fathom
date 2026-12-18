@@ -9,8 +9,9 @@ namespace Fathom;
 /// <b>The data plane: the integration point, and where processing begins.</b> Everything from the
 /// environment down is acquisition — a stateless pipe that, told to observe, yields
 /// <see cref="SnmpVariableSample"/>s named, typed and stamped. Everything done <i>with</i> the data starts
-/// here. The plane owns the one poll the configuration's <c>watch</c> section declares (or any observation it is
-/// given) and multiplexes it: a cmdlet, a store, a detector and an exporter all enumerate this same instance,
+/// here. The plane owns the one poll the configuration's variables declare (<see cref="FathomPollPlan.Declared"/>,
+/// observed at the root), or any observation it is given, and multiplexes it; the configuration's watches are named
+/// views of it (<see cref="Watch"/>): a cmdlet, a store, a detector and an exporter all enumerate this same instance,
 /// each on its own bounded channel, and the tree is read once.
 /// </summary>
 /// <remarks>
@@ -62,38 +63,35 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
     /// </summary>
     public long DroppedCount => _monitor.DroppedCount;
 
-    /// <summary>
-    /// The plane over the configuration's watches: one live leaf per watch, each observing its plan at the root over
-    /// the targets it is in force at, merged. A watch the configuration gains later is started beneath every reader
-    /// already attached (<see cref="RewatchAsync"/>); one it loses is stopped.
-    /// </summary>
-    /// <param name="root">The tree.</param>
-    /// <param name="watches">The watches, read.</param>
-    /// <param name="logger">Where a reader says it fell behind and caught up; silent when <see langword="null"/>.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "the plane owns the monitor and disposes it")]
-    public static FathomDataPlane Watching(FathomEnvironments root, IReadOnlyList<FathomWatch> watches, ILogger? logger = null)
-        => new(FathomMonitor.Live(Watched(root, watches)), logger);
+    private IReadOnlyDictionary<string, FathomWatch> _watches = new Dictionary<string, FathomWatch>(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The watches as they stand now: a changed one restarts, an unchanged one keeps its poll, every reader stays.</summary>
-    /// <param name="root">The tree.</param>
-    /// <param name="watches">The watches, read again.</param>
-    /// <param name="cancellationToken">Stops the replacement before it starts.</param>
-    public ValueTask<(int Added, int Removed, int Kept)> RewatchAsync(FathomEnvironments root, IReadOnlyList<FathomWatch> watches, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// The configuration's watches, by name: the subscriptions over this plane. A watch is a view, so it costs the devices
+    /// nothing — what is polled is the tree's variables — and the hosted plane follows the configuration's.
+    /// </summary>
+    public IReadOnlyDictionary<string, FathomWatch> Watches => Volatile.Read(ref _watches);
+
+    /// <summary>Put these watches in place of the ones the plane had: what a changed configuration says.</summary>
+    /// <param name="watches">The watches, read.</param>
+    public void Subscribe(IEnumerable<FathomWatch> watches)
     {
-        // Checked before, not during: a replacement retires its leaves to the end, so a reader is never left
-        // with a leaf half stopped.
-        cancellationToken.ThrowIfCancellationRequested();
-        return _monitor.ReplaceAsync(Watched(root, watches));
+        ArgumentNullException.ThrowIfNull(watches);
+        Volatile.Write(ref _watches, watches.ToDictionary(watch => watch.Name, StringComparer.OrdinalIgnoreCase));
     }
 
-    // Keyed by the watch's name and its plan, so a watch whose words changed is a different leaf; the identity
-    // is the root, which does not change under a reload -- the routes beneath it do, and the root re-routes them.
-    private static IEnumerable<FathomLiveChild> Watched(FathomEnvironments root, IReadOnlyList<FathomWatch> watches)
-        => watches.Select(watch => new FathomLiveChild(
-            $"{watch.Name}|{watch.Plan.Signature}",
-            root,
-            () => root.Observe(watch.Plan, route => FathomEnvironments.InForce(route, watch.Name))));
+    /// <summary>
+    /// <b>The samples the watch called <paramref name="name"/> admits</b>, from the moment the reader attaches: a stream
+    /// like the plane itself, so LINQ composes over it. The watch is looked up per sample, so a reader stays attached
+    /// across a reload and reads the watch as it stands.
+    /// </summary>
+    /// <param name="name">The watch's name.</param>
+    /// <exception cref="KeyNotFoundException">The plane has no watch of that name.</exception>
+    public IAsyncEnumerable<SnmpVariableSample> Watch(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (!Watches.ContainsKey(name)) throw new KeyNotFoundException($"the plane has no watch named '{name}'; it has {(Watches.Count == 0 ? "none" : string.Join(", ", Watches.Keys.Order(StringComparer.OrdinalIgnoreCase)))}");
+        return this.Where(sample => Watches.TryGetValue(name, out FathomWatch? watch) && watch.Admits(sample));
+    }
 
     private IDisposable? _following;
 
@@ -303,4 +301,25 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
         }
     }
 
+}
+
+/// <summary>
+/// <b>A watch: a subscription to the plane.</b> Which samples (<see cref="Where"/>), the sinks they feed, and the rules
+/// that log on them. A watch never causes a poll; what is polled is the tree's variables.
+/// </summary>
+/// <param name="Name">What the configuration calls it.</param>
+/// <param name="Where">Which samples; every sample when <see langword="null"/>.</param>
+/// <param name="Sinks">The sinks it feeds, by name.</param>
+/// <param name="Rules">The rules on the samples it admits.</param>
+public sealed record FathomWatch(string Name, Func<SnmpVariableSample, bool>? Where, IReadOnlyList<string> Sinks, IReadOnlyList<FathomLogRule> Rules)
+{
+    /// <summary>Whether this watch admits <paramref name="sample"/>. A predicate that throws on a value of the wrong kind does not.</summary>
+    /// <param name="sample">The sample.</param>
+    public bool Admits(SnmpVariableSample sample)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+        if (Where is null) return true;
+        try { return Where(sample); }
+        catch (Exception failure) when (failure is InvalidOperationException or InvalidCastException or FormatException or OverflowException) { return false; }
+    }
 }

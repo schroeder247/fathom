@@ -2,17 +2,15 @@
 # different questions.
 #
 #   Environments   The tree: WHERE a device is, and HOW it is reached. An environment is an address space;
-#                  its scopes narrow the reach words (Community, User, Timeout, Retries) and the cadence a
-#                  watch falls back to (Interval, Stagger). The deepest level that speaks has the last word,
-#                  and a level that says nothing costs nothing.
+#                  its scopes narrow the reach words (Community, User, Timeout, Retries) and the cadence
+#                  (Interval, Stagger). Its Variables say WHAT every target beneath pulls; they add up going
+#                  down. The deepest level that speaks has the last word, and a level that says nothing costs nothing.
 #
-#   Watches        The ask: WHAT to collect and how often. In force wherever assigned (Watches: [name] on an
-#                  environment, a scope or a target), wherever its own Where selects, and everywhere when
-#                  neither is said. A watch's own Interval wins over the tree's.
+#   Watches        Subscriptions: WHICH of the pulled samples to react to (Where), the sinks they feed and the
+#                  rules on them. A watch never polls.
 #
 #   Policies       Enforcement: IF the device is this, THEN this must hold -- over whatever its row said.
-#                  In force wherever assigned (Policies: [name]), and everywhere when assigned nowhere; the
-#                  nearest assignment speaks last.
+#                  In force only where assigned (Policies: [name]); the nearest assignment speaks last.
 Fathom:
   Security:                       # composed FIRST (its section says Order = 10): a target may name a user below
     Users:
@@ -28,7 +26,7 @@ Fathom:
   #   Modules:
   #     - /etc/fathom/mibs/ACME-FANS-MIB.mib
 
-  Policies:                       # enforcement: a condition and an effect, in force everywhere unless assigned somewhere
+  Policies:                       # enforcement: a condition and an effect, in force where a level assigns it
     loopback-retries:
       When: In("127.0.0.0/8")                                          # by where the device is
       Effect: Modify
@@ -49,14 +47,19 @@ Fathom:
       Timeout: 00:00:01               # one exchange may take a second
       Retries: 1
       Stagger: 00:00:01               # spread the scopes' first ticks across one second
+      Policies: [loopback-retries, core-community, vault-is-v3]   # assigned here: in force for every device in lab
+      Variables:                      # what every target in lab pulls
+        - Name: counters
+          Objects: [sysUpTime.0, ifInOctets.1]
+          Interval: 00:00:01          # the variable's own cadence, which the tree's words do not override
 
       Scopes:
         east:                     # a site; a scope may hold scopes, keyed by path (east/rack-3)
           Interval: 00:00:01      # east polls every second
           Stagger: 00:00:01       # and spreads its own children across a second
-          Variables:              # ADDED to whatever the levels above watch: "which objects does this device
-            - OidPrefix: system   # have" is a set-valued question, so every level may answer and none has to
-            - OidPrefix: ifTable  # know what the others said
+          Variables:              # ADDED to what the levels above pull: every level may add, and none has to
+            - Objects: [system]   # know what the others said
+            - Objects: [ifTable]
               Interval: 00:00:00.5        # interface counters twice a second
           Timeout: 00:00:00.5 # east answers in half a second or not at all
           Logging:
@@ -71,9 +74,9 @@ Fathom:
               Address: 127.0.0.1:18162
               Interval: 00:00:03      # this target is slow; poll it every three seconds ...
               Variables:              # ... it adds the enterprise subtree to east's two, and names ifTable again
-                - OidPrefix: ifTable            # ... which re-paces that one branch rather than adding a second
+                - Objects: [ifTable]            # ... which re-paces that one pull rather than adding a second
                   Interval: 00:00:01
-                - OidPrefix: 1.3.6.1.4.1        # the enterprise subtree, at the target's cadence
+                - Objects: [1.3.6.1.4.1]        # the enterprise subtree, at the target's cadence
               Channel:
                 Timeout: 00:00:00.25            # a conversation fact, not a polling one
                 Retries: 0
@@ -83,7 +86,7 @@ Fathom:
               Address: 127.0.0.1:18163
               Community: public
               Variables:
-                - OidPrefix: system       # edge-1 watches only its system group
+                - Objects: [system]       # edge-1 also pulls its system group
         secure:
           Targets:
             - Name: vault-1       # says nothing about v3 at all: the policy above, matching its port, does
@@ -113,12 +116,9 @@ Fathom:
       Community: public
       Concurrency: 4
 
-  Watches:                        # the ask: what is collected, and how often; assigned nowhere, so everywhere
+  Watches:                        # subscriptions: which pulled samples to react to; a watch never polls
     counters:
-      Interval: 00:00:01          # the watch's own cadence, which the tree's words do not override
-      Objects:
-        - sysUpTime.0
-        - ifInOctets.1
+      Where: Object.Name == "ifInOctets.1"
       Rules:                      # rules on the data are the plane's: every sample it sees, fully stamped
         - When: Object.Name == "ifInOctets.1" && Value.ToInt64() > 19000
           Level: Warning

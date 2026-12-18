@@ -14,7 +14,7 @@ builder.Configuration
         ldap.Server = "adlds.example";             // or ldaps://adlds.example:636
         ldap.BaseDn = "OU=Fathom,DC=acme,DC=local";
     })
-    .AddYamlFile("fathom.yaml")                      // the ask: watches, policies — the monitoring team's
+    .AddYamlFile("fathom.yaml")                      // the ask: watches, sinks, policies — the monitoring team's
     .AddCommandLine(args);                         // and on the fly
 
 // Later wins, so this reads: the directory is the base, the file refines it, an argument settles it.
@@ -86,7 +86,7 @@ where the organisation says it. A device's own word beats them.
 | Interval | `fathomInterval` (`30s`, `5m`, `00:00:30`) | a level or a device |
 | Timeout, Retries | `fathomTimeout`, `fathomRetries` | a level or a device |
 | Tags | `fathomTag`, one per value: `role=core`, or a bare `poe` | a level or a device |
-| Watches, Policies | `fathomWatch`, `fathomPolicy`, by name, one per value | a level or a device |
+| Variables, Policies | `fathomWatch` (what to pull: a definition entry's name, else an object's name), `fathomPolicy` by name, one per value | a level or a device |
 
 Every name is a default. `ldap.Attributes.Address` is a list, so `ldap.Attributes.Address.Insert(0, "managementIp")`
 teaches it your spelling without touching anything else.

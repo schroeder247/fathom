@@ -321,36 +321,41 @@ public static class FathomServiceCollectionExtensions
             return root;
         });
 
-        // The integration point: the data plane over the watches the configuration declares, started when the
+        // The integration point: the data plane over what the configuration's variables pull, started when the
         // first consumer asks for it and shared by every consumer after -- a cmdlet, a store, a detector and an
-        // exporter all enumerate the same polls, each on its own bounded channel. The container disposes it,
-        // which ends the polls.
+        // exporter all enumerate the same polls, each on its own bounded channel. The watches are named views of it.
+        // The container disposes it, which ends the polls.
         services.TryAddSingleton(provider =>
         {
             FathomEnvironments root = provider.GetRequiredService<FathomEnvironments>();
             IOptionsMonitor<FathomConfiguration> options = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
-            IReadOnlyList<FathomWatch> watches = FathomEnvironmentComposition.Watches(options.CurrentValue, root.Mib);
-            if (watches.Count == 0)
+            if (!FathomEnvironmentComposition.Pulls(options.CurrentValue))
                 throw new InvalidOperationException(
-                    "nothing is watched: the configuration declares no watch naming the objects to poll, so there "
-                    + "is no data plane to hand out. Add `Watches: { system: { Objects: [...] } }`, or construct new FathomDataPlane(root, plan) yourself.");
+                    "nothing is polled: no level of any environment declares a variable naming the objects to poll, so there "
+                    + "is no data plane to hand out. Add `Variables: [ { Objects: [sysUpTime] } ]` to an environment, a scope or a target, or construct new FathomDataPlane(root, plan) yourself.");
             // A reader that falls behind says so where the sinks say they started and failed, and counts it for the meter.
-            FathomDataPlane plane = FathomDataPlane.Watching(root, watches, provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null)));
+            // Each target answers the declared plan with its own variables, and the root follows the tree, so a changed
+            // variable recomposes its targets and the plane re-routes beneath every reader.
+            FathomDataPlane plane = new(root.Observe(FathomPollPlan.Declared), provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null)));
             provider.GetService<FathomMetrics>()?.Readers(() => plane.Readers);
             provider.GetService<FathomMetrics>()?.Dropped(() => plane.DroppedCount);
-            // The configuration's rules on the data, applied once by the plane, with every sample fully stamped.
+            // The configuration's watches are the plane's subscriptions, and their rules are applied once by the plane,
+            // with every sample fully stamped.
             ILogger? rules = provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Rules, null));
+            IReadOnlyList<FathomWatch> watches = FathomEnvironmentComposition.Watches(options.CurrentValue);
+            plane.Subscribe(watches);
             IDisposable? tap = Apply(watches);
             // -- and the observed policies, which the plane applies sample by sample when the configuration has any.
             IDisposable? enforcing = Enforcing(options.CurrentValue);
-            // The plane follows the configuration too: a changed watch restarts under every reader, an unchanged
-            // one keeps its poll, and changed rules or policies replace the taps.
+            // The watches follow the configuration too: changed rules or policies replace the taps.
             plane.Following(options.OnChange(next =>
             {
-                IReadOnlyList<FathomWatch> replanned = FathomEnvironmentComposition.Watches(next, root.Mib);
-                plane.RewatchAsync(root, replanned).AsTask().GetAwaiter().GetResult();
+                IReadOnlyList<FathomWatch> rewatched;
+                try { rewatched = FathomEnvironmentComposition.Watches(next); }
+                catch (InvalidOperationException) { return; }                // the tree refuses the same configuration, and says so
+                plane.Subscribe(rewatched);
                 tap?.Dispose();
-                tap = Apply(replanned);
+                tap = Apply(rewatched);
                 enforcing?.Dispose();
                 enforcing = Enforcing(next);
             }));

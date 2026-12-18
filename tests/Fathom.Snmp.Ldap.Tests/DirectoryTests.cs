@@ -77,11 +77,11 @@ public sealed class DirectoryTests
         return directory;
     }
 
-    // The configuration: the ask and the enforcement, which the monitoring team writes and the directory only assigns.
+    // The configuration: the subscriptions and the enforcement, which the monitoring team writes; the directory says what each device pulls and assigns.
     private const string Plan = """
         { "Fathom": {
-            "Watches": { "system": { "Objects": [ "sysName.0" ], "Interval": "00:05:00" },
-                         "ports":  { "Objects": [ "ifTable" ] } },
+            "Watches": { "system": { "Where": "Object.Name == \"sysName.0\"" },
+                         "ports":  { "Where": "Object.Name == \"ifOperStatus\"" } },
             "Policies": { "v3-only": { "When": "Version == \"V1\"", "Effect": "Deny" } } } }
         """;
 
@@ -124,14 +124,19 @@ public sealed class DirectoryTests
             ("objectClass", "fathomWatchDefinition"),
             ("fathomObject", "ifTable"), ("fathomObject", "ifXTable"),
             ("fathomInterval", "30s"), ("fathomStagger", "5s"),
-            ("fathomWhere", "Tag(\"role\") == \"core\"")));
+            ("fathomWhere", "Scope == \"dc-a\"")));
+        directory.Entries.Add(Entry($"CN=sw-1,OU=acme,{Base}",
+            ("objectClass", "fathomDevice"), ("fathomAddress", "10.41.0.7"), ("fathomWatch", "ports")));
 
-        FathomWatchOptions watch = Configuration(directory).Watches["ports"];
+        FathomConfiguration configuration = Configuration(directory);
+        FathomWatchOptions watch = configuration.Watches["ports"];
+        SnmpVariableOptions pulled = Assert.Single(configuration.Environments["acme"].Targets.Single(t => t.Name == "sw-1").Variables);
 
-        Assert.Equal(["ifTable", "ifXTable"], watch.Objects);
-        Assert.Equal(TimeSpan.FromSeconds(30), watch.Interval);
-        Assert.Equal(TimeSpan.FromSeconds(5), watch.Stagger);
-        Assert.Equal("Tag(\"role\") == \"core\"", watch.Where);
+        Assert.Equal("Scope == \"dc-a\"", watch.Where);                     // what is reacted to: the watch
+        Assert.Equal("ports", pulled.Name);                                                   // what is pulled: a variable where it is named
+        Assert.Equal(["ifTable", "ifXTable"], pulled.Objects);
+        Assert.Equal(TimeSpan.FromSeconds(30), pulled.Interval);
+        Assert.Equal(TimeSpan.FromSeconds(5), pulled.Stagger);
     }
 
     /// <summary>
@@ -149,8 +154,8 @@ public sealed class DirectoryTests
 
         FathomConfiguration configuration = Configuration(directory);
 
-        Assert.Equal(["ifTable"], configuration.Watches["ports"].Objects);
-        Assert.Contains("ports", configuration.Environments["acme"].Targets.Single(t => t.Name == "sw-1").Watches);
+        Assert.True(configuration.Watches.ContainsKey("ports"));
+        Assert.Equal(["ifTable"], Assert.Single(configuration.Environments["acme"].Targets.Single(t => t.Name == "sw-1").Variables, v => v.Name == "ports").Objects);
     }
 
     /// <summary>
@@ -204,10 +209,10 @@ public sealed class DirectoryTests
         // A bare directory: only the watch is in play, so nothing else can fail the configuration for its own reasons.
         var directory = new Fake();
         directory.Entries.Add(Entry($"CN=system,OU=Watches,{Base}",
-            ("objectClass", "fathomWatchDefinition"), ("fathomObject", "ifTable"), ("fathomInterval", "9s")));
+            ("objectClass", "fathomWatchDefinition"), ("fathomObject", "ifTable"), ("fathomWhere", "Object.Name == \"ifOperStatus\"")));
 
         const string File = """
-            { "Fathom": { "Watches": { "system": { "Objects": [ "sysName.0" ], "Interval": "00:05:00" } } } }
+            { "Fathom": { "Watches": { "system": { "Where": "Object.Name == \"sysName.0\"" } } } }
             """;
 
         FathomConfiguration directoryFirst = FathomConfiguration.Bind(new ConfigurationBuilder()
@@ -220,8 +225,8 @@ public sealed class DirectoryTests
             .AddFathomDirectory(Options(directory))
             .Build().GetSection(FathomConfiguration.Section));
 
-        Assert.Equal(TimeSpan.FromMinutes(5), directoryFirst.Watches["system"].Interval);   // the file refined it
-        Assert.Equal(TimeSpan.FromSeconds(9), directoryLast.Watches["system"].Interval);    // the directory overrode it
+        Assert.Equal("Object.Name == \"sysName.0\"", directoryFirst.Watches["system"].Where);      // the file refined it
+        Assert.Equal("Object.Name == \"ifOperStatus\"", directoryLast.Watches["system"].Where);    // the directory overrode it
     }
 
     private static LdapDirectoryOptions Options(Fake directory)
@@ -285,7 +290,7 @@ public sealed class DirectoryTests
 
         SnmpTargetOptions core = Configuration(directory).Environments["lab"].Targets[0];
 
-        Assert.Contains("ports", core.Watches);
+        Assert.Contains(core.Variables, v => v.Name == "ports");
         Assert.Equal(string.Empty, core.Tags["critical"]);     // a bare label, assigned by the group
     }
 
@@ -308,7 +313,7 @@ public sealed class DirectoryTests
 
         SnmpTargetOptions core = Configuration(directory).Environments["lab"].Targets[0];
 
-        Assert.Equal(["ports"], core.Watches);                 // once, not twice
+        Assert.Equal(["ports"], core.Variables.Select(v => v.Name));   // once, not twice
     }
 
     /// <summary>
@@ -438,7 +443,7 @@ public sealed class DirectoryTests
         Assert.Equal("own-ro", sw2.Community.Reveal());                                          // its own beats every OU
         Assert.Equal("floor2/switches", dallas.Targets.Single(t => t.Name == "sw-1").Tags[FathomDirectoryProvider.OuTag]);
         Assert.Equal("floor2", dallas.Targets.Single(t => t.Name == "sw-2").Tags[FathomDirectoryProvider.OuTag]);
-        Assert.Equal(["ports", "system"], dallas.Targets.Single(t => t.Name == "sw-1").Watches);   // floor2's group and its own, unioned
+        Assert.Equal(["ports", "system"], dallas.Targets.Single(t => t.Name == "sw-1").Variables.Select(v => v.Name));   // floor2's group and its own, unioned
     }
 
     /// <summary>Labels come from the device's own attribute and from the groups it is in; a group Fathom does not name is not one of its own.</summary>
@@ -452,7 +457,7 @@ public sealed class DirectoryTests
         Assert.Equal(string.Empty, core.Tags["poe"]);
         Assert.Equal(string.Empty, core.Tags["critical"]);                                       // from fathom-tag-critical
         Assert.DoesNotContain("Domain Computers", core.Tags.Keys);                               // a group of the organisation's own is not Fathom's
-        Assert.Equal(["ports", "system"], core.Watches);                                         // its own, and dc-a's group, folded onto it
+        Assert.Equal(["ports", "system"], core.Variables.Select(v => v.Name));                    // its own, and dc-a's group, folded onto it
         Assert.Equal(["v3-only"], core.Policies);
     }
 
@@ -482,8 +487,8 @@ public sealed class DirectoryTests
         IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("""
                 { "Fathom": {
-                    "Watches": { "system": { "Objects": [ "sysName.0" ], "Interval": "00:05:00" },
-                                 "ports":  { "Objects": [ "ifTable" ] } },
+                    "Watches": { "system": { "Where": "Object.Name == \"sysName.0\"" },
+                                 "ports":  { "Where": "Object.Name == \"ifOperStatus\"" } },
                     "Policies": { "v3-only": { "When": "Version == \"V1\"", "Effect": "Deny" } } } }
                 """)))
             .AddFathomDirectory(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = Base; ldap.Refresh = null; ldap.Directory = _ => directory; })
@@ -494,7 +499,7 @@ public sealed class DirectoryTests
         Assert.Equal(["ports", "system"], bound.Watches.Keys.Order(StringComparer.Ordinal));   // the file's
         Assert.Equal(["v3-only"], bound.Policies.Keys);
         Assert.Equal(["acme", "globex"], bound.Environments.Keys.Order(StringComparer.Ordinal));   // the directory's
-        Assert.Equal(["ports", "system"], bound.Environments["acme"].Scopes["east"].Targets[0].Watches);
+        Assert.Equal(["ports", "system"], bound.Environments["acme"].Scopes["east"].Targets[0].Variables.Select(v => v.Name));   // what each device pulls
     }
 
     // A wire that answers nothing: the tree is what is under test, not the devices.
@@ -514,6 +519,7 @@ public sealed class DirectoryTests
     public async Task The_rendered_configuration_composes_into_the_tree()
     {
         Fake directory = Estate();
+        directory.Entries.Add(Entry($"CN=ports,OU=Watches,{Base}", ("objectClass", "fathomWatchDefinition"), ("fathomObject", "ifTable")));
         IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Plan)))
             .AddFathomDirectory(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = Base; ldap.Refresh = null; ldap.Directory = _ => directory; })
@@ -524,7 +530,7 @@ public sealed class DirectoryTests
         Assert.Equal(["acme", "globex"], root.Scopes.OfType<FathomEnvironment>().Select(e => e.Name).Order(StringComparer.Ordinal));
         Assert.Equal(4, root.Targets.Count);
         IFathomTargetNode core = root["acme"]["east"]["core-1"];
-        Assert.Equal(["ports", "system"], core.Watches.Order(StringComparer.Ordinal));           // its own, and the OU's group
+        Assert.Equal(["ports", "system"], core.Pulls.Select(p => p.Name).Order(StringComparer.Ordinal));   // its own, and the OU's group
         Assert.Equal("acme-ro", core.Target.Community.Reveal());
     }
 
@@ -646,23 +652,30 @@ public sealed class DirectoryTests
     }
 
     /// <summary>
-    /// <b>The directory assigns; the configuration declares.</b> A group that names a watch nobody wrote is a mistake
-    /// in the directory, and it is refused where it was made rather than silently watching nothing.
+    /// <b>A name no definition carries is the object it names.</b> <c>fathom-watch-system</c> pulls the system group with
+    /// nothing defined first; a name the MIB does not know is a mistake in the directory, refused naming it when the tree
+    /// is composed rather than silently pulling nothing.
     /// </summary>
     [Fact]
-    public void A_group_naming_a_watch_the_plan_does_not_declare_is_refused()
+    public async Task A_group_naming_no_definition_pulls_the_object_and_an_unknown_one_is_refused()
     {
         var directory = new Fake();
         directory.Entries.Add(Entry($"OU=acme,{Base}", ("objectClass", "organizationalUnit")));
         directory.Entries.Add(Entry($"CN=core-1,OU=acme,{Base}", ("objectClass", "fathomDevice"), ("fathomAddress", "10.0.0.1"),
-            ("memberOf", "CN=fathom-watch-nonesuch,OU=Groups,DC=acme,DC=local")));
+            ("memberOf", "CN=fathom-watch-system,OU=Groups,DC=acme,DC=local")));
+        IConfigurationSection section = new ConfigurationBuilder()
+            .AddFathomDirectory(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = Base; ldap.Refresh = null; ldap.Directory = _ => directory; })
+            .Build().GetSection(FathomConfiguration.Section);
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(
-            () => FathomConfiguration.Bind(new ConfigurationBuilder()
-                .AddFathomDirectory(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = Base; ldap.Refresh = null; ldap.Directory = _ => directory; })
-                .Build().GetSection(FathomConfiguration.Section)));
+        await using (FathomEnvironments root = FathomConfiguration.Build(section, channels: _ => new Silent()))
+            Assert.Equal(["system"], root["acme"].Targets["core-1"].Pulls.Select(pull => pull.Name));
 
-        Assert.Contains("names watch 'nonesuch'", refused.Message, StringComparison.Ordinal);
+        directory.Entries[1] = Entry($"CN=core-1,OU=acme,{Base}", ("objectClass", "fathomDevice"), ("fathomAddress", "10.0.0.1"),
+            ("memberOf", "CN=fathom-watch-nonesuch,OU=Groups,DC=acme,DC=local"));
+        Exception refused = Assert.ThrowsAny<Exception>(() => FathomConfiguration.Build(new ConfigurationBuilder()
+            .AddFathomDirectory(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = Base; ldap.Refresh = null; ldap.Directory = _ => directory; })
+            .Build().GetSection(FathomConfiguration.Section), channels: _ => new Silent()));
+        Assert.Contains("nonesuch", refused.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A distinguished name says where an entry is, escapes and all.</summary>

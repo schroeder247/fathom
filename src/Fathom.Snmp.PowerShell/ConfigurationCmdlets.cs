@@ -116,6 +116,15 @@ public sealed class AddFathomEnvironmentCommand : FathomConfigurationCmdlet
     /// <summary>The address the environment's own sockets bind to, for an address space of its own.</summary>
     [Parameter]
     public string? Bind { get; set; }
+    /// <summary>What every target in the environment pulls, one variable per object name or OID: <c>sysUpTime</c>, <c>ifTable</c>.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
+    [Parameter]
+    [ArgumentCompleter(typeof(MibNameCompleter))]
+    public string[]? Variables { get; set; }
+    /// <summary>The policies assigned here, by name: in force for everything in the environment.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
+    [Parameter]
+    public string[]? Policies { get; set; }
 
     /// <inheritdoc/>
     protected override void ProcessRecord()
@@ -123,6 +132,8 @@ public sealed class AddFathomEnvironmentCommand : FathomConfigurationCmdlet
         FathomConfiguration configuration = Written;
         var environment = (FathomEnvironmentOptions)At(configuration, Name, null);
         Reach(environment, Community, Version, User, Timeout, Retries, Interval);
+        foreach (string @object in Variables ?? []) environment.Variables.Add(new SnmpVariableOptions { Objects = { @object } });
+        foreach (string policy in Policies ?? []) environment.Policies.Add(policy);
         if (Bind is not null) (environment.Exchange ??= new SnmpExchangeOptions()).Bind = Bind;
         WriteObject(configuration);
     }
@@ -164,10 +175,11 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
     [Parameter]
     [IntervalTransformation]
     public TimeSpan? Interval { get; set; }
-    /// <summary>The watches assigned here, by name.</summary>
+    /// <summary>What to pull here, one variable per object name or OID: <c>ifTable</c>, <c>sysUpTime</c>.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
-    public string[]? Watches { get; set; }
+    [ArgumentCompleter(typeof(MibNameCompleter))]
+    public string[]? Variables { get; set; }
     /// <summary>The policies assigned here, by name.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
@@ -191,7 +203,7 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
         FathomConfiguration configuration = Written;
         IFathomScopeWords scope = At(configuration, Environment, Path);
         Reach(scope, Community, Version, User, Timeout, Retries, Interval);
-        foreach (string watch in Watches ?? []) scope.Watches.Add(watch);
+        foreach (string @object in Variables ?? []) scope.Variables.Add(new SnmpVariableOptions { Objects = { @object } });
         foreach (string policy in Policies ?? []) scope.Policies.Add(policy);
         if (Discover is not null)
         {
@@ -250,10 +262,11 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
     /// <summary>Labels: <c>@{ role = 'core'; site = 'dc-a' }</c>, or <c>role=core</c>, <c>poe</c>.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
     public object? Tags { get; set; }
-    /// <summary>The watches assigned here, by name.</summary>
+    /// <summary>What to pull here, one variable per object name or OID: <c>ifTable</c>, <c>sysUpTime</c>.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
-    public string[]? Watches { get; set; }
+    [ArgumentCompleter(typeof(MibNameCompleter))]
+    public string[]? Variables { get; set; }
     /// <summary>The policies assigned here, by name.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
@@ -267,7 +280,7 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
         string address = Address.Contains('/', StringComparison.Ordinal) && !Address.StartsWith('[') ? Address[..Address.IndexOf('/', StringComparison.Ordinal)] : Address;
         var target = new SnmpTargetOptions { Name = Name, Address = address, Community = Community, Version = Version, User = User };
         foreach ((string key, string value) in Labels(Tags)) target.Tags[key] = value;
-        foreach (string watch in Watches ?? []) target.Watches.Add(watch);
+        foreach (string @object in Variables ?? []) target.Variables.Add(new SnmpVariableOptions { Objects = { @object } });
         foreach (string policy in Policies ?? []) target.Policies.Add(policy);
         at.Targets.Add(target);
     }
@@ -374,7 +387,7 @@ public sealed class AddSnmpUserCommand : FathomConfigurationCmdlet
     }
 }
 
-/// <summary>A watch: what to collect, how often, and the rules on what comes back.</summary>
+/// <summary>A watch: a named subscription to what the environment pulls — which samples, the sinks they feed, the rules on them. It never polls.</summary>
 [Cmdlet(VerbsCommon.Add, "FathomWatch")]
 [OutputType(typeof(FathomConfiguration))]
 public sealed class AddFathomWatchCommand : FathomConfigurationCmdlet
@@ -383,23 +396,13 @@ public sealed class AddFathomWatchCommand : FathomConfigurationCmdlet
     [Parameter(Mandatory = true, Position = 0)]
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>What to collect: object names or OIDs.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
-    [Parameter(Mandatory = true, Position = 1)]
-    [ArgumentCompleter(typeof(MibNameCompleter))]
-    public string[] Objects { get; set; } = [];
-
-    /// <summary>How often to poll.</summary>
-    [Parameter]
-    [IntervalTransformation]
-    public TimeSpan? Interval { get; set; }
-    /// <summary>How widely to spread the first ticks.</summary>
-    [Parameter]
-    [IntervalTransformation]
-    public TimeSpan? Stagger { get; set; }
-    /// <summary>Which devices, in the policy grammar: <c>Tag("role") == "core"</c>.</summary>
-    [Parameter]
+    /// <summary>Which samples, in the sample grammar: <c>Object.Name == "ifOperStatus" &amp;&amp; Scope == "hq"</c>. Every sample when unset.</summary>
+    [Parameter(Position = 1)]
     public string? Where { get; set; }
+    /// <summary>The sinks the watch feeds, by name.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
+    [Parameter]
+    public string[]? Sinks { get; set; }
     /// <summary>Rules on the data: <c>@{ When = 'Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }</c>.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
@@ -410,10 +413,8 @@ public sealed class AddFathomWatchCommand : FathomConfigurationCmdlet
     {
         FathomConfiguration configuration = Written;
         if (!configuration.Watches.TryGetValue(Name, out FathomWatchOptions? watch)) configuration.Watches[Name] = watch = new FathomWatchOptions();
-        foreach (string o in Objects) if (!watch.Objects.Contains(o)) watch.Objects.Add(o);
-        if (Interval is not null) watch.Interval = Interval;
-        if (Stagger is not null) watch.Stagger = Stagger;
         if (Where is not null) watch.Where = Where;
+        foreach (string sink in Sinks ?? []) if (!watch.Sinks.Contains(sink)) watch.Sinks.Add(sink);
         foreach (Hashtable rule in Rules ?? [])
         {
             watch.Rules.Add(new FathomLogRuleOptions
@@ -454,7 +455,7 @@ public sealed class AddFathomPolicyCommand : FathomConfigurationCmdlet
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "a cmdlet parameter: the shell binds a hashtable to it")]
     [Parameter]
     public Hashtable? Set { get; set; }
-    /// <summary>What Append adds: <c>@{ Watches = 'cisco-cpu','neighbours'; Tags = @{ detail = 'full' } }</c>.</summary>
+    /// <summary>What Append adds: <c>@{ Variables = 'cpmCPUTotalTable','lldpRemTable'; Tags = @{ detail = 'full' } }</c>, one variable per object.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "a cmdlet parameter: the shell binds a hashtable to it")]
     [Parameter]
     public Hashtable? Add { get; set; }
@@ -480,7 +481,7 @@ public sealed class AddFathomPolicyCommand : FathomConfigurationCmdlet
         if (Add is { } add)
         {
             var added = new FathomPolicyAddOptions();
-            foreach (string watch in Many(add["Watches"])) added.Watches.Add(watch);
+            foreach (string @object in Many(add["Variables"])) added.Variables.Add(new SnmpVariableOptions { Objects = { @object } });
             if (add["Tags"] is IDictionary tags) foreach (DictionaryEntry tag in tags) added.Tags[tag.Key.ToString()!] = tag.Value?.ToString() ?? string.Empty;
             policy.Add = added;
         }
