@@ -68,7 +68,6 @@ Get-SnmpTable
 Get-SnmpTarget
 Get-SnmpUser
 Get-SnmpValue
-Import-FathomConfiguration
 Import-SnmpMib
 Import-SnmpSnapshot
 Invoke-SnmpWalk
@@ -97,9 +96,8 @@ Test-SnmpTarget
 Watch-SnmpValue
 ```
 
-Thirty cmdlets. Most carry the `Snmp` noun; the ones that write or read the session's configuration carry
-`Fathom`. [about_Fathom](../../powershell/about_Fathom.md#the-cmdlets) groups them by task. The module also
-adds the `Fathom:` drive of [step 13](13-explore-the-drive.md).
+Fifty-five cmdlets. Most carry the `Snmp` noun; the ones that write or read the session's configuration carry
+`Fathom`. [about_Fathom](../../powershell/about_Fathom.md#the-cmdlets) groups them by task.
 
 A session holds one version of each assembly, and the module ships its dependencies (`Microsoft.Extensions.*`
 among them). If another module, such as one of the Az modules, already loaded an older copy of one, the import

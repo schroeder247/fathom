@@ -2256,8 +2256,9 @@ AuthKey : C4161562E923745D03F406E7515C1537B2AC196081E0F21848BC552A9287421B8DF7E0
         </maml:introduction>
         <dev:code>$passphrase = ConvertTo-SecureString -String 'auth-pass' -AsPlainText -Force
 $key = ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256 -Priv Aes128
-$user = @{ Name = 'monitor'; Auth = [string]$key.Auth; AuthKey = $key.AuthKey; Priv = [string]$key.Priv; PrivKey = $key.PrivKey }
-Set-FathomContext -Security @{ Users = @($user) }
+$authKey = ConvertTo-SecureString -String $key.AuthKey -AsPlainText -Force
+$privKey = ConvertTo-SecureString -String $key.PrivKey -AsPlainText -Force
+Add-SnmpUser -Name monitor -Auth $key.Auth -AuthKey $authKey -Priv $key.Priv -PrivKey $privKey | Out-Null
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./with-user.yaml
 Get-Content -Path ./with-user.yaml | Select-Object -First 8</dev:code>
         <dev:remarks>
@@ -2313,9 +2314,9 @@ ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth None</dev:code>
       <command:noun>FathomConfiguration</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Export-FathomConfiguration writes a configuration under a `Fathom:` root. The configuration is the SDK's FathomConfiguration, as Import-FathomConfiguration hands it on and a context's Options are, or a hashtable in its shape; with none given, it is the context's own (-Context, or the session's). The file's extension says the format, or -Format does:
+      <maml:para>Export-FathomConfiguration writes a configuration under a `Fathom:` root. The configuration is the SDK's FathomConfiguration, as a context's Options are, or a hashtable in its shape; with none given, it is the context's own (-Context, or the session's). The file's extension says the format, or -Format does:
 
-- YAML (`.yaml`, `.yml`) and JSON (`.json`): the files the SDK, the CLI, Set-FathomContext -Path and Import-FathomConfiguration read.
+- YAML (`.yaml`, `.yml`) and JSON (`.json`): the files the SDK, the CLI, Set-FathomContext -Path and New-FathomContext read.
 - INI (`.ini`): a section per parent key, `Key=value` beneath it, as .NET's INI provider reads it.
 - An environment file (`.env`): one `Fathom__…=value` line per key, as `docker run --env-file` and systemd's EnvironmentFile take them and a host's environment-variable provider reads them. A shell reads the variables, not the file.
 - A key-per-file directory (`-Format KeyPerFile`): one file per key, named `Fathom__…`, as Docker and Kubernetes mount secrets. The directory must be new or empty.
@@ -2434,7 +2435,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>IncludeSecret</maml:name>
         <maml:description>
-          <maml:para>Write the credentials as they are, so Import-FathomConfiguration or Set-FathomContext -Path can read the file back into the same tree. Without it every secret is written as `***`. On macOS and Linux a file written with it is its owner's alone (mode 0600, a key-per-file directory 0700), whatever the umask; on Windows it takes its folder's permissions. Keep it where a credential belongs.</maml:para>
+          <maml:para>Write the credentials as they are, so Set-FathomContext -Path or New-FathomContext can read the file back into the same tree. Without it every secret is written as `***`. On macOS and Linux a file written with it is its owner's alone (mode 0600, a key-per-file directory 0700), whatever the umask; on Windows it takes its folder's permissions. Keep it where a credential belongs.</maml:para>
         </maml:description>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
@@ -2530,7 +2531,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml
+        <dev:code>$configuration = (New-FathomContext -Path ./samples/Lab/lab.yaml).Options
 $configuration | Export-FathomConfiguration -Path ./lab.json
 Get-Content -Path ./lab.json</dev:code>
         <dev:remarks>
@@ -2567,7 +2568,7 @@ Get-Content -Path ./lab.json</dev:code>
         <dev:code>$configuration | Export-FathomConfiguration -Path ./working.yaml -IncludeSecret
 Set-FathomContext -Path ./working.yaml
 Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string]$_.Value }
-(Import-FathomConfiguration -Path ./lab.json).Environments['lab'].Community</dev:code>
+(Get-Content -Path ./lab.json -Raw | ConvertFrom-Json).Fathom.Environments.lab.Community</dev:code>
         <dev:remarks>
           <maml:para>core-1
 ***</maml:para>
@@ -2578,7 +2579,7 @@ Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Environments @{ lab = @{ Variables = @( @{ Objects = @('sysName'); Interval = '30s' } ) } }
+        <dev:code>Set-FathomEnvironment -Name lab -Variables @{ Objects = 'sysName'; Interval = '30s' } | Out-Null
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./running.yaml
 Get-Content -Path ./running.yaml</dev:code>
         <dev:remarks>
@@ -2589,7 +2590,8 @@ Get-Content -Path ./running.yaml</dev:code>
       Timeout: 00:00:02
       Retries: 1
       Variables:
-      - Objects:
+      - Name: sysName
+        Objects:
         - sysName
         Interval: 00:00:30
       Scopes:
@@ -2613,6 +2615,9 @@ Get-Content -Path ./running.ini</dev:code>
 Community=***
 Timeout=00:00:02
 Retries=1
+
+[Fathom:Environments:lab:Variables:0]
+Name=sysName
 
 [Fathom:Environments:lab:Variables:0:Objects]
 0=sysName
@@ -2638,6 +2643,7 @@ Get-Content -Path ./running.env</dev:code>
           <maml:para>Fathom__Environments__lab__Community=***
 Fathom__Environments__lab__Timeout=00:00:02
 Fathom__Environments__lab__Retries=1
+Fathom__Environments__lab__Variables__0__Name=sysName
 Fathom__Environments__lab__Variables__0__Objects__0=sysName
 Fathom__Environments__lab__Variables__0__Interval=00:00:30
 Fathom__Environments__lab__Scopes__dc-a__Targets__core-1__Address=127.0.0.1:1161
@@ -2666,10 +2672,6 @@ core-2</maml:para>
       <maml:navigationLink>
         <maml:linkText>Online Version</maml:linkText>
         <maml:uri>https://schroeder247.github.io/fathom/powershell/Export-FathomConfiguration.html</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Import-FathomConfiguration</maml:linkText>
-        <maml:uri>Import-FathomConfiguration.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Set-FathomContext</maml:linkText>
@@ -2874,7 +2876,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -3277,7 +3279,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows. No effect with -Scope.</maml:para>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows. No effect with -Scope.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -3580,7 +3582,7 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:introduction>
         <dev:code>Set-FathomScope -Environment lab -Path dc-a -Discover 'lldp://core-1' -Networks '127.0.0.0/8' | Out-Null
 Find-SnmpDevice
-Get-ChildItem -Path Fathom:\lab\dc-a -Name</dev:code>
+(Get-SnmpTarget -Environment lab -Scope dc-a).Name</dev:code>
         <dev:remarks>
           <maml:para>core-1
 core-2</maml:para>
@@ -3642,11 +3644,11 @@ Find-SnmpDevice</dev:code>
       <command:noun>FathomConfiguration</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Without a switch, Get-FathomConfiguration returns the configuration the context was made from and written to since: a FathomConfiguration, the same object Import-FathomConfiguration returns and the context's Options are, its secrets shown as `***`.
+      <maml:para>Without a switch, Get-FathomConfiguration returns the configuration the context was made from and written to since: a FathomConfiguration, the same object the context's Options are, its secrets shown as `***`.
 
-With -AsHashtable it returns the configuration as an ordered hashtable in its own shape: the shape Set-FathomContext -Properties and Import-FathomConfiguration -Properties take, which PowerShell's own cmdlets carry. ConvertTo-Json writes it, ConvertFrom-Json -AsHashtable reads it back, and splatted it is Set-FathomContext's argument list, because that cmdlet's parameters are the configuration's keys. Its secrets are `***` unless -IncludeSecret is given.
+With -AsHashtable it returns the configuration as an ordered hashtable in its own shape, which PowerShell's own cmdlets carry: ConvertTo-Json writes it, and ConvertFrom-Json -AsHashtable reads it back. Its secrets are `***` unless -IncludeSecret is given.
 
-With -Effective it returns every key in force, one object per key, each with the source that supplied it: `file &lt;path&gt;` for a JSON or YAML file, `environment variables`, `command line`, `set in place` for a key written into the running context (Set-FathomContext with keys, or the context's Set method), `code` for a context made from a hashtable or an options graph, and `default` for a value nobody said that the configuration's types hold. Where two sources hold a key, the later one wins, as in any .NET configuration, and the one named is the winner.
+With -Effective it returns every key in force, one object per key, each with the source that supplied it: `file &lt;path&gt;` for a JSON or YAML file, `environment variables`, `command line`, `set in place` for a key written into the running context (a noun cmdlet, `$ctx['…']`, or the context's Set method), `code` for a context made from a hashtable or an options graph, and `default` for a value nobody said that the configuration's types hold. Where two sources hold a key, the later one wins, as in any .NET configuration, and the one named is the winner.
 
 With -Target it returns one target's settled words (Version, Community, User, Timeout, Retries, MaxRepetitions, Deadline, InFlight, Rate, Breaker, Interval, Stagger, its tags, the watches and policies in force), each with its origin in the tree: `default`, `environment &lt;name&gt;`, `scope &lt;path&gt;`, `target row`, or `policy &lt;name&gt;`; for a watch or a policy, why it is in force there.
 
@@ -3740,7 +3742,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>AsHashtable</maml:name>
         <maml:description>
-          <maml:para>Return the configuration as an ordered hashtable in its own shape, for ConvertTo-Json, splatting, or -Properties.</maml:para>
+          <maml:para>Return the configuration as an ordered hashtable in its own shape, for ConvertTo-Json.</maml:para>
         </maml:description>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
@@ -3954,18 +3956,6 @@ Get-Content -Path ./fathom.yaml</dev:code>
           <maml:para>The configuration as the shell's own hashtable, written by ConvertTo-Json; its community is withheld.</maml:para>
         </dev:remarks>
       </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 7 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>$own = Get-FathomConfiguration -AsHashtable -IncludeSecret
-Set-FathomContext @own
-Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string]$_.Value }</dev:code>
-        <dev:remarks>
-          <maml:para>core-1</maml:para>
-          <maml:para>Splatted, the hashtable is Set-FathomContext's argument list: its keys are the cmdlet's parameters, so the context it sets is the same.</maml:para>
-        </dev:remarks>
-      </command:example>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
@@ -3979,10 +3969,6 @@ Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string
       <maml:navigationLink>
         <maml:linkText>Set-FathomContext</maml:linkText>
         <maml:uri>Set-FathomContext.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Import-FathomConfiguration</maml:linkText>
-        <maml:uri>Import-FathomConfiguration.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>about_Fathom</maml:linkText>
@@ -4002,9 +3988,9 @@ Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string
     <maml:description>
       <maml:para>A runspace has one context from the moment anything asks for one until Set-FathomContext says otherwise. It starts from the file $env:FATHOM_CONFIG names, else from fathom.yaml, fathom.yml or fathom.json in the user's Fathom folder (~/.config/fathom on Linux and macOS, %APPDATA%\Fathom on Windows), else empty (no targets, no plane, the standard MIB). With -Context, it returns the context given, which is how a context New-FathomContext made is looked at the same way. Get-FathomContext returns it, and writes a warning when the file the context follows was saved with a change that was not taken (the reason is $ctx.ConfigurationError).
 
-The context is the SDK's FathomContext. It reads like configuration, by key path (`$ctx['Environments:lab:Timeout']`, `$ctx['Environments:lab:Scopes:dc-a:Targets:core-1:Address']`, `$ctx.GetSection('Environments:lab:Variables')`), and what the configuration made is on it: Environments (the tree; `$ctx.Environments.Targets['core-1']` is a target node, `$ctx.Environments['lab'].Scopes['dc-a']` a scope, `$ctx.Environments.Targets` every target node), Plane (the observation of everything the configuration's variables pull, or `$null` when nothing is pulled), Status (what the plane's polls know about themselves: Polls, Answering, Broken, Ticks, Failures, LastTickAt, LastDuration, LastFailureAt, LastFailure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), Mib (the MIB names resolve against), Options (the configuration bound and validated, a FathomConfiguration like the one Import-FathomConfiguration returns), Files (the files the configuration was read from, as full paths) and ToDictionary() (the configuration as a plain tree). Shown on its own, a context is a summary: its files, any configuration error, its environments and targets, how its polls are going, its receivers and agents, and how many modules its MIB has; `Format-List *` shows everything on it.
+The context is the SDK's FathomContext. It reads like configuration, by key path (`$ctx['Environments:lab:Timeout']`, `$ctx['Environments:lab:Scopes:dc-a:Targets:core-1:Address']`, `$ctx.GetSection('Environments:lab:Variables')`), and what the configuration made is on it: Environments (the tree; `$ctx.Environments.Targets['core-1']` is a target node, `$ctx.Environments['lab'].Scopes['dc-a']` a scope, `$ctx.Environments.Targets` every target node), Plane (the observation of everything the configuration's variables pull, or `$null` when nothing is pulled), Status (what the plane's polls know about themselves: Polls, Answering, Broken, Ticks, Failures, LastTickAt, LastDuration, LastFailureAt, LastFailure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), Mib (the MIB names resolve against), Options (the configuration bound and validated, a FathomConfiguration), Files (the files the configuration was read from, as full paths) and ToDictionary() (the configuration as a plain tree). Shown on its own, a context is a summary: its files, any configuration error, its environments and targets, how its polls are going, its receivers and agents, and how many modules its MIB has; `Format-List *` shows everything on it.
 
-The same object comes back after every Set-FathomContext that writes keys in place or that a saved file changes; a new configuration, through -Properties, -Path or the pipeline, replaces it.
+The same object comes back after every noun cmdlet that writes it in place, and after a saved file changes it; Set-FathomContext, with -Path or a context piped in, replaces it.
 
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
@@ -4134,7 +4120,7 @@ True</maml:para>
         <maml:title>--------- EXAMPLE 6 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Name = 'system'; Objects = @('sysName', 'sysUpTime') } ) } }
+        <dev:code>Set-FathomEnvironment -Name lab -Interval 1s -Variables @{ Name = 'system'; Objects = 'sysName', 'sysUpTime' } | Out-Null
 $ctx = Get-FathomContext
 $deadline = (Get-Date).AddSeconds(5)
 while ($ctx.Status.Answering -lt 2 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
@@ -4180,7 +4166,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
               Address: 127.0.0.1:1161
             core-2:
               Address: 127.0.0.1:1162</maml:para>
-          <maml:para>The context's Options as a file says them: the lab's file, and the variable the key in Example 6 wrote in place.</maml:para>
+          <maml:para>The context's Options as a file says them: the lab's file, and the variable Example 6 wrote in place.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -4188,14 +4174,14 @@ Get-Content -Path ./fathom.yaml</dev:code>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$ctx = Get-FathomContext
-Set-FathomContext -Logging @{ Level = 'Warning' }
+$ctx['Logging:Level'] = 'Warning'
 [object]::ReferenceEquals($ctx, (Get-FathomContext))
 Set-FathomContext -Path ./samples/Lab/lab.yaml
 [object]::ReferenceEquals($ctx, (Get-FathomContext))</dev:code>
         <dev:remarks>
           <maml:para>True
 False</maml:para>
-          <maml:para>Keys written in place leave the same context; a new configuration replaces it, and the old one is disposed.</maml:para>
+          <maml:para>A key written in place leaves the same context; a new one set replaces it, and the old one is disposed.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -4455,7 +4441,7 @@ A context that was not read from a file asks for -Path rather than guess where t
         <maml:title>--------- EXAMPLE 1 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Environments @{ lab = @{ Retries = 3 } }
+        <dev:code>Set-FathomEnvironment -Name lab -Retries 3 | Out-Null
 (Get-FathomContext).IsModified
 Save-FathomContext
 (Get-FathomContext).IsModified
@@ -4512,8 +4498,6 @@ core-2</maml:para>
       <maml:para>Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Interface (the ifIndex it was learned on), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). An entry does not say which device it came from; when several devices are piped in, add that yourself (Example 2).
 
 Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address, not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
-
-The same entries are a folder of the Fathom: drive, `Fathom:\lab\dc-a\core-1\arp`, named by address; an entry whose address is a device of the tree carries that device's Path.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
     </maml:description>
@@ -4632,7 +4616,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3, for a device given by address: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+          <maml:para>For SNMPv3, for a device given by address: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -4734,22 +4718,6 @@ core-2 10.40.0.9 001A2B000009            1</maml:para>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-ChildItem -Path Fathom:\lab\dc-a\core-1\arp -Name
-Get-Item -Path Fathom:\lab\dc-a\core-1\arp\10.40.0.9 | Format-List -Property Address, PhysicalAddress, State, Path</dev:code>
-        <dev:remarks>
-          <maml:para>10.40.0.9
-
-Address         : 10.40.0.9
-PhysicalAddress : 001A2B000009
-State           : Reachable
-Path            :</maml:para>
-          <maml:para>The drive names each entry by its address; Path is empty because 10.40.0.9 is not a device of the tree.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 5 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Get-SnmpArpEntry -Target 127.0.0.1:1 -Timeout 1s</dev:code>
@@ -5613,7 +5581,7 @@ The snapshot carries the Target it came from; several targets piped in are read 
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -5761,8 +5729,6 @@ An SnmpNeighbor piped back into -Target is the device at the other end: the targ
 
 Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address (and for a neighbour reached by its management address), not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
-The same neighbours are a folder of the Fathom: drive: `Fathom:\lab\dc-a\core-1\neighbors`, where each neighbour that is a device in the tree carries the Path of that device.
-
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
     </maml:description>
     <command:syntax>
@@ -5880,7 +5846,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3, for a device given by address: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+          <maml:para>For SNMPv3, for a device given by address: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -6018,18 +5984,6 @@ PortId     : Gi1/0/1</maml:para>
         <maml:title>--------- EXAMPLE 6 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Get-ChildItem -Path Fathom:\lab\dc-a\core-1\neighbors -Name
-(Get-Item -Path Fathom:\lab\dc-a\core-1\neighbors\core-2).Path</dev:code>
-        <dev:remarks>
-          <maml:para>core-2
-Fathom:/lab/dc-a/core-2</maml:para>
-          <maml:para>The drive lists the same neighbours by system name, and a neighbour in the tree links to its one path there.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 7 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
         <dev:code>Get-SnmpNeighbor -Target 127.0.0.1:1 -Timeout 1s</dev:code>
         <dev:remarks>
           <maml:para>Get-SnmpNeighbor: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:para>
@@ -6037,10 +5991,10 @@ Fathom:/lab/dc-a/core-2</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
-        <maml:title>--------- EXAMPLE 8 ---------</maml:title>
+        <maml:title>--------- EXAMPLE 7 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Properties @{}
+        <dev:code>New-FathomContext | Set-FathomContext
 Get-SnmpNeighbor -Target 127.0.0.1:1162 | Get-SnmpNeighbor
 Get-SnmpNeighbor -Target 127.0.0.1:1161 | Get-SnmpNeighbor -Timeout 1s</dev:code>
         <dev:remarks>
@@ -6258,7 +6212,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -6692,7 +6646,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -6964,250 +6918,6 @@ SysContact : noc@example.net</maml:para>
       <maml:navigationLink>
         <maml:linkText>Set-SnmpValue</maml:linkText>
         <maml:uri>Set-SnmpValue.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>about_Fathom</maml:linkText>
-        <maml:uri>about_Fathom.md</maml:uri>
-      </maml:navigationLink>
-    </command:relatedLinks>
-  </command:command>
-  <command:command>
-    <command:details>
-      <command:name>Import-FathomConfiguration</command:name>
-      <maml:description>
-        <maml:para>Read a configuration from a file in any format .NET's configuration reads, a hashtable or JSON text, to write further or to set as the context.</maml:para>
-      </maml:description>
-      <command:verb>Import</command:verb>
-      <command:noun>FathomConfiguration</command:noun>
-    </command:details>
-    <maml:description>
-      <maml:para>Import-FathomConfiguration reads a configuration however it is held and binds it to the SDK's FathomConfiguration: the configuration as an object. Each way in is read by its own provider into the one configuration, then bound and checked as a file is:
-
-- -Path reads the `Fathom:` section of a file where it lies, in any format .NET's configuration reads: YAML (`.yaml`, `.yml`), JSON (`.json`), INI (`.ini`), or a key-per-file directory (one file per key, named `Fathom__…`, as Docker and Kubernetes mount secrets). Over it, as a host lays its own: its environment overlay, `Fathom__…` environment variables and the credentials directory. It is the same file, read the same way, as the SDK, the CLI and Set-FathomContext -Path read it.
-- -Properties takes a hashtable in the configuration's own shape, the one Set-FathomContext -Properties takes and Get-FathomConfiguration -AsHashtable returns.
-- -Json takes JSON text: the configuration's own shape, as `Get-FathomConfiguration -AsHashtable | ConvertTo-Json` writes it, or a whole file's text with its `Fathom` root. The configuration's verbs (Add-FathomEnvironment, Add-SnmpTarget, Add-FathomWatch, Set-SnmpIdentify and the rest) write it further down the pipeline, Export-FathomConfiguration writes it back to a file, and Set-FathomContext -Properties realises it as the context.
-
-The configuration is read once: it does not follow the file. To have a context follow a file as it is saved, give the file to Set-FathomContext -Path instead.
-
-The lab the examples below run against is described in about_Fathom.</maml:para>
-    </maml:description>
-    <command:syntax>
-      <command:syntaxItem>
-        <maml:name>Import-FathomConfiguration</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="PSPath, FullName">
-          <maml:name>Path</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-      </command:syntaxItem>
-      <command:syntaxItem>
-        <maml:name>Import-FathomConfiguration</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Properties</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IConfiguration</command:parameterValue>
-          <dev:type>
-            <maml:name>IConfiguration</maml:name>
-          </dev:type>
-        </command:parameter>
-      </command:syntaxItem>
-      <command:syntaxItem>
-        <maml:name>Import-FathomConfiguration</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Json</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-      </command:syntaxItem>
-    </command:syntax>
-    <command:parameters>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Json</maml:name>
-        <maml:description>
-          <maml:para>The configuration as JSON text: its own shape, or a whole file's with its `Fathom` root.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="PSPath, FullName">
-        <maml:name>Path</maml:name>
-        <maml:description>
-          <maml:para>The file to read: YAML for `.yaml` and `.yml`, JSON for `.json`, INI for `.ini`, or a key-per-file directory. A relative path is relative to the current location. Over it, as a host lays its own: its environment overlay (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. From the pipeline it binds a string or a file's FullName or PSPath.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Properties</maml:name>
-        <maml:description>
-          <maml:para>The configuration as a hashtable, in the shape Set-FathomContext -Properties takes: `@{ Environments = @{ lab = @{ … } } }`.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IConfiguration</command:parameterValue>
-        <dev:type>
-          <maml:name>IConfiguration</maml:name>
-        </dev:type>
-      </command:parameter>
-    </command:parameters>
-    <command:inputTypes>
-      <command:inputType>
-        <dev:type>
-          <maml:name>System.String</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>The path of the file.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>System.IO.FileInfo</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A file, by its FullName.</maml:para>
-        </maml:description>
-      </command:inputType>
-    </command:inputTypes>
-    <command:returnValues>
-      <command:returnValue>
-        <dev:type>
-          <maml:name>Fathom.FathomConfiguration</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>The configuration the file holds.</maml:para>
-        </maml:description>
-      </command:returnValue>
-    </command:returnValues>
-    <maml:alertSet>
-      <maml:alert>
-        <maml:para>Only the `Fathom:` section is read. A file whose keys are not under a `Fathom:` root is refused, naming the file and what its root holds, rather than read as an empty configuration.
-
-A file written by Export-FathomConfiguration without -IncludeSecret reads back with `***` for every credential; write it with -IncludeSecret to read it back as a working configuration.</maml:para>
-      </maml:alert>
-    </maml:alertSet>
-    <command:examples>
-      <command:example>
-        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Import-FathomConfiguration -Path ./samples/Lab/lab.yaml</dev:code>
-        <dev:remarks>
-          <maml:para>Exchange     :
-Logging      :
-Security     :
-Mibs         :
-Identify     :
-Policies     : {}
-Resilience   : {}
-Environments : {[lab, Fathom.FathomEnvironmentOptions]}
-Channels     : {}
-Receivers    : {}
-Agents       : {}
-Watches      : {}
-Sinks        : {}
-Api          :</maml:para>
-          <maml:para>The lab's configuration: one environment, and every other section empty.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml
-$configuration.Environments['lab'] | Format-List -Property Community, Timeout, Retries
-$configuration.Environments['lab'].Scopes['dc-a'].Targets</dev:code>
-        <dev:remarks>
-          <maml:para>Community : public
-Timeout   : 00:00:02
-Retries   : 1
-
-Key    Value
----    -----
-core-1 127.0.0.1:1161
-core-2 127.0.0.1:1162</maml:para>
-          <maml:para>The configuration is an object: the environment's words, and the targets its scope holds.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>New-FathomContext -Path ./samples/Lab/lab.yaml | Set-FathomContext
-Set-FathomEnvironment -Name lab -Variables sysName -Interval 1s | Out-Null
-Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value</dev:code>
-        <dev:remarks>
-          <maml:para>Target Object    Value
------- ------    -----
-core-1 sysName.0 core-1
-core-2 sysName.0 core-2</maml:para>
-          <maml:para>A file read into a context of its own, made the session's, and written further with a variable: the plane polls both switches.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 4 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-ChildItem -Path ./samples/Lab -Filter *.yaml | Import-FathomConfiguration | ForEach-Object -Process { $_.Environments.Keys }</dev:code>
-        <dev:remarks>
-          <maml:para>lab</maml:para>
-          <maml:para>Files from the pipeline: a FileInfo binds by its FullName.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 5 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>try { Import-FathomConfiguration -Path ./missing.yaml } catch { $_.Exception.GetType().Name }</dev:code>
-        <dev:remarks>
-          <maml:para>FileNotFoundException</maml:para>
-          <maml:para>A file that is not there is a terminating error: a FileNotFoundException, whose message names the full path it looked for, and nothing is written to the pipeline.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 6 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>$declared = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @{ 'core-1' = @{ Address = '127.0.0.1:1161' } } } } }
-(Import-FathomConfiguration -Properties $declared).Environments['lab'].Targets</dev:code>
-        <dev:remarks>
-          <maml:para>Key    Value
----    -----
-core-1 127.0.0.1:1161</maml:para>
-          <maml:para>A configuration declared in the shell: a hashtable in the configuration's own shape, read through the same binder and checks a file is.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 7 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>$json = @{ Environments = @{ lab = @{ Targets = @{ 'core-2' = @{ Address = '127.0.0.1:1162' } } } } } | ConvertTo-Json -Depth 8
-(Import-FathomConfiguration -Json $json).Environments['lab'].Targets.Keys</dev:code>
-        <dev:remarks>
-          <maml:para>core-2</maml:para>
-          <maml:para>JSON text, as ConvertTo-Json writes it or a service returns it: read by the framework's JSON provider, its `Fathom` root optional.</maml:para>
-        </dev:remarks>
-      </command:example>
-    </command:examples>
-    <command:relatedLinks>
-      <maml:navigationLink>
-        <maml:linkText>Online Version</maml:linkText>
-        <maml:uri>https://schroeder247.github.io/fathom/powershell/Import-FathomConfiguration.html</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Export-FathomConfiguration</maml:linkText>
-        <maml:uri>Export-FathomConfiguration.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Set-FathomContext</maml:linkText>
-        <maml:uri>Set-FathomContext.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>about_Fathom</maml:linkText>
@@ -7952,7 +7662,7 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -8274,7 +7984,9 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:title>--------- EXAMPLE 1 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 256 } }
+        <dev:code>$ctx = Get-FathomContext
+$ctx['Receivers:traps:Bind'] = '127.0.0.1:0'
+$ctx['Receivers:traps:Buffer'] = 256
 $receiver = (Get-FathomContext).Receivers.Create('traps')
 $sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
 $linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
@@ -8321,7 +8033,7 @@ Payload      : ifIndex.2 = 2</maml:para>
         <dev:code>Set-FathomContext -Path ./samples/Lab/lab.yaml
 Receive-SnmpTrap -Timeout 1s</dev:code>
         <dev:remarks>
-          <maml:para>Receive-SnmpTrap: the context declares no receiver: give it one (Set-FathomContext -Receivers @{ traps = @{ Bind = '0.0.0.0:162' } }, or Receivers: in the configuration) before receiving</maml:para>
+          <maml:para>Receive-SnmpTrap: the context declares no receiver: give it one ($ctx['Receivers:traps:Bind'] = '0.0.0.0:162', or Receivers: in the configuration) before receiving</maml:para>
           <maml:para>The lab's configuration declares no receiver, so there is nothing to read; Receive-SnmpTrap says how to declare one.</maml:para>
         </dev:remarks>
       </command:example>
@@ -8514,148 +8226,44 @@ enterprises.99999.7.1</maml:para>
     <command:details>
       <command:name>Set-FathomContext</command:name>
       <maml:description>
-        <maml:para>Realise a configuration as the runspace's context, or write keys into the current one in place.</maml:para>
+        <maml:para>Make a context the runspace's: one read from a file, or one piped in.</maml:para>
       </maml:description>
       <command:verb>Set</command:verb>
       <command:noun>FathomContext</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane of everything its variables pull, and the watches over it, its receivers, agents and channel profiles, its MIB. Set-FathomContext is how the configuration gets there.
+      <maml:para>A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane of everything its variables pull, and the watches over it, its receivers, agents and channel profiles, its MIB. Set-FathomContext makes a context the runspace's: the previous one ends its polls first, and every cmdlet without -Context works in the new one.
 
-Given a configuration, it becomes the runspace's context, started, and the previous context ends its polls and is disposed. The configuration is a hashtable through -Properties (the whole tree at once, the same tree a file holds), a configuration object from Import-FathomConfiguration or a context's Options, a context through the pipeline, or a YAML or JSON file with a `Fathom:` root through -Path. A file is followed: save it, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A configuration that cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's context, untouched.
+Given -Path, it reads a YAML or JSON file with a `Fathom:` root and follows it: save the file, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A file whose configuration cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's, untouched.
 
-Given only keys (-Environments, -Watches, -Security and the rest are the configuration's own top-level sections, offered by tab completion), the *current* context is written in place: the keys go into its configuration, validated as the configuration would then stand, and everything bound to it follows. `$ctx = Get-FathomContext; Set-FathomContext -Environments @{ lab = @{ Variables = ... } }` leaves `$ctx` the same object, now with a plane. A key replaces that whole section and leaves the other sections as they were — on a context made from a hashtable or a configuration: the users a -Security key gives are the users, and nothing of the ones before stays. On a context that follows a file (-Path), a key is layered over the file instead: its named entries (an environment, a watch, a channel profile) are added to the file's section, and the file's own entries stay (see [step 9 of the guide](../articles/powershell/09-config-files.md)). A list is never layered item by item, because its items have no names to layer by: the list a key gives (a scope's Targets, Security's Users) is the whole list at that place, and the file's items there are hidden, so one item can never take another's words — or its credentials. Keys given beside a configuration apply to the new context the same way; a configuration piped in brings its own sections, so only the keys named on the command line are applied to it. A key the configuration does not have, or a value its validation refuses, is refused naming the key, and nothing changes.
+Given a context through the pipeline, as New-FathomContext makes one, that context becomes the runspace's: `New-FathomContext | Set-FathomContext` starts the session from nothing.
 
-The key parameters are dynamic: they are read from the shape the SDK generated for the configuration, so a section added to the configuration is a parameter, with completion, on the next build. Each takes a hashtable for its section; an interval inside one is written `'00:00:30'` or with its unit (`'30s'`, `'5m'`), as about_Fathom describes.
+What is in a context is written in place with the noun cmdlets (Add-, Set- and Remove- for FathomEnvironment, FathomScope, SnmpTarget, SnmpUser, FathomWatch, FathomPolicy and FathomSink, and Set-SnmpIdentify), and a section with no cmdlet of its own by its key path: `$ctx['Logging:Level'] = 'Debug'`. Save-FathomContext writes what was written into the followed file.
 
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Set-FathomContext</maml:name>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
-          <maml:name>Properties</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (byvalue)" position="named" aliases="none">
+          <maml:name>Context</maml:name>
           <maml:description />
-          <command:parameterValue required="true" variableLength="false">IConfiguration</command:parameterValue>
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
           <dev:type>
-            <maml:name>IConfiguration</maml:name>
+            <maml:name>FathomContext</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>PassThru</maml:name>
           <maml:description />
           <dev:type>
-            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Exchange</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Logging</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Security</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Mibs</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Identify</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Policies</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Environments</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Channels</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Receivers</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Agents</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Watches</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Sinks</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Api</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
+            <maml:name>SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Set-FathomContext</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="PSPath, FullName">
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="0" aliases="PSPath, FullName">
           <maml:name>Path</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
@@ -8667,326 +8275,20 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>PassThru</maml:name>
           <maml:description />
           <dev:type>
-            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Exchange</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Logging</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Security</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Mibs</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Identify</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Policies</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Environments</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Channels</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Receivers</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Agents</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Watches</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Sinks</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Api</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-      </command:syntaxItem>
-      <command:syntaxItem>
-        <maml:name>Set-FathomContext</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Json</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>PassThru</maml:name>
-          <maml:description />
-          <dev:type>
-            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Exchange</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Logging</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Security</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Mibs</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Identify</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Policies</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Environments</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Channels</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Receivers</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Agents</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Watches</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Sinks</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Api</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">IDictionary</command:parameterValue>
-          <dev:type>
-            <maml:name>IDictionary</maml:name>
+            <maml:name>SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Agents</maml:name>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (byvalue)" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
         <maml:description>
-          <maml:para>The configuration's Agents section, as a hashtable of keyed by agent name: the agents this process serves. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+          <maml:para>The context to make the runspace's, as New-FathomContext made it.</maml:para>
         </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
+        <command:parameterValue required="true" variableLength="true">FathomContext</command:parameterValue>
         <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Api</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Api section, as a hashtable of its own keys: where the context is served over HTTP. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Channels</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Channels section, as a hashtable of keyed by channel name: named ways to reach a device, made on demand and never polled. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Environments</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Environments section, as a hashtable of keyed by environment name: the tree, an address space with its scopes and targets and how they are reached. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Exchange</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Exchange section, as a hashtable of its own keys: the socket set every channel shares, sized once when the sockets open. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Identify</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Identify section, as a hashtable of its own keys: when the tree asks its devices what they are, and how many LLDP hops it follows. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Json</maml:name>
-        <maml:description>
-          <maml:para>The configuration as JSON text: its own shape, as `Get-FathomConfiguration -AsHashtable | ConvertTo-Json` writes it, or a whole file's text with its `Fathom` root. It is read by the framework's JSON provider, once.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Logging</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Logging section, as a hashtable of its own keys: the levels and the wire's trace buffer for the whole context, which an environment, scope or target may override. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Mibs</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Mibs section, as a hashtable of its own keys: the MIB directories, module files and compiled assemblies names resolve against, and whether MIB text is compiled. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
+          <maml:name>FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -8994,11 +8296,12 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:description>
           <maml:para>Also write the context to the pipeline. Without it the cmdlet writes nothing; Get-FathomContext returns the same object.</maml:para>
         </maml:description>
+        <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="PSPath, FullName">
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="0" aliases="PSPath, FullName">
         <maml:name>Path</maml:name>
         <maml:description>
           <maml:para>A file with a `Fathom:` root in any format .NET's configuration reads: YAML (`.yaml`, `.yml`), JSON, INI (`.ini`), or a key-per-file directory. Over it, as a host lays its own: the file's environment overlay beside it (`fathom.Production.yaml`), `Fathom__…` environment variables, and the credentials directory CREDENTIALS_DIRECTORY names. Every file is followed with the framework's own reload, so a save reaches the tree without a restart. From the pipeline it binds a file's FullName or PSPath.</maml:para>
@@ -9008,108 +8311,35 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>String</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Policies</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Policies section, as a hashtable of keyed by policy name: what must hold wherever a node matches a policy or names it. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByValue)" position="0" aliases="none">
-        <maml:name>Properties</maml:name>
-        <maml:description>
-          <maml:para>The configuration: a hashtable with every key of the `Fathom:` section (sections as nested hashtables, lists as arrays), a configuration object (FathomConfiguration, from Import-FathomConfiguration or another context's Options), or a context to build on. Values the shell wrapped are unwrapped on the way, and an interval written with its unit (`'30s'`) binds as that interval.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IConfiguration</command:parameterValue>
-        <dev:type>
-          <maml:name>IConfiguration</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Receivers</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Receivers section, as a hashtable of keyed by receiver name: where traps and informs arrive. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Security</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Security section, as a hashtable of its own keys: the SNMPv3 USM users (Users) a target's User names, each with its protocols and its passphrases or keys. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Sinks</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Sinks section, as a hashtable of keyed by sink name: where the data goes. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Watches</maml:name>
-        <maml:description>
-          <maml:para>The configuration's Watches section, as a hashtable keyed by watch name: named views of the samples the variables pull, each with its condition, the sinks it feeds and its rules. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
-        <dev:type>
-          <maml:name>IDictionary</maml:name>
-        </dev:type>
-      </command:parameter>
     </command:parameters>
     <command:inputTypes>
       <command:inputType>
         <dev:type>
-          <maml:name>Fathom.FathomContext</maml:name>
+          <maml:name>Fathom.FathomContext
+The context to make the runspace's.
+
+### System.String
+A file's path, by its FullName or PSPath.</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>A context to build on.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.FathomConfiguration</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A configuration object.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>System.Collections.Hashtable</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>The configuration.</maml:para>
+          <maml:para />
         </maml:description>
       </command:inputType>
     </command:inputTypes>
     <command:returnValues>
       <command:returnValue>
         <dev:type>
-          <maml:name>Fathom.FathomContext</maml:name>
+          <maml:name>Fathom.FathomContext
+With -PassThru: the context that is now the runspace's.</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>With -PassThru: the context that is now the runspace's.</maml:para>
+          <maml:para />
         </maml:description>
       </command:returnValue>
     </command:returnValues>
     <maml:alertSet>
       <maml:alert>
-        <maml:para>A configuration can name an agent in its Agents section, say where it binds, and with `Serves` name a variable set saved as JSON (`SnmpVariableSet.ToJson`) for it to answer from; anything richer is supplied in code (`AddSnmpAgent`).
-
-The configuration's Identify section is acted on when a context starts: a configuration that carries it identifies its targets, while `-Identify` written in place records the section without starting a pass (see Set-SnmpIdentify).</maml:para>
+        <maml:para />
       </maml:alert>
     </maml:alertSet>
     <command:examples>
@@ -9162,49 +8392,6 @@ core-1 sysName.0 core-1</maml:para>
         <maml:title>--------- EXAMPLE 3 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('sysName') } ) } }
-(Get-FathomContext).Options.Environments['lab'].Variables.Objects
-(Get-FathomContext).Environments.Targets.Name</dev:code>
-        <dev:remarks>
-          <maml:para>sysName</maml:para>
-          <maml:para>A key alone writes the current context in place: over the followed file the lab environment gains a variable, its targets are as they were, and the plane starts.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 4 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>$configuration = @{
-    Environments = @{
-        lab = @{
-            Community = 'public'
-            Timeout   = '2s'
-            Variables = @( @{ Objects = @('ifOperStatus'); Interval = '30s' } )
-            Scopes    = @{
-                'dc-a' = @{
-                    Targets = @{
-                        'core-1' = @{ Address = '127.0.0.1:1161' }
-                        'core-2' = @{ Address = '127.0.0.1:1162' }
-                    }
-                }
-            }
-        }
-    }
-}
-Set-FathomContext -Properties $configuration
-(Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, EndPoint, Version, Community, Timeout, Retries</dev:code>
-        <dev:remarks>
-          <maml:para>Name   EndPoint        Version Community Timeout  Retries
-----   --------        ------- --------- -------  -------
-core-1 127.0.0.1:1161     V2c ***       00:00:02       2
-core-2 127.0.0.1:1162     V2c ***       00:00:02       2</maml:para>
-          <maml:para>The whole tree as a hashtable: a scope holding two targets, and a variable the environment pulls. It is a new configuration, so the context is a new one; the community renders as `***`.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 5 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
         <dev:code>Copy-Item -Path ./samples/Lab/lab.yaml -Destination ./fathom.yaml
 Set-FathomContext -Path ./fathom.yaml
 $ctx = Get-FathomContext
@@ -9220,32 +8407,7 @@ True</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
-        <maml:title>--------- EXAMPLE 6 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Set-FathomContext -Watches @{ system = @{ Wehre = 'Scope == "dc-a"' } }
-Set-FathomContext -Environments @{ lab = @{ Breaker = @{ FailureRatio = 1.5 } } }</dev:code>
-        <dev:remarks>
-          <maml:para>Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomWatchOptions: 'Wehre'
-Set-FathomContext: the Fathom configuration is not usable:
-  • Fathom:Environments:lab:Breaker: FailureRatio: The field FathomBreakerOptions.FailureRatio must be between 0 and 1.</maml:para>
-          <maml:para>A typo in a key, and a value out of range, are each refused at Set-FathomContext, naming the key; the context is as it was.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 7 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-FathomContext | Set-FathomContext -Logging @{ Level = 'Warning' } -PassThru | ForEach-Object -Process { $_['Logging:Level']; $_.Environments.Targets.Name }</dev:code>
-        <dev:remarks>
-          <maml:para>Warning
-core-1
-core-2</maml:para>
-          <maml:para>A context piped in is a configuration to build on: the new context starts from the current configuration with the keys applied, and -PassThru writes it to the pipeline.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 8 ---------</maml:title>
+        <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$side = New-FathomContext -Path ./samples/Lab/lab.yaml
@@ -9257,19 +8419,7 @@ Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property
 ------ ------            -----
 core-1 sysUpTimeInstance 3.04:05:06
 core-2 sysUpTimeInstance 3.04:05:06</maml:para>
-          <maml:para>A configuration object from the builder verbs, piped in: the file read, a variable added to its environment, and the context its plane reads from.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 9 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>$json = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @{ 'core-2' = @{ Address = '127.0.0.1:1162' } } } } } | ConvertTo-Json -Depth 8
-Set-FathomContext -Json $json
-Get-SnmpValue -Target core-2 -Object sysName | ForEach-Object -Process { [string]$_.Value }</dev:code>
-        <dev:remarks>
-          <maml:para>core-2</maml:para>
-          <maml:para>JSON text sets the context as a file or a hashtable does: one more way into the same configuration.</maml:para>
+          <maml:para>A context made beside the session's, written, then piped in: the file read, a variable added to its environment, and the session reading its plane.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -9283,8 +8433,12 @@ Get-SnmpValue -Target core-2 -Object sysName | ForEach-Object -Process { [string
         <maml:uri>Get-FathomContext.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
-        <maml:linkText>Import-FathomConfiguration</maml:linkText>
-        <maml:uri>Import-FathomConfiguration.md</maml:uri>
+        <maml:linkText>New-FathomContext</maml:linkText>
+        <maml:uri>New-FathomContext.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Save-FathomContext</maml:linkText>
+        <maml:uri>Save-FathomContext.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Set-SnmpIdentify</maml:linkText>
@@ -9720,7 +8874,7 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -10078,7 +9232,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -10262,7 +9416,7 @@ edge-9   False '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:p
 
 While it waits for the next sample, Watch-SnmpValue writes what the context logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the configuration's Logging section filters out is not written; about_Fathom (WHAT THE CONTEXT LOGS) has the whole mapping.
 
-A context that pulls nothing has no plane, and Watch-SnmpValue says so. Give a level a variable first: `Set-FathomContext -Environments @{ lab = @{ Variables = ... } }`, Add-FathomEnvironment, Add-FathomScope or Add-SnmpTarget -Variables on a configuration, or `Variables:` in the file.
+A context that pulls nothing has no plane, and Watch-SnmpValue says so. Give a level a variable first: -Variables on Add- or Set-FathomEnvironment, Add- or Set-FathomScope, or Add- or Set-SnmpTarget, or `Variables:` in the file.
 
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
@@ -10383,7 +9537,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:title>--------- EXAMPLE 1 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('sysName') } ) } }
+        <dev:code>Set-FathomEnvironment -Name lab -Interval 1s -Variables sysName | Out-Null
 Watch-SnmpValue -First 2 | Sort-Object -Property Target</dev:code>
         <dev:remarks>
           <maml:para>Target             Object                       Value
@@ -10397,7 +9551,7 @@ core-2             sysName.0                    core-2</maml:para>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('ifOperStatus') } ) } }
+        <dev:code>Set-FathomEnvironment -Name lab -Interval 1s -Variables ifOperStatus | Out-Null
 Watch-SnmpValue -Where 'Value == 2' -First 1 | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
           <maml:para>Target Object         Value
@@ -10423,11 +9577,11 @@ core-2 ifOperStatus.2 is up</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$rule = @{ When = 'Object.Name == "ifOperStatus.2" &amp;&amp; Value == 2'; Level = 'Warning'; Message = 'port 2 is down' }
-Set-FathomContext -Watches @{ ports = @{ Where = 'Object.Name == "ifOperStatus.2"'; Rules = @($rule) } }
+Add-FathomWatch -Name ports -Where 'Object.Name == "ifOperStatus.2"' -Rules $rule | Out-Null
 $samples = Watch-SnmpValue -Watch ports -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message</dev:code>
         <dev:remarks>
-          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T20:58:26.1473359+00:00</maml:para>
+          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T21:34:57.8920944+00:00</maml:para>
           <maml:para>A rule on a watch, read through that watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
         </dev:remarks>
       </command:example>

@@ -1054,7 +1054,7 @@ the same way: mark its options type `[FathomSection("Name")]` and add it with
 ## How a file is read
 
 Every face reads a configuration file the same way, the way a host reads its `appsettings.json`: `fathom --config`,
-`Set-FathomContext -Path`, `Import-FathomConfiguration -Path`, and a host that adds `AddFathomConfiguration(path)` to
+`Set-FathomContext -Path`, `New-FathomContext -Path`, and a host that adds `AddFathomConfiguration(path)` to
 its own builder (`Fathom.Snmp.Configuration`). Farthest to closest, each source winning the keys it holds:
 
 1. The file: YAML (`.yaml`, `.yml`), JSON, INI, or a directory of one file per key.

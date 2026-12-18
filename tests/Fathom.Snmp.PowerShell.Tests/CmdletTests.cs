@@ -260,7 +260,7 @@ public sealed class CmdletTests : IAsyncLifetime
         {
             using var shell = System.Management.Automation.PowerShell.Create();
             shell.Runspace = _runspace;
-            shell.AddScript($"Import-FathomConfiguration -Path '{path}'");
+            shell.AddScript($"New-FathomContext -Path '{path}'");
             string error;
             try
             {
@@ -580,7 +580,7 @@ public sealed class CmdletTests : IAsyncLifetime
         imported.Open();
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = imported;
-        shell.AddScript($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Targets = @{{ 'core-1' = @{{ Address = '{Address}' }} }} }} }} }}; Get-FathomContext | Out-String -Width 200");
+        shell.AddScript($"(New-FathomContext | Set-FathomContext -PassThru).Set(@{{ Environments = @{{ lab = @{{ Targets = @{{ 'core-1' = @{{ Address = '{Address}' }} }} }} }} }}); Get-FathomContext | Out-String -Width 200");
         string shown = string.Concat(shell.Invoke().Select(line => line.BaseObject));
         Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error));
 
@@ -595,7 +595,7 @@ public sealed class CmdletTests : IAsyncLifetime
         // With a watch, the polls line is the plane's status: a script block in a view that named a property wrongly
         // would print nothing, so this is held too.
         shell.Commands.Clear();
-        shell.AddScript($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Variables = @(@{{ Objects = @('sysName'); Interval = '00:00:01' }}); Targets = @{{ 'core-1' = @{{ Address = '{Address}' }} }} }} }} }}; Get-FathomContext | Out-String -Width 200");
+        shell.AddScript($"(New-FathomContext | Set-FathomContext -PassThru).Set(@{{ Environments = @{{ lab = @{{ Variables = @(@{{ Objects = @('sysName'); Interval = '00:00:01' }}); Targets = @{{ 'core-1' = @{{ Address = '{Address}' }} }} }} }} }}); Get-FathomContext | Out-String -Width 200");
         string watching = string.Concat(shell.Invoke().Select(line => line.BaseObject));
         Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error));
         Assert.Matches(@"Polls\s*:\s*\d+ polls, \d+ answering, \d+ broken, \d+ failures", watching);
@@ -762,7 +762,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         var silent = new Silent();
         await using ISnmpListener dark = silent.Serve();
-        Run($"Set-FathomContext -Environments @{{ lab = @{{ Timeout = '60s'; Retries = 0; Targets = @{{ dark = @{{ Address = '127.0.0.1:{dark.EndPoint.Port}' }} }} }} }} -Identify @{{ }}");
+        Run($"(Get-FathomContext).Set(@{{ Environments = @{{ lab = @{{ Timeout = '60s'; Retries = 0; Targets = @{{ dark = @{{ Address = '127.0.0.1:{dark.EndPoint.Port}' }} }} }} }}; Identify = @{{ }} }})");
         int before = silent.Heard;                                                       // the context may have asked on its own account already
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
@@ -845,33 +845,19 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal(System.Management.Automation.ErrorCategory.LimitsExceeded, error.CategoryInfo.Category);
     }
 
-    /// <summary>
-    /// A section is a dynamic parameter because it is a section: <c>Policies</c> and <c>Variables</c> were
-    /// added to the options graph and appeared at the prompt with nobody writing a parameter for either. The
-    /// policy then shapes the read, which is the whole of the second axis reaching the shell.
-    /// </summary>
-    [Fact]
-    public void The_new_sections_are_parameters_because_they_are_sections()
-    {
-        Collection<PSObject> parameters = Run("(Get-Command Set-FathomContext).Parameters.Keys");
-        Assert.Contains("Policies", parameters.Select(p => p.BaseObject.ToString()));
-        Assert.Contains("Watches", parameters.Select(p => p.BaseObject.ToString()));
-        Assert.Contains("Environments", parameters.Select(p => p.BaseObject.ToString()));
-    }
-
     /// <summary>A policy given at the prompt reaches the wire: the device answers only the community the policy states.</summary>
     [Fact]
     public void A_policy_at_the_prompt_supplies_the_credential_the_read_uses()
     {
         // The row deliberately carries the wrong community; the policy is what corrects it.
         Collection<PSObject> read = Run($$"""
-            Set-FathomContext -Properties @{
+            (New-FathomContext | Set-FathomContext -PassThru).Set(@{
                 Policies = @{ core = @{ When = 'Name.StartsWith("core-")'; Set = @{ Community = 'public' } } }
                 Environments = @{ lab = @{
                     Variables = @( @{ Objects = @('system') } )
                     Scopes = @{ 'dc-a' = @{ Targets = @{ 'core-1' = @{ Address = '{{Address}}'; Community = 'wrong' } } } }
                 } }
-            }
+            })
             (Get-FathomContext).Environments.Targets['core-1'].Variables.Count
             Get-SnmpValue -Target core-1 -Object sysName.0
             """);
@@ -981,28 +967,26 @@ public sealed class CmdletTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// The manifest an operator imports is a manifest PowerShell accepts, and it brings every cmdlet and the
-    /// drive, in a session that starts without it. The cases once loaded the assembly directly, which never
+    /// The manifest an operator imports is a manifest PowerShell accepts, and it brings every cmdlet, in a session that starts without it. The cases once loaded the assembly directly, which never
     /// parses the .psd1 -- so an invalid key in it (ProvidersToExport, which no PowerShell version accepts) failed
     /// every <c>Import-Module Fathom.Snmp</c> while the suite stayed green. They import the manifest now, since the
     /// types file it names is where a sample gets the value the shell compares.
     /// </summary>
     [Fact]
-    public void The_shipped_manifest_imports_and_brings_every_cmdlet_and_the_drive()
+    public void The_shipped_manifest_imports_and_brings_every_cmdlet()
     {
         string manifest = Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1");
         using Runspace fresh = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault());
         fresh.Open();
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = fresh;
-        shell.AddScript($"Import-Module '{manifest}' -ErrorAction Stop; (Get-Command -Module Fathom.Snmp).Count; (Get-PSProvider Fathom).Name");
+        shell.AddScript($"Import-Module '{manifest}' -ErrorAction Stop; (Get-Command -Module Fathom.Snmp).Count");
 
         Collection<PSObject> imported = shell.Invoke();
 
         Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error.Select(e => e.ToString())));
         int compiled = typeof(GetSnmpValueCommand).Assembly.GetTypes().Count(t => t.GetCustomAttributes(typeof(CmdletAttribute), false).Length > 0);
         Assert.Equal(compiled.ToString(System.Globalization.CultureInfo.InvariantCulture), imported[0].BaseObject.ToString());
-        Assert.Equal("Fathom", imported[1].BaseObject.ToString());
     }
 
     /// <summary>
@@ -1151,7 +1135,7 @@ public sealed class CmdletTests : IAsyncLifetime
         }
         finally
         {
-            Run("Set-FathomContext -Properties @{}");                                         // let go of the file before deleting it
+            Run("New-FathomContext | Set-FathomContext");                                         // let go of the file before deleting it
             Directory.Delete(folder, recursive: true);
         }
     }
@@ -1162,7 +1146,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
-        shell.AddScript("Set-FathomContext -Properties @{}; Save-FathomContext -Confirm:$false");
+        shell.AddScript("New-FathomContext | Set-FathomContext; Save-FathomContext -Confirm:$false");
 
         shell.Invoke();
         Assert.True(shell.HadErrors);
@@ -1194,7 +1178,7 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void Get_FathomConfiguration_names_each_keys_source_and_each_words_origin_and_withholds_secrets()
     {
-        Run($"Set-FathomContext -Properties {Configuration}; (Get-FathomContext).Set('Environments:lab:Timeout', '00:00:03')");
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration}); (Get-FathomContext).Set('Environments:lab:Timeout', '00:00:03')");
 
         var written = (FathomConfiguration)Run("Get-FathomConfiguration").Single().BaseObject;
         FathomEffectiveValue[] keys = [.. Run("Get-FathomConfiguration -Effective").Select(o => (FathomEffectiveValue)o.BaseObject)];
@@ -1209,11 +1193,11 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.DoesNotContain(words, w => w.Value == "public");
     }
 
-    /// <summary>The session's root: a hashtable is the configuration, and -Properties is the hatch that takes it whole.</summary>
+    /// <summary>The session's root: a context piped into Set-FathomContext is the session's, and Get-FathomContext returns it.</summary>
     [Fact]
-    public void A_properties_hashtable_sets_the_sessions_context_and_Get_FathomContext_returns_it()
+    public void A_piped_context_becomes_the_sessions_and_Get_FathomContext_returns_it()
     {
-        var context = (FathomContext)Run($"Set-FathomContext -PassThru -Properties {Configuration}").Single().BaseObject;
+        var context = (FathomContext)Run($"$c = New-FathomContext | Set-FathomContext -PassThru; $c.Set({Configuration}); $c").Single().BaseObject;
 
         Assert.Equal("lab", context.Environments["lab"].Name);
         Assert.Equal("core-1", context.Environments["lab"].Scopes["dc-a"]["core-1"].Target.Name);
@@ -1221,63 +1205,13 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Same(context, Run("Get-FathomContext").Single().BaseObject);
     }
 
-    /// <summary>
-    /// The configuration's top-level keys are Set-FathomContext's parameters — read from the shape the SDK generated
-    /// for the configuration, so nothing here restates them — each typed as the key is.
-    /// </summary>
+    /// <summary>Keys written through the context write it in place: same object, new configuration, and what follows it follows.</summary>
     [Fact]
-    public void The_configurations_keys_are_Set_FathomContexts_parameters()
+    public void Keys_written_through_the_context_write_it_in_place()
     {
-        Dictionary<string, Type> parameters = Run("(Get-Command Set-FathomContext).Parameters.Values | ForEach-Object { $_ }")
-            .Select(p => (ParameterMetadata)p.BaseObject)
-            .ToDictionary(p => p.Name, p => p.ParameterType);
+        var before = (FathomContext)Run($"$c = New-FathomContext | Set-FathomContext -PassThru; $c.Set({Configuration}); $c").Single().BaseObject;
 
-        string[] keys = [.. FathomConfigurationJson.Default.FathomConfiguration.Properties.Select(p => p.Name)];
-        Assert.All(keys, key => Assert.Contains(key, parameters.Keys));
-        Assert.Equal(typeof(IDictionary), parameters["Environments"]);
-        Assert.Equal(typeof(IDictionary), parameters["Watches"]);
-        Assert.Equal(typeof(IDictionary), parameters["Policies"]);
-        Assert.Equal(typeof(IDictionary), parameters["Logging"]);
-    }
-
-    /// <summary>The keys given one by one realise the very configuration the hashtable does.</summary>
-    [Fact]
-    public void Keys_given_as_parameters_realise_the_same_configuration_as_the_hashtable()
-    {
-        var fromHashtable = (FathomContext)Run($"Set-FathomContext -PassThru -Properties {Configuration}").Single().BaseObject;
-        string hashtable = FathomConfiguration.ToJson(fromHashtable.Options);
-
-        var fromKeys = (FathomContext)Run($$"""
-            Set-FathomContext -PassThru `
-                -Environments @{ lab = @{ Interval = '00:00:05'; Variables = @( @{ Name = 'system'; Objects = @('sysName.0'); Interval = '00:00:05' } ); Scopes = @{ 'dc-a' = @{ Targets = @{ 'core-1' = @{ Address = '{{Address}}'; Community = 'public' } } } } } } `
-                -Watches @{ system = @{ Where = 'Object.Name == "sysName.0"' } }
-            """).Single().BaseObject;
-
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(hashtable), JsonNode.Parse(FathomConfiguration.ToJson(fromKeys.Options))),
-            $"{hashtable}\n-- is not --\n{FathomConfiguration.ToJson(fromKeys.Options)}");
-    }
-
-    /// <summary>The context is the configuration, so it is a layer: the piped context with one word changed.</summary>
-    [Fact]
-    public void Keys_given_as_parameters_layer_over_the_piped_context()
-    {
-        Run($"Set-FathomContext -Properties {Configuration}");
-
-        var layered = (FathomContext)Run("Get-FathomContext | Set-FathomContext -Logging @{ Level = 'Warning' } -PassThru").Single().BaseObject;
-
-        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, layered.Options.Logging?.Level);
-        Assert.Equal("lab", layered.Environments["lab"].Name);
-        Assert.Equal("core-1", layered.Environments["lab"].Scopes["dc-a"]["core-1"].Target.Name);
-        Assert.NotNull(layered.Plane);
-    }
-
-    /// <summary>Keys alone write the current context in place: same object, new configuration, and what follows it follows.</summary>
-    [Fact]
-    public void Keys_alone_write_the_current_context_in_place()
-    {
-        var before = (FathomContext)Run($"Set-FathomContext -PassThru -Properties {Configuration}").Single().BaseObject;
-
-        Run("Set-FathomContext -Logging @{ Level = 'Warning' } -Channels @{ spare = @{ Address = '10.0.0.99' } }");
+        Run("(Get-FathomContext).Set(@{ Logging = @{ Level = 'Warning' }; Channels = @{ spare = @{ Address = '10.0.0.99' } } })");
 
         var after = (FathomContext)Run("Get-FathomContext").Single().BaseObject;
         Assert.Same(before, after);
@@ -1295,7 +1229,7 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void A_duration_with_its_unit_binds_anywhere_in_the_configuration()
     {
-        var context = (FathomContext)Run($"Set-FathomContext -PassThru -Environments @{{ lab = @{{ Interval = '30s'; Targets = @{{ 'core-1' = @{{ Address = '{Address}'; Variables = @( @{{ Objects = @('sysName.0'); Interval = '5m' }} ) }} }} }} }}").Single().BaseObject;
+        var context = (FathomContext)Run($"$c = New-FathomContext | Set-FathomContext -PassThru; $c.Set(@{{ Environments = @{{ lab = @{{ Interval = '30s'; Targets = @{{ 'core-1' = @{{ Address = '{Address}'; Variables = @( @{{ Objects = @('sysName.0'); Interval = '5m' }} ) }} }} }} }} }}); $c").Single().BaseObject;
 
         Assert.Equal(TimeSpan.FromSeconds(30), context.Options.Environments["lab"].Interval);
         Assert.Equal(TimeSpan.FromMinutes(5), context.Options.Environments["lab"].Targets.Values.First().Variables[0].Interval);
@@ -1305,9 +1239,9 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void A_target_written_in_place_is_in_the_tree_at_once()
     {
-        var context = (FathomContext)Run($"Set-FathomContext -PassThru -Properties {Configuration}").Single().BaseObject;
+        var context = (FathomContext)Run($"$c = New-FathomContext | Set-FathomContext -PassThru; $c.Set({Configuration}); $c").Single().BaseObject;
 
-        Run($"Set-FathomContext -Environments @{{ lab = @{{ Interval = '00:00:05'; Variables = @( @{{ Name = 'system'; Objects = @('sysName.0') }} ); Scopes = @{{ 'dc-a' = @{{ Targets = @{{ 'core-1' = @{{ Address = '{Address}' }}; 'core-2' = @{{ Address = '{Address}'; Community = 'public-too' }} }} }} }} }} }}");
+        Run($"(Get-FathomContext).Set(@{{ Environments = @{{ lab = @{{ Interval = '00:00:05'; Variables = @( @{{ Name = 'system'; Objects = @('sysName.0') }} ); Scopes = @{{ 'dc-a' = @{{ Targets = @{{ 'core-1' = @{{ Address = '{Address}' }}; 'core-2' = @{{ Address = '{Address}'; Community = 'public-too' }} }} }} }} }} }} }})");
 
         Assert.Same(context, Run("Get-FathomContext").Single().BaseObject);
         Assert.Equal(["core-1", "core-2"], context.Environments.Targets.Select(target => target.Name));
@@ -1349,7 +1283,7 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void The_context_is_the_configuration()
     {
-        var context = (FathomContext)Run($"Set-FathomContext -PassThru -Properties {Configuration}").Single().BaseObject;
+        var context = (FathomContext)Run($"$c = New-FathomContext | Set-FathomContext -PassThru; $c.Set({Configuration}); $c").Single().BaseObject;
 
         Assert.Equal("00:00:05", context["Environments:lab:Interval"]);
         Assert.Equal("sysName.0", context["Environments:lab:Variables:0:Objects:0"]);
@@ -1364,7 +1298,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
-        shell.AddScript("Set-FathomContext -Environments @{ lab = @{ Variables = @( @{ Objcets = 'sysName.0' } ) } }");
+        shell.AddScript("(Get-FathomContext).Set(@{ Environments = @{ lab = @{ Variables = @( @{ Objcets = 'sysName.0' } ) } } })");
 
         shell.Invoke();
 
@@ -1378,7 +1312,7 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void A_target_named_in_the_context_reads_through_the_context()
     {
-        Run($"Set-FathomContext -Properties {Configuration}");
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
 
         PSObject read = Run("Get-SnmpValue core-1 sysName.0").Single();
 
@@ -1419,7 +1353,7 @@ public sealed class CmdletTests : IAsyncLifetime
         }
         finally
         {
-            Run($"Set-FathomContext -Properties {Configuration}");
+            Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
             File.Delete(file);
         }
     }
@@ -1436,7 +1370,7 @@ public sealed class CmdletTests : IAsyncLifetime
         await using ISnmpListener guarded = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("guarded"))], SnmpMib.Default).Serve(community: "secret");
         try
         {
-            Run($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Community = 'public'; Timeout = '1s'; Retries = 0; Targets = @{{ guarded = @{{ Address = '127.0.0.1:{guarded.EndPoint.Port}' }} }} }} }} }}");
+            Run($"(New-FathomContext | Set-FathomContext -PassThru).Set(@{{ Environments = @{{ lab = @{{ Community = 'public'; Timeout = '1s'; Retries = 0; Targets = @{{ guarded = @{{ Address = '127.0.0.1:{guarded.EndPoint.Port}' }} }} }} }} }})");
 
             PSObject read = Assert.Single(Run("(Get-FathomContext).Environments | Get-SnmpValue -Object sysName.0 -Community secret"));
 
@@ -1444,7 +1378,7 @@ public sealed class CmdletTests : IAsyncLifetime
         }
         finally
         {
-            Run($"Set-FathomContext -Properties {Configuration}");
+            Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
         }
     }
 
@@ -1500,7 +1434,7 @@ public sealed class CmdletTests : IAsyncLifetime
         string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
         try
         {
-            Run($"Set-FathomContext -Properties {Configuration}; Set-FathomContext -Security @{{ Users = @(@{{ Name = 'ops'; Auth = 'HmacSha1'; AuthPassword = 'auth-secret-1'; Priv = 'Aes128'; PrivKey = '00112233445566778899AABBCCDDEEFF' }}) }}");
+            Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration}); (Get-FathomContext).Set(@{{ Security = @{{ Users = @(@{{ Name = 'ops'; Auth = 'HmacSha1'; AuthPassword = 'auth-secret-1'; Priv = 'Aes128'; PrivKey = '00112233445566778899AABBCCDDEEFF' }}) }} }})");
 
             string views = string.Join("\n", Run("""
                 $ctx = Get-FathomContext
@@ -1529,7 +1463,7 @@ public sealed class CmdletTests : IAsyncLifetime
     }
 
     private const string TwoUsers = "@{ Security = @{ Users = @(@{ Name = 'a'; Auth = 'HmacMd5'; AuthKey = '00112233445566778899AABBCCDDEEFF'; Priv = 'Des'; PrivKey = 'FFEEDDCCBBAA99887766554433221100' }, @{ Name = 'b'; Auth = 'HmacSha1'; AuthPassword = 'bbbbbbbbbb' }) } }";
-    private const string OneUser = "Set-FathomContext -Security @{ Users = @(@{ Name = 'c'; Auth = 'HmacSha256'; AuthPassword = 'cccccccccc' }) }";
+    private const string OneUser = "(Get-FathomContext).Set(@{ Security = @{ Users = @(@{ Name = 'c'; Auth = 'HmacSha256'; AuthPassword = 'cccccccccc' }) } })";
     private const string Users = "(Get-FathomContext).Options.Security.Users | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Name, $_.AuthKey, $_.Priv, $_.PrivKey }";
 
     /// <summary>
@@ -1539,7 +1473,7 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void A_section_written_in_place_replaces_the_section_on_a_context_made_from_a_hashtable()
     {
-        Assert.Equal(["c||None|"], Run($"Set-FathomContext -Properties {TwoUsers}; {OneUser}; {Users}").Select(item => item.ToString()));
+        Assert.Equal(["c||None|"], Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({TwoUsers}); {OneUser}; {Users}").Select(item => item.ToString()));
     }
 
     /// <summary>And over a followed file, a list written in place is the whole list: the file's users are hidden, never merged into the written one.</summary>
@@ -1560,7 +1494,7 @@ public sealed class CmdletTests : IAsyncLifetime
         }
         finally
         {
-            Run($"Set-FathomContext -Properties {Configuration}");
+            Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
             File.Delete(file);
         }
     }
@@ -1569,11 +1503,11 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void Environments_written_in_place_replace_the_environments()
     {
-        Run($"Set-FathomContext -Properties {Configuration}");
-        Run($"Set-FathomContext -Environments @{{ lab = @{{ Targets = @{{ 'core-2' = @{{ Address = '{Address}' }} }} }} }}");
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
+        Run($"(Get-FathomContext).Set(@{{ Environments = @{{ lab = @{{ Targets = @{{ 'core-2' = @{{ Address = '{Address}' }} }} }} }} }})");
         Assert.Equal(["core-2"], Run("(Get-FathomContext).Environments.Targets.Name").Select(item => item.ToString()));
 
-        Run($"Set-FathomContext -Environments @{{ other = @{{ Targets = @{{ 'far-1' = @{{ Address = '{Address}' }} }} }} }}");
+        Run($"(Get-FathomContext).Set(@{{ Environments = @{{ other = @{{ Targets = @{{ 'far-1' = @{{ Address = '{Address}' }} }} }} }} }})");
         Assert.Equal(["far-1"], Run("(Get-FathomContext).Environments.Targets.Name").Select(item => item.ToString()));
     }
 
@@ -1581,7 +1515,7 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void An_unknown_target_name_is_reported_as_no_target_in_the_context()
     {
-        Run($"Set-FathomContext -Properties {Configuration}");
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
         shell.AddScript("Get-SnmpValue -Target no-such-target.invalid -Object sysName.0");
@@ -1597,17 +1531,15 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void The_tree_pipes_into_a_read()
     {
-        Run($"Set-FathomContext -Properties {Configuration}");
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
 
         Assert.Equal("core-1", Text(Run("(Get-FathomContext).Environments | Get-SnmpValue -Object sysName.0").Single(), "Value"));
         Assert.Equal("core-1", Text(Run("(Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName.0").Single(), "Value"));
         Assert.Equal("core-1", Text(Run("'core-1' | Get-SnmpValue -Object sysName.0").Single(), "Value"));
     }
 
-    /// <summary>Tab completes the configuration's keys, the context's targets, environments, scopes and sink kinds, and the MIB's names.</summary>
+    /// <summary>Tab completes the context's targets, environments, scopes and sink kinds, and the MIB's names.</summary>
     [Theory]
-    [InlineData("Set-FathomContext -Env", "Environments")]
-    [InlineData("Set-FathomContext -Wat", "Watches")]
     [InlineData("Get-SnmpValue -Target co", "core-1")]
     [InlineData("Get-SnmpValue core-1 -Object sysNa", "sysName")]
     [InlineData("Invoke-SnmpWalk core-1 ifTa", "ifTable")]
@@ -1618,7 +1550,7 @@ public sealed class CmdletTests : IAsyncLifetime
     [InlineData("Add-FathomSink -Kind lo", "log")]
     public void The_shell_completes_keys_targets_and_names(string typed, string expected)
     {
-        Run($"Set-FathomContext -Properties {Configuration}");
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
 
@@ -1788,7 +1720,7 @@ public sealed class CmdletTests : IAsyncLifetime
     /// <summary>What a failing command said, and whether the session's context survived it.</summary>
     private (string Error, bool Kept) Refused(string script)
     {
-        Run($"Set-FathomContext -Properties {Configuration}");
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
         object before = Run("Get-FathomContext").Single().BaseObject;
 
         using var shell = System.Management.Automation.PowerShell.Create();
@@ -1819,16 +1751,24 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.True(kept, "the session lost its context");
     }
 
-    /// <summary>A configuration that cannot start says why -- here a v3 user nothing declares -- and the session keeps its context (M7).</summary>
+    /// <summary>A file that cannot start says why -- here a v3 user nothing declares -- and the session keeps its context (M7).</summary>
     [Fact]
     public void Set_FathomContext_that_cannot_start_says_why_and_keeps_the_context()
     {
-        (string error, bool kept) = Refused(
-            "Set-FathomContext -Properties @{ Environments = @{ lab = @{ User = 'ghost'; Targets = @{ 'core-1' = @{ Address = '127.0.0.1' } } } } }");
+        string path = Path.Combine(Path.GetTempPath(), $"fathom-ghost-{Guid.NewGuid():N}.yaml");
+        File.WriteAllText(path, "Fathom:\n  Environments:\n    lab:\n      User: ghost\n      Targets:\n        core-1: { Address: 127.0.0.1 }\n");
+        try
+        {
+            (string error, bool kept) = Refused($"Set-FathomContext -Path '{path}'");
 
-        Assert.Contains("ghost", error, StringComparison.Ordinal);
-        Assert.DoesNotContain("Parameter 'source'", error, StringComparison.Ordinal);
-        Assert.True(kept, "the session lost its context");
+            Assert.Contains("ghost", error, StringComparison.Ordinal);
+            Assert.DoesNotContain("Parameter 'source'", error, StringComparison.Ordinal);
+            Assert.True(kept, "the session lost its context");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>A glob in Mibs.Directories, which the configuration reference configurations, imports what it matches (M7).</summary>
@@ -1840,7 +1780,7 @@ public sealed class CmdletTests : IAsyncLifetime
         {
             File.WriteAllText(Path.Combine(folder, "ACME-MIB.mib"), AcmeMib);
 
-            Run($"Set-FathomContext -Properties @{{ Mibs = @{{ Directories = @('{folder}/*.mib') }} }}");
+            Run($"(New-FathomContext | Set-FathomContext -PassThru).Set(@{{ Mibs = @{{ Directories = @('{folder}/*.mib') }} }})");
 
             Assert.Equal("1.3.6.1.4.1.9999.1.1", Run("Resolve-SnmpName acmeSerial").Single().BaseObject.ToString());
         }
@@ -1859,7 +1799,7 @@ public sealed class CmdletTests : IAsyncLifetime
         using Runspace other = RunspaceFactory.CreateRunspace(state);
         other.Open();
 
-        Run($"Set-FathomContext -Properties {Configuration}");
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
 
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = other;
@@ -1896,7 +1836,7 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void A_rule_firing_during_Watch_SnmpValue_is_a_warning_record()
     {
-        Run($"Set-FathomContext -Properties {Ruled("Warning")}");
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Ruled("Warning")})");
 
         (Collection<PSObject> samples, Streams streams) = RunWithStreams("Watch-SnmpValue -First 3");
 
@@ -1929,7 +1869,7 @@ public sealed class CmdletTests : IAsyncLifetime
 
     /// <summary>A receiver on a free loopback port, and a trap and an inform sent to it by the context's own sender, as core-1 would send them.</summary>
     private const string TrapAndInform = """
-        Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 16 } }
+        (Get-FathomContext).Set(@{ Receivers = @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 16 } } })
         $receiver = (Get-FathomContext).Receivers.Create('traps')
         $sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
         $linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
@@ -1979,7 +1919,7 @@ public sealed class CmdletTests : IAsyncLifetime
     public void Receive_SnmpTrap_times_out_quietly_and_lets_the_receiver_go()
     {
         Collection<PSObject> received = Run("""
-            Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0' } }
+            (Get-FathomContext).Set(@{ Receivers = @{ traps = @{ Bind = '127.0.0.1:0' } } })
             Receive-SnmpTrap -Timeout 200ms
             Receive-SnmpTrap -Timeout 200ms
             """);
@@ -1993,7 +1933,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
-        shell.AddScript($"Set-FathomContext -Properties {Configuration}; Receive-SnmpTrap");
+        shell.AddScript($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration}); Receive-SnmpTrap");
 
         Assert.Empty(shell.Invoke());
 
@@ -2005,10 +1945,10 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void The_configurations_logging_level_decides_what_reaches_the_streams()
     {
-        Run($"Set-FathomContext -Properties {Ruled("Information")}");
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Ruled("Information")})");
         (_, Streams shown) = RunWithStreams("Watch-SnmpValue -First 3");
 
-        Run($"Set-FathomContext -Properties {Ruled("Information", "Logging = @{ Level = 'Warning' }")}");
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Ruled("Information", "Logging = @{ Level = 'Warning' }")})");
         (_, Streams quiet) = RunWithStreams("Watch-SnmpValue -First 3");
 
         Assert.Contains(shown.Information, i => i.MessageData.ToString()!.StartsWith("RULE-FIRED", StringComparison.Ordinal) && i.Tags.Contains("Fathom"));
@@ -2024,7 +1964,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         const string Secret = "sekrit-community-4711";
         await using ISnmpListener identified = SnmpVariableSet.From(new Fathom.Mibs.SnmpV2Mib.SystemGroup { SysDescr = "a served switch", SysName = "core-9", SysObjectID = Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), SysUpTime = TimeSpan.FromMinutes(1) }).Serve();
-        Run($$"""Set-FathomContext -Properties @{ Environments = @{ lab = @{ Targets = @{ 'core-9' = @{ Address = '127.0.0.1:{{identified.EndPoint.Port}}'; Community = '{{Secret}}' } } } } }""");
+        Run($$"""(New-FathomContext | Set-FathomContext -PassThru).Set(@{ Environments = @{ lab = @{ Targets = @{ 'core-9' = @{ Address = '127.0.0.1:{{identified.EndPoint.Port}}'; Community = '{{Secret}}' } } } } })""");
 
         (_, Streams streams) = RunWithStreams("Get-SnmpIdentity");
 

@@ -1246,6 +1246,26 @@ Pinned by `WatchTests` (`A_variable_is_pulled_beneath_the_level_that_says_it_and
 `A_sink_no_watch_feeds_is_said`), `PolicyTests.A_policy_assigned_nowhere_is_in_force_nowhere_and_said` and
 `TargetReadTests.A_read_no_branch_covers_is_still_asked`.
 
+### 5.9ak One context, written a noun at a time (general III.3, VI.3; reverses 5.9i's parameters, 5.9j's drive)
+
+The maintainer, 2026-12-18: drop the `Fathom:` drive, no raw .NET in the PowerShell docs, "everything from the single
+context", and "unsure about the properties hatch". The design review (Fathom PowerShell: one context, redesigned)
+found the hatch and the dynamic key parameters of 5.9i to be an untyped side door: a hashtable of the whole tree
+bypassed the nouns' own checks (an existing name, a list given whole, a secret never piped back), and a key per
+top-level section edited a whole section where an operator edits one environment, one target, one watch. Now that
+every section an operator edits has a noun (Get/Add/Set/Remove for environments, scopes, targets, users, watches,
+policies and sinks, plus `Set-SnmpIdentify`), the module takes them out: `Set-FathomContext` makes a context the
+session's (`-Path`, or a context piped in, as `New-FathomContext` makes one) and writes nothing; `-Properties`, `-Json`,
+the dynamic keys and `Import-FathomConfiguration` are gone, and a section with no noun is written by its key path
+through the context itself (`$ctx['Logging:Level'] = 'Debug'`, the indexer 5.9i already gave it). The `Fathom:` drive
+(5.9j's tree as a provider) duplicated `Get-SnmpTarget`, `Get-SnmpNeighbor`, `Get-SnmpArpEntry` and
+`Get-SnmpIdentity`, so it goes too. What 5.9i found stays: the context is the configuration, writes are validated
+transactions, and everything bound to it follows. Following live was made whole on the way: the configuration's
+logging words now re-make the host's filter and buffer rules when the context changes (`FathomOptionsFollowing<T>`,
+the framework's own `IOptionsChangeTokenSource<T>`), where before they were read once at start. Declined: keeping
+`-Properties` for hashtables "as a file-equivalent" (a file is the file-equivalent; `Get-FathomConfiguration
+-AsHashtable` stays a view), and a provider kept beside the nouns.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health

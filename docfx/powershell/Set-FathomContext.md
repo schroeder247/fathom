@@ -10,43 +10,29 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Realise a configuration as the runspace's context, or write keys into the current one in place.
+Make a context the runspace's: one read from a file, or one piped in.
 
 ## SYNTAX
 
-### Configuration (Default)
+### Context (Default)
 ```
-Set-FathomContext [[-Properties] <IConfiguration>] [-PassThru] [-Exchange <IDictionary>] [-Logging <IDictionary>]
- [-Security <IDictionary>] [-Mibs <IDictionary>] [-Identify <IDictionary>] [-Policies <IDictionary>]
- [-Environments <IDictionary>] [-Channels <IDictionary>] [-Receivers <IDictionary>] [-Agents <IDictionary>]
- [-Watches <IDictionary>] [-Sinks <IDictionary>] [-Api <IDictionary>] [<CommonParameters>]
+Set-FathomContext -Context <FathomContext> [-PassThru] [<CommonParameters>]
 ```
 
 ### File
 ```
-Set-FathomContext -Path <String> [-PassThru] [-Exchange <IDictionary>] [-Logging <IDictionary>]
- [-Security <IDictionary>] [-Mibs <IDictionary>] [-Identify <IDictionary>] [-Policies <IDictionary>]
- [-Environments <IDictionary>] [-Channels <IDictionary>] [-Receivers <IDictionary>] [-Agents <IDictionary>]
- [-Watches <IDictionary>] [-Sinks <IDictionary>] [-Api <IDictionary>] [<CommonParameters>]
-```
-
-### Json
-```
-Set-FathomContext -Json <String> [-PassThru] [-Exchange <IDictionary>] [-Logging <IDictionary>]
- [-Security <IDictionary>] [-Mibs <IDictionary>] [-Identify <IDictionary>] [-Policies <IDictionary>]
- [-Environments <IDictionary>] [-Channels <IDictionary>] [-Receivers <IDictionary>] [-Agents <IDictionary>]
- [-Watches <IDictionary>] [-Sinks <IDictionary>] [-Api <IDictionary>] [<CommonParameters>]
+Set-FathomContext [-Path] <String> [-PassThru] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane of everything its variables pull, and the watches over it, its receivers, agents and channel profiles, its MIB. Set-FathomContext is how the configuration gets there.
+A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane of everything its variables pull, and the watches over it, its receivers, agents and channel profiles, its MIB. Set-FathomContext makes a context the runspace's: the previous one ends its polls first, and every cmdlet without -Context works in the new one.
 
-Given a configuration, it becomes the runspace's context, started, and the previous context ends its polls and is disposed. The configuration is a hashtable through -Properties (the whole tree at once, the same tree a file holds), a configuration object from Import-FathomConfiguration or a context's Options, a context through the pipeline, or a YAML or JSON file with a `Fathom:` root through -Path. A file is followed: save it, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A configuration that cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's context, untouched.
+Given -Path, it reads a YAML or JSON file with a `Fathom:` root and follows it: save the file, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A file whose configuration cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's, untouched.
 
-Given only keys (-Environments, -Watches, -Security and the rest are the configuration's own top-level sections, offered by tab completion), the *current* context is written in place: the keys go into its configuration, validated as the configuration would then stand, and everything bound to it follows. `$ctx = Get-FathomContext; Set-FathomContext -Environments @{ lab = @{ Variables = ... } }` leaves `$ctx` the same object, now with a plane. A key replaces that whole section and leaves the other sections as they were — on a context made from a hashtable or a configuration: the users a -Security key gives are the users, and nothing of the ones before stays. On a context that follows a file (-Path), a key is layered over the file instead: its named entries (an environment, a watch, a channel profile) are added to the file's section, and the file's own entries stay (see [step 9 of the guide](../articles/powershell/09-config-files.md)). A list is never layered item by item, because its items have no names to layer by: the list a key gives (a scope's Targets, Security's Users) is the whole list at that place, and the file's items there are hidden, so one item can never take another's words — or its credentials. Keys given beside a configuration apply to the new context the same way; a configuration piped in brings its own sections, so only the keys named on the command line are applied to it. A key the configuration does not have, or a value its validation refuses, is refused naming the key, and nothing changes.
+Given a context through the pipeline, as New-FathomContext makes one, that context becomes the runspace's: `New-FathomContext | Set-FathomContext` starts the session from nothing.
 
-The key parameters are dynamic: they are read from the shape the SDK generated for the configuration, so a section added to the configuration is a parameter, with completion, on the next build. Each takes a hashtable for its section; an interval inside one is written `'00:00:30'` or with its unit (`'30s'`, `'5m'`), as about_Fathom describes.
+What is in a context is written in place with the noun cmdlets (Add-, Set- and Remove- for FathomEnvironment, FathomScope, SnmpTarget, SnmpUser, FathomWatch, FathomPolicy and FathomSink, and Set-SnmpIdentify), and a section with no cmdlet of its own by its key path: `$ctx['Logging:Level'] = 'Debug'`. Save-FathomContext writes what was written into the followed file.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -101,51 +87,6 @@ The same lab without its file: an empty context made the session's, written a no
 
 ### EXAMPLE 3
 ```powershell
-Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('sysName') } ) } }
-(Get-FathomContext).Options.Environments['lab'].Variables.Objects
-(Get-FathomContext).Environments.Targets.Name
-```
-
-```Output
-sysName
-```
-
-A key alone writes the current context in place: over the followed file the lab environment gains a variable, its targets are as they were, and the plane starts.
-
-### EXAMPLE 4
-```powershell
-$configuration = @{
-    Environments = @{
-        lab = @{
-            Community = 'public'
-            Timeout   = '2s'
-            Variables = @( @{ Objects = @('ifOperStatus'); Interval = '30s' } )
-            Scopes    = @{
-                'dc-a' = @{
-                    Targets = @{
-                        'core-1' = @{ Address = '127.0.0.1:1161' }
-                        'core-2' = @{ Address = '127.0.0.1:1162' }
-                    }
-                }
-            }
-        }
-    }
-}
-Set-FathomContext -Properties $configuration
-(Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, EndPoint, Version, Community, Timeout, Retries
-```
-
-```Output
-Name   EndPoint        Version Community Timeout  Retries
-----   --------        ------- --------- -------  -------
-core-1 127.0.0.1:1161     V2c ***       00:00:02       2
-core-2 127.0.0.1:1162     V2c ***       00:00:02       2
-```
-
-The whole tree as a hashtable: a scope holding two targets, and a variable the environment pulls. It is a new configuration, so the context is a new one; the community renders as `***`.
-
-### EXAMPLE 5
-```powershell
 Copy-Item -Path ./samples/Lab/lab.yaml -Destination ./fathom.yaml
 Set-FathomContext -Path ./fathom.yaml
 $ctx = Get-FathomContext
@@ -163,34 +104,7 @@ True
 
 A file is followed: the file is saved with a new timeout, and the same context reads it.
 
-### EXAMPLE 6
-```powershell
-Set-FathomContext -Watches @{ system = @{ Wehre = 'Scope == "dc-a"' } }
-Set-FathomContext -Environments @{ lab = @{ Breaker = @{ FailureRatio = 1.5 } } }
-```
-
-```Output
-Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomWatchOptions: 'Wehre'
-Set-FathomContext: the Fathom configuration is not usable:
-  • Fathom:Environments:lab:Breaker: FailureRatio: The field FathomBreakerOptions.FailureRatio must be between 0 and 1.
-```
-
-A typo in a key, and a value out of range, are each refused at Set-FathomContext, naming the key; the context is as it was.
-
-### EXAMPLE 7
-```powershell
-Get-FathomContext | Set-FathomContext -Logging @{ Level = 'Warning' } -PassThru | ForEach-Object -Process { $_['Logging:Level']; $_.Environments.Targets.Name }
-```
-
-```Output
-Warning
-core-1
-core-2
-```
-
-A context piped in is a configuration to build on: the new context starts from the current configuration with the keys applied, and -PassThru writes it to the pipeline.
-
-### EXAMPLE 8
+### EXAMPLE 4
 ```powershell
 $side = New-FathomContext -Path ./samples/Lab/lab.yaml
 Set-FathomEnvironment -Context $side -Name lab -Variables sysUpTime -Interval 1s | Out-Null
@@ -205,33 +119,20 @@ core-1 sysUpTimeInstance 3.04:05:06
 core-2 sysUpTimeInstance 3.04:05:06
 ```
 
-A configuration object from the builder verbs, piped in: the file read, a variable added to its environment, and the context its plane reads from.
-
-### EXAMPLE 9
-```powershell
-$json = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @{ 'core-2' = @{ Address = '127.0.0.1:1162' } } } } } | ConvertTo-Json -Depth 8
-Set-FathomContext -Json $json
-Get-SnmpValue -Target core-2 -Object sysName | ForEach-Object -Process { [string]$_.Value }
-```
-
-```Output
-core-2
-```
-
-JSON text sets the context as a file or a hashtable does: one more way into the same configuration.
+A context made beside the session's, written, then piped in: the file read, a variable added to its environment, and the session reading its plane.
 
 ## PARAMETERS
 
-### -Properties
-The configuration: a hashtable with every key of the `Fathom:` section (sections as nested hashtables, lists as arrays), a configuration object (FathomConfiguration, from Import-FathomConfiguration or another context's Options), or a context to build on. Values the shell wrapped are unwrapped on the way, and an interval written with its unit (`'30s'`) binds as that interval.
+### -Context
+The context to make the runspace's, as New-FathomContext made it.
 
 ```yaml
-Type: IConfiguration
-Parameter Sets: Configuration
+Type: FathomContext
+Parameter Sets: Context
 Aliases:
 
-Required: False
-Position: 0
+Required: True
+Position: Named
 Default value: None
 Accept pipeline input: True (ByValue)
 Accept wildcard characters: False
@@ -246,24 +147,9 @@ Parameter Sets: File
 Aliases: PSPath, FullName
 
 Required: True
-Position: Named
+Position: 0
 Default value: None
 Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Json
-The configuration as JSON text: its own shape, as `Get-FathomConfiguration -AsHashtable | ConvertTo-Json` writes it, or a whole file's text with its `Fathom` root. It is read by the framework's JSON provider, once.
-
-```yaml
-Type: String
-Parameter Sets: Json
-Aliases:
-
-Required: True
-Position: Named
-Default value: None
-Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
@@ -282,214 +168,16 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Exchange
-The configuration's Exchange section, as a hashtable of its own keys: the socket set every channel shares, sized once when the sockets open. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Logging
-The configuration's Logging section, as a hashtable of its own keys: the levels and the wire's trace buffer for the whole context, which an environment, scope or target may override. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Security
-The configuration's Security section, as a hashtable of its own keys: the SNMPv3 USM users (Users) a target's User names, each with its protocols and its passphrases or keys. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Mibs
-The configuration's Mibs section, as a hashtable of its own keys: the MIB directories, module files and compiled assemblies names resolve against, and whether MIB text is compiled. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Identify
-The configuration's Identify section, as a hashtable of its own keys: when the tree asks its devices what they are, and how many LLDP hops it follows. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Policies
-The configuration's Policies section, as a hashtable of keyed by policy name: what must hold wherever a node matches a policy or names it. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Environments
-The configuration's Environments section, as a hashtable of keyed by environment name: the tree, an address space with its scopes and targets and how they are reached. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Channels
-The configuration's Channels section, as a hashtable of keyed by channel name: named ways to reach a device, made on demand and never polled. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Receivers
-The configuration's Receivers section, as a hashtable of keyed by receiver name: where traps and informs arrive. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Agents
-The configuration's Agents section, as a hashtable of keyed by agent name: the agents this process serves. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Watches
-The configuration's Watches section, as a hashtable keyed by watch name: named views of the samples the variables pull, each with its condition, the sinks it feeds and its rules. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Sinks
-The configuration's Sinks section, as a hashtable of keyed by sink name: where the data goes. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -Api
-The configuration's Api section, as a hashtable of its own keys: where the context is served over HTTP. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.
-
-```yaml
-Type: IDictionary
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
 ### CommonParameters
 This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
 
 ## INPUTS
 
 ### Fathom.FathomContext
-A context to build on.
+The context to make the runspace's.
 
-### Fathom.FathomConfiguration
-A configuration object.
-
-### System.Collections.Hashtable
-The configuration.
+### System.String
+A file's path, by its FullName or PSPath.
 
 ## OUTPUTS
 
@@ -500,13 +188,15 @@ With -PassThru: the context that is now the runspace's.
 
 A configuration can name an agent in its Agents section, say where it binds, and with `Serves` name a variable set saved as JSON (`SnmpVariableSet.ToJson`) for it to answer from; anything richer is supplied in code (`AddSnmpAgent`).
 
-The configuration's Identify section is acted on when a context starts: a configuration that carries it identifies its targets, while `-Identify` written in place records the section without starting a pass (see Set-SnmpIdentify).
+The configuration's Identify section is followed: a context that carries it identifies its targets, and Set-SnmpIdentify written in place starts, re-paces or stops identification.
 
 ## RELATED LINKS
 
 [Get-FathomContext](Get-FathomContext.md)
 
-[Import-FathomConfiguration](Import-FathomConfiguration.md)
+[New-FathomContext](New-FathomContext.md)
+
+[Save-FathomContext](Save-FathomContext.md)
 
 [Set-SnmpIdentify](Set-SnmpIdentify.md)
 

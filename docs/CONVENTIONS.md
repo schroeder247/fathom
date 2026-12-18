@@ -334,7 +334,7 @@ keys work from every source `Microsoft.Extensions.Configuration` layers — a YA
   conventions and stay where the library reads them; Fathom names them (`ConnectionName: fathom`) and never copies them.
 - **One way to read a file, a host's.** `FathomConfigurationFile` (`Fathom.Snmp.Configuration`) is the stack every face reads
   a configuration file with, and `AddFathomConfiguration` adds it to any builder: the file in any format, its environment's overlay (`fathom.Production.yaml`), the environment's `Fathom__…` variables, and the credentials directory `CREDENTIALS_DIRECTORY` names — the generic host's order, farthest to closest, each by the framework's own provider, and
-  every file followed (reload on). `fathom --config`, `Set-FathomContext -Path` and `Import-FathomConfiguration -Path`
+  every file followed (reload on). `fathom --config`, `Set-FathomContext -Path` and `New-FathomContext -Path`
   read through it; a host has its own builder and adds it there. A face never composes sources of its own.
 - **Every format is a provider; YAML is JSON-compliant; XML is not supported.** JSON, INI, environment variables, the
   command line and key-per-file are .NET's own providers. YAML, which .NET has no reader for, is `Fathom.Snmp.Configuration`: the

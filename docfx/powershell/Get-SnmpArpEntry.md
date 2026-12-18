@@ -25,8 +25,6 @@ Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object pe
 
 Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address, not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
-The same entries are a folder of the Fathom: drive, `Fathom:\lab\dc-a\core-1\arp`, named by address; an entry whose address is a device of the tree carries that device's Path.
-
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
 ## EXAMPLES
@@ -75,23 +73,6 @@ InterNetwork
 The fields are text; cast Address to `[ipaddress]` and parse PhysicalAddress to work with them as the .NET types.
 
 ### EXAMPLE 4
-```powershell
-Get-ChildItem -Path Fathom:\lab\dc-a\core-1\arp -Name
-Get-Item -Path Fathom:\lab\dc-a\core-1\arp\10.40.0.9 | Format-List -Property Address, PhysicalAddress, State, Path
-```
-
-```Output
-10.40.0.9
-
-Address         : 10.40.0.9
-PhysicalAddress : 001A2B000009
-State           : Reachable
-Path            :
-```
-
-The drive names each entry by its address; Path is empty because 10.40.0.9 is not a device of the tree.
-
-### EXAMPLE 5
 ```powershell
 Get-SnmpArpEntry -Target 127.0.0.1:1 -Timeout 1s
 ```
@@ -180,7 +161,7 @@ Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3, for a device given by address: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
+For SNMPv3, for a device given by address: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
 
 ```yaml
 Type: String

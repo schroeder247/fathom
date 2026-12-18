@@ -36,7 +36,9 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-Set-FathomContext -Receivers @{ traps = @{ Bind = '127.0.0.1:0'; Buffer = 256 } }
+$ctx = Get-FathomContext
+$ctx['Receivers:traps:Bind'] = '127.0.0.1:0'
+$ctx['Receivers:traps:Buffer'] = 256
 $receiver = (Get-FathomContext).Receivers.Create('traps')
 $sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
 $linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
@@ -88,7 +90,7 @@ Receive-SnmpTrap -Timeout 1s
 ```
 
 ```Output
-Receive-SnmpTrap: the context declares no receiver: give it one (Set-FathomContext -Receivers @{ traps = @{ Bind = '0.0.0.0:162' } }, or Receivers: in the configuration) before receiving
+Receive-SnmpTrap: the context declares no receiver: give it one ($ctx['Receivers:traps:Bind'] = '0.0.0.0:162', or Receivers: in the configuration) before receiving
 ```
 
 The lab's configuration declares no receiver, so there is nothing to read; Receive-SnmpTrap says how to declare one.
