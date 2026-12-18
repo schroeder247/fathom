@@ -884,6 +884,22 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **Variables pull; watches subscribe; nothing is in force everywhere.** A breaking change to the configuration's
+  shape, so a file says what each part of it is for:
+  - A level's `Variables:` (`{ Name, Objects: [...], Interval, Stagger }`) are the only thing that polls: every target
+    beneath pulls them, they add up going down, and an object named nearer re-paces it. `OidPrefix` is now `Objects`.
+    A configuration with no variable has no plane.
+  - A watch (`Watches:<name>: { Where, Sinks, Rules }`) is a named view of the plane and polls nothing: `plane.Watch(name)`,
+    `Watch-SnmpValue -Watch name` and `fathom watch --watch name` read it. `Objects`, `Interval` and `Stagger` left the
+    watch, and levels no longer assign watches (`Watches: [name]` on a level is refused by the binder).
+  - A sink is fed only by the watches that name it in `Sinks:`. A policy is in force only where a level assigns it.
+    A policy no level assigns, and a sink no watch feeds, is said at start (warning 1038), not refused.
+  - A variable is a cadence, not a fence: a read of an object no variable names is still asked.
+  - PowerShell: `-Variables` on Add-FathomEnvironment, Add-FathomScope and Add-SnmpTarget (and `-Policies` on
+    Add-FathomEnvironment); Add-FathomWatch takes `-Where`, `-Sinks` and `-Rules`; `Add-FathomPolicy -Add @{ Variables }`.
+  - Zabbix export cuts a template per variable; import writes variables and puts a template's triggers on a watch. A
+    directory's `fathomWatch` value names a definition entry, or else the object to pull.
+
 - **`SnmpTlsCertificateMap` is an `IReadOnlyList<SnmpTlsCertificateRule>`, no longer a `List`.** Rules are added with
   `Add` as before; `Insert`, `Remove` and the rest of `List`'s mutation surface are gone, so a served map cannot be
   changed behind the agent's rows.

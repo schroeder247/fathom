@@ -25,11 +25,11 @@ Add-FathomPolicy [-Name] <string> [-When <string>] [-Observed <string>] [-Holds 
 Add-FathomPolicy writes the entry `Policies:<Name>` into the configuration it is given and hands the configuration on. A policy is the configuration's second axis: where a scope groups targets by where they sit, a policy selects them by what they are — -When is a condition over the target (its name, address, tags, and what it said about itself when identified) — and states what holds for the ones it selects:
 
 - `Modify` (the default) sets connection and cadence words from -Set, over whatever the tree gave the target.
-- `Append` adds tags and Watches entries from -Add.
+- `Append` adds tags and variables (what the target pulls) from -Add.
 - `Deny` leaves the target out: it is not composed and not polled.
 - `Audit` changes nothing and logs -Message at -Level.
 
-A policy is in force wherever it is assigned by name (Add-FathomScope -Policies, Add-SnmpTarget -Policies), and everywhere when it is assigned nowhere. Several in force at one target apply from the root down, so the one assigned nearest the target speaks last. -Observed makes the policy react to what the targets report: it is in force at a target from a sample that matches until a later one does not and -Holds has passed.
+A policy is in force wherever it is assigned by name (Add-FathomEnvironment -Policies, Add-FathomScope -Policies, Add-SnmpTarget -Policies), and nowhere else: one assigned nowhere is in force nowhere, and the context warns about it when it starts. Several in force at one target apply from the root down, so the one assigned nearest the target speaks last. -Observed makes the policy react to what the targets report: it is in force at a target from a sample that matches until a later one does not and -Holds has passed.
 
 Writing a name the configuration already has replaces that policy whole.
 
@@ -59,7 +59,8 @@ A Modify policy: every target tagged `role=core` gets a five-second timeout, wha
 ```powershell
 $configuration = Get-FathomContext | New-FathomConfiguration |
     Add-FathomPolicy -Name core -When 'Name.StartsWith("core-")' -Effect Append -Add @{ Tags = @{ role = 'core' } } |
-    Add-FathomPolicy -Name slow -When 'Name == "core-2"' -Set @{ Timeout = '1s'; Retries = 3 }
+    Add-FathomPolicy -Name slow -When 'Name == "core-2"' -Set @{ Timeout = '1s'; Retries = 3 } |
+    Add-FathomEnvironment -Name lab -Policies core, slow
 Set-FathomContext -Properties $configuration
 (Get-FathomContext).Environments.Targets | Sort-Object -Property Name | ForEach-Object { $_.Target } | Format-Table Name, Timeout, Retries, Tags
 ```
@@ -71,11 +72,13 @@ core-1 00:00:02       1 {[role, core]}
 core-2 00:00:01       3 {[role, core]}
 ```
 
-Two policies over the lab, assigned nowhere and so in force everywhere: both switches gain the tag, and core-2 alone has its timeout and retries set over the environment's.
+Two policies assigned to the lab: both switches gain the tag, and core-2 alone has its timeout and retries set over the environment's.
 
 ### EXAMPLE 3
 ```powershell
-$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomPolicy -Name off -When 'Name == "core-2"' -Effect Deny
+$configuration = Get-FathomContext | New-FathomConfiguration |
+    Add-FathomPolicy -Name off -When 'Name == "core-2"' -Effect Deny |
+    Add-FathomEnvironment -Name lab -Policies off
 Set-FathomContext -Properties $configuration
 (Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName | Format-Table Target, Object, Value
 ```
@@ -92,7 +95,7 @@ A Deny policy leaves core-2 out of the context: reading every target reads core-
 ```powershell
 $configuration = New-FathomConfiguration |
     Add-FathomPolicy -Name flapping -Observed 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
-    Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Watches = 'neighbours'; Tags = @{ lldp = 'yes' } }
+    Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Variables = 'lldpRemTable'; Tags = @{ lldp = 'yes' } }
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
@@ -113,8 +116,9 @@ Fathom:
       Add:
         Tags:
           lldp: yes
-        Watches:
-        - neighbours
+        Variables:
+        - Objects:
+          - lldpRemTable
 ```
 
 An Audit policy that reacts to samples and stays in force five minutes after the last one that matched, and an Append policy over what a device said it implements, which needs the device identified (Get-SnmpIdentity, Set-SnmpIdentify).
@@ -224,7 +228,7 @@ Accept wildcard characters: False
 ```
 
 ### -Add
-What an Append policy adds, as a hashtable: `Watches`, one name or several, of entries in the configuration's `Watches:` section; `Tags`, a hashtable of labels. Other keys are ignored.
+What an Append policy adds, as a hashtable: `Variables`, one object or several (MIB names, tables or OIDs), each a variable the selected targets pull; `Tags`, a hashtable of labels. Other keys are ignored.
 
 ```yaml
 Type: Hashtable

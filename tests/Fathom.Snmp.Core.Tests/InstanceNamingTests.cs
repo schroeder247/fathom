@@ -222,7 +222,7 @@ public sealed class InstanceNamingTests
         await using ISnmpListener agent = Served().Serve();
         await using FathomContext context = FathomContext.From(new FathomConfiguration()
             .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
-            .Watch("bare", watch => watch.WithObjects("sysName", "ifDescr", "ifTable").WithInterval(TimeSpan.FromSeconds(1))));
+            .Environment("lab", e => e.Variable("sysName", v => v.WithObjects("ifDescr", "ifTable").WithInterval(TimeSpan.FromSeconds(1)))));
         await context.StartAsync(TestContext.Current.CancellationToken);
 
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);

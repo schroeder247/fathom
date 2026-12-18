@@ -100,11 +100,10 @@ A hashtable in the configuration's shape, bound and written to a file; Export-Fa
 ```powershell
 $configuration = New-FathomConfiguration |
     Add-FathomEnvironment -Name lab -Community public -Timeout 2s |
-    Add-FathomScope -Environment lab -Path dc-a |
-    Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 30s
+    Add-FathomScope -Environment lab -Path dc-a -Variables sysName, sysUpTime -Interval 30s
 'core-1,127.0.0.1:1161', 'core-2,127.0.0.1:1162' |
     ConvertFrom-Csv -Header Name, Address |
-    Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Watches system |
+    Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a |
     Out-Null
 Set-FathomContext -Properties $configuration
 Get-SnmpValue -Target core-2 -Object sysName, sysLocation | Format-Table Target, Object, Value
@@ -117,7 +116,7 @@ core-2 sysName.0     core-2
 core-2 sysLocation.0 dc-a, rack 5
 ```
 
-The whole builder: an environment, a scope, a Watches entry and two targets written down the pipeline, made the context, and read by name.
+The whole builder: an environment, a scope with what it pulls, and two targets written down the pipeline, made the context, and read by name.
 
 ### EXAMPLE 5
 ```powershell
@@ -133,21 +132,17 @@ Fathom:
       Community: public
       Scopes:
         dc-a:
+          Interval: 00:00:30
           Targets:
           - Address: 127.0.0.1:1161
             Name: core-1
-            Watches:
-            - system
           - Address: 127.0.0.1:1162
             Name: core-2
-            Watches:
-            - system
-  Watches:
-    system:
-      Objects:
-      - sysName
-      - sysUpTime
-      Interval: 00:00:30
+          Variables:
+          - Objects:
+            - sysName
+          - Objects:
+            - sysUpTime
 ```
 
 The configuration the builder wrote, as the file says it: Set-FathomContext -Path ./fathom.yaml makes the same context. Written with -IncludeSecret, the file keeps the community and works as it stands.

@@ -41,12 +41,15 @@ public sealed class ObservedPolicyTests
 
     private const string Down = "Object.Name == \\\"ifOperStatus.1\\\" && Value.ToInt64() == 2";
 
+    // The policy is assigned to lab, where everything it may react at sits: a policy is in force only where it is assigned.
     private static string Lab(string policy) => $$"""
     { "Fathom": {
         "Policies": { {{policy}} },
-        "Environments": { "lab": { "Scopes": { "dc-a": {
-            "Targets": [ { "Name": "core-1", "Address": "10.0.0.1" }, { "Name": "core-2", "Address": "10.0.0.2" } ] } } } },
-        "Watches": { "ports": { "Objects": [ "ifOperStatus.1" ], "Interval": "00:00:10" } } } }
+        "Environments": { "lab": {
+            "Policies": [ "{{System.Text.RegularExpressions.Regex.Match(policy, "\"([^\"]+)\"").Groups[1].Value}}" ],
+            "Variables": [ { "Objects": [ "ifOperStatus.1" ], "Interval": "00:00:10" } ],
+            "Scopes": { "dc-a": {
+            "Targets": [ { "Name": "core-1", "Address": "10.0.0.1" }, { "Name": "core-2", "Address": "10.0.0.2" } ] } } } } } }
     """;
 
     private sealed class Rig : IAsyncDisposable
@@ -67,7 +70,8 @@ public sealed class ObservedPolicyTests
             var loggers = new LoggerFactory([provider]);
             IConfigurationSection section = Section(Lab(policy));
             Root = FathomConfiguration.Build(section, channels: t => new Wire(t, Status), clock: Clock, loggers: loggers);
-            Plane = FathomDataPlane.Watching(Root, FathomEnvironmentComposition.Watches(FathomConfiguration.Bind(section), Root.Mib));
+            Plane = new FathomDataPlane(Root.Observe(FathomPollPlan.Declared));
+            Plane.Subscribe(FathomEnvironmentComposition.Watches(FathomConfiguration.Bind(section)));
             _enforcing = Plane.Enforce(Root, Clock, loggers.CreateLogger("Fathom.Policies"));
             _reading = Task.Run(async () => { await foreach (SnmpVariableSample sample in Plane) lock (Seen) Seen.Add(sample); });
         }

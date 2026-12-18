@@ -89,7 +89,7 @@ public sealed class SectionClaimTests
 
         await using FathomContext claimed = FathomContext.From(file, services => Archive(services));
         Assert.Equal(30, claimed.Services.GetRequiredService<IOptions<ArchiveOptions>>().Value.Keep);
-        claimed.Set(new Dictionary<string, object?> { ["Watches:system:Objects:0"] = "sysName" });   // a write, validated with the claim in force
+        claimed.Set(new Dictionary<string, object?> { ["Watches:system:Where"] = "Object.Name == \"sysName\"" });   // a write, validated with the claim in force
 
         Assert.Contains("'Archive'", Assert.Throws<InvalidOperationException>(() => FathomContext.From(file)).Message, StringComparison.Ordinal);
     }

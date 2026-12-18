@@ -10,13 +10,13 @@ namespace Fathom;
 
 /// <summary>
 /// <b>A Zabbix export read back as a configuration.</b> The inverse of <see cref="ZabbixTemplateExporter.Export(IFathomScope, FathomConfiguration, SnmpMib)"/>:
-/// a template's items and discovery rules are a watch's objects, its delays the watch's interval, its
-/// triggers the watch's rules; a host is a target, its group the environment, its tags the labels, the
-/// templates it links the watches assigned to it. A plan is a template, so a template is a plan.
+/// a template's items and discovery rules are the variables a target pulls, their delays the variables' intervals, its
+/// triggers the rules of a watch named after the template; a host is a target, its group the environment, its tags the
+/// labels, the templates it links the variables it pulls. A template is what a target pulls, so a pull is a template.
 /// </summary>
 /// <remarks>
-/// A watch's name is not in a template — Zabbix has items and rules, not the grouping the configuration had — so
-/// imported watches are named by what they collect: a discovery rule by its table, a template's scalars by
+/// A variable's name is not in a template — Zabbix has items and rules, not the grouping the configuration had — so
+/// imported variables are named by what they pull: a discovery rule by its table, a template's scalars by
 /// the MIB group they sit in (<c>system</c>, <c>snmp</c>). Exporting the imported configuration gives the same
 /// items, rules and triggers again; that is the round trip, and the test of the model being complete.
 /// </remarks>
@@ -34,12 +34,12 @@ public static partial class ZabbixTemplateImporter
         Dictionary<object, object> export = (Dictionary<object, object>)(new DeserializerBuilder().Build().Deserialize<Dictionary<string, object>>(yaml)?["zabbix_export"]
             ?? throw new FormatException("the export has no zabbix_export"));
 
-        // template name -> the watches it became
-        var linked = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        // template name -> the variables it became
+        var linked = new Dictionary<string, List<SnmpVariableOptions>>(StringComparer.Ordinal);
         foreach (Dictionary<object, object> template in Many(export, "templates"))
         {
             string name = Text(template, "template") ?? Text(template, "name") ?? throw new FormatException("a template has no name");
-            linked[name] = [.. Watches(configuration, template, name, mib)];
+            linked[name] = Variables(configuration, template, name, mib);
         }
 
         foreach (Dictionary<object, object> host in Many(export, "hosts"))
@@ -60,73 +60,76 @@ public static partial class ZabbixTemplateImporter
             foreach (Dictionary<object, object> tag in Many(host, "tags"))
                 if (Text(tag, "tag") is { } key) target.Tags[key] = Text(tag, "value") ?? string.Empty;
             foreach (Dictionary<object, object> link in Many(host, "templates"))
-                if (Text(link, "name") is { } templateName && linked.TryGetValue(templateName, out List<string>? watches))
-                    foreach (string watch in watches) target.Watches.Add(watch);
+                if (Text(link, "name") is { } templateName && linked.TryGetValue(templateName, out List<SnmpVariableOptions>? variables))
+                    foreach (SnmpVariableOptions variable in variables) target.Variables.Add(Copy(variable));
             scope.Targets.Add(target);
         }
 
         return configuration;
     }
 
-    // One template's items and rules as watches, returned by name.
-    private static List<string> Watches(FathomConfiguration configuration, Dictionary<object, object> template, string templateName, SnmpMib mib)
+    // One template's items and rules as the variables a linking host pulls; its triggers as rules on a watch named after it.
+    private static List<SnmpVariableOptions> Variables(FathomConfiguration configuration, Dictionary<object, object> template, string templateName, SnmpMib mib)
     {
-        var made = new List<string>();
-        var keyToObject = new Dictionary<string, (string Object, string Watch)>(StringComparer.Ordinal);
+        var made = new List<SnmpVariableOptions>();
+        var keyToObject = new Dictionary<string, string>(StringComparer.Ordinal);
 
         // Scalars, grouped by the MIB group they sit in and the delay they poll at: sysName and sysUpTime at 5m
-        // are one watch called system.
+        // are one variable called system.
         foreach (IGrouping<(string Group, string Delay), Dictionary<object, object>> group in Many(template, "items")
             .GroupBy(item => (GroupOf(item, mib), Text(item, "delay") ?? "1m")))
         {
-            string name = Unique(group.Key.Group, configuration);
-            var watch = new FathomWatchOptions { Interval = Delay(group.Key.Delay) };
+            var variable = new SnmpVariableOptions { Name = Unique(group.Key.Group, made), Interval = Delay(group.Key.Delay) };
             foreach (Dictionary<object, object> item in group)
             {
                 string oid = Text(item, "snmp_oid") ?? throw new FormatException($"item '{Text(item, "key")}' of '{templateName}' has no snmp_oid");
                 string objectName = Describe(mib, Oid.Parse(oid));
-                watch.Objects.Add(objectName);
-                if (Text(item, "key") is { } key) keyToObject[key] = (objectName, name);
+                variable.Objects.Add(objectName);
+                if (Text(item, "key") is { } key) keyToObject[key] = objectName;
             }
-            configuration.Watches[name] = watch;
-            made.Add(name);
+
+            made.Add(variable);
         }
 
         // A discovery rule is a table: its prototypes are the columns, and the rule's delay the interval.
+        var triggers = new List<(Dictionary<object, object> Trigger, bool Prototype)>();
         foreach (Dictionary<object, object> rule in Many(template, "discovery_rules"))
         {
             string? table = Text(rule, "name");
             if (table is null) continue;
-            string name = Unique(table, configuration);
-            var watch = new FathomWatchOptions { Interval = Delay(Text(rule, "delay") ?? "1m") };
-            watch.Objects.Add(table);
+            var variable = new SnmpVariableOptions { Name = Unique(table, made), Interval = Delay(Text(rule, "delay") ?? "1m") };
+            variable.Objects.Add(table);
             foreach (Dictionary<object, object> prototype in Many(rule, "item_prototypes"))
                 if (Text(prototype, "key") is { } key && Text(prototype, "snmp_oid") is { } oid)
-                    keyToObject[key] = (Describe(mib, Oid.Parse(oid.Replace(".{#SNMPINDEX}", "", StringComparison.Ordinal))), name);
-            configuration.Watches[name] = watch;
-            made.Add(name);
-            foreach (Dictionary<object, object> trigger in Many(rule, "trigger_prototypes"))
-                Rule(configuration, trigger, templateName, keyToObject, prototype: true);
+                    keyToObject[key] = Describe(mib, Oid.Parse(oid.Replace(".{#SNMPINDEX}", "", StringComparison.Ordinal)));
+            made.Add(variable);
+            triggers.AddRange(Many(rule, "trigger_prototypes").Select(trigger => (trigger, true)));
         }
 
-        foreach (Dictionary<object, object> trigger in Many(template, "triggers"))
-            Rule(configuration, trigger, templateName, keyToObject, prototype: false);
+        triggers.AddRange(Many(template, "triggers").Select(trigger => (trigger, false)));
+        if (triggers.Count > 0)
+        {
+            // The template's triggers are what its subscribers react to: one watch, named after it, holding them.
+            var watch = new FathomWatchOptions();
+            foreach ((Dictionary<object, object> trigger, bool prototype) in triggers) watch.Rules.Add(Rule(trigger, templateName, keyToObject, prototype));
+            configuration.Watches[templateName] = watch;
+        }
 
         return made;
     }
 
     // A trigger back into the rule it was: the expression's item names the object, its condition the predicate.
-    private static void Rule(FathomConfiguration configuration, Dictionary<object, object> trigger, string template, Dictionary<string, (string Object, string Watch)> keys, bool prototype)
+    private static FathomLogRuleOptions Rule(Dictionary<object, object> trigger, string template, Dictionary<string, string> keys, bool prototype)
     {
         string expression = Text(trigger, "expression") ?? throw new FormatException($"a trigger of '{template}' has no expression");
         (string predicate, string key) = Predicate(expression, template);
-        if (!keys.TryGetValue(key, out (string Object, string Watch) known))
+        if (!keys.TryGetValue(key, out string? @object))
             throw new FormatException($"trigger '{Text(trigger, "name")}' of '{template}' refers to item '{key}', which the template does not define");
         string message = Text(trigger, "name") ?? string.Empty;
         if (prototype && message.EndsWith(" ({#SNMPINDEX})", StringComparison.Ordinal)) message = message[..^" ({#SNMPINDEX})".Length];
-        configuration.Watches[known.Watch].Rules.Add(new FathomLogRuleOptions
+        return new FathomLogRuleOptions
         {
-            When = $"Object.Name == \"{known.Object}\" && {predicate}",
+            When = $"Object.Name == \"{@object}\" && {predicate}",
             Level = Text(trigger, "priority") switch
             {
                 "INFORMATION" => LogLevel.Information,
@@ -136,7 +139,7 @@ public static partial class ZabbixTemplateImporter
                 _ => LogLevel.Debug,
             },
             Message = message,
-        });
+        };
     }
 
     // The subset ZabbixTriggers writes, read back: last(/T/key)<op>literal, find(/T/key,,"like","x")=1, and/or/not.
@@ -236,11 +239,19 @@ public static partial class ZabbixTemplateImporter
         return mib.Find(parent) is { } node && node.Oid.Equals(parent) ? node.Name : "scalars";
     }
 
-    private static string Unique(string wanted, FathomConfiguration configuration)
+    private static string Unique(string wanted, List<SnmpVariableOptions> made)
     {
         string name = wanted;
-        for (int i = 2; configuration.Watches.ContainsKey(name); i++) name = $"{wanted}-{i.ToString(CultureInfo.InvariantCulture)}";
+        for (int i = 2; made.Exists(v => v.Name == name); i++) name = $"{wanted}-{i.ToString(CultureInfo.InvariantCulture)}";
         return name;
+    }
+
+    // Each linking host gets its own copy: an options object belongs to one place in the tree.
+    private static SnmpVariableOptions Copy(SnmpVariableOptions variable)
+    {
+        var copy = new SnmpVariableOptions { Name = variable.Name, Interval = variable.Interval };
+        foreach (string @object in variable.Objects) copy.Objects.Add(@object);
+        return copy;
     }
 
     private static TimeSpan Delay(string delay)

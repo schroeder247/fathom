@@ -43,7 +43,8 @@ public sealed class AnomalyTests
         await using FathomContext context = FathomContext.From(
             new FathomConfiguration()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
-                .Watch("storage", w => w.WithObjects("hrStorageUsed.1").WithInterval(TimeSpan.FromSeconds(10)))
+                .Environment("lab", e => e.Variable("hrStorageUsed.1", v => v.WithInterval(TimeSpan.FromSeconds(10))))
+                .Watch("storage", w => w.WithSinks("odd"))
                 .Sink("odd", s => s.WithKind("spikes").WithSetting("Confidence", "99").WithSetting("History", "20")),
             services =>
             {

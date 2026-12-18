@@ -69,7 +69,7 @@ Console.WriteLine(table[0].Get<string>("ifDescr"));                // prints: et
 
 `FathomPollPlan(Objects, Interval)` with `Stagger`, `Offset` and `IntervalFixed` is **what** to poll, as
 data, before anything runs it. It travels down the tree and each node refines it (`With(overrides)`); a
-configuration's `Watches` section is one; `ZabbixTemplateExporter.Export(plan, mib)` exports one.
+configuration's `Variables` are one per target (`FathomPollPlan.Declared`); `ZabbixTemplateExporter.Export(plan, mib)` exports one.
 
 ## The corpus
 

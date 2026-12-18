@@ -58,12 +58,11 @@ public sealed class TargetReadTests
         ]);
 
         List<SnmpVariableSample> answered = await DrainAsync(target.GetAsync(
-            [O("1.3.6.1.2.1.1.5.0"), O("1.3.6.1.2.1.2.2.1.10.3"), O("1.3.6.1.2.1.4.1.0"), O("1.3.6.1.4.1.9.1.0")]));   // the last is nobody's
+            [O("1.3.6.1.2.1.1.5.0"), O("1.3.6.1.2.1.2.2.1.10.3"), O("1.3.6.1.2.1.4.1.0"), O("1.3.6.1.4.1.9.1.0")]));   // the last is nobody's branch
 
         IReadOnlyList<SnmpObjectReference> pdu = Assert.Single(channel.Asked);
-        Assert.Equal(3, pdu.Count);
-        Assert.Equal(3, answered.Count);
-        Assert.DoesNotContain(answered, s => s.Object.Oid.ToString().StartsWith("1.3.6.1.4.1", StringComparison.Ordinal));
+        Assert.Equal(4, pdu.Count);                                                         // a branch carries words, not a fence
+        Assert.Equal(4, answered.Count);
         Assert.All(answered, s => Assert.Equal("core-1", s.Target));
     }
 
@@ -92,14 +91,14 @@ public sealed class TargetReadTests
         Assert.All(answered, s => { Assert.Equal("lab", s.Environment); Assert.Equal("dc-a", s.Scope); Assert.Equal("core-1", s.Target); });
     }
 
-    /// <summary>A read no branch covers sends nothing at all.</summary>
+    /// <summary>A read no branch covers is still the device's to answer: branches pace what they cover, they do not fence the rest.</summary>
     [Fact]
-    public async Task A_read_no_branch_covers_sends_nothing()
+    public async Task A_read_no_branch_covers_is_still_asked()
     {
         var channel = new Counting();
         await using var target = new FathomTargetNode(Device, channel, [new SnmpVariableScope(O("1.3.6.1.2.1.1"), channel)]);
 
-        Assert.Empty(await DrainAsync(target.GetAsync([O("1.3.6.1.4.1.9.1.0")])));
-        Assert.Empty(channel.Asked);
+        Assert.Single(await DrainAsync(target.GetAsync([O("1.3.6.1.4.1.9.1.0")])));
+        Assert.Equal([O("1.3.6.1.4.1.9.1.0")], Assert.Single(channel.Asked));             // asked of the device, at the device's own words
     }
 }

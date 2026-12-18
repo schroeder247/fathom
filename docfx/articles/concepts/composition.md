@@ -45,10 +45,11 @@ fluently in code, or the YAML a file says for the same graph:
 <!-- snippet: composition-through-configuration -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
-    .Environment("lab", lab => lab.Scope("dc-a", scope => scope
-        .Target("core-1", "10.0.0.1")
-        .Target("core-2", "10.0.0.2")))
-    .Watch("up", watch => watch.WithInterval(TimeSpan.FromSeconds(10)).WithObjects("sysUpTime"));
+    .Environment("lab", lab => lab
+        .Variable("sysUpTime", up => up.WithInterval(TimeSpan.FromSeconds(10)))      // what every target beneath pulls
+        .Scope("dc-a", scope => scope
+            .Target("core-1", "10.0.0.1")
+            .Target("core-2", "10.0.0.2")));
 ```
 
 # [fathom.yaml](#tab/yaml)
@@ -58,13 +59,13 @@ FathomConfiguration configuration = new FathomConfiguration()
 Fathom:
   Environments:
     lab:
+      Variables:
+        - { Objects: [sysUpTime], Interval: 00:00:10 }   # what every target beneath pulls: the plane polls it
       Scopes:
         dc-a:
           Targets:
             - { Name: core-1, Address: 10.0.0.1 }
             - { Name: core-2, Address: 10.0.0.2 }
-  Watches:
-    up: { Interval: 00:00:10, Objects: [sysUpTime] }   # the monitor's plan, as a watch: the plane polls it
 ```
 
 ---

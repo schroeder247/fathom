@@ -243,7 +243,7 @@ public sealed class LdapAttributeMap
     /// <summary>Labels, one per value: <c>role=core</c>, or a bare <c>poe</c>.</summary>
     public string? Tags { get; set; } = "fathomTag";
 
-    /// <summary>Watches assigned to the device, by name, one per value.</summary>
+    /// <summary>Watch definitions pulled at the entry, by name, one per value: each becomes a variable with the definition's objects and pace.</summary>
     public string? Watches { get; set; } = "fathomWatch";
 
     /// <summary>Policies assigned to the device, by name, one per value.</summary>
@@ -311,8 +311,8 @@ public sealed class LdapAttributeMap
 /// <summary>
 /// <b>What a group means.</b> A directory already says who belongs to what; a group whose name starts with one
 /// of these prefixes assigns the rest of its name. <c>fathom-watch-ports</c> assigns the <c>ports</c> watch to
-/// every member, <c>fathom-policy-v3-only</c> the <c>v3-only</c> policy, <c>fathom-tag-core</c> the label
-/// <c>core</c> — the same assignment a node's <c>Watches:</c> makes, said where the organisation already says it.
+/// every member (its objects become a variable each member pulls), <c>fathom-policy-v3-only</c> the <c>v3-only</c> policy,
+/// <c>fathom-tag-core</c> the label <c>core</c> — the same assignment a node's <c>Variables:</c> and <c>Policies:</c> make, said where the organisation already says it.
 /// </summary>
 public sealed class LdapGroupMap
 {

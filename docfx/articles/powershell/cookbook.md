@@ -434,13 +434,12 @@ core-2
 
 ## 23. Watch values as they are polled
 
-A `Watches` section in the configuration starts polling; `Watch-SnmpValue` shows the samples as they arrive, and
+A variable on a level of the configuration starts polling; `Watch-SnmpValue` shows the samples as they arrive, and
 `-First` stops it.
 
 ```powershell
 $properties = @{
-    Environments = @{ lab = @{ Community = 'public'; Targets = @(@{ Name = 'core-1'; Address = '127.0.0.1:1161' }) } }
-    Watches      = @{ system = @{ Objects = @('sysName'); Interval = '1s' } }
+    Environments = @{ lab = @{ Community = 'public'; Variables = @(@{ Objects = @('sysName'); Interval = '1s' }); Targets = @(@{ Name = 'core-1'; Address = '127.0.0.1:1161' }) } }
 }
 Set-FathomContext -Properties $properties
 Watch-SnmpValue -First 1 | Format-Table -Property Target, Object, Value
@@ -467,11 +466,10 @@ Fathom:
       Targets:
       - Address: 127.0.0.1:1161
         Name: core-1
-  Watches:
-    system:
-      Objects:
-      - sysName
-      Interval: 00:00:01
+      Variables:
+      - Objects:
+        - sysName
+        Interval: 00:00:01
 ```
 
 ## 24. Turn an SNMPv3 passphrase into a key

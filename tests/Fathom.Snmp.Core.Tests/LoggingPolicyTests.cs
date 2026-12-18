@@ -49,11 +49,11 @@ public class LoggingPolicyTests
     { "Fathom": {
         "Environments": { "lab": {
             "Logging": { "Providers": { "Console": "Warning" } },
+            "Variables": [ { "Objects": [ "ifOperStatus.1" ], "Interval": "00:00:10" } ],
             "Scopes": { "dc-a": {
                 "Logging": { "Level": "Debug" },
                 "Targets": [ { "Name": "core-1", "Address": "10.0.0.1", "Logging": { "Kinds": { "Wire": "Trace" } } } ] } } } },
-        "Watches": { "ports": { "Objects": [ "ifOperStatus.1" ], "Interval": "00:00:10",
-                   "Rules": [ { "When": "Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", "Level": "Warning", "Message": "port 1 is down" },
+        "Watches": { "ports": { "Rules": [ { "When": "Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", "Level": "Warning", "Message": "port 1 is down" },
                               { "When": "Value.ToInt64() == 2", "Level": "Information", "Message": "a two" } ] } } } }
     """;
 
@@ -141,7 +141,7 @@ public class LoggingPolicyTests
     [Fact]
     public void A_rule_that_is_not_a_predicate_stops_the_deployment_with_the_path_to_it()
     {
-        const string Broken = """{ "Fathom": { "Environments": { "lab": { "Targets": [ { "Address": "10.0.0.1" } ] } }, "Watches": { "up": { "Objects": [ "sysUpTime.0" ], "Rules": [ { "When": "Value.ToInt64() >", "Message": "x" } ] } } } }""";
+        const string Broken = """{ "Fathom": { "Environments": { "lab": { "Targets": [ { "Address": "10.0.0.1" } ] } }, "Watches": { "up": { "Rules": [ { "When": "Value.ToInt64() >", "Message": "x" } ] } } } }""";
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind(Section(Broken)));
         Assert.Contains("Fathom:Watches:up:Rules:0:When", refused.Message, StringComparison.Ordinal);

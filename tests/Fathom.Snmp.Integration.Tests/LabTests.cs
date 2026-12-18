@@ -24,7 +24,7 @@ public sealed class LabTests(ITestOutputHelper output)
                 .Variable("system")                                                        // what every agent watches
                 .Scope("net", scope => scope.Discover(Lab.Network)))                       // the Discover block names no community
             .Policy("lab-net", p => p.Where($"In(\"{Lab.Network}\")").Modify(set => { set.Community = Lab.Community; set.Retries = 1; }))
-            .Watch("names", w => w.WithObjects("sysName.0"));
+            .Environment("lab", e => e.Variable("sysName.0"));
         using FathomContext context = FathomContext.From(configuration);
         await context.StartAsync();
 
@@ -50,7 +50,7 @@ public sealed class LabTests(ITestOutputHelper output)
         FathomConfiguration configuration = new FathomConfiguration()
             .Environment("sweep", sweep => sweep.WithInterval(TimeSpan.FromSeconds(3)).WithTimeout(TimeSpan.FromSeconds(1)).WithRetries(0)
                 .Scope("net", scope => scope.Discover(Lab.Network, d => d.Community = Lab.Community)))
-            .Watch("names", w => w.WithObjects("sysName.0"));
+            .Environment("sweep", e => e.Variable("sysName.0"));
         using FathomContext context = FathomContext.From(configuration);
         await context.StartAsync();
 

@@ -1213,6 +1213,39 @@ Pinned by `A_read_across_targets_answers_for_every_target_and_says_which_could_n
 `A_tick_that_fails_says_so_for_each_object_it_asked_and_the_cadence_goes_on`, and by
 `A_text_predicate_judges_a_failure_by_what_it_can_see`, beside the readers' own facts in `FailureAsDataTests`.
 
+### 5.9aj Variables pull, watches subscribe, nothing is in force everywhere (general I.1a, III.1, IV.5; amends 5.9a, 5.9r, 5.9aa)
+
+The maintainer, 2026-12-18, judging the configuration from a network administrator's seat ("the YAML is not
+understandable: what are watches, sinks and policies tied to?"), asked for the root cause to be fixed in the SDK model so
+the file, the fluent chain and the shell fall out of it, and chose (decision card) the split his own reading of the
+history gave: **a variable is what to pull, bound down the tree to the channel; a watch is a subscription to the
+environment's data, an `IAsyncEnumerable` over the plane; a policy is enforcement.**
+
+What it settles: since 5.9aa a watch both polled (`Objects`, `Interval`) and was assigned (`Watches: [name]`), beside
+variables that also refined polls (5.9a, 5.9r), so two words pulled and neither said where; an unassigned watch or
+policy was in force everywhere, a watch's `Where` widened its assignment instead of narrowing it, and a sink was fed
+every sample. Twenty-one stress shapes found each of those reading as the opposite of their intent.
+
+- **Pull.** `SnmpVariableOptions { Name, Objects, Interval, Stagger, ... }` on an environment, a scope or a target is the
+  only thing that polls. `FathomPull.Of`/`Settle` give a target its pulls: they add up going down, and the nearest
+  level naming an object re-paces it. The plane is `root.Observe(FathomPollPlan.Declared)`; no variable, no plane.
+  A branch carries words (cadence, enforcement), not a fence: a read of an object no variable covers is still asked.
+- **Subscribe.** `FathomWatchOptions { Where, Sinks, Rules }`; `FathomDataPlane.Watch(name)` is a watch's stream and
+  `Subscribe(watches)` keeps them across a reload. A sink is fed by the watches that name it.
+- **Nothing everywhere.** A policy is in force where a level assigns it. A policy no level assigns and a sink no watch
+  feeds are said at start (event 1038, `FathomLog.Unused`), not refused: a central library a directory assigns from
+  is legitimate, and a refusal would make every library entry a deployment error.
+- **The shell and the directory follow.** `-Variables` on the level cmdlets; `Watch-SnmpValue -Watch` and
+  `fathom watch --watch` read a watch. A directory's `fathomWatch` value names a definition entry (its objects and
+  cadence become the level's variable, its condition and rules a watch) or else the object to pull.
+- **Declined.** Folding variables into watches (one word for two jobs, the overlap this removes); `In:` lists on
+  definitions (the maintainer kept bindings on the scope, 2026-12-18); refusing unused definitions (above).
+
+Pinned by `WatchTests` (`A_variable_is_pulled_beneath_the_level_that_says_it_and_only_there`, `Variables_add_up_going_down`,
+`A_nearer_variable_repaces_the_same_object`, `Nothing_pulled_is_no_plane`, `A_watch_is_a_named_view_of_the_plane_and_polls_nothing`,
+`A_sink_no_watch_feeds_is_said`), `PolicyTests.A_policy_assigned_nowhere_is_in_force_nowhere_and_said` and
+`TargetReadTests.A_read_no_branch_covers_is_still_asked`.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health

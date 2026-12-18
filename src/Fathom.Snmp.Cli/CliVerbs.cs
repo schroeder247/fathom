@@ -408,12 +408,13 @@ internal sealed partial class CliApp
         return CliExit.Done;
     }, cancellationToken);
 
-    /// <summary><c>watch</c>: run the configuration's watches and print every sample until Ctrl-C.</summary>
+    /// <summary><c>watch</c>: print every sample the configuration's variables pull, or one watch's, until Ctrl-C.</summary>
     internal Task<int> WatchAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
-        if (reach.Context.Plane is not { } plane) throw new InvalidOperationException("watch: the configuration declares no watches; add a Watches: section");
+        if (reach.Context.Plane is not { } plane) throw new InvalidOperationException("watch: the configuration pulls nothing; give an environment, scope or target Variables: (the objects to pull)");
+        IAsyncEnumerable<SnmpVariableSample> watched = parse.GetValue(_syntax.WatchName) is { } name ? plane.Watch(name) : plane;   // an unknown name is refused before anything polls
         await reach.Context.StartAsync(cancellationToken).ConfigureAwait(false);
-        IAsyncEnumerable<SnmpVariableSample> samples = parse.GetValue(_syntax.Predicate) is { } predicate ? plane.Where(predicate) : plane;
+        IAsyncEnumerable<SnmpVariableSample> samples = parse.GetValue(_syntax.Predicate) is { } predicate ? watched.Where(predicate) : watched;
         await using CliRecordWriter output = Samples(parse);
         try
         {

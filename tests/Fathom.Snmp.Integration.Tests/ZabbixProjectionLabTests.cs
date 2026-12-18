@@ -26,9 +26,9 @@ public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
     public async Task The_environment_projected_into_zabbix_is_polled_on_every_device_and_reads_back_as_the_plan()
     {
         FathomConfiguration configuration = Lab.Configuration()
-            .Watch("system", w => w.WithObjects("sysUpTime.0", "sysName.0").WithInterval(TimeSpan.FromSeconds(30)))
-            .Watch("ports", w => w.WithObjects("ifTable").WithInterval(TimeSpan.FromSeconds(30))
-                .Rule("Object.Name == \"ifOperStatus\" && Value.ToInt64() == 2", LogLevel.Warning, "port is down"));
+            .Environment("lab", e => e.Variable("sysUpTime.0", v => v.WithObjects("sysName.0").WithInterval(TimeSpan.FromSeconds(30))))
+            .Environment("lab", e => e.Variable("ifTable", v => v.WithInterval(TimeSpan.FromSeconds(30))))
+            .Watch("ports", w => w.Rule("Object.Name == \"ifOperStatus\" && Value.ToInt64() == 2", LogLevel.Warning, "port is down"));
         // The environment is called after this test's host group, so a host lands where the test cleans up.
         FathomEnvironmentOptions lab = configuration.Environments["lab"];
         configuration.Environments.Remove("lab");
@@ -90,9 +90,10 @@ public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
             // The export read back is the plan: the same devices, the same objects, the same rule.
             FathomConfiguration imported = ZabbixTemplateImporter.Import(yaml, context.Mib);
             Assert.Equal(Lab.Agents.Count, imported.Environments[HostGroup].Targets.Count);
-            Assert.Equal(["ifTable", "system"], imported.Watches.Keys.Order(StringComparer.Ordinal));
-            Assert.Equal("port is down", Assert.Single(imported.Watches["ifTable"].Rules).Message);
-            Assert.Equal(["sysName.0", "sysUpTime.0"], imported.Watches["system"].Objects.Order(StringComparer.Ordinal));
+            IList<SnmpVariableOptions> pulled = imported.Environments[HostGroup].Targets[0].Variables;
+            Assert.Equal(["ifTable", "system"], pulled.Select(v => v.Name!).Order(StringComparer.Ordinal));
+            Assert.Equal("port is down", Assert.Single(imported.Watches.Values.SelectMany(w => w.Rules)).Message);
+            Assert.Equal(["sysName.0", "sysUpTime.0"], pulled.Single(v => v.Name == "system").Objects.Order(StringComparer.Ordinal));
         }
         finally
         {

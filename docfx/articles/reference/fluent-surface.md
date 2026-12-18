@@ -26,11 +26,12 @@ services.AddFathom(snmp =>
     snmp.AddUser("ops", AuthProtocol.HmacSha256, "auth-pass", PrivProtocol.Aes128, "priv-pass");
     snmp.Environments.Add("acme", acme => acme
         .WithTimeout(TimeSpan.FromSeconds(2))
+        .Variable("ifTable", ifs => ifs.WithInterval(TimeSpan.FromSeconds(30)))
         .Scope("hq", hq => hq
             .WithCommunity("hq-ro")
             .Assign("v3-for-core")
             .Target("core-1", "10.40.1.1", t => t.WithTags("role=core", "vendor=cisco"))));
-    snmp.Watches.Add("core-ifs", w => w.WithInterval(TimeSpan.FromSeconds(30)).WithObjects("ifTable").Where("Tag(\"role\") == \"core\""));
+    snmp.Watches.Add("core-ifs", w => w.Where("Scope == \"hq\""));
     snmp.Policies.Add("v3-for-core", p => p.Where("Tag(\"role\") == \"core\"").Modify(s => s.WithUser("ops")));
 });
 ```
@@ -46,6 +47,8 @@ Fathom:
   Environments:
     acme:
       Timeout: 00:00:02
+      Variables:
+        - { Objects: [ifTable], Interval: 00:00:30 }
       Scopes:
         hq:
           Community: hq-ro
@@ -53,7 +56,7 @@ Fathom:
           Targets:
             - { Name: core-1, Address: 10.40.1.1, Tags: { role: core, vendor: cisco } }
   Watches:
-    core-ifs: { Interval: 00:00:30, Objects: [ifTable], Where: Tag("role") == "core" }
+    core-ifs: { Where: Scope == "hq" }
   Policies:
     v3-for-core: { When: Tag("role") == "core", Effect: Modify, Set: { User: ops } }
 ```
@@ -82,10 +85,9 @@ the same as a lambda, which only code can hold.
 | `WithTimeout`, `WithRetries`, `WithMaxRepetitions`, `WithDeadline`, `WithInFlight`, `WithRate`, `WithBreaker` | the wire words, cascading to every device's channel |
 | `Scope(name, configure)` | `Scopes:{name}` — a scope beneath; the chain stays here, so a sibling follows |
 | `Target(name, address, configure)` | `Targets` |
-| `Variable(oidPrefix, configure)` | `Variables` — branches every target beneath watches, added to what the levels above watch |
+| `Variable(object, configure)` | `Variables` — what every target beneath pulls, added to what the levels above pull |
 | `Discover(service, configure)` | `Discover` — targets from a service: configuration's `Services:`, a hostname, a network |
 | `Assign(names...)` · `Exempt(names...)` | `Policies` · `Exempt` — policies in force beneath, or lifted beneath |
-| `WithWatches(names...)` | `Watches` — watches associated beneath |
 | `WithExchange(configure)` (an environment) | `Exchange` — its own sockets, `Bind` to the address that reaches it |
 
 | Verb on `SnmpTargetOptions` | Writes |
@@ -94,19 +96,19 @@ the same as a lambda, which only code can hold.
 | `WithCommunity`, `WithVersion`, `WithUser` | its credential |
 | `WithChannel(configure)` | `Channel` — `WithPort`, `WithTimeout`, `WithRetries`, `WithMaxRepetitions`, `WithBreaker`, `WithDeadline`, `WithInFlight`, `WithRate` |
 | `WithTags("role=core", "poe")` | `Tags` — what the device is, for a condition to select on |
-| `Variable(oidPrefix, configure)` | `Variables` — added to the levels above; a prefix named again re-paces that one branch |
-| `Assign`, `Exempt`, `Watch` | assignments at this device |
+| `Variable(object, configure)` | `Variables` — added to the levels above; an object named again re-paces it |
+| `Assign`, `Exempt` | policy assignments at this device |
 
 | Verb on `SnmpVariableOptions` | Writes |
 | --- | --- |
-| `WithInterval`, `WithStagger`, `WithLogging` | the branch's own cadence, the finest tree word |
-| `Assign`, `Exempt` | policies in force at this branch: a cadence enforced on it, or a denial |
+| `WithObjects(names...)` | `Objects` — more objects pulled at the same cadence |
+| `WithInterval`, `WithStagger`, `WithLogging` | the variable's own cadence, the finest tree word |
+| `Assign`, `Exempt` | policies in force on what it pulls: a cadence enforced on it, or a denial |
 
 | Verb on `FathomWatchOptions` | Writes |
 | --- | --- |
-| `WithInterval(interval)` · `WithStagger(stagger)` | `Interval` · `Stagger` — the watch's own cadence, which wins over the tree's |
-| `WithObjects(names...)` | `Objects` |
-| `Where(predicate)` · `Where(text)` | `Where` — which devices, wherever the tree put them |
+| `Where(predicate)` · `Where(text)` | `Where` — which samples, a predicate over the sample; it polls nothing |
+| `WithSinks(names...)` | `Sinks` — the sinks it feeds |
 | `Rule(when, level, message)` | `Rules` — a predicate over a sample, a level, a message |
 
 | Verb on `FathomConfiguration` (the root) | Writes |
@@ -119,7 +121,7 @@ the same as a lambda, which only code can hold.
 | `Observing(condition)` · `Observing(text)` | `Observed` — which samples put it in force, at the device that reported them |
 | `WithHolds(duration)` | `Holds` — how long it stays in force after the last matching sample |
 | `Modify(set)` | `Effect: Modify`, `Set` — `WithCommunity`, `WithVersion`, `WithUser`, the wire words, `WithInterval`, `WithStagger` |
-| `Append(add)` | `Effect: Append`, `Add` — `WithTags`, `WithWatches`, `Variable` |
+| `Append(add)` | `Effect: Append`, `Add` — `WithTags`, `Variable` |
 | `Deny()` | `Effect: Deny` |
 | `Audit(message, level)` | `Effect: Audit`, `Log` |
 
@@ -169,7 +171,7 @@ The DI verbs write the same graph, so a verb and a file compose in either order.
 | `ISnmpChannel` | `AsReadOnly()` · `WithinSubtree(subtrees)` · `GetAsync` · `WalkAsync` · `SetAsync` | [Channels and decorators](../concepts/channels-and-decorators.md) |
 | `ISnmpQueryable` (a channel, a node) | `ReadAsync(names)` · `SnapshotAsync(...)` — a set, or one set per target on a scope · `TableAsync(...)` | [The model](../concepts/model.md) |
 | `IAsyncEnumerable<SnmpVariableSample>` (a monitor, the plane, a walk) | the BCL's async LINQ · `Windows(width)` · `Paced()` · `Serve(...)` · `sink.WriteAsync(samples)` | [Streams and queries](../concepts/streams-and-queries.md) |
-| `FathomDataPlane` | `Where(string)` · `Select(string)` · `Log(logger, rules)` · `Windows(width)` · `Serve(...)` · `Current` · `Readers` · `Status` | [How watching works](../concepts/watching.md) |
+| `FathomDataPlane` | `Watch(name)` · `Subscribe(watches)` · `Watches` · `Where(string)` · `Select(string)` · `Log(logger, rules)` · `Windows(width)` · `Serve(...)` · `Current` · `Readers` · `Status` | [How watching works](../concepts/watching.md) |
 | `FathomMonitor` | `Current` · `Status` · `Readers` · `Leaves` · `StampedBy` · `Merge` | [How watching works](../concepts/watching.md) |
 | `SnmpVariableSampleBatch` | `For(target)` · `Subtree(branch)` | [How watching works](../concepts/watching.md) |
 | `SnmpVariableSet` | `Subtree(branch)` · `Diff(later)` · `Get<T>` · `TryGet<T>` · `ToNameDictionary()` · `Serve(...)` | [The model](../concepts/model.md) |

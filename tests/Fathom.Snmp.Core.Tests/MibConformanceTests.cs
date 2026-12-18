@@ -352,7 +352,7 @@ public sealed class MibConformanceTests
         await using ISnmpListener compliant = IdentityTests.Twin("core-1", Oid.Parse("1.3.6.1.2.1.31.2.2.3")).Serve();
         await using ISnmpListener plain = IdentityTests.Twin("edge-1", Oid.Parse("1.3.6.1.2.1.31.2.1.11")).Serve();
         await using FathomContext context = FathomContext.From(new FathomConfiguration()
-            .Environment("lab", lab => lab.Target("core-1", compliant.EndPoint.ToString()).Target("edge-1", plain.EndPoint.ToString()))
+            .Environment("lab", lab => lab.Assign("if-compliant", "if-general").Target("core-1", compliant.EndPoint.ToString()).Target("edge-1", plain.EndPoint.ToString()))
             .Policy("if-compliant", p => p.Where("Implements(\"ifCompliance3\")").Append(add => add.WithTags("if=compliant")))
             .Policy("if-general", p => p.Where("Implements(\"ifGeneralInformationGroup\")").Append(add => add.WithTags("general=yes"))));
 

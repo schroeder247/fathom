@@ -339,10 +339,10 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
     internal string? CompositionKey { get; set; }
 
     // What composition settled, and what the plane has since seen: the observed policies armed here, and the
-    // ones active right now, each with the object that matched and when. Every read of Watches, Enforced and
+    // ones active right now, each with the object that matched and when. Every read of Polled, Enforced and
     // Denied folds the two, so a route asked for after a sample is the route the sample made.
     private readonly System.Threading.Lock _observing = new();
-    private readonly HashSet<string> _watches = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<FathomPull> _pulls = [];
     private readonly Dictionary<string, Activation> _active = new(StringComparer.OrdinalIgnoreCase);
     private FathomPollOverrides? _cadence;
 
@@ -352,36 +352,52 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
     /// <summary>The observed policies armed at this device, by name — in force here, and applied by the plane sample by sample.</summary>
     public IReadOnlyList<string> Armed => [.. ArmedPolicies.Select(policy => policy.Name)];
 
-    /// <summary>What composition settled here: the watches in force, the cadence enforced, the observed policies armed.</summary>
-    internal void Composed(IReadOnlySet<string> watches, FathomPollOverrides? cadence, IReadOnlyList<FathomPolicy> armed)
+    /// <summary>What composition settled here: the variables this device polls, the cadence enforced, the observed policies armed.</summary>
+    internal void Composed(IReadOnlyList<FathomPull> pulls, FathomPollOverrides? cadence, IReadOnlyList<FathomPolicy> armed)
     {
         lock (_observing)
         {
-            _watches.Clear();
-            _watches.UnionWith(watches);
+            _pulls = pulls;
             _cadence = cadence;
             ArmedPolicies = armed;
         }
     }
 
     /// <summary>
-    /// The watches in force at this device, by name: assigned on the path above it, selected by their own
-    /// condition, appended by a policy — composed, or observed — or in force everywhere. The root routes each
-    /// watch's plan to the leaves that carry its name.
+    /// What this device polls of its own accord, each object once, at the cadence of the variable nearest it that
+    /// named it: the variables declared on the path above it and on its own row, the ones a policy appended — at
+    /// composition, or live, while an observed policy holds. What <see cref="FathomPollPlan.Declared"/> polls here.
     /// </summary>
-    public IReadOnlySet<string> Watches
+    public IReadOnlyList<FathomPull> Pulls
     {
         get
         {
             lock (_observing)
             {
-                if (_active.Count == 0) return _watches;
-                var all = new HashSet<string>(_watches, StringComparer.OrdinalIgnoreCase);
-                foreach (Activation activation in _active.Values) all.UnionWith(activation.Policy.Watches);
+                if (_active.Count == 0) return _pulls;
+                SnmpMib mib = Mib ?? SnmpMib.Default;
+                List<FathomPull> all = [.. _pulls];
+                foreach (Activation activation in _active.Values)
+                    if (activation.Policy.Effect is FathomPolicyEffect.Append)
+                        all.AddRange(FathomPull.Of(activation.Policy.Variables, mib));
                 return all;
             }
         }
     }
+
+    /// <summary>
+    /// <see cref="FathomPollPlan.Declared"/>, as this device answers it: one plan per variable it polls, each with that
+    /// variable's objects and, when it says one, its own cadence over the tree's. Empty for a device that polls nothing.
+    /// </summary>
+    /// <param name="declared">The declared plan as the levels above refined it.</param>
+    internal IEnumerable<FathomPollPlan> Declared(FathomPollPlan declared)
+        => Pulls.Select(pull => declared with
+        {
+            IsDeclared = false,
+            Objects = pull.Objects,
+            Interval = pull.Interval ?? declared.Interval,
+            IntervalFixed = declared.IntervalFixed || pull.Interval is not null,
+        });
 
     /// <inheritdoc/>
     public FathomPollOverrides? Enforced
@@ -526,8 +542,8 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
     /// <b>One PDU for the read, as for the poll.</b> Each branch keeps the objects it covers and the branches
     /// share one channel, so the slices are unioned and asked for together -- what <see cref="Observe"/> has
     /// always done per cadence, and what a read did not: three objects across three branches were three
-    /// datagrams to one device, each with its own round trip. Objects no branch covers are not asked, exactly
-    /// as before; a child that is not a branch answers for itself.
+    /// datagrams to one device, each with its own round trip. A branch carries words, not a fence: an object no
+    /// branch covers is asked in the same PDU. A child that is not a branch answers for itself.
     /// </remarks>
     public override IAsyncEnumerable<SnmpVariableSample> GetAsync(
         IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
@@ -535,13 +551,10 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
         ArgumentNullException.ThrowIfNull(objects);
         IReadOnlyList<SnmpObjectReference> asked = Mib?.Resolve(objects) ?? objects;
 
-        List<SnmpObjectReference> covered = [];
+        List<SnmpObjectReference> covered = [.. asked];
         List<IAsyncEnumerable<SnmpVariableSample>> others = [];
         foreach (IFathomNode child in Children)
-        {
-            if (child is SnmpVariableScope branch) covered.AddRange(branch.Mine(asked));
-            else others.Add(child.GetAsync(asked, cancellationToken));
-        }
+            if (child is not SnmpVariableScope) others.Add(child.GetAsync(asked, cancellationToken));
 
         IAsyncEnumerable<SnmpVariableSample> mine = covered.Count == 0
             ? AsyncEnumerable.Empty<SnmpVariableSample>()
@@ -550,6 +563,19 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
         // The target's own answer, then each child's that is not a branch, in order: the BCL's SelectMany over them.
         IAsyncEnumerable<SnmpVariableSample>[] answers = [mine, .. others];
         return others.Count == 0 ? mine : answers.ToAsyncEnumerable().SelectMany(answer => answer);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// One walk on the device's channel, whatever its branches: a branch carries words for a poll, never a fence
+    /// on what the device may be asked. A child that is not a branch walks for itself.
+    /// </remarks>
+    public override IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken cancellationToken = default)
+    {
+        SnmpObjectReference asked = Mib?.Resolve(root) ?? root;
+        IAsyncEnumerable<SnmpVariableSample> mine = _reads.WalkAsync(asked, cancellationToken).Select(sample => sample with { Target = sample.Target ?? Name });
+        IAsyncEnumerable<SnmpVariableSample>[] others = [.. Children.Where(child => child is not SnmpVariableScope).Select(child => child.WalkAsync(asked, cancellationToken))];
+        return others.Length == 0 ? mine : new[] { mine }.Concat(others).ToAsyncEnumerable().SelectMany(answer => answer);
     }
 
     /// <inheritdoc/>
@@ -566,19 +592,24 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
     /// <remarks>
     /// <b>The target is the micro-scheduler, and the collection is the batch.</b> This node's branches share
     /// one channel, so the branches due at one cadence become one poll carrying the union of their slices —
-    /// every due object in one PDU per tick, by composition. Nothing coalesces requests afterwards. A branch
-    /// that covers none of the plan contributes nothing; a child that is not a branch observes on its own.
+    /// every due object in one PDU per tick, by composition. Nothing coalesces requests afterwards. Each object
+    /// is the nearest branch's that covers it, taking that branch's words; an object no branch covers is polled
+    /// with the target's own. A child that is not a branch observes on its own.
+    /// <see cref="FathomPollPlan.Declared"/> is answered with this device's variables (<see cref="Pulls"/>).
     /// </remarks>
     public override FathomMonitor Observe(FathomPollPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        if (plan.IsDeclared) return FathomMonitor.Merge([.. Declared(plan).Select(Observe)]);
         if (Mib is not null) plan = plan with { Objects = Mib.Resolve(plan.Objects) };
         plan = Implemented(plan);
-        // The tree's word, then enforcement over it: a policy's cadence beats the watch's own and the tree's.
+        // The tree's word, then enforcement over it: a policy's cadence beats the variable's own and the tree's.
         FathomPollPlan mine = plan.With(PollOverrides).Enforce(Enforced);
 
         var batches = new Dictionary<FathomPollPlan, List<SnmpObjectReference>>();
         List<FathomMonitor> monitors = [];
+        // Each object to the nearest branch covering it -- the longest prefix -- so two branches that nest poll it once.
+        ILookup<int, SnmpObjectReference> owned = mine.Objects.ToLookup(Owner);
         for (int index = 0; index < Children.Count; index++)
         {
             FathomPollPlan slot = Slot(mine, index, Children.Count);
@@ -588,17 +619,36 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
                 continue;
             }
 
-            FathomPollPlan refined = branch.Refine(slot);
+            if (!owned.Contains(index)) continue;
+            FathomPollPlan refined = branch.Refine(slot with { Objects = [.. owned[index]] });
             if (refined.Objects.Count == 0) continue;
-            FathomPollPlan shape = refined with { Objects = FathomPollPlan.NoObjects };
-            if (!batches.TryGetValue(shape, out List<SnmpObjectReference>? objects)) batches[shape] = objects = [];
-            objects.AddRange(refined.Objects);
+            Batch(refined);
         }
+
+        // What no branch covers is still this device's to poll, with its own words: a variable never waits on a branch.
+        if (owned.Contains(-1)) Batch(mine with { Objects = [.. owned[-1]] });
 
         foreach ((FathomPollPlan shape, List<SnmpObjectReference> objects) in batches)
             monitors.Add(FathomPoll.Start(shape with { Objects = [.. objects.Distinct()] }, _reads, _clock, _polls, Name, _metrics));
 
         return FathomMonitor.Merge(monitors).StampedBy(Name, FathomTier.Target);
+
+        void Batch(FathomPollPlan refined)
+        {
+            FathomPollPlan shape = refined with { Objects = FathomPollPlan.NoObjects };
+            if (!batches.TryGetValue(shape, out List<SnmpObjectReference>? objects)) batches[shape] = objects = [];
+            objects.AddRange(refined.Objects);
+        }
+    }
+
+    // The index of the nearest branch covering an object -- the longest prefix -- or -1 when none does.
+    private int Owner(SnmpObjectReference @object)
+    {
+        int owner = -1, depth = -1;
+        for (int index = 0; index < Children.Count; index++)
+            if (Children[index] is ISnmpVariableScope branch && branch.Branch.Covers(@object) && branch.Branch.Oid.Length > depth)
+                (owner, depth) = (index, branch.Branch.Oid.Length);
+        return owner;
     }
 
     // RFC 2580 §6.5.2.3: what the device's own capabilities statement says it does not implement is never asked for. The

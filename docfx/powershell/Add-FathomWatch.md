@@ -10,22 +10,22 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Write an entry into the configuration's Watches section: which objects to poll, how often, at which targets, and the rules on what comes back.
+Write an entry into the configuration's Watches section: a named view of the samples the tree pulls, the sinks it feeds, and the rules on what it sees.
 
 ## SYNTAX
 
 ```
-Add-FathomWatch [-Name] <string> [-Objects] <string[]> [-Interval <timespan>] [-Stagger <timespan>]
- [-Where <string>] [-Rules <hashtable[]>] [-Configuration <FathomConfiguration>] [<CommonParameters>]
+Add-FathomWatch [-Name] <string> [[-Where] <string>] [-Sinks <string[]>] [-Rules <hashtable[]>]
+ [-Configuration <FathomConfiguration>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Add-FathomWatch writes the entry `Watches:<Name>` into the configuration it is given and hands the configuration on. The entry is the plan the context's plane polls: the objects (MIB names or OIDs; whole tables such as `ifTable` too), the interval and stagger, an optional -Where condition over the target, and -Rules that log a message when a sample matches.
+Add-FathomWatch writes the entry `Watches:<Name>` into the configuration it is given and hands the configuration on. A watch polls nothing: what is pulled, and how often, is what the levels' variables say (Add-FathomEnvironment, Add-FathomScope or Add-SnmpTarget -Variables). A watch is a subscription to those samples: -Where narrows them, -Sinks names the sinks it feeds, and -Rules log a message when a sample matches.
 
-An entry is polled at the targets it is assigned to: by name on a scope or a target (Add-FathomScope -Watches, Add-SnmpTarget -Watches), or by a policy that appends it (Add-FathomPolicy -Effect Append -Add @{ Watches = ... }). Once the configuration is the context, the plane polls it and `(Get-FathomContext).Plane.Current` holds the latest sample of every object.
+Once the configuration is the context, `Watch-SnmpValue -Watch <Name>` reads the watch's stream, and each sink named in -Sinks receives what the watch lets through. A sink no watch names receives nothing, and the context warns about it.
 
-The cmdlet writes; it never removes. When the configuration already declares the name, the objects given are added to the ones it has, the rules are appended, and -Interval, -Stagger and -Where replace theirs only when given.
+The cmdlet writes; it never removes. When the configuration already declares the name, the sinks and rules given are added to the ones it has, and -Where replaces its condition only when given.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -33,47 +33,36 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-New-FathomConfiguration | Add-FathomWatch -Name system -Objects sysName, sysUpTime | Export-FathomConfiguration -Path ./fathom.yaml
+New-FathomConfiguration | Add-FathomWatch -Name names -Where 'Object.Name == "sysName.0"' | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
 
 ```Output
 Fathom:
   Watches:
-    system:
-      Objects:
-      - sysName
-      - sysUpTime
+    names:
+      Where: Object.Name == "sysName.0"
 ```
 
-An entry named `system` that polls two objects at the interval of the level it is assigned to.
+A watch named `names` that sees the sysName samples only, wherever they are pulled.
 
 ### EXAMPLE 2
 ```powershell
 $configuration = Get-FathomContext | New-FathomConfiguration |
-    Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 1s |
-    Add-FathomScope -Environment lab -Path dc-a -Watches system
+    Add-FathomScope -Environment lab -Path dc-a -Variables sysName, sysUpTime -Interval 1s |
+    Add-FathomWatch -Name names -Where 'Object.Name == "sysName.0"'
 Set-FathomContext -Properties $configuration
-Start-Sleep -Seconds 3
-(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object | Format-Table Target, Object, Value
-(Get-FathomContext).Status | Format-List Polls, Answering, Broken
+Watch-SnmpValue -Watch names -First 2 | Sort-Object -Property Target | Format-Table Target, Object, Value
 ```
 
 ```Output
-Target Object            Value
------- ------            -----
-core-1 sysName.0         core-1
-core-1 sysUpTimeInstance 3.04:05:06
-core-2 sysName.0         core-2
-core-2 sysUpTimeInstance 3.04:05:06
-
-
-Polls     : 2
-Answering : 2
-Broken    : 0
+Target Object    Value
+------ ------    -----
+core-1 sysName.0 core-1
+core-2 sysName.0 core-2
 ```
 
-Assigned to the scope `dc-a`, the entry is polled at both switches: the plane holds the latest sample of each object, and the status counts the two polls, both answering.
+The scope `dc-a` pulls two objects from both switches every second; the watch `names` sees only the sysName samples among them.
 
 ### EXAMPLE 3
 ```powershell
@@ -83,47 +72,56 @@ $portDown = @{
     Message = 'port is down'
 }
 $configuration = New-FathomConfiguration |
-    Add-FathomWatch -Name ports -Objects ifTable -Interval 30s -Stagger 5s -Where 'Tag("role") == "core"' -Rules $portDown
+    Add-FathomEnvironment -Name lab -Variables ifTable -Interval 30s |
+    Add-FathomWatch -Name ports -Where 'Scope == "dc-a"' -Sinks audit -Rules $portDown |
+    Add-FathomSink -Name audit -Kind log
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
 
 ```Output
 Fathom:
+  Environments:
+    lab:
+      Interval: 00:00:30
+      Variables:
+      - Objects:
+        - ifTable
   Watches:
     ports:
-      Objects:
-      - ifTable
-      Interval: 00:00:30
-      Stagger: 00:00:05
-      Where: Tag("role") == "core"
+      Where: Scope == "dc-a"
+      Sinks:
+      - audit
       Rules:
       - When: Object.Name == "ifOperStatus" && Value.ToInt64() == 2
         Level: Warning
         Message: port is down
+  Sinks:
+    audit:
+      Kind: log
 ```
 
-A whole table every 30 seconds, the first ticks spread over five seconds, at the targets tagged `role=core` only, with a rule that logs a warning for a port whose operational status is down.
+The environment pulls the whole interface table every 30 seconds; the watch `ports` sees the samples from the scope `dc-a`, feeds them to the sink `audit`, and logs a warning for a port whose operational status is down.
 
 ### EXAMPLE 4
 ```powershell
 $configuration = New-FathomConfiguration |
-    Add-FathomWatch -Name system -Objects sysName -Interval 1m |
-    Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 30s
-$configuration.Watches['system'] | Format-List Objects, Interval
+    Add-FathomWatch -Name ports -Where 'Object.Name == "ifOperStatus"' -Sinks audit |
+    Add-FathomWatch -Name ports -Where 'Object.Name == "ifOperStatus" && Scope == "dc-a"' -Sinks pager
+$configuration.Watches['ports'] | Format-List Where, Sinks
 ```
 
 ```Output
-Objects  : {sysName, sysUpTime}
-Interval : 00:00:30
+Where : Object.Name == "ifOperStatus" && Scope == "dc-a"
+Sinks : {audit, pager}
 ```
 
-A second call with the same name adds the objects the entry does not have yet and replaces its interval.
+A second call with the same name adds the sinks the entry does not feed yet and replaces its condition.
 
 ## PARAMETERS
 
 ### -Name
-The entry's name: the key under `Watches:` in the configuration, and the name -Watches assigns by. Writing a name the configuration already has adds to that entry.
+The entry's name: the key under `Watches:` in the configuration, and the name Watch-SnmpValue -Watch reads it by. Writing a name the configuration already has adds to that entry.
 
 ```yaml
 Type: String
@@ -137,56 +135,26 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Objects
-What to poll: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs. Names tab-complete from the context's MIB. Added to the objects the entry already has.
+### -Where
+Which samples the watch sees, as a condition over a sample in the plane's grammar: `Object.Name == "ifOperStatus"`, `Scope == "dc-a"`, `Target.StartsWith("edge-")`, `Environment == "lab"`. Every sample when not given. Replaces the condition the entry has.
 
 ```yaml
-Type: String[]
+Type: String
 Parameter Sets: (All)
 Aliases:
 
-Required: True
+Required: False
 Position: 1
 Default value: None
 Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Interval
-How often the objects are polled, over the interval the level they are assigned to gives: seconds (`30`), a number with a unit (`30s`, `5m`), or a timespan (`00:00:30`).
+### -Sinks
+The sinks the watch feeds, by name (Add-FathomSink). A sink receives only what the watches that name it let through. Added to the sinks the entry already feeds.
 
 ```yaml
-Type: TimeSpan
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -Stagger
-How widely the first ticks are spread across the targets, so that a scope of many targets is not polled all at once: seconds, a number with a unit, or a timespan.
-
-```yaml
-Type: TimeSpan
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -Where
-Which of the targets it is assigned to the entry is polled at, as a condition over the target in the policy grammar: `Tag("role") == "core"`, `Name.StartsWith("edge-")`. Every assigned target when not given.
-
-```yaml
-Type: String
+Type: String[]
 Parameter Sets: (All)
 Aliases:
 
@@ -198,7 +166,7 @@ Accept wildcard characters: False
 ```
 
 ### -Rules
-Rules on the samples, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" && Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.
+Rules on the samples the watch sees, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" && Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.
 
 ```yaml
 Type: Hashtable[]

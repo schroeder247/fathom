@@ -22,7 +22,7 @@ node was composed from). The tiers are the same interface with a name for their 
 | Environment | `FathomEnvironment` (`IFathomEnvironment`): an address space, the `Mib`, `Observe` as a live merge; `FathomEnvironments` is the root over every environment, with `Reconcile`, `IdentifyAsync`, `ExploreAsync` | `Environment` |
 | Scope | `FathomScope` (`IFathomScope`): a named group; `Where`, `this[name]`, `Scopes`, `Targets` | `Scope` |
 | Target | `FathomTargetNode` (`IFathomTargetNode`): one device; `Target`, `Variables`, `Circuit` | `Target` |
-| Branch | `SnmpVariableScope` (`ISnmpVariableScope`): a subtree a target watches; `Branch`, `Refine(plan)` | — |
+| Branch | `SnmpVariableScope` (`ISnmpVariableScope`): a subtree a target pulls, with its cadence words; `Branch`, `Refine(plan)` | — |
 | Channel | `ISnmpChannel` (`SnmpChannel`, `V3SnmpChannel`): the wire, `GetAsync`/`WalkAsync`/`SetAsync` | — |
 
 ## Commands travel down
@@ -72,8 +72,9 @@ Every node holds its own live section as `IFathomNode.Configuration`.
 
 The graph has three layers under the root. `Environments` is the tree and answers *where a device is and
 how it is reached*: an address space, its words cascading down until the nearest one wins, settled once by
-`SnmpReach.Over`. `Watches` is the ask: a data collection rule, in force wherever it is assigned or its
-`Where` selects, its own cadence winning. `Policies` is enforcement: a condition and an effect, defined at the
+`SnmpReach.Over`, and its `Variables` say what every device beneath pulls, adding up level by level
+(`FathomPull.Settle`). `Watches` are subscriptions: named views of the one plane, narrowed by `Where`, feeding the
+sinks they name; they poll nothing. `Policies` is enforcement: a condition and an effect, defined at the
 root and assigned in the path; `FathomPolicies.Compile` settles each once when the configuration is read,
 `FathomPolicies.InForce` orders the ones in force at a node root first, and `FathomPolicies.Apply` runs them over
 the device the tree just settled, so the nearest assignment speaks last. One walk

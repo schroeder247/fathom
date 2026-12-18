@@ -162,10 +162,11 @@ public interface IFathomTargetNode : IFathomScope
     SnmpVariableScopeCollection Variables { get; }
 
     /// <summary>
-    /// The watches in force at this device, by name: assigned on the path above it, selected by their own
-    /// condition, appended by a policy, or in force everywhere. Decided when the tree was composed.
+    /// What this device polls of its own accord: its variables — declared on the path above it and on its own row, or
+    /// appended by a policy — each object once, at the nearest variable's cadence. What the data plane polls here.
+    /// Decided when the tree was composed, and while an observed policy holds.
     /// </summary>
-    IReadOnlySet<string> Watches { get; }
+    IReadOnlyList<FathomPull> Pulls { get; }
 
     /// <summary>The cadence the policies in force here enforce, over a watch's own and the tree's; <see langword="null"/> for none.</summary>
     FathomPollOverrides? Enforced { get; }

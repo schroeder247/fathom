@@ -67,8 +67,8 @@ A sink that takes only the samples -Where selects, with the `log` kind's own Lev
 ### EXAMPLE 3
 ```powershell
 $configuration = Get-FathomContext | New-FathomConfiguration |
-    Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 30s |
-    Add-FathomScope -Environment lab -Path dc-a -Watches system |
+    Add-FathomScope -Environment lab -Path dc-a -Variables sysName, sysUpTime -Interval 30s |
+    Add-FathomWatch -Name system -Sinks names |
     Add-FathomSink -Name names -Kind log -Where 'Object.Name == "sysName.0"' -Settings @{ Level = 'Warning' }
 Set-FathomContext -Properties $configuration
 (Get-FathomContext).Options.Sinks['names'] | Format-List Kind, Where, Settings
@@ -80,7 +80,7 @@ Where    : Object.Name == "sysName.0"
 Settings : {[Level, Warning]}
 ```
 
-The same sink over the lab's plane, beside a watch assigned to `dc-a`: it takes only the `sysName.0` samples, and the context's bound configuration holds it.
+The same sink over the lab's plane, fed by the watch `system` over what `dc-a` pulls: it takes only the `sysName.0` samples, and the context's bound configuration holds it.
 
 ### EXAMPLE 4
 ```powershell

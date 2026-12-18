@@ -64,10 +64,10 @@ public class ConfigurationTests
                     },
                     "Variables": [
                       {
-                        "OidPrefix": "1.3.6.1.2.1"
+                        "Objects": [ "1.3.6.1.2.1" ]
                       },
                       {
-                        "OidPrefix": "1.3.6.1.4.1",
+                        "Objects": [ "1.3.6.1.4.1" ],
                         "Interval": "00:00:05"
                       }
                     ]
@@ -76,7 +76,7 @@ public class ConfigurationTests
                     "Address": "10.0.0.2",
                     "Variables": [
                       {
-                        "OidPrefix": "ifTable"
+                        "Objects": [ "ifTable" ]
                       }
                     ]
                   }
@@ -330,10 +330,10 @@ public class ConfigurationTests
               "lab": {
                 "Variables": [
                   {
-                    "OidPrefix": "system"
+                    "Objects": [ "system" ]
                   },
                   {
-                    "OidPrefix": "ifTable",
+                    "Objects": [ "ifTable" ],
                     "Interval": "00:01:00"
                   }
                 ],
@@ -349,7 +349,7 @@ public class ConfigurationTests
                   "dc-b": {
                     "Variables": [
                       {
-                        "OidPrefix": "ifTable",
+                        "Objects": [ "ifTable" ],
                         "Interval": "00:00:05"
                       }
                     ],
@@ -359,7 +359,7 @@ public class ConfigurationTests
                         "Name": "core-2",
                         "Variables": [
                           {
-                            "OidPrefix": "1.3.6.1.4.1"
+                            "Objects": [ "1.3.6.1.4.1" ]
                           }
                         ]
                       }
@@ -399,7 +399,7 @@ public class ConfigurationTests
               "lab": {
                 "Variables": [
                   {
-                    "OidPrefix": "system"
+                    "Objects": [ "system" ]
                   }
                 ],
                 "Scopes": {
@@ -410,7 +410,7 @@ public class ConfigurationTests
                         "Name": "core-1",
                         "Variables": [
                           {
-                            "OidPrefix": "ifTable"
+                            "Objects": [ "ifTable" ]
                           }
                         ]
                       }
@@ -466,18 +466,18 @@ public class ConfigurationTests
             .AddFathom(Config("""
             {
               "Fathom": {
-                "Watches": {
-                  "counters": {
-                    "Objects": [
-                      "sysUpTime.0",
-                      "ifInOctets.1"
-                    ],
-                    "Interval": "00:00:05"
-                  }
-                },
                 "Environments": {
                   "lab": {
                     "Interval": "00:00:30",
+                    "Variables": [
+                      {
+                        "Objects": [
+                          "sysUpTime.0",
+                          "ifInOctets.1"
+                        ],
+                        "Interval": "00:00:05"
+                      }
+                    ],
                     "Scopes": {
                       "dc-a": {
                         "Targets": [
@@ -510,12 +510,14 @@ public class ConfigurationTests
     }
 
     [Fact]
-    public void A_configuration_with_no_watch_section_says_so_when_the_plane_is_asked_for()
+    public void A_configuration_that_pulls_nothing_says_so_when_the_plane_is_asked_for()
     {
-        ServiceProvider services = new ServiceCollection().AddFathom(Config(Deployment).GetSection("Fathom")).BuildServiceProvider();
+        ServiceProvider services = new ServiceCollection().AddFathom(Config("""
+            { "Fathom": { "Environments": { "lab": { "Targets": [ { "Address": "10.0.0.1" } ] } } } }
+            """).GetSection("Fathom")).BuildServiceProvider();
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => services.GetRequiredService<FathomDataPlane>());
-        Assert.Contains("watch", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("nothing is polled", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -686,7 +688,7 @@ public class ConfigurationTests
                             "Address": "10.0.0.1",
                             "Variables": [
                               {
-                                "OidPrefix": "acmeFans"
+                                "Objects": [ "acmeFans" ]
                               }
                             ]
                           }
