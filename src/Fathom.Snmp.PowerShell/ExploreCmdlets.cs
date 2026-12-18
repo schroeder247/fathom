@@ -200,6 +200,7 @@ public sealed class WatchSnmpValueCommand : FathomCmdlet
 {
     /// <summary>Which samples: <c>Object.Name == "ifOperStatus.1" &amp;&amp; Value == 2</c>.</summary>
     [Parameter(Position = 0)]
+    [PredicateTransformation]
     public string? Where { get; set; }
 
     /// <summary>The configuration's watch to read, by name: what it lets through, rather than every sample pulled.</summary>
@@ -249,5 +250,52 @@ internal static class SnmpPaths
         }
 
         return at;
+    }
+}
+
+/// <summary>
+/// <b>What is in force at a device, and the level that put it there:</b> every variable it pulls and every policy
+/// applied or armed there, each with where it was assigned — the answer to "why is this polled" and "why does this
+/// read with these words".
+/// </summary>
+/// <example>
+///   <code>Get-FathomInForce -Target core-1</code>
+/// </example>
+[Cmdlet(VerbsCommon.Get, "FathomInForce")]
+[OutputType(typeof(FathomInForce))]
+public sealed class GetFathomInForceCommand : FathomCmdlet
+{
+    /// <summary>The devices, by name in the context; wildcards match; every device when omitted.</summary>
+    [Parameter(Position = 0, ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
+    [Alias("Name")]
+    [ArgumentCompleter(typeof(SnmpTargetCompleter))]
+    [SupportsWildcards]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a PowerShell parameter: the shell binds a list of names to an array, as Get-Process -Name does")]
+    public string[]? Target { get; set; }
+
+    /// <summary>Only variables, or only policies.</summary>
+    [Parameter]
+    public FathomInForceKind? Kind { get; set; }
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord()
+    {
+        FathomContext context = Session;
+        WildcardPattern[] patterns = [.. (Target ?? ["*"]).Select(name => WildcardPattern.Get(name, WildcardOptions.IgnoreCase))];
+        bool any = false;
+        foreach (IFathomTargetNode node in context.Environments.Targets.Where(node => patterns.Any(pattern => pattern.IsMatch(node.Name))).OrderBy(node => node.Name, StringComparer.Ordinal))
+        {
+            any = true;
+            foreach (FathomInForce entry in node.InForce.Where(entry => Kind is null || entry.Kind == Kind))
+            {
+                var item = new PSObject(entry);
+                item.Properties.Add(new PSNoteProperty("Target", node.Name));
+                WriteObject(item);
+            }
+        }
+
+        // A name with no wildcard that matches nothing is a mistake worth saying; a pattern that matches nothing is an answer.
+        if (!any && Target is { } names && names.Any(name => !WildcardPattern.ContainsWildcardCharacters(name)))
+            WriteError(new ErrorRecord(new ItemNotFoundException($"'{string.Join("', '", names)}' is not a target in the context"), "TargetNotFound", ErrorCategory.ObjectNotFound, names));
     }
 }

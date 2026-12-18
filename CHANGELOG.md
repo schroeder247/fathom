@@ -6,6 +6,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Predicates as script blocks.** `Watch-SnmpValue -Where`, a watch's `-Where` and rule `When`, a policy's `-When` and
+  `-Observed` and a sink's `-Where` take a script block (`{ $_.Value -eq 'down' }`, `{ $_.Name -like 'core-*' }`) as well
+  as predicate text; comparison, `-like` prefixes and suffixes, `-in`, `-contains`, `-and`/`-or`/`-not`, tags and
+  caller variables translate to the predicate grammar, and anything without a counterpart is refused where it was written.
+
+- **`Get-FathomInForce`: what is in force at a device, and who put it there.** Every variable a device pulls and every
+  policy applied or armed there, each with the level that assigned it (`environment lab`, `scope lab/dc-a`,
+  `target row`); `-Target` takes names and wildcards or piped targets, `-Kind` narrows to variables or policies.
+
 - **A logging word written into a running context is in force at once.** The configuration's `Logging` words become the
   host's filter and buffer rules again whenever the context changes, not only at start.
 

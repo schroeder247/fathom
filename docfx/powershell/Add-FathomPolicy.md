@@ -32,8 +32,8 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-Add-FathomPolicy -Name core -When 'Name.StartsWith("core-")' -Effect Append -Add @{ Tags = @{ role = 'core' } } | Out-Null
-Add-FathomPolicy -Name slow -When 'Name == "core-2"' -Set @{ Timeout = '1s'; Retries = 3 } | Out-Null
+Add-FathomPolicy -Name core -When { $_.Name -like 'core-*' } -Effect Append -Add @{ Tags = @{ role = 'core' } } | Out-Null
+Add-FathomPolicy -Name slow -When { $_.Name -eq 'core-2' } -Set @{ Timeout = '1s'; Retries = 3 } | Out-Null
 Set-FathomEnvironment -Name lab -Policies core, slow | Out-Null
 (Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, Timeout, Retries, Tags
 ```
@@ -96,7 +96,7 @@ Accept wildcard characters: False
 ```
 
 ### -When
-Which devices, as a condition over a target: `Implements("LLDP-MIB")`, `Tag("role") == "core"`, `In("10.0.0.0/8")`, `Name.StartsWith("core-")`.
+Which devices, as a condition over a target: a scriptblock over `$_` (`{ $_.Implements('LLDP-MIB') }`, `{ $_.Tags.role -eq 'core' }`, `{ $_.Name -like 'core-*' }`), stored as the configuration's text, or that text itself (`Implements("LLDP-MIB")`, `In("10.0.0.0/8")`).
 
 ```yaml
 Type: String
@@ -111,7 +111,7 @@ Accept wildcard characters: False
 ```
 
 ### -Observed
-Which samples put it in force, for a policy that reacts to what a device reports.
+Which samples put it in force, for a policy that reacts to what a device reports: a scriptblock over the sample, or the configuration's text.
 
 ```yaml
 Type: String
