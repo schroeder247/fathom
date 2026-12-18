@@ -67,7 +67,7 @@ The scope `dc-a` pulls two objects from both switches every second; the watch `n
 ### EXAMPLE 3
 ```powershell
 $portDown = @{
-    When    = 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2'
+    When    = 'Object.Name == "ifOperStatus" && Value == 2'
     Level   = 'Warning'
     Message = 'port is down'
 }
@@ -94,7 +94,7 @@ Fathom:
       Sinks:
       - audit
       Rules:
-      - When: Object.Name == "ifOperStatus" && Value.ToInt64() == 2
+      - When: Object.Name == "ifOperStatus" && Value == 2
         Level: Warning
         Message: port is down
   Sinks:
@@ -167,7 +167,7 @@ Accept wildcard characters: False
 ```
 
 ### -Rules
-Rules on the samples the watch sees, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" && Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.
+Rules on the samples the watch sees, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" && Value == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.
 
 ```yaml
 Type: Hashtable[]

@@ -134,7 +134,7 @@ Fathom:
     counters:
       Where: Object.Name == "ifInOctets.1"
       Rules:                      # rules on the data are the plane's: every sample it sees, fully stamped
-        - When: Object.Name == "ifInOctets.1" && Value.ToInt64() > 19000
+        - When: Object.Name == "ifInOctets.1" && Value > 19000
           Level: Warning
           Message: a busy port
 

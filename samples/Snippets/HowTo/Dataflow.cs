@@ -36,7 +36,7 @@ internal static class Dataflow
     public static async Task FilterFromTextAsync(FathomDataPlane plane)
     {
         #region dataflow-filter-from-text
-        await foreach (SnmpVariableSample sample in plane.Where("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 18161").Take(1))
+        await foreach (SnmpVariableSample sample in plane.Where("Object.Name == \"ifInOctets.1\" && Value > 18161").Take(1))
             Console.WriteLine($"{sample.Target} {sample}");
         #endregion
     }
