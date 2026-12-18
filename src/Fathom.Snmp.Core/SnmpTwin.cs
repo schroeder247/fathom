@@ -123,6 +123,27 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
         while (!ImmutableInterlocked.InterlockedCompareExchange(ref _ordered, updated, ordered).Equals(ordered));
     }
 
+    /// <summary>
+    /// What it holds under <paramref name="subtree"/>, in OID order: a binary search to the first, then the sorted keys
+    /// until one leaves the subtree -- what a table read from a served twin costs, rather than a walk of everything.
+    /// </summary>
+    internal IEnumerable<SnmpVariableSample> Under(Oid subtree)
+    {
+        ImmutableArray<Oid> ordered = _ordered;
+        int at = ordered.BinarySearch(subtree);
+        for (int i = at >= 0 ? at : ~at; i < ordered.Length && ordered[i].StartsWith(subtree); i++)
+            if (_latest.TryGetValue(ordered[i], out SnmpVariableSample? sample)) yield return sample;
+    }
+
+    /// <summary>
+    /// Raised once a SET an agent serving this twin applied has been written, whole (RFC 3416 §4.2.5's phase 2 done):
+    /// what keeps an object the RFC derives from a table -- a row count -- in step with rows a manager made or destroyed.
+    /// </summary>
+    internal event Action? Set;
+
+    /// <summary>Say that a SET has been applied: <see cref="Set"/>.</summary>
+    internal void Applied() => Set?.Invoke();
+
     /// <summary>The latest sample of that object, if it holds one.</summary>
     internal bool TryGet(Oid oid, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SnmpVariableSample? sample)
         => _latest.TryGetValue(oid, out sample);

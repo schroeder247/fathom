@@ -167,6 +167,25 @@ answers `false` and is logged (event 1508). To let managers read this configurat
 `notify.ToVarbinds(targets)` from your agent: they are SNMP-TARGET-MIB's and SNMP-NOTIFICATION-MIB's rows, read-only.
 A community is never served; a v1 or v2c target's security name is served as its name.
 
+To let managers change it too, serve it writable with `ServeOn`. The rows become the agent's, and from then on the
+configuration reads them. A manager adds a destination with a `createAndGo` address and parameters row, turns traps
+into informs with `snmpNotifyType`, or filters a target through a profile, and the next notification follows:
+
+<!-- snippet: traps-and-informs-served -->
+```csharp
+var agent = new SnmpAgent(SnmpVariableSet.Empty(), writeCommunity: "private");
+var notify = new SnmpNotifyConfiguration()
+    .AddNotify("to-nms", tag: "nms", SnmpNotifyType.Inform)
+    .ServeOn(agent, targets);          // the rows are the agent's now, nonVolatile: a manager's SET changes them
+
+// Per notification: the senders the tables name as they stand.
+await SnmpNotifications.Trap(linkDown).SendAsync(
+    notify.Senders(context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()));
+```
+
+A row carries no secrets. A security name that names one of your targets takes its community or user. Any other v1
+or v2c security name is the community itself. A v3 one is a user of the store you hand `ServeOn`.
+
 ## 6. Send and receive under SNMPv3
 
 A `UsmEngine` beside the receiver makes it receive v3 too, the way one beside a listener makes an agent

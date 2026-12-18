@@ -103,6 +103,20 @@ internal static class TrapsAndInforms
         #endregion
     }
 
+    public static async Task ServedAsync(FathomContext context, Oid linkDown, SnmpTarget[] targets)
+    {
+        #region traps-and-informs-served
+        var agent = new SnmpAgent(SnmpVariableSet.Empty(), writeCommunity: "private");
+        var notify = new SnmpNotifyConfiguration()
+            .AddNotify("to-nms", tag: "nms", SnmpNotifyType.Inform)
+            .ServeOn(agent, targets);          // the rows are the agent's now, nonVolatile: a manager's SET changes them
+
+        // Per notification: the senders the tables name as they stand.
+        await SnmpNotifications.Trap(linkDown).SendAsync(
+            notify.Senders(context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()));
+        #endregion
+    }
+
     public static async Task V3Async(FathomContext context, Oid linkDown)
     {
         #region traps-and-informs-v3-receiver
