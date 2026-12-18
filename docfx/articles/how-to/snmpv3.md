@@ -196,6 +196,21 @@ await using var channel = new SnmpChannel(
 SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
 ```
 
+With many agents, say per target how each session is opened in an `SnmpTlsTargetMap`. It is RFC 6353's
+`snmpTlstmParamsTable` and `snmpTlstmAddrTable`: the certificate to present, and either the agent's pinned fingerprint
+or the identity its validated certificate must carry (`*` for any):
+
+<!-- snippet: snmpv3-tls-targets -->
+```csharp
+var tls = new SnmpTlsTargetMap([managerCertificate])
+    .Add("core-1", new SnmpTlsTarget(ServerFingerprint: SnmpTlsCertificateMap.FingerprintOf(agentCertificate)))
+    .Add("core-2", new SnmpTlsTarget(ServerIdentity: "core-2.example.net"));
+await using var exchange = new TlsSnmpExchange(tls.Options(agents));
+```
+
+`tls.ToVarbinds()` serves both tables, and `tls.ServeOn(agent)` serves them writable, so a manager pins an agent or
+changes the certificate presented to it with a SET.
+
 ### Discover the agent's engine
 
 A TSM manager has no USM discovery, so it names the context engine as RFC 5343's `localEngineID`, "the engine that
