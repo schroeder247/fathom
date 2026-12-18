@@ -14,6 +14,8 @@
       href: Save-FathomContext.md
     - name: Get-FathomConfiguration
       href: Get-FathomConfiguration.md
+    - name: Get-FathomInForce
+      href: Get-FathomInForce.md
 - name: The configuration, a noun at a time
   items:
     - name: Get-FathomEnvironment

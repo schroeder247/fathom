@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`Get-FathomInForce`: what is in force at a device, and who put it there.** Every variable a device pulls and every
+  policy applied or armed there, each with the level that assigned it (`environment lab`, `scope lab/dc-a`,
+  `target row`); `-Target` takes names and wildcards or piped targets, `-Kind` narrows to variables or policies.
+
 - **A logging word written into a running context is in force at once.** The configuration's `Logging` words become the
   host's filter and buffer rules again whenever the context changes, not only at start.
 
