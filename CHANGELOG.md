@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **SNMP-TLS-TM-MIB's outgoing tables (RFC 6353 §5.3.1, §7).** `SnmpTlsTargetMap` says, per target, which certificate a
+  TLS or DTLS session presents (`snmpTlstmParamsTable`) and how the agent is known: a pinned fingerprint, or an identity
+  its validated certificate must carry, `*` for any (`snmpTlstmAddrTable`). `Options(targets)` is what a
+  `TlsSnmpExchange` takes; `ToVarbinds()` serves both tables, and `ServeOn(agent)` serves them writable.
+
 - **Configuration tables a manager changes over SNMP.** `SnmpNotifyConfiguration.ServeOn(agent, targets)` and
   `SnmpTlsCertificateMap.ServeOn(agent)` serve SNMP-TARGET-MIB, SNMP-NOTIFICATION-MIB and `snmpTlstmCertToTSNTable` rows
   writable (`SnmpStorageType`, nonVolatile by default), and from then on read the rows the agent holds: a manager's SET
