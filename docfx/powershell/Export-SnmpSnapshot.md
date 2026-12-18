@@ -164,7 +164,7 @@ Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
+For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
 
 ```yaml
 Type: String

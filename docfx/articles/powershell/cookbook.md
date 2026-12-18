@@ -63,7 +63,7 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 - [19. Who is on the other end of each cable](#19-who-is-on-the-other-end-of-each-cable)
 - [20. Every cable in the lab](#20-every-cable-in-the-lab)
 - [21. Which address is at which MAC](#21-which-address-is-at-which-mac)
-- [22. Walk the lab as a drive](#22-walk-the-lab-as-a-drive)
+- [22. What a device implements](#22-what-a-device-implements)
 
 **Watch**
 - [23. Watch values as they are polled](#23-watch-values-as-they-are-polled)
@@ -407,26 +407,18 @@ Target             Address                                  PhysicalAddress   In
 core-1             10.40.0.9                                001A2B000009              1 Reachable
 ```
 
-## 22. Walk the lab as a drive
+## 22. What a device implements
 
-The context is also the `Fathom:` drive: environments, scopes and devices are folders, and beneath a device
-the MIB modules it implements, its neighbours and its ARP cache.
+The MIB modules a device implements, as it said when it was identified:
 
 ```powershell
-Get-ChildItem -Path Fathom:\lab\dc-a -Name
-Get-ChildItem -Path Fathom:\lab\dc-a\core-1 -Name
-Get-ChildItem -Path Fathom:\lab\dc-a\core-1\neighbors -Name
+(Get-SnmpIdentity -Target core-1).Modules
 ```
 
 ```Output
-core-1
-core-2
-neighbors
-arp
 IF-MIB
 IP-MIB
 LLDP-MIB
-core-2
 ```
 
 ## 23. Watch values as they are polled
@@ -435,10 +427,9 @@ A variable on a level of the configuration starts polling; `Watch-SnmpValue` sho
 `-First` stops it.
 
 ```powershell
-$properties = @{
-    Environments = @{ lab = @{ Community = 'public'; Variables = @(@{ Objects = @('sysName'); Interval = '1s' }); Targets = @{ 'core-1' = @{ Address = '127.0.0.1:1161' } } } }
-}
-Set-FathomContext -Properties $properties
+New-FathomContext | Set-FathomContext
+Add-FathomEnvironment -Name lab -Community public -Variables @{ Objects = 'sysName'; Interval = '1s' } | Out-Null
+Add-SnmpTarget -Name core-1 -Address 127.0.0.1:1161 -Environment lab | Out-Null
 Watch-SnmpValue -First 1 | Format-Table -Property Target, Object, Value
 ```
 
@@ -461,7 +452,8 @@ Fathom:
     lab:
       Community: '***'
       Variables:
-      - Objects:
+      - Name: sysName
+        Objects:
         - sysName
         Interval: 00:00:01
       Targets:

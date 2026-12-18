@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Collections;
+using System.Globalization;
 using System.Management.Automation;
 using Microsoft.Extensions.Configuration;
 
@@ -35,8 +36,8 @@ public sealed class ExportFathomConfigurationCommand : FathomCmdlet
     public FathomConfigurationFormat? Format { get; set; }
 
     /// <summary>
-    /// Write the credentials as they are, so the file can be read back by <c>Import-FathomConfiguration</c> and
-    /// compose the same tree. Without it every secret is written as <c>***</c> and the file is a description
+    /// Write the credentials as they are, so the file can be read back by <c>Set-FathomContext -Path</c> or
+    /// <c>New-FathomContext</c> and compose the same tree. Without it every secret is written as <c>***</c> and the file is a description
     /// of the estate rather than a working configuration.
     /// </summary>
     [Parameter]
@@ -71,53 +72,6 @@ public sealed class ExportFathomConfigurationCommand : FathomCmdlet
 }
 
 /// <summary>
-/// <b>A configuration from wherever it is</b> — a file in any format .NET's configuration reads (YAML, JSON or INI by
-/// extension, or a key-per-file directory), read where it lies with <c>Fathom__…</c> environment variables over it as a
-/// host reads its own; a hashtable declared in the shell; or JSON text. Each is read by its provider into the one
-/// <see cref="IConfiguration"/>, and bound and checked as a file is.
-/// </summary>
-[Cmdlet(VerbsData.Import, "FathomConfiguration", DefaultParameterSetName = "Path")]
-[OutputType(typeof(FathomConfiguration))]
-public sealed class ImportFathomConfigurationCommand : PSCmdlet
-{
-    /// <summary>The file, or a key-per-file directory.</summary>
-    [Parameter(Mandatory = true, Position = 0, ParameterSetName = "Path", ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
-    [Alias("PSPath", "FullName")]
-    public string Path { get; set; } = string.Empty;
-
-    /// <summary>The configuration as a hashtable, in the shape <c>Set-FathomContext -Properties</c> takes.</summary>
-    [Parameter(Mandatory = true, ParameterSetName = "Properties")]
-    [ConfigurationTransformation]
-    public IConfiguration Properties { get; set; } = null!;
-
-    /// <summary>
-    /// The configuration as JSON text: its own shape, as <c>Get-FathomConfiguration -AsHashtable | ConvertTo-Json</c> writes
-    /// it, or a whole file's, its <c>Fathom</c> root and all.
-    /// </summary>
-    [Parameter(Mandatory = true, ParameterSetName = "Json")]
-    public string Json { get; set; } = string.Empty;
-
-    /// <inheritdoc/>
-    protected override void ProcessRecord()
-    {
-        try
-        {
-            IConfiguration section = ParameterSetName switch
-            {
-                "Properties" => Properties,
-                "Json" => FathomConfigurationFiles.FromJson(Json),
-                _ => FathomConfigurationFiles.Read(GetUnresolvedProviderPathFromPSPath(Path), reloadOnChange: false).GetSection(FathomConfiguration.Section),   // a snapshot: an object, not a following
-            };
-            WriteObject(FathomConfiguration.Bind(section));
-        }
-        catch (Exception unreadable) when (unreadable is FormatException or ArgumentException or InvalidDataException)
-        {
-            ThrowTerminatingError(new ErrorRecord(unreadable, "ConfigurationUnreadable", ErrorCategory.InvalidData, ParameterSetName == "Json" ? Json : Path));
-        }
-    }
-}
-
-/// <summary>
 /// <b>The session's configuration — as written, or as in force with where each value came from.</b> Without a
 /// switch, the configuration the context was made from and written to since, its secrets withheld (the context's
 /// <c>Options</c>). With <c>-Effective</c>, every key in force with the source that supplied it — the file, the
@@ -135,8 +89,7 @@ public sealed class ImportFathomConfigurationCommand : PSCmdlet
 public sealed class GetFathomConfigurationCommand : FathomCmdlet
 {
     /// <summary>
-    /// The configuration as an ordered hashtable — the shape <c>Set-FathomContext -Properties</c> takes and a person writes
-    /// in the shell, so <c>ConvertTo-Json</c> and <c>ConvertFrom-Json -AsHashtable</c> carry it. Its secrets are <c>***</c>
+    /// The configuration as an ordered hashtable — the shape a person writes in the shell, so <c>ConvertTo-Json</c> and <c>ConvertFrom-Json -AsHashtable</c> carry it. Its secrets are <c>***</c>
     /// unless <c>-IncludeSecret</c>.
     /// </summary>
     [Parameter(Mandatory = true, ParameterSetName = "Hashtable")]
@@ -415,13 +368,19 @@ internal static class FathomVariableArgument
     // The keys that are lists: one value is a list of one, as the shell treats a lone item everywhere else.
     private static readonly string[] Lists = [nameof(SnmpVariableOptions.Objects), nameof(SnmpVariableOptions.Policies), nameof(SnmpVariableOptions.Exempt)];
 
+    // The keys that are intervals.
+    private static readonly string[] Intervals = [nameof(SnmpVariableOptions.Interval), nameof(SnmpVariableOptions.Stagger)];
+
     private static SnmpVariableOptions Bound(IDictionary said)
     {
         var keys = new Hashtable(StringComparer.OrdinalIgnoreCase);
         foreach (DictionaryEntry entry in said)
         {
             object? value = entry.Value is PSObject wrapped ? wrapped.BaseObject : entry.Value;
-            keys[entry.Key.ToString()!] = value is string one && Lists.Contains(entry.Key.ToString(), StringComparer.OrdinalIgnoreCase) ? new object[] { one } : value;
+            string key = entry.Key.ToString()!;
+            // An interval said as an operator says one ('30s'), the way every interval parameter binds it.
+            if (value is string text && Intervals.Contains(key, StringComparer.OrdinalIgnoreCase)) value = IntervalTransformationAttribute.Parse(text).ToString("c", CultureInfo.InvariantCulture);
+            keys[key] = value is string one && Lists.Contains(key, StringComparer.OrdinalIgnoreCase) ? new object[] { one } : value;
         }
 
         var variable = new SnmpVariableOptions();
@@ -431,7 +390,7 @@ internal static class FathomVariableArgument
         }
         catch (InvalidOperationException refused)
         {
-            throw new ArgumentException($"the variable {{ {string.Join("; ", said.Keys.Cast<object>())} }} does not bind: {refused.Message}", refused);
+            throw new ArgumentException($"the variable {{ {string.Join("; ", said.Keys.Cast<object>().Select(key => key.ToString()).Order(StringComparer.Ordinal))} }} does not bind: {refused.Message}", refused);
         }
 
         if (variable.Objects.Count == 0) throw new ArgumentException("a variable names the objects it pulls: Objects = 'sysUpTime', 'ifTable'");

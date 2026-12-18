@@ -76,8 +76,6 @@
       href: Set-SnmpIdentify.md
     - name: Export-FathomConfiguration
       href: Export-FathomConfiguration.md
-    - name: Import-FathomConfiguration
-      href: Import-FathomConfiguration.md
 - name: Read and write
   items:
     - name: Get-SnmpValue

@@ -42,7 +42,7 @@ docfx/
     concepts/               the model · the MIB and names · channels and decorators · watching ·
                             composition · components · streams and queries · where a fact is said · security
     how-to/                 one task per page, no theory, links to the concept; cli.md is the CLI reference
-    powershell/             the numbered learning path, 00 (a lab agent) to 13 (the drive), and its cookbook
+    powershell/             the numbered learning path, 00 (a lab agent) to 12 (build a configuration), and its cookbook
     reference/              the fluent surface · the feature catalog · the configuration file · MIBs as types ·
                             analysis · the directory · errors · diagnostics · RFC conformance (rendered from docs/)
     cookbook.md             recipes, first rungs first, every one a region of samples/Cookbook/Program.cs

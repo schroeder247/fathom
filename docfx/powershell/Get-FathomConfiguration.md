@@ -36,11 +36,11 @@ Get-FathomConfiguration [-Effective] -Target <String> [-Context <FathomContext>]
 
 ## DESCRIPTION
 
-Without a switch, Get-FathomConfiguration returns the configuration the context was made from and written to since: a FathomConfiguration, the same object Import-FathomConfiguration returns and the context's Options are, its secrets shown as `***`.
+Without a switch, Get-FathomConfiguration returns the configuration the context was made from and written to since: a FathomConfiguration, the same object the context's Options are, its secrets shown as `***`.
 
-With -AsHashtable it returns the configuration as an ordered hashtable in its own shape: the shape Set-FathomContext -Properties and Import-FathomConfiguration -Properties take, which PowerShell's own cmdlets carry. ConvertTo-Json writes it, ConvertFrom-Json -AsHashtable reads it back, and splatted it is Set-FathomContext's argument list, because that cmdlet's parameters are the configuration's keys. Its secrets are `***` unless -IncludeSecret is given.
+With -AsHashtable it returns the configuration as an ordered hashtable in its own shape, which PowerShell's own cmdlets carry: ConvertTo-Json writes it, and ConvertFrom-Json -AsHashtable reads it back. Its secrets are `***` unless -IncludeSecret is given.
 
-With -Effective it returns every key in force, one object per key, each with the source that supplied it: `file <path>` for a JSON or YAML file, `environment variables`, `command line`, `set in place` for a key written into the running context (Set-FathomContext with keys, or the context's Set method), `code` for a context made from a hashtable or an options graph, and `default` for a value nobody said that the configuration's types hold. Where two sources hold a key, the later one wins, as in any .NET configuration, and the one named is the winner.
+With -Effective it returns every key in force, one object per key, each with the source that supplied it: `file <path>` for a JSON or YAML file, `environment variables`, `command line`, `set in place` for a key written into the running context (a noun cmdlet, `$ctx['…']`, or the context's Set method), `code` for a context made from a hashtable or an options graph, and `default` for a value nobody said that the configuration's types hold. Where two sources hold a key, the later one wins, as in any .NET configuration, and the one named is the winner.
 
 With -Target it returns one target's settled words (Version, Community, User, Timeout, Retries, MaxRepetitions, Deadline, InFlight, Rate, Breaker, Interval, Stagger, its tags, the watches and policies in force), each with its origin in the tree: `default`, `environment <name>`, `scope <path>`, `target row`, or `policy <name>`; for a watch or a policy, why it is in force there.
 
@@ -175,23 +175,10 @@ Get-FathomConfiguration -AsHashtable | ConvertTo-Json -Depth 32
 
 The configuration as the shell's own hashtable, written by ConvertTo-Json; its community is withheld.
 
-### EXAMPLE 7
-```powershell
-$own = Get-FathomConfiguration -AsHashtable -IncludeSecret
-Set-FathomContext @own
-Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string]$_.Value }
-```
-
-```Output
-core-1
-```
-
-Splatted, the hashtable is Set-FathomContext's argument list: its keys are the cmdlet's parameters, so the context it sets is the same.
-
 ## PARAMETERS
 
 ### -AsHashtable
-Return the configuration as an ordered hashtable in its own shape, for ConvertTo-Json, splatting, or -Properties.
+Return the configuration as an ordered hashtable in its own shape, for ConvertTo-Json.
 
 ```yaml
 Type: SwitchParameter
@@ -292,6 +279,6 @@ With -Target: Setting, Value and Origin, one per settled word.
 
 [Set-FathomContext](Set-FathomContext.md)
 
-[Import-FathomConfiguration](Import-FathomConfiguration.md)
+[Export-FathomConfiguration](Export-FathomConfiguration.md)
 
 [about_Fathom](about_Fathom.md)

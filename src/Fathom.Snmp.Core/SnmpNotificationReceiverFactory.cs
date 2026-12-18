@@ -33,7 +33,7 @@ internal sealed class SnmpNotificationReceiverFactory(
     IUsmUserStore? users = null) : ISnmpNotificationReceiverFactory
 {
     // Each name's listener beside the words it was opened from: a name whose words change in place (a new Bind
-    // written through Set-FathomContext -Receivers) describes another socket, and is reopened on it.
+    // written into the context in place) describes another socket, and is reopened on it.
     private readonly ConcurrentDictionary<string, (Words Words, UdpSnmpNotificationReceiver Receiver)> _open =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _opening = new();

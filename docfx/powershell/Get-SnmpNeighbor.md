@@ -27,8 +27,6 @@ An SnmpNeighbor piped back into -Target is the device at the other end: the targ
 
 Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address (and for a neighbour reached by its management address), not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
-The same neighbours are a folder of the Fathom: drive: `Fathom:\lab\dc-a\core-1\neighbors`, where each neighbour that is a device in the tree carries the Path of that device.
-
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
 ## EXAMPLES
@@ -106,19 +104,6 @@ Read through an address, the local port is named `device`, since only a target o
 
 ### EXAMPLE 6
 ```powershell
-Get-ChildItem -Path Fathom:\lab\dc-a\core-1\neighbors -Name
-(Get-Item -Path Fathom:\lab\dc-a\core-1\neighbors\core-2).Path
-```
-
-```Output
-core-2
-Fathom:/lab/dc-a/core-2
-```
-
-The drive lists the same neighbours by system name, and a neighbour in the tree links to its one path there.
-
-### EXAMPLE 7
-```powershell
 Get-SnmpNeighbor -Target 127.0.0.1:1 -Timeout 1s
 ```
 
@@ -128,9 +113,9 @@ Get-SnmpNeighbor: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)
 
 A device that does not answer is a non-terminating error naming the address and the timeout.
 
-### EXAMPLE 8
+### EXAMPLE 7
 ```powershell
-Set-FathomContext -Properties @{}
+New-FathomContext | Set-FathomContext
 Get-SnmpNeighbor -Target 127.0.0.1:1162 | Get-SnmpNeighbor
 Get-SnmpNeighbor -Target 127.0.0.1:1161 | Get-SnmpNeighbor -Timeout 1s
 ```
@@ -220,7 +205,7 @@ Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3, for a device given by address: the name of a user the context declares (`Set-FathomContext -Security`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
+For SNMPv3, for a device given by address: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
 
 ```yaml
 Type: String
