@@ -16,7 +16,7 @@ Write an environment into the configuration: an address space, and the words eve
 
 ```
 Add-FathomEnvironment [-Name] <string> [-Community <string>] [-Version <SnmpVersion>] [-User <string>]
- [-Timeout <timespan>] [-Retries <int>] [-Interval <timespan>] [-Bind <string>] [-Variables <string[]>]
+ [-Timeout <timespan>] [-Retries <int>] [-Interval <timespan>] [-Bind <string>] [-Variables <Object[]>]
  [-Policies <string[]>] [-Configuration <FathomConfiguration>] [<CommonParameters>]
 ```
 
@@ -236,10 +236,10 @@ Accept wildcard characters: False
 ```
 
 ### -Variables
-What every target in the environment pulls: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, polled at the environment's interval. Names tab-complete from the context's MIB. Added to the variables the environment already has.
+What every target in the environment pulls: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, named after the object and polled at the environment's interval. A hashtable is one variable by its own keys, as the file's `Variables:` entry says it: `@{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' }`; a key a variable does not have is refused by its name. Names tab-complete from the context's MIB. Added to the variables the environment already has.
 
 ```yaml
-Type: String[]
+Type: Object[]
 Parameter Sets: (All)
 Aliases:
 

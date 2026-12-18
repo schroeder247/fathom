@@ -49,7 +49,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
     private readonly IAsyncEnumerable<SnmpVariableSample>? _source;
     private readonly IAsyncDisposable? _owned;
     private readonly Func<IEnumerable<SnmpVariableSample>>? _current;
-    private readonly (string Node, FathomTier Tier)? _stamp;
+    private readonly Func<SnmpVariableSample, SnmpVariableSample>? _stamp;
     private readonly LiveMerge? _live;
     private int _pumps;
     private int _disposed;
@@ -62,7 +62,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
         IAsyncEnumerable<SnmpVariableSample>? source,
         IAsyncDisposable? owned,
         Func<IEnumerable<SnmpVariableSample>>? current = null,
-        (string Node, FathomTier Tier)? stamp = null,
+        Func<SnmpVariableSample, SnmpVariableSample>? stamp = null,
         LiveMerge? live = null)
     {
         _children = children;
@@ -99,11 +99,22 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
     public FathomMonitor StampedBy(string node, FathomTier tier)
     {
         ArgumentNullException.ThrowIfNull(node);
-        return tier is FathomTier.None || IsEmpty ? this : new FathomMonitor([this], null, null, null, null, (node, tier));
+        return tier is FathomTier.None ? this : Stamping(sample => sample.StampedBy(node, tier));
     }
 
+    /// <summary>This monitor, stamping every sample as its target does: the target's name and tags.</summary>
+    /// <param name="target">The target.</param>
+    public FathomMonitor StampedBy(Snmp.SnmpTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return Stamping(sample => sample.StampedBy(target));
+    }
+
+    private FathomMonitor Stamping(Func<SnmpVariableSample, SnmpVariableSample> stamp)
+        => IsEmpty ? this : new FathomMonitor([this], null, null, null, null, stamp);
+
     private IEnumerable<SnmpVariableSample> Stamped(IEnumerable<SnmpVariableSample> samples)
-        => _stamp is { } stamp ? samples.Select(sample => sample.StampedBy(stamp.Node, stamp.Tier)) : samples;
+        => _stamp is { } stamp ? samples.Select(stamp) : samples;
 
     /// <summary>The identity: observes nothing, ends at once, vanishes in a merge.</summary>
     public static FathomMonitor Empty { get; } = new([], null, null, null);
@@ -257,7 +268,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
     // A child's stamp is applied before its parent's — the same order the query path stamps in.
     private Func<SnmpVariableSample, SnmpVariableSample>? Beneath(Func<SnmpVariableSample, SnmpVariableSample>? stamp)
         => _stamp is { } own
-            ? (stamp is null ? sample => sample.StampedBy(own.Node, own.Tier) : sample => stamp(sample.StampedBy(own.Node, own.Tier)))
+            ? (stamp is null ? own : sample => stamp(own(sample)))
             : stamp;
 
     // The one leaf beneath this node and the stamps on the way down to it, when the tree's only leaf is a source.

@@ -230,7 +230,27 @@ public class DataPlaneTests
         Assert.Equal(("lab", "dc-a", "core-1", "sysName.0"), (sample.Environment, sample.Scope, sample.Target, sample.Object.Name));
     }
 
-    private sealed class Wire : ISnmpQueryable
+    /// <summary>
+    /// <b>The target's tags travel with what it answered</b>, on a read and on a poll, so a watch selects by them as a
+    /// policy selects targets -- and a channel that named its target as it read is stamped all the same.
+    /// </summary>
+    [Fact]
+    public async Task A_target_stamps_its_tags_on_what_it_read_and_what_it_polled()
+    {
+        var core = new SnmpTarget { Name = "core-1", EndPoint = SnmpAddress.Parse("10.0.0.1"), Tags = System.Collections.Immutable.ImmutableDictionary<string, string>.Empty.Add("role", "core") };
+        await using var environment = new FathomEnvironment([FathomScope.Of("dc-a", [new FathomTargetNode(core, new Wire(named: "core-1"))])], name: "lab");
+
+        SnmpVariableSample read = await environment.GetAsync(["sysName.0"]).FirstAsync();
+        await using FathomMonitor monitor = environment.Observe(new FathomPollPlan(["sysName.0"], TimeSpan.FromMinutes(1)));
+        SnmpVariableSample polled = await monitor.FirstAsync();
+
+        Assert.Equal("core", read.Tag("role"));
+        Assert.Equal("core", polled.Tag("role"));
+        Assert.Null(read.Tag("site"));                                                          // absent reads as no match
+        Assert.True(await new[] { read }.ToAsyncEnumerable().Where("Tag(\"role\") == \"core\"").AnyAsync());
+    }
+
+    private sealed class Wire(string? named = null) : ISnmpQueryable
     {
         public async IAsyncEnumerable<SnmpVariableSample> GetAsync(
             IReadOnlyList<SnmpObjectReference> objects,
@@ -239,7 +259,7 @@ public class DataPlaneTests
             foreach (SnmpObjectReference o in objects)
             {
                 await Task.Yield();
-                yield return new SnmpVariableSample(o, SnmpValue.Integer(1), DateTimeOffset.UnixEpoch);
+                yield return new SnmpVariableSample(o, SnmpValue.Integer(1), DateTimeOffset.UnixEpoch) { Target = named };
             }
         }
 

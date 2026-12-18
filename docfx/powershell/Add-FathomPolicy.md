@@ -117,7 +117,8 @@ Fathom:
         Tags:
           lldp: yes
         Variables:
-        - Objects:
+        - Name: lldpRemTable
+          Objects:
           - lldpRemTable
 ```
 
@@ -228,7 +229,7 @@ Accept wildcard characters: False
 ```
 
 ### -Add
-What an Append policy adds, as a hashtable: `Variables`, one object or several (MIB names, tables or OIDs), each a variable the selected targets pull; `Tags`, a hashtable of labels. Other keys are ignored.
+What an Append policy adds, as a hashtable: `Variables`, one object or several (MIB names, tables or OIDs), each a variable the selected targets pull, or hashtables of a variable's own keys (`@{ Name = 'neighbours'; Objects = 'lldpRemTable', 'lldpLocPortTable' }`); `Tags`, a hashtable of labels. Other keys are ignored.
 
 ```yaml
 Type: Hashtable

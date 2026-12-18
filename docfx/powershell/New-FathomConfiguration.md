@@ -139,9 +139,11 @@ Fathom:
           - Address: 127.0.0.1:1162
             Name: core-2
           Variables:
-          - Objects:
+          - Name: sysName
+            Objects:
             - sysName
-          - Objects:
+          - Name: sysUpTime
+            Objects:
             - sysUpTime
 ```
 

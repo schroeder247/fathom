@@ -895,7 +895,7 @@ is the variables' business; which of it a consumer cares about is the watch's.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `Where` | expression | which samples, in the plane's `Where(string)` grammar: `Object.Name == "ifOperStatus.1"`, `Scope == "hq"`, `Target.StartsWith("core-")`; every sample when unset |
+| `Where` | expression | which samples, in the plane's `Where(string)` grammar: `Object.Name == "ifOperStatus.1"`, `Scope == "hq"`, `Target.StartsWith("core-")`, `Tag("role") == "core"` (the tags of the target it came from); every sample when unset |
 | `Sinks` | list of names | the sinks it feeds; a sink receives only what the watches naming it let through |
 | `Rules` | list | `When` (a predicate over a sample, in the same grammar), `Level`, `Message` |
 

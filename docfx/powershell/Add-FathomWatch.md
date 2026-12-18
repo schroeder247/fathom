@@ -85,7 +85,8 @@ Fathom:
     lab:
       Interval: 00:00:30
       Variables:
-      - Objects:
+      - Name: ifTable
+        Objects:
         - ifTable
   Watches:
     ports:
@@ -136,7 +137,7 @@ Accept wildcard characters: False
 ```
 
 ### -Where
-Which samples the watch sees, as a condition over a sample in the plane's grammar: `Object.Name == "ifOperStatus"`, `Scope == "dc-a"`, `Target.StartsWith("edge-")`, `Environment == "lab"`. Every sample when not given. Replaces the condition the entry has.
+Which samples the watch sees, as a condition over a sample in the plane's grammar: `Object.Name == "ifOperStatus"`, `Scope == "dc-a"`, `Target.StartsWith("edge-")`, `Tag("role") == "core"` (the tags of the target the sample came from), `Environment == "lab"`. Every sample when not given. Replaces the condition the entry has.
 
 ```yaml
 Type: String

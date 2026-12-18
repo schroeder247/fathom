@@ -158,6 +158,16 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
     /// <summary>The target that produced it, stamped by the target node.</summary>
     public string? Target { get; init; }
 
+    /// <summary>
+    /// <b>The tags of the target that produced it</b>, stamped with <see cref="Target"/> — so a watch selects by them
+    /// (<c>Tag("role") == "core"</c>) as a policy selects targets. Empty until a target node stamps the sample.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Tags { get; init; } = System.Collections.Immutable.ImmutableDictionary<string, string>.Empty;
+
+    /// <summary>The value of one of the target's tags, or <see langword="null"/> — as <see cref="Snmp.SnmpTarget.Tag"/> reads it.</summary>
+    /// <param name="key">The tag's name.</param>
+    public string? Tag(string key) => Tags.TryGetValue(key ?? throw new ArgumentNullException(nameof(key)), out string? value) ? value : null;
+
     /// <summary>The scope it belongs to, stamped by the scope node.</summary>
     public string? Scope { get; init; }
 
@@ -216,6 +226,18 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
         FathomTier.Environment => this with { Environment = Environment ?? node },
         _ => this,
     };
+
+    /// <summary>
+    /// This sample as its target node stamps it: the target's name and its tags. A channel names its target as it reads,
+    /// but only the node holds the target as the tree settled it, so the node stamps the tags of a sample its own
+    /// channel named; one another target named is left as it came.
+    /// </summary>
+    /// <param name="target">The target that produced it.</param>
+    public SnmpVariableSample StampedBy(Snmp.SnmpTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return Target is null || string.Equals(Target, target.Name, StringComparison.Ordinal) ? this with { Target = target.Name, Tags = target.Tags } : this;
+    }
 
     /// <summary>
     /// <b>The value as it reads</b> — an enumeration by its label, an OCTET STRING by its DISPLAY-HINT — by the
