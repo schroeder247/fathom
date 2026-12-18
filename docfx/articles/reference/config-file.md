@@ -1097,6 +1097,27 @@ Everything a file can carry is a key. Three things are not, deliberately, becaus
 An agent's richer state — a live twin, an implementation of your own, a VACM view — is supplied by
 `AddSnmpAgent`; a saved capture needs no code (`Serves`).
 
+## A file written before variables pulled
+
+Older files polled through watches (`Objects` and `Interval` under `Watches:`, `Watches: [name]` on a level) and
+held a watch or a policy no level named everywhere. The binder refuses those keys, naming them.
+`fathom config migrate` writes such a file again in the current shape, with the meaning it had:
+
+- a watch's objects become a variable named after it, on each level that assigned it, or on every environment when
+  none did; a policy that appended the watch appends the variable;
+- a watch's `Where` over targets becomes an `Append` policy of that variable, assigned at every environment, and the
+  watch keeps its rules;
+- a policy no level assigned is assigned at every environment, ahead of the ones already there, in name order;
+- when no watch names a sink, a watch `every` feeds every sink, as every sink was fed before;
+- a variable's `OidPrefix` becomes its `Objects`.
+
+It reads the file alone, without its environment's overlay or the environment's variables, so nothing from the
+machine running it is written in. Each change is said on stderr at its key. Comments are not carried over.
+
+```text
+fathom config migrate --config fathom.yaml --out fathom.migrated.yaml
+```
+
 ## Secrets
 
 Anything marked `[Secret]` (`FathomTaxonomy.Secret`) — communities, passphrases — is classified data.

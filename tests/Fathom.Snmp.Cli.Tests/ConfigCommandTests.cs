@@ -8,7 +8,8 @@ namespace Fathom.Cli.Tests;
 /// <b><c>fathom config</c>: what a configuration says once read, and whether it can be.</b> <c>show</c> prints every
 /// key in force with the source that supplied it, or one target's settled words with where each came from;
 /// <c>validate</c> answers 0 for a configuration that composes and 2 with the validator's own words for one that
-/// does not. Neither prints a secret.
+/// does not. Neither prints a secret. <c>migrate</c> writes an older file in the current shape -- the file's own keys,
+/// secrets included, since it is the file written again -- and says each change on stderr.
 /// </summary>
 public sealed class ConfigCommandTests : IDisposable
 {
@@ -109,5 +110,66 @@ public sealed class ConfigCommandTests : IDisposable
 
         Assert.Equal(2, code);
         Assert.Contains("Fathom:Environments:lab:Scopes:dc-a:MaxRepetitions", error, StringComparison.Ordinal);
+    }
+
+    private string Old => Write("""
+        Fathom:
+          Environments:
+            lab:
+              Scopes:
+                dc-a:
+                  Watches: [system]
+                  Targets:
+                    - Name: core-1
+                      Address: 127.0.0.1:1161
+          Watches:
+            system:
+              Objects: [sysName.0, sysUpTime.0]
+              Interval: 00:00:30
+        """, "old.yaml");
+
+    [Fact]
+    public async Task Migrate_writes_an_older_file_in_the_current_shape_and_says_each_change_on_stderr()
+    {
+        (int code, string output, string error) = await Cli.RunAsync("config", "migrate", "--config", Old);
+
+        Assert.Equal(0, code);
+        Assert.Contains("Variables:", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Watches:", output, StringComparison.Ordinal);
+        Assert.Contains("assigned watch 'system'", error, StringComparison.Ordinal);
+        Assert.Contains("comments are not carried over", error, StringComparison.Ordinal);
+
+        (int valid, _, _) = await Cli.RunAsync("config", "validate", "--config", Write(output, "migrated.yaml"));
+        Assert.Equal(0, valid);                                                                     // what it wrote loads
+    }
+
+    [Fact]
+    public async Task Migrate_reads_the_file_alone_and_writes_json_where_out_says()
+    {
+        string old = Old;
+        Write("""
+            Fathom:
+              Environments:
+                lab:
+                  Community: overlay-secret
+            """, "old.Production.yaml");
+        string into = Path.Combine(_folder, "migrated.json");
+
+        (int code, string output, _) = await Cli.RunAsync("config", "migrate", "--config", old, "--out", into);
+
+        Assert.Equal(0, code);
+        Assert.Empty(output);
+        string json = await File.ReadAllTextAsync(into);
+        Assert.Contains("\"Variables\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("overlay-secret", json, StringComparison.Ordinal);                    // the machine's overlay is not baked in
+    }
+
+    [Fact]
+    public async Task Migrate_says_a_file_in_the_current_shape_needs_nothing()
+    {
+        (int code, _, string error) = await Cli.RunAsync("config", "migrate", "--config", Lab);
+
+        Assert.Equal(0, code);
+        Assert.Contains("already in the current shape", error, StringComparison.Ordinal);
     }
 }

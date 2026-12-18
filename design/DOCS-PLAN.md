@@ -166,7 +166,7 @@ the configuration's section, and *watching* the practice), *listener* for the no
 `UdpSnmpListener` keeps its word), *notifier* (say sender), *session* (the runspace is the session; the root
 is the context), *transport* (say exchange). The CLI's commands are `get`, `walk`, `table`, `set`, `probe`, `describe`, `resolve`,
 `export`, and — with a configuration (`--config fathom.yaml`) — `identify`, `neighbors`, `links`, `watch`, `config show`,
-`config validate`; each mirrors
+`config validate`, `config migrate`; each mirrors
 a cmdlet (`get` is `Get-SnmpValue`, `probe` is `Test-SnmpTarget`, `describe` is `Get-SnmpMibNode`, `config show` is `Get-FathomConfiguration`), and its options
 are long words (`--community`, `--snmp-version`, `--timeout`, `--output`), never Net-SNMP's letters.
 

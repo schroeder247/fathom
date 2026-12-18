@@ -222,6 +222,8 @@ internal sealed class CliSyntax
 
     public Option<string?> SnapshotOut { get; } = new("--out") { Description = "The .snmprec file to write; standard output when omitted." };
 
+    public Option<string?> MigrateOut { get; } = new("--out") { Description = "The file to write the migrated configuration to, .yaml or .json; YAML on standard output when omitted.", HelpName = "path" };
+
     public Argument<string> Recording { get; } = new("recording") { Description = "A .snmprec file: fathom snapshot's, snmpsim's or LibreNMS's." };
 
     public Option<string> Listen { get; } = new("--listen") { Description = "Where to answer, address:port.", DefaultValueFactory = _ => "127.0.0.1:1161" };
@@ -378,7 +380,11 @@ internal sealed class CliSyntax
         Command validate = Define("validate", "Whether a configuration composes: exit 0, or 2 with what is wrong and where.", verbs.ConfigValidateAsync,
             [], [Config, Mibs],
             "fathom config validate --config fathom.yaml");
-        Command config = new("config", "Read a Fathom configuration back: what is in force and where it came from, and whether it composes.") { show, validate };
+        Command migrate = Define("migrate", "A configuration written before variables pulled, rewritten in the current shape with the meaning it had: each change said on stderr.", verbs.ConfigMigrateAsync,
+            [], [MigrateOut, Config],
+            "fathom config migrate --config fathom.yaml",
+            "fathom config migrate --config fathom.yaml --out fathom.migrated.yaml");
+        Command config = new("config", "Read a Fathom configuration back -- what is in force and where it came from, and whether it composes -- or migrate an older one.") { show, validate, migrate };
 
         Command import = Define("import", "Compile MIB text into a signed assembly of its types, in a scope's cache: its names resolve in every later run, and a configuration that names the text has its types (Import-SnmpMib).", verbs.MibImportAsync,
             [MibSource], [MibScope],
@@ -406,7 +412,7 @@ internal sealed class CliSyntax
         Examples[mib] = ["fathom mib import ./vendor-mibs", "fathom mib list", "fathom mib verify"];
         MibScope.AcceptOnlyFromAmong("current-user", "all-users");
         MibScopeOnly.AcceptOnlyFromAmong("current-user", "all-users");
-        Examples[config] = ["fathom config show --config fathom.yaml", "fathom config validate --config fathom.yaml"];
+        Examples[config] = ["fathom config show --config fathom.yaml", "fathom config validate --config fathom.yaml", "fathom config migrate --config fathom.yaml"];
 
         Command completion = Define("completion", "Print the script that completes fathom's commands, options, option values and MIB names in a shell.", verbs.CompletionAsync,
             [Shell], [],
@@ -420,7 +426,7 @@ internal sealed class CliSyntax
             [Line], [Position]);
         complete.Hidden = true;
 
-        foreach (Command needsConfiguration in new[] { identify, neighbors, links, watch, show, validate })
+        foreach (Command needsConfiguration in new[] { identify, neighbors, links, watch, show, validate, migrate })
             needsConfiguration.Validators.Add(result => RequireConfiguration(result));
         export.Validators.Add(result =>
         {

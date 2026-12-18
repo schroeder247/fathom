@@ -5,7 +5,7 @@
 reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
 MIB says of an object, `resolve` turns a name into an OID and back, and `export` writes a monitoring template, and `snapshot` and `serve` record a device and play it back.
 With a configuration, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
-`config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
+`config validate` read it back, `config migrate` rewrites an older file,, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
 
 ## Prerequisites
@@ -694,6 +694,16 @@ Output:
 
 ```text
 samples/Lab/lab.yaml: valid -- 2 target(s) in 1 environment(s)
+```
+
+`config migrate` writes a file from before variables pulled (a watch with `Objects`, a level's `Watches: [name]`) in
+the current shape, with the meaning it had. YAML goes to standard output, or to `--out` (`.yaml` or `.json`), and each
+change is said on stderr at its key. It reads the file alone, without the overlay or the environment, and comments are
+not carried over. [The configuration file](../reference/config-file.md#a-file-written-before-variables-pulled) lists
+what it changes.
+
+```text
+fathom config migrate --config fathom.yaml --out fathom.migrated.yaml
 ```
 
 ## Vendor names
