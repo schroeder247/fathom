@@ -383,7 +383,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "Auth": { "enum": ["None", "HmacMd5", "HmacSha1", "HmacSha256", "HmacSha384", "HmacSha512"] },
+        "Auth": { "enum": ["None", "HmacMd5", "HmacSha1", "HmacSha224", "HmacSha256", "HmacSha384", "HmacSha512"] },
         "AuthKey": { "type": "string" },
         "AuthPassword": { "type": "string" },
         "Name": { "type": "string", "x-required": true },

@@ -15,6 +15,8 @@ public enum AuthProtocol : byte
     HmacMd5 = 1,
     /// <summary>HMAC-SHA-96 (RFC 3414).</summary>
     HmacSha1 = 2,
+    /// <summary>usmHMAC128SHA224 (RFC 7860).</summary>
+    HmacSha224 = 3,
     /// <summary>usmHMAC192SHA256 (RFC 7860).</summary>
     HmacSha256 = 4,
     /// <summary>usmHMAC256SHA384 (RFC 7860).</summary>
@@ -56,6 +58,7 @@ public static class UsmCrypto
     {
         AuthProtocol.HmacMd5 => new AuthSpec(HashAlgorithmName.MD5, 12),
         AuthProtocol.HmacSha1 => new AuthSpec(HashAlgorithmName.SHA1, 12),
+        AuthProtocol.HmacSha224 => new AuthSpec(UsmDigest.Sha224Name, 16),
         AuthProtocol.HmacSha256 => new AuthSpec(HashAlgorithmName.SHA256, 24),
         AuthProtocol.HmacSha384 => new AuthSpec(HashAlgorithmName.SHA384, 32),
         AuthProtocol.HmacSha512 => new AuthSpec(HashAlgorithmName.SHA512, 48),
@@ -68,6 +71,7 @@ public static class UsmCrypto
     {
         "MD5" => 16,
         "SHA1" => 20,
+        "SHA224" => 28,
         "SHA256" => 32,
         "SHA384" => 48,
         _ => 64,
@@ -132,7 +136,7 @@ public static class UsmCrypto
 
     private static byte[] ExpandPassword(HashAlgorithmName hash, ReadOnlySpan<byte> password)
     {
-        using IncrementalHash hasher = IncrementalHash.CreateHash(hash);
+        using UsmDigest hasher = UsmDigest.CreateHash(hash);
         Span<byte> block = stackalloc byte[64];
         const int total = 1 << 20; // 1,048,576 bytes, a whole multiple of 64
         int p = 0;
@@ -149,14 +153,14 @@ public static class UsmCrypto
 
     private static byte[] Hash(HashAlgorithmName hash, ReadOnlySpan<byte> data)
     {
-        using IncrementalHash hasher = IncrementalHash.CreateHash(hash);
+        using UsmDigest hasher = UsmDigest.CreateHash(hash);
         hasher.AppendData(data);
         return hasher.GetHashAndReset();
     }
 
     private static byte[] Localize(HashAlgorithmName hash, byte[] ku, ReadOnlySpan<byte> engineId)
     {
-        using IncrementalHash hasher = IncrementalHash.CreateHash(hash);
+        using UsmDigest hasher = UsmDigest.CreateHash(hash);
         hasher.AppendData(ku);
         hasher.AppendData(engineId);
         hasher.AppendData(ku);
@@ -247,7 +251,7 @@ public static class UsmCrypto
         AuthSpec spec = Spec(protocol);
         ArgumentOutOfRangeException.ThrowIfLessThan(destination.Length, spec.MacLength, nameof(destination));
         Span<byte> full = stackalloc byte[LongestHmac];
-        CryptographicOperations.HmacData(spec.Hash, localizedKey, wholeMessage, full);
+        UsmDigest.HmacData(spec.Hash, localizedKey, wholeMessage, full);
         full[..spec.MacLength].CopyTo(destination);
         return spec.MacLength;
     }
@@ -285,7 +289,7 @@ public static class UsmCrypto
         ArgumentOutOfRangeException.ThrowIfGreaterThan(length, 48);
         AuthSpec spec = Spec(protocol);
         ArgumentOutOfRangeException.ThrowIfLessThan(destination.Length, spec.MacLength, nameof(destination));
-        using IncrementalHash hmac = IncrementalHash.CreateHMAC(spec.Hash, localizedKey);
+        using UsmDigest hmac = UsmDigest.CreateHMAC(spec.Hash, localizedKey);
         hmac.AppendData(message[..field]);
         Span<byte> zeros = stackalloc byte[48];
         zeros.Clear();                                                   // stack memory is not zeroed under SkipLocalsInit
@@ -533,7 +537,9 @@ internal sealed class UsmPrimitives(Func<HashAlgorithmName, bool> hash, Func<boo
 
     /// <summary>This host. Each primitive is tried once: the answer is a fact about the provider, not about the moment.</summary>
     public static UsmPrimitives Host { get; } = new(
-        static algorithm => Hashes.GetOrAdd(algorithm, static name => Offers(() => CryptographicOperations.HashData(name, []))),
+        // SHA-224 is computed here, not asked of the provider (UsmDigest), so it is offered wherever this code runs.
+        static algorithm => algorithm == UsmDigest.Sha224Name
+            || Hashes.GetOrAdd(algorithm, static name => Offers(() => CryptographicOperations.HashData(name, []))),
         static () => Des.Value);
 
     /// <summary>Whether the hash <paramref name="protocol"/> is built on is offered; no authentication needs none.</summary>

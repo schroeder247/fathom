@@ -40,11 +40,13 @@ protocols the code supports:
 | `None` | | | `None` | |
 | `HmacMd5` | 3414 | | `Des` | 3414 (CBC-DES) |
 | `HmacSha1` | 3414 | | `Aes128` | 3826 |
-| `HmacSha256` | 7860 | | `Aes192`, `Aes256` | draft-blumenthal-aes-usm-04 key extension |
-| `HmacSha384` | 7860 | | `Aes192Reeder`, `Aes256Reeder` | the Reeder key extension (Cisco-class devices) |
+| `HmacSha224` | 7860 | | `Aes192`, `Aes256` | draft-blumenthal-aes-usm-04 key extension |
+| `HmacSha256` | 7860 | | `Aes192Reeder`, `Aes256Reeder` | the Reeder key extension (Cisco-class devices) |
+| `HmacSha384` | 7860 | | | |
 | `HmacSha512` | 7860 | | | |
 
-SHA-224 is absent because the BCL ships no `HMACSHA224`. AES-192 and AES-256 are not in an RFC; two
+The BCL ships no SHA-224, so `HmacSha224` is the one hash Fathom computes itself, held to the published test
+vectors. AES-192 and AES-256 are not in an RFC; two
 key-extension dialects exist in the field, and both are offered because a wrong dialect authenticates and
 then fails to decrypt.
 

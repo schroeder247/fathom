@@ -23,7 +23,7 @@ blocks a deployment some users need, **Low** is completeness.
 | 9 | ~~Context engine ID discovery~~ Done (PR 21): `ContextEngineIdAsync`; the snmpEngine group served by `UsmEngine` and `WithEngine` | 5343 | Low | Reaching a context through a proxy without knowing its engine | One extra GET of `snmpEngineID.0` in the `localEngineID` context |
 | 10 | ~~TCP transport mapping~~ Done (PR 17) | 3430 | Low | SNMP over TCP (rare outside TLS) | The same stream substrate TSM needs |
 | 11 | ~~`TestAndIncr` and `StorageType` semantics~~ Done (PR 12) | 2579 | Low | Advisory locking and persistence of rows | Fall out of the RowStatus work |
-| 12 | HMAC-SHA-224 auth | 7860 | Low | One rarely used auth protocol | Not in the BCL; stays omitted |
+| 12 | ~~HMAC-SHA-224 auth~~ Done (PR 27; Thomas chose to build it, 2026-12-18) | 7860 | Low | One rarely used auth protocol | Not in the BCL: an internal `Sha224` under `UsmDigest`, verified against FIPS 180-4 and RFC 4231 vectors |
 
 ## Order of work
 

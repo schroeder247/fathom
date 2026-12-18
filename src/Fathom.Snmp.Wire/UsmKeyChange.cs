@@ -134,7 +134,7 @@ public static class UsmKeyChange
     // segment takes as many octets of temp as remain.
     private static void Mask(AuthProtocol protocol, ReadOnlySpan<byte> oldKey, ReadOnlySpan<byte> random, ReadOnlySpan<byte> input, Span<byte> output)
     {
-        using var hash = IncrementalHash.CreateHash(UsmCrypto.HashOf(protocol));
+        using var hash = UsmDigest.CreateHash(UsmCrypto.HashOf(protocol));
         byte[] temp = oldKey.ToArray();
         try
         {

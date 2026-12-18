@@ -383,7 +383,7 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
             details["securitylevel"] = user.Priv is not PrivProtocol.None ? "AUTHPRIV" : user.Auth is not AuthProtocol.None ? "AUTHNOPRIV" : "NOAUTHNOPRIV";
             if (user.Auth is not AuthProtocol.None)
             {
-                details["authprotocol"] = user.Auth switch { AuthProtocol.HmacMd5 => "MD5", AuthProtocol.HmacSha1 => "SHA1", AuthProtocol.HmacSha256 => "SHA256", AuthProtocol.HmacSha384 => "SHA384", _ => "SHA512" };
+                details["authprotocol"] = user.Auth switch { AuthProtocol.HmacMd5 => "MD5", AuthProtocol.HmacSha1 => "SHA1", AuthProtocol.HmacSha224 => "SHA224", AuthProtocol.HmacSha256 => "SHA256", AuthProtocol.HmacSha384 => "SHA384", _ => "SHA512" };
                 details["authpassphrase"] = "{$SNMPV3_AUTHPASS}";
             }
 
