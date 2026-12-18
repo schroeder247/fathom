@@ -16,7 +16,7 @@ namespace Fathom.PowerShell;
 /// </remarks>
 [Cmdlet(VerbsCommunications.Receive, "SnmpTrap")]
 [OutputType(typeof(SnmpNotification))]
-public sealed class ReceiveSnmpTrapCommand : PSCmdlet
+public sealed class ReceiveSnmpTrapCommand : FathomCmdlet
 {
     /// <summary>The receiver, by its name in the context; the only one the context declares when omitted.</summary>
     [Parameter(Position = 0)]
@@ -36,7 +36,7 @@ public sealed class ReceiveSnmpTrapCommand : PSCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
+        FathomContext context = Session;
         string name = Receiver ?? Declared(context);
         ISnmpNotificationReceiver receiver;
         IAsyncEnumerator<SnmpNotification> reading;

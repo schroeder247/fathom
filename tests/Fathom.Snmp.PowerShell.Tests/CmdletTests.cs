@@ -1094,6 +1094,100 @@ public sealed class CmdletTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// <b>A context beside the session's is used with -Context, never made current by it.</b> New-FathomContext reads a
+    /// file and starts it; a cmdlet given it works there, and the session's own context is untouched.
+    /// </summary>
+    [Fact]
+    public void A_context_beside_the_sessions_is_used_with_Context_and_left_beside_it()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string file = Path.Combine(folder, "side.yaml");
+            File.WriteAllText(file, $"Fathom:\n  Environments:\n    side:\n      Community: public\n      Targets:\n        sw-9: {{ Address: '{Address}' }}\n");
+
+            string[] read = [.. Run($"""
+                $side = New-FathomContext -Path '{file}'
+                (Get-SnmpValue -Context $side -Target sw-9 -Object sysName).Target
+                [object]::ReferenceEquals($side, (Get-FathomContext))
+                [object]::ReferenceEquals($side, (Get-FathomContext -Context $side))
+                """).Select(o => o.ToString())];
+
+            Assert.Equal(["sw-9", "False", "True"], read);
+            var session = (FathomContext)Run("Get-FathomContext").Single().BaseObject;
+            Assert.False(session.Environments.TryGet("sw-9", out _));                         // the session's own never saw it
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// <b>Save-FathomContext writes what was written in place into the followed file</b>, and the context reads it
+    /// back: the file is the whole configuration again, and nothing is left written over it.
+    /// </summary>
+    [Fact]
+    public void Save_FathomContext_writes_the_keys_written_in_place_into_the_followed_file()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string file = Path.Combine(folder, "fathom.yaml");
+            File.WriteAllText(file, "Fathom:\n  Environments:\n    lab:\n      Targets:\n        core-1: { Address: 10.0.0.1 }\n");
+
+            var context = (FathomContext)Run($"""
+                Set-FathomContext -Path '{file}'
+                $ctx = Get-FathomContext
+                $ctx.Set('Environments:lab:Targets:core-2:Address', '10.0.0.2')
+                Save-FathomContext -Confirm:$false
+                $ctx
+                """).Single().BaseObject;
+
+            Assert.False(context.IsModified);                                                 // read back: nothing over the file
+            Assert.Equal(["core-1", "core-2"], context.Options.Environments["lab"].Targets.Keys);
+            string written = File.ReadAllText(file);
+            Assert.True(written.Contains("core-2", StringComparison.Ordinal), written);
+        }
+        finally
+        {
+            Run("Set-FathomContext -Properties @{}");                                         // let go of the file before deleting it
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>A context that follows no file says so, rather than guessing where to write.</summary>
+    [Fact]
+    public void Save_FathomContext_without_a_file_asks_for_a_path()
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript("Set-FathomContext -Properties @{}; Save-FathomContext -Confirm:$false");
+
+        shell.Invoke();
+        Assert.True(shell.HadErrors);
+        Assert.Contains("-Path", shell.Streams.Error.Single().ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <b>A session starts from $env:FATHOM_CONFIG, or the user's fathom.yaml, or nothing.</b>
+    /// </summary>
+    [Fact]
+    public void The_default_file_is_FATHOM_CONFIG_when_it_is_set()
+    {
+        string? before = Environment.GetEnvironmentVariable("FATHOM_CONFIG");
+        try
+        {
+            Environment.SetEnvironmentVariable("FATHOM_CONFIG", "/tmp/somewhere/lab.yaml");
+            Assert.Equal("/tmp/somewhere/lab.yaml", FathomContexts.DefaultPath());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("FATHOM_CONFIG", before);
+        }
+    }
+
+    /// <summary>
     /// <b>Get-FathomConfiguration: as written, as in force, and one target's words</b> — each with where it came
     /// from, and none carrying the community the configuration says.
     /// </summary>

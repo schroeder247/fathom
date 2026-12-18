@@ -16,7 +16,7 @@ Write a configuration, the session's own unless one is given, in any format .NET
 
 ```
 Export-FathomConfiguration [-Path] <String> [-Configuration <FathomConfiguration>]
- [-Format <FathomConfigurationFormat>] [-IncludeSecret] [-NoClobber] [-WhatIf] [-Confirm] [<CommonParameters>]
+ [-Format <FathomConfigurationFormat>] [-IncludeSecret] [-NoClobber] [-WhatIf] [-Confirm] [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -296,6 +296,21 @@ Required: False
 Position: Named
 Default value: False
 Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Context
+The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+
+```yaml
+Type: FathomContext
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: The session's context
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 

@@ -66,8 +66,10 @@ Import-SnmpMib
 Import-SnmpSnapshot
 Invoke-SnmpWalk
 New-FathomConfiguration
+New-FathomContext
 Receive-SnmpTrap
 Resolve-SnmpName
+Save-FathomContext
 Set-FathomContext
 Set-SnmpIdentify
 Set-SnmpValue

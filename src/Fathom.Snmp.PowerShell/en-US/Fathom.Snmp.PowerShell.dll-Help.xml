@@ -194,16 +194,6 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Policies</maml:name>
-        <maml:description>
-          <maml:para>TBD</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
-        <dev:type>
-          <maml:name>String[]</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Retries</maml:name>
         <maml:description>
           <maml:para>How many times a target beneath asks again after a timeout.</maml:para>
@@ -241,16 +231,6 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">Object[]</command:parameterValue>
         <dev:type>
           <maml:name>Object[]</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Variables</maml:name>
-        <maml:description>
-          <maml:para>TBD</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
-        <dev:type>
-          <maml:name>String[]</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -322,11 +302,11 @@ Get-Content -Path ./fathom.yaml</dev:code>
           <maml:para>Fathom:
   Environments:
     lab:
-      Interval: 00:01:00
+      Version: V2c
+      Community: '***'
       Timeout: 00:00:05
       Retries: 1
-      Community: '***'
-      Version: V2c</maml:para>
+      Interval: 00:01:00</maml:para>
           <maml:para>Every reach word; the second call writes only the timeout (a bare number is seconds), and the community is written as `***` because -IncludeSecret was not given.</maml:para>
         </dev:remarks>
       </command:example>
@@ -1044,16 +1024,6 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Variables</maml:name>
-        <maml:description>
-          <maml:para>TBD</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
-        <dev:type>
-          <maml:name>String[]</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Version</maml:name>
         <maml:description>
           <maml:para>The protocol version every target beneath inherits: `V1`, `V2c` or `V3`; also the version -Discover probes with when given on the same call.</maml:para>
@@ -1182,7 +1152,8 @@ Get-Content -Path ./fathom.yaml</dev:code>
         dc-a:
           Interval: 00:00:30
           Variables:
-          - Objects:
+          - Name: sysName
+            Objects:
             - sysName
         edge:
           Community: public
@@ -1568,16 +1539,6 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>String[]</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Sinks</maml:name>
-        <maml:description>
-          <maml:para>TBD</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
-        <dev:type>
-          <maml:name>String[]</maml:name>
-        </dev:type>
-      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
         <maml:name>Where</maml:name>
         <maml:description>
@@ -1667,7 +1628,8 @@ Get-Content -Path ./fathom.yaml</dev:code>
     lab:
       Interval: 00:00:30
       Variables:
-      - Objects:
+      - Name: ifTable
+        Objects:
         - ifTable
   Watches:
     ports:
@@ -1961,16 +1923,6 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">Object[]</command:parameterValue>
         <dev:type>
           <maml:name>Object[]</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Variables</maml:name>
-        <maml:description>
-          <maml:para>TBD</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
-        <dev:type>
-          <maml:name>String[]</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
@@ -2857,6 +2809,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
             <maml:name>System.Management.Automation.SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -2877,6 +2837,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         </maml:description>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -3234,6 +3204,14 @@ Which target a call addresses, and the lab the examples below run against, are w
             <maml:name>System.Management.Automation.SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -3254,6 +3232,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         </maml:description>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
@@ -3517,6 +3505,14 @@ Which target a call addresses, and the lab the examples below run against, are w
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Export-SnmpTemplate</maml:name>
@@ -3596,6 +3592,14 @@ Which target a call addresses, and the lab the examples below run against, are w
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -3607,6 +3611,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
@@ -3916,9 +3930,27 @@ Which target a call addresses, and the lab the examples below run against, are w
             <maml:name>Int32</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
         <maml:name>Hops</maml:name>
         <maml:description>
@@ -4052,6 +4084,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Get-FathomConfiguration</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Get-FathomConfiguration</maml:name>
@@ -4069,6 +4109,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
             <maml:name>System.Management.Automation.SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Get-FathomConfiguration</maml:name>
@@ -4077,6 +4125,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:description />
           <dev:type>
             <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
           </dev:type>
         </command:parameter>
       </command:syntaxItem>
@@ -4097,6 +4153,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
             <maml:name>System.Management.Automation.SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -4107,6 +4171,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         </maml:description>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -4353,7 +4427,7 @@ Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string
       <command:noun>FathomContext</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>A runspace has one context from the moment anything asks for one (the empty configuration, realised: no targets, no plane, the standard MIB) until Set-FathomContext says otherwise. Get-FathomContext returns it, and writes a warning when the file the context follows was saved with a change that was not taken (the reason is $ctx.ConfigurationError).
+      <maml:para>A runspace has one context from the moment anything asks for one until Set-FathomContext says otherwise. It starts from the file $env:FATHOM_CONFIG names, else from fathom.yaml, fathom.yml or fathom.json in the user's Fathom folder (~/.config/fathom on Linux and macOS, %APPDATA%\Fathom on Windows), else empty (no targets, no plane, the standard MIB). With -Context, it returns the context given, which is how a context New-FathomContext made is looked at the same way. Get-FathomContext returns it, and writes a warning when the file the context follows was saved with a change that was not taken (the reason is $ctx.ConfigurationError).
 
 The context is the SDK's FathomContext. It reads like configuration, by key path (`$ctx['Environments:lab:Timeout']`, `$ctx['Environments:lab:Scopes:dc-a:Targets:core-1:Address']`, `$ctx.GetSection('Environments:lab:Variables')`), and what the configuration made is on it: Environments (the tree; `$ctx.Environments.Targets['core-1']` is a target node, `$ctx.Environments['lab'].Scopes['dc-a']` a scope, `$ctx.Environments.Targets` every target node), Plane (the observation of everything the configuration's variables pull, or `$null` when nothing is pulled), Status (what the plane's polls know about themselves: Polls, Answering, Broken, Ticks, Failures, LastTickAt, LastDuration, LastFailureAt, LastFailure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), Mib (the MIB names resolve against), Options (the configuration bound and validated, a FathomConfiguration like the one Import-FathomConfiguration returns), Files (the files the configuration was read from, as full paths) and ToDictionary() (the configuration as a plain tree). Shown on its own, a context is a summary: its files, any configuration error, its environments and targets, how its polls are going, its receivers and agents, and how many modules its MIB has; `Format-List *` shows everything on it.
 
@@ -4364,9 +4438,28 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Get-FathomContext</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
-    <command:parameters />
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
     <command:inputTypes>
       <command:inputType>
         <dev:type>
@@ -4554,6 +4647,287 @@ False</maml:para>
   </command:command>
   <command:command>
     <command:details>
+      <command:name>New-FathomContext</command:name>
+      <maml:description>
+        <maml:para>A context beside the session's: read from a file, or empty.</maml:para>
+      </maml:description>
+      <command:verb>New</command:verb>
+      <command:noun>FathomContext</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>New-FathomContext reads a configuration file into a context of its own, follows the file as it is saved, and starts it, so what the file declares runs. With no -Path, the context is empty. It is not the session's context. Give it to any Fathom cmdlet with -Context, or make it the session's with Set-FathomContext. Use it for a second lab, a test, or two configurations side by side. It ends when the session does.
+
+The session's own context starts the same way: from $env:FATHOM_CONFIG when it is set, else from fathom.yaml, fathom.yml or fathom.json in the user's Fathom folder (~/.config/fathom on Linux and macOS, %APPDATA%\Fathom on Windows), else empty.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>New-FathomContext</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+          <maml:name>Path</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+        <maml:name>Path</maml:name>
+        <maml:description>
+          <maml:para>The configuration file to read, followed as it is saved. Its extension says the format: .yaml, .yml, .json or .ini. The context is empty when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>None</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>The runspace's context.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para />
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$side = New-FathomContext -Path ./samples/Lab/lab.yaml
+Get-SnmpValue -Context $side -Target core-2 -Object sysName | Format-Table -Property Target, Object, Value
+[object]::ReferenceEquals($side, (Get-FathomContext))</dev:code>
+        <dev:remarks>
+          <maml:para>Target Object    Value
+------ ------    -----
+core-2 sysName.0 core-2
+
+False</maml:para>
+          <maml:para>A second context, read from the lab's file. Get-SnmpValue reads through it with -Context, and the session's context is left as it was.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$empty = New-FathomContext
+$empty.Options.Environments.Count
+$empty.Files.Count</dev:code>
+        <dev:remarks>
+          <maml:para>0
+0</maml:para>
+          <maml:para>With no file, the context is empty: no environments and no file to follow.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-FathomContext.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-FathomContext</maml:linkText>
+        <maml:uri>Set-FathomContext.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Watch-SnmpValue</maml:linkText>
+        <maml:uri>Watch-SnmpValue.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Fathom</maml:linkText>
+        <maml:uri>about_Fathom.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
+      <command:name>Save-FathomContext</command:name>
+      <maml:description>
+        <maml:para>Write the context's configuration to its file.</maml:para>
+      </maml:description>
+      <command:verb>Save</command:verb>
+      <command:noun>FathomContext</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Save-FathomContext writes the context's whole configuration, credentials included, to the file the context was read from, or to -Path. Keys written in place (by Set-FathomContext, or by the context's own Set) go into the file, and the context reads the file again. After that, the file is the whole configuration and nothing is written over it, so IsModified is False.
+
+A context that was not read from a file asks for -Path rather than guess where to write. The extension of -Path says the format: .yaml, .yml, .json, .ini or .env.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Save-FathomContext</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+          <maml:name>Path</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Confirm</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false"></command:parameterValue>
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>WhatIf</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false"></command:parameterValue>
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+        <maml:name>Path</maml:name>
+        <maml:description>
+          <maml:para>The file to write. The file the context follows when not given. Its extension says the format.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Confirm</maml:name>
+        <maml:description>
+          <maml:para>Prompts you for confirmation before running the cmdlet.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>WhatIf</maml:name>
+        <maml:description>
+          <maml:para>Shows what would happen if the cmdlet runs. The cmdlet is not run.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>None</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>The runspace's context.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para />
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Set-FathomContext -Environments @{ lab = @{ Retries = 3 } }
+(Get-FathomContext).IsModified
+Save-FathomContext
+(Get-FathomContext).IsModified
+(Get-Content -Path ./samples/Lab/lab.yaml) -match 'Retries'</dev:code>
+        <dev:remarks>
+          <maml:para>True
+False
+      Retries: 3</maml:para>
+          <maml:para>A key written in place, then saved: the lab's file now says it, and nothing is left written over the file.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Save-FathomContext -Path ./copy.json
+(Get-Content -Path ./copy.json -Raw | ConvertFrom-Json).Fathom.Environments.lab.Scopes.'dc-a'.Targets.PSObject.Properties.Name</dev:code>
+        <dev:remarks>
+          <maml:para>core-1
+core-2</maml:para>
+          <maml:para>A copy in another format. The context still follows the lab's file.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-FathomContext.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-FathomContext</maml:linkText>
+        <maml:uri>Set-FathomContext.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Watch-SnmpValue</maml:linkText>
+        <maml:uri>Watch-SnmpValue.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Fathom</maml:linkText>
+        <maml:uri>about_Fathom.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
       <command:name>Get-SnmpArpEntry</command:name>
       <maml:description>
         <maml:para>A device's neighbour cache (IP-MIB ipNetToPhysicalTable): which address is at which MAC, on which interface.</maml:para>
@@ -4621,6 +4995,14 @@ Which target a call addresses, and the lab the examples below run against, are w
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -4632,6 +5014,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
@@ -4834,6 +5226,14 @@ Which target a call addresses, and the lab the examples below run against, are w
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Get-SnmpIdentity</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Get-SnmpIdentity</maml:name>
@@ -4845,9 +5245,27 @@ Which target a call addresses, and the lab the examples below run against, are w
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="Name">
         <maml:name>Target</maml:name>
         <maml:description>
@@ -5030,9 +5448,27 @@ Which target a call addresses, and the lab the examples below run against, are w
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
         <maml:name>Scope</maml:name>
         <maml:description>
@@ -5171,6 +5607,14 @@ A name or a module no loaded MIB defines is an error record naming it, not an em
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Get-SnmpMibNode</maml:name>
@@ -5180,6 +5624,14 @@ A name or a module no loaded MIB defines is an error record naming it, not an em
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
           <dev:type>
             <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
           </dev:type>
         </command:parameter>
       </command:syntaxItem>
@@ -5193,13 +5645,37 @@ A name or a module no loaded MIB defines is an error record naming it, not an em
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Module</maml:name>
         <maml:description>
-          <maml:para>The module to list: `IF-MIB`, `SNMPv2-MIB`. Every node it defines, in OID order; a name no loaded module has is an error record that says how many modules the corpus holds.</maml:para>
+          <maml:para>The module to list: `IF-MIB`, `SNMPv2-MIB`. Every node it defines, in OID order; a name no loaded module has is an error record that says how many modules the corpus holds.
+
+This is the axis the OID tree cannot answer. A module's objects are scattered across the tree rather than
+gathered under one arc, and the tree's upper levels — `iso`, `org`, `dod`, `internet` — carry no information
+at all, which is why the MIB is browsed by name and by module rather than navigated.
+
+Tab-completes over the loaded modules; the tooltip says how many objects each defines.</maml:para>
           <maml:para>This is the axis the OID tree cannot answer. A module's objects are scattered across the tree rather than
 gathered under one arc, and the tree's upper levels — `iso`, `org`, `dod`, `internet` — carry no information
 at all, which is why the MIB is browsed by name and by module rather than navigated.</maml:para>
@@ -5480,6 +5956,14 @@ The snapshot carries the Target it came from; several targets piped in are read 
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -5491,6 +5975,16 @@ The snapshot carries the Target it came from; several targets piped in are read 
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
@@ -5749,6 +6243,14 @@ Which target a call addresses, and the lab the examples below run against, are w
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -5760,6 +6262,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
@@ -6080,6 +6592,14 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -6100,6 +6620,16 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
@@ -6476,6 +7006,14 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -6487,6 +7025,16 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -7207,6 +7755,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
             <maml:name>System.Management.Automation.SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -7217,6 +7773,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         </maml:description>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="PSPath, FullName, LP">
@@ -7552,9 +8118,27 @@ Which target a call addresses, and the lab the examples below run against, are w
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="0" aliases="FullName">
         <maml:name>Path</maml:name>
         <maml:description>
@@ -7715,6 +8299,14 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -7726,6 +8318,16 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
@@ -8264,9 +8866,27 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
             <maml:name>TimeSpan</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>First</maml:name>
         <maml:description>
@@ -8428,9 +9048,27 @@ Names pipe in. A name no loaded MIB defines is an error record naming it, so a l
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="none">
         <maml:name>Name</maml:name>
         <maml:description>
@@ -9659,6 +10297,14 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
             <maml:name>System.Management.Automation.SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -9679,6 +10325,16 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
         </maml:description>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="Oid">
@@ -10028,6 +10684,14 @@ Which target a call addresses, and the lab the examples below run against, are w
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -10039,6 +10703,16 @@ Which target a call addresses, and the lab the examples below run against, are w
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
@@ -10307,9 +10981,27 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
             <maml:name>Int32</maml:name>
           </dev:type>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>First</maml:name>
         <maml:description>
@@ -10324,16 +11016,6 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:name>Watch</maml:name>
         <maml:description>
           <maml:para>The configuration's watch to read, by name (tab-completes from the context): only the samples its condition lets through. A name the configuration does not declare is refused, naming the watches it has. The whole plane when not given.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Watch</maml:name>
-        <maml:description>
-          <maml:para>TBD</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
