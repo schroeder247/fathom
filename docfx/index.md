@@ -4,12 +4,13 @@ _layout: landing
 
 # Fathom
 
-**An enterprise SNMP SDK for .NET.**
+**An SNMP SDK for .NET: the network as ordinary C#**, with a PowerShell module and a command line (`fathom`) on the
+same engine.
 
 *To fathom* — to measure the depth of, and to understand.
 
 SNMP libraries hand you bytes and a manual. Fathom hands you the network as ordinary C#: a device is a
-channel you read by name, an estate is one tree you read at any depth with one verb and watch as one
+channel you read by name, an environment is one tree you read at any depth with one verb and watch as one
 stream, and the whole of it is one configuration. Manager and agent live in one engine, so every example on this
 site runs on loopback with no hardware.
 
@@ -84,6 +85,7 @@ Fathom lab core router
 | here for one task | [How-to guides](articles/how-to/compose-a-request.md) · [Cookbook](articles/cookbook.md) |
 | after the ideas | [Concepts: the model](articles/concepts/model.md) |
 | looking something up | [The fluent surface](articles/reference/fluent-surface.md) · [Cmdlet reference](powershell/Fathom.md) · [API reference](api/index.md) |
+| after a quick answer, or the project itself | the [wiki](https://github.com/schroeder247/fathom/wiki): [FAQ](https://github.com/schroeder247/fathom/wiki/FAQ) · [Glossary](https://github.com/schroeder247/fathom/wiki/Glossary) · [Coming from Net-SNMP](https://github.com/schroeder247/fathom/wiki/Coming-from-Net-SNMP) · [Releases](https://github.com/schroeder247/fathom/wiki/Releases) · [Roadmap](https://github.com/schroeder247/fathom/wiki/Roadmap) |
 
 ## Every example here runs
 

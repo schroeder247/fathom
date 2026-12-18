@@ -57,10 +57,12 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
 - **History.** `FathomSampleStore` keeps any sample stream in an EF Core database and reads it back as the
   stream it was.
 
-## Where the design is written down
+## The project around the code
 
-The general contract is `docs/CONVENTIONS.md` and `docs/PHILOSOPHY.md`; what exists, each entry naming its test,
-is `docs/FEATURES.md`.
+The [wiki](https://github.com/schroeder247/fathom/wiki) holds what is about the project rather than how to use it: the [FAQ](https://github.com/schroeder247/fathom/wiki/FAQ), the
+[glossary](https://github.com/schroeder247/fathom/wiki/Glossary), [Coming from Net-SNMP](https://github.com/schroeder247/fathom/wiki/Coming-from-Net-SNMP), the [releases](https://github.com/schroeder247/fathom/wiki/Releases), the
+[architecture](https://github.com/schroeder247/fathom/wiki/Architecture), the [roadmap](https://github.com/schroeder247/fathom/wiki/Roadmap) and how to [contribute](https://github.com/schroeder247/fathom/wiki/Contributing). What is built,
+each feature with the page that teaches it, is the [feature catalogue](reference/feature-catalog.md).
 
 ## Next
 
