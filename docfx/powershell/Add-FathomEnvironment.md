@@ -60,11 +60,11 @@ Get-Content -Path ./fathom.yaml
 Fathom:
   Environments:
     lab:
-      Interval: 00:01:00
+      Version: V2c
+      Community: '***'
       Timeout: 00:00:05
       Retries: 1
-      Community: '***'
-      Version: V2c
+      Interval: 00:01:00
 ```
 
 Every reach word; the second call writes only the timeout (a bare number is seconds), and the community is written as `***` because -IncludeSecret was not given.

@@ -59,9 +59,9 @@ Get-Content -Path ./fathom.yaml
 Fathom:
   Environments:
     lab:
+      Community: public
       Timeout: 00:00:02
       Retries: 1
-      Community: public
       Scopes:
         dc-a:
           Targets:
@@ -190,9 +190,14 @@ Get-Content -Path ./running.yaml
 Fathom:
   Environments:
     lab:
-      Interval: 00:00:10
-      Timeout: 00:00:02
       Community: '***'
+      Timeout: 00:00:02
+      Interval: 00:00:10
+      Variables:
+      - Name: system
+        Objects:
+        - sysName
+        - sysUpTime
       Scopes:
         dc-a:
           Targets:
@@ -200,11 +205,6 @@ Fathom:
             Name: core-1
           - Address: 127.0.0.1:1162
             Name: core-2
-      Variables:
-      - Name: system
-        Objects:
-        - sysName
-        - sysUpTime
   Watches:
     names:
       Where: Object.Name == "sysName.0"

@@ -340,9 +340,9 @@ Get-SnmpValue -Target core-1 -Object sysName
 Fathom:
   Environments:
     lab:
+      Community: '***'
       Timeout: 00:00:02
       Retries: 1
-      Community: '***'
       Scopes:
         dc-a:
           Targets:
@@ -463,13 +463,13 @@ Fathom:
   Environments:
     lab:
       Community: '***'
-      Targets:
-      - Address: 127.0.0.1:1161
-        Name: core-1
       Variables:
       - Objects:
         - sysName
         Interval: 00:00:01
+      Targets:
+      - Address: 127.0.0.1:1161
+        Name: core-1
 ```
 
 ## 24. Turn an SNMPv3 passphrase into a key

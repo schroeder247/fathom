@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using Fathom.Snmp;
 
@@ -216,6 +217,71 @@ public sealed class SnmpMibOptions
 }
 
 /// <summary>
+/// <b>One level of the tree: what an environment, a scope and a target all say.</b> The words are stated once, here,
+/// and cascade down the tree the same way at every level, the nearest winning; the three level types differ only in
+/// what they hold beneath them (scopes and targets, or a device's address).
+/// </summary>
+public abstract class FathomLevelOptions : IFathomLevelWords
+{
+    /// <inheritdoc/>
+    public SnmpVersion? Version { get; set; }
+
+    /// <inheritdoc/>
+    [Secret]
+    public string? Community { get; set; }
+
+    /// <inheritdoc/>
+    public string? User { get; set; }
+
+    /// <inheritdoc/>
+    public IList<string> Resilience { get; } = [];
+
+    /// <inheritdoc/>
+    public TimeSpan? Timeout { get; set; }
+
+    /// <inheritdoc/>
+    [Range(0, 16)]
+    public int? Retries { get; set; }
+
+    /// <inheritdoc/>
+    [Range(1, int.MaxValue)]
+    public int? MaxRepetitions { get; set; }
+
+    /// <inheritdoc/>
+    [ValidateObjectMembers]
+    public FathomBreakerOptions? Breaker { get; set; }
+
+    /// <inheritdoc/>
+    public TimeSpan? Deadline { get; set; }
+
+    /// <inheritdoc/>
+    [Range(1, int.MaxValue)]
+    public int? InFlight { get; set; }
+
+    /// <inheritdoc/>
+    [Range(0.001, 1_000_000)]
+    public double? Rate { get; set; }
+
+    /// <inheritdoc/>
+    public TimeSpan? Interval { get; set; }
+
+    /// <inheritdoc/>
+    public TimeSpan? Stagger { get; set; }
+
+    /// <inheritdoc/>
+    public FathomLoggingOptions? Logging { get; set; }
+
+    /// <inheritdoc/>
+    public IList<SnmpVariableOptions> Variables { get; } = [];
+
+    /// <inheritdoc/>
+    public IList<string> Policies { get; } = [];
+
+    /// <inheritdoc/>
+    public IList<string> Exempt { get; } = [];
+}
+
+/// <summary>
 /// <b>An environment: an address space, and how it is reached.</b> The top of one tree — a customer, a VRF, a
 /// site behind its own management network — holding the scopes and targets beneath it, the reach words they
 /// inherit, and, when it needs them, sockets of its own. Two environments may both hold <c>10.0.0.1</c>; a
@@ -229,88 +295,36 @@ public sealed class SnmpMibOptions
 /// </para>
 /// <para>
 /// Every word here cascades to the targets beneath, nearest wins — the community, the user, the timeouts, the
-/// cadence a variable without one falls back to. <see cref="IFathomScopeWords.Variables"/> are what everything
-/// beneath polls, and <see cref="IFathomScopeWords.Policies"/> assigns definitions declared at the root; both are in
+/// cadence a variable without one falls back to. <see cref="IFathomLevelWords.Variables"/> are what everything
+/// beneath polls, and <see cref="IFathomLevelWords.Policies"/> assigns definitions declared at the root; both are in
 /// force for everything beneath this node.
 /// </para>
 /// </remarks>
 [OptionsSection("environments", FathomOptionsCardinality.Named, Order = 40)]
-public sealed class FathomEnvironmentOptions : IFathomScopeWords, IFathomNamedOptions
+public sealed class FathomEnvironmentOptions : FathomLevelOptions, IFathomScopeWords, IFathomNamedOptions
 {
     /// <inheritdoc/>
+    [JsonPropertyOrder(-1)]
     public string? Name { get; set; }
-
-    /// <inheritdoc/>
-    public TimeSpan? Interval { get; set; }
-
-    /// <inheritdoc/>
-    public TimeSpan? Timeout { get; set; }
-
-    /// <inheritdoc/>
-    [Range(0, 16)]
-    public int? Retries { get; set; }
-
-    /// <inheritdoc/>
-    [Range(1, int.MaxValue)]
-    public int? MaxRepetitions { get; set; }
-
-    /// <inheritdoc/>
-    public TimeSpan? Stagger { get; set; }
-
-    /// <inheritdoc/>
-    [ValidateObjectMembers]
-    public FathomBreakerOptions? Breaker { get; set; }
-
-    /// <inheritdoc/>
-    public TimeSpan? Deadline { get; set; }
-
-    /// <inheritdoc/>
-    [Range(1, int.MaxValue)]
-    public int? InFlight { get; set; }
-
-    /// <inheritdoc/>
-    [Range(0.001, 1_000_000)]
-    public double? Rate { get; set; }
-
-    /// <inheritdoc/>
-    [Secret]
-    public string? Community { get; set; }
-
-    /// <inheritdoc/>
-    public SnmpVersion? Version { get; set; }
-
-    /// <inheritdoc/>
-    public string? User { get; set; }
-
-    /// <inheritdoc/>
-    public IList<string> Resilience { get; } = [];
 
     /// <summary>
     /// This environment's own sockets, when its address space needs them: bound to the address that reaches
     /// it (<c>Bind: 10.200.1.5</c>), sized for it. Unset, the environment shares the context's one socket set.
     /// </summary>
+    [JsonPropertyOrder(1)]
     public SnmpExchangeOptions? Exchange { get; set; }
 
     /// <inheritdoc/>
-    public FathomLoggingOptions? Logging { get; set; }
-
-    /// <inheritdoc/>
+    [JsonPropertyOrder(1)]
     public IDictionary<string, FathomScopeOptions> Scopes { get; } = new Dictionary<string, FathomScopeOptions>(StringComparer.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
+    [JsonPropertyOrder(1)]
     public IList<SnmpTargetOptions> Targets { get; } = [];
 
     /// <inheritdoc/>
-    public IList<SnmpVariableOptions> Variables { get; } = [];
-
-    /// <inheritdoc/>
+    [JsonPropertyOrder(1)]
     public FathomDiscoverOptions? Discover { get; set; }
-
-    /// <inheritdoc/>
-    public IList<string> Policies { get; } = [];
-
-    /// <inheritdoc/>
-    public IList<string> Exempt { get; } = [];
 }
 
 /// <summary>
@@ -318,76 +332,23 @@ public sealed class FathomEnvironmentOptions : IFathomScopeWords, IFathomNamedOp
 /// closet — nested because reach nests: the words it states cascade to the scopes and targets beneath it and
 /// the nearest wins, and a policy or a watch assigned here is in force beneath it.
 /// </summary>
-public sealed class FathomScopeOptions : IFathomScopeWords, IFathomNamedOptions
+public sealed class FathomScopeOptions : FathomLevelOptions, IFathomScopeWords, IFathomNamedOptions
 {
     /// <inheritdoc/>
+    [JsonPropertyOrder(-1)]
     public string? Name { get; set; }
 
     /// <inheritdoc/>
-    public TimeSpan? Interval { get; set; }
-
-    /// <inheritdoc/>
-    public TimeSpan? Timeout { get; set; }
-
-    /// <inheritdoc/>
-    [Range(0, 16)]
-    public int? Retries { get; set; }
-
-    /// <inheritdoc/>
-    [Range(1, int.MaxValue)]
-    public int? MaxRepetitions { get; set; }
-
-    /// <inheritdoc/>
-    public TimeSpan? Stagger { get; set; }
-
-    /// <inheritdoc/>
-    [ValidateObjectMembers]
-    public FathomBreakerOptions? Breaker { get; set; }
-
-    /// <inheritdoc/>
-    public TimeSpan? Deadline { get; set; }
-
-    /// <inheritdoc/>
-    [Range(1, int.MaxValue)]
-    public int? InFlight { get; set; }
-
-    /// <inheritdoc/>
-    [Range(0.001, 1_000_000)]
-    public double? Rate { get; set; }
-
-    /// <inheritdoc/>
-    [Secret]
-    public string? Community { get; set; }
-
-    /// <inheritdoc/>
-    public SnmpVersion? Version { get; set; }
-
-    /// <inheritdoc/>
-    public string? User { get; set; }
-
-    /// <inheritdoc/>
-    public IList<string> Resilience { get; } = [];
-
-    /// <inheritdoc/>
-    public FathomLoggingOptions? Logging { get; set; }
-
-    /// <inheritdoc/>
+    [JsonPropertyOrder(1)]
     public IDictionary<string, FathomScopeOptions> Scopes { get; } = new Dictionary<string, FathomScopeOptions>(StringComparer.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
+    [JsonPropertyOrder(1)]
     public IList<SnmpTargetOptions> Targets { get; } = [];
 
     /// <inheritdoc/>
-    public IList<SnmpVariableOptions> Variables { get; } = [];
-
-    /// <inheritdoc/>
+    [JsonPropertyOrder(1)]
     public FathomDiscoverOptions? Discover { get; set; }
-
-    /// <inheritdoc/>
-    public IList<string> Policies { get; } = [];
-
-    /// <inheritdoc/>
-    public IList<string> Exempt { get; } = [];
 }
 
 /// <summary>
@@ -464,59 +425,20 @@ public sealed class FathomDiscoverOptions
 /// <see cref="Channel"/> block says the same wire words (and the port) as a section; a word is said in one of
 /// the two places, and saying it in both is refused at start, naming both.
 /// </remarks>
-public sealed class SnmpTargetOptions : ISnmpReachWords
+public sealed class SnmpTargetOptions : FathomLevelOptions
 {
     /// <summary>Where it is: <c>host</c>, <c>host:port</c>, or <c>[::1]:161</c>.</summary>
     [Required(AllowEmptyStrings = false, ErrorMessage = "a target needs an Address")]
+    [JsonPropertyOrder(-1)]
     public string Address { get; set; } = string.Empty;
 
     /// <summary>What an operator calls it; the address when this is not set.</summary>
+    [JsonPropertyOrder(-1)]
     public string? Name { get; set; }
 
-    /// <summary>Which protocol version.</summary>
-    public SnmpVersion? Version { get; set; }
-
-    /// <summary>The community string, for v1 and v2c.</summary>
-    [Secret]
-    public string? Community { get; set; }
-
-    /// <summary>The USM user, for v3.</summary>
-    public string? User { get; set; }
-
-    /// <inheritdoc/>
-    public IList<string> Resilience { get; } = [];
-
-    /// <inheritdoc/>
-    public TimeSpan? Timeout { get; set; }
-
-    /// <inheritdoc/>
-    [Range(0, 16)]
-    public int? Retries { get; set; }
-
-    /// <inheritdoc/>
-    [Range(1, int.MaxValue)]
-    public int? MaxRepetitions { get; set; }
-
-    /// <inheritdoc/>
-    [ValidateObjectMembers]
-    public FathomBreakerOptions? Breaker { get; set; }
-
-    /// <inheritdoc/>
-    public TimeSpan? Deadline { get; set; }
-
-    /// <inheritdoc/>
-    [Range(1, int.MaxValue)]
-    public int? InFlight { get; set; }
-
-    /// <inheritdoc/>
-    [Range(0.001, 1_000_000)]
-    public double? Rate { get; set; }
-
     /// <summary>What is true of the conversation rather than of the device: the port, and the wire words as a section.</summary>
+    [JsonPropertyOrder(1)]
     public SnmpChannelOptions? Channel { get; set; }
-
-    /// <summary>What to watch on this device, added to what the levels above it watch.</summary>
-    public IList<SnmpVariableOptions> Variables { get; } = [];
 
     /// <summary>
     /// What this device is, in words this configuration chose — <c>Tags: { site: dc-a, role: core, poe: "" }</c>.
@@ -524,22 +446,8 @@ public sealed class SnmpTargetOptions : ISnmpReachWords
     /// options graph growing a property for every way anyone might want to divide it. Key/value, as Azure
     /// tags and Kubernetes labels are; a label with nothing beside its name is a key with an empty value.
     /// </summary>
+    [JsonPropertyOrder(1)]
     public IDictionary<string, string> Tags { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
-
-    /// <summary>This device's cadence, for a watch that names none of its own.</summary>
-    public TimeSpan? Interval { get; set; }
-
-    /// <summary>How wide to spread this device's own branches.</summary>
-    public TimeSpan? Stagger { get; set; }
-
-    /// <inheritdoc cref="FathomLoggingOptions"/>
-    public FathomLoggingOptions? Logging { get; set; }
-
-    /// <summary>The policies assigned to this device, by name.</summary>
-    public IList<string> Policies { get; } = [];
-
-    /// <summary>The policies this device is exempt from, by name, whatever assigned them above.</summary>
-    public IList<string> Exempt { get; } = [];
 }
 
 /// <summary>
