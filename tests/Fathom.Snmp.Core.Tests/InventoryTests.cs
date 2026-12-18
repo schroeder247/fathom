@@ -57,12 +57,12 @@ public sealed class InventoryTests
     {
         FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
             .Target("core-1", "10.0.0.1")
-            .Target("core-1", difference == "Port" ? "10.0.0.1:1161" : "10.0.0.1", t =>
+            .Scope("dc-a", dcA => dcA.Target("core-1", difference == "Port" ? "10.0.0.1:1161" : "10.0.0.1", t =>   // the same name, a level down
             {
                 if (difference == "Community") t.WithCommunity("other");
                 if (difference == "Version") t.Version = SnmpVersion.V1;
                 if (difference == "Retries") t.WithChannel(c => c.Retries = 9);
-            }));
+            })));
 
         using FathomContext context = FathomContext.From(configuration);
 
@@ -154,12 +154,12 @@ public sealed class InventoryTests
 
         using FathomContext context = FathomContext.From(configuration);
 
-        Assert.Equal(["system-view", "ports-view"], context.Environments.Targets.Select(node => node.Name));
+        Assert.Equal(["ports-view", "system-view"], context.Environments.Targets.Select(node => node.Name));   // keyed, so in key order
         Assert.Equal("1.3.6.1.2.1.2.2", Assert.Single(context.Environments.Targets["ports-view"].Variables).Branch.Oid.ToString());
     }
 
     /// <summary>
-    /// A row that names nothing — a discovered address, a row with only an <c>Address</c> — is the device by its
+    /// A row that names nothing — a discovered address, a row keyed by its address — is the device by its
     /// conversation alone, so it joins a target already declared there instead of polling it a second time.
     /// That is the reconciliation a declarative inventory relies on, and the name it keeps is the one an
     /// operator gave.
@@ -170,8 +170,7 @@ public sealed class InventoryTests
         FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab =>
         {
             lab.Target("core-1", "10.0.0.1");
-            lab.Targets.Add(new SnmpTargetOptions { Address = "10.0.0.1" });
-            lab.Targets.Add(new SnmpTargetOptions { Address = "10.0.0.1", Name = "10.0.0.1" });
+            lab.Targets["10.0.0.1"] = new SnmpTargetOptions();   // keyed by its address alone
         });
 
         using FathomContext context = FathomContext.From(configuration);

@@ -367,7 +367,7 @@ public static class FathomPolicies
         {
             assigned.UnionWith(level.Policies);
             foreach (SnmpVariableOptions variable in level.Variables) assigned.UnionWith(variable.Policies);
-            foreach (SnmpTargetOptions target in level.Targets)
+            foreach (SnmpTargetOptions target in level.Targets.Values)
             {
                 assigned.UnionWith(target.Policies);
                 foreach (SnmpVariableOptions variable in target.Variables) assigned.UnionWith(variable.Policies);

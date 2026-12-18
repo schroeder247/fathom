@@ -58,9 +58,9 @@ public sealed class YamlConfigurationTests
                   Scopes:
                     dc-a:
                       Targets:
-                        - Name: core-1
+                        core-1:
                           Address: 127.0.0.1:1161
-                        - { Name: core-2, Address: 127.0.0.1:1162 }
+                        core-2: { Address: 127.0.0.1:1162 }
               Watches:
                 ports:
                   Objects: [ sysUpTime, ifOperStatus ]
@@ -70,8 +70,8 @@ public sealed class YamlConfigurationTests
             """;
         const string json = """
             { "Fathom": {
-                "Environments": { "lab": { "Community": "public", "Timeout": "00:00:02", "Retries": 1, "Scopes": { "dc-a": { "Targets": [
-                  { "Name": "core-1", "Address": "127.0.0.1:1161" }, { "Name": "core-2", "Address": "127.0.0.1:1162" } ] } } } },
+                "Environments": { "lab": { "Community": "public", "Timeout": "00:00:02", "Retries": 1, "Scopes": { "dc-a": { "Targets": {
+                  "core-1": { "Address": "127.0.0.1:1161" }, "core-2": { "Address": "127.0.0.1:1162" } } } } } },
                 "Watches": { "ports": { "Objects": [ "sysUpTime", "ifOperStatus" ],
                   "Rules": [ { "When": "Object.Name == \"ifOperStatus.2\" && Value.ToInt64() == 2", "Level": "Warning" } ] } } } }
             """;

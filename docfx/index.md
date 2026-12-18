@@ -47,7 +47,7 @@ Fathom:
   Environments:
     lab:
       Targets:
-        - Name: core-1
+        core-1:
           Address: 127.0.0.1:16161
           Community: public
 ```

@@ -83,7 +83,7 @@ $fired[0].Message
 ```
 
 ```Output
-port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T16:04:06.8457377+00:00
+port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T17:02:03.0080306+00:00
 ```
 
 A rule on a watch, read through that watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.
@@ -134,10 +134,10 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
 
 Target             Object                       Value
 ------             ------                       -----

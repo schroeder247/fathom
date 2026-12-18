@@ -175,7 +175,7 @@ public sealed class FathomConfigurationFileTests : IDisposable
     [Fact]
     public void A_file_without_its_root_is_refused_naming_what_it_holds()
     {
-        string file = Write("fathom.yaml", "Environments:\n  lab: { Targets: [ { Name: core-1, Address: 10.0.0.1 } ] }\n");
+        string file = Write("fathom.yaml", "Environments:\n  lab: { Targets: { core-1: { Address: 10.0.0.1 } } }\n");
 
         InvalidDataException refused = Assert.Throws<InvalidDataException>(() => FathomConfigurationFile.Read(file));
 

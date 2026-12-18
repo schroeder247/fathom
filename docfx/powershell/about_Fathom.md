@@ -46,7 +46,7 @@ A runspace has exactly one context (FathomContext), from the moment anything ask
 A second runspace — a job, a ForEach-Object -Parallel worker, a hosted PowerShell — has its own context and cannot see or dispose another's. A runspace that closes releases its context, and with it the polls, receivers and sockets the context held.
 
 ## THE CONTEXT IS THE CONFIGURATION
-The context is the configuration, live. It reads like configuration — $ctx['Environments:lab:Interval'], $ctx['Environments:lab:Scopes:dc-a:Targets:0:Address'], $ctx.GetSection('Environments:lab:Variables') — and $ctx.Options is the same configuration bound and validated. What the configuration made is on the context: Environments (the tree — every environment, scope and target node: $ctx.Environments.Targets, $ctx.Environments.Targets['core-1']), Plane (the observation of everything the configuration's variables pull; $null when nothing is pulled), Status (what the plane's polls know about themselves: polls, answering, broken, ticks, failures, the last tick and the last failure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), and Mib (the corpus names resolve against). Get-FathomConfiguration -Effective lists every key in force with the source that supplied it (the file, the environment, a key set in place, a default), and -Target one target's settled words with the level of the tree or the policy each came from. A key written through Set-FathomContext, or a saved change to the file -Path named, reaches the tree without a restart: a target added to a scope reads at once, an interval changed is the next tick's. A saved change that does not validate is not taken: the last good configuration stays live, $ctx.ConfigurationError names the key, and Get-FathomContext warns until a good save arrives; a followed file deleted keeps its targets the same way.
+The context is the configuration, live. It reads like configuration — $ctx['Environments:lab:Interval'], $ctx['Environments:lab:Scopes:dc-a:Targets:core-1:Address'], $ctx.GetSection('Environments:lab:Variables') — and $ctx.Options is the same configuration bound and validated. What the configuration made is on the context: Environments (the tree — every environment, scope and target node: $ctx.Environments.Targets, $ctx.Environments.Targets['core-1']), Plane (the observation of everything the configuration's variables pull; $null when nothing is pulled), Status (what the plane's polls know about themselves: polls, answering, broken, ticks, failures, the last tick and the last failure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), and Mib (the corpus names resolve against). Get-FathomConfiguration -Effective lists every key in force with the source that supplied it (the file, the environment, a key set in place, a default), and -Target one target's settled words with the level of the tree or the policy each came from. A key written through Set-FathomContext, or a saved change to the file -Path named, reaches the tree without a restart: a target added to a scope reads at once, an interval changed is the next tick's. A saved change that does not validate is not taken: the last good configuration stays live, $ctx.ConfigurationError names the key, and Get-FathomContext warns until a good save arrives; a followed file deleted keeps its targets the same way.
 
 ## ONE CONFIGURATION, EVERY WAY IN AND OUT
 A configuration reaches the context however it is held, and every way in is read by its own provider into the one .NET configuration, then bound and checked as a file is. A file in any format .NET reads — YAML, JSON, INI or a key-per-file directory — is read where it lies by Set-FathomContext -Path or Import-FathomConfiguration -Path, the way a host reads its own and the CLI reads --config: the file, its environment overlay (fathom.Production.yaml), Fathom__… environment variables and the credentials directory CREDENTIALS_DIRECTORY names, farthest to closest, each followed as it is saved. A hashtable you declare is in the configuration's own shape: Set-FathomContext -Properties takes it, and because Set-FathomContext's parameters are the configuration's keys, splatting it (Set-FathomContext @configuration) is the same call. JSON text goes in with -Json.
@@ -182,10 +182,10 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
 ```
 
 A device that does not answer is a non-terminating error; -ErrorAction Stop makes it one you can catch.

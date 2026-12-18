@@ -346,14 +346,14 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-            Tags:
-              role: core
-          - Address: 127.0.0.1:1162
-            Name: core-2
-            Tags:
-              role: core
+            core-1:
+              Address: 127.0.0.1:1161
+              Tags:
+                role: core
+            core-2:
+              Address: 127.0.0.1:1162
+              Tags:
+                role: core
 
 Target             Object                       Value
 ------             ------                       -----
@@ -439,7 +439,7 @@ A variable on a level of the configuration starts polling; `Watch-SnmpValue` sho
 
 ```powershell
 $properties = @{
-    Environments = @{ lab = @{ Community = 'public'; Variables = @(@{ Objects = @('sysName'); Interval = '1s' }); Targets = @(@{ Name = 'core-1'; Address = '127.0.0.1:1161' }) } }
+    Environments = @{ lab = @{ Community = 'public'; Variables = @(@{ Objects = @('sysName'); Interval = '1s' }); Targets = @{ 'core-1' = @{ Address = '127.0.0.1:1161' } } } }
 }
 Set-FathomContext -Properties $properties
 Watch-SnmpValue -First 1 | Format-Table -Property Target, Object, Value
@@ -468,8 +468,8 @@ Fathom:
         - sysName
         Interval: 00:00:01
       Targets:
-      - Address: 127.0.0.1:1161
-        Name: core-1
+        core-1:
+          Address: 127.0.0.1:1161
 ```
 
 ## 24. Turn an SNMPv3 passphrase into a key

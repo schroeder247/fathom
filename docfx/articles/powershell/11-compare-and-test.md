@@ -117,11 +117,11 @@ $properties = @{
             Retries   = 0
             Scopes    = @{
                 'dc-a' = @{
-                    Targets = @(
-                        @{ Name = 'core-1'; Address = '127.0.0.1:1161' }
-                        @{ Name = 'core-2'; Address = '127.0.0.1:1162' }
-                        @{ Name = 'edge-9'; Address = '127.0.0.1:1' }
-                    )
+                    Targets = @{
+                        'core-1' = @{ Address = '127.0.0.1:1161' }
+                        'core-2' = @{ Address = '127.0.0.1:1162' }
+                        'edge-9' = @{ Address = '127.0.0.1:1' }
+                    }
                 }
             }
         }
@@ -161,12 +161,12 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
-          - Address: 127.0.0.1:1
-            Name: edge-9
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
+            edge-9:
+              Address: 127.0.0.1:1
 ```
 
 ## Next steps

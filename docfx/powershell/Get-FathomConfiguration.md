@@ -58,10 +58,8 @@ Get-FathomConfiguration -Effective | ForEach-Object -Process { '{0} = {1} ({2})'
 ```Output
 Environments:lab:Community = *** (file ./samples/Lab/lab.yaml)
 Environments:lab:Retries = 1 (file ./samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:0:Address = 127.0.0.1:1161 (file ./samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:0:Name = core-1 (file ./samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:1:Address = 127.0.0.1:1162 (file ./samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:1:Name = core-2 (file ./samples/Lab/lab.yaml)
+Environments:lab:Scopes:dc-a:Targets:core-1:Address = 127.0.0.1:1161 (file ./samples/Lab/lab.yaml)
+Environments:lab:Scopes:dc-a:Targets:core-2:Address = 127.0.0.1:1162 (file ./samples/Lab/lab.yaml)
 Environments:lab:Timeout = 00:00:02 (file ./samples/Lab/lab.yaml)
 ```
 
@@ -137,10 +135,10 @@ Fathom:
         dc-a:
           Timeout: 00:00:05
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
 ```
 
 The same configuration as a file says it: the lab's file, with the scope's timeout that Example 2 wrote in place.
@@ -160,16 +158,14 @@ Get-FathomConfiguration -AsHashtable | ConvertTo-Json -Depth 32
       "Scopes": {
         "dc-a": {
           "Timeout": "00:00:05",
-          "Targets": [
-            {
-              "Address": "127.0.0.1:1161",
-              "Name": "core-1"
+          "Targets": {
+            "core-1": {
+              "Address": "127.0.0.1:1161"
             },
-            {
-              "Address": "127.0.0.1:1162",
-              "Name": "core-2"
+            "core-2": {
+              "Address": "127.0.0.1:1162"
             }
-          ]
+          }
         }
       }
     }

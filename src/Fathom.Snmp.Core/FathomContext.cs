@@ -242,7 +242,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
     /// configuration would then stand, then announced: everything bound to the context re-binds. A
     /// <see langword="null"/> removes the key. A refused write throws naming what is wrong and changes nothing.
     /// </summary>
-    /// <param name="key">The key, sections joined by <c>:</c>: <c>Environments:lab:Interval</c>, <c>Environments:lab:Variables:0:Objects:0</c>, <c>Environments:lab:Scopes:dc-a:Targets:0:Community</c>.</param>
+    /// <param name="key">The key, sections joined by <c>:</c>: <c>Environments:lab:Interval</c>, <c>Environments:lab:Variables:0:Objects:0</c>, <c>Environments:lab:Scopes:dc-a:Targets:core-1:Community</c>.</param>
     /// <param name="value">What to write.</param>
     public void Set(string key, object? value) => Set(new Dictionary<string, object?> { [key] = value });
 

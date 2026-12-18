@@ -24,10 +24,8 @@ public sealed class ContextOverHostTests
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Name"] = "core-1",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Address"] = "10.0.0.1",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Name"] = "core-2",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Address"] = "10.0.0.2",
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:core-1:Address"] = "10.0.0.1",
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:core-2:Address"] = "10.0.0.2",
         });
         return builder;
     }
@@ -41,7 +39,7 @@ public sealed class ContextOverHostTests
         builder.AddFathom();
         using IHost host = builder.Build();
 
-        FathomContext.Over(host).Set("Environments:lab:Scopes:dc-a:Targets:2", new Dictionary<string, object?> { ["Name"] = "core-3", ["Address"] = "10.0.0.3" });
+        FathomContext.Over(host).Set("Environments:lab:Scopes:dc-a:Targets:core-3", new Dictionary<string, object?> { ["Address"] = "10.0.0.3" });
 
         Assert.Equal(["core-1", "core-2", "core-3"], Targets(host));
     }
@@ -61,8 +59,7 @@ public sealed class ContextOverHostTests
         builder.AddFathom();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Name"] = "core-1",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Address"] = "10.0.0.1",
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:core-1:Address"] = "10.0.0.1",
         });
         using IHost host = builder.Build();
 
@@ -96,7 +93,7 @@ public sealed class ContextOverHostTests
         context.Set("Environments:lab:Interval", "00:00:30");
 
         Dictionary<string, string> sources = context.GetEffectiveConfiguration().ToDictionary(value => value.Key, value => value.Source, StringComparer.OrdinalIgnoreCase);
-        Assert.Equal("memory", sources["Environments:lab:Scopes:dc-a:Targets:0:Address"]);
+        Assert.Equal("memory", sources["Environments:lab:Scopes:dc-a:Targets:core-1:Address"]);
         Assert.Equal("set in place", sources["Environments:lab:Interval"]);
     }
 
@@ -156,7 +153,7 @@ public sealed class ContextOverHostTests
                 ["lab"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["Interval"] = interval,
-                    ["Targets"] = new List<object?> { new Dictionary<string, object?> { ["Name"] = "core-1", ["Address"] = "10.0.0.1" } },
+                    ["Targets"] = new Dictionary<string, object?> { ["core-1"] = new Dictionary<string, object?> { ["Address"] = "10.0.0.1" } },
                 },
             },
         };

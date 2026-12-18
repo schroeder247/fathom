@@ -129,8 +129,7 @@ public class MibNamingTests
         var wire = new Echo();
         IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection(
         [
-            new("Fathom:Environments:lab:Targets:0:Name", "core-1"),
-            new("Fathom:Environments:lab:Targets:0:Address", "10.0.0.1"),
+            new("Fathom:Environments:lab:Targets:core-1:Address", "10.0.0.1"),
         ]).Build();
 
         await using IFathomNode env = FathomConfiguration.Build(config.GetSection("Fathom"), channels: _ => wire);
@@ -145,8 +144,7 @@ public class MibNamingTests
     {
         ServiceProvider services = new ServiceCollection()
             .AddFathom(new ConfigurationBuilder().AddInMemoryCollection(
-                [new("Fathom:Environments:lab:Targets:0:Name", "core-1"),
-                 new("Fathom:Environments:lab:Targets:0:Address", "10.0.0.1")]).Build().GetSection("Fathom"))
+                [new("Fathom:Environments:lab:Targets:core-1:Address", "10.0.0.1")]).Build().GetSection("Fathom"))
             .BuildValidated();
 
         await using (services)
