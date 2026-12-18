@@ -38,6 +38,7 @@ public sealed class UsmCryptoTests
     [Theory]
     [InlineData(AuthProtocol.HmacMd5, 12)]
     [InlineData(AuthProtocol.HmacSha1, 12)]
+    [InlineData(AuthProtocol.HmacSha224, 16)]
     [InlineData(AuthProtocol.HmacSha256, 24)]
     [InlineData(AuthProtocol.HmacSha384, 32)]
     [InlineData(AuthProtocol.HmacSha512, 48)]

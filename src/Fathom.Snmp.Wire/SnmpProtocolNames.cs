@@ -37,6 +37,7 @@ public static class SnmpAuthProtocolNames
                 "NONE" => AuthProtocol.None,
                 "MD5" or "HMACMD5" or "HMAC-MD5" => AuthProtocol.HmacMd5,
                 "SHA" or "SHA1" or "SHA-1" or "HMACSHA1" => AuthProtocol.HmacSha1,
+                "SHA224" or "SHA-224" or "HMACSHA224" => AuthProtocol.HmacSha224,
                 "SHA256" or "SHA-256" or "HMACSHA256" => AuthProtocol.HmacSha256,
                 "SHA384" or "SHA-384" or "HMACSHA384" => AuthProtocol.HmacSha384,
                 "SHA512" or "SHA-512" or "HMACSHA512" => AuthProtocol.HmacSha512,
@@ -55,11 +56,7 @@ public static class SnmpAuthProtocolNames
         /// <summary>What a name that is no authentication protocol is told: the names that would be.</summary>
         /// <param name="name">The name given.</param>
         public static string ParseNameMessage(string? name)
-            => name?.Trim().ToUpperInvariant() is "SHA224" or "SHA-224" or "HMACSHA224"
-                // RFC 7860's fourth protocol, which net-snmp offers: .NET has no SHA-224, and a hand-rolled one is not a
-                // primitive this SDK would hold (docs/RFC-CONFORMANCE.md).
-                ? $"'{name}' is RFC 7860's usmHMAC128SHA224AuthProtocol, which Fathom does not speak: .NET ships no SHA-224; configure the user for SHA-256, SHA-384 or SHA-512"
-                : $"'{name}' is not an authentication protocol; write MD5, SHA, SHA-256, SHA-384 or SHA-512 (or HmacMd5, HmacSha1, HmacSha256, HmacSha384, HmacSha512), or None";
+            => $"'{name}' is not an authentication protocol; write MD5, SHA, SHA-224, SHA-256, SHA-384 or SHA-512 (or HmacMd5, HmacSha1, HmacSha224, HmacSha256, HmacSha384, HmacSha512), or None";
     }
 }
 
