@@ -2,7 +2,12 @@
 
 Fathom is an SNMP SDK for .NET whose shape is the network's shape. Read one device, or the whole environment,
 with the same verb; watch it as a stream; describe it as a configuration; and serve devices of your own with the
-same engine. This page is the map. The [tutorial](tutorial/index.md) builds it in nine steps.
+same engine. This page is the map. The [tutorial](tutorial/index.md) builds it in ten steps.
+
+The docs go from the front door down. A program starts from a configuration and a `FathomContext`, and reads devices
+by name through it; that is where the quickstarts and the tutorial begin. Channels, OIDs, codecs and decorators are
+the layer underneath, used directly only to extend Fathom, so they come last: the tutorial's final step,
+[Components](concepts/components.md), and the *Advanced and extending* how-to guides.
 
 ## The model, in one picture
 

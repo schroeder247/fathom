@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace Snippets.Tutorial;
 
-// docfx/articles/tutorial/04-the-environment.md: three devices as one tree, read with one verb at any depth.
+// docfx/articles/tutorial/02-the-environment.md: three devices as one tree, read with one verb at any depth.
 internal static class TheEnvironment
 {
     [ConfigurationExample("tutorial-the-environment-configuration")]

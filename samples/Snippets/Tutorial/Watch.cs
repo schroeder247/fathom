@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Snippets.Tutorial;
 
-// docfx/articles/tutorial/05-watch.md: the environment polled on a plan, the stream queried, the plane shared.
+// docfx/articles/tutorial/04-watch.md: the environment polled on a plan, the stream queried, the plane shared.
 internal static class Watch
 {
     public static async Task ObserveAsync(FathomEnvironment environment, Func<FathomMonitor, Task> steps)
@@ -57,7 +57,7 @@ internal static class Watch
     public static FathomConfiguration Rules()
     {
         #region tutorial-watch-rules
-        FathomConfiguration configuration = /* step 4 */ new FathomConfiguration()
+        FathomConfiguration configuration = /* step 2 */ new FathomConfiguration()
             .Environment("lab", lab => lab.Variable("ifOperStatus.1", port => port.WithInterval(TimeSpan.FromMilliseconds(500))))
             .Watch("ports", w => w
                 .Rule("Object.Name == \"ifOperStatus.1\" && Value == 2", LogLevel.Warning, "port 1 is down"));

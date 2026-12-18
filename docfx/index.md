@@ -10,27 +10,11 @@ same engine.
 *To fathom* — to measure the depth of, and to understand.
 
 SNMP libraries hand you bytes and a manual. Fathom hands you the network as ordinary C#: a device is a
-channel you read by name, an environment is one tree you read at any depth with one verb and watch as one
+name you read, an environment is one tree you read at any depth with one verb and watch as one
 stream, and the whole of it is one configuration. Manager and agent live in one engine, so every example on this
 site runs on loopback with no hardware.
 
-Read one device by name. The device here is served by the same SDK; in production `16161` is `161` on a
-switch.
-
-<!-- snippet: index-device -->
-```csharp
-using System.Net;
-using Fathom;
-using Fathom.Snmp;
-
-await using ISnmpListener device = SnmpVariableSet.From(
-[
-    new Varbind(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString("Fathom lab core router")),
-    new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1")),
-], SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 16161), community: "public");
-```
-
-The configuration names it — in code, or as the YAML a file says for the same thing:
+Name a device in a configuration — in code, or as the YAML a file says for the same thing:
 
 # [C#](#tab/csharp)
 
@@ -55,7 +39,7 @@ Fathom:
 
 ---
 
-The context realises it, and the read is by name:
+A context realises it, and the device is read by name:
 
 <!-- snippet: index-read-one-device -->
 ```csharp
@@ -71,6 +55,22 @@ Output:
 ```text
 core-1
 Fathom lab core router
+```
+
+The device here is served by the same SDK, so the example runs with no hardware; in production `16161` is `161` on
+a switch and this block, which opens `Program.cs`, is not needed:
+
+<!-- snippet: index-device -->
+```csharp
+using System.Net;
+using Fathom;
+using Fathom.Snmp;
+
+await using ISnmpListener device = SnmpVariableSet.From(
+[
+    new Varbind(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString("Fathom lab core router")),
+    new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1")),
+], SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 16161), community: "public");
 ```
 
 ## Where to go

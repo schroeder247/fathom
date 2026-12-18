@@ -1,28 +1,38 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Fathom;
+using Fathom.Mibs;
 
 namespace Snippets.Tutorial;
 
 // docfx/articles/tutorial/03-walk-and-tables.md: a walk is a stream of samples; a table is those samples shaped into rows.
 internal static class WalkAndTables
 {
-    public static async Task WalkAsync(ISnmpChannel channel, SnmpMib mib)
+    public static async Task WalkAsync(IFathomTargetNode core)
     {
         #region tutorial-walk-and-tables-walk
-        await foreach (SnmpVariableSample sample in channel.WalkAsync(mib.Reference("ifTable")))
+        await foreach (SnmpVariableSample sample in core.WalkAsync("ifTable"))
             Console.WriteLine($"{sample.Object.Name} = {sample.Value}");
 
-        int up = await channel.WalkAsync(mib.Reference("ifOperStatus")).CountAsync(sample => sample.Value.As<int>() == 1);
+        int up = await core.WalkAsync("ifOperStatus").CountAsync(sample => sample.Value == 1);
         Console.WriteLine($"interfaces up: {up}");
         #endregion
     }
 
-    public static async Task TableAsync(ISnmpChannel channel, SnmpMib mib)
+    public static async Task TableAsync(IFathomTargetNode core)
     {
         #region tutorial-walk-and-tables-table
-        SnmpTable table = await channel.TableAsync("ifTable", mib);           // the walk and the shaping, one verb
+        SnmpTable table = await core.TableAsync("ifTable");                   // the walk and the shaping, one verb
         Console.WriteLine($"{table.Name}: {table.Count} rows; first ifDescr = {table[0]["ifDescr"].As<string>()}");
+        #endregion
+    }
+
+    public static async Task TypedTableAsync(IFathomTargetNode core)
+    {
+        #region tutorial-walk-and-tables-typed
+        IReadOnlyDictionary<int, IfMib.IfEntry> interfaces = await core.TableAsync(IfMib.IfTable);
+        foreach ((int index, IfMib.IfEntry entry) in interfaces)
+            Console.WriteLine($"{index}: {entry.IfDescr} is {entry.IfOperStatus}, {entry.IfInOctets} octets in");
         #endregion
     }
 

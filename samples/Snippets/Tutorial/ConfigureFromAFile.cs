@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Snippets.Tutorial;
 
-// docfx/articles/tutorial/08-configure-from-a-file.md: the configuration of step 4, the same words in a file.
+// docfx/articles/tutorial/05-configure-from-a-file.md: the configuration of step 2, the same words in a file.
 internal static class ConfigureFromAFile
 {
     [ConfigurationExample("tutorial-configure-from-a-file-the-file")]

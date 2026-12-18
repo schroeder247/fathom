@@ -1,11 +1,11 @@
-# 8. Configure from a file
+# 5. Configure from a file
 
-The configuration of step 4 is the same words in a file. Any configuration provider binds it — YAML, JSON,
+The configuration of [step 2](02-the-environment.md) is the same words in a file. Any configuration provider binds it — YAML, JSON,
 environment variables, a secrets directory — and the tree follows the file while it runs.
 
 ## Prerequisites
 
-[Step 4](04-the-environment.md). .NET has no YAML provider: add the `Fathom.Snmp.Configuration` package for `AddYamlFile`, which
+[Step 2](02-the-environment.md). .NET has no YAML provider: add the `Fathom.Snmp.Configuration` package for `AddYamlFile`, which
 reads YAML as JSON is read (YAML 1.2, so any JSON document is a valid file). JSON needs nothing.
 
 ## The file
@@ -159,4 +159,4 @@ demand), `Receivers`, `Agents`, `Watches`, `Sinks`, `Api`, `Logging`, `Exchange`
 
 ## Next steps
 
-[9. Keep history](09-keep-history.md).
+[6. Names and MIBs](06-names-and-mibs.md): where the names come from, and your vendor's modules.

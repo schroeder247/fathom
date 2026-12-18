@@ -1,16 +1,17 @@
 # Quickstart: C#
 
-Ten minutes: serve a device, read it by name, walk a table, watch it. Everything runs on loopback; swap
-the address for a real switch's and nothing else changes.
+Ten minutes: name a device in a configuration, read it by name through the context, walk a table, watch it. So that
+nothing needs hardware, step 1 has Fathom serve the device itself on loopback; against a real switch you skip it and
+put the switch's address in the configuration, and nothing else changes.
 
 ## Prerequisites
 
 - [Install](install.md): a project referencing `src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj`.
 - `using Fathom; using Fathom.Snmp; using System.Net;` at the top of `Program.cs`.
 
-## 1. A device to talk to
+## 1. A device to talk to (lab only)
 
-Fathom is an agent as well as a manager, so the device is two lines:
+Fathom is an agent as well as a manager, so a stand-in switch is one statement. With a real device, skip this step:
 
 <!-- snippet: quickstart-device -->
 ```csharp
@@ -118,5 +119,5 @@ FathomEnvironments environments = host.Services.GetRequiredService<FathomEnviron
 
 ## Next steps
 
-- [Tutorial: build a monitored environment](../tutorial/index.md), nine steps from one value to a service with history.
+- [Tutorial: build a monitored environment](../tutorial/index.md), ten steps from one device read by name to a service with history.
 - [Cookbook](../cookbook.md): every recipe, with the output of a run.
