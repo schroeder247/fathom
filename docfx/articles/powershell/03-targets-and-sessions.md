@@ -178,7 +178,7 @@ replaces its whole section, so `-Environments` gives the whole environment — h
 
 ```powershell
 $ctx = Get-FathomContext
-$properties.Environments.lab.Scopes['dc-a'].Targets += @{ Name = 'edge-1'; Address = '127.0.0.1:1'; Channel = @{ Timeout = '00:00:01'; Retries = 0 } }
+$properties.Environments.lab.Scopes['dc-a'].Targets['edge-1'] = @{ Address = '127.0.0.1:1'; Channel = @{ Timeout = '00:00:01'; Retries = 0 } }
 Set-FathomContext -Environments $properties.Environments
 [object]::ReferenceEquals($ctx, (Get-FathomContext))
 $ctx.Environments.Targets.Name
@@ -188,8 +188,7 @@ $ctx.Environments.Targets.Name
 True
 core-1
 core-2
-
-WARNING: fathom: the configuration changed but the tree could not follow it; the tree is as it was: target 'Address': could not resolve host 'address' — Name or service not known
+edge-1
 ```
 
 `$ctx` is the same object, and `edge-1` is in its tree at once. Reading across the tree now reaches a device
@@ -204,6 +203,9 @@ Target             Object                       Value
 ------             ------                       -----
 core-1             sysName.0                    core-1
 core-2             sysName.0                    core-2
+
+
+Get-SnmpValue: '127.0.0.1:1' did not answer within 1s
 ```
 
 To ask which targets answer without an error, pipe the tree into `Test-SnmpTarget`
