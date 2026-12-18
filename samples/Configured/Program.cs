@@ -51,7 +51,7 @@ foreach (FathomConfigurationSection section in FathomConfigurationSections.InOrd
         FathomConfigurationSection.Channels => $"{options.Channels.Count}: {string.Join(", ", options.Channels.Keys)}",
         FathomConfigurationSection.Receivers => $"{options.Receivers.Count}: {string.Join(", ", options.Receivers.Select(r => $"{r.Key} @ {r.Value.Bind}, buffer {r.Value.Buffer} {r.Value.WhenFull}"))}",
         FathomConfigurationSection.Agents => $"{options.Agents.Count}: {string.Join(", ", options.Agents.Select(a => $"{a.Key} @ {a.Value.Bind}"))}",
-        FathomConfigurationSection.Watches => $"{options.Watches.Count}: {string.Join(", ", options.Watches.Select(w => $"{w.Key} ({w.Value.Objects.Count} object(s) every {w.Value.Interval})"))}",
+        FathomConfigurationSection.Watches => $"{options.Watches.Count}: {string.Join(", ", options.Watches.Select(w => $"{w.Key} (where {w.Value.Where ?? "every sample"}, {w.Value.Rules.Count} rule(s))"))}",
         _ => "?",
     };
     Print($"{key,-10} ({FathomConfigurationSections.OptionsType(section).Name,-26}) {shape}");
@@ -63,7 +63,7 @@ try
     FathomConfiguration.Bind(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
         ["Scopes:east:Targets:0:Address"] = "not an address at all",
-        ["Scopes:east:Targets:0:Variables:0:Interval"] = "00:00:05",   // and no OidPrefix
+        ["Scopes:east:Targets:0:Variables:0:Interval"] = "00:00:05",   // and no Objects
     }).Build());
 }
 catch (InvalidOperationException invalid)
@@ -148,9 +148,10 @@ ISnmpListener sim = services.GetRequiredKeyedService<ISnmpListener>("sim");
 ISnmpChannel toSim = services.GetRequiredService<ISnmpChannelFactory>().Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint });
 Print($"sim bound at {sim.EndPoint}: sysName.0 = {(await toSim.ReadAsync(["sysName"])).Get<string>("sysName")}");
 
-Layer("11. The watch: the data plane over the configuration's watches, one instance for every consumer that asks");
+Layer("11. The plane: what the tree's variables pull, one instance for every consumer that asks; a watch is a view of it");
 FathomDataPlane watched = services.GetRequiredService<FathomDataPlane>();
-Print($"{watched.Leaves} leaves polling {string.Join(", ", options.Watches["counters"].Objects)} every {options.Watches["counters"].Interval}; same instance again: {ReferenceEquals(watched, services.GetRequiredService<FathomDataPlane>())}");
+SnmpVariableOptions counters = options.Environments["lab"].Variables[0];
+Print($"{watched.Leaves} leaves pulling {string.Join(", ", counters.Objects)} every {counters.Interval} (and what each scope adds); same instance again: {ReferenceEquals(watched, services.GetRequiredService<FathomDataPlane>())}");
 await foreach (SnmpVariableSample sample in watched.Where(s => s.Target != "vault-1").Take(3))
     Print($"{sample.Environment}/{sample.Scope}/{sample.Target} {sample}");
 

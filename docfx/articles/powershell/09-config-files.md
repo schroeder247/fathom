@@ -78,7 +78,7 @@ Every section a file can hold — `Environments`, `Watches`, `Policies`, `Channe
 
 ## A file of your own
 
-JSON says the same tree with braces. This file declares `core-1` alone, with a watch:
+JSON says the same tree with braces. This file declares `core-1` alone, the two objects its environment pulls, and a watch over them:
 
 ```powershell
 $json = @'
@@ -89,6 +89,7 @@ $json = @'
         "Community": "public",
         "Interval": "00:00:30",
         "Timeout": "00:00:02",
+        "Variables": [ { "Name": "system", "Objects": [ "sysName", "sysUpTime" ] } ],
         "Scopes": {
           "dc-a": {
             "Targets": [
@@ -98,7 +99,7 @@ $json = @'
         }
       }
     },
-    "Watches": { "system": { "Objects": [ "sysName", "sysUpTime" ] } }
+    "Watches": { "names": { "Where": "Object.Name == \"sysName.0\"" } }
   }
 }
 '@
@@ -126,7 +127,7 @@ $ctx.Options.Environments['lab'].Interval.TotalSeconds
 ```Output
 00:00:30
 core-1
-system
+names
 30
 ```
 
@@ -180,7 +181,7 @@ A context built at the prompt goes back out as a file with
 community written as `***` unless `-IncludeSecret` is given.
 
 ```powershell
-Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus') } }
+Set-FathomContext -Watches @{ uptime = @{ Where = 'Object.Name == "sysUpTimeInstance"' } }
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./running.yaml
 Get-Content -Path ./running.yaml
 ```
@@ -199,18 +200,20 @@ Fathom:
             Name: core-1
           - Address: 127.0.0.1:1162
             Name: core-2
+      Variables:
+      - Name: system
+        Objects:
+        - sysName
+        - sysUpTime
   Watches:
-    ports:
-      Objects:
-      - ifOperStatus
-    system:
-      Objects:
-      - sysName
-      - sysUpTime
+    names:
+      Where: Object.Name == "sysName.0"
+    uptime:
+      Where: Object.Name == "sysUpTimeInstance"
 ```
 
 The file is the configuration as it now stands: the JSON file's environment as it was last saved, and a
-`Watches` section holding both the file's `system` entry and the key's `ports`, since a key written over a
+`Watches` section holding both the file's `names` entry and the key's `uptime`, since a key written over a
 followed file layers over it rather than replacing the file's section. With `-IncludeSecret` it is a working configuration that `Set-FathomContext -Path` reads back into the
 same tree; without it, it describes the configuration and keeps the credential out of the file.
 
@@ -222,7 +225,7 @@ runs it is [Run as a service](../how-to/run-as-a-service.md). What you wrote at 
 
 ## Next steps
 
-- [10. Watch continuously](10-watch-continuously.md): the `Watches` section, polled.
+- [10. Watch continuously](10-watch-continuously.md): what the variables pull, live, and the watches over it.
 - Reference: [Set-FathomContext](../../powershell/Set-FathomContext.md) ·
   [Export-FathomConfiguration](../../powershell/Export-FathomConfiguration.md) ·
   [Configuration file](../reference/config-file.md)

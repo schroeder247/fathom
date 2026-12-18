@@ -153,7 +153,7 @@ Print($"first saw {seenByFirst}, second saw {seenBySecond}");
 Recipe("14. All the way down: a target's branches by what they cover; observing one polls it alone");
 #region variables
 ISnmpVariableScope counters = core.Variables["ifInOctets.1"];                     // the ifTable branch: it covers that object
-Print($"{counters.Branch.Name} covers ifInOctets.1; core-1 watches {string.Join(", ", core.Variables.Select(b => b.Branch.Name))}");
+Print($"{counters.Branch.Name} covers ifInOctets.1; core-1 pulls {string.Join(", ", core.Variables.Select(b => b.Branch.Name))}");
 
 await using FathomMonitor onlyCounters = counters.Observe(new FathomPollPlan(["ifInOctets.1", "sysName"], TimeSpan.FromSeconds(1)));
 Print($"{onlyCounters.Leaves} leaf; the plan's sysName is outside the branch and is not asked for");
@@ -277,10 +277,11 @@ static ServiceProvider IntegrationPoint()
     ServiceProvider hosted = new ServiceCollection()
         .AddFathom(snmp =>
         {
-            snmp.Environments.Add("lab", lab => lab.Scope("dc-a", dc => dc
-                .Target("core-1", "127.0.0.1:17161", t => t.WithCommunity("public"))
-                .Target("core-2", "127.0.0.1:17162", t => t.WithCommunity("public"))));
-            snmp.Watches.Add("counters", w => w.WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("sysUpTime", "ifInOctets.1"));
+            snmp.Environments.Add("lab", lab => lab
+                .Variable("sysUpTime", v => v.WithObjects("ifInOctets.1").WithInterval(TimeSpan.FromMilliseconds(500)))   // what every target pulls
+                .Scope("dc-a", dc => dc
+                    .Target("core-1", "127.0.0.1:17161", t => t.WithCommunity("public"))
+                    .Target("core-2", "127.0.0.1:17162", t => t.WithCommunity("public"))));
         })
         .BuildServiceProvider();
     #endregion
@@ -329,14 +330,15 @@ static ServiceProvider LoggingPolicy()
         .AddLogging(logging => logging.AddSimpleConsole(console => { console.SingleLine = true; console.TimestampFormat = null; }).SetMinimumLevel(LogLevel.Warning))
         .AddFathom(snmp =>
         {
-            snmp.Environments.Add("lab", lab => lab.Scope("dc-a", dc => dc
+            snmp.Environments.Add("lab", lab => lab
+                .Variable("ifOperStatus.1", v => v.WithInterval(TimeSpan.FromMilliseconds(500)))
+                .Scope("dc-a", dc => dc
                 .WithLogging(l => l.WithLevel(LogLevel.Information))                                       // dc-a's reads, polls and wire at Information
                 .Target("core-1", "127.0.0.1:17161", t => t.WithCommunity("public"))
                 .Target("edge-9", "127.0.0.1:17163", t => t
                     .WithCommunity("public")
                     .WithLogging(l => l.WithKind(FathomLogKind.Wire, LogLevel.Trace)))));                   // this one target: every PDU and varbind
             snmp.Watches.Add("ports", w => w
-                .WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("ifOperStatus.1")
                 .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 is down"));
         })
         .BuildServiceProvider();
@@ -348,30 +350,32 @@ Recipe("25. Fluent, top to bottom: the whole configuration in one expression, th
 #region fluent-top-to-bottom
 var configuration = new FathomConfiguration()
     .AddUser("ops", AuthProtocol.HmacSha1, "ops-auth-passphrase", PrivProtocol.Aes128, "ops-priv-passphrase");
-configuration.Environments.Add("lab", lab => lab                                            // the tree: reach, and the cadence a watch falls back to
+configuration.Environments.Add("lab", lab => lab                                            // the tree: reach, cadence, and what is pulled
     .WithInterval(TimeSpan.FromSeconds(2)).WithStagger(TimeSpan.FromSeconds(1))          // the cadence, and how the first ticks spread
     .WithTimeout(TimeSpan.FromSeconds(1)).WithRetries(1)                                 // the wire: one attempt's timeout, one retransmit
     .WithDeadline(TimeSpan.FromSeconds(4)).WithInFlight(4).WithRate(50)                  // a whole exchange's bound, and the device's pace
     .WithBreaker(b => { b.FailureRatio = 0.5; b.MinimumThroughput = 4; b.BreakDuration = TimeSpan.FromSeconds(10); })
     .WithLogging(l => l.WithLevel(LogLevel.Warning))                                     // every kind under the environment, unless a level nearer says otherwise
+    .Assign("loopback-community", "edge-pace", "odd-port")                               // the policies in force here, and only here
+    .Variable("sysUpTime", v => v.WithObjects("ifInOctets.1").WithInterval(TimeSpan.FromSeconds(1)))   // what every target in lab pulls
     .Scope("dc-a", dc => dc
         .WithInterval(TimeSpan.FromSeconds(1))                                           // nearer wins: dc-a polls every second
-        .Variable("system")                                                              // what every target beneath watches...
+        .Variable("system")                                                              // what every target beneath adds to the pull...
         .Variable("ifTable", v => v.WithInterval(TimeSpan.FromSeconds(3)))               // ...one branch at its own cadence
         .Target("core-1", "127.0.0.1:17161")
         .Target("core-2", "127.0.0.1:17162", t => t.WithCommunity("public").WithChannel(c => c.WithInFlight(1).WithRate(5))))
     .Scope("dc-b", dc => dc
         .WithRetries(0).WithTimeout(TimeSpan.FromMilliseconds(500))                      // a scope's own wire words
         .Target("edge-1", "127.0.0.1:17163", t => t.WithInterval(TimeSpan.FromSeconds(3)).WithTags("role=edge"))));
-// The third layer: enforcement. A policy is a condition and an effect, in force wherever it is assigned --
-// and everywhere when assigned nowhere -- applied over whatever a row said, so one line corrects an estate.
+// The third layer: enforcement. A policy is a condition and an effect, in force wherever it is assigned
+// (lab, above) and nowhere else, applied over whatever a row said, so one line corrects an estate.
 configuration.Policies
     .Add("loopback-community", p => p.Where("In(\"127.0.0.0/8\")").Modify(s => s.WithCommunity("public")))                                        // by where the device is
     .Add("edge-pace", p => p.Where(t => t.Tag("role") == "edge").Modify(s => s.WithInFlight(2)))                                        // by what it is
     .Add("odd-port", p => p.Where("ResolvedEndPoint.Port == 17162").Modify(s => s.WithTimeout(TimeSpan.FromMilliseconds(750))));
 configuration.Channels.Add("vault", c => c.WithAddress("127.0.0.1:17161").WithCommunity("public").WithChannel(ch => ch.WithDeadline(TimeSpan.FromSeconds(2))));   // minted on demand, never polled
 configuration.Receivers.Add("traps", r => r.WithBind("127.0.0.1:0").WithBuffer(256));
-configuration.Watches.Add("counters", w => w.WithInterval(TimeSpan.FromSeconds(1)).WithObjects("sysUpTime", "ifInOctets.1")
+configuration.Watches.Add("counters", w => w                                          // a subscription to what lab pulls: never polls
     .Rule("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 18161", LogLevel.Warning, "busy port"));
 
 // A lambda condition lives in code, so this context is composed through the container rather than through a

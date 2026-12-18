@@ -108,7 +108,7 @@ public class MibRegistrationTests
             [
                 new("Fathom:Environments:lab:Targets:0:Address", "10.0.0.1"),
                 new("Fathom:Environments:lab:Targets:0:Name", "core-1"),
-                new("Fathom:Environments:lab:Targets:0:Variables:0:OidPrefix", "acmeFans"),
+                new("Fathom:Environments:lab:Targets:0:Variables:0:Objects:0", "acmeFans"),
             ]).Build().GetSection("Fathom"))
             .BuildValidated();
 

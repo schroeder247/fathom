@@ -118,10 +118,11 @@ public sealed class DiscoveryTests : IAsyncLifetime
     public async Task A_discovered_target_is_shaped_by_the_policies_and_watches_the_branches()
     {
         HostApplicationBuilder builder = Builder(Address);
+        builder.Configuration["Fathom:Environments:lab:Policies:0"] = "p0";
         builder.Configuration["Fathom:Policies:p0:When"] = "In(\"127.0.0.0/8\")";
         builder.Configuration["Fathom:Policies:p0:Set:Community"] = "s3cret";
         builder.Configuration["Fathom:Policies:p0:Set:Retries"] = "4";
-        builder.Configuration["Fathom:Environments:lab:Variables:0:OidPrefix"] = "system";
+        builder.Configuration["Fathom:Environments:lab:Variables:0:Objects:0"] = "system";
         using IHost host = builder.Build();
 
         await host.StartAsync();

@@ -11,8 +11,8 @@ namespace Fathom.Core.Tests;
 /// <summary>
 /// <b>The third layer: enforcement.</b> The tree gives the reach defaults, nearest wins; a watch gives the
 /// ask; a policy enforces over both. A policy is a <i>definition</i> — a condition and an effect, declared
-/// once by name — and an <i>assignment</i>: in force wherever a node names it, and everywhere when no node
-/// does. The shape Azure Policy and ASP.NET authorization share: define at the top, require in the path.
+/// once by name — and an <i>assignment</i>: in force wherever a node names it, and nowhere else; one no node
+/// names is refused as unused. The shape Azure Policy and ASP.NET authorization share: define at the top, require in the path.
 /// </summary>
 public sealed class PolicyTests
 {
@@ -26,7 +26,7 @@ public sealed class PolicyTests
             .Scope("west", west => west.Target("core-9", "192.168.4.4", t => t.WithTags("role=core"))));
 
     private static SnmpTarget Named(FathomConfiguration configuration, string name)
-        => FathomConfiguration.Targets(configuration).Single(target => target.Name == name);
+        => FathomConfiguration.Targets(configuration.Everywhere()).Single(target => target.Name == name);
 
     // ── the condition ──────────────────────────────────────────────────────────────────────────────
 
@@ -99,7 +99,7 @@ public sealed class PolicyTests
     {
         FathomConfiguration configuration = Estate().Policy("nine", p => p.Modify(s => s.Timeout = TimeSpan.FromSeconds(9)));
 
-        Assert.All(FathomConfiguration.Targets(configuration), target => Assert.Equal(TimeSpan.FromSeconds(9), target.Timeout));
+        Assert.All(FathomConfiguration.Targets(configuration.Everywhere()), target => Assert.Equal(TimeSpan.FromSeconds(9), target.Timeout));
     }
 
     // ── the effect ─────────────────────────────────────────────────────────────────────────────────
@@ -119,23 +119,23 @@ public sealed class PolicyTests
         Assert.Equal(TimeSpan.FromSeconds(3), target.Timeout);                              // the environment's, untouched
     }
 
-    /// <summary>Append adds — labels, watches, branches — and takes nothing away.</summary>
+    /// <summary>Append adds — labels and what is pulled — and takes nothing away.</summary>
     [Fact]
-    public async Task Append_adds_labels_watches_and_branches()
+    public async Task Append_adds_labels_and_pulls()
     {
         FathomConfiguration configuration = Estate()
-            .Watch("core-ifs", w => w.WithObjects("ifTable"))
-            .Policy("core-detail", p => p.Where("Tag(\"role\") == \"core\"").Append(a => a.WithTags("detail=full").WithWatches("core-ifs").Variable("ifTable")));
-        // A watch assigned nowhere but appended somewhere is not in force everywhere: appending IS assigning.
-        await using FathomContext context = FathomContext.From(configuration);
+            .Environment("lab", e => e.Variable("sysUpTime").Assign("core-detail"))
+            .Policy("core-detail", p => p.Where("Tag(\"role\") == \"core\"").Append(a => a.WithTags("detail=full").Variable("ifTable")));
+        await using FathomContext context = FathomContext.From(configuration.Everywhere());
 
         IFathomTargetNode core = context.Environments.Targets["core-1"];
         Assert.Equal("full", core.Target.Tag("detail"));
-        Assert.Contains("core-ifs", core.Watches);
+        Assert.Contains(core.Pulls, pull => pull.Name == "ifTable");
+        Assert.Contains(core.Pulls, pull => pull.Name == "sysUpTime");                     // what lab said is still pulled
         Assert.Contains(core.Variables, branch => branch.Branch.Name == "ifTable");
         IFathomTargetNode edge = context.Environments.Targets["edge-1"];
         Assert.Null(edge.Target.Tag("detail"));
-        Assert.DoesNotContain("core-ifs", edge.Watches);
+        Assert.DoesNotContain(edge.Pulls, pull => pull.Name == "ifTable");
     }
 
     /// <summary>Deny: the device is not composed while the policy is in force — no node, no channel, no poll.</summary>
@@ -143,11 +143,11 @@ public sealed class PolicyTests
     public async Task Deny_leaves_the_device_out_of_the_tree()
     {
         FathomConfiguration configuration = Estate().Policy("no-edge", p => p.Where("Tag(\"role\") == \"edge\"").Deny());
-        await using FathomContext context = FathomContext.From(configuration);
+        await using FathomContext context = FathomContext.From(configuration.Everywhere());
 
         Assert.DoesNotContain(context.Environments.Targets, target => target.Name == "edge-1");
         Assert.Equal(3, context.Environments.Count);
-        Assert.DoesNotContain(FathomConfiguration.Targets(configuration), target => target.Name == "edge-1");   // and the listing agrees
+        Assert.DoesNotContain(FathomConfiguration.Targets(configuration.Everywhere()), target => target.Name == "edge-1");   // and the listing agrees
     }
 
     /// <summary>Audit says that a device matched, at the level asked, and changes nothing.</summary>
@@ -155,7 +155,7 @@ public sealed class PolicyTests
     public async Task Audit_logs_a_match_and_changes_nothing()
     {
         FathomConfiguration configuration = Estate().Policy("see-core", p => p.Where("Tag(\"role\") == \"core\"").Audit("a core device", LogLevel.Warning));
-        await using FathomContext context = FathomContext.From(configuration, services => services.AddLogging(logging => logging.AddFakeLogging()));
+        await using FathomContext context = FathomContext.From(configuration.Everywhere(), services => services.AddLogging(logging => logging.AddFakeLogging()));
         FakeLogCollector log = context.Services.GetRequiredService<FakeLogCollector>();
 
         _ = context.Environments.Targets;
@@ -176,7 +176,7 @@ public sealed class PolicyTests
         FathomConfiguration configuration = Estate();
         configuration.Policies["empty"] = new FathomPolicyOptions { Effect = Enum.Parse<FathomPolicyEffect>(effect) };
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration.Everywhere()).ToList());
 
         Assert.Contains("Fathom:Policies:empty", refused.Message, StringComparison.Ordinal);
         Assert.Contains(said, refused.Message, StringComparison.Ordinal);
@@ -185,13 +185,14 @@ public sealed class PolicyTests
     // ── the assignment ─────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <b>Assigned at a node, a policy is in force beneath that node and nowhere else.</b> The same definition,
-    /// assigned nowhere, is in force everywhere — which is what a policy called <c>no-v1</c> usually means.
+    /// <b>Assigned at a node, a policy is in force beneath that node and nowhere else.</b> Assigned at the
+    /// environment, it is in force at every device in it — which is what a policy called <c>no-v1</c> usually means.
     /// </summary>
     [Fact]
     public void A_policy_assigned_at_a_scope_is_in_force_beneath_it_only()
     {
         FathomConfiguration everywhere = Estate().Policy("nine", p => p.Modify(s => s.Retries = 9));
+        everywhere.Environments["lab"].Policies.Add("nine");
         Assert.All(FathomConfiguration.Targets(everywhere), target => Assert.Equal(9, target.Retries));
 
         FathomConfiguration assigned = Estate().Policy("nine", p => p.Modify(s => s.Retries = 9));
@@ -248,25 +249,34 @@ public sealed class PolicyTests
         Assert.Equal("outer", Named(configuration, "edge-1").Community.Reveal());
     }
 
-    /// <summary>Policies in force everywhere apply before any assigned one, in name order — so the two faces agree.</summary>
+    /// <summary>
+    /// <b>A policy assigned nowhere is in force nowhere</b>, and the composition says so as a warning: nothing in a
+    /// configuration is in force everywhere by saying nothing, and a library entry kept for later is not an error.
+    /// </summary>
     [Fact]
-    public void Unassigned_policies_apply_first_in_name_order_and_assigned_ones_after()
+    public async Task A_policy_assigned_nowhere_is_in_force_nowhere_and_said()
+    {
+        FathomConfiguration configuration = Estate().Policy("orphan", p => p.Modify(s => s.Retries = 9));
+        await using FathomContext context = FathomContext.From(configuration, services => services.AddLogging(logging => logging.AddFakeLogging()));
+
+        Assert.All(context.Environments.Targets, node => Assert.Equal(2, node.Target.Retries));          // in force at none
+        FakeLogRecord said = Assert.Single(context.Services.GetRequiredService<FakeLogCollector>().GetSnapshot(), r => r.Id.Id == 1038);
+        Assert.Equal(LogLevel.Warning, said.Level);
+        Assert.Contains("Fathom:Policies:orphan: is assigned nowhere", said.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Policies assigned at one level apply in the order they are named there — so the file and the chain agree.</summary>
+    [Fact]
+    public void Policies_at_one_level_apply_in_the_order_they_are_named()
     {
         FathomConfiguration configuration = new FathomConfiguration()
             .Policy("b-second", p => p.Modify(s => s.Community = "second"))
             .Policy("a-first", p => p.Modify(s => { s.Community = "first"; s.Retries = 1; }))
-            .Policy("assigned", p => p.Modify(s => s.Community = "assigned"))
-            .Environment("lab", lab => lab.Assign("assigned").Target("core-1", "10.0.0.1"));
+            .Environment("lab", lab => lab.Assign("a-first", "b-second").Target("core-1", "10.0.0.1"));
 
-        SnmpTarget target = Named(configuration, "core-1");
-        Assert.Equal("assigned", target.Community.Reveal());                                // the assigned one spoke last
+        SnmpTarget target = FathomConfiguration.Targets(configuration).Single();
+        Assert.Equal("second", target.Community.Reveal());                                  // b-second spoke last
         Assert.Equal(1, target.Retries);                                                    // only a-first stated this
-
-        FathomConfiguration unassigned = new FathomConfiguration()
-            .Policy("b-second", p => p.Modify(s => s.Community = "second"))
-            .Policy("a-first", p => p.Modify(s => s.Community = "first"))
-            .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"));
-        Assert.Equal("second", Named(unassigned, "core-1").Community.Reveal());             // b after a, whichever was written first
     }
 
     /// <summary>An exemption on a node removes a policy for that node and everything beneath it, whatever assigned it above.</summary>
@@ -306,12 +316,12 @@ public sealed class PolicyTests
     public async Task A_policy_cadence_is_enforced_over_the_watch_and_the_tree()
     {
         FathomConfiguration configuration = new FathomConfiguration()
-            .Watch("fast", w => w.WithInterval(TimeSpan.FromSeconds(1)).WithObjects("sysUpTime.0"))
+            .Environment("lab", e => e.Variable("sysUpTime.0", v => v.WithInterval(TimeSpan.FromSeconds(1))))
             .Policy("slow-edge", p => p.Where("Tag(\"role\") == \"edge\"").Modify(s => s.WithInterval(TimeSpan.FromMinutes(5))))
             .Environment("lab", lab => lab.WithInterval(TimeSpan.FromSeconds(30))
                 .Target("core-1", "10.0.0.1", t => t.WithTags("role=core"))
                 .Target("edge-1", "10.1.0.9", t => t.WithTags("role=edge")));
-        await using FathomContext context = FathomContext.From(configuration);
+        await using FathomContext context = FathomContext.From(configuration.Everywhere());
 
         Assert.Null(context.Environments.Targets["core-1"].Enforced);
         Assert.Equal(TimeSpan.FromMinutes(5), context.Environments.Targets["edge-1"].Enforced?.Interval);
@@ -344,7 +354,7 @@ public sealed class PolicyTests
     {
         FathomConfiguration configuration = Estate().Policy("ghost-user", p => p.Modify(s => s.User = "ghost"));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration.Everywhere()).ToList());
 
         Assert.Contains("Fathom:Policies:ghost-user:Set:User", refused.Message, StringComparison.Ordinal);
         Assert.Contains("ghost", refused.Message, StringComparison.Ordinal);
@@ -358,7 +368,7 @@ public sealed class PolicyTests
             .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-passphrase")
             .Policy("contradiction", p => p.Modify(s => { s.User = "ops"; s.Version = SnmpVersion.V1; }));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration.Everywhere()).ToList());
 
         Assert.Contains("Fathom:Policies:contradiction:Set", refused.Message, StringComparison.Ordinal);
         Assert.Contains("V1", refused.Message, StringComparison.Ordinal);
@@ -385,7 +395,7 @@ public sealed class PolicyTests
     {
         FathomConfiguration configuration = Estate().Policy("bad-net", p => p.Where("In(\"10.0.0.0/99\")").Modify(s => s.Community = "never"));
 
-        FormatException refused = Assert.Throws<FormatException>(() => FathomConfiguration.Targets(configuration).ToList());
+        FormatException refused = Assert.Throws<FormatException>(() => FathomConfiguration.Targets(configuration.Everywhere()).ToList());
 
         Assert.Contains("10.0.0.0/99", refused.Message, StringComparison.Ordinal);
     }
@@ -418,9 +428,9 @@ public sealed class PolicyTests
     public async Task The_composed_tree_and_the_listed_targets_agree()
     {
         FathomConfiguration configuration = Estate().Policy("core-ro", p => p.Where("Name.StartsWith(\"core-\")").Modify(s => { s.Community = "s3cret"; s.Retries = 6; }));
-        await using FathomContext context = FathomContext.From(configuration);
+        await using FathomContext context = FathomContext.From(configuration.Everywhere());
 
-        foreach (SnmpTarget listed in FathomConfiguration.Targets(configuration))
+        foreach (SnmpTarget listed in FathomConfiguration.Targets(configuration.Everywhere()))
         {
             SnmpTarget composed = context.Environments.Targets[listed.Name].Target;
             Assert.Equal(listed.Community.Reveal(), composed.Community.Reveal());
@@ -439,11 +449,14 @@ public sealed class PolicyTests
         await using FathomContext context = FathomContext.From(
             new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", "10.0.0.1")));
         Assert.Equal("public", context.Environments.Targets["core-1"].Target.Community.Reveal());
-
-        context.Set("Policies:core", new Dictionary<string, object?>
+        context.Set(new Dictionary<string, object?>                                           // defined, and assigned where it is for, in one change
         {
-            ["When"] = "Name.StartsWith(\"core-\")",
-            ["Set"] = new Dictionary<string, object?> { ["Community"] = "s3cret" },
+            ["Policies:core"] = new Dictionary<string, object?>
+            {
+                ["When"] = "Name.StartsWith(\"core-\")",
+                ["Set"] = new Dictionary<string, object?> { ["Community"] = "s3cret" },
+            },
+            ["Environments:lab:Policies:0"] = "core",
         });
 
         Assert.Equal("s3cret", context.Environments.Targets["core-1"].Target.Community.Reveal());
@@ -455,7 +468,7 @@ public sealed class PolicyTests
     {
         await using ServiceProvider services = new ServiceCollection()
             .AddFathom(snmp => snmp
-                .Environment("lab", lab => lab.Target("core-1", "10.0.0.1").Target("edge-1", "10.1.0.9"))
+                .Environment("lab", lab => lab.Assign("dash-one", "core").Target("core-1", "10.0.0.1").Target("edge-1", "10.1.0.9"))
                 .Policy("dash-one", p => p.Where(t => t.Name.EndsWith("-1", StringComparison.Ordinal)).Modify(s => s.Retries = 5))
                 .Policy("core", p => p.Where(t => t.Name.StartsWith("core", StringComparison.Ordinal)).Modify(s => s.Community = "from-code")))
             .BuildServiceProvider();
@@ -473,7 +486,7 @@ public sealed class PolicyTests
     {
         FathomConfiguration configuration = Estate().Policy("code", p => p.Where(t => t.Name.StartsWith("core", StringComparison.Ordinal)).Modify(s => s.Community = "x"));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomContext.From(configuration));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomContext.From(configuration.Everywhere()));
 
         Assert.Contains("Fathom:Policies:code:When", refused.Message, StringComparison.Ordinal);
         Assert.Contains("AddFathom", refused.Message, StringComparison.Ordinal);
@@ -500,7 +513,8 @@ public sealed class PolicyTests
         await using FathomContext context = FathomContext.From(new FathomConfiguration()
             .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-passphrase", PrivProtocol.Aes128, "ops-priv-passphrase")
             .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
-            .Policy("core-v3", p => p.Where("Name.StartsWith(\"core-\")").Modify(s => s.User = "ops")));
+            .Policy("core-v3", p => p.Where("Name.StartsWith(\"core-\")").Modify(s => s.User = "ops"))
+            .Everywhere());
 
         SnmpTarget promoted = context.Environments.Targets["core-1"].Target;
         Assert.Equal(SnmpVersion.V3, promoted.Version);
@@ -520,7 +534,8 @@ public sealed class PolicyTests
         // The row carries the wrong community on purpose; the policy is what corrects the estate.
         await using FathomContext context = FathomContext.From(new FathomConfiguration()
             .Environment("lab", lab => lab.Target("core-1", device.EndPoint.ToString(), t => t.WithCommunity("wrong")))
-            .Policy("loopback", p => p.Where("In(\"127.0.0.0/8\")").Modify(s => s.Community = "s3cret-core")));
+            .Policy("loopback", p => p.Where("In(\"127.0.0.0/8\")").Modify(s => s.Community = "s3cret-core"))
+            .Everywhere());
 
         SnmpVariableSet read = await context.Channels.Create(context.Environments.Targets["core-1"].Target).ReadAsync(["sysName.0"]);
 

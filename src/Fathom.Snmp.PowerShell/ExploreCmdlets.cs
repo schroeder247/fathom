@@ -203,19 +203,31 @@ public sealed class WatchSnmpValueCommand : PSCmdlet
     [Parameter(Position = 0)]
     public string? Where { get; set; }
 
+    /// <summary>The configuration's watch to read, by name: what it lets through, rather than every sample pulled.</summary>
+    [Parameter]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
+    public string? Watch { get; set; }
+
     /// <summary>Stop after this many samples; never when omitted.</summary>
     [Parameter]
     public int? First { get; set; }
-
 
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
         FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
-        if (context.Plane is not { } plane) throw new PSInvalidOperationException("the context watches nothing: give it a watch (Add-FathomWatch, or Watches: in the configuration) before watching its values");
-        IAsyncEnumerable<SnmpVariableSample> samples = string.IsNullOrWhiteSpace(Where) ? plane : plane.Where(Where);
+        if (context.Plane is not { } plane) throw new PSInvalidOperationException("the context pulls nothing: give a level or target a variable (-Variables, or Variables: in the configuration) before watching its values");
+        IAsyncEnumerable<SnmpVariableSample> watched = Watch is null ? plane : Watched(plane, Watch);
+        IAsyncEnumerable<SnmpVariableSample> samples = string.IsNullOrWhiteSpace(Where) ? watched : watched.Where(Where);
         SnmpPipelineStream.Write(this, context, samples.GetAsyncEnumerator(PipelineStopToken), First,
             "Watching the plane", "sample(s)", sample => $"{sample.Target}: {sample.Object.Name}", PipelineStopToken);
+    }
+
+    // A name the configuration does not declare is the caller's argument, said with the names it does.
+    private static IAsyncEnumerable<SnmpVariableSample> Watched(FathomDataPlane plane, string name)
+    {
+        try { return plane.Watch(name); }
+        catch (KeyNotFoundException unknown) { throw new PSArgumentException(unknown.Message, unknown); }
     }
 }
 

@@ -94,6 +94,7 @@ public sealed class InventoryTests
         FathomConfiguration configuration = new FathomConfiguration()
             .Policy("settle", p => p.Where("Name.StartsWith(\"core-\")").Modify(s => s.Community = "settled"))
             .Environment("lab", lab => lab
+                .Assign("settle")
                 .Target("core-1", "10.0.0.1", t => t.WithCommunity("one"))
                 .Target("core-1", "10.0.0.1", t => t.WithCommunity("another")));
 
@@ -216,8 +217,7 @@ public sealed class InventoryTests
         FathomConfiguration configuration = new FathomConfiguration()
             .Environment("lab", lab => lab
                 .Target("core-1", "10.0.0.1", t => t.WithTags("core"))
-                .Scope("branch", branch => branch.Discover("10.99.7.0/30", d => d.WithTags("candidate"))))
-            .Watch("probe", w => w.WithObjects("sysUpTime.0").Where("Tag(\"candidate\") != null"));
+                .Scope("branch", branch => branch.Variable("sysUpTime.0").Discover("10.99.7.0/30", d => d.WithTags("candidate"))));
 
         using FathomContext context = FathomContext.From(configuration);
         await context.StartAsync();
@@ -226,8 +226,8 @@ public sealed class InventoryTests
         Assert.Equal(
             ["10.99.7.1", "10.99.7.2"],
             context.Environments.Where(t => t.Tags.ContainsKey("candidate")).Targets.Select(t => t.Name).Order(StringComparer.Ordinal));
-        Assert.Contains("probe", context.Environments.Targets["10.99.7.1"].Watches);
-        Assert.DoesNotContain("probe", context.Environments.Targets["core-1"].Watches);
+        Assert.Contains(context.Environments.Targets["10.99.7.1"].Pulls, pull => pull.Name == "sysUpTime.0");   // the branch's pull reaches what it discovered
+        Assert.DoesNotContain(context.Environments.Targets["core-1"].Pulls, pull => pull.Name == "sysUpTime.0");
 
         await context.StopAsync();
     }

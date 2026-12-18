@@ -43,7 +43,7 @@ internal sealed class FathomHostedConfiguration(
         FathomConfiguration configuration = options.CurrentValue;
         // A `watch` section written into a running configuration starts polling then, not when a consumer first
         // asks for the plane: the plane is autonomous, and this is the one place that knows the host is up.
-        _following = options.OnChange(next => { if (_plane is null && Watches(next)) _plane = plane.GetRequiredService<FathomDataPlane>(); });
+        _following = options.OnChange(next => { if (_plane is null && Pulls(next)) _plane = plane.GetRequiredService<FathomDataPlane>(); });
         // The configuration's MIB assemblies are checked, compiled when a compiler is registered and stale, and loaded
         // with the host, so a started host's modules are types and a compile's cost is paid at start, not at a first read.
         _ = plane.GetService<MibTypesSource>()?.Current;
@@ -52,12 +52,12 @@ internal sealed class FathomHostedConfiguration(
         _ = root;                                                                        // composed by being asked for
         root.Reconcile(configuration);                                                        // with what discovery found, if it was asked for first
         // The plane is the one thing resolved late: it refuses to exist for a configuration that watches nothing.
-        if (Watches(configuration)) _plane = plane.GetRequiredService<FathomDataPlane>();
+        if (Pulls(configuration)) _plane = plane.GetRequiredService<FathomDataPlane>();
 
         foreach (string name in configuration.Agents.Keys) agents.Create(name);
         foreach (string name in configuration.Receivers.Keys) receivers.Create(name);
 
-        // The sinks the configuration names are fed from the plane, from now; a changed configuration feeds them again.
+        // The sinks the configuration's watches name are fed from the plane, from now; a changed configuration feeds them again.
         Feed(configuration, starting: true);
         _following = Chain(_following, options.OnChange(next => Feed(next, starting: false)));
 
@@ -70,7 +70,7 @@ internal sealed class FathomHostedConfiguration(
         }
     }
 
-    /// <summary>Every declared sink, made from its kind and fed the plane through its <c>Where</c>; the ones fed before are stopped first.</summary>
+    /// <summary>Every declared sink, made from its kind and fed the samples of the watches that name it, through its own <c>Where</c>; the ones fed before are stopped first.</summary>
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "only a configuration that gives a sink a Where compiles text; a configuration without one runs none")]
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "the members a Where may name are the sample's, listed in FathomPredicates")]
     private void Feed(FathomConfiguration configuration, bool starting)
@@ -85,14 +85,19 @@ internal sealed class FathomHostedConfiguration(
             Dictionary<string, FathomSinkKind> kinds = plane.GetServices<FathomSinkKind>().GroupBy(k => k.Kind, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
             try
             {
+                IReadOnlyList<FathomWatch> watches = FathomEnvironmentComposition.Watches(configuration);
                 foreach ((string name, FathomSinkOptions sinkOptions) in configuration.Sinks)
                 {
                     if (!kinds.TryGetValue(sinkOptions.Kind, out FathomSinkKind? kind))
                         throw new InvalidOperationException($"Fathom:Sinks:{name}:Kind: '{sinkOptions.Kind}' is not a registered sink kind; the host registers {(kinds.Count == 0 ? "none" : string.Join(", ", kinds.Keys.Order(StringComparer.Ordinal)))} (AddFathomSink)");
-                    IAsyncEnumerable<SnmpVariableSample> samples;
-                    try { samples = sinkOptions.Where is { Length: > 0 } where ? fed.Where(where) : fed; }
+                    // Fed by the watches that name it, and by nothing else: a sink no watch names receives nothing.
+                    FathomWatch[] feeding = [.. watches.Where(watch => watch.Sinks.Contains(name, StringComparer.OrdinalIgnoreCase))];
+                    if (feeding.Length == 0) continue;
+                    IAsyncEnumerable<SnmpVariableSample> samples = fed.Where(sample => feeding.Any(watch => watch.Admits(sample)));
+                    try { if (sinkOptions.Where is { Length: > 0 } where) samples = samples.Where(where); }
                     catch (ArgumentException refused) { throw new InvalidOperationException($"Fathom:Sinks:{name}:Where: {refused.Message}", refused); }
-                    made.Add((name, kind, kind.Create(plane, name, sinkOptions), samples, sinkOptions.Where is { Length: > 0 } ? $" where {sinkOptions.Where}" : ""));
+                    string from = $" from {string.Join(", ", feeding.Select(watch => watch.Name))}";
+                    made.Add((name, kind, kind.Create(plane, name, sinkOptions), samples, sinkOptions.Where is { Length: > 0 } ? $"{from} where {sinkOptions.Where}" : from));
                 }
             }
             catch (InvalidOperationException refused) when (!starting)
@@ -190,8 +195,8 @@ internal sealed class FathomHostedConfiguration(
         }
     }
 
-    /// <summary>Whether the configuration watches anything at all: one watch naming one object is a plane.</summary>
-    internal static bool Watches(FathomConfiguration configuration) => configuration.Watches.Values.Any(watch => watch.Objects.Count > 0);
+    /// <summary>Whether the configuration polls anything at all: one variable naming one object is a plane.</summary>
+    internal static bool Pulls(FathomConfiguration configuration) => FathomEnvironmentComposition.Pulls(configuration);
 
     /// <inheritdoc/>
     public async Task StopAsync(CancellationToken cancellationToken)

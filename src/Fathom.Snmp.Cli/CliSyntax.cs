@@ -218,6 +218,8 @@ internal sealed class CliSyntax
 
     public Argument<string?> SnapshotSubtree { get; } = new("subtree") { Description = "The subtree to record (default: everything beneath internet, 1.3.6.1).", Arity = ArgumentArity.ZeroOrOne };
 
+    public Option<string?> WatchName { get; } = new("--watch") { Description = "One of the configuration's watches, by name: only the samples its Where lets through (Watch-SnmpValue -Watch).", HelpName = "name" };
+
     public Option<string?> SnapshotOut { get; } = new("--out") { Description = "The .snmprec file to write; standard output when omitted." };
 
     public Argument<string> Recording { get; } = new("recording") { Description = "A .snmprec file: fathom snapshot's, snmpsim's or LibreNMS's." };
@@ -345,9 +347,10 @@ internal sealed class CliSyntax
             [Scope], [Config, Mibs, Output],
             "fathom links --config fathom.yaml",
             "fathom links acme --config fathom.yaml");
-        Command watch = Define("watch", "Run the configuration's watches and print every sample until Ctrl-C (Watch-SnmpValue).", verbs.WatchAsync,
-            [Predicate], [Config, Mibs, Output],
+        Command watch = Define("watch", "Print every sample the configuration's variables pull, or one watch's, until Ctrl-C (Watch-SnmpValue).", verbs.WatchAsync,
+            [Predicate], [WatchName, Config, Mibs, Output],
             "fathom watch --config fathom.yaml",
+            "fathom watch --watch core-ifs --config fathom.yaml",
             "fathom watch --config fathom.yaml --output jsonl | jq 'select(.object == \"ifOperStatus.2\")'",
             "fathom watch 'Object.Name == \"ifOperStatus\"' --config fathom.yaml");
         Command export = Define("export", "A monitoring template: from what a device implements, or from what the configuration says of a scope (Export-SnmpTemplate).", verbs.ExportAsync,

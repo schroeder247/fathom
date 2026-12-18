@@ -127,7 +127,7 @@ public sealed partial class FathomContext
         ];
 
         // The cadence: the policy's when one enforces it, else the nearest level that says it -- the default for a
-        // watch that names none of its own (a watch's own interval wins over the tree's, as config-file.md says).
+        // variable that names none of its own (a variable's own interval wins over the tree's, as config-file.md says).
         foreach ((string word, Func<FathomEnvironmentComposition.Level, TimeSpan?> said, TimeSpan? policy) in
             (ReadOnlySpan<(string, Func<FathomEnvironmentComposition.Level, TimeSpan?>, TimeSpan?)>)[
                 (nameof(FathomPollOverrides.Interval), static level => level.Interval, settled.Shaped.Cadence?.Interval),
@@ -141,8 +141,17 @@ public sealed partial class FathomContext
 
         foreach ((string tag, string value) in settledTarget.Tags.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             settings.Add(new($"Tags:{tag}", value, enforced.GetValueOrDefault($"Tags:{tag}") ?? row));
-        foreach ((string watch, string why) in settled.WatchOrigins.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
-            settings.Add(new($"Watches:{watch}", "in force", why));
+        // What it polls: each object once, with the variable nearest it that named it -- declared on a level, its own
+        // row, or appended by a policy -- and that variable's cadence, or the tree's.
+        var polled = new Dictionary<string, (string Value, string Origin)>(StringComparer.OrdinalIgnoreCase);
+        foreach (FathomEnvironmentComposition.Declared declared in FathomEnvironmentComposition.Branches(settled.Inherited, settled.Row.Variables, settled.Section, settled.Here))
+            foreach (string @object in declared.Variable.Objects)
+                polled[@object] = (declared.Variable.Interval is { } own ? $"every {Text(own)}" : "at the tree's cadence", declared.Here.StartsWith(settled.Here, StringComparison.Ordinal) ? row : declared.Here);
+        foreach (SnmpVariableOptions appended in settled.Shaped.Variables)
+            foreach (string @object in appended.Objects)
+                polled[@object] = (appended.Interval is { } own ? $"every {Text(own)}" : "at the tree's cadence", enforced.GetValueOrDefault($"Variables:{@object}") ?? "a policy");
+        foreach ((string @object, (string value, string origin)) in polled.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+            settings.Add(new($"Variables:{@object}", value, origin));
         foreach (string policy in settled.Shaped.Applied)
             settings.Add(new($"Policies:{policy}", "applied", Assigned(settled.Levels, policy)));
         foreach (FathomPolicy armed in settled.Shaped.Armed)
@@ -152,7 +161,7 @@ public sealed partial class FathomContext
         static string Assigned(System.Collections.Immutable.ImmutableList<FathomEnvironmentComposition.Level> levels, string policy)
             => levels.LastOrDefault(level => level.Policies.Contains(policy, StringComparer.OrdinalIgnoreCase)) is { Origin: { } at }
                 ? $"assigned at {at}"
-                : "its When selects it";
+                : "assigned on a variable";
     }
 
     // A secret, by its classification, as the redactor renders it; anything else as it stands.

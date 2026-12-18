@@ -46,7 +46,6 @@ public sealed class OneShapeTests
     [InlineData("Scope", typeof(IFathomScopeWords))]
     [InlineData("Target", typeof(IFathomScopeWords))]
     [InlineData("Assign", typeof(IFathomScopeWords))]
-    [InlineData("WithWatches", typeof(IFathomScopeWords))]
     [InlineData("WithCommunity", typeof(ISnmpReachWords))]
     [InlineData("WithUser", typeof(ISnmpReachWords))]
     [InlineData("WithTimeout", typeof(ISnmpWireWords))]
@@ -95,7 +94,7 @@ public sealed class OneShapeTests
         Assert.Equal(TimeSpan.FromSeconds(2), acme.Timeout);
         Assert.Equal(TimeSpan.FromSeconds(10), acme.Scopes["hq"].Interval);
         Assert.Equal("hq-ro", acme.Scopes["hq"].Community);
-        Assert.Equal("system", Assert.Single(acme.Scopes["hq"].Variables).OidPrefix);
+        Assert.Equal("system", Assert.Single(acme.Scopes["hq"].Variables).Objects[0]);
         Assert.Equal("core", Assert.Single(acme.Scopes["hq"].Targets).Tags["role"]);
     }
 
@@ -137,11 +136,13 @@ public sealed class OneShapeTests
         FathomEnvironmentOptions acme = byHand.Environments.Add("acme");
         FathomScopeOptions hq = acme.Scopes.Add("hq").WithCommunity("hq-ro");
         hq.Targets.Add("core-1", "10.40.1.1").WithTags("role=core");
-        byHand.Watches.Add("system").WithObjects("sysUpTime.0");
+        acme.Variable("sysUpTime.0");
+        byHand.Watches.Add("system").Where("Object.Name == \"sysUpTime.0\"");
 
         FathomConfiguration chained = new FathomConfiguration()
             .Environment("acme", a => a.Scope("hq", h => h.WithCommunity("hq-ro").Target("core-1", "10.40.1.1", t => t.WithTags("role=core"))))
-            .Watch("system", w => w.WithObjects("sysUpTime.0"));
+            .Environment("acme", e => e.Variable("sysUpTime.0"))
+            .Watch("system", w => w.Where("Object.Name == \"sysUpTime.0\""));
 
         Assert.Equal(FathomConfiguration.ToJson(chained), FathomConfiguration.ToJson(byHand));
     }
@@ -171,8 +172,8 @@ public sealed class OneShapeTests
         {
             snmp.Environments.Add("production", env => env
                 .WithInterval(TimeSpan.FromSeconds(30))
+                .Variable("sysUpTime.0", up => up.WithInterval(TimeSpan.FromSeconds(5)))
                 .Scope("hq", hq => hq.Target("core-1", "10.0.0.1", t => t.WithTags("core"))));
-            snmp.Watches.Add("up", w => w.WithInterval(TimeSpan.FromSeconds(5)).WithObjects("sysUpTime.0"));
         });
 
         FathomConfiguration bound = services.BuildServiceProvider()
@@ -182,7 +183,7 @@ public sealed class OneShapeTests
         Assert.Equal(TimeSpan.FromSeconds(30), production.Interval);
         Assert.Equal("core-1", Assert.Single(production.Scopes["hq"].Targets).Name);
         Assert.Equal(["core"], Assert.Single(production.Scopes["hq"].Targets).Tags.Keys);
-        Assert.Equal("sysUpTime.0", Assert.Single(bound.Watches["up"].Objects));
+        Assert.Equal("sysUpTime.0", Assert.Single(Assert.Single(production.Variables).Objects));
     }
 
     /// <summary>

@@ -16,8 +16,9 @@ internal static class Durability
     {
         #region durability-configuration
         FathomConfiguration configuration = new FathomConfiguration()
-            .Environment("lab", lab => lab.Target("core-1", "10.0.0.1", target => target.WithCommunity("public")))
-            .Watch("octets", octets => octets.WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("ifInOctets.1"));
+            .Environment("lab", lab => lab
+                .Variable("ifInOctets.1", octets => octets.WithInterval(TimeSpan.FromMilliseconds(500)))
+                .Target("core-1", "10.0.0.1", target => target.WithCommunity("public")));
         #endregion
         return configuration;
     }

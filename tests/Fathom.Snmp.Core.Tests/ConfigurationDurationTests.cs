@@ -48,14 +48,14 @@ public sealed class ConfigurationDurationTests
             ("Environments:lab:Scopes:dc-a:Stagger", "250ms"),
             ("Environments:lab:Scopes:dc-a:Targets:0:Address", "127.0.0.1:1162"),
             ("Environments:lab:Scopes:dc-a:Targets:0:Channel:Timeout", "1500ms"),
-            ("Watches:system:Interval", "1m"),
-            ("Watches:system:Objects:0", "sysUpTime.0"),
+            ("Environments:lab:Variables:0:Interval", "1m"),
+            ("Environments:lab:Variables:0:Objects:0", "sysUpTime.0"),
             ("Identify:Every", "1h")));
 
         Assert.Equal(TimeSpan.FromSeconds(30), bound.Environments["lab"].Interval);
         Assert.Equal(TimeSpan.FromMilliseconds(250), bound.Environments["lab"].Scopes["dc-a"].Stagger);
         Assert.Equal(TimeSpan.FromMilliseconds(1500), bound.Environments["lab"].Scopes["dc-a"].Targets[0].Channel!.Timeout);
-        Assert.Equal(TimeSpan.FromMinutes(1), bound.Watches["system"].Interval);
+        Assert.Equal(TimeSpan.FromMinutes(1), bound.Environments["lab"].Variables[0].Interval);
         Assert.Equal(TimeSpan.FromHours(1), bound.Identify!.Every);
     }
 

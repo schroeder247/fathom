@@ -79,7 +79,7 @@ public interface IFathomScopeWords : ISnmpReachWords
     /// <summary>What to call it; the configuration key when this is not set.</summary>
     string? Name { get; set; }
 
-    /// <summary>How often everything beneath polls, unless something nearer says otherwise, for a watch that names no cadence of its own.</summary>
+    /// <summary>How often everything beneath polls, unless something nearer says otherwise, for a variable that names no cadence of its own.</summary>
     TimeSpan? Interval { get; set; }
 
     /// <summary>How wide to spread the first ticks of everything beneath.</summary>
@@ -91,7 +91,7 @@ public interface IFathomScopeWords : ISnmpReachWords
     /// <summary>The scopes beneath this one.</summary>
     IDictionary<string, FathomScopeOptions> Scopes { get; }
 
-    /// <summary>What every target beneath watches, added to whatever the levels above watch.</summary>
+    /// <summary>What every target beneath polls, added to whatever the levels above poll: the variables, each its objects and its cadence.</summary>
     IList<SnmpVariableOptions> Variables { get; }
 
     /// <summary>The targets held here.</summary>
@@ -102,9 +102,6 @@ public interface IFathomScopeWords : ISnmpReachWords
 
     /// <summary>The policies assigned here, by name: in force for everything beneath.</summary>
     IList<string> Policies { get; }
-
-    /// <summary>The watches assigned here, by name: what everything beneath collects.</summary>
-    IList<string> Watches { get; }
 
     /// <summary>The policies everything beneath is exempt from, by name, whatever assigned them above.</summary>
     IList<string> Exempt { get; }

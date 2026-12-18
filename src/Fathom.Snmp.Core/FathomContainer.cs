@@ -143,6 +143,15 @@ public class FathomContainer : IFathomNode
                 // changes the key, so the root's re-route restarts this leaf and no other; a denied device has no
                 // route at all.
                 if (target.Denied) continue;
+                // The declared plan becomes the device's own variables here, one route each, so a variable an
+                // observed policy appends or releases starts or stops that poll alone.
+                if (slot.IsDeclared)
+                {
+                    foreach (FathomPollPlan pulled in target.Declared(slot))
+                        yield return new FathomRoute(where, child, pulled.Enforce(target.Enforced), stamps);
+                    continue;
+                }
+
                 yield return new FathomRoute(where, child, slot.Enforce(target.Enforced), stamps);
             }
             else

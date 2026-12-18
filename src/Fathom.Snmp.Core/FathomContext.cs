@@ -23,7 +23,7 @@ namespace Fathom;
 /// <b>The context is the configuration, and it is the host.</b> It implements
 /// <see cref="IConfigurationManager"/> — the framework's live, mutable configuration root, the one a host
 /// builder exposes as <c>Configuration</c> — so it reads like any configuration
-/// (<c>context["Watches:system:Interval"]</c>), carries the reload token, and takes new sources while running:
+/// (<c>context["Environments:lab:Variables:0:Interval"]</c>), carries the reload token, and takes new sources while running:
 /// <c>context.AddJsonFile(path, reloadOnChange: true)</c> layers a file over the configuration, live, and every
 /// part of the SDK bound to it follows. Its top layer is a <see cref="FathomConfigurationSource"/>, the configuration's
 /// own provider, so <see cref="Set(string, object?)"/> writes a key — a value, or a whole section as a
@@ -242,7 +242,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
     /// configuration would then stand, then announced: everything bound to the context re-binds. A
     /// <see langword="null"/> removes the key. A refused write throws naming what is wrong and changes nothing.
     /// </summary>
-    /// <param name="key">The key, sections joined by <c>:</c>: <c>Environments:lab:Interval</c>, <c>Watches:system:Objects</c>, <c>Environments:lab:Scopes:dc-a:Targets:0:Community</c>.</param>
+    /// <param name="key">The key, sections joined by <c>:</c>: <c>Environments:lab:Interval</c>, <c>Environments:lab:Variables:0:Objects:0</c>, <c>Environments:lab:Scopes:dc-a:Targets:0:Community</c>.</param>
     /// <param name="value">What to write.</param>
     public void Set(string key, object? value) => Set(new Dictionary<string, object?> { [key] = value });
 
@@ -325,7 +325,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
 
 
     /// <summary>The data plane over the configuration's watches, or <see langword="null"/> when it watches nothing.</summary>
-    public FathomDataPlane? Plane => FathomHostedConfiguration.Watches(Configuration) ? _host.Services.GetRequiredService<FathomDataPlane>() : null;
+    public FathomDataPlane? Plane => FathomHostedConfiguration.Pulls(Configuration) ? _host.Services.GetRequiredService<FathomDataPlane>() : null;
 
     /// <summary>
     /// The state of everything the context polls, folded up from every poll beneath the plane: how many are

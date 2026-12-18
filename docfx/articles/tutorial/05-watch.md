@@ -92,17 +92,19 @@ Output:
 filtered core-2 ifInOctets.1 = 18162
 ```
 
-In a configuration, the `Watches` are this plane, started with the host and handed to every consumer that asks
-(`context.Plane`, or `FathomDataPlane` from the container); a watch's `Rules` log a matching sample at a level, a
-`LogLevel` from `Microsoft.Extensions.Logging`. The watch is said in code or in the file, beside step 4's
-environment:
+In a configuration, the levels' `Variables` are this plane — what every target beneath pulls — started with the
+host and handed to every consumer that asks (`context.Plane`, or `FathomDataPlane` from the container). A watch is
+a named view of it that polls nothing: its `Where` narrows the samples, it feeds the sinks it names, and its
+`Rules` log a matching sample at a level, a `LogLevel` from `Microsoft.Extensions.Logging`. Both are said in code
+or in the file, beside step 4's environment:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: tutorial-watch-rules -->
 ```csharp
 FathomConfiguration configuration = /* step 4 */ new FathomConfiguration()
-    .Watch("ports", w => w.WithInterval(TimeSpan.FromMilliseconds(500)).WithObjects("ifOperStatus.1")
+    .Environment("lab", lab => lab.Variable("ifOperStatus.1", port => port.WithInterval(TimeSpan.FromMilliseconds(500))))
+    .Watch("ports", w => w
         .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 is down"));
 ```
 
@@ -111,11 +113,13 @@ FathomConfiguration configuration = /* step 4 */ new FathomConfiguration()
 <!-- configuration: tutorial-watch-rules -->
 ```yaml
 Fathom:
-  # Environments: step 4's
+  Environments:
+    lab:                                           # step 4's, with what it pulls
+      Variables:
+        - Objects: [ ifOperStatus.1 ]              # port 1: this rule is about one row
+          Interval: 00:00:00.5
   Watches:
     ports:
-      Interval: 00:00:00.5
-      Objects: [ ifOperStatus.1 ]                  # port 1: this rule is about one row
       Rules:
         - When: 'Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2'
           Level: Warning

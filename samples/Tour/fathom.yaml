@@ -1,5 +1,5 @@
 # The context is the access point; beneath it, each environment IS a tree: environment -> scopes -> targets ->
-# variables, one address space and how it is reached. Every level may say how its devices are reached
+# variables (what each target pulls), one address space and how it is reached. Every level may say how its devices are reached
 # (Community, User, Timeout, Retries) and how often they poll by default (Interval, Stagger); the deepest level
 # that speaks has the last word, and a level that says nothing costs nothing.
 Fathom:
@@ -14,9 +14,9 @@ Fathom:
         dc-a:
           Interval: 00:00:05    # this data centre polls twice as fast as the environment default
           Stagger: 00:00:02     # and spreads its own targets across two seconds
-          Variables:            # what every target in dc-a watches, unless the target says otherwise
-            - OidPrefix: system
-            - OidPrefix: ifTable
+          Variables:            # what every target in dc-a pulls; a target may add more, or re-pace one
+            - Objects: [system]
+            - Objects: [ifTable]
               Interval: 00:00:02          # interface counters faster still — the deepest word wins
           Targets:
             - Name: core-1
@@ -34,4 +34,4 @@ Fathom:
               Address: 127.0.0.1:16163
               Community: public
               Variables:
-                - OidPrefix: system       # edge-1 watches only its system group
+                - Objects: [system]       # dc-b pulls nothing of its own, so edge-1 pulls only its system group

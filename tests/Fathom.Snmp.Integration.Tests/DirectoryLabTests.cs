@@ -116,7 +116,7 @@ public sealed class DirectoryLabTests(ITestOutputHelper output)
     public void The_configuration_it_renders_is_the_estate_and_composes_with_a_plan()
     {
         IConfigurationRoot configuration = new ConfigurationBuilder()
-            .AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("""{ "Fathom": { "Watches": { "system": { "Objects": [ "sysName.0" ] } } } }""")))
+            .AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("""{ "Fathom": { "Watches": { "system": { "Where": "Object.Name == \"sysName.0\"" } } } }""")))
             .AddFathomDirectory(Configure)
             .Build();
 

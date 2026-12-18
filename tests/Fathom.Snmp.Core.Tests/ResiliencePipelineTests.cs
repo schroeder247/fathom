@@ -81,7 +81,7 @@ public sealed class ResiliencePipelineTests
     {
         await using FathomContext context = FathomContext.From(new FathomConfiguration()
             .Resilience("fragile", r => r.Retry = new() { MaxRetryAttempts = 6 })
-            .Environment("lab", lab => lab.Target("core-1", "10.0.0.1", row => row.WithTags("role=edge")))
+            .Environment("lab", lab => lab.Assign("edges").Target("core-1", "10.0.0.1", row => row.WithTags("role=edge")))
             .Policy("edges", p => p.Where("Tag(\"role\") == \"edge\"").Modify(set => set.WithResilience("fragile"))));
 
         FathomEffectiveSetting resilience = context.GetEffectiveSettings("core-1").Single(s => s.Setting == "Resilience");

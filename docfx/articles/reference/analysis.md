@@ -46,6 +46,7 @@ sink from the plane at start, filtered by its `Where`, and the sink reads what i
 <!-- snippet: analysis-sinks-configuration -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
+    .Watch("interfaces", interfaces => interfaces.WithSinks("history", "odd"))   // what feeds them
     .Sink("history", history => history.WithKind("store").Where("Object.Name.StartsWith(\"if\")"))
     .Sink("odd", odd => odd.WithKind("spikes").WithSetting("Confidence", "99").WithSetting("Rates", true).WithSetting("Level", "Warning"));
 ```
@@ -55,6 +56,8 @@ FathomConfiguration configuration = new FathomConfiguration()
 <!-- configuration: analysis-sinks-configuration -->
 ```yaml
 Fathom:
+  Watches:
+    interfaces: { Sinks: [history, odd] }   # what feeds them
   Sinks:
     history: { Kind: store,  Where: 'Object.Name.StartsWith("if")' }
     odd:     { Kind: spikes, Settings: { Confidence: 99, Rates: true, Level: Warning } }

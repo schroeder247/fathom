@@ -25,7 +25,7 @@ public sealed class HostingTests
         ["Fathom:Channels:uplink:Address"] = "10.0.0.254",
         ["Fathom:Channels:uplink:Community"] = "private",
         ["Fathom:Agents:sim:Bind"] = "127.0.0.1:0",
-        ["Fathom:Watches:system:Objects:0"] = "sysUpTime.0",
+        ["Fathom:Environments:lab:Variables:0:Objects:0"] = "sysUpTime.0",
     };
 
     private static HostApplicationBuilder Builder()
@@ -145,21 +145,21 @@ public sealed class HostingTests
     }
 
     /// <summary>
-    /// A <c>Watch</c> section written into a running context starts polling when it is written — not when
-    /// something first asks for the plane. Found from the PowerShell prompt: <c>Set-FathomContext -Watches</c> on
-    /// a started context, then ten seconds, then a status of zero ticks.
+    /// A variable written into a running context starts polling when it is written — not when something first
+    /// asks for the plane. Found from the PowerShell prompt: a pull set on a started context, then ten seconds, then
+    /// a status of zero ticks.
     /// </summary>
     [Fact]
-    public async Task A_watch_written_into_a_running_configuration_polls_from_then_on()
+    public async Task A_variable_written_into_a_running_configuration_polls_from_then_on()
     {
         await using ISnmpListener device = SnmpVariableSet.From(
             [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim"u8.ToArray()))], SnmpMib.Default).Serve();
         await using FathomContext context = FathomContext.From(
             new FathomConfiguration().Environment("lab", lab => lab.WithInterval(TimeSpan.FromMilliseconds(200)).Target("core-1", device.EndPoint.ToString())));
         await context.StartAsync();
-        Assert.Null(context.Plane);                                                       // nothing watched, no plane
+        Assert.Null(context.Plane);                                                       // nothing pulled, no plane
 
-        context.Set("Watches:system:Objects:0", "sysName.0");
+        context.Set("Environments:lab:Variables:0:Objects:0", "sysName.0");
 
         // Nobody asks; the plane polls on its own once the write lands.
         Assert.True(await Eventually.TrueAsync(() => context.Status.Ticks >= 1), $"the plane should have been polling since the write: {context.Status}");

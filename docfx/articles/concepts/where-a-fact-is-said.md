@@ -1,9 +1,10 @@
 # Where a fact is said
 
-A manager asks four questions about a device, and the whole of Fathom's configuration is their answer:
+A manager asks five questions about a device, and the whole of Fathom's configuration is their answer:
 
 - **How do I reach it?** An address, a version, a credential, a timeout.
 - **What do I collect from it, and how often?** Objects, and a cadence.
+- **Which of what is collected do I care about, and where does it go?** A view of the samples, and its sinks.
 - **What must be true of it, whatever its row says?** A credential a class of device must use; a cadence a
   class of device must keep; a device that must not be polled at all.
 - **Which devices does this operation touch?** One, some, all of them.
@@ -32,12 +33,14 @@ In C# the type says which is which: a scalar property is single-sourced, a colle
 
 | Layer | Answers | Precedence |
 | --- | --- | --- |
-| `Environments` — the tree | how a device is reached: address space, credential, version, timeouts; and the cadence a watch falls back to | the nearest level wins |
-| `Watches` — the ask | what to collect, how often | the watch's own cadence wins over the tree's |
-| `Policies` — enforcement | what must hold, whatever the row said | over both, root first, the nearest assignment last |
+| `Environments` — the tree | how a device is reached: address space, credential, version, timeouts; and, in its `Variables`, what every device beneath is asked and how often | the nearest level wins; variables add up |
+| `Watches` — the subscriptions | which samples a consumer sees, the sinks they feed, the rules on them | none: a watch polls nothing, so it has no word to compete with |
+| `Policies` — enforcement | what must hold, whatever the row said | over the tree, root first, the nearest assignment last |
 
 They are strictly ordered, and each answers a different question, so no two of them can produce two values
-for one word. That is the whole of it: **the tree gives reach, a watch gives the ask, a policy enforces.**
+for one word. That is the whole of it: **the tree gives reach and says what to pull, a watch subscribes, a
+policy enforces.** Nothing is in force everywhere by default: a definition is in force where a level names
+it, and one no level names is said at start (warning 1038).
 
 ## The tree says where a device is, and how it is reached
 
@@ -86,22 +89,23 @@ half a second from its own row. This is CSS, and it is unambiguous only because 
 root to each target. What the tree never does is *select*: a scope holds the devices in it, it does not
 describe them by rule. Selecting is what the other two layers do.
 
-## A watch says what to collect
+## A variable says what to collect; a watch, what to look at
 
-A [watch](../reference/config-file.md#watches) is a data collection rule: objects, a cadence, rules on the
-data. Declared once by name, it is in force wherever it is **assigned** — `Watches: [core-ifs]` on an
-environment, a scope or a target — wherever its own `Where` selects, and everywhere when neither is said.
+A [variable](../reference/config-file.md#variables) is a data collection rule: objects and a cadence, said on
+a level of the tree, pulled from every device beneath it. A [watch](../reference/config-file.md#watches) is a
+subscription: declared once by name, it is a view of the samples the variables pull — narrowed by its
+`Where`, feeding the sinks it names, carrying rules on the data — and it polls nothing.
 
 # [C#](#tab/csharp)
 
 <!-- snippet: where-a-fact-is-said-watches -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
-    .Watch("system", system => system.WithInterval(TimeSpan.FromMinutes(5)).WithObjects("sysUpTime", "sysName"))   // assigned nowhere: everywhere
-    .Watch("core-ifs", ifs => ifs.WithInterval(TimeSpan.FromSeconds(30)).WithObjects("ifTable").Where("Tag(\"role\") == \"core\""))
-    .Watch("wan-traffic", wan => wan.WithInterval(TimeSpan.FromSeconds(10)).WithObjects("ifHCInOctets", "ifHCOutOctets"))
     .Environment("acme", acme => acme
-        .Scope("hq", hq => hq.WithWatches("wan-traffic")));                                                         // assigned here, in the path
+        .Variable("sysUpTime", system => system.WithObjects("sysName").WithInterval(TimeSpan.FromMinutes(5)))         // every target in acme pulls these
+        .Scope("hq", hq => hq
+            .Variable("ifHCInOctets", wan => wan.WithObjects("ifHCOutOctets").WithInterval(TimeSpan.FromSeconds(10))))) // hq's targets pull these too
+    .Watch("core-ifs", ifs => ifs.Where("Object.Name == \"ifOperStatus\" && Scope == \"hq\""));  // a subscription: never polls
 ```
 
 # [fathom.yaml](#tab/yaml)
@@ -109,29 +113,32 @@ FathomConfiguration configuration = new FathomConfiguration()
 <!-- configuration: where-a-fact-is-said-watches -->
 ```yaml
 Fathom:
-  Watches:
-    system:      { Interval: 00:05:00, Objects: [sysUpTime, sysName] }          # assigned nowhere: everywhere
-    core-ifs:    { Interval: 00:00:30, Objects: [ifTable], Where: Tag("role") == "core" }
-    wan-traffic: { Interval: 00:00:10, Objects: [ifHCInOctets, ifHCOutOctets] }
   Environments:
     acme:
+      Variables:
+        - { Objects: [sysUpTime, sysName], Interval: 00:05:00 }            # every target in acme pulls these
       Scopes:
         hq:
-          Watches: [wan-traffic]                                                 # assigned here, in the path
+          Variables:
+            - { Objects: [ifHCInOctets, ifHCOutOctets], Interval: 00:00:10 }   # hq's targets pull these too
+  Watches:
+    core-ifs: { Where: 'Object.Name == "ifOperStatus" && Scope == "hq"' }   # a subscription: never polls
 ```
 
 ---
 
-**Its cadence is the item's.** A watch that names an `Interval` polls at it wherever it is in force; the
-tree's `Interval` words are the default for a watch that names none — exactly as a device's polling interval
-is the default for a sensor that has no word of its own.
+**Its cadence is the item's.** A variable that names an `Interval` is pulled at it from every device beneath
+its level; the tree's `Interval` words are the default for a variable that names none — exactly as a device's
+polling interval is the default for a sensor that has no word of its own. A watch has no cadence: it sees
+the samples when they arrive.
 
 ## A policy says what must hold
 
 A [policy](../reference/config-file.md#policies) is a condition and an effect: *if the device is this, then
 this must hold*. Azure Policy's shape, in SNMP vocabulary. A **definition** is declared once at the root; an
 **assignment** is a word at a node in the path — `Policies: [v3-for-core]` on an environment, a scope, a
-target or a branch — and a definition assigned nowhere is in force everywhere.
+target or a variable — and a definition assigned nowhere is in force nowhere, which the start says (warning
+1038) so a typo in an assignment does not pass for a policy quietly off.
 
 # [C#](#tab/csharp)
 
@@ -140,10 +147,10 @@ target or a branch — and a definition assigned nowhere is in force everywhere.
 FathomConfiguration configuration = new FathomConfiguration()
     .AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")
     .Policy("v3-for-core", policy => policy.Where("Tag(\"role\") == \"core\"").Modify(set => set.WithUser("ops")))
-    .Policy("cisco-detail", policy => policy.Where("Tag(\"vendor\") == \"cisco\"").Append(add => add.WithWatches("cisco-cpu")))
+    .Policy("cisco-detail", policy => policy.Where("Tag(\"vendor\") == \"cisco\"").Append(add => add.Variable("cpmCPUTotalTable")))
     .Policy("no-v1", policy => policy.Where("Version == \"V1\"").Deny())
     .Environment("acme", acme => acme
-        .Assign("no-v1")
+        .Assign("no-v1", "cisco-detail")                                     // a policy is in force only where it is assigned
         .Scope("hq", hq => hq
             .Assign("v3-for-core")
             .Target("lab-1", "10.40.9.1", lab1 => lab1.Exempt("no-v1"))));
@@ -159,11 +166,11 @@ Fathom:
       - { Name: ops, Auth: HmacSha256, AuthPassword: auth-pass-1234, Priv: Aes128, PrivPassword: priv-pass-1234 }
   Policies:
     v3-for-core:  { When: Tag("role") == "core",   Effect: Modify, Set: { User: ops } }
-    cisco-detail: { When: Tag("vendor") == "cisco", Effect: Append, Add: { Watches: [cisco-cpu] } }
+    cisco-detail: { When: Tag("vendor") == "cisco", Effect: Append, Add: { Variables: [ { Objects: [cpmCPUTotalTable] } ] } }
     no-v1:        { When: Version == "V1",          Effect: Deny }
   Environments:
     acme:
-      Policies: [no-v1]
+      Policies: [no-v1, cisco-detail]       # a policy is in force only where it is assigned
       Scopes:
         hq:
           Policies: [v3-for-core]
@@ -175,14 +182,14 @@ Fathom:
 
 The condition is over the device — its name, its address (`In("10.0.0.0/8")`), its labels
 (`Tag("role")`), its version. The effects are Azure's: **Modify** a word (credential, version, wire words,
-cadence), **Append** labels, watches or branches, **Deny** the device, **Audit** a match. A policy applies
-over whatever the tree settled and whatever the watch asked, root first, so the nearest assignment speaks
+cadence), **Append** labels or variables, **Deny** the device, **Audit** a match. A policy applies
+over whatever the tree settled, root first, so the nearest assignment speaks
 last; a node beneath an assignment may `Exempt` itself.
 
 A policy may also react to what a device *reports*. `Observed` is a condition over a sample —
 `Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2` — and a policy that states one is armed at the
 devices its `When` selects and applied by the data plane: from the sample that matches, the device is polled
-at the policy's cadence, with its watches, or not at all, until a later sample of the same object does not
+at the policy's cadence, with its variables, or not at all, until a later sample of the same object does not
 match and `Holds` has passed. The device that reported it changes; its neighbours do not. This is the
 Polly shape at the device rather than the wire: the fact is still stated once, at the root, and the plane
 carries it to where it was seen.
@@ -199,8 +206,9 @@ stated rather than a label an operator typed:
 <!-- snippet: where-a-fact-is-said-identity -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
-    .Policy("lldp-detail", policy => policy.Where("Implements(\"LLDP-MIB\")").Append(add => add.WithWatches("neighbours")))
-    .Policy("cisco-memory", policy => policy.Where("Identity != null && Identity.Enterprise == 9").Append(add => add.WithWatches("cisco-memory")));
+    .Policy("lldp-detail", policy => policy.Where("Implements(\"LLDP-MIB\")").Append(add => add.Variable("lldpRemTable")))
+    .Policy("cisco-memory", policy => policy.Where("Identity != null && Identity.Enterprise == 9").Append(add => add.Variable("ciscoMemoryPoolTable")))
+    .Environment("acme", acme => acme.Assign("lldp-detail", "cisco-memory"));
 ```
 
 # [fathom.yaml](#tab/yaml)
@@ -209,8 +217,10 @@ FathomConfiguration configuration = new FathomConfiguration()
 ```yaml
 Fathom:
   Policies:
-    lldp-detail:  { When: Implements("LLDP-MIB"),                       Effect: Append, Add: { Watches: [neighbours] } }
-    cisco-memory: { When: Identity != null && Identity.Enterprise == 9, Effect: Append, Add: { Watches: [cisco-memory] } }
+    lldp-detail:  { When: Implements("LLDP-MIB"),                       Effect: Append, Add: { Variables: [ { Objects: [lldpRemTable] } ] } }
+    cisco-memory: { When: Identity != null && Identity.Enterprise == 9, Effect: Append, Add: { Variables: [ { Objects: [ciscoMemoryPoolTable] } ] } }
+  Environments:
+    acme: { Policies: [lldp-detail, cisco-memory] }
 ```
 
 ---
@@ -234,12 +244,12 @@ int devices = await root.ExploreAsync(hops: 2);                                 
 No node holds the topology and nothing manages it: `LinksAsync` is LLDP-MIB's remote table joined to the
 chassis ids the scope's own devices claim, and `ExploreAsync` is `Discover: lldp://seed` fed by the same read.
 
-## Branches union
+## Variables add up
 
-"Which objects does this device have" is a set-valued question, so it follows the other half of the rule. A
-level **adds** the branches it names to the ones the levels above name, a prefix named at more than one
-level stays one branch and takes the nearest level's cadence, and a union cannot express subtraction. A
-branch a device does not implement answers `noSuchObject` and costs one exchange.
+"What should this device be asked" is a set-valued question, so it follows the other half of the rule. A
+level **adds** the variables it names to the ones the levels above name, an object named at more than one
+level is still pulled once and takes the nearest level's cadence, and a union cannot express subtraction. An
+object a device does not implement answers `noSuchObject` and costs one exchange.
 
 ## Selection is not assignment
 
@@ -247,7 +257,7 @@ branch a device does not implement answers `noSuchObject` and costs one exchange
 targets to operate on. The depth you call at is the blast radius, and a narrowed view shares the very same
 target nodes — it owns none of them, so disposing it disposes nothing, and narrowing never doubles a poll
 rate. But none of these *state* anything. They choose what a read, a walk or an observation touches, and
-then they are gone. A watch or a policy is the opposite: it states a fact where it is assigned and leaves.
+then they are gone. A variable or a policy is the opposite: it states a fact where it is said and leaves.
 
 ## What follows from all of this
 

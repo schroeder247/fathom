@@ -103,10 +103,10 @@ public sealed class ConfigurationFailurePathLogTests
         await using FathomEnvironments lab = FathomConfiguration.Build(Section(Lab), channels: t => new Refusing(t), loggers: loggers);
         string[] before = [.. lab.Targets.Select(target => target.Name)];
 
-        // Names a watch the configuration does not declare, which is what composition refuses.
+        // Pulls an object no module defines, which is what composition refuses.
         var refused = new FathomConfiguration()
             .Environment("lab", environment => environment.Target("core-1", "10.0.0.1"));
-        refused.Environments["lab"].Watches.Add("ghost");     // a watch the configuration does not declare
+        refused.Environments["lab"].Variable("noSuchObjectAnywhere");                         // a name the MIB cannot resolve
         lab.Reconcile(refused);
 
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1009);
@@ -324,7 +324,8 @@ public sealed class ConfigurationFailurePathLogTests
         await using FathomContext context = FathomContext.From(
             new FathomConfiguration()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
-                .Watch("system", w => w.WithObjects("sysName.0").WithInterval(TimeSpan.FromSeconds(10)))
+                .Environment("lab", e => e.Variable("sysName.0", v => v.WithInterval(TimeSpan.FromSeconds(10))))
+                .Watch("system", w => w.WithSinks("breaking"))
                 .Sink("breaking", s => s.WithKind("breaking")),
             services =>
             {
@@ -352,7 +353,8 @@ public sealed class ConfigurationFailurePathLogTests
         await using FathomContext context = FathomContext.From(
             new FathomConfiguration()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
-                .Watch("system", w => w.WithObjects("sysName.0").WithInterval(TimeSpan.FromSeconds(10)))
+                .Environment("lab", e => e.Variable("sysName.0", v => v.WithInterval(TimeSpan.FromSeconds(10))))
+                .Watch("system", w => w.WithSinks("webhook"))
                 .Sink("webhook", s => s.WithKind("timing-out")),
             services =>
             {
@@ -379,7 +381,8 @@ public sealed class ConfigurationFailurePathLogTests
         await using FathomContext context = FathomContext.From(
             new FathomConfiguration()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
-                .Watch("system", w => w.WithObjects("sysName.0").WithInterval(TimeSpan.FromSeconds(10)))
+                .Environment("lab", e => e.Variable("sysName.0", v => v.WithInterval(TimeSpan.FromSeconds(10))))
+                .Watch("system", w => w.WithSinks("names"))
                 .Sink("names", s => s.WithKind("log")),
             services => services.AddFakeLogging());
         var log = context.Services.GetRequiredService<FakeLogCollector>();
@@ -387,7 +390,7 @@ public sealed class ConfigurationFailurePathLogTests
         await context.StartAsync();
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1025)));     // the sink that started
 
-        context.Set("Sinks:history:Kind", "warehouse");                           // a kind nobody registered
+        context.Set("Sinks:names:Kind", "warehouse");                             // a kind nobody registered
 
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1026)));
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1026 && r.Exception is InvalidOperationException);

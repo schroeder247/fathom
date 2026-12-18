@@ -21,7 +21,7 @@ internal static class DirectoryPage
                 ldap.Server = "adlds.example";             // or ldaps://adlds.example:636
                 ldap.BaseDn = "OU=Fathom,DC=acme,DC=local";
             })
-            .AddYamlFile("fathom.yaml")                      // the ask: watches, policies — the monitoring team's
+            .AddYamlFile("fathom.yaml")                      // the ask: watches, sinks, policies — the monitoring team's
             .AddCommandLine(args);                         // and on the fly
 
         // Later wins, so this reads: the directory is the base, the file refines it, an argument settles it.

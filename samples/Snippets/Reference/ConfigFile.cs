@@ -33,8 +33,9 @@ internal static class ConfigFile
                 .WithInterval(TimeSpan.FromSeconds(30))
                 .WithTimeout(TimeSpan.FromSeconds(2))
                 .WithRetries(1)
+                .Variable("sysUpTime", system => system.WithObjects("sysName"))   // what every target in lab pulls
                 .Scope("dc-a", dc => dc.Target("core-1", "10.0.0.1")))
-            .Watch("system", system => system.WithObjects("sysUpTime", "sysName"));
+            .Watch("system", system => system.Where("Object.Name == \"sysUpTime\""));
         #endregion
         return configuration;
     }
@@ -117,7 +118,7 @@ internal static class ConfigFile
                 .Modify(set => set.WithUser("ops")))                  // a user Security declares
             .Policy("cisco-detail", policy => policy
                 .Where("Tag(\"vendor\") == \"cisco\"")
-                .Append(add => add.WithWatches("cisco-cpu").WithTags("detail=full")))
+                .Append(add => add.Variable("cpmCPUTotalTable").WithTags("detail=full")))
             .Policy("no-v1", policy => policy
                 .Where("Version == \"V1\"")
                 .Deny())
@@ -129,7 +130,7 @@ internal static class ConfigFile
                 .WithHolds(TimeSpan.FromMinutes(5))
                 .Modify(set => set.WithInterval(TimeSpan.FromSeconds(10))))
             .Environment("acme", acme => acme
-                .Assign("no-v1")                                      // in force beneath the environment
+                .Assign("no-v1", "cisco-detail", "seen", "port-down") // in force beneath the environment, and nowhere else
                 .Scope("hq", hq => hq
                     .Assign("v3-for-core")                            // and beneath hq
                     .Target("lab-1", "10.40.9.1", lab => lab.Exempt("no-v1"))));
@@ -214,9 +215,9 @@ internal static class ConfigFile
         #region config-file-variables
         FathomConfiguration configuration = new FathomConfiguration()
             .Environment("lab", lab => lab
-                .Variable("system")                                                        // everything in lab watches this
+                .Variable("system")                                                        // everything in lab pulls this
                 .Scope("east", east => east
-                    .Variable("ifTable", ifTable => ifTable.WithInterval(TimeSpan.FromMinutes(1)))   // ... and everything in east watches this too
+                    .Variable("ifTable", ifTable => ifTable.WithInterval(TimeSpan.FromMinutes(1)))   // ... and everything in east pulls this too
                     .Target("core-2", "10.0.0.2", core => core
                         .Variable("ifTable", ifTable => ifTable.WithInterval(TimeSpan.FromSeconds(5)))   // one branch, re-paced, not a second
                         .Variable("1.3.6.1.4.1"))));                                       // and one more, added
@@ -259,21 +260,16 @@ internal static class ConfigFile
     {
         #region config-file-watches
         FathomConfiguration configuration = new FathomConfiguration()
-            .Watch("system", system => system
-                .WithInterval(TimeSpan.FromMinutes(5))
-                .WithObjects("sysUpTime", "sysName"))            // assigned nowhere: every device
-            .Watch("core-ifs", ifs => ifs
-                .WithInterval(TimeSpan.FromSeconds(30))
-                .WithObjects("ifTable")
-                .Where("Tag(\"role\") == \"core\"")              // the devices it selects
-                .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 went down"))
-            .Watch("wan-slow", wan => wan
-                .WithInterval(TimeSpan.FromMinutes(15))
-                .WithObjects("ifHCInOctets", "ifHCOutOctets"))
             .Environment("acme", acme => acme
+                .Variable("ifTable", ifs => ifs.WithInterval(TimeSpan.FromSeconds(30)))   // pulled from every target in acme
                 .Scope("branch", branch => branch
-                    .WithWatches("wan-slow")                     // associated here
-                    .Target("branch-1", "10.50.0.1")));
+                    .Variable("ifHCInOctets", wan => wan
+                        .WithObjects("ifHCOutOctets")
+                        .WithInterval(TimeSpan.FromMinutes(15)))  // pulled here only
+                    .Target("branch-1", "10.50.0.1")))
+            .Watch("core-ifs", ifs => ifs
+                .Where("Target.StartsWith(\"core-\")")           // the samples it subscribes to
+                .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 went down"));
         #endregion
         return configuration;
     }
@@ -283,6 +279,9 @@ internal static class ConfigFile
     {
         #region config-file-sinks
         FathomConfiguration configuration = new FathomConfiguration()
+            .Watch("ports", ports => ports
+                .Where("Object.Name.StartsWith(\"if\")")
+                .WithSinks("audit", "history", "odd"))               // a sink is fed by the watches that name it
             .Sink("audit", audit => audit
                 .WithKind("log")
                 .Where("Object.Name == \"ifOperStatus.1\"")

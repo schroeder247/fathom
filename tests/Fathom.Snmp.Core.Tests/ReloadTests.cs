@@ -196,6 +196,9 @@ public sealed class ReloadTests
     private static Dictionary<string, object?> Policies(Dictionary<string, object?> configuration)
         => (Dictionary<string, object?>)(configuration.TryGetValue("Policies", out object? existing) ? existing! : configuration["Policies"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase));
 
+    // A policy is in force where it is assigned: these are assigned at lab, where everything they select sits.
+    private static void Assign(Dictionary<string, object?> configuration, string policy) => Lab_(configuration)["Policies"] = new List<object?> { policy };
+
     private static Dictionary<string, object?> Policy(string namePrefix, string community) => new(StringComparer.OrdinalIgnoreCase)
     {
         ["When"] = $"Name.StartsWith(\"{namePrefix}\")",
@@ -212,6 +215,7 @@ public sealed class ReloadTests
         Assert.Equal("public", lab.Environment.Targets["core-1"].Target.Community.Reveal());
 
         Policies(lab.Configuration)["core"] = Policy("core-", "s3cret");
+        Assign(lab.Configuration, "core");
         lab.Root.Reload();
 
         Assert.Equal("s3cret", lab.Environment.Targets["core-1"].Target.Community.Reveal());
@@ -227,6 +231,7 @@ public sealed class ReloadTests
     {
         Dictionary<string, object?> configuration = Configuration(Target("core-1", "10.0.0.1"));
         Policies(configuration)["core"] = Policy("core-", "first");
+        Assign(configuration, "core");
         await using Lab lab = await Lab.StartAsync(configuration);
         Assert.Equal("first", lab.Environment.Targets["core-1"].Target.Community.Reveal());
 
@@ -235,6 +240,7 @@ public sealed class ReloadTests
         Assert.Equal("second", lab.Environment.Targets["core-1"].Target.Community.Reveal());
 
         Policies(lab.Configuration).Clear();
+        Lab_(lab.Configuration).Remove("Policies");
         lab.Root.Reload();
         Assert.Equal("public", lab.Environment.Targets["core-1"].Target.Community.Reveal());        // the configuration's own word again
         Assert.True(lab.Reading);
@@ -250,6 +256,7 @@ public sealed class ReloadTests
     {
         Dictionary<string, object?> configuration = Configuration(Target("core-1", "10.0.0.1"), Target("edge-1", "10.1.0.9"));
         Policies(configuration)["core"] = Policy("core-", "first");
+        Assign(configuration, "core");
         await using Lab lab = await Lab.StartAsync(configuration);
         IFathomTargetNode selected = lab.Environment.Targets["core-1"];
         IFathomTargetNode unselected = lab.Environment.Targets["edge-1"];
@@ -266,11 +273,11 @@ public sealed class ReloadTests
     public async Task A_branch_added_to_the_configuration_reaches_a_running_target()
     {
         Dictionary<string, object?> configuration = Configuration(Target("core-1", "10.0.0.1"));
-        Lab_(configuration)["Variables"] = new List<object?> { new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["OidPrefix"] = "system" } };
+        Lab_(configuration)["Variables"] = new List<object?> { new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["Objects"] = new object[] { "system" } } };
         await using Lab lab = await Lab.StartAsync(configuration);
         Assert.Equal(["1.3.6.1.2.1.1"], lab.Environment.Targets["core-1"].Variables.Select(branch => branch.Branch.Oid.ToString()));
 
-        ((List<object?>)Lab_(lab.Configuration)["Variables"]!).Add(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["OidPrefix"] = "ifTable" });
+        ((List<object?>)Lab_(lab.Configuration)["Variables"]!).Add(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["Objects"] = new object[] { "ifTable" } });
         lab.Root.Reload();
 
         Assert.Equal(

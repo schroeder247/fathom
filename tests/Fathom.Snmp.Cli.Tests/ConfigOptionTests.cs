@@ -46,6 +46,8 @@ public sealed class ConfigOptionTests : IAsyncLifetime
               Fathom:
                 Environments:
                   acme:
+                    Variables:
+                      - { Name: ports, Objects: [ ifTable ], Interval: 00:00:30 }
                     Scopes:
                       hq:
                         Targets:
@@ -54,11 +56,11 @@ public sealed class ConfigOptionTests : IAsyncLifetime
                         Targets:
                           - { Name: by-name, Address: "localhost:{{_device.EndPoint.Port}}" }
                 Watches:
-                  ports: { Objects: [ ifTable ], Interval: 00:00:30, Rules: [ { When: 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2', Level: Warning, Message: port is down } ] }
+                  ports: { Rules: [ { When: 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2', Level: Warning, Message: port is down } ] }
               """
             : $$"""
-              { "Fathom": { "Environments": { "acme": { "Scopes": { "hq": { "Targets": [ { "Name": "core-1", "Address": "127.0.0.1:{{_device.EndPoint.Port}}", "Tags": { "role": "core" } } ] } } } },
-                            "Watches": { "ports": { "Objects": [ "ifTable" ], "Interval": "00:00:30" } } } }
+              { "Fathom": { "Environments": { "acme": { "Variables": [ { "Name": "ports", "Objects": [ "ifTable" ], "Interval": "00:00:30" } ], "Scopes": { "hq": { "Targets": [ { "Name": "core-1", "Address": "127.0.0.1:{{_device.EndPoint.Port}}", "Tags": { "role": "core" } } ] } } } },
+                            "Watches": { "ports": { } } } }
               """);
         return path;
     }
@@ -226,6 +228,17 @@ public sealed class ConfigOptionTests : IAsyncLifetime
         Assert.Equal(2, code);
         Assert.Equal("", output);
         Assert.Contains($"{args[0]} reads the configuration's tree; give it with --config", error, StringComparison.Ordinal);
+    }
+
+    /// <summary><c>watch --watch</c> names one of the configuration's watches; a name it does not declare is refused before anything polls, naming the ones it does.</summary>
+    [Fact]
+    public async Task Watch_of_a_watch_the_configuration_does_not_declare_names_the_ones_it_does()
+    {
+        (int code, string output, string error) = await Cli.RunAsync("watch", "--watch", "nope", "--config", Configuration(".yaml"));
+
+        Assert.Equal(2, code);
+        Assert.Equal("", output);
+        Assert.Contains("no watch named 'nope'; it has ports", error, StringComparison.Ordinal);
     }
 
     /// <summary><c>export</c> with no configuration needs a target to walk.</summary>
@@ -458,10 +471,12 @@ public sealed class ConfigOptionTests : IAsyncLifetime
             Fathom:
               Environments:
                 acme:
+                  Variables:
+                    - { Objects: [ sysName.0 ], Interval: 00:00:01 }
                   Targets:
                     - { Name: core-1, Address: "127.0.0.1:{{_device.EndPoint.Port}}", Community: s3cret-community-0815 }
               Watches:
-                system: { Objects: [ sysName.0 ], Interval: 00:00:01, Rules: [ { When: 'Object.Name == "sysName.0"', Level: Warning, Message: RULE-FIRED sysName seen } ] }
+                system: { Rules: [ { When: 'Object.Name == "sysName.0"', Level: Warning, Message: RULE-FIRED sysName seen } ] }
             """);
 
         (string output, string error) = await RunBinaryUntilAsync("RULE-FIRED", "sysName.0 = core-1", "watch", "--config", path);

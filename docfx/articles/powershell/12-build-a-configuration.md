@@ -9,22 +9,23 @@ CSV, a CMDB. What you build is the same object `Set-FathomContext` makes the con
 ## Prerequisites
 
 - The lab is running, as in [step 0](00-install-and-lab-agent.md).
-- [Step 9](09-config-files.md) (the configuration as a file) and [step 10](10-watch-continuously.md) (the
-  `Watches` section and the plane).
+- [Step 9](09-config-files.md) (the configuration as a file) and [step 10](10-watch-continuously.md) (variables,
+  watches and the plane).
 
 ## Write it a verb at a time
 
 Each verb writes one part of the configuration and hands the configuration on. The environment carries the words
-every target inherits; the scope assigns a watch to every target beneath it; a policy tags the devices that
-say they implement LLDP-MIB; a sink logs the samples of ports that are down; and `Set-SnmpIdentify` asks
+every target inherits and assigns a policy that tags the devices that say they implement LLDP-MIB; the scope
+says what every target beneath it pulls; a watch over those samples carries a rule and feeds a sink that logs
+the ports that are down; and `Set-SnmpIdentify` asks
 every device what it is when the context starts, which is what the policy selects on.
 
 ```powershell
 $portDown = @{ When = 'Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
 $configuration = New-FathomConfiguration |
-    Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 |
-    Add-FathomWatch -Name ports -Objects ifOperStatus -Interval 1s -Rules $portDown |
-    Add-FathomScope -Environment lab -Path dc-a -Watches ports |
+    Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 -Policies lldp |
+    Add-FathomScope -Environment lab -Path dc-a -Variables ifOperStatus -Interval 1s |
+    Add-FathomWatch -Name ports -Sinks down -Rules $portDown |
     Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } |
     Add-FathomSink -Name down -Kind log -Where 'Value.ToInt64() == 2' |
     Set-SnmpIdentify
@@ -32,7 +33,7 @@ $configuration = New-FathomConfiguration |
 
 A duration is written the way you say it (`2s`, `1s`, `5m`, `1h`). Each verb's parameters, and what it does
 when the configuration already has the name, are on its reference page: [Add-FathomEnvironment](../../powershell/Add-FathomEnvironment.md),
-[Add-FathomWatch](../../powershell/Add-FathomWatch.md), [Add-FathomScope](../../powershell/Add-FathomScope.md),
+[Add-FathomScope](../../powershell/Add-FathomScope.md), [Add-FathomWatch](../../powershell/Add-FathomWatch.md),
 [Add-FathomPolicy](../../powershell/Add-FathomPolicy.md), [Add-FathomSink](../../powershell/Add-FathomSink.md),
 [Set-SnmpIdentify](../../powershell/Set-SnmpIdentify.md).
 
@@ -87,6 +88,7 @@ Fathom:
       Community: '***'
       Scopes:
         dc-a:
+          Interval: 00:00:01
           Targets:
           - Address: 127.0.0.1:1161
             Name: core-1
@@ -96,13 +98,15 @@ Fathom:
             Name: core-2
             Tags:
               role: core
-          Watches:
-          - ports
+          Variables:
+          - Objects:
+            - ifOperStatus
+      Policies:
+      - lldp
   Watches:
     ports:
-      Objects:
-      - ifOperStatus
-      Interval: 00:00:01
+      Sinks:
+      - down
       Rules:
       - When: Value.ToInt64() == 2
         Level: Warning
@@ -143,7 +147,7 @@ core-1 ifOperStatus.2 down
 ```
 
 Each target has the environment's timeout, the row's `role` tag and the policy's `lldp` tag; the plane polls
-the scope's watch. Its rule fires on every down port it polls, and each firing is a warning of the cmdlet that
+what the scope pulls. The watch's rule fires on every down port it sees, and each firing is a warning of the cmdlet that
 is running — at the prompt, `WARNING: port is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at …` beside the
 samples. `-WarningAction SilentlyContinue` keeps them out of this one table.
 

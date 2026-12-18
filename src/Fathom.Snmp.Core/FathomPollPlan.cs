@@ -27,7 +27,7 @@ public sealed record FathomPollOverrides(
 /// <summary>
 /// <b>What travels down the tree.</b> A plan names the objects to read and carries the cadence resolved so
 /// far; each node it passes refines it and hands it on, so the deepest node that speaks has the last word —
-/// unless the plan's cadence is the watch's own, which no level of the tree overrides.
+/// unless the plan's cadence is a variable's own, which no level of the tree overrides.
 /// </summary>
 /// <remarks>
 /// Immutable, so a node applying its overrides makes a copy for its own subtree and cannot disturb a sibling
@@ -42,9 +42,20 @@ public sealed record FathomPollPlan(IReadOnlyList<SnmpObjectReference> Objects, 
     internal static IReadOnlyList<SnmpObjectReference> NoObjects { get; } = [];
 
     /// <summary>
-    /// Whether <see cref="Interval"/> is the watch's own word, which the tree's cadence words do not override:
-    /// a watch that says how often polls that often wherever it is in force, and the tree's words are the
-    /// default for a watch that says nothing. Enforcement (<see cref="Enforce"/>) beats both.
+    /// <b>The plan that asks every device to poll what its variables declare.</b> It names no objects: each level it
+    /// passes refines its cadence as any plan's, and each target answers it with its own variables — the pull bound to
+    /// its channel, each object at the cadence of the variable that declared it. What the data plane observes at the
+    /// root; observed at one target, it polls that target's variables alone.
+    /// </summary>
+    public static FathomPollPlan Declared { get; } = new(NoObjects, TimeSpan.FromMinutes(1)) { IsDeclared = true };
+
+    /// <summary>Whether this is <see cref="Declared"/>, refined: the objects are each target's own, not the plan's.</summary>
+    public bool IsDeclared { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="Interval"/> is the variable's own word, which the tree's cadence words do not override:
+    /// a variable that says how often polls that often wherever it is in force, and the tree's words are the
+    /// default for a variable that says nothing. Enforcement (<see cref="Enforce"/>) beats both.
     /// </summary>
     public bool IntervalFixed { get; init; }
 
@@ -66,6 +77,7 @@ public sealed record FathomPollPlan(IReadOnlyList<SnmpObjectReference> Objects, 
     /// <param name="other">The other plan.</param>
     public bool Equals(FathomPollPlan? other) => other is not null
         && Interval == other.Interval && IntervalFixed == other.IntervalFixed && Stagger == other.Stagger && Offset == other.Offset
+        && IsDeclared == other.IsDeclared
         && Objects.SequenceEqual(other.Objects);
 
     /// <inheritdoc/>
@@ -76,13 +88,14 @@ public sealed record FathomPollPlan(IReadOnlyList<SnmpObjectReference> Objects, 
         hash.Add(IntervalFixed);
         hash.Add(Stagger);
         hash.Add(Offset);
+        hash.Add(IsDeclared);
         foreach (SnmpObjectReference @object in Objects) hash.Add(@object);
         return hash.ToHashCode();
     }
 
     /// <summary>The same plan as text, for the keys and the logs that name a poll: what <see cref="Equals(FathomPollPlan)"/> compares.</summary>
     internal string Signature
-        => $"{Interval:c}{(IntervalFixed ? "!" : "")}|{Stagger:c}|{Offset:c}|{string.Join(',', Objects.Select(o => o.ToString()))}";
+        => $"{(IsDeclared ? "declared|" : "")}{Interval:c}{(IntervalFixed ? "!" : "")}|{Stagger:c}|{Offset:c}|{string.Join(',', Objects.Select(o => o.ToString()))}";
 
     /// <summary>
     /// The plan as this node leaves it. The whole of hierarchical precedence is this one expression —

@@ -77,10 +77,12 @@ Fathom:
       Interval: 00:00:30
       Timeout: 00:00:02
       Retries: 1
+      Variables:
+        - { Objects: [sysUpTime, sysName] }   # what every target in lab pulls
       Scopes:
         dc-a: { Targets: [ { Name: core-1, Address: 10.0.0.1 } ] }
   Watches:
-    system: { Objects: [sysUpTime, sysName] }
+    system: { Where: 'Object.Name == "sysUpTime"' }
 ```
 
 # [C#](#tab/csharp)
@@ -92,8 +94,9 @@ FathomConfiguration configuration = new FathomConfiguration()
         .WithInterval(TimeSpan.FromSeconds(30))
         .WithTimeout(TimeSpan.FromSeconds(2))
         .WithRetries(1)
+        .Variable("sysUpTime", system => system.WithObjects("sysName"))   // what every target in lab pulls
         .Scope("dc-a", dc => dc.Target("core-1", "10.0.0.1")))
-    .Watch("system", system => system.WithObjects("sysUpTime", "sysName"));
+    .Watch("system", system => system.Where("Object.Name == \"sysUpTime\""));
 ```
 
 ---
@@ -305,7 +308,8 @@ The embedded standard set is always beneath what a configuration adds. A module 
 
 **Enforcement: if the device is this, then this must hold — over whatever its row said.** A policy is a
 *definition*, declared once here by name, and an *assignment*: in force wherever a node names it
-(`Policies: [name]` on an environment, a scope, a target or a branch), and everywhere when no node does.
+(`Policies: [name]` on an environment, a scope, a target or a variable), and nowhere else: a policy no node
+assigns is in force nowhere, and the start says so (warning 1038).
 Azure Policy's shape, in SNMP vocabulary.
 
 # [fathom.yaml](#tab/yaml)
@@ -324,7 +328,7 @@ Fathom:
     cisco-detail:
       When: Tag("vendor") == "cisco"
       Effect: Append
-      Add: { Watches: [cisco-cpu], Tags: { detail: full } }
+      Add: { Variables: [ { Objects: [cpmCPUTotalTable] } ], Tags: { detail: full } }
     no-v1:
       When: Version == "V1"
       Effect: Deny
@@ -339,7 +343,7 @@ Fathom:
       Set: { Interval: 00:00:10 }
   Environments:
     acme:
-      Policies: [no-v1]                   # in force beneath the environment
+      Policies: [no-v1, cisco-detail, seen, port-down]   # in force beneath the environment, and nowhere else
       Scopes:
         hq:
           Policies: [v3-for-core]         # and beneath hq
@@ -358,7 +362,7 @@ FathomConfiguration configuration = new FathomConfiguration()
         .Modify(set => set.WithUser("ops")))                  // a user Security declares
     .Policy("cisco-detail", policy => policy
         .Where("Tag(\"vendor\") == \"cisco\"")
-        .Append(add => add.WithWatches("cisco-cpu").WithTags("detail=full")))
+        .Append(add => add.Variable("cpmCPUTotalTable").WithTags("detail=full")))
     .Policy("no-v1", policy => policy
         .Where("Version == \"V1\"")
         .Deny())
@@ -370,7 +374,7 @@ FathomConfiguration configuration = new FathomConfiguration()
         .WithHolds(TimeSpan.FromMinutes(5))
         .Modify(set => set.WithInterval(TimeSpan.FromSeconds(10))))
     .Environment("acme", acme => acme
-        .Assign("no-v1")                                      // in force beneath the environment
+        .Assign("no-v1", "cisco-detail", "seen", "port-down") // in force beneath the environment, and nowhere else
         .Scope("hq", hq => hq
             .Assign("v3-for-core")                            // and beneath hq
             .Target("lab-1", "10.40.9.1", lab => lab.Exempt("no-v1"))));
@@ -565,8 +569,8 @@ Fathom:
         dc-a:
           Interval: 00:00:15
           Variables:
-            - { OidPrefix: system }
-            - { OidPrefix: ifTable, Interval: 00:01:00 }
+            - { Objects: [system] }
+            - { Objects: [ifTable], Interval: 00:01:00 }
           Targets:
             - { Name: core-1, Address: 10.0.0.1, Community: public }
             - { Address: 10.0.7.1, Tags: { rack: "7" } }      # a row with no name
@@ -630,25 +634,27 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 ### `Variables`
 
-A branch of the tree a target watches: what a plan is refined by at the finest level. Declarable on an
-environment, a scope and a target. How the wire behaves is the target's conversation, one channel for every
-branch on it, so a branch says how often and never how long.
+**What to pull.** A variable names objects, and every target beneath the level that says it pulls them, at the
+variable's cadence: this is the only thing that polls. Declarable on an environment, a scope and a target. How
+the wire behaves is the target's conversation, one channel for every variable on it, so a variable says how
+often and never how long. A configuration with no variable pulls nothing, and its context has no plane.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `OidPrefix` | name or OID | the subtree: `system`, `ifTable`, `1.3.6.1.2.1.2.2` |
-| `Interval`, `Stagger` | duration | the branch's own cadence, for a watch with none of its own |
+| `Objects` | list, required | what to pull, by name or OID: `sysUpTime`, a whole table or subtree (`ifTable`, `system`), `1.3.6.1.2.1.2.2` |
+| `Name` | string | what to call it — a Zabbix template is cut per variable and named by it; the first object when unset |
+| `Interval`, `Stagger` | duration | its cadence; unset, the level's, and one minute where the tree says nothing |
 | `Logging` | section | its rules; its level is its target's |
-| `Policies`, `Exempt` | lists of names | policies in force at this branch: a cadence enforced on it, or a denial of it |
+| `Policies`, `Exempt` | lists of names | policies in force on what it pulls: a cadence enforced on it, or a denial of it |
 
-**Branches union.** A level adds what it watches to what the levels above watch. "Which objects does this
-device have" is a set-valued question — a device is a switch *and* PoE-capable *and* an edge device, and it
-has the objects of all three — so every level may answer it and none has to know what the others said. This
+**Variables add up.** A level adds what it pulls to what the levels above pull. "What should this device be
+asked" is a set-valued question — a device is a switch *and* PoE-capable *and* an edge device, and it is
+asked for the objects of all three — so every level may answer it and none has to know what the others said. This
 is the same rule the protocol follows: a fact whose answer must be singular gets one source, and a fact
 whose answer is a union gets as many as care to speak.
 
-A prefix named at more than one level is still **one** branch, and it takes the words of the nearest level
-that named it, exactly as every other word cascades. So restating a prefix is how a level re-paces a branch:
+An object named at more than one level is still pulled **once**, at the words of the nearest level that named
+it, exactly as every other word cascades. So restating an object is how a level re-paces it:
 
 # [fathom.yaml](#tab/yaml)
 
@@ -658,17 +664,17 @@ Fathom:
   Environments:
     lab:
       Variables:
-        - { OidPrefix: system }                          # everything in lab watches this
+        - { Objects: [system] }                          # everything in lab pulls this
       Scopes:
         east:
           Variables:
-            - { OidPrefix: ifTable, Interval: 00:01:00 }  # ... and everything in east watches this too
+            - { Objects: [ifTable], Interval: 00:01:00 }  # ... and everything in east pulls this too
           Targets:
             - Name: core-2
               Address: 10.0.0.2
               Variables:
-                - { OidPrefix: ifTable, Interval: 00:00:05 }   # one branch, re-paced, not a second
-                - { OidPrefix: 1.3.6.1.4.1 }                   # and one more, added
+                - { Objects: [ifTable], Interval: 00:00:05 }   # one branch, re-paced, not a second
+                - { Objects: [1.3.6.1.4.1] }                   # and one more, added
 ```
 
 # [C#](#tab/csharp)
@@ -677,9 +683,9 @@ Fathom:
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
     .Environment("lab", lab => lab
-        .Variable("system")                                                        // everything in lab watches this
+        .Variable("system")                                                        // everything in lab pulls this
         .Scope("east", east => east
-            .Variable("ifTable", ifTable => ifTable.WithInterval(TimeSpan.FromMinutes(1)))   // ... and everything in east watches this too
+            .Variable("ifTable", ifTable => ifTable.WithInterval(TimeSpan.FromMinutes(1)))   // ... and everything in east pulls this too
             .Target("core-2", "10.0.0.2", core => core
                 .Variable("ifTable", ifTable => ifTable.WithInterval(TimeSpan.FromSeconds(5)))   // one branch, re-paced, not a second
                 .Variable("1.3.6.1.4.1"))));                                       // and one more, added
@@ -687,10 +693,12 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 ---
 
-core-2 watches three branches: `system`, `ifTable` every five seconds, and the enterprise subtree.
+core-2 pulls three things: `system`, `ifTable` every five seconds, and the enterprise subtree.
 
-Restating is not removal. A union cannot express subtraction, and a branch a device does not implement
-answers `noSuchObject` and costs one exchange.
+Restating is not removal. A union cannot express subtraction, and an object a device does not implement
+answers `noSuchObject` and costs one exchange — or none, once the device has said what it implements
+(`Identify`). A variable is a cadence, not a fence: a read of an object no variable names (`GetAsync`,
+`WalkAsync`, the CLI's `get`) is still asked.
 
 ### `Discover`
 
@@ -732,11 +740,11 @@ and says so (warning 1029, naming the seed and the targets the environment holds
 | `User` | string | a USM user's `Name` from `Security`, for v3 |
 | `Timeout`, `Retries`, `MaxRepetitions`, `Deadline`, `InFlight`, `Rate`, `Breaker`, `Resilience` | wire words | the target's own, as an environment's or a scope's are; nearest wins |
 | `Channel` | section | the port, and the wire words as a section, below |
-| `Variables` | list | branches this target watches, added to what the levels above it watch |
+| `Variables` | list | what this target pulls, added to what the levels above it pull |
 | `Tags` | map | what the device is — `{ role: core, site: dc-a, poe: "" }` — for a condition to select on |
-| `Interval`, `Stagger` | duration | the target's cadence words, for a watch with none of its own |
+| `Interval`, `Stagger` | duration | the target's cadence words, for a variable with none of its own |
 | `Logging` | section | the target's levels |
-| `Policies`, `Watches`, `Exempt` | lists of names | assignments in force at this device |
+| `Policies`, `Exempt` | lists of names | policy assignments in force at this device |
 
 A target is its name and its conversation (address, version, credential), so the same row declared twice in
 one environment is one target, polled once, at the first place it was declared. Two names on one address are
@@ -880,43 +888,36 @@ as invariant text — a number in digits (a `TimeTicks` in hundredths of a secon
 
 ## `Watches`
 
-**The ask: what to collect, and how often — a data collection rule.** Declared once here by name, a watch is
-in force wherever it is *assigned* (`Watches: [name]` on an environment, a scope or a target), wherever its
-own `Where` selects, wherever a policy appends it, and everywhere when none of those is said. Every watch is
-a leaf of the one `FathomDataPlane` the container hands out, so every consumer enumerates the same polls.
+**A subscription: a named view of what the variables pull.** A watch polls nothing. It narrows the one
+`FathomDataPlane` the container hands out with its `Where`, feeds the sinks it names, and logs when a rule
+matches; `plane.Watch("name")` (and `Watch-SnmpValue -Watch name`) is its stream. What is pulled, and how often,
+is the variables' business; which of it a consumer cares about is the watch's.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `Objects` | list | what to poll, by name or OID |
-| `Interval` | duration | the watch's own cadence, which wins over the tree's; unset, the tree's word, and one minute where the tree says nothing |
-| `Stagger` | duration | how wide to spread its first ticks |
-| `Where` | expression | which devices, wherever the tree put them — the grammar a policy's `When` is written in |
-| `Rules` | list | `When` (a predicate over a sample, in the plane's `Where(string)` grammar), `Level`, `Message` |
+| `Where` | expression | which samples, in the plane's `Where(string)` grammar: `Object.Name == "ifOperStatus.1"`, `Scope == "hq"`, `Target.StartsWith("core-")`; every sample when unset |
+| `Sinks` | list of names | the sinks it feeds; a sink receives only what the watches naming it let through |
+| `Rules` | list | `When` (a predicate over a sample, in the same grammar), `Level`, `Message` |
 
 # [fathom.yaml](#tab/yaml)
 
 <!-- configuration: config-file-watches -->
 ```yaml
 Fathom:
-  Watches:
-    system:
-      Interval: 00:05:00
-      Objects: [ sysUpTime, sysName ]                         # assigned nowhere: every device
-    core-ifs:
-      Interval: 00:00:30
-      Objects: [ ifTable ]
-      Where: Tag("role") == "core"                            # the devices it selects
-      Rules:
-        - { When: 'Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2', Level: Warning, Message: "port 1 went down" }
-    wan-slow:
-      Interval: 00:15:00
-      Objects: [ ifHCInOctets, ifHCOutOctets ]
   Environments:
     acme:
+      Variables:
+        - { Objects: [ ifTable ], Interval: 00:00:30 }                       # pulled from every target in acme
       Scopes:
         branch:
-          Watches: [wan-slow]                                 # associated here
+          Variables:
+            - { Objects: [ ifHCInOctets, ifHCOutOctets ], Interval: 00:15:00 }   # pulled here only
           Targets: [ { Name: branch-1, Address: 10.50.0.1 } ]
+  Watches:
+    core-ifs:
+      Where: Target.StartsWith("core-")                         # the samples it subscribes to
+      Rules:
+        - { When: 'Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2', Level: Warning, Message: "port 1 went down" }
 ```
 
 # [C#](#tab/csharp)
@@ -924,39 +925,37 @@ Fathom:
 <!-- snippet: config-file-watches -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
-    .Watch("system", system => system
-        .WithInterval(TimeSpan.FromMinutes(5))
-        .WithObjects("sysUpTime", "sysName"))            // assigned nowhere: every device
-    .Watch("core-ifs", ifs => ifs
-        .WithInterval(TimeSpan.FromSeconds(30))
-        .WithObjects("ifTable")
-        .Where("Tag(\"role\") == \"core\"")              // the devices it selects
-        .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 went down"))
-    .Watch("wan-slow", wan => wan
-        .WithInterval(TimeSpan.FromMinutes(15))
-        .WithObjects("ifHCInOctets", "ifHCOutOctets"))
     .Environment("acme", acme => acme
+        .Variable("ifTable", ifs => ifs.WithInterval(TimeSpan.FromSeconds(30)))   // pulled from every target in acme
         .Scope("branch", branch => branch
-            .WithWatches("wan-slow")                     // associated here
-            .Target("branch-1", "10.50.0.1")));
+            .Variable("ifHCInOctets", wan => wan
+                .WithObjects("ifHCOutOctets")
+                .WithInterval(TimeSpan.FromMinutes(15)))  // pulled here only
+            .Target("branch-1", "10.50.0.1")))
+    .Watch("core-ifs", ifs => ifs
+        .Where("Target.StartsWith(\"core-\")")           // the samples it subscribes to
+        .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 went down"));
 ```
 
 ---
 
-A policy's `Interval` is enforced over a watch's own; a watch named in an assignment must be one the
-configuration declares.
+A sink a watch names must be one the configuration declares. A sink no watch names receives nothing, and a
+policy no level assigns is in force nowhere: both are said at start (warning 1038), not refused, so a central
+library of definitions can sit beside the levels that use some of them.
 
 ## `Sinks`
 
 **Where the data goes.** A sink kind is registered in code — the way a logging provider is — and named here,
-the way `Logging: Providers` names one. From the host's start the data plane feeds every declared sink every
-sample its `Where` admits, and the sink takes it from there: windows it, rates it, stores it, scores it.
+the way `Logging: Providers` names one. From the host's start the data plane feeds each sink the samples of the
+watches that name it (`Sinks: [name]` on a watch), narrowed again by the sink's own `Where`, and the sink takes it from there: windows it, rates it, stores it, scores it.
 
 # [fathom.yaml](#tab/yaml)
 
 <!-- configuration: config-file-sinks -->
 ```yaml
 Fathom:
+  Watches:
+    ports: { Where: 'Object.Name.StartsWith("if")', Sinks: [audit, history, odd] }   # a sink is fed by the watches that name it
   Sinks:
     audit:   { Kind: log,    Where: 'Object.Name == "ifOperStatus.1"', Settings: { Level: Warning } }
     history: { Kind: store,  Where: 'Object.Name.StartsWith("if")', Settings: { BatchSize: 500, FlushInterval: 30s } }
@@ -968,6 +967,9 @@ Fathom:
 <!-- snippet: config-file-sinks -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
+    .Watch("ports", ports => ports
+        .Where("Object.Name.StartsWith(\"if\")")
+        .WithSinks("audit", "history", "odd"))               // a sink is fed by the watches that name it
     .Sink("audit", audit => audit
         .WithKind("log")
         .Where("Object.Name == \"ifOperStatus.1\"")
