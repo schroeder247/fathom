@@ -16,7 +16,7 @@ Write a scope into the configuration: a named group of targets under an environm
 
 ```
 Add-FathomScope [-Environment] <string> [-Path] <string> [-Community <string>] [-Version <SnmpVersion>]
- [-User <string>] [-Timeout <timespan>] [-Retries <int>] [-Interval <timespan>] [-Variables <string[]>]
+ [-User <string>] [-Timeout <timespan>] [-Retries <int>] [-Interval <timespan>] [-Variables <Object[]>]
  [-Policies <string[]>] [-Discover <string>] [-Configuration <FathomConfiguration>] [<CommonParameters>]
 ```
 
@@ -126,7 +126,8 @@ Fathom:
         dc-a:
           Interval: 00:00:30
           Variables:
-          - Objects:
+          - Name: sysName
+            Objects:
             - sysName
         edge:
           Community: public
@@ -261,10 +262,10 @@ Accept wildcard characters: False
 ```
 
 ### -Variables
-What the targets beneath pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each. Names tab-complete from the context's MIB. Added to the variables the scope already has.
+What the targets beneath pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, named after the object. A hashtable is one variable by its own keys, as the file's `Variables:` entry says it: `@{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' }`; a key a variable does not have is refused by its name. Names tab-complete from the context's MIB. Added to the variables the scope already has.
 
 ```yaml
-Type: String[]
+Type: Object[]
 Parameter Sets: (All)
 Aliases:
 
@@ -276,7 +277,7 @@ Accept wildcard characters: False
 ```
 
 ### -Policies
-Names of entries in the configuration's `Policies:` section to put in force at this scope. Added to the names the scope already has. A policy assigned nowhere is in force everywhere.
+Names of entries in the configuration's `Policies:` section to put in force at this scope. Added to the names the scope already has. A policy assigned nowhere is in force nowhere.
 
 ```yaml
 Type: String[]

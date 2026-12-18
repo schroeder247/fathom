@@ -99,7 +99,8 @@ Fathom:
             Tags:
               role: core
           Variables:
-          - Objects:
+          - Name: ifOperStatus
+            Objects:
             - ifOperStatus
       Policies:
       - lldp
