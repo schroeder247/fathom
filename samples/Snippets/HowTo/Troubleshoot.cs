@@ -9,16 +9,16 @@ namespace Snippets.HowTo;
 // docfx/articles/how-to/troubleshoot.md: what Fathom throws, logs and measures, and a fault without the device.
 internal static class Troubleshoot
 {
-    public static async Task CatchTheFamilyAsync(ISnmpChannel channel, SnmpTarget target)
+    public static async Task CatchTheFamilyAsync(IFathomTargetNode core)
     {
         #region troubleshoot-catch-the-family
         try
         {
-            await channel.ReadAsync(["sysName"]);
+            await core.ReadAsync(["sysName"]);
         }
         catch (SnmpException failure)
         {
-            Console.WriteLine($"{target.Name}: {failure.GetType().Name}: {failure.Message}");
+            Console.WriteLine($"{core.Name}: {failure.GetType().Name}: {failure.Message}");
         }
         #endregion
     }
@@ -46,10 +46,10 @@ internal static class Troubleshoot
         return probe;
     }
 
-    public static async Task ReproduceAsync(ISnmpChannel channel, ISnmpChannelFactory factory)
+    public static async Task ReproduceAsync(IFathomTargetNode core, ISnmpChannelFactory factory)
     {
         #region troubleshoot-reproduce
-        SnmpVariableSet set = await channel.SnapshotAsync("system");
+        SnmpVariableSet set = await core.SnapshotAsync("system");
         await using ISnmpListener replica = set.Serve();
         ISnmpChannel local = factory.Create(new SnmpTarget { Name = "replica", EndPoint = replica.EndPoint, Community = "public" });
         #endregion

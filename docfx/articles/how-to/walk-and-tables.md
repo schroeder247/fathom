@@ -1,15 +1,14 @@
 # Walk a subtree and read tables
 
 A walk streams a subtree; a table is that walk shaped into rows by the MIB; a typed row is the same row as
-a C# record. All three are one channel and one verb each.
+a C# record. All three are one target node and one verb each.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `channel`, `mib`, `factory`
-and `context`.
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `core`, `mib` and `context`.
 
-- **Minimum:** one `ISnmpChannel` — every read on this page works on a lone channel.
-- **Fits into:** the same verbs on a target node, a scope and the environment, and the poll that reads the
+- **Minimum:** one target node — every read on this page also works on a lone `ISnmpChannel`.
+- **Fits into:** the same verbs on a scope and the environment, and the poll that reads the
   same objects on a cadence — see [How watching works](../concepts/watching.md).
 
 ## 1. Walk a subtree
@@ -20,7 +19,7 @@ subtree's boundary.
 
 <!-- snippet: walk-and-tables-walk -->
 ```csharp
-await foreach (SnmpVariableSample cell in channel.WalkAsync(mib.Reference("ifTable")))
+await foreach (SnmpVariableSample cell in core.WalkAsync(mib.Reference("ifTable")))
     Console.WriteLine($"{cell.Object.Name} = {cell.Value}");
 ```
 
@@ -43,7 +42,7 @@ The walk is a stream, so a question about it is async LINQ — nothing is buffer
 
 <!-- snippet: walk-and-tables-filter -->
 ```csharp
-int up = await channel.WalkAsync(mib.Reference("ifOperStatus")).CountAsync(cell => cell.Value.As<int>() == 1);
+int up = await core.WalkAsync(mib.Reference("ifOperStatus")).CountAsync(cell => cell.Value.As<int>() == 1);
 ```
 
 ## 3. Shape the walk into a table
@@ -53,7 +52,7 @@ column name.
 
 <!-- snippet: walk-and-tables-table -->
 ```csharp
-SnmpTable table = await channel.TableAsync("ifTable");
+SnmpTable table = await core.TableAsync("ifTable");
 
 Console.WriteLine($"{table.Name}: {table.Count} rows");
 foreach (SnmpRow row in table)
@@ -93,7 +92,7 @@ and `TableAsync<TRow>` returns it:
 
 <!-- snippet: walk-and-tables-typed-rows -->
 ```csharp
-IReadOnlyList<Interface> interfaces = await channel.TableAsync<Interface>();
+IReadOnlyList<Interface> interfaces = await core.TableAsync<Interface>();
 foreach (Interface iface in interfaces)
     Console.WriteLine($"{iface.Description}: {iface.InOctets} octets in, {(iface.Up ? "up" : "down")}");
 ```
