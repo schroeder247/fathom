@@ -74,6 +74,14 @@
       href: Set-FathomSink.md
     - name: Remove-FathomSink
       href: Remove-FathomSink.md
+    - name: Get-SnmpAgent
+      href: Get-SnmpAgent.md
+    - name: Add-SnmpAgent
+      href: Add-SnmpAgent.md
+    - name: Set-SnmpAgent
+      href: Set-SnmpAgent.md
+    - name: Remove-SnmpAgent
+      href: Remove-SnmpAgent.md
     - name: Set-SnmpIdentify
       href: Set-SnmpIdentify.md
     - name: Export-FathomConfiguration
@@ -92,6 +100,8 @@
       href: Set-SnmpValue.md
     - name: Test-SnmpTarget
       href: Test-SnmpTarget.md
+    - name: Compare-SnmpValue
+      href: Compare-SnmpValue.md
 - name: Explore the network
   items:
     - name: Get-SnmpIdentity
@@ -110,6 +120,8 @@
       href: Watch-SnmpValue.md
     - name: Receive-SnmpTrap
       href: Receive-SnmpTrap.md
+    - name: Send-SnmpTrap
+      href: Send-SnmpTrap.md
 - name: The MIB
   items:
     - name: Get-SnmpMibNode

@@ -185,13 +185,13 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     {
         PSObject { BaseObject: PSCustomObject } => null,
         PSObject wrapped => Several(wrapped.BaseObject),
-        string or SnmpTarget or IFathomTargetNode or SnmpNeighbor => null,
+        string or SnmpTarget or IFathomTargetNode or SnmpNeighbor or System.Net.IPEndPoint => null,
         System.Collections.IList many => many.Cast<object>(),
         _ => null,
     };
 
     /// <summary>The modules the context knows as types: what a name's compiled shape is looked up in.</summary>
-    protected internal MibTypes Types => Session.Services.GetRequiredService<MibTypesSource>().Current;
+    protected internal MibTypes Types => Session.Types;
 
     /// <summary>The target this invocation addresses.</summary>
     protected SnmpTarget Device => Resolve(Target);
@@ -220,6 +220,14 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
             $"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the context and reports no management address",
             "NeighborNotManaged", ErrorCategory.ObjectNotFound, neighbor),
         string name when Session.Environments.TryGet(name, out IFathomTargetNode? node) => Override(node.Target),
+        // An endpoint as the SDK hands one out: where a receiver listens ($receiver.EndPoint), where a listener serves.
+        System.Net.IPEndPoint endpoint => Override(new SnmpTarget
+        {
+            Name = endpoint.ToString(),
+            EndPoint = endpoint,
+            Community = Community,
+            Timeout = Timeout,
+        }),
         string address => Override(new SnmpTarget
         {
             Name = address,

@@ -117,6 +117,18 @@ Change a sink: where the samples the watches feed it go.
 ### [Remove-FathomSink](Remove-FathomSink.md)
 Take out a sink: where the samples the watches feed it go.
 
+### [Get-SnmpAgent](Get-SnmpAgent.md)
+The agents the context serves, and where each answers.
+
+### [Add-SnmpAgent](Add-SnmpAgent.md)
+Put an agent in the context: it serves from then on.
+
+### [Set-SnmpAgent](Set-SnmpAgent.md)
+Change an agent: the words given, over what it said.
+
+### [Remove-SnmpAgent](Remove-SnmpAgent.md)
+Take an agent out of the context: its socket closes.
+
 ### [Set-SnmpIdentify](Set-SnmpIdentify.md)
 Say when the tree asks its devices what they are: at start, on a period, and how many cables out.
 
@@ -142,6 +154,9 @@ Write one object, typed by its MIB syntax, with -WhatIf and -Confirm.
 ### [Test-SnmpTarget](Test-SnmpTarget.md)
 Is it there, and is it an agent: a ping, then one read.
 
+### [Compare-SnmpValue](Compare-SnmpValue.md)
+What differs between two reads: one device across time, or two devices built alike.
+
 ## Explore the network
 ### [Get-SnmpIdentity](Get-SnmpIdentity.md)
 What a device says it is — its sysObjectID, vendor and the modules it implements — or what every device in the context says.
@@ -164,6 +179,9 @@ The data plane, live: every sample the configuration's watches produce, filtered
 
 ### [Receive-SnmpTrap](Receive-SnmpTrap.md)
 The traps and informs a receiver hears, as they arrive, until you stop it.
+
+### [Send-SnmpTrap](Send-SnmpTrap.md)
+Send a trap, or an inform, to a manager.
 
 ## The MIB
 ### [Get-SnmpMibNode](Get-SnmpMibNode.md)

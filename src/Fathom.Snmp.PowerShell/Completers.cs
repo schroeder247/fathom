@@ -133,7 +133,9 @@ public sealed class FathomNameCompleter : IArgumentCompleter
         {
             "Environment" => context.Environments.Scopes.Select(environment => (environment.Name, $"{environment.Targets.Count} target(s)")),
             "Scope" => Scopes(context, fakeBoundParameters?["Environment"] as string),
-            "User" => (context.Options.Security?.Users ?? []).Select(user => (user.Name, $"{user.Auth}/{user.Priv}")),
+            "User" or "WriteUsers" => (context.Options.Security?.Users ?? []).Select(user => (user.Name, $"{user.Auth}/{user.Priv}")),
+            "Name" when commandName?.EndsWith("SnmpAgent", StringComparison.OrdinalIgnoreCase) is true
+                => context.Options.Agents.Select(agent => (agent.Key, $"bound to {agent.Value.Bind}")),
             "Kind" => context.Services.GetServices<FathomSinkKind>().Select(kind => (kind.Kind, "a registered sink kind")),
             "Receiver" => context.Options.Receivers.Select(receiver => (receiver.Key, $"bound to {receiver.Value.Bind}")),
             "Watch" => context.Options.Watches.Select(watch => (watch.Key, watch.Value.Where ?? "every sample")),

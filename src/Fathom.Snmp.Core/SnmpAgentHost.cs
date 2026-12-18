@@ -31,6 +31,8 @@ internal sealed class SnmpAgentHostFactory(
     ILoggerFactory? loggers = null) : ISnmpAgentHostFactory
 {
     private readonly ConcurrentDictionary<string, ISnmpListener> _bound = new(StringComparer.OrdinalIgnoreCase);
+    // What each bound agent was bound from, as its words read: a change to them is a new agent, bound afresh.
+    private readonly ConcurrentDictionary<string, string> _boundFrom = new(StringComparer.OrdinalIgnoreCase);
 
     public ISnmpListener Create(string name)
     {
@@ -45,7 +47,64 @@ internal sealed class SnmpAgentHostFactory(
                     : $"no agent named '{name}' is registered; the registered names are "
                       + string.Join(", ", declared.Keys.Order()));
 
-        return _bound.GetOrAdd(name, key => Bind(key, agent));
+        return _bound.GetOrAdd(name, key =>
+        {
+            ISnmpListener listener = Bind(key, agent);
+            _boundFrom[key] = Words(options.CurrentValue, key);
+            return listener;
+        });
+    }
+
+    /// <summary>
+    /// <b>The agents follow the configuration.</b> An agent declared in it now is bound; one whose words changed is
+    /// closed and bound again on them; one no longer declared is closed. What cannot be bound is logged (1606) and the
+    /// rest still serve, as a receiver's or a target's failure leaves the others running.
+    /// </summary>
+    /// <param name="next">The configuration now in force.</param>
+    internal void Follow(FathomConfiguration next)
+    {
+        foreach ((string name, ISnmpListener listener) in _bound)
+        {
+            if (next.Agents.ContainsKey(name) && _boundFrom.TryGetValue(name, out string? was) && was == Words(next, name)) continue;
+            if (_bound.TryRemove(name, out _)) listener.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            _boundFrom.TryRemove(name, out _);
+        }
+
+        foreach (string name in next.Agents.Keys)
+        {
+            try { Create(name); }
+            catch (Exception refused) when (refused is InvalidOperationException or IOException or FormatException or System.Net.Sockets.SocketException or UnauthorizedAccessException)
+            {
+                loggers?.CreateLogger($"Fathom.Agent.{name}").AgentNotBound(refused, name, refused.Message);
+            }
+        }
+    }
+
+    // An agent's words as the configuration's keys say them, flattened in order: equal text, the same agent.
+    private static string Words(FathomConfiguration configuration, string name)
+    {
+        var said = new System.Text.StringBuilder();
+        if (FathomConfiguration.ToDictionary(configuration).TryGetValue("Agents", out object? agents)
+            && agents is IReadOnlyDictionary<string, object?> named
+            && named.FirstOrDefault(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)).Value is { } agent)
+            Flatten(agent, string.Empty, said);
+        return said.ToString();
+    }
+
+    private static void Flatten(object? value, string at, System.Text.StringBuilder said)
+    {
+        switch (value)
+        {
+            case IReadOnlyDictionary<string, object?> map:
+                foreach ((string key, object? inner) in map.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)) Flatten(inner, $"{at}:{key}", said);
+                break;
+            case System.Collections.IList list:
+                for (int i = 0; i < list.Count; i++) Flatten(list[i], $"{at}:{i}", said);
+                break;
+            default:
+                said.Append(at).Append('=').Append(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+                break;
+        }
     }
 
     // A Serves file is one an administrator edits: what is wrong with it names the agent and the file beside the key, so
@@ -54,7 +113,9 @@ internal sealed class SnmpAgentHostFactory(
     {
         try
         {
-            return SnmpVariableSet.FromJson(File.ReadAllText(path), mib);
+            return path.EndsWith(".snmprec", StringComparison.OrdinalIgnoreCase)
+                ? SnmpRecording.LoadSnmprec(path, mib)
+                : SnmpVariableSet.FromJson(File.ReadAllText(path), mib);
         }
         catch (FormatException refused)
         {
@@ -96,6 +157,10 @@ internal sealed class SnmpAgentHostFactory(
         // agent arrives already built and cannot be told afterwards. Community was declared, documented as
         // "who may read it", marked [Secret] -- and read by nothing, so an operator who set it got an agent
         // anyone could read (AgentCompositionTests). A credential that does nothing is worse than none.
+        // The floor sits inside the community and write checks, so a request below it is refused whatever it carries.
+        if (options.SecurityLevel is { } least and not SnmpSecurityLevel.NoAuthNoPriv)
+            agent = new SnmpSecurityFloor(agent, least);
+
         if (options.Communities.Count > 0 || options.Community is not null)
             agent = new SnmpNetworkCommunities(
                 agent,

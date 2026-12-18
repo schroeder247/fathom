@@ -6,6 +6,22 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **PowerShell without the SDK's types.** No PowerShell page needs a `[Fathom.…]` literal any more, and a documentation
+  test keeps it so: `Compare-SnmpValue` compares two reads the way `Compare-Object` does (one row per difference,
+  `-ExcludeCounter` for drift rather than traffic, a recording as a side); `Send-SnmpTrap` sends a trap or an inform with
+  its payload typed by the MIB; `Get-`, `Add-`, `Set-` and `Remove-SnmpAgent` put agents in the context.
+
+- **Agents follow the configuration.** An agent written into a running context is bound then, one whose words change is
+  bound again on them, and one taken out is closed; one that cannot be bound is event 1606 and the rest serve on. An
+  agent's `Serves` takes an snmpsim `.snmprec` recording as well as a saved variable set, and `SecurityLevel` is the
+  least level it answers at (`AuthPriv`: signed and encrypted v3 only, v1 and v2c silenced; `SnmpSecurityFloor`).
+
+- **`FathomContext.Types`** (the modules the context knows as types) and **`SnmpTable["3"]`** (a row by its index as text).
+
+- **A v3 manager's time synchronization is not a refusal.** The `usmStatsNotInTimeWindows` report that answers a request
+  at boots and time zero (RFC 3414 §4's second discovery step) is no longer logged as event 1603, as discovery's
+  `usmStatsUnknownEngineIDs` was not; a clock that is really out of the window still is.
+
 - **Predicates as script blocks.** `Watch-SnmpValue -Where`, a watch's `-Where` and rule `When`, a policy's `-When` and
   `-Observed` and a sink's `-Where` take a script block (`{ $_.Value -eq 'down' }`, `{ $_.Name -like 'core-*' }`) as well
   as predicate text; comparison, `-like` prefixes and suffixes, `-in`, `-contains`, `-and`/`-or`/`-not`, tags and
