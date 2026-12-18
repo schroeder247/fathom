@@ -127,7 +127,7 @@ Accept wildcard characters: False
 ```
 
 ### -Where
-Which samples the sink takes, as a condition over a sample in the plane's grammar: `Object.Name == "sysName.0"`, `Value.ToInt64() > 90`. Every sample when not given.
+Which samples the sink takes, as a condition over a sample in the plane's grammar: `Object.Name == "sysName.0"`, `Value > 90`. Every sample when not given.
 
 ```yaml
 Type: String

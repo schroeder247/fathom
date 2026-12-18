@@ -187,7 +187,7 @@ over whatever the tree settled, root first, so the nearest assignment speaks
 last; a node beneath an assignment may `Exempt` itself.
 
 A policy may also react to what a device *reports*. `Observed` is a condition over a sample —
-`Object.Name == "ifOperStatus.1" && Value.ToInt64() == 2` — and a policy that states one is armed at the
+`Object.Name == "ifOperStatus.1" && Value == 2` — and a policy that states one is armed at the
 devices its `When` selects and applied by the data plane: from the sample that matches, the device is polled
 at the policy's cadence, with its variables, or not at all, until a later sample of the same object does not
 match and `Holds` has passed. The device that reported it changes; its neighbours do not. This is the

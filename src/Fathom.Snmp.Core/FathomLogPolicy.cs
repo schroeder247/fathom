@@ -52,7 +52,7 @@ public static class FathomLogKind
 public sealed record FathomLogRule(Func<SnmpVariableSample, bool> When, LogLevel Level, string Message)
 {
     /// <summary>A rule written as text — the same predicate grammar the data plane parses — compiled once, here, so a typo fails where it was written.</summary>
-    /// <param name="when">The predicate over a sample: <c>Object.Name == "ifOperStatus.1" &amp;&amp; Value.ToInt64() == 2</c>.</param>
+    /// <param name="when">The predicate over a sample: <c>Object.Name == "ifOperStatus.1" &amp;&amp; Value == 2</c>.</param>
     /// <param name="level">At what level the match is logged.</param>
     /// <param name="message">What to say.</param>
     [RequiresDynamicCode("Compiles a predicate from text at run time. Use the constructor with a lambda under Native AOT.")]

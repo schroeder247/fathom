@@ -72,7 +72,7 @@ and `Where(string)` compiles it with the framework's dynamic LINQ:
 
 <!-- snippet: dataflow-filter-from-text -->
 ```csharp
-await foreach (SnmpVariableSample sample in plane.Where("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 18161").Take(1))
+await foreach (SnmpVariableSample sample in plane.Where("Object.Name == \"ifInOctets.1\" && Value > 18161").Take(1))
     Console.WriteLine($"{sample.Target} {sample}");
 ```
 

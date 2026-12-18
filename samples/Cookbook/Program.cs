@@ -266,7 +266,7 @@ await Task.WhenAll(console, sink);
 Print($"{shared.Leaves} polls served both consumers; readers now: {shared.Readers}");
 
 // A presentation layer -- a cmdlet's -Where, an HTTP query string, an alert rule -- hands the hub text.
-await foreach (SnmpVariableSample sample in shared.Where("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 18161").Take(1))
+await foreach (SnmpVariableSample sample in shared.Where("Object.Name == \"ifInOctets.1\" && Value > 18161").Take(1))
     Print($"filtered {sample.Target} {sample}");
 #endregion
 
@@ -339,7 +339,7 @@ static ServiceProvider LoggingPolicy()
                     .WithCommunity("public")
                     .WithLogging(l => l.WithKind(FathomLogKind.Wire, LogLevel.Trace)))));                   // this one target: every PDU and varbind
             snmp.Watches.Add("ports", w => w
-                .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 is down"));
+                .Rule("Object.Name == \"ifOperStatus.1\" && Value == 2", LogLevel.Warning, "port 1 is down"));
         })
         .BuildServiceProvider();
     #endregion
@@ -376,7 +376,7 @@ configuration.Policies
 configuration.Channels.Add("vault", c => c.WithAddress("127.0.0.1:17161").WithCommunity("public").WithChannel(ch => ch.WithDeadline(TimeSpan.FromSeconds(2))));   // minted on demand, never polled
 configuration.Receivers.Add("traps", r => r.WithBind("127.0.0.1:0").WithBuffer(256));
 configuration.Watches.Add("counters", w => w                                          // a subscription to what lab pulls: never polls
-    .Rule("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 18161", LogLevel.Warning, "busy port"));
+    .Rule("Object.Name == \"ifInOctets.1\" && Value > 18161", LogLevel.Warning, "busy port"));
 
 // A lambda condition lives in code, so this context is composed through the container rather than through a
 // dictionary -- a file would carry the same policy as text.

@@ -22,7 +22,7 @@ Watch-SnmpValue [[-Where] <String>] [-Watch <String>] [-First <Int32>] [<CommonP
 
 Watch-SnmpValue reads the context's plane: the one observation of everything the configuration's variables pull, started with the context and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the variables say (`Variables:` on an environment, scope or target).
 
--Watch reads one of the configuration's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples in the plane's own grammar, a predicate over the sample (`Target == "core-1"`, `Object.Name == "ifOperStatus.2"`, `Value.ToInt64() == 2`), compiled once and applied before a sample reaches the pipeline.
+-Watch reads one of the configuration's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples in the plane's own grammar, a predicate over the sample (`Target == "core-1"`, `Object.Name == "ifOperStatus.2"`, `Value == 2`), compiled once and applied before a sample reaches the pipeline.
 
 While it waits for the next sample, Watch-SnmpValue writes what the context logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the configuration's Logging section filters out is not written; about_Fathom (WHAT THE CONTEXT LOGS) has the whole mapping.
 
@@ -50,7 +50,7 @@ A variable written into the lab's environment, then the first two samples the pl
 ### EXAMPLE 2
 ```powershell
 Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('ifOperStatus') } ) } }
-Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value
+Watch-SnmpValue -Where 'Value == 2' -First 1 | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
@@ -76,7 +76,7 @@ A list written in place is the whole list at that place, so the lab now pulls if
 
 ### EXAMPLE 4
 ```powershell
-$rule = @{ When = 'Object.Name == "ifOperStatus.2" && Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port 2 is down' }
+$rule = @{ When = 'Object.Name == "ifOperStatus.2" && Value == 2'; Level = 'Warning'; Message = 'port 2 is down' }
 Set-FathomContext -Watches @{ ports = @{ Where = 'Object.Name == "ifOperStatus.2"'; Rules = @($rule) } }
 $samples = Watch-SnmpValue -Watch ports -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message

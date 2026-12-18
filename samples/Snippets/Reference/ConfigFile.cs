@@ -126,7 +126,7 @@ internal static class ConfigFile
                 .Where("In(\"10.99.0.0/16\")")
                 .Audit("a device in the quarantine range", LogLevel.Warning))
             .Policy("port-down", policy => policy                 // reacts to what the device reports
-                .Observing("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2")
+                .Observing("Object.Name == \"ifOperStatus.1\" && Value == 2")
                 .WithHolds(TimeSpan.FromMinutes(5))
                 .Modify(set => set.WithInterval(TimeSpan.FromSeconds(10))))
             .Environment("acme", acme => acme
@@ -269,7 +269,7 @@ internal static class ConfigFile
                     .Target("branch-1", "10.50.0.1")))
             .Watch("core-ifs", ifs => ifs
                 .Where("Target.StartsWith(\"core-\")")           // the samples it subscribes to
-                .Rule("Object.Name == \"ifOperStatus.1\" && Value.ToInt64() == 2", LogLevel.Warning, "port 1 went down"));
+                .Rule("Object.Name == \"ifOperStatus.1\" && Value == 2", LogLevel.Warning, "port 1 went down"));
         #endregion
         return configuration;
     }
