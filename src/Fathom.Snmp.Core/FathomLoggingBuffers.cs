@@ -31,7 +31,7 @@ internal sealed class FathomLoggingBuffers(IOptionsMonitor<FathomConfiguration> 
     {
         Add(buffering, scope.Logging, path);
         foreach ((string name, FathomScopeOptions inner) in scope.Scopes) Scope(buffering, inner, $"{path}.{inner.Name ?? name}");
-        foreach (SnmpTargetOptions target in scope.Targets) Add(buffering, target.Logging, $"{path}.{target.Name ?? target.Address}");
+        foreach ((string key, SnmpTargetOptions target) in scope.Targets) Add(buffering, target.Logging, $"{path}.{target.NameOr(key)}");
     }
 
     private static void Add(GlobalLogBufferingOptions buffering, FathomLoggingOptions? logging, string? path, IReadOnlyList<string>? kinds = null)

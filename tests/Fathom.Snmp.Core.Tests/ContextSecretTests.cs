@@ -22,10 +22,10 @@ public sealed class ContextSecretTests
             ["lab"] = new Hashtable
             {
                 ["Community"] = "lab-secret",
-                ["Targets"] = new object[]
+                ["Targets"] = new Hashtable
                 {
-                    new Hashtable { ["Name"] = "core-1", ["Address"] = "127.0.0.1", ["Community"] = "row-secret" },
-                    new Hashtable { ["Name"] = "vault-1", ["Address"] = "127.0.0.2", ["User"] = "ops" },
+                    ["core-1"] = new Hashtable { ["Address"] = "127.0.0.1", ["Community"] = "row-secret" },
+                    ["vault-1"] = new Hashtable { ["Address"] = "127.0.0.2", ["User"] = "ops" },
                 },
             },
         },
@@ -49,12 +49,12 @@ public sealed class ContextSecretTests
         FathomConfiguration options = context.Options;
 
         Assert.Equal("***", options.Environments["lab"].Community);
-        Assert.Equal("***", options.Environments["lab"].Targets[0].Community);
+        Assert.Equal("***", options.Environments["lab"].Targets.Values.First().Community);
         Assert.Equal("***", options.Security!.Users[0].AuthPassword);
         Assert.Equal("***", options.Security.Users[0].PrivKey);
         Assert.Null(options.Security.Users[0].AuthKey);                                                  // unset stays unset
         Assert.Equal("***", options.Agents["sim"].Communities["10.0.0.0/8"]);
-        Assert.Equal("127.0.0.1", options.Environments["lab"].Targets[0].Address);                       // the rest is the configuration
+        Assert.Equal("127.0.0.1", options.Environments["lab"].Targets.Values.First().Address);                       // the rest is the configuration
     }
 
     [Fact]
@@ -78,10 +78,10 @@ public sealed class ContextSecretTests
         await using FathomContext context = Lab();
 
         Assert.Equal("***", context["Environments:lab:Community"]);
-        Assert.Equal("***", context["Environments:lab:Targets:0:Community"]);
+        Assert.Equal("***", context["Environments:lab:Targets:core-1:Community"]);
         Assert.Equal("***", context["Security:Users:0:AuthPassword"]);
         Assert.Equal("***", context["Agents:sim:Communities:10.0.0.0/8"]);
-        Assert.Equal("127.0.0.1", context["Environments:lab:Targets:0:Address"]);
+        Assert.Equal("127.0.0.1", context["Environments:lab:Targets:core-1:Address"]);
         Assert.Null(context["Environments:lab:User"]);
     }
 

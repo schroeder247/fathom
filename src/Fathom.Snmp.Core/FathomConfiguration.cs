@@ -320,7 +320,7 @@ public sealed class FathomEnvironmentOptions : FathomLevelOptions, IFathomScopeW
 
     /// <inheritdoc/>
     [JsonPropertyOrder(1)]
-    public IList<SnmpTargetOptions> Targets { get; } = [];
+    public IDictionary<string, SnmpTargetOptions> Targets { get; } = new Dictionary<string, SnmpTargetOptions>(StringComparer.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
     [JsonPropertyOrder(1)]
@@ -344,7 +344,7 @@ public sealed class FathomScopeOptions : FathomLevelOptions, IFathomScopeWords, 
 
     /// <inheritdoc/>
     [JsonPropertyOrder(1)]
-    public IList<SnmpTargetOptions> Targets { get; } = [];
+    public IDictionary<string, SnmpTargetOptions> Targets { get; } = new Dictionary<string, SnmpTargetOptions>(StringComparer.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
     [JsonPropertyOrder(1)]
@@ -425,14 +425,28 @@ public sealed class FathomDiscoverOptions
 /// <see cref="Channel"/> block says the same wire words (and the port) as a section; a word is said in one of
 /// the two places, and saying it in both is refused at start, naming both.
 /// </remarks>
-public sealed class SnmpTargetOptions : FathomLevelOptions
+public sealed class SnmpTargetOptions : FathomLevelOptions, IFathomNamedOptions
 {
-    /// <summary>Where it is: <c>host</c>, <c>host:port</c>, or <c>[::1]:161</c>.</summary>
-    [Required(AllowEmptyStrings = false, ErrorMessage = "a target needs an Address")]
+    /// <summary>Where it is: <c>host</c>, <c>host:port</c>, or <c>[::1]:161</c>; the key it is held under when this is not set.</summary>
     [JsonPropertyOrder(-1)]
     public string Address { get; set; } = string.Empty;
 
-    /// <summary>What an operator calls it; the address when this is not set.</summary>
+    /// <summary>Where it is, as a row reads in a listing of the level's targets: the key beside it is its name.</summary>
+    /// <returns>The address, or empty when the key is the address.</returns>
+    public override string ToString() => Address;
+
+    /// <summary>The target's name: <see cref="Name"/>, else the key it is held under.</summary>
+    /// <param name="key">Its key in the level's <c>Targets</c>.</param>
+    internal string NameOr(string key) => Name is { Length: > 0 } name ? name : key;
+
+    /// <summary>Where it is: <see cref="Address"/>, else the key it is held under — a target keyed by a host name needs no address.</summary>
+    /// <param name="key">Its key in the level's <c>Targets</c>.</param>
+    internal string AddressOr(string key) => Address is { Length: > 0 } address ? address : key;
+
+    /// <summary>Whether the row names nothing but where it is — keyed by its address, or named as its address is.</summary>
+    internal bool Anonymous(string key) => string.Equals(NameOr(key), AddressOr(key), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What an operator calls it; the key it is held under when this is not set.</summary>
     [JsonPropertyOrder(-1)]
     public string? Name { get; set; }
 

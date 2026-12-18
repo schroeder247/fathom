@@ -78,8 +78,8 @@ Fathom:
           Community: hq-ro             # everyone here answers to this ...
           Timeout: 00:00:02            # ... in two seconds
           Targets:
-            - { Name: core-1, Address: 10.40.1.1 }
-            - { Name: core-2, Address: 10.40.1.2, Channel: { Timeout: 00:00:00.5 } }
+            core-1: { Address: 10.40.1.1 }
+            core-2: { Address: 10.40.1.2, Channel: { Timeout: 00:00:00.5 } }
 ```
 
 ---
@@ -175,7 +175,7 @@ Fathom:
         hq:
           Policies: [v3-for-core]
           Targets:
-            - { Name: lab-1, Address: 10.40.9.1, Exempt: [no-v1] }
+            lab-1: { Address: 10.40.9.1, Exempt: [no-v1] }
 ```
 
 ---

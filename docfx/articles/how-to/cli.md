@@ -644,10 +644,8 @@ Output (the path abridged):
 ```text
 Environments:lab:Community = ***  (file …/samples/Lab/lab.yaml)
 Environments:lab:Retries = 1  (file …/samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:0:Address = 127.0.0.1:1161  (file …/samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:0:Name = core-1  (file …/samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:1:Address = 127.0.0.1:1162  (file …/samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:1:Name = core-2  (file …/samples/Lab/lab.yaml)
+Environments:lab:Scopes:dc-a:Targets:core-1:Address = 127.0.0.1:1161  (file …/samples/Lab/lab.yaml)
+Environments:lab:Scopes:dc-a:Targets:core-2:Address = 127.0.0.1:1162  (file …/samples/Lab/lab.yaml)
 Environments:lab:Timeout = 00:00:02  (file …/samples/Lab/lab.yaml)
 ```
 

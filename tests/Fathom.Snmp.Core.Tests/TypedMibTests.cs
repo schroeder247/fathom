@@ -255,8 +255,7 @@ public sealed class TypedMibTests
         var clock = new FakeTimeProvider();
         IConfigurationSection section = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Name"] = "sw-1",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Address"] = "10.0.0.1",
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:sw-1:Address"] = "10.0.0.1",
         }).Build().GetSection("Fathom");
         await using FathomEnvironments lab = FathomConfiguration.Build(section, channels: t => new TableWire(t), clock: clock);
 

@@ -89,9 +89,9 @@ public sealed class CmdletTests : IAsyncLifetime
                     Variables = @( @{ Name = 'system'; Objects = @('sysName.0'); Interval = '00:00:05' } )
                     Scopes = @{
                         'dc-a' = @{
-                            Targets = @(
-                                @{ Name = 'core-1'; Address = '{{Address}}'; Community = 'public' }
-                            )
+                            Targets = @{
+                                'core-1' = @{ Address = '{{Address}}'; Community = 'public' }
+                            }
                         }
                     }
                 }
@@ -580,7 +580,7 @@ public sealed class CmdletTests : IAsyncLifetime
         imported.Open();
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = imported;
-        shell.AddScript($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Targets = @(@{{ Name = 'core-1'; Address = '{Address}' }}) }} }} }}; Get-FathomContext | Out-String -Width 200");
+        shell.AddScript($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Targets = @{{ 'core-1' = @{{ Address = '{Address}' }} }} }} }} }}; Get-FathomContext | Out-String -Width 200");
         string shown = string.Concat(shell.Invoke().Select(line => line.BaseObject));
         Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error));
 
@@ -595,7 +595,7 @@ public sealed class CmdletTests : IAsyncLifetime
         // With a watch, the polls line is the plane's status: a script block in a view that named a property wrongly
         // would print nothing, so this is held too.
         shell.Commands.Clear();
-        shell.AddScript($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Variables = @(@{{ Objects = @('sysName'); Interval = '00:00:01' }}); Targets = @(@{{ Name = 'core-1'; Address = '{Address}' }}) }} }} }}; Get-FathomContext | Out-String -Width 200");
+        shell.AddScript($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Variables = @(@{{ Objects = @('sysName'); Interval = '00:00:01' }}); Targets = @{{ 'core-1' = @{{ Address = '{Address}' }} }} }} }} }}; Get-FathomContext | Out-String -Width 200");
         string watching = string.Concat(shell.Invoke().Select(line => line.BaseObject));
         Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error));
         Assert.Matches(@"Polls\s*:\s*\d+ polls, \d+ answering, \d+ broken, \d+ failures", watching);
@@ -762,7 +762,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         var silent = new Silent();
         await using ISnmpListener dark = silent.Serve();
-        Run($"Set-FathomContext -Environments @{{ lab = @{{ Timeout = '60s'; Retries = 0; Targets = @(@{{ Name = 'dark'; Address = '127.0.0.1:{dark.EndPoint.Port}' }}) }} }} -Identify @{{ }}");
+        Run($"Set-FathomContext -Environments @{{ lab = @{{ Timeout = '60s'; Retries = 0; Targets = @{{ dark = @{{ Address = '127.0.0.1:{dark.EndPoint.Port}' }} }} }} }} -Identify @{{ }}");
         int before = silent.Heard;                                                       // the context may have asked on its own account already
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
@@ -869,7 +869,7 @@ public sealed class CmdletTests : IAsyncLifetime
                 Policies = @{ core = @{ When = 'Name.StartsWith("core-")'; Set = @{ Community = 'public' } } }
                 Environments = @{ lab = @{
                     Variables = @( @{ Objects = @('system') } )
-                    Scopes = @{ 'dc-a' = @{ Targets = @( @{ Name = 'core-1'; Address = '{{Address}}'; Community = 'wrong' } ) } }
+                    Scopes = @{ 'dc-a' = @{ Targets = @{ 'core-1' = @{ Address = '{{Address}}'; Community = 'wrong' } } } }
                 } }
             }
             (Get-FathomContext).Environments.Targets['core-1'].Variables.Count
@@ -1106,7 +1106,7 @@ public sealed class CmdletTests : IAsyncLifetime
         FathomEffectiveValue[] keys = [.. Run("Get-FathomConfiguration -Effective").Select(o => (FathomEffectiveValue)o.BaseObject)];
         FathomEffectiveSetting[] words = [.. Run("Get-FathomConfiguration -Target core-1").Select(o => (FathomEffectiveSetting)o.BaseObject)];
 
-        Assert.Equal("***", written.Environments["lab"].Scopes["dc-a"].Targets[0].Community);
+        Assert.Equal("***", written.Environments["lab"].Scopes["dc-a"].Targets.Values.First().Community);
         Assert.Equal("code", keys.Single(k => k.Key == "Environments:lab:Interval").Source);
         Assert.Equal(("00:00:03", "code"), (keys.Single(k => k.Key == "Environments:lab:Timeout").Value, keys.Single(k => k.Key == "Environments:lab:Timeout").Source));
         Assert.Equal(("00:00:03", "environment lab"), (words.Single(w => w.Setting == "Timeout").Value, words.Single(w => w.Setting == "Timeout").Origin));
@@ -1155,7 +1155,7 @@ public sealed class CmdletTests : IAsyncLifetime
 
         var fromKeys = (FathomContext)Run($$"""
             Set-FathomContext -PassThru `
-                -Environments @{ lab = @{ Interval = '00:00:05'; Variables = @( @{ Name = 'system'; Objects = @('sysName.0'); Interval = '00:00:05' } ); Scopes = @{ 'dc-a' = @{ Targets = @( @{ Name = 'core-1'; Address = '{{Address}}'; Community = 'public' } ) } } } } `
+                -Environments @{ lab = @{ Interval = '00:00:05'; Variables = @( @{ Name = 'system'; Objects = @('sysName.0'); Interval = '00:00:05' } ); Scopes = @{ 'dc-a' = @{ Targets = @{ 'core-1' = @{ Address = '{{Address}}'; Community = 'public' } } } } } } `
                 -Watches @{ system = @{ Where = 'Object.Name == "sysName.0"' } }
             """).Single().BaseObject;
 
@@ -1201,10 +1201,10 @@ public sealed class CmdletTests : IAsyncLifetime
     [Fact]
     public void A_duration_with_its_unit_binds_anywhere_in_the_configuration()
     {
-        var context = (FathomContext)Run($"Set-FathomContext -PassThru -Environments @{{ lab = @{{ Interval = '30s'; Targets = @( @{{ Name = 'core-1'; Address = '{Address}'; Variables = @( @{{ Objects = @('sysName.0'); Interval = '5m' }} ) }} ) }} }}").Single().BaseObject;
+        var context = (FathomContext)Run($"Set-FathomContext -PassThru -Environments @{{ lab = @{{ Interval = '30s'; Targets = @{{ 'core-1' = @{{ Address = '{Address}'; Variables = @( @{{ Objects = @('sysName.0'); Interval = '5m' }} ) }} }} }} }}").Single().BaseObject;
 
         Assert.Equal(TimeSpan.FromSeconds(30), context.Options.Environments["lab"].Interval);
-        Assert.Equal(TimeSpan.FromMinutes(5), context.Options.Environments["lab"].Targets[0].Variables[0].Interval);
+        Assert.Equal(TimeSpan.FromMinutes(5), context.Options.Environments["lab"].Targets.Values.First().Variables[0].Interval);
     }
 
     /// <summary>The tree follows the configuration: a target written in place is in the tree, and reads through it, at once.</summary>
@@ -1213,7 +1213,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         var context = (FathomContext)Run($"Set-FathomContext -PassThru -Properties {Configuration}").Single().BaseObject;
 
-        Run($"Set-FathomContext -Environments @{{ lab = @{{ Interval = '00:00:05'; Variables = @( @{{ Name = 'system'; Objects = @('sysName.0') }} ); Scopes = @{{ 'dc-a' = @{{ Targets = @( @{{ Name = 'core-1'; Address = '{Address}' }}, @{{ Name = 'core-2'; Address = '{Address}'; Community = 'public-too' }} ) }} }} }} }}");
+        Run($"Set-FathomContext -Environments @{{ lab = @{{ Interval = '00:00:05'; Variables = @( @{{ Name = 'system'; Objects = @('sysName.0') }} ); Scopes = @{{ 'dc-a' = @{{ Targets = @{{ 'core-1' = @{{ Address = '{Address}' }}; 'core-2' = @{{ Address = '{Address}'; Community = 'public-too' }} }} }} }} }} }}");
 
         Assert.Same(context, Run("Get-FathomContext").Single().BaseObject);
         Assert.Equal(["core-1", "core-2"], context.Environments.Targets.Select(target => target.Name));
@@ -1229,11 +1229,11 @@ public sealed class CmdletTests : IAsyncLifetime
         try
         {
             string file = Path.Combine(folder, "fathom.json");
-            File.WriteAllText(file, $$"""{ "Fathom": { "Environments": { "lab": { "Interval": "00:00:10", "Scopes": { "dc-a": { "Targets": [ { "Name": "core-1", "Address": "{{Address}}" } ] } } } } } }""");
+            File.WriteAllText(file, $$"""{ "Fathom": { "Environments": { "lab": { "Interval": "00:00:10", "Scopes": { "dc-a": { "Targets": { "core-1": { "Address": "{{Address}}" } } } } } } } }""");
             var context = (FathomContext)Run($"Set-FathomContext -PassThru -Path '{file}'").Single().BaseObject;
             Assert.Equal(TimeSpan.FromSeconds(10), context.Options.Environments["lab"].Interval);
 
-            File.WriteAllText(file, $$"""{ "Fathom": { "Environments": { "lab": { "Interval": "00:00:05", "Scopes": { "dc-a": { "Targets": [ { "Name": "core-1", "Address": "{{Address}}" }, { "Name": "core-2", "Address": "{{Address}}", "Community": "public-too" } ] } } } } } }""");
+            File.WriteAllText(file, $$"""{ "Fathom": { "Environments": { "lab": { "Interval": "00:00:05", "Scopes": { "dc-a": { "Targets": { "core-1": { "Address": "{{Address}}" }, "core-2": { "Address": "{{Address}}", "Community": "public-too" } } } } } } } }""");
 
             bool followed = false;
             for (int i = 0; i < 200 && !followed; i++)
@@ -1259,7 +1259,7 @@ public sealed class CmdletTests : IAsyncLifetime
 
         Assert.Equal("00:00:05", context["Environments:lab:Interval"]);
         Assert.Equal("sysName.0", context["Environments:lab:Variables:0:Objects:0"]);
-        Assert.Equal(Address, context.GetSection("Environments:lab:Scopes:dc-a:Targets:0")["Address"]);
+        Assert.Equal(Address, context.GetSection("Environments:lab:Scopes:dc-a:Targets:core-1")["Address"]);
         Assert.Contains("Watches", context.GetChildren().Select(c => c.Key));
         Assert.Equal("00:00:05", Run("(Get-FathomContext)['Environments:lab:Interval']").Single().BaseObject);
     }
@@ -1308,13 +1308,13 @@ public sealed class CmdletTests : IAsyncLifetime
                   Scopes:
                     a:
                       Targets:
-                      - {"{"} Name: ta, Address: '{Address}' {"}"}
+                        ta: {"{"} Address: '{Address}' {"}"}
                     b:
                       Targets:
-                      - {"{"} Name: tb, Address: '127.0.0.1:{_wide.EndPoint.Port}' {"}"}
+                        tb: {"{"} Address: '127.0.0.1:{_wide.EndPoint.Port}' {"}"}
                     c:
                       Targets:
-                      - {"{"} Name: tc, Address: '{Address}' {"}"}
+                        tc: {"{"} Address: '{Address}' {"}"}
             """);
         try
         {
@@ -1342,7 +1342,7 @@ public sealed class CmdletTests : IAsyncLifetime
         await using ISnmpListener guarded = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("guarded"))], SnmpMib.Default).Serve(community: "secret");
         try
         {
-            Run($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Community = 'public'; Timeout = '1s'; Retries = 0; Targets = @(@{{ Name = 'guarded'; Address = '127.0.0.1:{guarded.EndPoint.Port}' }}) }} }} }}");
+            Run($"Set-FathomContext -Properties @{{ Environments = @{{ lab = @{{ Community = 'public'; Timeout = '1s'; Retries = 0; Targets = @{{ guarded = @{{ Address = '127.0.0.1:{guarded.EndPoint.Port}' }} }} }} }} }}");
 
             PSObject read = Assert.Single(Run("(Get-FathomContext).Environments | Get-SnmpValue -Object sysName.0 -Community secret"));
 
@@ -1368,7 +1368,7 @@ public sealed class CmdletTests : IAsyncLifetime
                 lab:
                   Interval: {interval}
                   Targets:
-                  - {"{"} Name: core-1, Address: '{Address}' {"}"}
+                    core-1: {"{"} Address: '{Address}' {"}"}
             """;
         const string Until = "$deadline = (Get-Date).AddSeconds(15); while ({0} -and (Get-Date) -lt $deadline) {{ Start-Sleep -Milliseconds 100 }}";
         File.WriteAllText(file, Lab("00:00:05"));
@@ -1413,7 +1413,7 @@ public sealed class CmdletTests : IAsyncLifetime
                 $ctx.Options | ConvertTo-Json -Depth 12
                 $ctx.Options.Security.Users | Format-List * | Out-String
                 $ctx.Options.Environments['lab'].Scopes['dc-a'].Targets | Format-Table * | Out-String
-                $ctx['Environments:lab:Scopes:dc-a:Targets:0:Community']
+                $ctx['Environments:lab:Scopes:dc-a:Targets:core-1:Community']
                 $ctx['Security:Users:0:AuthPassword']
                 $ctx.ToDictionary() | ConvertTo-Json -Depth 12
                 """).Select(item => item.ToString()));
@@ -1476,10 +1476,10 @@ public sealed class CmdletTests : IAsyncLifetime
     public void Environments_written_in_place_replace_the_environments()
     {
         Run($"Set-FathomContext -Properties {Configuration}");
-        Run($"Set-FathomContext -Environments @{{ lab = @{{ Targets = @( @{{ Name = 'core-2'; Address = '{Address}' }} ) }} }}");
+        Run($"Set-FathomContext -Environments @{{ lab = @{{ Targets = @{{ 'core-2' = @{{ Address = '{Address}' }} }} }} }}");
         Assert.Equal(["core-2"], Run("(Get-FathomContext).Environments.Targets.Name").Select(item => item.ToString()));
 
-        Run($"Set-FathomContext -Environments @{{ other = @{{ Targets = @( @{{ Name = 'far-1'; Address = '{Address}' }} ) }} }}");
+        Run($"Set-FathomContext -Environments @{{ other = @{{ Targets = @{{ 'far-1' = @{{ Address = '{Address}' }} }} }} }}");
         Assert.Equal(["far-1"], Run("(Get-FathomContext).Environments.Targets.Name").Select(item => item.ToString()));
     }
 
@@ -1730,7 +1730,7 @@ public sealed class CmdletTests : IAsyncLifetime
     public void Set_FathomContext_that_cannot_start_says_why_and_keeps_the_context()
     {
         (string error, bool kept) = Refused(
-            "Set-FathomContext -Properties @{ Environments = @{ lab = @{ User = 'ghost'; Targets = @(@{ Name = 'core-1'; Address = '127.0.0.1' }) } } }");
+            "Set-FathomContext -Properties @{ Environments = @{ lab = @{ User = 'ghost'; Targets = @{ 'core-1' = @{ Address = '127.0.0.1' } } } } }");
 
         Assert.Contains("ghost", error, StringComparison.Ordinal);
         Assert.DoesNotContain("Parameter 'source'", error, StringComparison.Ordinal);
@@ -1777,7 +1777,7 @@ public sealed class CmdletTests : IAsyncLifetime
     /// <summary>The configuration with a one-second watch on sysName.0 and one rule on it, at a level, under a logging word.</summary>
     private string Ruled(string level, string logging = "") => $$"""
         @{
-            Environments = @{ lab = @{ Variables = @( @{ Objects = @('sysName.0'); Interval = '00:00:01' } ); Scopes = @{ 'dc-a' = @{ Targets = @( @{ Name = 'core-1'; Address = '{{Address}}'; Community = 'public' } ) } } } }
+            Environments = @{ lab = @{ Variables = @( @{ Objects = @('sysName.0'); Interval = '00:00:01' } ); Scopes = @{ 'dc-a' = @{ Targets = @{ 'core-1' = @{ Address = '{{Address}}'; Community = 'public' } } } } } }
             Watches = @{ system = @{ Rules = @( @{ When = 'Object.Name == "sysName.0"'; Level = '{{level}}'; Message = 'RULE-FIRED sysName seen' } ) } }
             {{logging}}
         }
@@ -1930,7 +1930,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         const string Secret = "sekrit-community-4711";
         await using ISnmpListener identified = SnmpVariableSet.From(new Fathom.Mibs.SnmpV2Mib.SystemGroup { SysDescr = "a served switch", SysName = "core-9", SysObjectID = Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), SysUpTime = TimeSpan.FromMinutes(1) }).Serve();
-        Run($$"""Set-FathomContext -Properties @{ Environments = @{ lab = @{ Targets = @( @{ Name = 'core-9'; Address = '127.0.0.1:{{identified.EndPoint.Port}}'; Community = '{{Secret}}' } ) } } }""");
+        Run($$"""Set-FathomContext -Properties @{ Environments = @{ lab = @{ Targets = @{ 'core-9' = @{ Address = '127.0.0.1:{{identified.EndPoint.Port}}'; Community = '{{Secret}}' } } } } }""");
 
         (_, Streams streams) = RunWithStreams("Get-SnmpIdentity");
 

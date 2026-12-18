@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Net;
 using System.Runtime.CompilerServices;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
@@ -52,10 +53,9 @@ public class ConfigurationTests
               "dc-a": {
                 "Interval": "00:00:30",
                 "Stagger": "00:00:08",
-                "Targets": [
-                  {
+                "Targets": {
+                  "core-1": {
                     "Address": "10.0.0.1",
-                    "Name": "core-1",
                     "Community": "s3cret",
                     "Channel": {
                       "Port": 1161,
@@ -72,24 +72,22 @@ public class ConfigurationTests
                       }
                     ]
                   },
-                  {
-                    "Address": "10.0.0.2",
+                  "10.0.0.2": {
                     "Variables": [
                       {
                         "Objects": [ "ifTable" ]
                       }
                     ]
                   }
-                ]
+                }
               },
               "dc-b": {
-                "Targets": [
-                  {
+                "Targets": {
+                  "edge-1": {
                     "Address": "10.9.0.1",
-                    "Name": "edge-1",
                     "Version": "V1"
                   }
-                ]
+                }
               }
             }
           }
@@ -124,7 +122,7 @@ public class ConfigurationTests
         Assert.Equal(["dc-a", "dc-b"], environment.Children.Select(Name));
 
         IFathomNode dcA = environment.Children[0];
-        Assert.Equal(["core-1", "10.0.0.2"], dcA.Children.Select(Name));      // a target unnamed is its address
+        Assert.Equal(["core-1", "10.0.0.2"], dcA.Children.Select(Name));      // keyed by its address: a named row settles first
         Assert.Equal(["1.3.6.1.2.1", "1.3.6.1.4.1"], dcA.Children[0].Children.Select(Name));
         Assert.Equal(["ifTable"], dcA.Children[1].Children.Select(Name));
     }
@@ -147,11 +145,9 @@ public class ConfigurationTests
                     "Scopes": {
                       "eu-west": {
                         "Stagger": "00:00:02",
-                        "Targets": [
-                          {
-                            "Address": "10.0.0.1"
-                          }
-                        ]
+                        "Targets": {
+                          "10.0.0.1": { }
+                        }
                       }
                     }
                   }
@@ -189,18 +185,14 @@ public class ConfigurationTests
                   },
                   "eu/eu-west": {
                     "Stagger": "00:00:02",
-                    "Targets": [
-                      {
-                        "Address": "10.0.0.1"
-                      }
-                    ]
+                    "Targets": {
+                      "10.0.0.1": { }
+                    }
                   },
                   "apac/sg/rack-1": {
-                    "Targets": [
-                      {
-                        "Address": "10.0.1.1"
-                      }
-                    ]
+                    "Targets": {
+                      "10.0.1.1": { }
+                    }
                   }
                 }
               }
@@ -283,12 +275,11 @@ public class ConfigurationTests
           "Fathom": {
             "Environments": {
               "lab": {
-                "Targets": [
-                  {
-                    "Address": "10.0.0.1",
-                    "Name": "only-one"
+                "Targets": {
+                  "only-one": {
+                    "Address": "10.0.0.1"
                   }
-                ]
+                }
               }
             }
           }
@@ -339,12 +330,11 @@ public class ConfigurationTests
                 ],
                 "Scopes": {
                   "dc-a": {
-                    "Targets": [
-                      {
-                        "Address": "10.0.0.1",
-                        "Name": "core-1"
+                    "Targets": {
+                      "core-1": {
+                        "Address": "10.0.0.1"
                       }
-                    ]
+                    }
                   },
                   "dc-b": {
                     "Variables": [
@@ -353,17 +343,16 @@ public class ConfigurationTests
                         "Interval": "00:00:05"
                       }
                     ],
-                    "Targets": [
-                      {
+                    "Targets": {
+                      "core-2": {
                         "Address": "10.0.0.2",
-                        "Name": "core-2",
                         "Variables": [
                           {
                             "Objects": [ "1.3.6.1.4.1" ]
                           }
                         ]
                       }
-                    ]
+                    }
                   }
                 }
               }
@@ -404,17 +393,16 @@ public class ConfigurationTests
                 ],
                 "Scopes": {
                   "dc-a": {
-                    "Targets": [
-                      {
+                    "Targets": {
+                      "core-1": {
                         "Address": "10.0.0.1",
-                        "Name": "core-1",
                         "Variables": [
                           {
                             "Objects": [ "ifTable" ]
                           }
                         ]
                       }
-                    ]
+                    }
                   }
                 }
               }
@@ -480,16 +468,14 @@ public class ConfigurationTests
                     ],
                     "Scopes": {
                       "dc-a": {
-                        "Targets": [
-                          {
-                            "Address": "10.0.0.1",
-                            "Name": "core-1"
+                        "Targets": {
+                          "core-1": {
+                            "Address": "10.0.0.1"
                           },
-                          {
-                            "Address": "10.0.0.2",
-                            "Name": "core-2"
+                          "core-2": {
+                            "Address": "10.0.0.2"
                           }
-                        ]
+                        }
                       }
                     }
                   }
@@ -513,7 +499,7 @@ public class ConfigurationTests
     public void A_configuration_that_pulls_nothing_says_so_when_the_plane_is_asked_for()
     {
         ServiceProvider services = new ServiceCollection().AddFathom(Config("""
-            { "Fathom": { "Environments": { "lab": { "Targets": [ { "Address": "10.0.0.1" } ] } } } }
+            { "Fathom": { "Environments": { "lab": { "Targets": { "10.0.0.1": { } } } } } }
             """).GetSection("Fathom")).BuildServiceProvider();
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => services.GetRequiredService<FathomDataPlane>());
@@ -574,7 +560,7 @@ public class ConfigurationTests
     [Fact]
     public void A_community_from_config_is_protected_immediately()
     {
-        SnmpTarget core1 = FathomConfiguration.Targets(Config(Deployment).GetSection("Fathom")).First();
+        SnmpTarget core1 = FathomConfiguration.Targets(Config(Deployment).GetSection("Fathom")).Single(t => t.Name == "core-1");
 
         Assert.DoesNotContain("s3cret", core1.ToString(), StringComparison.Ordinal);
         Assert.Equal("***", core1.Community.ToString());
@@ -627,8 +613,41 @@ public class ConfigurationTests
         Assert.Empty(monitor.Current);
     }
 
+    /// <summary>
+    /// <b>A target is keyed by its name, and the key is its address when it states none.</b> The map is what an
+    /// administrator reads down — one device per line, by the name they call it — and a device known by its DNS
+    /// name, or by nothing but its address, needs no row at all beyond the key.
+    /// </summary>
     [Fact]
-    public void A_target_without_an_address_is_an_error_naming_its_scope()
+    public void A_target_is_keyed_by_its_name_and_the_key_is_its_address_when_it_states_none()
+    {
+        FathomConfiguration bound = FathomConfiguration.Bind(Config("""
+            { "Fathom": { "Environments": { "lab": { "Targets": {
+                "core-1": { "Address": "10.0.0.1" },
+                "10.0.0.2": { },
+                "edge-1": { "Community": "edge-ro" } } } } } }
+            """).GetSection("Fathom"));
+
+        Dictionary<string, SnmpTarget> targets = FathomConfiguration.Targets(bound).ToDictionary(target => target.Name);
+
+        Assert.Equal(["10.0.0.2", "core-1", "edge-1"], targets.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(new IPEndPoint(IPAddress.Parse("10.0.0.1"), 161), targets["core-1"].EndPoint);
+        Assert.Equal(new IPEndPoint(IPAddress.Parse("10.0.0.2"), 161), targets["10.0.0.2"].EndPoint);
+        Assert.Equal(new DnsEndPoint("edge-1", 161), targets["edge-1"].EndPoint);                // a host name: resolved, not refused
+    }
+
+    [Fact]
+    public void A_target_whose_address_does_not_parse_is_an_error_naming_it_by_its_key()
+    {
+        InvalidOperationException failed = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind(Config("""
+            { "Fathom": { "Environments": { "lab": { "Scopes": { "dc-a": { "Targets": { "core-1": { "Address": "10.0.0.1:not-a-port" } } } } } } } }
+            """).GetSection("Fathom")));
+
+        Assert.Contains("Environments:lab:Scopes:dc-a:Targets:core-1", failed.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_target_whose_address_does_not_parse_is_an_error_naming_its_scope()
     {
         InvalidOperationException failed = Assert.Throws<InvalidOperationException>(() => Tree("""
         {
@@ -637,11 +656,12 @@ public class ConfigurationTests
               "lab": {
                 "Scopes": {
                   "dc-a": {
-                    "Targets": [
-                      {
+                    "Targets": {
+                      "core-1": {
+                        "Address": "10.0.0.1:not-a-port",
                         "Community": "public"
                       }
-                    ]
+                    }
                   }
                 }
               }
@@ -683,16 +703,15 @@ public class ConfigurationTests
                   "Fathom": {
                     "Environments": {
                       "lab": {
-                        "Targets": [
-                          {
-                            "Address": "10.0.0.1",
+                        "Targets": {
+                          "10.0.0.1": {
                             "Variables": [
                               {
                                 "Objects": [ "acmeFans" ]
                               }
                             ]
                           }
-                        ]
+                        }
                       }
                     }
                   }

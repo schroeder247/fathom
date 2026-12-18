@@ -90,10 +90,10 @@ public class FathomConfigurationTests
                     Providers:
                       Console: Warning
                   Targets:
-                    - Name: core-1
+                    core-1:
                       Address: 127.0.0.1:18161
                       Community: public
-                    - Name: core-2
+                    core-2:
                       Address: 127.0.0.1:18162
                       Community: public
                       Interval: 00:00:03
@@ -110,19 +110,19 @@ public class FathomConfigurationTests
                     - Objects: [sysUpTime.0, ifInOctets.1]
                       Interval: 00:00:01
                   Targets:
-                    - Name: edge-1
+                    edge-1:
                       Address: 127.0.0.1:18163
                       Community: public
                       Variables:
                         - Objects: [system]
                 secure:
                   Targets:
-                    - Name: vault-1
+                    vault-1:
                       Address: 127.0.0.1:18199
                       Version: V3
                       User: ops
               Targets:
-                - Name: stray-1
+                stray-1:
                   Address: 127.0.0.1:18164
                   Community: public
           Channels:
@@ -173,21 +173,23 @@ public class FathomConfigurationTests
                         ["Variables"] = new object[] { new Hashtable { ["Objects"] = new object[] { "system" } }, new Hashtable { ["Objects"] = new object[] { "ifTable" }, ["Interval"] = "00:00:00.5" } },
                         ["Timeout"] = "00:00:00.5",
                         ["Logging"] = new Hashtable { ["Kinds"] = new Hashtable { ["Wire"] = "Debug" }, ["Providers"] = new Hashtable { ["Console"] = "Warning" } },
-                        ["Targets"] = new object[]
+                        ["Targets"] = new Hashtable
                         {
-                            new Hashtable { ["Name"] = "core-1", ["Address"] = "127.0.0.1:18161", ["Community"] = "public" },
-                            new Hashtable
+                            ["core-1"] = new Hashtable { ["Address"] = "127.0.0.1:18161", ["Community"] = "public" },
+                            ["core-2"] = new Hashtable
                             {
-                                ["Name"] = "core-2", ["Address"] = "127.0.0.1:18162", ["Community"] = "public", ["Interval"] = "00:00:03",
+                                ["Address"] = "127.0.0.1:18162",
+                                ["Community"] = "public",
+                                ["Interval"] = "00:00:03",
                                 ["Variables"] = new object[] { new Hashtable { ["Objects"] = new object[] { "system" } }, new Hashtable { ["Objects"] = new object[] { "ifTable" }, ["Interval"] = "00:00:01" }, new Hashtable { ["Objects"] = new object[] { "1.3.6.1.4.1" } } },
                                 ["Channel"] = new Hashtable { ["Timeout"] = "00:00:00.25", ["Retries"] = 0 },
                             },
                         },
                     },
-                    ["west"] = new Hashtable { ["Variables"] = new object[] { new Hashtable { ["Objects"] = new object[] { "sysUpTime.0", "ifInOctets.1" }, ["Interval"] = "00:00:01" } }, ["Targets"] = new object[] { new Hashtable { ["Name"] = "edge-1", ["Address"] = "127.0.0.1:18163", ["Community"] = "public", ["Variables"] = new object[] { new Hashtable { ["Objects"] = new object[] { "system" } } } } } },
-                    ["secure"] = new Hashtable { ["Targets"] = new object[] { new Hashtable { ["Name"] = "vault-1", ["Address"] = "127.0.0.1:18199", ["Version"] = "V3", ["User"] = "ops" } } },
+                    ["west"] = new Hashtable { ["Variables"] = new object[] { new Hashtable { ["Objects"] = new object[] { "sysUpTime.0", "ifInOctets.1" }, ["Interval"] = "00:00:01" } }, ["Targets"] = new Hashtable { ["edge-1"] = new Hashtable { ["Address"] = "127.0.0.1:18163", ["Community"] = "public", ["Variables"] = new object[] { new Hashtable { ["Objects"] = new object[] { "system" } } } } } },
+                    ["secure"] = new Hashtable { ["Targets"] = new Hashtable { ["vault-1"] = new Hashtable { ["Address"] = "127.0.0.1:18199", ["Version"] = "V3", ["User"] = "ops" } } },
                 },
-                ["Targets"] = new object[] { new Hashtable { ["Name"] = "stray-1", ["Address"] = "127.0.0.1:18164", ["Community"] = "public" } },
+                ["Targets"] = new Hashtable { ["stray-1"] = new Hashtable { ["Address"] = "127.0.0.1:18164", ["Community"] = "public" } },
             },
         },
         ["Channels"] = new Hashtable { ["lab-core-1"] = new Hashtable { ["Address"] = "127.0.0.1:18161", ["Community"] = "public", ["Channel"] = new Hashtable { ["Timeout"] = "00:00:01" } } },
@@ -400,10 +402,10 @@ public class FathomConfigurationTests
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1").Target("core-2", "10.0.0.2"))));
         await using FathomContext context = FathomContext.From(configuration);
 
-        context.Set("Environments", new Dictionary<string, object?> { ["lab"] = new Dictionary<string, object?> { ["Targets"] = new List<object?> { new Dictionary<string, object?> { ["Name"] = "edge-1", ["Address"] = "10.0.0.9" } } } });
+        context.Set("Environments", new Dictionary<string, object?> { ["lab"] = new Dictionary<string, object?> { ["Targets"] = new Dictionary<string, object?> { ["edge-1"] = new Dictionary<string, object?> { ["Address"] = "10.0.0.9" } } } });
         Assert.Equal(["edge-1"], context.Environments.Targets.Select(node => node.Name));
 
-        context.Set("Environments", new Dictionary<string, object?> { ["other"] = new Dictionary<string, object?> { ["Targets"] = new List<object?> { new Dictionary<string, object?> { ["Name"] = "far-1", ["Address"] = "10.9.0.1" } } } });
+        context.Set("Environments", new Dictionary<string, object?> { ["other"] = new Dictionary<string, object?> { ["Targets"] = new Dictionary<string, object?> { ["far-1"] = new Dictionary<string, object?> { ["Address"] = "10.9.0.1" } } } });
         Assert.Equal(["far-1"], context.Environments.Targets.Select(node => node.Name));
     }
 
@@ -438,10 +440,12 @@ public class FathomConfigurationTests
     {
         await using FathomContext context = FathomContext.From(JsonForm(Fluent()));
 
-        context.Set("Environments:lab:Scopes:dc-a:Targets:1:Name", "core-2b");
+        context.Set("Environments:lab:Scopes:dc-a:Targets:core-2:Variables:1:Interval", "00:00:02");
 
-        Assert.Equal(["core-1", "core-2b"], context.Options.Environments["lab"].Scopes["dc-a"].Targets.Select(target => target.Name));
-        Assert.Equal("127.0.0.1:18162", context.Options.Environments["lab"].Scopes["dc-a"].Targets[1].Address);
+        IList<SnmpVariableOptions> variables = context.Options.Environments["lab"].Scopes["dc-a"].Targets["core-2"].Variables;
+        Assert.Equal(["system", "ifTable", "1.3.6.1.4.1"], variables.Select(variable => variable.Objects[0]));
+        Assert.Equal(TimeSpan.FromSeconds(2), variables[1].Interval);
+        Assert.Equal(["ifTable"], variables[1].Objects);
     }
 
     [Fact]

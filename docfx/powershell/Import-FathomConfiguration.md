@@ -71,7 +71,7 @@ The lab's configuration: one environment, and every other section empty.
 ```powershell
 $configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml
 $configuration.Environments['lab'] | Format-List -Property Community, Timeout, Retries
-$configuration.Environments['lab'].Scopes['dc-a'].Targets | Format-Table -Property Name, Address
+$configuration.Environments['lab'].Scopes['dc-a'].Targets
 ```
 
 ```Output
@@ -80,8 +80,8 @@ Timeout   : 00:00:02
 Retries   : 1
 
 
-Name   Address
-----   -------
+Key    Value
+---    -----
 core-1 127.0.0.1:1161
 core-2 127.0.0.1:1162
 ```
@@ -128,13 +128,13 @@ A file that is not there is a terminating error: a FileNotFoundException, whose 
 
 ### EXAMPLE 6
 ```powershell
-$declared = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @(@{ Name = 'core-1'; Address = '127.0.0.1:1161' }) } } }
-(Import-FathomConfiguration -Properties $declared).Environments['lab'].Targets | Format-Table -Property Name, Address
+$declared = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @{ 'core-1' = @{ Address = '127.0.0.1:1161' } } } } }
+(Import-FathomConfiguration -Properties $declared).Environments['lab'].Targets
 ```
 
 ```Output
-Name   Address
-----   -------
+Key    Value
+---    -----
 core-1 127.0.0.1:1161
 ```
 
@@ -142,8 +142,8 @@ A configuration declared in the shell: a hashtable in the configuration's own sh
 
 ### EXAMPLE 7
 ```powershell
-$json = @{ Environments = @{ lab = @{ Targets = @(@{ Name = 'core-2'; Address = '127.0.0.1:1162' }) } } } | ConvertTo-Json -Depth 8
-(Import-FathomConfiguration -Json $json).Environments['lab'].Targets.Name
+$json = @{ Environments = @{ lab = @{ Targets = @{ 'core-2' = @{ Address = '127.0.0.1:1162' } } } } } | ConvertTo-Json -Depth 8
+(Import-FathomConfiguration -Json $json).Environments['lab'].Targets.Keys
 ```
 
 ```Output

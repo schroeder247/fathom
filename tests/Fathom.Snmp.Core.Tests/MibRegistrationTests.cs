@@ -106,9 +106,8 @@ public class MibRegistrationTests
             .AddMibModule("ACME-MIB", AcmeMib)
             .AddFathom(new ConfigurationBuilder().AddInMemoryCollection(
             [
-                new("Fathom:Environments:lab:Targets:0:Address", "10.0.0.1"),
-                new("Fathom:Environments:lab:Targets:0:Name", "core-1"),
-                new("Fathom:Environments:lab:Targets:0:Variables:0:Objects:0", "acmeFans"),
+                new("Fathom:Environments:lab:Targets:core-1:Address", "10.0.0.1"),
+                new("Fathom:Environments:lab:Targets:core-1:Variables:0:Objects:0", "acmeFans"),
             ]).Build().GetSection("Fathom"))
             .BuildValidated();
 

@@ -185,8 +185,7 @@ public sealed class EndpointTests
         builder.Logging.ClearProviders();
         Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(builder.Configuration, new Dictionary<string, string?>
         {
-            ["Fathom:Environments:lab:Scopes:hq:Targets:0:Name"] = "core-1",
-            ["Fathom:Environments:lab:Scopes:hq:Targets:0:Address"] = "10.0.0.1",
+            ["Fathom:Environments:lab:Scopes:hq:Targets:core-1:Address"] = "10.0.0.1",
             ["Fathom:Api:Path"] = "/snmp",
             ["Fathom:Api:AllowAnonymous"] = "true",
             ["Fathom:Api:Writable"] = "true",

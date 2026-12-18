@@ -74,7 +74,7 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-            - Name: edge-9
+            edge-9:
               Address: 10.0.0.9
               Logging:
                 Kinds:

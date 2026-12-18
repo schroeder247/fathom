@@ -107,6 +107,22 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Variables</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Policies</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Configuration</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">FathomConfiguration</command:parameterValue>
@@ -178,6 +194,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Policies</maml:name>
+        <maml:description>
+          <maml:para>TBD</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Retries</maml:name>
         <maml:description>
           <maml:para>How many times a target beneath asks again after a timeout.</maml:para>
@@ -215,6 +241,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">Object[]</command:parameterValue>
         <dev:type>
           <maml:name>Object[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Variables</maml:name>
+        <maml:description>
+          <maml:para>TBD</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -853,6 +889,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Variables</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Policies</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
@@ -997,6 +1041,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">Object[]</command:parameterValue>
         <dev:type>
           <maml:name>Object[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Variables</maml:name>
+        <maml:description>
+          <maml:para>TBD</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -1448,6 +1502,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Sinks</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Rules</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">hashtable[]</command:parameterValue>
@@ -1500,6 +1562,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:name>Sinks</maml:name>
         <maml:description>
           <maml:para>The sinks the watch feeds, by name (Add-FathomSink). A sink receives only what the watches that name it let through. Added to the sinks the entry already feeds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Sinks</maml:name>
+        <maml:description>
+          <maml:para>TBD</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
@@ -1773,6 +1845,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Variables</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Policies</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
@@ -1786,7 +1866,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="1" aliases="IPAddress, Ip, Host, PrimaryIp, primary_ip4, ManagementAddress">
         <maml:name>Address</maml:name>
         <maml:description>
-          <maml:para>Where the device is: `host`, `host:port`, `10.0.0.1`, `[::1]:161`. A prefix length (`10.0.0.1/24`) is dropped. Binds from a piped object's Address property or one of the aliases.</maml:para>
+          <maml:para>Where the device is: `host`, `host:port`, `10.0.0.1`, `[::1]:161`. A prefix length (`10.0.0.1/24`) is dropped, and an address the same as the name is left unsaid, since the key is the address then. Binds from a piped object's Address property or one of the aliases.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -1826,7 +1906,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="0" aliases="Hostname, DisplayName, ComputerName, Device">
         <maml:name>Name</maml:name>
         <maml:description>
-          <maml:para>The target's name: what Get-SnmpValue -Target and the other device cmdlets resolve once the configuration is the context. Binds from a piped object's Name property or one of the aliases.</maml:para>
+          <maml:para>The target's name, and its key in the level's Targets: one name per level, so adding a name the level holds replaces that row. What Get-SnmpValue -Target and the other device cmdlets resolve once the configuration is the context. Binds from a piped object's Name property or one of the aliases.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -1883,6 +1963,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>Object[]</maml:name>
         </dev:type>
       </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Variables</maml:name>
+        <maml:description>
+          <maml:para>TBD</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Version</maml:name>
         <maml:description>
@@ -1937,8 +2027,8 @@ Get-Content -Path ./fathom.yaml</dev:code>
   Environments:
     lab:
       Targets:
-      - Address: 127.0.0.1:1161
-        Name: core-1</maml:para>
+        core-1:
+          Address: 127.0.0.1:1161</maml:para>
           <maml:para>One target, directly under the environment `lab`, which is made along the way.</maml:para>
         </dev:remarks>
       </command:example>
@@ -1976,16 +2066,16 @@ Get-Content -Path ./fathom.yaml</dev:code>
   Environments:
     lab:
       Targets:
-      - Address: 127.0.0.1:1161
-        Name: core-1
-        Tags:
-          role: core
-          rack: "4"
-      - Address: 127.0.0.1:1162
-        Name: core-2
-        Tags:
-          role: core
-          poe: ""</maml:para>
+        core-1:
+          Address: 127.0.0.1:1161
+          Tags:
+            role: core
+            rack: "4"
+        core-2:
+          Address: 127.0.0.1:1162
+          Tags:
+            role: core
+            poe: ""</maml:para>
           <maml:para>Tags as a hashtable or as `key=value` text, written as the target's `Tags:` map; a word with no `=` is a tag with an empty value.</maml:para>
         </dev:remarks>
       </command:example>
@@ -2897,21 +2987,19 @@ Get-Content -Path ./lab.json</dev:code>
   "Fathom": {
     "Environments": {
       "lab": {
+        "Community": "***",
         "Timeout": "00:00:02",
         "Retries": 1,
-        "Community": "***",
         "Scopes": {
           "dc-a": {
-            "Targets": [
-              {
-                "Address": "127.0.0.1:1161",
-                "Name": "core-1"
+            "Targets": {
+              "core-1": {
+                "Address": "127.0.0.1:1161"
               },
-              {
-                "Address": "127.0.0.1:1162",
-                "Name": "core-2"
+              "core-2": {
+                "Address": "127.0.0.1:1162"
               }
-            ]
+            }
           }
         }
       }
@@ -2946,20 +3034,20 @@ Get-Content -Path ./running.yaml</dev:code>
           <maml:para>Fathom:
   Environments:
     lab:
+      Community: '***'
       Timeout: 00:00:02
       Retries: 1
-      Community: '***'
-      Scopes:
-        dc-a:
-          Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
       Variables:
       - Objects:
         - sysName
-        Interval: 00:00:30</maml:para>
+        Interval: 00:00:30
+      Scopes:
+        dc-a:
+          Targets:
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162</maml:para>
           <maml:para>The running context's configuration, after a key was written into it in place: its Options are a configuration like any other. A context's Options show its secrets as `***`, as every view of the context does; exported with -IncludeSecret they are written as the context holds them, so the file reads back into the same tree.</maml:para>
         </dev:remarks>
       </command:example>
@@ -2971,23 +3059,21 @@ Get-Content -Path ./running.yaml</dev:code>
 Get-Content -Path ./running.ini</dev:code>
         <dev:remarks>
           <maml:para>[Fathom:Environments:lab]
+Community=***
 Timeout=00:00:02
 Retries=1
-Community=***
-
-[Fathom:Environments:lab:Scopes:dc-a:Targets:0]
-Address=127.0.0.1:1161
-Name=core-1
-
-[Fathom:Environments:lab:Scopes:dc-a:Targets:1]
-Address=127.0.0.1:1162
-Name=core-2
 
 [Fathom:Environments:lab:Variables:0:Objects]
 0=sysName
 
 [Fathom:Environments:lab:Variables:0]
-Interval=00:00:30</maml:para>
+Interval=00:00:30
+
+[Fathom:Environments:lab:Scopes:dc-a:Targets:core-1]
+Address=127.0.0.1:1161
+
+[Fathom:Environments:lab:Scopes:dc-a:Targets:core-2]
+Address=127.0.0.1:1162</maml:para>
           <maml:para>With no -Configuration, the session's own configuration; the extension chooses INI, a section per parent key.</maml:para>
         </dev:remarks>
       </command:example>
@@ -2998,15 +3084,13 @@ Interval=00:00:30</maml:para>
         <dev:code>Export-FathomConfiguration -Path ./running.env
 Get-Content -Path ./running.env</dev:code>
         <dev:remarks>
-          <maml:para>Fathom__Environments__lab__Timeout=00:00:02
+          <maml:para>Fathom__Environments__lab__Community=***
+Fathom__Environments__lab__Timeout=00:00:02
 Fathom__Environments__lab__Retries=1
-Fathom__Environments__lab__Community=***
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address=127.0.0.1:1161
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Name=core-1
-Fathom__Environments__lab__Scopes__dc-a__Targets__1__Address=127.0.0.1:1162
-Fathom__Environments__lab__Scopes__dc-a__Targets__1__Name=core-2
 Fathom__Environments__lab__Variables__0__Objects__0=sysName
-Fathom__Environments__lab__Variables__0__Interval=00:00:30</maml:para>
+Fathom__Environments__lab__Variables__0__Interval=00:00:30
+Fathom__Environments__lab__Scopes__dc-a__Targets__core-1__Address=127.0.0.1:1161
+Fathom__Environments__lab__Scopes__dc-a__Targets__core-2__Address=127.0.0.1:1162</maml:para>
           <maml:para>The same configuration as an environment file, for `docker run --env-file`: each key with `:` written `__`, the way a host's environment-variable provider reads it.</maml:para>
         </dev:remarks>
       </command:example>
@@ -3021,7 +3105,7 @@ Get-SnmpValue -Target core-2 -Object sysName | ForEach-Object -Process { [string
         <dev:remarks>
           <maml:para>Fathom__Environments__lab__Community
 Fathom__Environments__lab__Retries
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address
+Fathom__Environments__lab__Scopes__dc-a__Targets__core-1__Address
 core-2</maml:para>
           <maml:para>A key-per-file directory, as Docker and Kubernetes mount secrets: one file per key. Set-FathomContext -Path reads the directory back into the same tree.</maml:para>
         </dev:remarks>
@@ -4112,10 +4196,8 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <dev:remarks>
           <maml:para>Environments:lab:Community = *** (file ./samples/Lab/lab.yaml)
 Environments:lab:Retries = 1 (file ./samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:0:Address = 127.0.0.1:1161 (file ./samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:0:Name = core-1 (file ./samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:1:Address = 127.0.0.1:1162 (file ./samples/Lab/lab.yaml)
-Environments:lab:Scopes:dc-a:Targets:1:Name = core-2 (file ./samples/Lab/lab.yaml)
+Environments:lab:Scopes:dc-a:Targets:core-1:Address = 127.0.0.1:1161 (file ./samples/Lab/lab.yaml)
+Environments:lab:Scopes:dc-a:Targets:core-2:Address = 127.0.0.1:1162 (file ./samples/Lab/lab.yaml)
 Environments:lab:Timeout = 00:00:02 (file ./samples/Lab/lab.yaml)</maml:para>
           <maml:para>Every key the lab's file says, each named by the file it came from; the community is withheld.</maml:para>
         </dev:remarks>
@@ -4180,17 +4262,17 @@ Get-Content -Path ./fathom.yaml</dev:code>
           <maml:para>Fathom:
   Environments:
     lab:
+      Community: '***'
       Timeout: 00:00:02
       Retries: 1
-      Community: '***'
       Scopes:
         dc-a:
           Timeout: 00:00:05
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2</maml:para>
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162</maml:para>
           <maml:para>The same configuration as a file says it: the lab's file, with the scope's timeout that Example 2 wrote in place.</maml:para>
         </dev:remarks>
       </command:example>
@@ -4203,22 +4285,20 @@ Get-Content -Path ./fathom.yaml</dev:code>
           <maml:para>{
   "Environments": {
     "lab": {
+      "Community": "***",
       "Timeout": "00:00:02",
       "Retries": 1.0,
-      "Community": "***",
       "Scopes": {
         "dc-a": {
           "Timeout": "00:00:05",
-          "Targets": [
-            {
-              "Address": "127.0.0.1:1161",
-              "Name": "core-1"
+          "Targets": {
+            "core-1": {
+              "Address": "127.0.0.1:1161"
             },
-            {
-              "Address": "127.0.0.1:1162",
-              "Name": "core-2"
+            "core-2": {
+              "Address": "127.0.0.1:1162"
             }
-          ]
+          }
         }
       }
     }
@@ -4275,7 +4355,7 @@ Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string
     <maml:description>
       <maml:para>A runspace has one context from the moment anything asks for one (the empty configuration, realised: no targets, no plane, the standard MIB) until Set-FathomContext says otherwise. Get-FathomContext returns it, and writes a warning when the file the context follows was saved with a change that was not taken (the reason is $ctx.ConfigurationError).
 
-The context is the SDK's FathomContext. It reads like configuration, by key path (`$ctx['Environments:lab:Timeout']`, `$ctx['Environments:lab:Scopes:dc-a:Targets:0:Address']`, `$ctx.GetSection('Environments:lab:Variables')`), and what the configuration made is on it: Environments (the tree; `$ctx.Environments.Targets['core-1']` is a target node, `$ctx.Environments['lab'].Scopes['dc-a']` a scope, `$ctx.Environments.Targets` every target node), Plane (the observation of everything the configuration's variables pull, or `$null` when nothing is pulled), Status (what the plane's polls know about themselves: Polls, Answering, Broken, Ticks, Failures, LastTickAt, LastDuration, LastFailureAt, LastFailure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), Mib (the MIB names resolve against), Options (the configuration bound and validated, a FathomConfiguration like the one Import-FathomConfiguration returns), Files (the files the configuration was read from, as full paths) and ToDictionary() (the configuration as a plain tree). Shown on its own, a context is a summary: its files, any configuration error, its environments and targets, how its polls are going, its receivers and agents, and how many modules its MIB has; `Format-List *` shows everything on it.
+The context is the SDK's FathomContext. It reads like configuration, by key path (`$ctx['Environments:lab:Timeout']`, `$ctx['Environments:lab:Scopes:dc-a:Targets:core-1:Address']`, `$ctx.GetSection('Environments:lab:Variables')`), and what the configuration made is on it: Environments (the tree; `$ctx.Environments.Targets['core-1']` is a target node, `$ctx.Environments['lab'].Scopes['dc-a']` a scope, `$ctx.Environments.Targets` every target node), Plane (the observation of everything the configuration's variables pull, or `$null` when nothing is pulled), Status (what the plane's polls know about themselves: Polls, Answering, Broken, Ticks, Failures, LastTickAt, LastDuration, LastFailureAt, LastFailure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), Mib (the MIB names resolve against), Options (the configuration bound and validated, a FathomConfiguration like the one Import-FathomConfiguration returns), Files (the files the configuration was read from, as full paths) and ToDictionary() (the configuration as a plain tree). Shown on its own, a context is a summary: its files, any configuration error, its environments and targets, how its polls are going, its receivers and agents, and how many modules its MIB has; `Format-List *` shows everything on it.
 
 The same object comes back after every Set-FathomContext that writes keys in place or that a saved file changes; a new configuration, through -Properties, -Path or the pipeline, replaces it.
 
@@ -4346,7 +4426,7 @@ core-2 127.0.0.1:1162     V2c ***       00:00:02       1</maml:para>
         </maml:introduction>
         <dev:code>$ctx = Get-FathomContext
 $ctx['Environments:lab:Timeout']
-$ctx['Environments:lab:Scopes:dc-a:Targets:1:Address']
+$ctx['Environments:lab:Scopes:dc-a:Targets:core-2:Address']
 $ctx.GetSection('Environments:lab:Scopes').GetChildren().Key</dev:code>
         <dev:remarks>
           <maml:para>00:00:02
@@ -4418,22 +4498,22 @@ Get-Content -Path ./fathom.yaml</dev:code>
           <maml:para>Fathom:
   Environments:
     lab:
-      Interval: 00:00:01
+      Community: '***'
       Timeout: 00:00:02
       Retries: 1
-      Community: '***'
-      Scopes:
-        dc-a:
-          Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
+      Interval: 00:00:01
       Variables:
       - Name: system
         Objects:
         - sysName
-        - sysUpTime</maml:para>
+        - sysUpTime
+      Scopes:
+        dc-a:
+          Targets:
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162</maml:para>
           <maml:para>The context's Options as a file says them: the lab's file, and the variable the key in Example 6 wrote in place.</maml:para>
         </dev:remarks>
       </command:example>
@@ -6637,7 +6717,7 @@ core-2             sysLocation.0                dc-a, rack 5</maml:para>
 Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 12/04/2026 14:04:57 +00:00
+At     : 12/18/2026 17:01:16 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString</maml:para>
@@ -6922,14 +7002,14 @@ Api          :</maml:para>
         </maml:introduction>
         <dev:code>$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml
 $configuration.Environments['lab'] | Format-List -Property Community, Timeout, Retries
-$configuration.Environments['lab'].Scopes['dc-a'].Targets | Format-Table -Property Name, Address</dev:code>
+$configuration.Environments['lab'].Scopes['dc-a'].Targets</dev:code>
         <dev:remarks>
           <maml:para>Community : public
 Timeout   : 00:00:02
 Retries   : 1
 
-Name   Address
-----   -------
+Key    Value
+---    -----
 core-1 127.0.0.1:1161
 core-2 127.0.0.1:1162</maml:para>
           <maml:para>The configuration is an object: the environment's words, and the targets its scope holds.</maml:para>
@@ -6974,11 +7054,11 @@ core-2 sysName.0 core-2</maml:para>
         <maml:title>--------- EXAMPLE 6 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$declared = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @(@{ Name = 'core-1'; Address = '127.0.0.1:1161' }) } } }
-(Import-FathomConfiguration -Properties $declared).Environments['lab'].Targets | Format-Table -Property Name, Address</dev:code>
+        <dev:code>$declared = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @{ 'core-1' = @{ Address = '127.0.0.1:1161' } } } } }
+(Import-FathomConfiguration -Properties $declared).Environments['lab'].Targets</dev:code>
         <dev:remarks>
-          <maml:para>Name   Address
-----   -------
+          <maml:para>Key    Value
+---    -----
 core-1 127.0.0.1:1161</maml:para>
           <maml:para>A configuration declared in the shell: a hashtable in the configuration's own shape, read through the same binder and checks a file is.</maml:para>
         </dev:remarks>
@@ -6987,8 +7067,8 @@ core-1 127.0.0.1:1161</maml:para>
         <maml:title>--------- EXAMPLE 7 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$json = @{ Environments = @{ lab = @{ Targets = @(@{ Name = 'core-2'; Address = '127.0.0.1:1162' }) } } } | ConvertTo-Json -Depth 8
-(Import-FathomConfiguration -Json $json).Environments['lab'].Targets.Name</dev:code>
+        <dev:code>$json = @{ Environments = @{ lab = @{ Targets = @{ 'core-2' = @{ Address = '127.0.0.1:1162' } } } } } | ConvertTo-Json -Depth 8
+(Import-FathomConfiguration -Json $json).Environments['lab'].Targets.Keys</dev:code>
         <dev:remarks>
           <maml:para>core-2</maml:para>
           <maml:para>JSON text, as ConvertTo-Json writes it or a service returns it: read by the framework's JSON provider, its `Fathom` root optional.</maml:para>
@@ -8003,10 +8083,10 @@ Api          :</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration
-$configuration.Environments['lab'].Scopes['dc-a'].Targets | Format-Table Name, Address</dev:code>
+$configuration.Environments['lab'].Scopes['dc-a'].Targets</dev:code>
         <dev:remarks>
-          <maml:para>Name   Address
-----   -------
+          <maml:para>Key    Value
+---    -----
 core-1 127.0.0.1:1161
 core-2 127.0.0.1:1162</maml:para>
           <maml:para>The context's own configuration, as a copy to write: the lab's two switches under the scope `dc-a`.</maml:para>
@@ -8020,7 +8100,7 @@ core-2 127.0.0.1:1162</maml:para>
     Environments = @{
         lab = @{
             Community = 'public'
-            Scopes    = @{ 'dc-a' = @{ Targets = @(@{ Name = 'core-1'; Address = '127.0.0.1:1161' }) } }
+            Scopes    = @{ 'dc-a' = @{ Targets = @{ 'core-1' = @{ Address = '127.0.0.1:1161' } } } }
         }
     }
 }
@@ -8035,8 +8115,8 @@ Get-Content -Path ./fathom.yaml</dev:code>
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1</maml:para>
+            core-1:
+              Address: 127.0.0.1:1161</maml:para>
           <maml:para>A hashtable in the configuration's shape, bound and written to a file; Export-FathomConfiguration writes the community as `***` unless it is given -IncludeSecret.</maml:para>
         </dev:remarks>
       </command:example>
@@ -8071,21 +8151,23 @@ Get-Content -Path ./fathom.yaml</dev:code>
           <maml:para>Fathom:
   Environments:
     lab:
-      Timeout: 00:00:02
       Community: public
+      Timeout: 00:00:02
       Scopes:
         dc-a:
           Interval: 00:00:30
-          Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
           Variables:
-          - Objects:
+          - Name: sysName
+            Objects:
             - sysName
-          - Objects:
-            - sysUpTime</maml:para>
+          - Name: sysUpTime
+            Objects:
+            - sysUpTime
+          Targets:
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162</maml:para>
           <maml:para>The configuration the builder wrote, as the file says it: Set-FathomContext -Path ./fathom.yaml makes the same context. Written with -IncludeSecret, the file keeps the community and works as it stands.</maml:para>
         </dev:remarks>
       </command:example>
@@ -9095,16 +9177,16 @@ Get-SnmpValue -Target core-1 -Object sysName | Format-Table -Property Target, Ob
           <maml:para>Fathom:
   Environments:
     lab:
+      Community: public
       Timeout: 00:00:02
       Retries: 1
-      Community: public
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
 
 Target Object    Value
 ------ ------    -----
@@ -9136,10 +9218,10 @@ core-1 sysName.0 core-1</maml:para>
             Variables = @( @{ Objects = @('ifOperStatus'); Interval = '30s' } )
             Scopes    = @{
                 'dc-a' = @{
-                    Targets = @(
-                        @{ Name = 'core-1'; Address = '127.0.0.1:1161' }
-                        @{ Name = 'core-2'; Address = '127.0.0.1:1162' }
-                    )
+                    Targets = @{
+                        'core-1' = @{ Address = '127.0.0.1:1161' }
+                        'core-2' = @{ Address = '127.0.0.1:1162' }
+                    }
                 }
             }
         }
@@ -9216,7 +9298,7 @@ core-2 sysUpTimeInstance 3.04:05:06</maml:para>
         <maml:title>--------- EXAMPLE 9 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$json = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @(@{ Name = 'core-2'; Address = '127.0.0.1:1162' }) } } } | ConvertTo-Json -Depth 8
+        <dev:code>$json = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @{ 'core-2' = @{ Address = '127.0.0.1:1162' } } } } } | ConvertTo-Json -Depth 8
 Set-FathomContext -Json $json
 Get-SnmpValue -Target core-2 -Object sysName | ForEach-Object -Process { [string]$_.Value }</dev:code>
         <dev:remarks>
@@ -10210,6 +10292,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Watch</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>First</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
@@ -10234,6 +10324,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:name>Watch</maml:name>
         <maml:description>
           <maml:para>The configuration's watch to read, by name (tab-completes from the context): only the samples its condition lets through. A name the configuration does not declare is refused, naming the watches it has. The whole plane when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Watch</maml:name>
+        <maml:description>
+          <maml:para>TBD</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -10325,7 +10425,7 @@ Set-FathomContext -Watches @{ ports = @{ Where = 'Object.Name == "ifOperStatus.2
 $samples = Watch-SnmpValue -Watch ports -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message</dev:code>
         <dev:remarks>
-          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T04:10:35.1154541+00:00</maml:para>
+          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T17:02:03.0080306+00:00</maml:para>
           <maml:para>A rule on a watch, read through that watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
         </dev:remarks>
       </command:example>
@@ -10362,20 +10462,21 @@ Watch-SnmpValue -First 2 | Sort-Object -Property Target</dev:code>
           <maml:para>Fathom:
   Environments:
     lab:
-      Interval: 00:00:01
+      Community: public
       Timeout: 00:00:02
       Retries: 1
-      Community: public
+      Interval: 00:00:01
+      Variables:
+      - Name: sysName
+        Objects:
+        - sysName
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
-      Variables:
-      - Objects:
-        - sysName
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
 
 Target             Object                       Value
 ------             ------                       -----

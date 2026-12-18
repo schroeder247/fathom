@@ -340,9 +340,8 @@ public sealed class WatchTests
                     ["Policies:a-first:Set:Community"] = "first",
                     ["Environments:lab:Policies:0"] = "b-second",
                     ["Environments:lab:Policies:1"] = "a-first",
-                    ["Environments:lab:Targets:0:Name"] = "t",
-                    ["Environments:lab:Targets:0:Address"] = "10.0.0.1",
-                    ["Environments:lab:Targets:0:Tags:t"] = "",
+                    ["Environments:lab:Targets:t:Address"] = "10.0.0.1",
+                    ["Environments:lab:Targets:t:Tags:t"] = "",
                 }).Build());
 
         Assert.Equal(Named(bound, "t").Community.Reveal(), Named(chained, "t").Community.Reveal());

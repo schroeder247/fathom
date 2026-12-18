@@ -51,10 +51,11 @@ public static partial class ZabbixTemplateImporter
             string address = snmp is null ? Text(host, "host") ?? "" : Text(snmp, "useip") is "0" or "NO" || string.IsNullOrEmpty(Text(snmp, "ip")) ? Text(snmp, "dns") ?? "" : Text(snmp, "ip") ?? "";
             string? port = snmp is null ? null : Text(snmp, "port");
             Dictionary<object, object>? details = snmp is not null && snmp.TryGetValue("details", out object? d) ? d as Dictionary<object, object> : null;
+            string name = Text(host, "host") ?? address;
+            string reached = port is null or "161" ? address : $"{address}:{port}";
             var target = new SnmpTargetOptions
             {
-                Name = Text(host, "host") ?? address,
-                Address = port is null or "161" ? address : $"{address}:{port}",
+                Address = string.Equals(reached, name, StringComparison.OrdinalIgnoreCase) ? string.Empty : reached,
                 Version = Text(details, "version") switch { "SNMPV1" or "1" => SnmpVersion.V1, "SNMPV3" or "3" => SnmpVersion.V3, _ => null },
             };
             foreach (Dictionary<object, object> tag in Many(host, "tags"))
@@ -62,7 +63,7 @@ public static partial class ZabbixTemplateImporter
             foreach (Dictionary<object, object> link in Many(host, "templates"))
                 if (Text(link, "name") is { } templateName && linked.TryGetValue(templateName, out List<SnmpVariableOptions>? variables))
                     foreach (SnmpVariableOptions variable in variables) target.Variables.Add(Copy(variable));
-            scope.Targets.Add(target);
+            scope.Targets[name] = target;
         }
 
         return configuration;

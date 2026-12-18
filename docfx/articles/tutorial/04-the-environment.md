@@ -47,14 +47,14 @@ Fathom:
             - Objects: [ifTable]
               Interval: 00:00:02          # the nearest word wins
           Targets:
-            - { Name: core-1, Address: 127.0.0.1:17161, Community: public }
-            - Name: core-2
+            core-1: { Address: 127.0.0.1:17161, Community: public }
+            core-2:
               Address: 127.0.0.1:17162
               Community: public
               Channel: { Timeout: 00:00:01 }
         dc-b:
           Targets:
-            - Name: edge-1
+            edge-1:
               Address: 127.0.0.1:17163
               Community: public
               Variables:
@@ -166,7 +166,7 @@ Fathom:                                   # the host's configuration: AddFathom(
         dc-a:
           Interval: 00:00:05
           Variables: [ { Objects: [system] } ]
-          Targets: [ { Name: core-1, Address: 127.0.0.1:17161, Community: public } ]
+          Targets: { core-1: { Address: 127.0.0.1:17161, Community: public } }
 ```
 
 ---

@@ -32,9 +32,8 @@ public class OptionsGraphTests
         { "Fathom": { "Environments": { "lab": {
             "Interval": "00:01:00",
             "Scopes": { "dc-a": { "Stagger": "00:00:08",
-                "Targets": [ { "Address": "10.0.0.1", "Name": "core-1",
-                    "Channel": { "Port": 1161, "Timeout": "00:00:03" },
-                    "Variables": [ { "Objects": [ "system" ], "Interval": "00:00:05" } ] } ] } } } } } }
+                "Targets": { "core-1": { "Address": "10.0.0.1", "Channel": { "Port": 1161, "Timeout": "00:00:03" },
+                    "Variables": [ { "Objects": [ "system" ], "Interval": "00:00:05" } ] } } } } } } } }
         """).GetSection("Fathom"));
 
         FathomEnvironmentOptions lab = graph.Environments["lab"];
@@ -42,7 +41,7 @@ public class OptionsGraphTests
         FathomScopeOptions dcA = lab.Scopes["dc-a"];
         Assert.Equal(TimeSpan.FromSeconds(8), dcA.Stagger);
 
-        SnmpTargetOptions core1 = Assert.Single(dcA.Targets);
+        SnmpTargetOptions core1 = Assert.Single(dcA.Targets).Value;
         Assert.Equal("10.0.0.1", core1.Address);
         Assert.Equal(1161, core1.Channel!.Port);
         Assert.Equal("system", Assert.Single(core1.Variables).Objects[0]);
@@ -76,12 +75,12 @@ public class OptionsGraphTests
         InvalidOperationException failed = Assert.Throws<InvalidOperationException>(() =>
             FathomConfiguration.Bind(Config("""
             { "Fathom": { "Environments": { "lab": { "Scopes": { "dc-a": { "Scopes": { "rack-3": {
-                "Targets": [ { "Name": "core-9", "Community": "public" } ] } } } } } } } }
+                "Targets": { "core-9": { "Address": "10.0.0.9:not-a-port" } } } } } } } } } }
             """).GetSection("Fathom")));
 
         Assert.Contains("dc-a", failed.Message, StringComparison.Ordinal);
         Assert.Contains("rack-3", failed.Message, StringComparison.Ordinal);      // the nested path, not just the top
-        Assert.Contains("Address", failed.Message, StringComparison.Ordinal);
+        Assert.Contains("core-9", failed.Message, StringComparison.Ordinal);       // the device, by its key
     }
 
     [Fact]
@@ -89,7 +88,7 @@ public class OptionsGraphTests
     {
         InvalidOperationException failed = Assert.Throws<InvalidOperationException>(() =>
             FathomConfiguration.Bind(Config("""
-            { "Fathom": { "Environments": { "lab": { "Targets": [ { "Address": "10.0.0.1:not-a-port" } ] } } } }
+            { "Fathom": { "Environments": { "lab": { "Targets": { "core-1": { "Address": "10.0.0.1:not-a-port" } } } } } }
             """).GetSection("Fathom")));
 
         Assert.Contains("10.0.0.1:not-a-port", failed.Message, StringComparison.Ordinal);
@@ -100,7 +99,7 @@ public class OptionsGraphTests
     {
         InvalidOperationException failed = Assert.Throws<InvalidOperationException>(() =>
             FathomConfiguration.Bind(Config("""
-            { "Fathom": { "Environments": { "lab": { "Targets": [ { "Address": "10.0.0.1", "Variables": [ { "Interval": "00:00:05" } ] } ] } } } }
+            { "Fathom": { "Environments": { "lab": { "Targets": { "10.0.0.1": { "Variables": [ { "Interval": "00:00:05" } ] } } } } } }
             """).GetSection("Fathom")));
 
         Assert.Contains("names no Objects", failed.Message, StringComparison.Ordinal);
@@ -110,7 +109,7 @@ public class OptionsGraphTests
     public void A_valid_configuration_validates()
     {
         FathomConfiguration graph = FathomConfiguration.Bind(Config("""
-        { "Fathom": { "Environments": { "lab": { "Targets": [ { "Address": "10.0.0.1" } ] } } } }
+        { "Fathom": { "Environments": { "lab": { "Targets": { "10.0.0.1": { } } } } } }
         """).GetSection("Fathom"));
 
         Assert.Equal(ValidateOptionsResult.Success, FathomEnvironmentGraphValidatorProbe.Validate(graph));
@@ -138,7 +137,7 @@ public class OptionsGraphTests
     {
         ServiceProvider services = new ServiceCollection()
             .AddFathom(Config("""
-            { "Fathom": { "Environments": { "lab": { "Scopes": { "dc-a": { "Targets": [ { "Address": "10.0.0.1", "Name": "from-file" } ] } } } } } }
+            { "Fathom": { "Environments": { "lab": { "Scopes": { "dc-a": { "Targets": { "from-file": { "Address": "10.0.0.1" } } } } } } } }
             """).GetSection("Fathom"))
             .AddFathom(snmp => snmp.Environment("lab", lab => lab.Target("from-code", "10.0.0.2")))
             .BuildValidated();
@@ -157,7 +156,7 @@ public class OptionsGraphTests
     {
         ServiceProvider services = new ServiceCollection()
             .AddFathom(snmp => snmp.Environment("lab", lab => lab.Scope("dc-a", scope => scope.Interval = TimeSpan.FromSeconds(30))))
-            .AddFathom(snmp => snmp.Environment("lab", lab => lab.Scope("dc-a", scope => scope.Targets.Add(new SnmpTargetOptions { Address = "10.0.0.1" }))))
+            .AddFathom(snmp => snmp.Environment("lab", lab => lab.Scope("dc-a", scope => scope.Targets["10.0.0.1"] = new SnmpTargetOptions())))
             .BuildValidated();
 
         await using (services)

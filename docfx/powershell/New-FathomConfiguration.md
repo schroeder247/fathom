@@ -55,12 +55,12 @@ An empty configuration: every section the configuration has, none of them writte
 ### EXAMPLE 2
 ```powershell
 $configuration = Get-FathomContext | New-FathomConfiguration
-$configuration.Environments['lab'].Scopes['dc-a'].Targets | Format-Table Name, Address
+$configuration.Environments['lab'].Scopes['dc-a'].Targets
 ```
 
 ```Output
-Name   Address
-----   -------
+Key    Value
+---    -----
 core-1 127.0.0.1:1161
 core-2 127.0.0.1:1162
 ```
@@ -73,7 +73,7 @@ $properties = @{
     Environments = @{
         lab = @{
             Community = 'public'
-            Scopes    = @{ 'dc-a' = @{ Targets = @(@{ Name = 'core-1'; Address = '127.0.0.1:1161' }) } }
+            Scopes    = @{ 'dc-a' = @{ Targets = @{ 'core-1' = @{ Address = '127.0.0.1:1161' } } } }
         }
     }
 }
@@ -90,8 +90,8 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
+            core-1:
+              Address: 127.0.0.1:1161
 ```
 
 A hashtable in the configuration's shape, bound and written to a file; Export-FathomConfiguration writes the community as `***` unless it is given -IncludeSecret.
@@ -141,10 +141,10 @@ Fathom:
             Objects:
             - sysUpTime
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
 ```
 
 The configuration the builder wrote, as the file says it: Set-FathomContext -Path ./fathom.yaml makes the same context. Written with -IncludeSecret, the file keeps the community and works as it stands.

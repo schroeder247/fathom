@@ -104,9 +104,8 @@ public sealed class BoundsTests
 
         Assert.Contains("Fathom:Exchange", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Sockets", refused.Message, StringComparison.Ordinal);
-        // The real configuration key, and the device named beside it rather than spliced into it: an operator
-        // greps their configuration for `…:Targets:0`, which `Targets:0:core-1` is not.
-        Assert.Contains("Fathom:Environments:lab:Scopes:dc-a:Targets:0 (core-1):Channel", refused.Message, StringComparison.Ordinal);
+        // The real configuration key: a target is keyed by its name, so the path an operator greps for names the device.
+        Assert.Contains("Fathom:Environments:lab:Scopes:dc-a:Targets:core-1:Channel", refused.Message, StringComparison.Ordinal);
         Assert.Contains("InFlight", refused.Message, StringComparison.Ordinal);
     }
 

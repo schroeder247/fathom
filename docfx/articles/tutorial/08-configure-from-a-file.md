@@ -56,17 +56,17 @@ Fathom:
             - Objects: [ifTable]
               Interval: 00:00:02          # the deepest word wins
           Targets:
-            - Name: core-1
+            core-1:
               Address: 127.0.0.1:17161
               Community: public
-            - Name: core-2
+            core-2:
               Address: 127.0.0.1:17162
               Community: public
               Channel:
                 Timeout: 00:00:01
         dc-b:
           Targets:
-            - Name: edge-1
+            edge-1:
               Address: 127.0.0.1:17163
               Community: public
               Variables:

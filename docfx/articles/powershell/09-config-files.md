@@ -65,10 +65,10 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
 ```
 
 Every section a file can hold — `Environments`, `Watches`, `Policies`, `Channels`, `Receivers`, `Security`,
@@ -92,9 +92,9 @@ $json = @'
         "Variables": [ { "Name": "system", "Objects": [ "sysName", "sysUpTime" ] } ],
         "Scopes": {
           "dc-a": {
-            "Targets": [
-              { "Name": "core-1", "Address": "127.0.0.1:1161" }
-            ]
+            "Targets": {
+              "core-1": { "Address": "127.0.0.1:1161" }
+            }
           }
         }
       }
@@ -119,7 +119,7 @@ core-1             sysName.0                    core-1
 ```powershell
 $ctx = Get-FathomContext
 $ctx['Environments:lab:Interval']
-$ctx['Environments:lab:Scopes:dc-a:Targets:0:Name']
+$ctx.GetSection('Environments:lab:Scopes:dc-a:Targets').GetChildren().Key
 $ctx.GetSection('Watches').GetChildren().Key
 $ctx.Options.Environments['lab'].Interval.TotalSeconds
 ```
@@ -141,7 +141,7 @@ interval; the reload takes a moment, so the loop waits for it:
 
 ```powershell
 $json = $json -replace '"Interval": "00:00:30"', '"Interval": "00:00:10"'
-$json = $json -replace '\{ "Name": "core-1", "Address": "127.0.0.1:1161" \}', '{ "Name": "core-1", "Address": "127.0.0.1:1161" }, { "Name": "core-2", "Address": "127.0.0.1:1162" }'
+$json = $json -replace '"core-1": \{ "Address": "127.0.0.1:1161" \}', '"core-1": { "Address": "127.0.0.1:1161" }, "core-2": { "Address": "127.0.0.1:1162" }'
 Set-Content -Path ./fathom.json -Value $json
 $deadline = (Get-Date).AddSeconds(10)
 while ($ctx.Environments.Targets.Count -lt 2 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
@@ -164,7 +164,7 @@ core-2             sysName.0                    core-2
 
 A target added is read at once and polled at the plane's next tick; an interval changed is the next tick's.
 Keys written in place with `Set-FathomContext -Logging …` layer over the file until the next full configuration:
-named entries are added beside the file's, and a list a key gives — a scope's `Targets`, the `Security`
+named entries are added beside the file's, and a list a key gives — a level's `Variables`, the `Security`
 section's `Users` — is the whole list at that place, the file's items there hidden rather than merged into it.
 
 A save that does not validate — `Interval: banana`, a key the configuration does not have — is not taken: the last
@@ -201,10 +201,10 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
   Watches:
     names:
       Where: Object.Name == "sysName.0"

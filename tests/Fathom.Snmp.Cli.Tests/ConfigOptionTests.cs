@@ -51,15 +51,15 @@ public sealed class ConfigOptionTests : IAsyncLifetime
                     Scopes:
                       hq:
                         Targets:
-                          - { Name: core-1, Address: "127.0.0.1:{{_device.EndPoint.Port}}", Tags: { role: core } }
+                          core-1: { Address: "127.0.0.1:{{_device.EndPoint.Port}}", Tags: { role: core } }
                       named:
                         Targets:
-                          - { Name: by-name, Address: "localhost:{{_device.EndPoint.Port}}" }
+                          by-name: { Address: "localhost:{{_device.EndPoint.Port}}" }
                 Watches:
                   ports: { Rules: [ { When: 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2', Level: Warning, Message: port is down } ] }
               """
             : $$"""
-              { "Fathom": { "Environments": { "acme": { "Variables": [ { "Name": "ports", "Objects": [ "ifTable" ], "Interval": "00:00:30" } ], "Scopes": { "hq": { "Targets": [ { "Name": "core-1", "Address": "127.0.0.1:{{_device.EndPoint.Port}}", "Tags": { "role": "core" } } ] } } } },
+              { "Fathom": { "Environments": { "acme": { "Variables": [ { "Name": "ports", "Objects": [ "ifTable" ], "Interval": "00:00:30" } ], "Scopes": { "hq": { "Targets": { "core-1": { "Address": "127.0.0.1:{{_device.EndPoint.Port}}", "Tags": { "role": "core" } } } } } } },
                             "Watches": { "ports": { } } } }
               """);
         return path;
@@ -104,7 +104,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
                   Timeout: 500ms
                   Retries: 0
                   Targets:
-                    - { Name: guarded, Address: "127.0.0.1:{{guarded.EndPoint.Port}}" }
+                    guarded: { Address: "127.0.0.1:{{guarded.EndPoint.Port}}" }
             """);
 
         (int asFiled, _, _) = await Cli.RunAsync("get", "guarded", "sysName.0", "--config", configuration);
@@ -124,9 +124,9 @@ public sealed class ConfigOptionTests : IAsyncLifetime
               Environments:
                 lab:
                   Scopes:
-                    a: { Targets: [ { Name: ta, Address: "127.0.0.1:{{_device.EndPoint.Port}}" } ] }
-                    b: { Targets: [ { Name: tb, Address: "127.0.0.1:1" } ] }
-                    c: { Targets: [ { Name: tc, Address: "127.0.0.1:{{_device.EndPoint.Port}}" } ] }
+                    a: { Targets: { ta: { Address: "127.0.0.1:{{_device.EndPoint.Port}}" } } }
+                    b: { Targets: { tb: { Address: "127.0.0.1:1" } } }
+                    c: { Targets: { tc: { Address: "127.0.0.1:{{_device.EndPoint.Port}}" } } }
             """);
 
         (int code, string output, string error) = await Cli.RunAsync("get", "tc", "sysName.0", "--config", configuration);
@@ -148,7 +148,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
             Fathom:
               Environments:
                 lab:
-                  Targets: [ { Name: core-1, Address: "localhost:{{_device.EndPoint.Port}}" } ]
+                  Targets: { core-1: { Address: "localhost:{{_device.EndPoint.Port}}" } }
             """);
 
         (int code, string output, string error) = await Cli.RunAsync("identify", "--config", configuration);
@@ -372,8 +372,8 @@ public sealed class ConfigOptionTests : IAsyncLifetime
               Environments:
                 acme:
                   Targets:
-                    - { Name: core-1, Address: "127.0.0.1:{{_device.EndPoint.Port}}" }
-                    - { Name: dark-1, Address: "127.0.0.1:9", Channel: { Timeout: 00:00:00.5, Retries: 0 } }
+                    core-1: { Address: "127.0.0.1:{{_device.EndPoint.Port}}" }
+                    dark-1: { Address: "127.0.0.1:9", Channel: { Timeout: 00:00:00.5, Retries: 0 } }
             """);
 
         (int code, string output, string error) = await Cli.RunAsync("get", "acme", "sysName.0", "--config", path);
@@ -397,8 +397,8 @@ public sealed class ConfigOptionTests : IAsyncLifetime
               Environments:
                 acme:
                   Targets:
-                    - { Name: dark-1, Address: "127.0.0.1:9", Channel: { Timeout: 00:00:00.5, Retries: 0 } }
-                    - { Name: core-1, Address: "127.0.0.1:{{_device.EndPoint.Port}}" }
+                    dark-1: { Address: "127.0.0.1:9", Channel: { Timeout: 00:00:00.5, Retries: 0 } }
+                    core-1: { Address: "127.0.0.1:{{_device.EndPoint.Port}}" }
             """);
 
         (int code, string output, string error) = await Cli.RunAsync("get", "acme", "sysName.0", "--next", "--config", path);
@@ -422,8 +422,8 @@ public sealed class ConfigOptionTests : IAsyncLifetime
               Environments:
                 acme:
                   Targets:
-                    - { Name: dark-1, Address: "127.0.0.1:9", Channel: { Timeout: 00:00:00.5, Retries: 0 } }
-                    - { Name: core-1, Address: "127.0.0.1:{{_device.EndPoint.Port}}" }
+                    dark-1: { Address: "127.0.0.1:9", Channel: { Timeout: 00:00:00.5, Retries: 0 } }
+                    core-1: { Address: "127.0.0.1:{{_device.EndPoint.Port}}" }
             """);
 
         (int code, string output, string error) = await Cli.RunAsync("walk", "acme", "system", "--page-size", "2", "--config", path);
@@ -447,8 +447,8 @@ public sealed class ConfigOptionTests : IAsyncLifetime
               Environments:
                 acme:
                   Targets:
-                    - { Name: core-1, Address: "127.0.0.1:{{_device.EndPoint.Port}}" }
-                    - { Name: dark-1, Address: "127.0.0.1:9", Channel: { Timeout: 00:00:00.5, Retries: 0 } }
+                    core-1: { Address: "127.0.0.1:{{_device.EndPoint.Port}}" }
+                    dark-1: { Address: "127.0.0.1:9", Channel: { Timeout: 00:00:00.5, Retries: 0 } }
             """);
 
         (int code, string output, string error) = await Cli.RunAsync("identify", "--config", path);
@@ -474,7 +474,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
                   Variables:
                     - { Objects: [ sysName.0 ], Interval: 00:00:01 }
                   Targets:
-                    - { Name: core-1, Address: "127.0.0.1:{{_device.EndPoint.Port}}", Community: s3cret-community-0815 }
+                    core-1: { Address: "127.0.0.1:{{_device.EndPoint.Port}}", Community: s3cret-community-0815 }
               Watches:
                 system: { Rules: [ { When: 'Object.Name == "sysName.0"', Level: Warning, Message: RULE-FIRED sysName seen } ] }
             """);
@@ -511,7 +511,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
               Environments:
                 acme:
                   Targets:
-                    - { Name: core-1, Address: "127.0.0.1:{{_device.EndPoint.Port}}", Community: {{Secret}} }
+                    core-1: { Address: "127.0.0.1:{{_device.EndPoint.Port}}", Community: {{Secret}} }
             """);
 
         (string output, string error) = await RunBinaryUntilAsync(null, null, "identify", "--config", path);
