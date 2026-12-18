@@ -229,7 +229,7 @@ Fathom:
 ## The stream is the C# side
 
 The plane is also a stream: every sample as it arrives, with `Where`, `Select` and `Windows` over the time
-axis. Reacting to samples in code is [Watch](../tutorial/04-watch.md) in the C# tutorial; from the prompt,
+axis. Reacting to samples in code is [Watch](../tutorial/05-watch.md) in the C# tutorial; from the prompt,
 `Status`, `Current` and `Watch-SnmpValue` answer the questions a prompt asks.
 
 ## Clean up

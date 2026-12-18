@@ -18,14 +18,14 @@
       href: tutorial/01-read-a-device.md
     - name: 2. The environment
       href: tutorial/02-the-environment.md
-    - name: 3. Walk a subtree and read a table
-      href: tutorial/03-walk-and-tables.md
-    - name: 4. Watch the environment
-      href: tutorial/04-watch.md
-    - name: 5. Configure from a file
-      href: tutorial/05-configure-from-a-file.md
-    - name: 6. Names and MIBs
-      href: tutorial/06-names-and-mibs.md
+    - name: 3. Your MIBs
+      href: tutorial/03-your-mibs.md
+    - name: 4. Walk a subtree and read a table
+      href: tutorial/04-walk-and-tables.md
+    - name: 5. Watch the environment
+      href: tutorial/05-watch.md
+    - name: 6. Configure from a file
+      href: tutorial/06-configure-from-a-file.md
     - name: 7. Serve and proxy
       href: tutorial/07-serve-and-proxy.md
     - name: 8. Export a template

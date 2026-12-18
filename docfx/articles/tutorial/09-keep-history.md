@@ -5,7 +5,7 @@ database EF Core reaches; read it back and it is the stream it was, typed as it 
 
 ## Prerequisites
 
-[Step 4](04-watch.md): `plane` or `monitor`; `mib` (`context.Mib`). A project reference to
+[Step 5](05-watch.md): `plane` or `monitor`; `mib` (`context.Mib`). A project reference to
 `src/Fathom.Snmp.Store/Fathom.Snmp.Store.csproj` and an EF Core provider (`Microsoft.EntityFrameworkCore.Sqlite` here), with
 `using Microsoft.Data.Sqlite;` and `using Microsoft.EntityFrameworkCore;`.
 

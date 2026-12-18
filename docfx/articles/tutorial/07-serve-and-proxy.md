@@ -6,7 +6,7 @@ a simulator.
 
 ## Prerequisites
 
-[Step 4](04-watch.md): `context`, `core`, `plane`, and `factory` (`context.Channels`).
+[Step 5](05-watch.md): `context`, `core`, `plane`, and `factory` (`context.Channels`).
 
 ## Serve a snapshot
 

@@ -48,10 +48,10 @@ docfx/
       index.md                          what you will build, the steps, the running example (a lab of served devices)
       01-read-a-device.md               FathomConfiguration · FathomContext · Targets["core-1"] · ReadAsync by name · GetValueAsync typed
       02-the-environment.md             FathomEnvironment · IFathomScope · IFathomTargetNode · SnmpVariableSetCollection · Where · Scopes · AddFathom
-      03-walk-and-tables.md             WalkAsync · TableAsync · typed rows (Fathom.Mibs) · IMibRowBound<T> · diff
-      04-watch.md                       FathomPollPlan · Observe · FathomMonitor · await foreach · Current · Status · FathomDataPlane · Windows · Watches:
-      05-configure-from-a-file.md       YAML → the same environment · discovery
-      06-names-and-mibs.md              SnmpMib (this is `mib`, `context.Mib`) · Reference · Describe · Mibs:
+      03-your-mibs.md                   SnmpMib (`context.Mib`) · Reference · Describe · Mibs: (configure, import) · [MibModule] (compile at build) · AddSnmpMibCompiler (compile at run time)
+      04-walk-and-tables.md             WalkAsync · TableAsync · typed rows (Fathom.Mibs) · IMibRowBound<T> · diff
+      05-watch.md                       FathomPollPlan · Observe · FathomMonitor · await foreach · Current · Status · FathomDataPlane · Windows · Watches:
+      06-configure-from-a-file.md       YAML → the same environment · discovery
       07-serve-and-proxy.md             SnmpVariableSet.Serve · a proxy · plane.Serve() → SnmpServedTwins · SnmpTwin · traps and informs
       08-export-a-template.md           Zabbix / Prometheus from a variable set; verified against a real Zabbix
       09-keep-history.md                the EF store: spool, history, retention
@@ -268,7 +268,7 @@ section). Its output is what a run of that program printed:
 - **Recipes:** every recipe on `cookbook.md` is a `#region` in `samples/Cookbook/Program.cs`, named for the
   recipe; the outputs are from `dotnet run --project samples/Cookbook` (its README).
 - **Every other page:** its C# is in `samples/Snippets`, one file per page in the page's folder
-  (`Concepts/Components.cs` is `concepts/components.md`, `Tutorial/Watch.cs` is `tutorial/04-watch.md`), one method
+  (`Concepts/Components.cs` is `concepts/components.md`, `Tutorial/Watch.cs` is `tutorial/05-watch.md`), one method
   per example; the method's parameters are what the page's Setup block or an earlier example defined, so they
   stay outside the region. Region names start with the page's name (`components-channel`, `tutorial-watch-plan`).
   `Program.cs` is the landing page's example, a whole program that serves its own device (`dotnet run --project
@@ -354,7 +354,9 @@ So every learning path (the quickstarts, the tutorial, the concept and how-to or
 
 1. **The front door first.** The first example of a path is a configuration, a `FathomContext` and a device read by
    name through it (`context.Environments.Targets["core-1"].ReadAsync([...])`, `GetValueAsync(SnmpV2Mib.SysName)`).
-   Walks, tables, the environment, watching and files build on that same context.
+   Walks, tables, the environment, watching and files build on that same context. **MIBs come early** (Thomas,
+   2026-12-18): configuring, importing and compiling a vendor's MIB is tutorial step 3, right after the environment,
+   because every read after it is in the MIB's names.
 2. **The layer underneath last.** `Oid`, `Varbind`, `SnmpTarget`, the exchange, `ISnmpChannel`, codecs, decorators
    and handlers are taught after the reader has used the context: tutorial step 10, `concepts/components.md` and
    `concepts/channels-and-decorators.md` at the end of Concepts, and the *Advanced and extending* how-to group. A

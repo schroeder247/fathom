@@ -32,7 +32,7 @@ Fathom:
 ---
 
 A context over it, and the names it answers in (from a file, `FathomContext.From(section)` takes the bound
-`Fathom` section instead — see [Configure from a file](../tutorial/05-configure-from-a-file.md)):
+`Fathom` section instead — see [Configure from a file](../tutorial/06-configure-from-a-file.md)):
 
 <!-- snippet: compose-a-request-setup -->
 ```csharp

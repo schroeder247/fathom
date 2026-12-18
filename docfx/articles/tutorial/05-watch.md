@@ -1,4 +1,4 @@
-# 4. Watch the environment
+# 5. Watch the environment
 
 A plan is what to poll and how often. `Observe` sends it down the tree, every level refines it, every
 branch polls on its own timer, and the samples come up as one stream. Nothing schedules; the tree is the
@@ -137,4 +137,4 @@ warn: Fathom.Rules[1010]
 
 ## Next steps
 
-[5. Configure from a file](05-configure-from-a-file.md): the same configuration, as a file.
+[6. Configure from a file](06-configure-from-a-file.md): the same configuration, as a file.
