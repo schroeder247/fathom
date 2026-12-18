@@ -255,7 +255,12 @@ public sealed class UsmEngine
         // within the window of our authoritative clock. Outside it → not timely; answer an AUTHENTICATED
         // usmStatsNotInTimeWindows Report so the manager resynchronizes, never the data.
         if (authenticated && !IsTimely(request.Security))
-            return Refuse(request, UsmStats.NotInTimeWindows, signer: snapshot.Credentials[user.UserName]);
+        {
+            UsmOutcome refused = Refuse(request, UsmStats.NotInTimeWindows, signer: snapshot.Credentials[user.UserName]);
+            // Time synchronization (boots and time both zero: RFC 3414 §4's second discovery step) is the protocol
+            // asking our clock, as discovery asks our engine ID; a clock that is wrong is the refusal worth saying.
+            return request.Security is { EngineBoots: 0, EngineTime: 0 } ? refused with { Refusal = null } : refused;
+        }
 
         // Step 8: the payload was encrypted under a key this engine holds, by a sender whose MAC verified,
         // and still did not open (wrong privacy passphrase, a mangled salt, ciphertext of the wrong shape).

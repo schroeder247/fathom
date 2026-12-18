@@ -384,6 +384,12 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
     /// <summary>The names the context answers in.</summary>
     public SnmpMib Mib => _host.Services.GetRequiredService<SnmpMib>();
 
+    /// <summary>
+    /// The modules the context knows as types: each compiled module's class, its tables' row types and its groups, by
+    /// module name (<c>Types["ACME-FAN-MIB"].Class</c>) — what a table read hands its rows back as.
+    /// </summary>
+    public MibTypes Types => _host.Services.GetRequiredService<MibTypesSource>().Current;
+
     /// <summary>The host's services, for anything the properties above do not name.</summary>
     public IServiceProvider Services => _host.Services;
 

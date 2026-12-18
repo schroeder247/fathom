@@ -108,6 +108,25 @@ public sealed class DocumentationExampleTests
         Assert.True(missing.Count == 0, "pages whose examples do not run: " + string.Join(", ", missing));
     }
 
+    /// <summary>
+    /// No PowerShell page reaches past the cmdlets into the SDK's types: a <c>[Fathom.…]</c> literal in a page means a
+    /// cmdlet is missing, and the fix is the cmdlet, not a note on the page.
+    /// </summary>
+    [Fact]
+    public void No_powershell_page_needs_an_sdk_type_literal()
+    {
+        string root = Root();
+        List<string> found = [.. Directory.EnumerateFiles(Path.Combine(root, "docfx"), "*.md", SearchOption.AllDirectories)
+            .Append(Path.Combine(root, "README.md"))
+            .Where(file => File.ReadAllText(file).Contains(Marker, StringComparison.Ordinal))
+            .SelectMany(file => File.ReadLines(file)
+                .Select((line, index) => (line, number: index + 1))
+                .Where(read => read.line.Contains("[Fathom.", StringComparison.Ordinal))
+                .Select(read => $"{Path.GetRelativePath(root, file).Replace('\\', '/')}:{read.number}"))
+            .Order(StringComparer.Ordinal)];
+        Assert.True(found.Count == 0, "[Fathom.…] type literals, each a cmdlet to write: " + string.Join(", ", found));
+    }
+
     /// <summary>Run every example on the page against the lab and compare what it printed with the page.</summary>
     /// <param name="page">The page, relative to the repository root.</param>
     [Theory]

@@ -156,4 +156,7 @@ internal static partial class ListenerLog
     [LoggerMessage(EventId = 1602, Level = LogLevel.Warning,
         Message = "Agent '{Agent}' serves v1 and v2c only: there are USM users, but no engine identity to serve them under. Set Fathom:Agents:{Agent}:EngineId to a stable hex identity, or Fathom:Agents:{Agent}:EngineIdFile to a path where one is minted and kept, to serve v3")]
     public static partial void NoEngineIdentity(this ILogger logger, string agent);
+
+    [LoggerMessage(EventId = 1606, Level = LogLevel.Error, Message = "Agent '{Agent}', written into the running configuration, could not be bound: {Reason}")]
+    public static partial void AgentNotBound(this ILogger logger, Exception failure, string agent, string reason);
 }

@@ -40,11 +40,8 @@ $ctx = Get-FathomContext
 $ctx['Receivers:traps:Bind'] = '127.0.0.1:0'
 $ctx['Receivers:traps:Buffer'] = 256
 $receiver = (Get-FathomContext).Receivers.Create('traps')
-$sender = (Get-FathomContext).Senders.Create([Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint })
-$linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
-$ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
 $uptime = (Get-SnmpValue -Target core-1 -Object sysUpTime).Value
-$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+Send-SnmpTrap -Target $receiver.EndPoint -Notification linkDown -Payload @{ 'ifIndex.2' = 2 } -Uptime $uptime
 Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notification, Uptime, Payload
 ```
 
@@ -58,8 +55,8 @@ A receiver on a free loopback port, a trap sent to it as core-1 would send one (
 
 ### EXAMPLE 2
 ```powershell
-$null = [Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
-$null = [Fathom.SnmpNotifications]::Inform($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+Send-SnmpTrap -Target $receiver.EndPoint -Notification linkDown -Payload @{ 'ifIndex.2' = 2 } -Uptime $uptime
+Send-SnmpTrap -Target $receiver.EndPoint -Notification linkDown -Payload @{ 'ifIndex.2' = 2 } -Uptime $uptime -Inform
 Receive-SnmpTrap -Receiver traps -First 2 -Timeout 5s | Where-Object -Property Kind -EQ -Value InformRequest | Format-List -Property Kind, Notification, Payload
 ```
 

@@ -3,8 +3,8 @@
 
 A **notification** is what a device sends unasked: a **trap**, fire and forget, or an **inform**, which the
 manager acknowledges. The configuration's `Receivers` section binds a **receiver** — a stream of notifications
-on a socket — and `Receive-SnmpTrap` reads it onto the pipeline. Sending is what a device does, so it has no
-cmdlet: this step sends with the SDK's own verbs from the prompt, through the context's senders.
+on a socket — and `Receive-SnmpTrap` reads it onto the pipeline. `Send-SnmpTrap` sends one, through the
+context's senders, the way a device or a script that raises its own alarms would.
 
 ## Prerequisites
 
@@ -61,30 +61,20 @@ Fathom:
 
 ## Send a trap, and an inform
 
-A **sender** is minted for a manager — a target whose endpoint is where the receiver listens — and the
-notification is built on it: its identity (`snmpTrapOID.0`), the sender's uptime, then the payload. This
-one says core-1's second port went down:
+`Send-SnmpTrap` sends one to a manager: here the receiver's own endpoint, as a device would send to it. The
+notification is named from the MIB (`snmpTrapOID.0`), the uptime is the sender's clock at the event, and the
+payload is a hashtable of objects and values, each typed by its MIB definition. This one says core-1's second
+port went down, first as a trap and then as an inform:
 
 ```powershell
-$manager = [Fathom.Snmp.SnmpTarget]@{ Name = 'manager'; EndPoint = $receiver.EndPoint }
-$sender = (Get-FathomContext).Senders.Create($manager)
-$linkDown = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name linkDown))
-$ifIndex = [Fathom.Snmp.Oid]::Parse((Resolve-SnmpName -Name ifIndex.2))
 $uptime = (Get-SnmpValue -Target core-1 -Object sysUpTime).Value
-
-[Fathom.SnmpNotifications]::Trap($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
-[Fathom.SnmpNotifications]::Inform($linkDown, $sender).WithUptime($uptime).Add($ifIndex, [Fathom.Snmp.SnmpValue]::Integer(2)).SendAsync().GetAwaiter().GetResult()
+Send-SnmpTrap -Target $receiver.EndPoint -Notification linkDown -Payload @{ 'ifIndex.2' = 2 } -Uptime $uptime
+Send-SnmpTrap -Target $receiver.EndPoint -Notification linkDown -Payload @{ 'ifIndex.2' = 2 } -Uptime $uptime -Inform
 ```
 
-```Output
-True
-True
-```
-
-`SendAsync` answers whether the notification went. For a trap that is "it was sent"; for an inform it is
-"the manager acknowledged it" — the receiver acknowledges by the socket the inform arrived on, and a sender
-retransmits an unacknowledged inform with the same request id up to the target's `Retries` before answering
-`False`.
+Nothing printed means both went. A trap is sent once and never answered; an inform is acknowledged by the
+manager (the receiver answers on the socket it arrived on), and a sender retransmits an unacknowledged one with
+the same request id up to the target's `Retries` before reporting an `InformNotAcknowledged` error.
 
 ## Read what arrived
 

@@ -188,7 +188,7 @@ Accept wildcard characters: False
 ```
 
 ### -AsDictionary
-Emit one object per target rather than streaming rows: for a compiled table the `IReadOnlyDictionary` of its rows keyed by their typed INDEX, in index order (`$t[3]`, `$t.Keys`); for a table with no compiled type the SDK's `SnmpTable` (`$t[[Fathom.Snmp.Oid]'3']`). The object carries the Target it came from.
+Emit one object per target rather than streaming rows: for a compiled table the `IReadOnlyDictionary` of its rows keyed by their typed INDEX, in index order (`$t[3]`, `$t.Keys`); for a table with no compiled type the SDK's `SnmpTable` (`$t['3']`, by the index as text). The object carries the Target it came from.
 
 ```yaml
 Type: SwitchParameter
