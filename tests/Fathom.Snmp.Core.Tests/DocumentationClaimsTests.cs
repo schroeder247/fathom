@@ -34,7 +34,7 @@ public class DocumentationClaimsTests
     private static IEnumerable<FileInfo> CurrentDocs()
     {
         DirectoryInfo root = Root();
-        foreach (string folder in (string[])["docs", "design", "docfx"])
+        foreach (string folder in (string[])["docs", "design", "docfx", "wiki"])
         {
             string path = Path.Combine(root.FullName, folder);
             if (!Directory.Exists(path)) continue;

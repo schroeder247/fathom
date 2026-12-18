@@ -158,11 +158,3 @@
       href: reference/diagnostics.md
     - name: RFC conformance
       href: reference/rfc-conformance.md
-    - name: Architecture
-      href: reference/architecture.md
-    - name: Roadmap
-      href: reference/roadmap.md
-    - name: Design conventions
-      href: reference/conventions.md
-    - name: Coverage
-      href: reference/coverage.md

@@ -7,8 +7,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 [`FEATURES.md`](FEATURES.md) answers *"what problem does this solve"*. This file answers a narrower question:
 **for each layer Fathom ships, which test project and which test classes exercise it.** The suite runs on
 Microsoft.Testing.Platform; every project pins its own case count (`--minimum-expected-tests` in its
-`.csproj`), so a test that silently disappears fails the build.<!-- repo only --> The same ledger is published as the
-[coverage reference page](../docfx/articles/reference/coverage.md), rendered from this file by `MirroredPageTests`.<!-- /repo only -->
+`.csproj`), so a test that silently disappears fails the build.
 
 ```
 dotnet build Fathom.slnx -warnaserror
