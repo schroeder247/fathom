@@ -29,8 +29,10 @@ internal sealed class FathomHostedConfiguration(
 {
     private FathomDataPlane? _plane;
     private IDisposable? _following;
+    private readonly Lock _identifyGate = new();
     private CancellationTokenSource? _identifying;
     private Task? _identification;
+    private SnmpIdentifyOptions? _identified;
     private CancellationTokenSource? _feeding;
     private readonly List<Task> _sinks = [];
     // The sinks and their token change on the host's thread at start and stop and on a change callback's at a reload,
@@ -62,9 +64,27 @@ internal sealed class FathomHostedConfiguration(
         _following = Chain(_following, options.OnChange(next => Feed(next, starting: false)));
 
         // Identification runs beside the host, not before it: a device slow to answer sysORTable must not
-        // hold the host's start, and the tree it recomposes is the one already running.
-        if (configuration.Identify is { } identify)
+        // hold the host's start, and the tree it recomposes is the one already running. An Identify section written
+        // into the running configuration starts it then; a changed one restarts it on its new cadence, a removed one stops it.
+        Identify(configuration.Identify);
+        _following = Chain(_following, options.OnChange(next => Identify(next.Identify)));
+    }
+
+    // The identification the configuration asks for, now: the pass running for the same words is left running.
+    private void Identify(SnmpIdentifyOptions? identify)
+    {
+        lock (_identifyGate)
         {
+            if (identify?.Every == _identified?.Every && identify?.Hops == _identified?.Hops && (identify is null) == (_identified is null)) return;
+            if (_identifying is { } before)
+            {
+                before.Cancel();                                                         // the pass before ends, and its source with it
+                _ = (_identification ?? Task.CompletedTask).ContinueWith(_ => before.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                _identifying = null;
+            }
+
+            _identified = identify;
+            if (identify is null) return;
             _identifying = new CancellationTokenSource();
             _identification = IdentifyAsync(identify, _identifying.Token);
         }

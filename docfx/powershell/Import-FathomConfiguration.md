@@ -90,8 +90,8 @@ The configuration is an object: the environment's words, and the targets its sco
 
 ### EXAMPLE 3
 ```powershell
-$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomEnvironment -Name lab -Variables sysName -Interval 1s
-Set-FathomContext -Properties $configuration
+New-FathomContext -Path ./samples/Lab/lab.yaml | Set-FathomContext
+Set-FathomEnvironment -Name lab -Variables sysName -Interval 1s | Out-Null
 Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
 ```
 
@@ -102,7 +102,7 @@ core-1 sysName.0 core-1
 core-2 sysName.0 core-2
 ```
 
-A file read, written further with a variable, and set as the context: the plane polls both switches.
+A file read into a context of its own, made the session's, and written further with a variable: the plane polls both switches.
 
 ### EXAMPLE 4
 ```powershell
@@ -224,8 +224,6 @@ A file written by Export-FathomConfiguration without -IncludeSecret reads back w
 ## RELATED LINKS
 
 [Export-FathomConfiguration](Export-FathomConfiguration.md)
-
-[New-FathomConfiguration](New-FathomConfiguration.md)
 
 [Set-FathomContext](Set-FathomContext.md)
 

@@ -18,33 +18,101 @@ Realise a configuration — a hashtable, a JSON or YAML file, or the configurati
 ### [Get-FathomContext](Get-FathomContext.md)
 The runspace's context: its environments, plane, status, channels, receivers, senders, agents and MIB, and the configuration itself.
 
+### [New-FathomContext](New-FathomContext.md)
+A context beside the session's, read from a file or empty, for any cmdlet's -Context.
+
+### [Save-FathomContext](Save-FathomContext.md)
+Write the context's configuration, and everything written in place, to its file.
+
 ### [Get-FathomConfiguration](Get-FathomConfiguration.md)
 The configuration as written, every key in force with the source that supplied it, or one target's settled words with where each came from.
 
-## The configuration
-### [New-FathomConfiguration](New-FathomConfiguration.md)
-Start a configuration, empty or from a hashtable, to build a verb at a time down the pipeline.
+## The configuration, a noun at a time
+Each section of the configuration has its noun and four verbs; each writes the context in place.
+
+### [Get-FathomEnvironment](Get-FathomEnvironment.md)
+List an environment: an address space, and the words everything in it inherits.
 
 ### [Add-FathomEnvironment](Add-FathomEnvironment.md)
-Add an environment — an address space — and the reach words everything beneath it inherits.
+Put in an environment: an address space, and the words everything in it inherits.
+
+### [Set-FathomEnvironment](Set-FathomEnvironment.md)
+Change an environment: an address space, and the words everything in it inherits.
+
+### [Remove-FathomEnvironment](Remove-FathomEnvironment.md)
+Take out an environment: an address space, and the words everything in it inherits.
+
+### [Get-FathomScope](Get-FathomScope.md)
+List a scope beneath an environment: a site, a rack, a group that shares words.
 
 ### [Add-FathomScope](Add-FathomScope.md)
-Add a scope under an environment: a group of targets, the same words narrowed, or a place to discover targets from.
+Put in a scope beneath an environment: a site, a rack, a group that shares words.
+
+### [Set-FathomScope](Set-FathomScope.md)
+Change a scope beneath an environment: a site, a rack, a group that shares words.
+
+### [Remove-FathomScope](Remove-FathomScope.md)
+Take out a scope beneath an environment: a site, a rack, a group that shares words.
+
+### [Get-SnmpTarget](Get-SnmpTarget.md)
+List a device, by name and address, from parameters or any object with a name and an address.
 
 ### [Add-SnmpTarget](Add-SnmpTarget.md)
-Add a device by name and address, from parameters or from any object with a name and an address.
+Put in a device, by name and address, from parameters or any object with a name and an address.
+
+### [Set-SnmpTarget](Set-SnmpTarget.md)
+Change a device, by name and address, from parameters or any object with a name and an address.
+
+### [Remove-SnmpTarget](Remove-SnmpTarget.md)
+Take out a device, by name and address, from parameters or any object with a name and an address.
+
+### [Get-SnmpUser](Get-SnmpUser.md)
+List an SNMPv3 user, every secret held as a secure string.
 
 ### [Add-SnmpUser](Add-SnmpUser.md)
-Add an SNMPv3 user, with every secret held as a secure string.
+Put in an SNMPv3 user, every secret held as a secure string.
+
+### [Set-SnmpUser](Set-SnmpUser.md)
+Change an SNMPv3 user, every secret held as a secure string.
+
+### [Remove-SnmpUser](Remove-SnmpUser.md)
+Take out an SNMPv3 user, every secret held as a secure string.
+
+### [Get-FathomWatch](Get-FathomWatch.md)
+List a watch: a named subscription to what the context pulls.
 
 ### [Add-FathomWatch](Add-FathomWatch.md)
-Add a watch: what to collect, how often, from which devices, and the rules on what comes back.
+Put in a watch: a named subscription to what the context pulls.
+
+### [Set-FathomWatch](Set-FathomWatch.md)
+Change a watch: a named subscription to what the context pulls.
+
+### [Remove-FathomWatch](Remove-FathomWatch.md)
+Take out a watch: a named subscription to what the context pulls.
+
+### [Get-FathomPolicy](Get-FathomPolicy.md)
+List a policy: a condition over the device and its effect, in force where a level assigns it.
 
 ### [Add-FathomPolicy](Add-FathomPolicy.md)
-Add a policy: a condition that selects devices wherever the tree put them, and its effect.
+Put in a policy: a condition over the device and its effect, in force where a level assigns it.
+
+### [Set-FathomPolicy](Set-FathomPolicy.md)
+Change a policy: a condition over the device and its effect, in force where a level assigns it.
+
+### [Remove-FathomPolicy](Remove-FathomPolicy.md)
+Take out a policy: a condition over the device and its effect, in force where a level assigns it.
+
+### [Get-FathomSink](Get-FathomSink.md)
+List a sink: where the samples the watches feed it go.
 
 ### [Add-FathomSink](Add-FathomSink.md)
-Add a sink: where the data goes, and which of it.
+Put in a sink: where the samples the watches feed it go.
+
+### [Set-FathomSink](Set-FathomSink.md)
+Change a sink: where the samples the watches feed it go.
+
+### [Remove-FathomSink](Remove-FathomSink.md)
+Take out a sink: where the samples the watches feed it go.
 
 ### [Set-SnmpIdentify](Set-SnmpIdentify.md)
 Say when the tree asks its devices what they are: at start, on a period, and how many cables out.

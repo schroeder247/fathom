@@ -42,7 +42,7 @@ Set-FathomContext -Json <String> [-PassThru] [-Exchange <IDictionary>] [-Logging
 
 A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane of everything its variables pull, and the watches over it, its receivers, agents and channel profiles, its MIB. Set-FathomContext is how the configuration gets there.
 
-Given a configuration, it becomes the runspace's context, started, and the previous context ends its polls and is disposed. The configuration is a hashtable through -Properties (the whole tree at once, the same tree a file holds), a configuration object from New-FathomConfiguration or Import-FathomConfiguration, a context through the pipeline, or a YAML or JSON file with a `Fathom:` root through -Path. A file is followed: save it, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A configuration that cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's context, untouched.
+Given a configuration, it becomes the runspace's context, started, and the previous context ends its polls and is disposed. The configuration is a hashtable through -Properties (the whole tree at once, the same tree a file holds), a configuration object from Import-FathomConfiguration or a context's Options, a context through the pipeline, or a YAML or JSON file with a `Fathom:` root through -Path. A file is followed: save it, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A configuration that cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's context, untouched.
 
 Given only keys (-Environments, -Watches, -Security and the rest are the configuration's own top-level sections, offered by tab completion), the *current* context is written in place: the keys go into its configuration, validated as the configuration would then stand, and everything bound to it follows. `$ctx = Get-FathomContext; Set-FathomContext -Environments @{ lab = @{ Variables = ... } }` leaves `$ctx` the same object, now with a plane. A key replaces that whole section and leaves the other sections as they were — on a context made from a hashtable or a configuration: the users a -Security key gives are the users, and nothing of the ones before stays. On a context that follows a file (-Path), a key is layered over the file instead: its named entries (an environment, a watch, a channel profile) are added to the file's section, and the file's own entries stay (see [step 9 of the guide](../articles/powershell/09-config-files.md)). A list is never layered item by item, because its items have no names to layer by: the list a key gives (a scope's Targets, Security's Users) is the whole list at that place, and the file's items there are hidden, so one item can never take another's words — or its credentials. Keys given beside a configuration apply to the new context the same way; a configuration piped in brings its own sections, so only the keys named on the command line are applied to it. A key the configuration does not have, or a value its validation refuses, is refused naming the key, and nothing changes.
 
@@ -68,12 +68,12 @@ The lab's own configuration, read from its file: from here on `core-1` and `core
 
 ### EXAMPLE 2
 ```powershell
-$configuration = New-FathomConfiguration | Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1
-Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1 -Address 127.0.0.1:1161 | Out-Null
-Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-2 -Address 127.0.0.1:1162 | Out-Null
-$configuration | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
+New-FathomContext | Set-FathomContext
+Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 | Out-Null
+Add-SnmpTarget -Name core-1 -Address 127.0.0.1:1161 -Environment lab -Scope dc-a | Out-Null
+Add-SnmpTarget -Name core-2 -Address 127.0.0.1:1162 -Environment lab -Scope dc-a | Out-Null
+Save-FathomContext -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
-Set-FathomContext -Properties $configuration
 Get-SnmpValue -Target core-1 -Object sysName | Format-Table -Property Target, Object, Value
 ```
 
@@ -97,7 +97,7 @@ Target Object    Value
 core-1 sysName.0 core-1
 ```
 
-The same context without the file: the configuration's verbs write the lab's configuration, whose YAML is the tree `samples/Lab/lab.yaml` holds, and -Properties makes it the context.
+The same lab without its file: an empty context made the session's, written a noun at a time, and saved as the tree `samples/Lab/lab.yaml` holds.
 
 ### EXAMPLE 3
 ```powershell
@@ -192,7 +192,9 @@ A context piped in is a configuration to build on: the new context starts from t
 
 ### EXAMPLE 8
 ```powershell
-Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomEnvironment -Name lab -Variables sysUpTime -Interval 1s | Set-FathomContext
+$side = New-FathomContext -Path ./samples/Lab/lab.yaml
+Set-FathomEnvironment -Context $side -Name lab -Variables sysUpTime -Interval 1s | Out-Null
+$side | Set-FathomContext
 Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
 ```
 
@@ -221,7 +223,7 @@ JSON text sets the context as a file or a hashtable does: one more way into the 
 ## PARAMETERS
 
 ### -Properties
-The configuration: a hashtable with every key of the `Fathom:` section (sections as nested hashtables, lists as arrays), a configuration object (FathomConfiguration, from New-FathomConfiguration, Import-FathomConfiguration or the builder verbs), or a context to build on. Values the shell wrapped are unwrapped on the way, and an interval written with its unit (`'30s'`) binds as that interval.
+The configuration: a hashtable with every key of the `Fathom:` section (sections as nested hashtables, lists as arrays), a configuration object (FathomConfiguration, from Import-FathomConfiguration or another context's Options), or a context to build on. Values the shell wrapped are unwrapped on the way, and an interval written with its unit (`'30s'`) binds as that interval.
 
 ```yaml
 Type: IConfiguration
