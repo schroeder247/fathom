@@ -54,8 +54,9 @@ public interface IFathomNamedOptions;
 ///         .WithTimeout(TimeSpan.FromSeconds(2))
 ///         .Scope("hq", hq => hq
 ///             .WithCommunity("hq-ro")
+///             .Variable("ifTable", v => v.WithInterval(TimeSpan.FromSeconds(30)))
 ///             .Target("core-1", "10.40.1.1", t => t.WithTags("role=core", "vendor=cisco"))));
-///     snmp.Watches.Add("core-ifs", w => w.WithInterval(TimeSpan.FromSeconds(30)).WithObjects("ifTable").Where(t => t.Tag("role") == "core"));
+///     snmp.Watches.Add("core-down", w => w.Where(s => s.Object.Name.StartsWith("ifOperStatus")).WithSinks("pager"));
 ///     snmp.Policies.Add("v3-for-core", p => p.Where(t => t.Tag("role") == "core").Modify(s => s.WithUser("ops")));
 /// });
 /// </code>
@@ -100,7 +101,7 @@ public static class FathomConfigurationExtensions
     public static FathomConfiguration Environment(this FathomConfiguration configuration, string name, Action<FathomEnvironmentOptions> configure)
         => Set(configuration, o => o.Environments.Add(name, configure));
 
-    /// <summary>A watch, by name: what to collect and how often.</summary>
+    /// <summary>A watch, by name: a subscription to what the variables pull -- its <c>Where</c>, the sinks it feeds, its rules. It polls nothing.</summary>
     public static FathomConfiguration Watch(this FathomConfiguration configuration, string name, Action<FathomWatchOptions> configure)
         => Set(configuration, o => o.Watches.Add(name, configure));
 
@@ -286,14 +287,15 @@ public static class FathomConfigurationExtensions
     }
 
     /// <summary>
-    /// A branch every target beneath watches. Said as well as, never instead of, what the levels above and
-    /// below say — "which objects does this device have" is a question whose answer is a set.
+    /// A variable every target beneath polls: <paramref name="object"/>, and whatever <paramref name="configure"/> adds
+    /// (<c>v =&gt; v.WithObjects("sysName").WithInterval(...)</c>). Said as well as, never instead of, what the levels
+    /// above and below say — "what does this device poll" is a question whose answer is a set.
     /// </summary>
     /// <param name="words">The environment or a scope.</param>
-    /// <param name="oidPrefix">The branch: a MIB name or an OID.</param>
-    /// <param name="configure">Its own cadence, if it has one.</param>
-    public static T Variable<T>(this T words, string oidPrefix, Action<SnmpVariableOptions>? configure = null) where T : class, IFathomScopeWords
-        => Set(words, o => o.Variables.Add(NewVariable(oidPrefix, configure)));
+    /// <param name="object">What to poll: a MIB name (<c>sysUpTime</c>, <c>ifTable</c>) or an OID.</param>
+    /// <param name="configure">More objects, its own cadence, its policies.</param>
+    public static T Variable<T>(this T words, string @object, Action<SnmpVariableOptions>? configure = null) where T : class, IFathomScopeWords
+        => Set(words, o => o.Variables.Add(NewVariable(@object, configure)));
 
     /// <summary>A scope beneath this one, configured; the chain stays here, so a sibling follows.</summary>
     /// <param name="words">The environment or a scope.</param>
@@ -342,14 +344,6 @@ public static class FathomConfigurationExtensions
     public static T Exempt<T>(this T words, params IEnumerable<string> policies) where T : class, IFathomScopeWords
         => Set(words, o => { foreach (string policy in policies) o.Exempt.Add(policy); });
 
-    /// <summary>
-    /// Watches in force beneath here, by name — the data collection rules associated at this scope. Named for
-    /// the <c>Watches</c> key it writes, as a policy's <c>WithWatches</c> is: <c>Watch</c> is the root's word
-    /// that declares a watch, and the verb that starts one running.
-    /// </summary>
-    public static T WithWatches<T>(this T words, params IEnumerable<string> watches) where T : class, IFathomScopeWords
-        => Set(words, o => { foreach (string watch in watches) o.Watches.Add(watch); });
-
     /// <summary>This environment's own socket set: bound to the address that reaches its address space.</summary>
     public static FathomEnvironmentOptions WithExchange(this FathomEnvironmentOptions environment, Action<SnmpExchangeOptions> configure)
         => Set(environment, o => configure(o.Exchange ??= new SnmpExchangeOptions()));
@@ -389,9 +383,9 @@ public static class FathomConfigurationExtensions
     /// <summary>A conversation fact: the port, the timeout, the retries of this device's channel.</summary>
     public static SnmpTargetOptions WithChannel(this SnmpTargetOptions target, Action<SnmpChannelOptions> configure) => Set(target, o => configure(o.Channel ??= new SnmpChannelOptions()));
 
-    /// <summary>A branch this device watches, added to the ones the levels above it watch.</summary>
-    public static SnmpTargetOptions Variable(this SnmpTargetOptions target, string oidPrefix, Action<SnmpVariableOptions>? configure = null)
-        => Set(target, o => o.Variables.Add(NewVariable(oidPrefix, configure)));
+    /// <summary>A variable this device polls, added to the ones the levels above it declare.</summary>
+    public static SnmpTargetOptions Variable(this SnmpTargetOptions target, string @object, Action<SnmpVariableOptions>? configure = null)
+        => Set(target, o => o.Variables.Add(NewVariable(@object, configure)));
 
     /// <summary>This device's logging policy.</summary>
     public static SnmpTargetOptions WithLogging(this SnmpTargetOptions target, Action<FathomLoggingOptions> configure) => Set(target, o => configure(o.Logging ??= new FathomLoggingOptions()));
@@ -428,60 +422,54 @@ public static class FathomConfigurationExtensions
     public static SnmpTargetOptions Exempt(this SnmpTargetOptions target, params IEnumerable<string> policies)
         => Set(target, o => { foreach (string policy in policies) o.Exempt.Add(policy); });
 
-    /// <summary>Watches in force at this target, by name.</summary>
-    public static SnmpTargetOptions WithWatches(this SnmpTargetOptions target, params IEnumerable<string> watches)
-        => Set(target, o => { foreach (string watch in watches) o.Watches.Add(watch); });
+    // ── a variable ───────────────────────────────────────────────────────────────────────────────
 
-    // ── a branch ─────────────────────────────────────────────────────────────────────────────────
+    /// <summary>More objects this variable polls.</summary>
+    public static SnmpVariableOptions WithObjects(this SnmpVariableOptions variable, params IEnumerable<string> objects)
+        => Set(variable, o => { foreach (string name in objects) o.Objects.Add(name); });
 
-    /// <summary>This branch's cadence — the deepest tree word, which wins among the tree's.</summary>
+    /// <summary>This variable's own cadence, which the tree's words do not override.</summary>
     public static SnmpVariableOptions WithInterval(this SnmpVariableOptions variable, TimeSpan interval) => Set(variable, o => o.Interval = interval);
 
-    /// <summary>How wide to spread this branch's first ticks.</summary>
+    /// <summary>How wide to spread these objects' first ticks.</summary>
     public static SnmpVariableOptions WithStagger(this SnmpVariableOptions variable, TimeSpan stagger) => Set(variable, o => o.Stagger = stagger);
 
-    /// <summary>This branch's logging policy.</summary>
+    /// <summary>This variable's logging policy.</summary>
     public static SnmpVariableOptions WithLogging(this SnmpVariableOptions variable, Action<FathomLoggingOptions> configure) => Set(variable, o => configure(o.Logging ??= new FathomLoggingOptions()));
 
-    /// <summary>Policies in force at this branch, by name: their cadence lands on it, a denial drops it.</summary>
+    /// <summary>Policies in force at this variable, by name: their cadence lands on its objects, a denial drops them.</summary>
     public static SnmpVariableOptions Assign(this SnmpVariableOptions variable, params IEnumerable<string> policies)
         => Set(variable, o => { foreach (string policy in policies) o.Policies.Add(policy); });
 
-    /// <summary>Policies this branch is exempt from, by name.</summary>
+    /// <summary>Policies this variable is exempt from, by name.</summary>
     public static SnmpVariableOptions Exempt(this SnmpVariableOptions variable, params IEnumerable<string> policies)
         => Set(variable, o => { foreach (string policy in policies) o.Exempt.Add(policy); });
 
     // ── a watch ──────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>The watch's own cadence, which wins over the tree's wherever the watch is in force.</summary>
-    public static FathomWatchOptions WithInterval(this FathomWatchOptions watch, TimeSpan interval) => Set(watch, o => o.Interval = interval);
+    /// <summary>The sinks this watch feeds, by name.</summary>
+    public static FathomWatchOptions WithSinks(this FathomWatchOptions watch, params IEnumerable<string> sinks)
+        => Set(watch, o => { foreach (string sink in sinks) o.Sinks.Add(sink); });
 
-    /// <summary>How wide to spread this watch's first ticks.</summary>
-    public static FathomWatchOptions WithStagger(this FathomWatchOptions watch, TimeSpan stagger) => Set(watch, o => o.Stagger = stagger);
-
-    /// <summary>What the watch collects.</summary>
-    public static FathomWatchOptions WithObjects(this FathomWatchOptions watch, params IEnumerable<string> objects)
-        => Set(watch, o => { foreach (string name in objects) o.Objects.Add(name); });
-
-    /// <summary>Which devices this watch collects from, wherever the tree put them — writes <c>When</c>.</summary>
+    /// <summary>Which samples this watch admits — writes <c>Where</c>, as code.</summary>
     /// <param name="watch">The watch.</param>
-    /// <param name="predicate">The selection, e.g. <c>t =&gt; t.Tag("role") == "core"</c>.</param>
-    public static FathomWatchOptions Where(this FathomWatchOptions watch, Func<SnmpTarget, bool> predicate)
+    /// <param name="predicate">The condition, e.g. <c>s =&gt; s.Target == "core-1"</c>.</param>
+    public static FathomWatchOptions Where(this FathomWatchOptions watch, Func<SnmpVariableSample, bool> predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);
-        return Set(watch, o => o.Rule = o.Rule is { } already ? target => already(target) && predicate(target) : predicate);
+        return Set(watch, o => o.Rule = o.Rule is { } already ? sample => already(sample) && predicate(sample) : predicate);
     }
 
-    /// <summary>The same selection written as text — what a configuration has, since a file cannot hold a lambda.</summary>
+    /// <summary>The same condition written as text — what a configuration has, since a file cannot hold a lambda.</summary>
     /// <param name="watch">The watch.</param>
-    /// <param name="predicate">The selection, e.g. <c>Tag("role") == "core"</c>.</param>
+    /// <param name="predicate">The condition, e.g. <c>Object.Name.StartsWith("if")</c>.</param>
     public static FathomWatchOptions Where(this FathomWatchOptions watch, string predicate)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(predicate);
         return Set(watch, o => o.Where = o.Where is { Length: > 0 } already ? $"({already}) && ({predicate})" : predicate);
     }
 
-    /// <summary>A rule on the data: when a sample this watch collects says this, log that.</summary>
+    /// <summary>A rule on the data: when a sample this watch admits says this, log that.</summary>
     public static FathomWatchOptions Rule(this FathomWatchOptions watch, string when, LogLevel level, string message)
         => Set(watch, o => o.Rules.Add(new FathomLogRuleOptions { When = when, Level = level, Message = message }));
 
@@ -563,13 +551,9 @@ public static class FathomConfigurationExtensions
         return Set(add, o => Label(o.Tags, tags));
     }
 
-    /// <summary>Watches a policy puts in force, by name.</summary>
-    public static FathomPolicyAddOptions WithWatches(this FathomPolicyAddOptions add, params IEnumerable<string> watches)
-        => Set(add, o => { foreach (string watch in watches) o.Watches.Add(watch); });
-
-    /// <summary>A branch a policy adds to the devices it selects.</summary>
-    public static FathomPolicyAddOptions Variable(this FathomPolicyAddOptions add, string oidPrefix, Action<SnmpVariableOptions>? configure = null)
-        => Set(add, o => o.Variables.Add(NewVariable(oidPrefix, configure)));
+    /// <summary>A variable a policy adds to the devices it selects: what they poll as well.</summary>
+    public static FathomPolicyAddOptions Variable(this FathomPolicyAddOptions add, string @object, Action<SnmpVariableOptions>? configure = null)
+        => Set(add, o => o.Variables.Add(NewVariable(@object, configure)));
 
     // ── a channel block, a channel profile, a receiver, an agent, the logging ────────────────────
 
@@ -670,9 +654,10 @@ public static class FathomConfigurationExtensions
         return target;
     }
 
-    private static SnmpVariableOptions NewVariable(string oidPrefix, Action<SnmpVariableOptions>? configure)
+    private static SnmpVariableOptions NewVariable(string @object, Action<SnmpVariableOptions>? configure)
     {
-        var variable = new SnmpVariableOptions { OidPrefix = oidPrefix };
+        ArgumentException.ThrowIfNullOrWhiteSpace(@object);
+        var variable = new SnmpVariableOptions { Objects = { @object } };
         configure?.Invoke(variable);
         return variable;
     }

@@ -114,12 +114,12 @@ fights the wire. Efficiency on the transport and ergonomics for the caller are t
   the response bubbles *back up* — so a handler sees the call **out and in**. Handlers are therefore a
   **channel** concern; provide them on the channel (decorators today; a full out/in pipeline is the same seam).
 - **Events come after, above the channel.** The monitor (`node.Observe(plan)` → `FathomMonitor`, and the
-  configuration's `Watches:` as the `FathomDataPlane`) sits on top and turns the results the handlers let
+  configuration's `Variables:` as the `FathomDataPlane`, its `Watches:` named views of it) sits on top and turns the results the handlers let
   through into a **stream of samples** that merges up the tree; a consumer reads it with `await foreach` and
   the BCL's async LINQ (`Where`/`GroupBy`) and `Windows`, bridging to Rx itself if it wants push. An event can't
   precede an exchange — the handler chain runs first, the sample is derived from its outcome.
 - **The adaptive loop:** because a handler sits in the data path, it can react to what flows through by
-  registering a new subscription, poll-group, or policy — feeding back from the base up into the `Watches:`
+  registering a new subscription, poll-group, or policy — feeding back from the base up into the `Variables:`
   config. That is the mesh adapting to what it observes (see the architecture diagram).
 
 ## 1. Compose with decorators over interfaces — not pipeline frameworks
@@ -434,7 +434,7 @@ collection is wrong.
   correlation circuit (TCS keyed by request-id).
 - **A stream** (traps, walks, polling) is an `IAsyncEnumerable<T>`; a query over it is the BCL's async LINQ;
   push is the consumer's own bridge. `node.Observe(plan)` is a running `FathomMonitor`, the configuration's
-  `Watches:` are the `FathomDataPlane`, and the notification receiver (`ISnmpNotificationReceiver`) *is* an
+  `Variables:` are the `FathomDataPlane` (its `Watches:` views of it), and the notification receiver (`ISnmpNotificationReceiver`) *is* an
   `IAsyncEnumerable<SnmpNotification>` — there is no ambient `Samples` stream. Every reader has its own bounded
   `System.Threading.Channels` channel: a monitor's reader holds 1024 samples, `DropOldest`; a receiver's is
   shaped by a declared `FathomStreamPolicy` (`Wait`, `DropOldest`, `DropNewest`, and it reports what it
@@ -511,8 +511,8 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     "a thing that arrives over time" is the language's async stream, and `Observe` returns it running.
     **`Observe`/`FathomMonitor` is the one word for continuous observation in C#.** The shell and the file say
     *watch*: PowerShell's `Watch-SnmpValue` (`Watch` is an approved verb, "continually inspects or monitors a
-    resource for changes"), the CLI's `fathom watch`, and the configuration's `Watches:` section, which is the
-    `FathomDataPlane`; *watching* is the practice, and *watcher* is never a type. `IOptionsMonitor<T>` is the
+    resource for changes"), the CLI's `fathom watch`, and the configuration's `Watches:` section, named views of the
+    `FathomDataPlane` its `Variables:` pull; *watching* is the practice, and *watcher* is never a type. `IOptionsMonitor<T>` is the
     BCL's, untouched. **Reach for the BCL name before minting your own** — a filter is `Where`, a per-key feed is
     `GroupBy`, over the BCL's async LINQ; a change feed (`DistinctUntilChanged`) or a cooldown (`Throttle`) is
     Rx's, over the consumer's own bridge; the deleted `Deltas`/`OnlyChanges`/`When`/`OnTrap` were all bespoke

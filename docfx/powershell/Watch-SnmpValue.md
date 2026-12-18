@@ -10,23 +10,23 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-The context's plane, live: every sample its watches produce, until stopped.
+The context's plane, live: every sample its variables pull, or what one watch lets through, until stopped.
 
 ## SYNTAX
 
 ```
-Watch-SnmpValue [[-Where] <String>] [-First <Int32>] [<CommonParameters>]
+Watch-SnmpValue [[-Where] <String>] [-Watch <String>] [-First <Int32>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Watch-SnmpValue reads the context's plane: the one observation the configuration's `Watches:` section declares, started with the context and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the watches say.
+Watch-SnmpValue reads the context's plane: the one observation of everything the configuration's variables pull, started with the context and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the variables say (`Variables:` on an environment, scope or target).
 
--Where filters the samples in the plane's own grammar, a predicate over the sample (`Target == "core-1"`, `Object.Name == "ifOperStatus.2"`, `Value.ToInt64() == 2`), compiled once and applied before a sample reaches the pipeline.
+-Watch reads one of the configuration's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples in the plane's own grammar, a predicate over the sample (`Target == "core-1"`, `Object.Name == "ifOperStatus.2"`, `Value.ToInt64() == 2`), compiled once and applied before a sample reaches the pipeline.
 
 While it waits for the next sample, Watch-SnmpValue writes what the context logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the configuration's Logging section filters out is not written; about_Fathom (WHAT THE CONTEXT LOGS) has the whole mapping.
 
-A context that watches nothing has no plane, and Watch-SnmpValue says so. Give it a watch first: `Set-FathomContext -Watches @{ ... }`, Add-FathomWatch on a configuration, or `Watches:` in the file.
+A context that pulls nothing has no plane, and Watch-SnmpValue says so. Give a level a variable first: `Set-FathomContext -Environments @{ lab = @{ Variables = ... } }`, Add-FathomEnvironment, Add-FathomScope or Add-SnmpTarget -Variables on a configuration, or `Variables:` in the file.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -34,7 +34,7 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-Set-FathomContext -Watches @{ system = @{ Objects = @('sysName'); Interval = '1s' } }
+Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('sysName') } ) } }
 Watch-SnmpValue -First 2 | Sort-Object -Property Target
 ```
 
@@ -45,11 +45,11 @@ core-1             sysName.0                    core-1
 core-2             sysName.0                    core-2
 ```
 
-A watch written into the lab's context, then the first two samples the plane produces, one from each switch (sorted, since which arrives first varies).
+A variable written into the lab's environment, then the first two samples the plane produces, one from each switch (sorted, since which arrives first varies).
 
 ### EXAMPLE 2
 ```powershell
-Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus'); Interval = '1s' } }
+Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('ifOperStatus') } ) } }
 Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value
 ```
 
@@ -63,30 +63,30 @@ Only the samples that match: a port whose ifOperStatus is 2. The predicate is th
 
 ### EXAMPLE 3
 ```powershell
-(Get-FathomContext).Options.Watches.Keys
+(Get-FathomContext).Options.Environments['lab'].Variables.Objects
 Watch-SnmpValue -Where 'Target == "core-2" && Object.Name == "ifOperStatus.2"' -First 1 | ForEach-Object -Process { '{0} {1} is {2}' -f $_.Target, $_.Object.Name, $_.Value }
 ```
 
 ```Output
-ports
+ifOperStatus
 core-2 ifOperStatus.2 is up
 ```
 
-Writing `-Watches` in place replaced the section, so the context now watches `ports` alone; the predicate picks one object on one switch.
+A list written in place is the whole list at that place, so the lab now pulls ifOperStatus alone; the predicate picks one object on one switch.
 
 ### EXAMPLE 4
 ```powershell
 $rule = @{ When = 'Object.Name == "ifOperStatus.2" && Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port 2 is down' }
-Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.2'); Interval = '1s'; Rules = @($rule) } }
-$samples = Watch-SnmpValue -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
+Set-FathomContext -Watches @{ ports = @{ Where = 'Object.Name == "ifOperStatus.2"'; Rules = @($rule) } }
+$samples = Watch-SnmpValue -Watch ports -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message
 ```
 
 ```Output
-port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-04T14:04:48.8645250+00:00
+port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T04:10:35.1154541+00:00
 ```
 
-A rule on the watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.
+A rule on a watch, read through that watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.
 
 ### EXAMPLE 5
 ```powershell
@@ -106,14 +106,14 @@ Watch-SnmpValue -First 1
 ```
 
 ```Output
-Watch-SnmpValue: the context watches nothing: give it a watch (Add-FathomWatch, or Watches: in the configuration) before watching its values
+Watch-SnmpValue: the context pulls nothing: give a level or target a variable (-Variables, or Variables: in the configuration) before watching its values
 ```
 
-The lab's configuration declares no watches, so its context has no plane to read.
+The lab's configuration pulls nothing, so its context has no plane to read.
 
 ### EXAMPLE 7
 ```powershell
-Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysName -Interval 1s | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
+Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomEnvironment -Name lab -Variables sysName -Interval 1s | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
 Get-Content -Path ./fathom.yaml
 Set-FathomContext -Path ./fathom.yaml
 Watch-SnmpValue -First 2 | Sort-Object -Property Target
@@ -123,6 +123,7 @@ Watch-SnmpValue -First 2 | Sort-Object -Property Target
 Fathom:
   Environments:
     lab:
+      Interval: 00:00:01
       Timeout: 00:00:02
       Retries: 1
       Community: public
@@ -133,11 +134,9 @@ Fathom:
             Name: core-1
           - Address: 127.0.0.1:1162
             Name: core-2
-  Watches:
-    system:
-      Objects:
-      - sysName
-      Interval: 00:00:01
+      Variables:
+      - Objects:
+        - sysName
 
 Target             Object                       Value
 ------             ------                       -----
@@ -145,7 +144,7 @@ core-1             sysName.0                    core-1
 core-2             sysName.0                    core-2
 ```
 
-The watch of Example 1 as a file says it: the lab's configuration with a `Watches:` section, and the context that follows the file has a plane to read.
+The variable of Example 1 as a file says it: the lab's environment with a `Variables:` list, and the context that follows the file has a plane to read.
 
 ## PARAMETERS
 
@@ -159,6 +158,21 @@ Aliases:
 
 Required: False
 Position: 0
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Watch
+The configuration's watch to read, by name (tab-completes from the context): only the samples its condition lets through. A name the configuration does not declare is refused, naming the watches it has. The whole plane when not given.
+
+```yaml
+Type: String
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
 Default value: None
 Accept pipeline input: False
 Accept wildcard characters: False

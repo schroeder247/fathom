@@ -187,7 +187,8 @@ await foreach (SnmpVariableSample down in plane.Where("Value.ToInt64() == 2"))
     Console.WriteLine($"{down.Target}: {down.Object.Name} is down");
 ```
 
-In a container the configuration's `Watches` declare it and `FathomContext.Plane` hands it out.
+In a container the configuration's `Variables` declare what it pulls, its `Watches` are named views of it
+(`plane.Watch(name)`), and `FathomContext.Plane` hands it out.
 **Composes into** rules (`Log(logger, rules)`), served twins (`Serve(...)`), the health check, the status.
 
 ## 10. `ISnmpListener`: an agent

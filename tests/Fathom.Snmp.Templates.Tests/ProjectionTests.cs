@@ -18,15 +18,16 @@ public sealed class ProjectionTests
     { "Fathom": {
         "Policies": { "drowning": { "Observed": "Object.Name == \"hrStorageUsed\" && Value.ToInt64() > 90", "Holds": "00:05:00", "Effect": "Deny" } },
         "Watches": {
-            "system": { "Objects": [ "sysName.0", "sysUpTime.0" ], "Interval": "00:05:00",
-                        "Rules": [ { "When": "Object.Name == \"sysName.0\" && Value.ToString(null).Contains(\"lab\")", "Level": "Information", "Message": "a lab box" } ] },
-            "ports":  { "Objects": [ "ifTable" ], "Interval": "00:00:30",
-                        "Rules": [ { "When": "Object.Name == \"ifOperStatus\" && Value.ToInt64() == 2", "Level": "Warning", "Message": "port is down" } ] },
-            "storage": { "Objects": [ "hrStorageTable" ], "Where": "Tag(\"role\") == \"server\"" } },
+            "system": { "Rules": [ { "When": "Object.Name == \"sysName.0\" && Value.ToString(null).Contains(\"lab\")", "Level": "Information", "Message": "a lab box" } ] },
+            "ports":  { "Rules": [ { "When": "Object.Name == \"ifOperStatus\" && Value.ToInt64() == 2", "Level": "Warning", "Message": "port is down" } ] } },
         "Environments": { "lab": {
+            "Policies": [ "drowning" ],
+            "Variables": [ { "Name": "system", "Objects": [ "sysName.0", "sysUpTime.0" ], "Interval": "00:05:00" },
+                           { "Name": "ports", "Objects": [ "ifTable" ], "Interval": "00:00:30" } ],
             "Targets": [ { "Name": "core-1", "Address": "10.0.0.1", "Tags": { "role": "core", "site": "dc-a" } },
                          { "Name": "core-2", "Address": "10.0.0.2", "Tags": { "role": "core" } },
-                         { "Name": "srv-1",  "Address": "10.0.0.9:1161", "Version": "V1", "Tags": { "role": "server" } } ] } } } }
+                         { "Name": "srv-1",  "Address": "10.0.0.9:1161", "Version": "V1", "Tags": { "role": "server" },
+                           "Variables": [ { "Name": "storage", "Objects": [ "hrStorageTable" ] } ] } ] } } } }
     """;
 
     private static (FathomEnvironments Root, FathomConfiguration Configuration) Built()
@@ -232,8 +233,8 @@ public sealed class ProjectionTests
     {
         IConfigurationSection section = new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("""
             { "Fathom": {
-                "Watches": { "system": { "Objects": [ "sysName.0" ], "Rules": [ { "When": "Value.ToString(null).Length > 3", "Message": "long" } ] } },
-                "Environments": { "lab": { "Targets": [ { "Name": "core-1", "Address": "10.0.0.1" } ] } } } }
+                "Watches": { "system": { "Rules": [ { "When": "Value.ToString(null).Length > 3", "Message": "long" } ] } },
+                "Environments": { "lab": { "Variables": [ { "Objects": [ "sysName.0" ] } ], "Targets": [ { "Name": "core-1", "Address": "10.0.0.1" } ] } } } }
             """))).Build().GetSection("Fathom");
         await using FathomEnvironments root = FathomConfiguration.Build(section);
 
@@ -269,20 +270,21 @@ public sealed class ProjectionTests
 
         FathomConfiguration imported = ZabbixTemplateImporter.Import(first);
 
-        Assert.Equal(["ifTable", "system"], imported.Watches.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal(TimeSpan.FromSeconds(30), imported.Watches["ifTable"].Interval);
-        Assert.Equal(["ifTable"], imported.Watches["ifTable"].Objects);
-        Assert.Equal(["sysName.0", "sysUpTime.0"], imported.Watches["system"].Objects.Order(StringComparer.Ordinal));
-        FathomLogRuleOptions down = Assert.Single(imported.Watches["ifTable"].Rules);
-        Assert.Equal("Object.Name == \"ifOperStatus\" && Value.ToInt64() == 2", down.When);
-        Assert.Equal("port is down", down.Message);
-        Assert.Equal("Object.Name == \"sysName.0\" && Value.ToString(null).Contains(\"lab\")", Assert.Single(imported.Watches["system"].Rules).When);
-
         SnmpTargetOptions core = Assert.Single(imported.Environments["lab"].Targets);
         Assert.Equal("core-1", core.Name);
         Assert.Equal("10.0.0.1", core.Address);
         Assert.Equal("dc-a", core.Tags["site"]);
-        Assert.Equal(["ifTable", "system"], core.Watches.Order(StringComparer.Ordinal));
+        Assert.Equal(["ifTable", "system"], core.Variables.Select(v => v.Name!).Order(StringComparer.Ordinal));   // a template is what the host pulls
+        SnmpVariableOptions ifTable = core.Variables.Single(v => v.Name == "ifTable"), system = core.Variables.Single(v => v.Name == "system");
+        Assert.Equal(TimeSpan.FromSeconds(30), ifTable.Interval);
+        Assert.Equal(["ifTable"], ifTable.Objects);
+        Assert.Equal(["sysName.0", "sysUpTime.0"], system.Objects.Order(StringComparer.Ordinal));
+
+        Assert.Equal(["Fathom - ports", "Fathom - system"], imported.Watches.Keys.Order(StringComparer.Ordinal));   // its triggers, named for their template
+        FathomLogRuleOptions down = Assert.Single(imported.Watches["Fathom - ports"].Rules);
+        Assert.Equal("Object.Name == \"ifOperStatus\" && Value.ToInt64() == 2", down.When);
+        Assert.Equal("port is down", down.Message);
+        Assert.Equal("Object.Name == \"sysName.0\" && Value.ToString(null).Contains(\"lab\")", Assert.Single(imported.Watches["Fathom - system"].Rules).When);
 
         // Round trip: the imported plan, composed and exported, says the same things.
         await using FathomEnvironments again = FathomConfiguration.Build(FathomConfiguration.ToConfiguration((System.Collections.IDictionary)FathomConfiguration.ToDictionary(imported)));

@@ -10,9 +10,9 @@
       <command:noun>FathomEnvironment</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Add-FathomEnvironment writes the entry `Environments:&lt;Name&gt;` into the configuration it is given and hands the configuration on. The words it writes — community, version, v3 user, timeout, retries, interval — are the environment's, and every scope and target beneath it inherits them unless a nearer level says otherwise. -Bind gives the environment sockets of its own, bound to that address.
+      <maml:para>Add-FathomEnvironment writes the entry `Environments:&lt;Name&gt;` into the configuration it is given and hands the configuration on. The words it writes — community, version, v3 user, timeout, retries, interval — are the environment's, and every scope and target beneath it inherits them unless a nearer level says otherwise. -Bind gives the environment sockets of its own, bound to that address. -Variables says what every target in the environment pulls, one variable per object, and -Policies assigns entries of the configuration's `Policies:` section, by name, to everything in it; a policy no level assigns is in force nowhere.
 
-The cmdlet writes; it never removes. When the configuration already declares the environment, only the words given on this call are written and the rest stay as they were, so a second call adds to the first. A word not given is not written at all, so the level above (or the SDK's default) decides it.
+The cmdlet writes; it never removes. When the configuration already declares the environment, only the words given on this call are written and the rest stay as they were, so a second call adds to the first; the objects in -Variables and the names in -Policies are added to the ones it has. A word not given is not written at all, so the level above (or the SDK's default) decides it.
 
 With no configuration on the pipeline and no -Configuration, the cmdlet starts from a new, empty one. An environment with no words, no scopes and no targets is not written when the configuration becomes a file or is copied.
 
@@ -91,6 +91,22 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Variables</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Policies</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Configuration</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">FathomConfiguration</command:parameterValue>
@@ -152,6 +168,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Policies</maml:name>
+        <maml:description>
+          <maml:para>Names of entries in the configuration's `Policies:` section to assign to everything in the environment. The names must be declared (Add-FathomPolicy) by the time the configuration becomes the context. Added to the names the environment already has.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Retries</maml:name>
         <maml:description>
           <maml:para>How many times a target beneath asks again after a timeout.</maml:para>
@@ -179,6 +205,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Variables</maml:name>
+        <maml:description>
+          <maml:para>What every target in the environment pulls: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, polled at the environment's interval. Names tab-complete from the context's MIB. Added to the variables the environment already has.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -339,7 +375,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
       <maml:para>Add-FathomPolicy writes the entry `Policies:&lt;Name&gt;` into the configuration it is given and hands the configuration on. A policy is the configuration's second axis: where a scope groups targets by where they sit, a policy selects them by what they are — -When is a condition over the target (its name, address, tags, and what it said about itself when identified) — and states what holds for the ones it selects:
 
 - `Modify` (the default) sets connection and cadence words from -Set, over whatever the tree gave the target.
-- `Append` adds tags and Watches entries from -Add.
+- `Append` adds tags and variables (what the target pulls) from -Add.
 - `Deny` leaves the target out: it is not composed and not polled.
 - `Audit` changes nothing and logs -Message at -Level.
 
@@ -453,7 +489,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Add</maml:name>
         <maml:description>
-          <maml:para>What an Append policy adds, as a hashtable: `Watches`, one name or several, of entries in the configuration's `Watches:` section; `Tags`, a hashtable of labels. Other keys are ignored.</maml:para>
+          <maml:para>What an Append policy adds, as a hashtable: `Variables`, one object or several (MIB names, tables or OIDs), each a variable the selected targets pull; `Tags`, a hashtable of labels. Other keys are ignored.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable</command:parameterValue>
         <dev:type>
@@ -621,8 +657,13 @@ Set-FathomContext -Properties $configuration
         <dev:remarks>
           <maml:para>Name   Timeout  Retries Tags
 ----   -------  ------- ----
-core-1 00:00:02       1 {[role, core]}
-core-2 00:00:01       3 {[role, core]}</maml:para>
+core-1 00:00:02       1 {}
+core-2 00:00:02       1 {}
+
+WARNING: Fathom:Policies:core: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
+WARNING: Fathom:Policies:slow: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
+WARNING: Fathom:Policies:core: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
+WARNING: Fathom:Policies:slow: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for</maml:para>
           <maml:para>Two policies over the lab, assigned nowhere and so in force everywhere: both switches gain the tag, and core-2 alone has its timeout and retries set over the environment's.</maml:para>
         </dev:remarks>
       </command:example>
@@ -636,7 +677,15 @@ Set-FathomContext -Properties $configuration
         <dev:remarks>
           <maml:para>Target Object    Value
 ------ ------    -----
-core-1 sysName.0 core-1</maml:para>
+core-1 sysName.0 core-1
+core-2 sysName.0 core-2
+
+WARNING: Fathom:Policies:core: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
+WARNING: Fathom:Policies:off: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
+WARNING: Fathom:Policies:slow: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
+WARNING: Fathom:Policies:core: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
+WARNING: Fathom:Policies:off: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
+WARNING: Fathom:Policies:slow: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for</maml:para>
           <maml:para>A Deny policy leaves core-2 out of the context: reading every target reads core-1 alone.</maml:para>
         </dev:remarks>
       </command:example>
@@ -646,7 +695,7 @@ core-1 sysName.0 core-1</maml:para>
         </maml:introduction>
         <dev:code>$configuration = New-FathomConfiguration |
     Add-FathomPolicy -Name flapping -Observed 'Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2' -Holds 5m -Effect Audit -Message 'a port is down' -Level Error |
-    Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Watches = 'neighbours'; Tags = @{ lldp = 'yes' } }
+    Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Variables = 'lldpRemTable'; Tags = @{ lldp = 'yes' } }
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml</dev:code>
         <dev:remarks>
@@ -665,8 +714,9 @@ Get-Content -Path ./fathom.yaml</dev:code>
       Add:
         Tags:
           lldp: yes
-        Watches:
-        - neighbours</maml:para>
+        Variables:
+        - Objects:
+          - lldpRemTable</maml:para>
           <maml:para>An Audit policy that reacts to samples and stays in force five minutes after the last one that matched, and an Append policy over what a device said it implements, which needs the device identified (Get-SnmpIdentity, Set-SnmpIdentify).</maml:para>
         </dev:remarks>
       </command:example>
@@ -726,9 +776,9 @@ Get-Content -Path ./fathom.yaml</dev:code>
 
 The cmdlet accepts a path of several segments (`dc-a/rack-4`; `\` and `:` separate segments too) and writes a scope inside a scope for it: the targets beneath take the nearest level's words. To group targets across scopes, give them a tag (Add-SnmpTarget -Tags) and select on it with a policy (Add-FathomPolicy -When).
 
-The scope holds the same words an environment does — community, version, v3 user, timeout, retries, interval — and the targets beneath inherit them, the nearest level's word taking precedence. -Watches and -Policies assign entries of the configuration's `Watches:` and `Policies:` sections, by name, to every target beneath; the names must be declared in the configuration (Add-FathomWatch, Add-FathomPolicy) by the time it becomes the context, or Set-FathomContext refuses it naming the one that is missing. -Discover makes the scope find its targets instead of listing them.
+The scope holds the same words an environment does — community, version, v3 user, timeout, retries, interval — and the targets beneath inherit them, the nearest level's word taking precedence. -Variables says what the targets beneath pull: each object (a MIB name or OID; a whole table such as `ifTable` too) is a variable of the scope, polled at the scope's interval, and adds to what the levels above pull. -Policies assigns entries of the configuration's `Policies:` section, by name, to every target beneath; the names must be declared in the configuration (Add-FathomPolicy) by the time it becomes the context, or Set-FathomContext refuses it naming the one that is missing. -Discover makes the scope find its targets instead of listing them.
 
-The cmdlet writes; it never removes. When the scope already exists, only the words given on this call are written, and the names in -Watches and -Policies are added to the ones it has.
+The cmdlet writes; it never removes. When the scope already exists, only the words given on this call are written, and the objects in -Variables and the names in -Policies are added to the ones it has.
 
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
@@ -805,7 +855,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Watches</maml:name>
+          <maml:name>Variables</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
           <dev:type>
@@ -882,7 +932,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Interval</maml:name>
         <maml:description>
-          <maml:para>How often the targets beneath are polled, for the Watches entries assigned to them that do not state their own: seconds (`30`), a number with a unit (`30s`, `5m`), or a timespan.</maml:para>
+          <maml:para>How often the targets beneath are polled, for the variables that do not state their own: seconds (`30`), a number with a unit (`30s`, `5m`), or a timespan.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
         <dev:type>
@@ -950,6 +1000,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Variables</maml:name>
+        <maml:description>
+          <maml:para>What the targets beneath pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each. Names tab-complete from the context's MIB. Added to the variables the scope already has.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Version</maml:name>
         <maml:description>
           <maml:para>The protocol version every target beneath inherits: `V1`, `V2c` or `V3`; also the version -Discover probes with when given on the same call.</maml:para>
@@ -962,16 +1022,6 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">SnmpVersion</command:parameterValue>
         <dev:type>
           <maml:name>SnmpVersion</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Watches</maml:name>
-        <maml:description>
-          <maml:para>Names of entries in the configuration's `Watches:` section to assign to every target beneath. Added to the names the scope already has.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
-        <dev:type>
-          <maml:name>String[]</maml:name>
         </dev:type>
       </command:parameter>
     </command:parameters>
@@ -1058,7 +1108,7 @@ core-1</maml:para>
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a -Watches system
+        <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a -Policies lldp-capable
 Set-FathomContext -Properties $configuration
 Get-SnmpValue -Target core-1 -Object sysName | Format-Table Target, Object, Value</dev:code>
         <dev:remarks>
@@ -1067,8 +1117,8 @@ Get-SnmpValue -Target core-1 -Object sysName | Format-Table Target, Object, Valu
 core-1 sysName.0 core-1
 
 Set-FathomContext: the Fathom configuration is not usable:
-  • Fathom:Environments:lab:Scopes:dc-a:Watches: names watch 'system', which the configuration does not declare</maml:para>
-          <maml:para>A scope that assigns a Watches entry the configuration does not declare is refused when the configuration becomes the context, and the previous context stays.</maml:para>
+  • Fathom:Environments:lab:Scopes:dc-a:Policies: names policy 'lldp-capable', which the configuration does not declare</maml:para>
+          <maml:para>A scope that assigns a policy the configuration does not declare is refused when the configuration becomes the context, and the previous context stays.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -1076,8 +1126,7 @@ Set-FathomContext: the Fathom configuration is not usable:
         <maml:introduction>
         </maml:introduction>
         <dev:code>$configuration = New-FathomConfiguration |
-    Add-FathomWatch -Name system -Objects sysName -Interval 30s |
-    Add-FathomScope -Environment lab -Path dc-a -Watches system |
+    Add-FathomScope -Environment lab -Path dc-a -Variables sysName -Interval 30s |
     Add-FathomScope -Environment lab -Path edge -Community public -Discover 10.40.0.0/30
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
 Get-Content -Path ./fathom.yaml</dev:code>
@@ -1087,19 +1136,16 @@ Get-Content -Path ./fathom.yaml</dev:code>
     lab:
       Scopes:
         dc-a:
-          Watches:
-          - system
+          Interval: 00:00:30
+          Variables:
+          - Objects:
+            - sysName
         edge:
           Community: public
           Discover:
             Service: 10.40.0.0/30
-            Community: public
-  Watches:
-    system:
-      Objects:
-      - sysName
-      Interval: 00:00:30</maml:para>
-          <maml:para>A scope that assigns the `system` entry to every target beneath it, and a scope that discovers its targets by sweeping a network; the community given on the same call goes to the discovery too.</maml:para>
+            Community: public</maml:para>
+          <maml:para>A scope whose targets pull sysName every 30 seconds, and a scope that discovers its targets by sweeping a network; the community given on the same call goes to the discovery too.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -1315,8 +1361,8 @@ Get-Content -Path ./fathom.yaml</dev:code>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration |
-    Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 30s |
-    Add-FathomScope -Environment lab -Path dc-a -Watches system |
+    Add-FathomScope -Environment lab -Path dc-a -Variables sysName, sysUpTime -Interval 30s |
+    Add-FathomWatch -Name system -Sinks names |
     Add-FathomSink -Name names -Kind log -Where 'Object.Name == "sysName.0"' -Settings @{ Level = 'Warning' }
 Set-FathomContext -Properties $configuration
 (Get-FathomContext).Options.Sinks['names'] | Format-List Kind, Where, Settings</dev:code>
@@ -1324,7 +1370,7 @@ Set-FathomContext -Properties $configuration
           <maml:para>Kind     : log
 Where    : Object.Name == "sysName.0"
 Settings : {[Level, Warning]}</maml:para>
-          <maml:para>The same sink over the lab's plane, beside a watch assigned to `dc-a`: it takes only the `sysName.0` samples, and the context's bound configuration holds it.</maml:para>
+          <maml:para>The same sink over the lab's plane, fed by the watch `system` over what `dc-a` pulls: it takes only the `sysName.0` samples, and the context's bound configuration holds it.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -1370,17 +1416,17 @@ Set-FathomContext -Properties $configuration</dev:code>
     <command:details>
       <command:name>Add-FathomWatch</command:name>
       <maml:description>
-        <maml:para>Write an entry into the configuration's Watches section: which objects to poll, how often, at which targets, and the rules on what comes back.</maml:para>
+        <maml:para>Write an entry into the configuration's Watches section: a named view of the samples the tree pulls, the sinks it feeds, and the rules on what it sees.</maml:para>
       </maml:description>
       <command:verb>Add</command:verb>
       <command:noun>FathomWatch</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Add-FathomWatch writes the entry `Watches:&lt;Name&gt;` into the configuration it is given and hands the configuration on. The entry is the plan the context's plane polls: the objects (MIB names or OIDs; whole tables such as `ifTable` too), the interval and stagger, an optional -Where condition over the target, and -Rules that log a message when a sample matches.
+      <maml:para>Add-FathomWatch writes the entry `Watches:&lt;Name&gt;` into the configuration it is given and hands the configuration on. A watch polls nothing: what is pulled, and how often, is what the levels' variables say (Add-FathomEnvironment, Add-FathomScope or Add-SnmpTarget -Variables). A watch is a subscription to those samples: -Where narrows them, -Sinks names the sinks it feeds, and -Rules log a message when a sample matches.
 
-An entry is polled at the targets it is assigned to: by name on a scope or a target (Add-FathomScope -Watches, Add-SnmpTarget -Watches), or by a policy that appends it (Add-FathomPolicy -Effect Append -Add @{ Watches = ... }). Once the configuration is the context, the plane polls it and `(Get-FathomContext).Plane.Current` holds the latest sample of every object.
+Once the configuration is the context, `Watch-SnmpValue -Watch &lt;Name&gt;` reads the watch's stream, and each sink named in -Sinks receives what the watch lets through. A sink no watch names receives nothing, and the context warns about it.
 
-The cmdlet writes; it never removes. When the configuration already declares the name, the objects given are added to the ones it has, the rules are appended, and -Interval, -Stagger and -Where replace theirs only when given.
+The cmdlet writes; it never removes. When the configuration already declares the name, the sinks and rules given are added to the ones it has, and -Where replaces its condition only when given.
 
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
@@ -1395,36 +1441,20 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
             <maml:name>String</maml:name>
           </dev:type>
         </command:parameter>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
-          <maml:name>Objects</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
-          <dev:type>
-            <maml:name>String[]</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Interval</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">timespan</command:parameterValue>
-          <dev:type>
-            <maml:name>TimeSpan</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Stagger</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">timespan</command:parameterValue>
-          <dev:type>
-            <maml:name>TimeSpan</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
           <maml:name>Where</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
           <dev:type>
             <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Sinks</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
@@ -1456,40 +1486,20 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>FathomConfiguration</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Interval</maml:name>
-        <maml:description>
-          <maml:para>How often the objects are polled, over the interval the level they are assigned to gives: seconds (`30`), a number with a unit (`30s`, `5m`), or a timespan (`00:00:30`).</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
-        <dev:type>
-          <maml:name>TimeSpan</maml:name>
-        </dev:type>
-      </command:parameter>
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
         <maml:name>Name</maml:name>
         <maml:description>
-          <maml:para>The entry's name: the key under `Watches:` in the configuration, and the name -Watches assigns by. Writing a name the configuration already has adds to that entry.</maml:para>
+          <maml:para>The entry's name: the key under `Watches:` in the configuration, and the name Watch-SnmpValue -Watch reads it by. Writing a name the configuration already has adds to that entry.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
-        <maml:name>Objects</maml:name>
-        <maml:description>
-          <maml:para>What to poll: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs. Names tab-complete from the context's MIB. Added to the objects the entry already has.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
-        <dev:type>
-          <maml:name>String[]</maml:name>
-        </dev:type>
-      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Rules</maml:name>
         <maml:description>
-          <maml:para>Rules on the samples, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.</maml:para>
+          <maml:para>Rules on the samples the watch sees, each a hashtable: `When`, a condition over a sample in the plane's grammar (`Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2`); `Level`, a log level by name (`Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`); and `Message`. A missing or unrecognised Level is written as `Information`. Appended to the rules the entry already has.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable[]</command:parameterValue>
         <dev:type>
@@ -1497,19 +1507,19 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Stagger</maml:name>
+        <maml:name>Sinks</maml:name>
         <maml:description>
-          <maml:para>How widely the first ticks are spread across the targets, so that a scope of many targets is not polled all at once: seconds, a number with a unit, or a timespan.</maml:para>
+          <maml:para>The sinks the watch feeds, by name (Add-FathomSink). A sink receives only what the watches that name it let through. Added to the sinks the entry already feeds.</maml:para>
         </maml:description>
-        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
-          <maml:name>TimeSpan</maml:name>
+          <maml:name>String[]</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
         <maml:name>Where</maml:name>
         <maml:description>
-          <maml:para>Which of the targets it is assigned to the entry is polled at, as a condition over the target in the policy grammar: `Tag("role") == "core"`, `Name.StartsWith("edge-")`. Every assigned target when not given.</maml:para>
+          <maml:para>Which samples the watch sees, as a condition over a sample in the plane's grammar: `Object.Name == "ifOperStatus"`, `Scope == "dc-a"`, `Target.StartsWith("edge-")`, `Environment == "lab"`. Every sample when not given. Replaces the condition the entry has.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -1547,16 +1557,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:title>--------- EXAMPLE 1 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>New-FathomConfiguration | Add-FathomWatch -Name system -Objects sysName, sysUpTime | Export-FathomConfiguration -Path ./fathom.yaml
+        <dev:code>New-FathomConfiguration | Add-FathomWatch -Name names -Where 'Object.Name == "sysName.0"' | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml</dev:code>
         <dev:remarks>
           <maml:para>Fathom:
   Watches:
-    system:
-      Objects:
-      - sysName
-      - sysUpTime</maml:para>
-          <maml:para>An entry named `system` that polls two objects at the interval of the level it is assigned to.</maml:para>
+    names:
+      Where: Object.Name == "sysName.0"</maml:para>
+          <maml:para>A watch named `names` that sees the sysName samples only, wherever they are pulled.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -1564,24 +1572,16 @@ Get-Content -Path ./fathom.yaml</dev:code>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration |
-    Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 1s |
-    Add-FathomScope -Environment lab -Path dc-a -Watches system
+    Add-FathomScope -Environment lab -Path dc-a -Variables sysName, sysUpTime -Interval 1s |
+    Add-FathomWatch -Name names -Where 'Object.Name == "sysName.0"'
 Set-FathomContext -Properties $configuration
-Start-Sleep -Seconds 3
-(Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object | Format-Table Target, Object, Value
-(Get-FathomContext).Status | Format-List Polls, Answering, Broken</dev:code>
+Watch-SnmpValue -Watch names -First 2 | Sort-Object -Property Target | Format-Table Target, Object, Value</dev:code>
         <dev:remarks>
-          <maml:para>Target Object            Value
------- ------            -----
-core-1 sysName.0         core-1
-core-1 sysUpTimeInstance 3.04:05:06
-core-2 sysName.0         core-2
-core-2 sysUpTimeInstance 3.04:05:06
-
-Polls     : 2
-Answering : 2
-Broken    : 0</maml:para>
-          <maml:para>Assigned to the scope `dc-a`, the entry is polled at both switches: the plane holds the latest sample of each object, and the status counts the two polls, both answering.</maml:para>
+          <maml:para>Target Object    Value
+------ ------    -----
+core-1 sysName.0 core-1
+core-2 sysName.0 core-2</maml:para>
+          <maml:para>The scope `dc-a` pulls two objects from both switches every second; the watch `names` sees only the sysName samples among them.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -1594,23 +1594,32 @@ Broken    : 0</maml:para>
     Message = 'port is down'
 }
 $configuration = New-FathomConfiguration |
-    Add-FathomWatch -Name ports -Objects ifTable -Interval 30s -Stagger 5s -Where 'Tag("role") == "core"' -Rules $portDown
+    Add-FathomEnvironment -Name lab -Variables ifTable -Interval 30s |
+    Add-FathomWatch -Name ports -Where 'Scope == "dc-a"' -Sinks audit -Rules $portDown |
+    Add-FathomSink -Name audit -Kind log
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml</dev:code>
         <dev:remarks>
           <maml:para>Fathom:
+  Environments:
+    lab:
+      Interval: 00:00:30
+      Variables:
+      - Objects:
+        - ifTable
   Watches:
     ports:
-      Objects:
-      - ifTable
-      Interval: 00:00:30
-      Stagger: 00:00:05
-      Where: Tag("role") == "core"
+      Where: Scope == "dc-a"
+      Sinks:
+      - audit
       Rules:
       - When: Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2
         Level: Warning
-        Message: port is down</maml:para>
-          <maml:para>A whole table every 30 seconds, the first ticks spread over five seconds, at the targets tagged `role=core` only, with a rule that logs a warning for a port whose operational status is down.</maml:para>
+        Message: port is down
+  Sinks:
+    audit:
+      Kind: log</maml:para>
+          <maml:para>The environment pulls the whole interface table every 30 seconds; the watch `ports` sees the samples from the scope `dc-a`, feeds them to the sink `audit`, and logs a warning for a port whose operational status is down.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -1618,13 +1627,13 @@ Get-Content -Path ./fathom.yaml</dev:code>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$configuration = New-FathomConfiguration |
-    Add-FathomWatch -Name system -Objects sysName -Interval 1m |
-    Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 30s
-$configuration.Watches['system'] | Format-List Objects, Interval</dev:code>
+    Add-FathomWatch -Name ports -Where 'Object.Name == "ifOperStatus"' -Sinks audit |
+    Add-FathomWatch -Name ports -Where 'Object.Name == "ifOperStatus" &amp;&amp; Scope == "dc-a"' -Sinks pager
+$configuration.Watches['ports'] | Format-List Where, Sinks</dev:code>
         <dev:remarks>
-          <maml:para>Objects  : {sysName, sysUpTime}
-Interval : 00:00:30</maml:para>
-          <maml:para>A second call with the same name adds the objects the entry does not have yet and replaces its interval.</maml:para>
+          <maml:para>Where : Object.Name == "ifOperStatus" &amp;&amp; Scope == "dc-a"
+Sinks : {audit, pager}</maml:para>
+          <maml:para>A second call with the same name adds the sinks the entry does not feed yet and replaces its condition.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -1766,7 +1775,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Watches</maml:name>
+          <maml:name>Variables</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
           <dev:type>
@@ -1857,7 +1866,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Tags</maml:name>
         <maml:description>
-          <maml:para>Labels on the target, which a policy's or a Watches entry's condition can select on (`Tag("role") == "core"`): a hashtable (`@{ role = 'core'; site = 'dc-a' }`), `key=value` text, or several of them (`'role=core', 'poe'`); a word with no `=` is a tag with an empty value.</maml:para>
+          <maml:para>Labels on the target, which a policy's condition can select on (`Tag("role") == "core"`): a hashtable (`@{ role = 'core'; site = 'dc-a' }`), `key=value` text, or several of them (`'role=core', 'poe'`); a word with no `=` is a tag with an empty value.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -1874,6 +1883,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           <maml:name>String</maml:name>
         </dev:type>
       </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Variables</maml:name>
+        <maml:description>
+          <maml:para>What these targets pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, added to what the levels above pull. Names tab-complete from the context's MIB.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Version</maml:name>
         <maml:description>
@@ -1887,16 +1906,6 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">SnmpVersion</command:parameterValue>
         <dev:type>
           <maml:name>SnmpVersion</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Watches</maml:name>
-        <maml:description>
-          <maml:para>Names of entries in the configuration's `Watches:` section to assign to these targets. The names must be declared (Add-FathomWatch) by the time the configuration becomes the context.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
-        <dev:type>
-          <maml:name>String[]</maml:name>
         </dev:type>
       </command:parameter>
     </command:parameters>
@@ -1994,8 +2003,8 @@ Get-Content -Path ./fathom.yaml</dev:code>
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 1s
-Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1b -Address 127.0.0.1:1161 -Community public -Version V1 -Watches system | Out-Null
+        <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a -Interval 1s
+Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Name core-1b -Address 127.0.0.1:1161 -Community public -Version V1 -Variables sysName, sysUpTime | Out-Null
 Set-FathomContext -Properties $configuration
 Start-Sleep -Seconds 3
 (Get-FathomContext).Plane.Current | Sort-Object -Property Target, Object | Format-Table Target, Object, Value</dev:code>
@@ -2004,7 +2013,7 @@ Start-Sleep -Seconds 3
 ------  ------            -----
 core-1b sysName.0         core-1
 core-1b sysUpTimeInstance 3.04:05:06</maml:para>
-          <maml:para>A second name for core-1's address, with words and a Watches entry of its own: only core-1b is assigned `system`, so it is the only target the plane polls.</maml:para>
+          <maml:para>A second name for core-1's address, with words and variables of its own: only core-1b pulls anything, so it is the only target the plane polls.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -2940,7 +2949,7 @@ Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Watches @{ system = @{ Objects = @('sysName'); Interval = '30s' } }
+        <dev:code>Set-FathomContext -Environments @{ lab = @{ Variables = @( @{ Objects = @('sysName'); Interval = '30s' } ) } }
 (Get-FathomContext).Options | Export-FathomConfiguration -Path ./running.yaml
 Get-Content -Path ./running.yaml</dev:code>
         <dev:remarks>
@@ -2957,11 +2966,10 @@ Get-Content -Path ./running.yaml</dev:code>
             Name: core-1
           - Address: 127.0.0.1:1162
             Name: core-2
-  Watches:
-    system:
-      Objects:
-      - sysName
-      Interval: 00:00:30</maml:para>
+      Variables:
+      - Objects:
+        - sysName
+        Interval: 00:00:30</maml:para>
           <maml:para>The running context's configuration, after a key was written into it in place: its Options are a configuration like any other. A context's Options show its secrets as `***`, as every view of the context does; exported with -IncludeSecret they are written as the context holds them, so the file reads back into the same tree.</maml:para>
         </dev:remarks>
       </command:example>
@@ -2985,10 +2993,10 @@ Name=core-1
 Address=127.0.0.1:1162
 Name=core-2
 
-[Fathom:Watches:system:Objects]
+[Fathom:Environments:lab:Variables:0:Objects]
 0=sysName
 
-[Fathom:Watches:system]
+[Fathom:Environments:lab:Variables:0]
 Interval=00:00:30</maml:para>
           <maml:para>With no -Configuration, the session's own configuration; the extension chooses INI, a section per parent key.</maml:para>
         </dev:remarks>
@@ -3007,8 +3015,8 @@ Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address=127.0.0.1:1161
 Fathom__Environments__lab__Scopes__dc-a__Targets__0__Name=core-1
 Fathom__Environments__lab__Scopes__dc-a__Targets__1__Address=127.0.0.1:1162
 Fathom__Environments__lab__Scopes__dc-a__Targets__1__Name=core-2
-Fathom__Watches__system__Objects__0=sysName
-Fathom__Watches__system__Interval=00:00:30</maml:para>
+Fathom__Environments__lab__Variables__0__Objects__0=sysName
+Fathom__Environments__lab__Variables__0__Interval=00:00:30</maml:para>
           <maml:para>The same configuration as an environment file, for `docker run --env-file`: each key with `:` written `__`, the way a host's environment-variable provider reads it.</maml:para>
         </dev:remarks>
       </command:example>
@@ -3350,7 +3358,7 @@ Get-Content ./core-1.snmprec</dev:code>
     <maml:description>
       <maml:para>With -Target, Export-SnmpTemplate walks -Subtree on the device (the whole of mib-2 when not given), keeps what the device actually answered, and writes it in the format -Format names: a Zabbix template (YAML the Zabbix importer accepts — items for the scalars, a discovery rule with item prototypes for each table) or a Prometheus snmp_exporter generator module (the OIDs to walk, with an ifDescr lookup for tables indexed by ifIndex). A Zabbix template's name is -TemplateName, or the target's own name; a Prometheus module's is -TemplateName, a target's name in the context, or else the device's own `sysName.0` (`fathom` when the walk did not read it) — never the address it was read at.
 
-With -Scope, it walks nothing: it projects a scope of the context's tree (`lab`, `lab/dc-a`, `*`) from its configuration. As Zabbix, that is a host group per scope, a host per target, a template per watch assigned there (named `&lt;TemplateName&gt; - &lt;watch&gt;`, `Fathom - &lt;watch&gt;` when not given — cut by what each collects, as Zabbix's own templates are, so a host links one per concern and devices sharing a watch share its template) and a trigger for each of the watch's rules; an observed policy armed at a device is a trigger in the template whose items it is about, and adds its name to that template's (`Fathom - storage - drowning`). Each host defines the macros its interface uses — `{$SNMP_COMMUNITY}` (placeholder `public`), or for a v3 host `{$SNMPV3_AUTHPASS}`/`{$SNMPV3_PRIVPASS}` beside its security name, level and protocols — and never carries the configuration's secret; as Prometheus, one module (named -TemplateName, or the scope's name) walking what the watches poll. -Subtree, -Community, -Timeout, -Version and -User have no effect on a scope.
+With -Scope, it walks nothing: it projects a scope of the context's tree (`lab`, `lab/dc-a`, `*`) from its configuration. As Zabbix, that is a host group per scope, a host per target, a template per variable pulled there (named `&lt;TemplateName&gt; - &lt;variable&gt;`, `Fathom - &lt;variable&gt;` when not given, a variable without a name going by its first object — cut by what each pulls, as Zabbix's own templates are, so a host links one per concern and devices sharing a variable share its template) and a trigger for each watch rule, in the template whose items it is about; an observed policy armed at a device is a trigger in the template whose items it is about, and adds its name to that template's (`Fathom - storage - drowning`). Each host defines the macros its interface uses — `{$SNMP_COMMUNITY}` (placeholder `public`), or for a v3 host `{$SNMPV3_AUTHPASS}`/`{$SNMPV3_PRIVPASS}` beside its security name, level and protocols — and never carries the configuration's secret; as Prometheus, one module (named -TemplateName, or the scope's name) walking what the variables pull. -Subtree, -Community, -Timeout, -Version and -User have no effect on a scope.
 
 Either way the template is one string, the same on every run for the same input; pipe it to Set-Content. The exporters are the SDK's ZabbixTemplateExporter and PrometheusTemplateExporter; the same export from a variable set or a plan is the C# side of the documentation site.
 
@@ -3584,7 +3592,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>TemplateName</maml:name>
         <maml:description>
-          <maml:para>What to call the template. For a device, the target's own name when not given. For a scope, the prefix of each watch's Zabbix template (`Fathom` when not given) or the Prometheus module's name (the scope's name when not given).</maml:para>
+          <maml:para>What to call the template. For a device, the target's own name when not given. For a scope, the prefix of each variable's Zabbix template (`Fathom` when not given) or the Prometheus module's name (the scope's name when not given).</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -3759,17 +3767,17 @@ Get-Content -Path ./lab-switch.yaml | Where-Object { $_ -match 'template:|key: \
         </maml:introduction>
         <dev:code>$rule = @{ When = 'Object.Name == "ifOperStatus" &amp;&amp; Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' }
 $configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml |
-    Add-FathomWatch -Name ports -Objects ifTable -Interval 30s -Rules $rule |
-    Add-FathomScope -Environment lab -Path dc-a -Watches ports
+    Add-FathomScope -Environment lab -Path dc-a -Variables ifTable -Interval 30s |
+    Add-FathomWatch -Name ports -Rules $rule
 Set-FathomContext -Properties $configuration
 (Export-SnmpTemplate -Scope lab -TemplateName Lab) -split '\r?\n' | Where-Object { $_ -match '^\s*(- host|template:|expression|name: port)' }</dev:code>
         <dev:remarks>
-          <maml:para>    template: Lab - ports
-        expression: last(/Lab - ports/ifOperStatus[{#SNMPINDEX}])=2
+          <maml:para>    template: Lab - ifTable
+        expression: last(/Lab - ifTable/ifOperStatus[{#SNMPINDEX}])=2
         name: port is down ({#SNMPINDEX})
   - host: core-1
   - host: core-2</maml:para>
-          <maml:para>The lab projected: a host per switch, a template for the ports watch the scope is assigned, and the watch's rule as a trigger prototype.</maml:para>
+          <maml:para>The lab projected: a host per switch, a template for the variable the scope pulls, and the watch's rule as a trigger prototype in the template whose items it is about.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -3786,7 +3794,7 @@ Set-FathomContext -Properties $configuration
     - source_indexes:
       - ifIndex
       lookup: ifDescr</maml:para>
-          <maml:para>The same scope as one snmp_exporter module, named after the scope, walking what its watches poll.</maml:para>
+          <maml:para>The same scope as one snmp_exporter module, named after the scope, walking what its variables pull.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -4277,7 +4285,7 @@ Get-SnmpValue -Target core-1 -Object sysName | ForEach-Object -Process { [string
     <maml:description>
       <maml:para>A runspace has one context from the moment anything asks for one (the empty configuration, realised: no targets, no plane, the standard MIB) until Set-FathomContext says otherwise. Get-FathomContext returns it, and writes a warning when the file the context follows was saved with a change that was not taken (the reason is $ctx.ConfigurationError).
 
-The context is the SDK's FathomContext. It reads like configuration, by key path (`$ctx['Environments:lab:Timeout']`, `$ctx['Environments:lab:Scopes:dc-a:Targets:0:Address']`, `$ctx.GetSection('Watches')`), and what the configuration made is on it: Environments (the tree; `$ctx.Environments.Targets['core-1']` is a target node, `$ctx.Environments['lab'].Scopes['dc-a']` a scope, `$ctx.Environments.Targets` every target node), Plane (the observation the configuration's `Watches:` section declares, or `$null` without one), Status (what the plane's polls know about themselves: Polls, Answering, Broken, Ticks, Failures, LastTickAt, LastDuration, LastFailureAt, LastFailure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), Mib (the MIB names resolve against), Options (the configuration bound and validated, a FathomConfiguration like the one Import-FathomConfiguration returns), Files (the files the configuration was read from, as full paths) and ToDictionary() (the configuration as a plain tree). Shown on its own, a context is a summary: its files, any configuration error, its environments and targets, how its polls are going, its receivers and agents, and how many modules its MIB has; `Format-List *` shows everything on it.
+The context is the SDK's FathomContext. It reads like configuration, by key path (`$ctx['Environments:lab:Timeout']`, `$ctx['Environments:lab:Scopes:dc-a:Targets:0:Address']`, `$ctx.GetSection('Environments:lab:Variables')`), and what the configuration made is on it: Environments (the tree; `$ctx.Environments.Targets['core-1']` is a target node, `$ctx.Environments['lab'].Scopes['dc-a']` a scope, `$ctx.Environments.Targets` every target node), Plane (the observation of everything the configuration's variables pull, or `$null` when nothing is pulled), Status (what the plane's polls know about themselves: Polls, Answering, Broken, Ticks, Failures, LastTickAt, LastDuration, LastFailureAt, LastFailure), Channels, Receivers, Senders and Agents (the factories the configuration's sections describe), Mib (the MIB names resolve against), Options (the configuration bound and validated, a FathomConfiguration like the one Import-FathomConfiguration returns), Files (the files the configuration was read from, as full paths) and ToDictionary() (the configuration as a plain tree). Shown on its own, a context is a summary: its files, any configuration error, its environments and targets, how its polls are going, its receivers and agents, and how many modules its MIB has; `Format-List *` shows everything on it.
 
 The same object comes back after every Set-FathomContext that writes keys in place or that a saved file changes; a new configuration, through -Properties, -Path or the pipeline, replaces it.
 
@@ -4326,7 +4334,7 @@ Environments : {core-1, core-2}
 Plane        :
 Status       : FathomPollStatus { Polls = 0, Answering = 0, Broken = 0, Ticks = 0, Failures = 0, LastTickAt =
                , LastDuration = , LastFailureAt = , LastFailure =  }</maml:para>
-          <maml:para>The lab's context: the configuration it was made from, the tree of targets it holds, and no plane, since the lab's configuration declares no watches.</maml:para>
+          <maml:para>The lab's context: the configuration it was made from, the tree of targets it holds, and no plane, since the lab's configuration pulls nothing.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -4383,14 +4391,14 @@ $null -eq $ctx.Plane</dev:code>
 core-1
 core-2
 True</maml:para>
-          <maml:para>A target node by name, wherever the tree holds it, and a scope's targets by the scope's name; the lab's configuration declares no watches, so it has no plane.</maml:para>
+          <maml:para>A target node by name, wherever the tree holds it, and a scope's targets by the scope's name; the lab's configuration pulls nothing, so it has no plane.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 6 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Watches @{ system = @{ Objects = @('sysName', 'sysUpTime'); Interval = '1s' } }
+        <dev:code>Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Name = 'system'; Objects = @('sysName', 'sysUpTime') } ) } }
 $ctx = Get-FathomContext
 $deadline = (Get-Date).AddSeconds(5)
 while ($ctx.Status.Answering -lt 2 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
@@ -4407,7 +4415,7 @@ core-1 sysName.0         core-1
 core-1 sysUpTimeInstance 3.04:05:06
 core-2 sysName.0         core-2
 core-2 sysUpTimeInstance 3.04:05:06</maml:para>
-          <maml:para>A watch written in place starts the plane: Status says both polls answer, and the plane's Current is the latest sample of every object.</maml:para>
+          <maml:para>A variable written in place starts the plane: Status says both polls answer, and the plane's Current is the latest sample of every object.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -4420,6 +4428,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
           <maml:para>Fathom:
   Environments:
     lab:
+      Interval: 00:00:01
       Timeout: 00:00:02
       Retries: 1
       Community: '***'
@@ -4430,13 +4439,12 @@ Get-Content -Path ./fathom.yaml</dev:code>
             Name: core-1
           - Address: 127.0.0.1:1162
             Name: core-2
-  Watches:
-    system:
-      Objects:
-      - sysName
-      - sysUpTime
-      Interval: 00:00:01</maml:para>
-          <maml:para>The context's Options as a file says them: the lab's file, and the `Watches:` section the key in Example 6 wrote in place.</maml:para>
+      Variables:
+      - Name: system
+        Objects:
+        - sysName
+        - sysUpTime</maml:para>
+          <maml:para>The context's Options as a file says them: the lab's file, and the variable the key in Example 6 wrote in place.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -6941,7 +6949,7 @@ core-2 127.0.0.1:1162</maml:para>
         <maml:title>--------- EXAMPLE 3 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysName -Interval 1s
+        <dev:code>$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomEnvironment -Name lab -Variables sysName -Interval 1s
 Set-FathomContext -Properties $configuration
 Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
@@ -6949,7 +6957,7 @@ Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property
 ------ ------    -----
 core-1 sysName.0 core-1
 core-2 sysName.0 core-2</maml:para>
-          <maml:para>A file read, written further with a watch, and set as the context: the plane polls both switches.</maml:para>
+          <maml:para>A file read, written further with a variable, and set as the context: the plane polls both switches.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -8048,11 +8056,10 @@ Get-Content -Path ./fathom.yaml</dev:code>
         </maml:introduction>
         <dev:code>$configuration = New-FathomConfiguration |
     Add-FathomEnvironment -Name lab -Community public -Timeout 2s |
-    Add-FathomScope -Environment lab -Path dc-a |
-    Add-FathomWatch -Name system -Objects sysName, sysUpTime -Interval 30s
+    Add-FathomScope -Environment lab -Path dc-a -Variables sysName, sysUpTime -Interval 30s
 'core-1,127.0.0.1:1161', 'core-2,127.0.0.1:1162' |
     ConvertFrom-Csv -Header Name, Address |
-    Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Watches system |
+    Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a |
     Out-Null
 Set-FathomContext -Properties $configuration
 Get-SnmpValue -Target core-2 -Object sysName, sysLocation | Format-Table Target, Object, Value</dev:code>
@@ -8061,7 +8068,7 @@ Get-SnmpValue -Target core-2 -Object sysName, sysLocation | Format-Table Target,
 ------ ------        -----
 core-2 sysName.0     core-2
 core-2 sysLocation.0 dc-a, rack 5</maml:para>
-          <maml:para>The whole builder: an environment, a scope, a Watches entry and two targets written down the pipeline, made the context, and read by name.</maml:para>
+          <maml:para>The whole builder: an environment, a scope with what it pulls, and two targets written down the pipeline, made the context, and read by name.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -8078,21 +8085,17 @@ Get-Content -Path ./fathom.yaml</dev:code>
       Community: public
       Scopes:
         dc-a:
+          Interval: 00:00:30
           Targets:
           - Address: 127.0.0.1:1161
             Name: core-1
-            Watches:
-            - system
           - Address: 127.0.0.1:1162
             Name: core-2
-            Watches:
-            - system
-  Watches:
-    system:
-      Objects:
-      - sysName
-      - sysUpTime
-      Interval: 00:00:30</maml:para>
+          Variables:
+          - Objects:
+            - sysName
+          - Objects:
+            - sysUpTime</maml:para>
           <maml:para>The configuration the builder wrote, as the file says it: Set-FathomContext -Path ./fathom.yaml makes the same context. Written with -IncludeSecret, the file keeps the community and works as it stands.</maml:para>
         </dev:remarks>
       </command:example>
@@ -8481,11 +8484,11 @@ enterprises.99999.7.1</maml:para>
       <command:noun>FathomContext</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane its `Watches:` section declares, its receivers, agents and channel profiles, its MIB. Set-FathomContext is how the configuration gets there.
+      <maml:para>A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane of everything its variables pull, and the watches over it, its receivers, agents and channel profiles, its MIB. Set-FathomContext is how the configuration gets there.
 
 Given a configuration, it becomes the runspace's context, started, and the previous context ends its polls and is disposed. The configuration is a hashtable through -Properties (the whole tree at once, the same tree a file holds), a configuration object from New-FathomConfiguration or Import-FathomConfiguration, a context through the pipeline, or a YAML or JSON file with a `Fathom:` root through -Path. A file is followed: save it, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A configuration that cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's context, untouched.
 
-Given only keys (-Environments, -Watches, -Security and the rest are the configuration's own top-level sections, offered by tab completion), the *current* context is written in place: the keys go into its configuration, validated as the configuration would then stand, and everything bound to it follows. `$ctx = Get-FathomContext; Set-FathomContext -Watches @{ ... }` leaves `$ctx` the same object, now with a plane. A key replaces that whole section and leaves the other sections as they were — on a context made from a hashtable or a configuration: the users a -Security key gives are the users, and nothing of the ones before stays. On a context that follows a file (-Path), a key is layered over the file instead: its named entries (an environment, a watch, a channel profile) are added to the file's section, and the file's own entries stay (see [step 9 of the guide](../articles/powershell/09-config-files.md)). A list is never layered item by item, because its items have no names to layer by: the list a key gives (a scope's Targets, Security's Users) is the whole list at that place, and the file's items there are hidden, so one item can never take another's words — or its credentials. Keys given beside a configuration apply to the new context the same way; a configuration piped in brings its own sections, so only the keys named on the command line are applied to it. A key the configuration does not have, or a value its validation refuses, is refused naming the key, and nothing changes.
+Given only keys (-Environments, -Watches, -Security and the rest are the configuration's own top-level sections, offered by tab completion), the *current* context is written in place: the keys go into its configuration, validated as the configuration would then stand, and everything bound to it follows. `$ctx = Get-FathomContext; Set-FathomContext -Environments @{ lab = @{ Variables = ... } }` leaves `$ctx` the same object, now with a plane. A key replaces that whole section and leaves the other sections as they were — on a context made from a hashtable or a configuration: the users a -Security key gives are the users, and nothing of the ones before stays. On a context that follows a file (-Path), a key is layered over the file instead: its named entries (an environment, a watch, a channel profile) are added to the file's section, and the file's own entries stay (see [step 9 of the guide](../articles/powershell/09-config-files.md)). A list is never layered item by item, because its items have no names to layer by: the list a key gives (a scope's Targets, Security's Users) is the whole list at that place, and the file's items there are hidden, so one item can never take another's words — or its credentials. Keys given beside a configuration apply to the new context the same way; a configuration piped in brings its own sections, so only the keys named on the command line are applied to it. A key the configuration does not have, or a value its validation refuses, is refused naming the key, and nothing changes.
 
 The key parameters are dynamic: they are read from the shape the SDK generated for the configuration, so a section added to the configuration is a parameter, with completion, on the next build. Each takes a hashtable for its section; an interval inside one is written `'00:00:30'` or with its unit (`'30s'`, `'5m'`), as about_Fathom describes.
 
@@ -9022,7 +9025,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Watches</maml:name>
         <maml:description>
-          <maml:para>The configuration's Watches section, as a hashtable of keyed by watch name: what to collect and how often, in force wherever a node assigns it. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
+          <maml:para>The configuration's Watches section, as a hashtable keyed by watch name: named views of the samples the variables pull, each with its condition, the sinks it feeds and its rules. Given alone it writes the current context in place, replacing the section (over a followed file it layers by name, and a list is always whole); given beside -Properties or -Path it applies to the new context. The configuration reference of the documentation site says what the section holds.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">IDictionary</command:parameterValue>
         <dev:type>
@@ -9123,14 +9126,12 @@ core-1 sysName.0 core-1</maml:para>
         <maml:title>--------- EXAMPLE 3 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Watches @{ system = @{ Objects = @('sysName'); Interval = '1s' } }
-(Get-FathomContext).Options.Watches.Keys
+        <dev:code>Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('sysName') } ) } }
+(Get-FathomContext).Options.Environments['lab'].Variables.Objects
 (Get-FathomContext).Environments.Targets.Name</dev:code>
         <dev:remarks>
-          <maml:para>system
-core-1
-core-2</maml:para>
-          <maml:para>A key alone writes the current context in place: the Watches section is added, the environments are as they were, and the plane starts.</maml:para>
+          <maml:para>sysName</maml:para>
+          <maml:para>A key alone writes the current context in place: over the followed file the lab environment gains a variable, its targets are as they were, and the plane starts.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -9142,6 +9143,7 @@ core-2</maml:para>
         lab = @{
             Community = 'public'
             Timeout   = '2s'
+            Variables = @( @{ Objects = @('ifOperStatus'); Interval = '30s' } )
             Scopes    = @{
                 'dc-a' = @{
                     Targets = @(
@@ -9152,7 +9154,6 @@ core-2</maml:para>
             }
         }
     }
-    Watches      = @{ ports = @{ Objects = @('ifOperStatus'); Interval = '30s' } }
 }
 Set-FathomContext -Properties $configuration
 (Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, EndPoint, Version, Community, Timeout, Retries</dev:code>
@@ -9161,7 +9162,7 @@ Set-FathomContext -Properties $configuration
 ----   --------        ------- --------- -------  -------
 core-1 127.0.0.1:1161     V2c ***       00:00:02       2
 core-2 127.0.0.1:1162     V2c ***       00:00:02       2</maml:para>
-          <maml:para>The whole tree as a hashtable: a scope holding two targets, and a watch. It is a new configuration, so the context is a new one; the community renders as `***`.</maml:para>
+          <maml:para>The whole tree as a hashtable: a scope holding two targets, and a variable the environment pulls. It is a new configuration, so the context is a new one; the community renders as `***`.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -9186,10 +9187,10 @@ True</maml:para>
         <maml:title>--------- EXAMPLE 6 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Watches @{ system = @{ Objcets = 'sysName' } }
+        <dev:code>Set-FathomContext -Watches @{ system = @{ Wehre = 'Scope == "dc-a"' } }
 Set-FathomContext -Environments @{ lab = @{ Breaker = @{ FailureRatio = 1.5 } } }</dev:code>
         <dev:remarks>
-          <maml:para>Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomWatchOptions: 'Objcets'
+          <maml:para>Set-FathomContext: 'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomWatchOptions: 'Wehre'
 Set-FathomContext: the Fathom configuration is not usable:
   • Fathom:Environments:lab:Breaker: FailureRatio: The field FathomBreakerOptions.FailureRatio must be between 0 and 1.</maml:para>
           <maml:para>A typo in a key, and a value out of range, are each refused at Set-FathomContext, naming the key; the context is as it was.</maml:para>
@@ -9211,14 +9212,14 @@ core-2</maml:para>
         <maml:title>--------- EXAMPLE 8 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysUpTime -Interval 1s | Set-FathomContext
+        <dev:code>Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomEnvironment -Name lab -Variables sysUpTime -Interval 1s | Set-FathomContext
 Watch-SnmpValue -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
           <maml:para>Target Object            Value
 ------ ------            -----
 core-1 sysUpTimeInstance 3.04:05:06
 core-2 sysUpTimeInstance 3.04:05:06</maml:para>
-          <maml:para>A configuration object from the builder verbs, piped in: the file read, a watch added, and the context its plane reads from.</maml:para>
+          <maml:para>A configuration object from the builder verbs, piped in: the file read, a variable added to its environment, and the context its plane reads from.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -9416,7 +9417,8 @@ Modules     : {IF-MIB, IP-MIB, LLDP-MIB}</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Set-SnmpIdentify
-$configuration = $configuration | Add-FathomPolicy -Name lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } }
+$configuration = $configuration | Add-FathomPolicy -Name lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } |
+    Add-FathomEnvironment -Name lab -Policies lldp-capable
 Set-FathomContext -Properties $configuration
 $deadline = (Get-Date).AddSeconds(5)
 while ((Get-FathomContext).Environments.Targets.Target | Where-Object -FilterScript { -not $_.Tags['lldp'] }) {
@@ -9429,7 +9431,7 @@ while ((Get-FathomContext).Environments.Targets.Target | Where-Object -FilterScr
 ----   ----
 core-1 yes
 core-2 yes</maml:para>
-          <maml:para>A policy that selects on what a device said: once identified, every target that implements LLDP-MIB carries the tag.</maml:para>
+          <maml:para>A policy that selects on what a device said, assigned to the lab: once identified, every target in it that implements LLDP-MIB carries the tag.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -10182,19 +10184,19 @@ edge-9   False '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:p
     <command:details>
       <command:name>Watch-SnmpValue</command:name>
       <maml:description>
-        <maml:para>The context's plane, live: every sample its watches produce, until stopped.</maml:para>
+        <maml:para>The context's plane, live: every sample its variables pull, or what one watch lets through, until stopped.</maml:para>
       </maml:description>
       <command:verb>Watch</command:verb>
       <command:noun>SnmpValue</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Watch-SnmpValue reads the context's plane: the one observation the configuration's `Watches:` section declares, started with the context and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the watches say.
+      <maml:para>Watch-SnmpValue reads the context's plane: the one observation of everything the configuration's variables pull, started with the context and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the variables say (`Variables:` on an environment, scope or target).
 
--Where filters the samples in the plane's own grammar, a predicate over the sample (`Target == "core-1"`, `Object.Name == "ifOperStatus.2"`, `Value.ToInt64() == 2`), compiled once and applied before a sample reaches the pipeline.
+-Watch reads one of the configuration's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples in the plane's own grammar, a predicate over the sample (`Target == "core-1"`, `Object.Name == "ifOperStatus.2"`, `Value.ToInt64() == 2`), compiled once and applied before a sample reaches the pipeline.
 
 While it waits for the next sample, Watch-SnmpValue writes what the context logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the configuration's Logging section filters out is not written; about_Fathom (WHAT THE CONTEXT LOGS) has the whole mapping.
 
-A context that watches nothing has no plane, and Watch-SnmpValue says so. Give it a watch first: `Set-FathomContext -Watches @{ ... }`, Add-FathomWatch on a configuration, or `Watches:` in the file.
+A context that pulls nothing has no plane, and Watch-SnmpValue says so. Give a level a variable first: `Set-FathomContext -Environments @{ lab = @{ Variables = ... } }`, Add-FathomEnvironment, Add-FathomScope or Add-SnmpTarget -Variables on a configuration, or `Variables:` in the file.
 
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
@@ -10203,6 +10205,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:name>Watch-SnmpValue</maml:name>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
           <maml:name>Where</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Watch</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
           <dev:type>
@@ -10228,6 +10238,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
         <dev:type>
           <maml:name>Int32</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Watch</maml:name>
+        <maml:description>
+          <maml:para>The configuration's watch to read, by name (tab-completes from the context): only the samples its condition lets through. A name the configuration does not declare is refused, naming the watches it has. The whole plane when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
@@ -10271,21 +10291,21 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <maml:title>--------- EXAMPLE 1 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Watches @{ system = @{ Objects = @('sysName'); Interval = '1s' } }
+        <dev:code>Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('sysName') } ) } }
 Watch-SnmpValue -First 2 | Sort-Object -Property Target</dev:code>
         <dev:remarks>
           <maml:para>Target             Object                       Value
 ------             ------                       -----
 core-1             sysName.0                    core-1
 core-2             sysName.0                    core-2</maml:para>
-          <maml:para>A watch written into the lab's context, then the first two samples the plane produces, one from each switch (sorted, since which arrives first varies).</maml:para>
+          <maml:para>A variable written into the lab's environment, then the first two samples the plane produces, one from each switch (sorted, since which arrives first varies).</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus'); Interval = '1s' } }
+        <dev:code>Set-FathomContext -Environments @{ lab = @{ Interval = '1s'; Variables = @( @{ Objects = @('ifOperStatus') } ) } }
 Watch-SnmpValue -Where 'Value.ToInt64() == 2' -First 1 | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
           <maml:para>Target Object         Value
@@ -10298,12 +10318,12 @@ core-1 ifOperStatus.2 down</maml:para>
         <maml:title>--------- EXAMPLE 3 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>(Get-FathomContext).Options.Watches.Keys
+        <dev:code>(Get-FathomContext).Options.Environments['lab'].Variables.Objects
 Watch-SnmpValue -Where 'Target == "core-2" &amp;&amp; Object.Name == "ifOperStatus.2"' -First 1 | ForEach-Object -Process { '{0} {1} is {2}' -f $_.Target, $_.Object.Name, $_.Value }</dev:code>
         <dev:remarks>
-          <maml:para>ports
+          <maml:para>ifOperStatus
 core-2 ifOperStatus.2 is up</maml:para>
-          <maml:para>Writing `-Watches` in place replaced the section, so the context now watches `ports` alone; the predicate picks one object on one switch.</maml:para>
+          <maml:para>A list written in place is the whole list at that place, so the lab now pulls ifOperStatus alone; the predicate picks one object on one switch.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -10311,12 +10331,12 @@ core-2 ifOperStatus.2 is up</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>$rule = @{ When = 'Object.Name == "ifOperStatus.2" &amp;&amp; Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port 2 is down' }
-Set-FathomContext -Watches @{ ports = @{ Objects = @('ifOperStatus.2'); Interval = '1s'; Rules = @($rule) } }
-$samples = Watch-SnmpValue -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
+Set-FathomContext -Watches @{ ports = @{ Where = 'Object.Name == "ifOperStatus.2"'; Rules = @($rule) } }
+$samples = Watch-SnmpValue -Watch ports -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message</dev:code>
         <dev:remarks>
-          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-04T14:04:48.8645250+00:00</maml:para>
-          <maml:para>A rule on the watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
+          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T04:10:35.1154541+00:00</maml:para>
+          <maml:para>A rule on a watch, read through that watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -10336,15 +10356,15 @@ $fired[0].Message</dev:code>
         <dev:code>Set-FathomContext -Path ./samples/Lab/lab.yaml
 Watch-SnmpValue -First 1</dev:code>
         <dev:remarks>
-          <maml:para>Watch-SnmpValue: the context watches nothing: give it a watch (Add-FathomWatch, or Watches: in the configuration) before watching its values</maml:para>
-          <maml:para>The lab's configuration declares no watches, so its context has no plane to read.</maml:para>
+          <maml:para>Watch-SnmpValue: the context pulls nothing: give a level or target a variable (-Variables, or Variables: in the configuration) before watching its values</maml:para>
+          <maml:para>The lab's configuration pulls nothing, so its context has no plane to read.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 7 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomWatch -Name system -Objects sysName -Interval 1s | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
+        <dev:code>Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Add-FathomEnvironment -Name lab -Variables sysName -Interval 1s | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
 Get-Content -Path ./fathom.yaml
 Set-FathomContext -Path ./fathom.yaml
 Watch-SnmpValue -First 2 | Sort-Object -Property Target</dev:code>
@@ -10352,6 +10372,7 @@ Watch-SnmpValue -First 2 | Sort-Object -Property Target</dev:code>
           <maml:para>Fathom:
   Environments:
     lab:
+      Interval: 00:00:01
       Timeout: 00:00:02
       Retries: 1
       Community: public
@@ -10362,17 +10383,15 @@ Watch-SnmpValue -First 2 | Sort-Object -Property Target</dev:code>
             Name: core-1
           - Address: 127.0.0.1:1162
             Name: core-2
-  Watches:
-    system:
-      Objects:
-      - sysName
-      Interval: 00:00:01
+      Variables:
+      - Objects:
+        - sysName
 
 Target             Object                       Value
 ------             ------                       -----
 core-1             sysName.0                    core-1
 core-2             sysName.0                    core-2</maml:para>
-          <maml:para>The watch of Example 1 as a file says it: the lab's configuration with a `Watches:` section, and the context that follows the file has a plane to read.</maml:para>
+          <maml:para>The variable of Example 1 as a file says it: the lab's environment with a `Variables:` list, and the context that follows the file has a plane to read.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>

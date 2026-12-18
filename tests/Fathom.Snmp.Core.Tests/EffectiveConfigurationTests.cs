@@ -67,6 +67,7 @@ public sealed class EffectiveConfigurationTests
         await using FathomContext context = FathomContext.From(new Hashtable
         {
             ["Policies"] = new Hashtable { ["core"] = new Hashtable { ["When"] = "Tag(\"role\") == \"core\"", ["Set"] = new Hashtable { ["Interval"] = "00:00:30" } } },
+            ["Environments"] = new Hashtable { ["lab"] = new Hashtable { ["Policies"] = new object[] { "core" } } },
         });
 
         FathomEffectiveValue effect = Assert.Single(context.GetEffectiveConfiguration(), entry => entry.Key == "Policies:core:Effect");
@@ -97,6 +98,7 @@ public sealed class EffectiveConfigurationTests
         await using FathomContext context = FathomContext.From(new FathomConfiguration()
             .Environment("lab", lab => lab
                 .WithInterval(TimeSpan.FromSeconds(10)).WithTimeout(TimeSpan.FromSeconds(5))
+                .Assign("lldp", "pages")
                 .Scope("dc-a", scope => scope
                     .WithTimeout(TimeSpan.FromSeconds(2)).WithCommunity("row-s3cret")
                     .Target("core-1", "10.0.0.1", row => row.WithRetries(4).WithTags("role=core"))))

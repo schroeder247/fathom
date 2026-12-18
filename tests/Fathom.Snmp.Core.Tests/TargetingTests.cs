@@ -42,6 +42,7 @@ public sealed class TargetingTests
             ["Fathom:Environments:lab:Targets:0:Name"] = "core-1",
             ["Fathom:Environments:lab:Targets:0:Address"] = $"127.0.0.1:{device.EndPoint.Port}",
             ["Fathom:Environments:lab:Targets:0:Community"] = "wrong",
+            ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
             ["Fathom:Policies:p0:When"] = "In(\"127.0.0.0/8\")",
             ["Fathom:Policies:p0:Set:Community"] = "public",
         });
@@ -71,9 +72,11 @@ public sealed class TargetingTests
             {
                 ["Fathom:Environments:lab:Targets:0:Name"] = "six-1",
                 ["Fathom:Environments:lab:Targets:0:Address"] = $"[::1]:{six.EndPoint.Port}",
+                ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
                 ["Fathom:Policies:p0:When"] = "In(\"::1/128\")",
                 ["Fathom:Policies:p0:Set:Retries"] = "4",
                 // An IPv4 network must not claim it, which is the half a family-blind match would get wrong.
+                ["Fathom:Environments:lab:Policies:1"] = "p1",                         // in force where it is assigned
                 ["Fathom:Policies:p1:When"] = "In(\"127.0.0.0/8\")",
                 ["Fathom:Policies:p1:Set:Retries"] = "9",
             });
@@ -105,6 +108,7 @@ public sealed class TargetingTests
             ["Fathom:Environments:lab:Targets:0:Name"] = "named-1",
             ["Fathom:Environments:lab:Targets:0:Address"] = $"localhost:{device.EndPoint.Port}",
             ["Fathom:Environments:lab:Targets:0:Community"] = "wrong",
+            ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
             ["Fathom:Policies:p0:When"] = "In(\"127.0.0.0/8\")",                            // localhost resolves into this
             ["Fathom:Policies:p0:Set:Community"] = "public",
         });
@@ -131,6 +135,7 @@ public sealed class TargetingTests
         {
             ["Fathom:Environments:lab:Targets:0:Name"] = "named-1",
             ["Fathom:Environments:lab:Targets:0:Address"] = $"localhost:{device.EndPoint.Port}",
+            ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
             ["Fathom:Policies:p0:When"] = $"ResolvedEndPoint.Port == {device.EndPoint.Port}",
             ["Fathom:Policies:p0:Set:Retries"] = "5",
         });
@@ -151,6 +156,7 @@ public sealed class TargetingTests
     {
         FathomConfiguration configuration = new FathomConfiguration()
             .Environment("lab", lab => lab
+                .Assign("port")
                 .Target("by-name", "switch.example.invalid")
                 .Target("by-number", "10.0.0.1:161"))
             .Policy("port", p => p.Where("ResolvedEndPoint.Port == 161").Modify(set => set.Retries = 6));
@@ -175,6 +181,7 @@ public sealed class TargetingTests
             ["Fathom:Environments:lab:Timeout"] = "00:00:00.2",
             ["Fathom:Environments:lab:Retries"] = "0",
             ["Fathom:Environments:lab:Scopes:net:Discover:Service"] = "127.0.0.16/30",                      // hosts .17 and .18
+            ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
             ["Fathom:Policies:p0:When"] = "In(\"127.0.0.16/31\")",                          // .16 and .17, so one of them
             ["Fathom:Policies:p0:Set:Community"] = "nearer",
         });
@@ -197,6 +204,7 @@ public sealed class TargetingTests
         {
             ["Fathom:Environments:lab:Scopes:dc-a:Discover:Service"] = "snmp://switches",
             ["Services:switches:snmp:0"] = $"127.0.0.1:{device.EndPoint.Port}",
+            ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
             ["Fathom:Policies:p0:When"] = "In(\"127.0.0.0/8\")",
             ["Fathom:Policies:p0:Set:Community"] = "public",
             ["Fathom:Policies:p0:Set:Retries"] = "3",
@@ -233,6 +241,7 @@ public sealed class TargetingTests
             ["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Channel:Retries"] = "3",                        // its own row, nearer still
             ["Fathom:Environments:lab:Scopes:dc-b:Targets:0:Name"] = "edge-1",
             ["Fathom:Environments:lab:Scopes:dc-b:Targets:0:Address"] = "10.1.0.9",
+            ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
             ["Fathom:Policies:p0:When"] = "Name.StartsWith(\"core-\")",                              // and the second axis, last
             ["Fathom:Policies:p0:Set:Retries"] = "7",
         });

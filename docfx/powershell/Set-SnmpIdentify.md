@@ -83,7 +83,8 @@ What one target said: the product its `sysObjectID` names, the enterprise it sit
 ### EXAMPLE 4
 ```powershell
 $configuration = Import-FathomConfiguration -Path ./samples/Lab/lab.yaml | Set-SnmpIdentify
-$configuration = $configuration | Add-FathomPolicy -Name lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } }
+$configuration = $configuration | Add-FathomPolicy -Name lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } |
+    Add-FathomEnvironment -Name lab -Policies lldp-capable
 Set-FathomContext -Properties $configuration
 $deadline = (Get-Date).AddSeconds(5)
 while ((Get-FathomContext).Environments.Targets.Target | Where-Object -FilterScript { -not $_.Tags['lldp'] }) {
@@ -100,7 +101,7 @@ core-1 yes
 core-2 yes
 ```
 
-A policy that selects on what a device said: once identified, every target that implements LLDP-MIB carries the tag.
+A policy that selects on what a device said, assigned to the lab: once identified, every target in it that implements LLDP-MIB carries the tag.
 
 ### EXAMPLE 5
 ```powershell

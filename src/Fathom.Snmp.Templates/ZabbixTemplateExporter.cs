@@ -156,26 +156,27 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
 
         foreach (IFathomTargetNode node in TemplateShape.Nodes(scope))
         {
-            string[] watches = [.. node.Watches.Order(StringComparer.OrdinalIgnoreCase)];
+            FathomPull[] pulls = [.. node.Pulls.OrderBy(pull => pull.Name, StringComparer.OrdinalIgnoreCase)];
             string environment = node is FathomTargetNode composed && composed.Path.IndexOf('.', StringComparison.Ordinal) is var dot and > 0 ? composed.Path[..dot] : scope.Name;
             groups.TryAdd(environment, new Dictionary<string, object> { ["uuid"] = Uuid("hostgroup", environment), ["name"] = environment });
 
-            // A template per watch, `<TemplateName> - <watch>`, as Zabbix's own templates are cut: by what they
+            // A template per variable, `<TemplateName> - <variable>`, as Zabbix's own templates are cut: by what they
             // collect (one for interfaces, one for the system group), so an operator links, unlinks and edits one
-            // concern without touching the others, and two devices sharing a watch share its template whatever
-            // else each is watched for. An observed policy armed here lands in the one template whose items it
-            // is about -- a trigger cannot span templates -- and is then part of that template's name, since it
-            // is part of what the template holds. A policy about objects none of its watches collect cannot fire
-            // here, and lands nowhere.
+            // concern without touching the others, and two devices sharing a variable share its template whatever
+            // else each polls. A watch's rule, and an observed policy armed here, lands in the template whose items
+            // it is about -- a trigger cannot span templates -- and an armed policy is then part of that template's
+            // name, since it is part of what the template holds. One about objects none of its variables poll cannot
+            // fire here, and lands nowhere.
             // A technical name: letters, digits, spaces, dots, dashes and underscores are what Zabbix allows
             // ("invalid host name" for a parenthesis, found against a real Zabbix 7.4).
             List<string> armed = node is FathomTargetNode armedAt ? [.. armedAt.Armed.Order(StringComparer.OrdinalIgnoreCase)] : [];
-            var linked = new List<string>(watches.Length);
-            foreach (string watch in watches)
+            var linked = new List<string>(pulls.Length);
+            foreach (FathomPull pull in pulls)
             {
-                _ = Template($"{_template} - {watch}", [watch], configuration, mib, armed, out List<string> landed);
-                string template = $"{_template} - {watch}{(landed.Count > 0 ? " - " + string.Join(" ", landed) : "")}";
-                if (!templates.ContainsKey(template)) templates[template] = Template(template, [watch], configuration, mib, landed, out _);
+                string named = $"{_template} - {Technical(pull.Name)}";
+                _ = Template(named, pull, configuration, mib, armed, out List<string> landed);
+                string template = $"{named}{(landed.Count > 0 ? " - " + string.Join(" ", landed) : "")}";
+                if (!templates.ContainsKey(template)) templates[template] = Template(template, pull, configuration, mib, landed, out _);
                 armed.RemoveAll(landed.Contains);
                 linked.Add(template);
             }
@@ -196,9 +197,12 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
         });
     }
 
-    // One template: the watches' objects as items and discovery rules, their rules as triggers, and each of the
-    // observed policies given that is about the template's own items as a trigger too -- those are `landed`.
-    private Dictionary<string, object> Template(string name, string[] watches, FathomConfiguration configuration, SnmpMib mib, IReadOnlyList<string> policies, out List<string> landed)
+    // What Zabbix allows in a technical name: letters, digits, spaces, dots, dashes and underscores.
+    private static string Technical(string name) => new([.. name.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '.' or '-' or '_' ? c : '-')]);
+
+    // One template: the variable's objects as items and discovery rules, the watches' rules about them as triggers, and
+    // each of the observed policies given that is about the template's own items as a trigger too -- those are `landed`.
+    private Dictionary<string, object> Template(string name, FathomPull pull, FathomConfiguration configuration, SnmpMib mib, IReadOnlyList<string> policies, out List<string> landed)
     {
         landed = [];
         var items = new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal);            // by key
@@ -209,10 +213,8 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
         var valueMaps = new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal);
         var known = new Dictionary<string, ZabbixTriggerItem>(StringComparer.Ordinal);                   // object name -> item
 
-        foreach (string watchName in watches)
         {
-            if (!configuration.Watches.TryGetValue(watchName, out FathomWatchOptions? watch) || watch.Objects.Count == 0) continue;
-            var plan = new FathomPollPlan(mib.Resolve([.. watch.Objects.Select(SnmpObjectReference.FromString)]), watch.Interval ?? TimeSpan.FromMinutes(1));
+            var plan = new FathomPollPlan(mib.Resolve(pull.Objects), pull.Interval ?? TimeSpan.FromMinutes(1));
             (IReadOnlyList<TemplateShape.Scalar> scalars, IReadOnlyList<TemplateShape.Table> tables) = TemplateShape.Classify(TemplateShape.Denoted(plan, mib), mib);
 
             foreach (TemplateShape.Scalar scalar in scalars)
@@ -248,37 +250,41 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
                 }
             }
 
-            for (int i = 0; i < watch.Rules.Count; i++)
-            {
-                FathomLogRuleOptions rule = watch.Rules[i];
-                ZabbixTrigger trigger;
-                try
+            foreach ((string watchName, FathomWatchOptions watch) in configuration.Watches.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                for (int i = 0; i < watch.Rules.Count; i++)
                 {
-                    trigger = ZabbixTriggers.Translate(FathomPredicates.Parse(rule.When), name, objectName => known.GetValueOrDefault(Instance(objectName)));
-                }
-                catch (InvalidOperationException failed)
-                {
-                    throw new InvalidOperationException($"Fathom:Watches:{watchName}:Rules:{i}:When: {failed.Message}", failed);
-                }
+                    FathomLogRuleOptions rule = watch.Rules[i];
+                    // A rule about objects this variable does not poll is another template's trigger, or none.
+                    ZabbixTrigger? trigger;
+                    try
+                    {
+                        trigger = ZabbixTriggers.TryTranslate(FathomPredicates.Parse(rule.When), name, objectName => known.GetValueOrDefault(Instance(objectName)), requireItems: false);
+                    }
+                    catch (InvalidOperationException failed)
+                    {
+                        throw new InvalidOperationException($"Fathom:Watches:{watchName}:Rules:{i}:When: {failed.Message}", failed);
+                    }
 
-                var written = new Dictionary<string, object>
-                {
-                    ["uuid"] = Uuid("trigger", name + watchName + i.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                    ["expression"] = trigger.Expression,
-                    ["name"] = rule.Message.Length > 0 ? rule.Message : $"{watchName} rule {i + 1}",
-                    ["priority"] = Priority(rule.Level),
-                };
-                if (trigger.Prototype && trigger.Table is { } table)
-                {
-                    written["name"] = (string)written["name"] + " ({#SNMPINDEX})";
-                    if (!triggerPrototypes.TryGetValue(table, out List<Dictionary<string, object>>? list)) triggerPrototypes[table] = list = [];
-                    list.Add(written);
+                    if (trigger is null) continue;
+
+                    var written = new Dictionary<string, object>
+                    {
+                        ["uuid"] = Uuid("trigger", name + watchName + i.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                        ["expression"] = trigger.Expression,
+                        ["name"] = rule.Message.Length > 0 ? rule.Message : $"{watchName} rule {i + 1}",
+                        ["priority"] = Priority(rule.Level),
+                    };
+                    if (trigger.Prototype && trigger.Table is { } table)
+                    {
+                        written["name"] = (string)written["name"] + " ({#SNMPINDEX})";
+                        if (!triggerPrototypes.TryGetValue(table, out List<Dictionary<string, object>>? list)) triggerPrototypes[table] = list = [];
+                        list.Add(written);
+                    }
+                    else
+                    {
+                        triggers.Add(written);
+                    }
                 }
-                else
-                {
-                    triggers.Add(written);
-                }
-            }
         }
 
         // The observed policies armed at this device: each is a trigger too, on the same terms.

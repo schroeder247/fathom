@@ -32,7 +32,7 @@ public enum FathomPolicyEffect
 /// <summary>
 /// <b>A policy: if the device is this, then this must hold — enforced over whatever its row said.</b> A
 /// definition, declared once by name; in force wherever it is <i>assigned</i> (<c>Policies: [v3-for-core]</c>
-/// on an environment, a scope, a target or a branch), and everywhere when assigned nowhere. Where it is in force,
+/// on an environment, a scope, a target or a variable), and nowhere else: one assigned nowhere is refused as unused. Where it is in force,
 /// a target its <see cref="When"/> selects takes its <see cref="Effect"/>.
 /// </summary>
 /// <remarks>
@@ -153,10 +153,7 @@ public sealed class FathomPolicyAddOptions
     /// <summary>Labels, added to whatever the device carries; a key stated again takes the new value.</summary>
     public IDictionary<string, string> Tags { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
-    /// <summary>Watches, by name, in force for the device — "a Cisco device must have <c>cisco-cpu</c>".</summary>
-    public IList<string> Watches { get; } = [];
-
-    /// <summary>Branches the device watches, added to the ones the tree gave it.</summary>
+    /// <summary>What the device polls, added to the variables the tree gave it — "a Cisco device also polls <c>cpmCPUTotal5minRev</c>".</summary>
     public IList<SnmpVariableOptions> Variables { get; } = [];
 }
 
@@ -181,7 +178,6 @@ internal sealed record FathomPolicy(
     UsmUser? User,
     FathomPollOverrides? Cadence,
     IReadOnlyDictionary<string, string> Tags,
-    IReadOnlyList<string> Watches,
     IReadOnlyList<SnmpVariableOptions> Variables,
     LogLevel Level,
     string Message)
@@ -193,19 +189,17 @@ internal sealed record FathomPolicy(
 /// <summary>What the policies in force at one device made of it.</summary>
 /// <param name="Target">The device as they leave it.</param>
 /// <param name="Cadence">The cadence they enforce, or <see langword="null"/> for none.</param>
-/// <param name="Watches">The watches they appended.</param>
-/// <param name="Variables">The branches they appended.</param>
+/// <param name="Variables">The variables they appended.</param>
 /// <param name="Denied">Whether one of them denies the device — it is not composed.</param>
 /// <param name="Applied">The policies that selected it, in the order they applied; part of what identifies the node.</param>
 /// <param name="Armed">The observed policies in force at it whose condition holds: applied by the plane, sample by sample.</param>
 /// <param name="SetBy">
 /// What each applied policy said, by the word it said it in — <c>Timeout</c>, <c>Interval</c>, <c>Tags:lldp</c>,
-/// <c>Watches:ports</c> — to <c>policy &lt;name&gt;</c>, the last one to say it: the provenance of the enforcement.
+/// <c>Variables:ifTable</c> — to <c>policy &lt;name&gt;</c>, the last one to say it: the provenance of the enforcement.
 /// </param>
 internal sealed record FathomShaping(
     SnmpTarget Target,
     FathomPollOverrides? Cadence,
-    IReadOnlyList<string> Watches,
     IReadOnlyList<SnmpVariableOptions> Variables,
     bool Denied,
     IReadOnlyList<string> Applied,
@@ -268,7 +262,7 @@ public static class FathomPolicies
             throw new InvalidOperationException(
                 $"{here}:Set: names USM user '{set.User}', which means v3, but Version says {stated}; one of the two is wrong");
 
-        // What the plane can apply live is the cadence, a watch, a denial, an audit. A credential or a wire word
+        // What the plane can apply live is the cadence, a variable, a denial, an audit. A credential or a wire word
         // is the channel's, settled when the device was composed; an observed policy that states one would be
         // a promise the plane cannot keep, so it is refused where it is.
         Func<SnmpVariableSample, bool>? observed = null;
@@ -284,8 +278,8 @@ public static class FathomPolicies
             if (policy.Effect is FathomPolicyEffect.Modify && (set.Community is not null || set.Version is not null || set.User is not null
                 || set.Timeout is not null || set.Retries is not null || set.MaxRepetitions is not null || set.Breaker is not null || set.Deadline is not null || set.InFlight is not null || set.Rate is not null || set.Resilience.Count > 0))
                 throw new InvalidOperationException($"{here}: an observed policy may modify the cadence only (Interval, Stagger); a credential or a wire word is settled when the device is composed");
-            if (policy.Effect is FathomPolicyEffect.Append && policy.Add is { } add && (add.Tags.Count > 0 || add.Variables.Count > 0))
-                throw new InvalidOperationException($"{here}: an observed policy may append watches only; a label or a branch is settled when the device is composed");
+            if (policy.Effect is FathomPolicyEffect.Append && policy.Add is { Tags.Count: > 0 })
+                throw new InvalidOperationException($"{here}: an observed policy may append variables only; a label is settled when the device is composed");
             if (policy.Holds is { } holds && holds < TimeSpan.Zero)
                 throw new InvalidOperationException($"{here}:Holds: {holds} is not a duration; it must be zero or positive");
             // A denied device is not polled, so no sample of it can lift the denial: only time can.
@@ -299,8 +293,8 @@ public static class FathomPolicies
         {
             case FathomPolicyEffect.Modify when policy.Set is null:
                 throw new InvalidOperationException($"{here}: Effect is Modify but nothing is Set; state the words to enforce, or choose another effect");
-            case FathomPolicyEffect.Append when policy.Add is null || (policy.Add.Tags.Count == 0 && policy.Add.Watches.Count == 0 && policy.Add.Variables.Count == 0):
-                throw new InvalidOperationException($"{here}: Effect is Append but nothing is under Add; add Tags, Watches or Variables");
+            case FathomPolicyEffect.Append when policy.Add is null || (policy.Add.Tags.Count == 0 && policy.Add.Variables.Count == 0):
+                throw new InvalidOperationException($"{here}: Effect is Append but nothing is under Add; add Tags or Variables");
             case FathomPolicyEffect.Audit when policy.Log is null || string.IsNullOrWhiteSpace(policy.Log.Message):
                 throw new InvalidOperationException($"{here}: Effect is Audit but Log has no Message; say what a match means");
             default:
@@ -317,25 +311,23 @@ public static class FathomPolicies
             user,
             set.Interval is null && set.Stagger is null ? null : new FathomPollOverrides(set.Interval, set.Stagger),
             policy.Add?.Tags.ToDictionary(pair => pair.Key, pair => pair.Value ?? string.Empty, StringComparer.Ordinal) ?? new Dictionary<string, string>(StringComparer.Ordinal),
-            [.. policy.Add?.Watches ?? []],
             [.. policy.Add?.Variables ?? []],
             policy.Log?.Level ?? LogLevel.Information,
             policy.Log?.Message ?? string.Empty);
     }
 
     /// <summary>
-    /// <b>The policies in force at one place.</b> Root first, so the nearest assignment speaks last: the ones
-    /// assigned nowhere in the configuration (in force everywhere, by name), then each level's assignments from the
-    /// environment down. An exemption at a level removes the policy for that level and everything beneath.
+    /// <b>The policies in force at one place: the ones assigned on the path to it, and no others.</b> Root first, so
+    /// the nearest assignment speaks last: each level's assignments from the environment down. A policy assigned
+    /// nowhere is in force nowhere (the configuration refuses it as unused), so nothing reaches a device that the
+    /// path to it does not name. An exemption at a level removes the policy for that level and everything beneath.
     /// </summary>
     /// <param name="compiled">Every policy the configuration declares.</param>
-    /// <param name="assignedSomewhere">The names assigned at any node of the configuration.</param>
     /// <param name="levels">Each level from the environment to the node, its assignments and its exemptions.</param>
     /// <param name="here">Where the node is, for a failure naming an unknown policy.</param>
     /// <exception cref="InvalidOperationException">A level assigns a policy the configuration does not declare.</exception>
     internal static IReadOnlyList<FathomPolicy> InForce(
         IReadOnlyDictionary<string, FathomPolicy> compiled,
-        IReadOnlySet<string> assignedSomewhere,
         IEnumerable<(IList<string> Policies, IList<string> Exempt, string Here)> levels,
         string here)
     {
@@ -343,8 +335,6 @@ public static class FathomPolicies
 
         var exempt = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ordered = new List<FathomPolicy>();
-        foreach ((string name, FathomPolicy policy) in compiled.OrderBy(entry => entry.Key, StringComparer.Ordinal))
-            if (!assignedSomewhere.Contains(name)) ordered.Add(policy);
 
         foreach ((IList<string> policies, IList<string> exemptions, string level) in levels)
         {
@@ -365,7 +355,7 @@ public static class FathomPolicies
         return exempt.Count == 0 ? ordered : [.. ordered.Where(policy => !exempt.Contains(policy.Name))];
     }
 
-    /// <summary>Every policy name assigned at any node of the configuration — the ones that are NOT in force everywhere.</summary>
+    /// <summary>Every policy name assigned at any node of the configuration: a declared policy missing from it is in force nowhere.</summary>
     /// <param name="configuration">The graph.</param>
     internal static IReadOnlySet<string> Assigned(FathomConfiguration configuration)
     {
@@ -394,10 +384,9 @@ public static class FathomPolicies
     internal static FathomShaping Apply(IReadOnlyList<FathomPolicy> inForce, SnmpTarget target, ILogger? audit = null)
     {
         ArgumentNullException.ThrowIfNull(target);
-        if (inForce.Count == 0) return new FathomShaping(target, null, [], [], false, [], [], new Dictionary<string, string>(StringComparer.Ordinal));
+        if (inForce.Count == 0) return new FathomShaping(target, null, [], false, [], [], new Dictionary<string, string>(StringComparer.Ordinal));
 
         FathomPollOverrides? cadence = null;
-        List<string> watches = [];
         List<SnmpVariableOptions> variables = [];
         List<string> applied = [];
         List<FathomPolicy> armed = [];
@@ -427,10 +416,9 @@ public static class FathomPolicies
                     break;
                 case FathomPolicyEffect.Append:
                     if (policy.Tags.Count > 0) target = target with { Tags = target.Tags.SetItems(policy.Tags) };
-                    watches.AddRange(policy.Watches);
                     variables.AddRange(policy.Variables);
                     foreach (string tag in policy.Tags.Keys) setBy[$"Tags:{tag}"] = $"policy {policy.Name}";
-                    foreach (string watch in policy.Watches) setBy[$"Watches:{watch}"] = $"policy {policy.Name}";
+                    foreach (string @object in policy.Variables.SelectMany(variable => variable.Objects)) setBy[$"Variables:{@object}"] = $"policy {policy.Name}";
                     break;
                 case FathomPolicyEffect.Deny:
                     denied = true;
@@ -443,7 +431,7 @@ public static class FathomPolicies
             }
         }
 
-        return new FathomShaping(target, cadence, watches, variables, denied, applied, armed, setBy);
+        return new FathomShaping(target, cadence, variables, denied, applied, armed, setBy);
     }
 
     /// <summary>The cadence the policies assigned to one branch enforce on it, and whether one denies it.</summary>

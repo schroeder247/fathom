@@ -74,10 +74,10 @@ public sealed class BuilderTests : IAsyncLifetime
 
     private string Plan => $$"""
         $configuration = New-FathomConfiguration |
-            Add-FathomEnvironment lab -Community public -Timeout 3s |
-            Add-FathomScope lab hq -Interval 10s |
-            Add-FathomWatch system -Objects sysName.0, sysUpTime.0 -Interval 10s |
-            Add-FathomWatch ports -Objects ifTable -Interval 30s -Rules @{ When = 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' } |
+            Add-FathomEnvironment lab -Community public -Timeout 3s -Policies lldp-capable |
+            Add-FathomScope lab hq -Interval 10s -Variables sysName.0, sysUpTime.0, ifTable |
+            Add-FathomWatch system -Where 'Object.Name.StartsWith("sys")' -Sinks audit |
+            Add-FathomWatch ports -Rules @{ When = 'Object.Name == "ifOperStatus" && Value.ToInt64() == 2'; Level = 'Warning'; Message = 'port is down' } |
             Add-FathomPolicy lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } |
             Add-FathomSink audit log -Where 'Object.Name == "sysName.0"' -Settings @{ Level = 'Warning' }
         @(
@@ -98,7 +98,8 @@ public sealed class BuilderTests : IAsyncLifetime
         Assert.Equal(["core-1", "core-2"], built.Environments["lab"].Scopes["hq"].Targets.Select(t => t.Name));
         Assert.Equal(_core1.EndPoint.ToString(), built.Environments["lab"].Scopes["hq"].Targets[0].Address);   // the prefix length an API adds is dropped
         Assert.Equal("core", built.Environments["lab"].Scopes["hq"].Targets[0].Tags["role"]);
-        Assert.Equal(["sysName.0", "sysUpTime.0"], built.Watches["system"].Objects);
+        Assert.Equal(["sysName.0", "sysUpTime.0", "ifTable"], built.Environments["lab"].Scopes["hq"].Variables.Select(v => v.Objects[0]));
+        Assert.Equal(["audit"], built.Watches["system"].Sinks);
         Assert.Equal("port is down", Assert.Single(built.Watches["ports"].Rules).Message);
         Assert.Equal(FathomPolicyEffect.Append, built.Policies["lldp-capable"].Effect);
         Assert.Equal("yes", built.Policies["lldp-capable"].Add!.Tags["lldp"]);
@@ -310,12 +311,12 @@ public sealed class BuilderTests : IAsyncLifetime
             string path = Path.Combine(folder, "fathom.yaml");
             Run($$"""
                 @{ Environments = @{ lab = @{ Targets = @(@{ Name = 'core-1'; Address = '10.0.0.1' }) } } } |
-                    Add-FathomWatch system -Objects sysName -Interval 10s |
+                    Add-FathomWatch system -Where 'Object.Name == "sysName"' |
                     Export-FathomConfiguration -Path '{{path}}'
                 """);
             var read = (FathomConfiguration)Run($"Import-FathomConfiguration -Path '{path}'").Single().BaseObject;
             Assert.Equal("10.0.0.1", read.Environments["lab"].Targets[0].Address);
-            Assert.Equal(["sysName"], read.Watches["system"].Objects);
+            Assert.Equal("Object.Name == \"sysName\"", read.Watches["system"].Where);
         }
         finally
         {
@@ -417,10 +418,10 @@ public sealed class BuilderTests : IAsyncLifetime
         try
         {
             string path = Path.Combine(folder, "fathom.yaml");
-            File.WriteAllText(path, "Fathom:\n  Watches:\n    system:\n      Objects: [ sysName ]\n");
+            File.WriteAllText(path, "Fathom:\n  Environments:\n    lab:\n      Variables:\n        - Objects: [ sysName ]\n");
             Run($"1..150 | ForEach-Object {{ Set-FathomContext -Path '{path}' }}");
 
-            PSObject objects = Run("Get-FathomConfiguration -Effective | Where-Object Key -eq 'Watches:system:Objects:0'").Single();
+            PSObject objects = Run("Get-FathomConfiguration -Effective | Where-Object Key -eq 'Environments:lab:Variables:0:Objects:0'").Single();
             Assert.Equal(("sysName", $"file {path}"), (Text(objects, "Value"), Text(objects, "Source")));
         }
         finally
@@ -550,8 +551,8 @@ public sealed class BuilderTests : IAsyncLifetime
         string yaml = Run("Export-SnmpTemplate -Scope lab -TemplateName Acme").Single().BaseObject.ToString()!;
 
         Assert.Contains("host: core-1", yaml, StringComparison.Ordinal);
-        Assert.Contains("template: Acme - ports", yaml, StringComparison.Ordinal);           // a template per watch
-        Assert.Contains("template: Acme - system", yaml, StringComparison.Ordinal);
+        Assert.Contains("template: Acme - ifTable", yaml, StringComparison.Ordinal);          // a template per variable
+        Assert.Contains("template: Acme - sysName.0", yaml, StringComparison.Ordinal);
         Assert.Contains("port is down", yaml, StringComparison.Ordinal);
     }
 

@@ -37,8 +37,8 @@ public sealed class FluentTests
                 .Target("edge-1", "10.0.1.1", t => t.WithVersion(SnmpVersion.V3).WithUser("ops").WithInterval(TimeSpan.FromSeconds(3)))))
         .Channel("vault", p => p.WithAddress("10.0.0.9").WithCommunity("vault-ro").WithChannel(c => c.WithDeadline(TimeSpan.FromSeconds(2)).WithRate(1)))
         .Receiver("traps", r => r.WithBind("127.0.0.1:0").WithBuffer(256))
-        .Watch("counters", w => w.WithInterval(TimeSpan.FromSeconds(1)).WithObjects("sysUpTime.0", "ifInOctets.1")
-            .Rule("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 1000", LogLevel.Warning, "busy port"));
+        .Environment("lab", e => e.Variable("sysUpTime.0", v => v.WithObjects("ifInOctets.1").WithInterval(TimeSpan.FromSeconds(1))))
+        .Watch("counters", w => w.Rule("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 1000", LogLevel.Warning, "busy port"));
 
     [Fact]
     public void The_reach_words_cascade_and_the_nearest_wins()
@@ -84,7 +84,7 @@ public sealed class FluentTests
         Assert.Equal(TimeSpan.FromSeconds(3), lab.Targets["edge-1"].PollOverrides!.Interval);
 
         IFathomTargetNode coreOne = lab.Targets["core-1"];
-        Assert.Equal(2, coreOne.Variables.Count);                                            // dc-a's two branches reached it
+        Assert.Equal(4, coreOne.Variables.Count);                                            // lab's two objects and dc-a's two branches reached it
         ISnmpVariableScope ifTable = coreOne.Variables.Single(branch => branch.Branch.Name == "ifTable");
         Assert.Equal(TimeSpan.FromSeconds(3), ifTable.PollOverrides!.Interval);
         Assert.Null(coreOne.Variables.Single(branch => branch.Branch.Name == "system").PollOverrides?.Interval);
@@ -93,7 +93,7 @@ public sealed class FluentTests
         FathomPollPlan plan = new FathomPollPlan([context.Mib.Reference("ifInOctets")], TimeSpan.FromMinutes(5))
             .With(lab.PollOverrides).With(lab.Scopes["dc-a"].PollOverrides).With(coreOne.PollOverrides);
         Assert.Equal(TimeSpan.FromSeconds(3), ifTable.Refine(plan).Interval);
-        // A watch's own cadence passes every one of them untouched.
+        // A variable's own cadence passes every one of them untouched.
         FathomPollPlan fixedPlan = new FathomPollPlan([context.Mib.Reference("ifInOctets")], TimeSpan.FromMinutes(5)) { IntervalFixed = true };
         Assert.Equal(TimeSpan.FromMinutes(5), ifTable.Refine(fixedPlan.With(lab.PollOverrides).With(lab.Scopes["dc-a"].PollOverrides)).Interval);
     }
@@ -136,10 +136,11 @@ public sealed class FluentTests
     {
         using FathomContext context = FathomContext.From(Configuration());
 
-        Assert.NotNull(context.Plane);                                                       // the configuration watches, so there is a plane
+        Assert.NotNull(context.Plane);                                                       // the configuration pulls, so there is a plane
         FathomWatchOptions watch = context.Options.Watches["counters"];
-        Assert.Equal(["sysUpTime.0", "ifInOctets.1"], watch.Objects);
-        Assert.Equal(TimeSpan.FromSeconds(1), watch.Interval);
+        SnmpVariableOptions counters = context.Options.Environments["lab"].Variables.Single(v => v.Objects[0] == "sysUpTime.0");
+        Assert.Equal(["sysUpTime.0", "ifInOctets.1"], counters.Objects);
+        Assert.Equal(TimeSpan.FromSeconds(1), counters.Interval);
         Assert.Equal("busy port", Assert.Single(watch.Rules).Message);
         Assert.Equal(256, context.Options.Receivers["traps"].Buffer);
     }

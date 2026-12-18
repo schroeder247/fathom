@@ -16,9 +16,11 @@ namespace Fathom;
 /// <b>Three things sit under the root, and they answer three different questions.</b>
 /// <see cref="Environments"/> is the tree: where a device is, and how it is reached — an address space with
 /// its own sockets, scopes beneath it that narrow the reach words, targets at the leaves. Nearest wins.
-/// <see cref="Watches"/> is the ask: what to collect and how often, each a data collection rule that is in force
-/// wherever it is assigned or wherever its <c>Where</c> selects. <see cref="Policies"/> is enforcement: a
-/// condition and an effect, in force wherever assigned, applied over whatever a row said. Beside them are the
+/// Its levels' <c>Variables</c> are the pull: what to poll and how often, bound to the target's channel and added
+/// downward. <see cref="Watches"/> are subscriptions: named views of the stream the tree produces, each narrowed by
+/// its <c>Where</c> and feeding the sinks it names; a watch never causes a poll. <see cref="Policies"/> is
+/// enforcement: a condition and an effect, in force only where a level assigns it, applied over whatever a row said.
+/// A definition reaches a device only by being named on the path to it: nothing is in force everywhere by default. Beside them are the
 /// things that belong to the process rather than to a device: the USM users, the MIB corpus, the sockets, the
 /// channel profiles, the receivers and the agents.
 /// </para>
@@ -227,9 +229,9 @@ public sealed class SnmpMibOptions
 /// </para>
 /// <para>
 /// Every word here cascades to the targets beneath, nearest wins — the community, the user, the timeouts, the
-/// cadence a watch without one falls back to. <see cref="IFathomScopeWords.Policies"/> and
-/// <see cref="IFathomScopeWords.Watches"/> assign definitions declared at the root; they are in force for
-/// everything beneath this node.
+/// cadence a variable without one falls back to. <see cref="IFathomScopeWords.Variables"/> are what everything
+/// beneath polls, and <see cref="IFathomScopeWords.Policies"/> assigns definitions declared at the root; both are in
+/// force for everything beneath this node.
 /// </para>
 /// </remarks>
 [OptionsSection("environments", FathomOptionsCardinality.Named, Order = 40)]
@@ -308,9 +310,6 @@ public sealed class FathomEnvironmentOptions : IFathomScopeWords, IFathomNamedOp
     public IList<string> Policies { get; } = [];
 
     /// <inheritdoc/>
-    public IList<string> Watches { get; } = [];
-
-    /// <inheritdoc/>
     public IList<string> Exempt { get; } = [];
 }
 
@@ -386,9 +385,6 @@ public sealed class FathomScopeOptions : IFathomScopeWords, IFathomNamedOptions
 
     /// <inheritdoc/>
     public IList<string> Policies { get; } = [];
-
-    /// <inheritdoc/>
-    public IList<string> Watches { get; } = [];
 
     /// <inheritdoc/>
     public IList<string> Exempt { get; } = [];
@@ -542,9 +538,6 @@ public sealed class SnmpTargetOptions : ISnmpReachWords
     /// <summary>The policies assigned to this device, by name.</summary>
     public IList<string> Policies { get; } = [];
 
-    /// <summary>The watches assigned to this device, by name.</summary>
-    public IList<string> Watches { get; } = [];
-
     /// <summary>The policies this device is exempt from, by name, whatever assigned them above.</summary>
     public IList<string> Exempt { get; } = [];
 }
@@ -611,26 +604,37 @@ public sealed class FathomBreakerOptions
 }
 
 /// <summary>
-/// One branch of the OID tree to watch on a device, and its own cadence. A branch is the finest level a plan
-/// reaches; it says how often, never how the wire behaves — that is the target's conversation, one channel
-/// for every branch on it.
+/// <b>A variable: what to pull from every device beneath the level that declares it, and how often.</b> The pull,
+/// bound down to the device's channel: each object is a branch of that device's tree (a scalar's instance, a column,
+/// a table, a group), and the device's branches due together go in one PDU. Declared on an environment, a scope or
+/// a target, and added to what the levels above declare; an object named at several levels is polled once, at the
+/// nearest level's cadence. Nothing is polled that no variable names.
 /// </summary>
+/// <remarks>
+/// A variable says what and how often, never how the wire behaves: that is the target's conversation, one channel for
+/// every branch on it. Who reads what is polled is a watch's business, above the plane.
+/// </remarks>
 public sealed class SnmpVariableOptions
 {
-    /// <summary>The branch: a MIB name (<c>ifTable</c>) or a dotted OID.</summary>
-    [Required(AllowEmptyStrings = false, ErrorMessage = "a variable needs an OidPrefix")]
-    public string OidPrefix { get; set; } = string.Empty;
+    /// <summary>
+    /// What it is called: where the configuration says what polls an object, and in an export (a Zabbix template per
+    /// variable). Its first object when unset.
+    /// </summary>
+    public string? Name { get; set; }
 
-    /// <summary>How often this branch polls, for a watch that names no cadence of its own.</summary>
+    /// <summary>The objects to poll, by name or OID: <c>sysUpTime</c>, <c>ifTable</c>, <c>ifInOctets.1</c>, <c>1.3.6.1.4.1.9</c>.</summary>
+    public IList<string> Objects { get; } = [];
+
+    /// <summary>How often these objects are polled; unset, the tree's cadence words apply, and one minute when none of them speaks.</summary>
     public TimeSpan? Interval { get; set; }
 
-    /// <summary>How wide to spread this branch's first ticks.</summary>
+    /// <summary>How wide to spread these objects' first ticks across the devices beneath.</summary>
     public TimeSpan? Stagger { get; set; }
 
     /// <inheritdoc cref="FathomLoggingOptions"/>
     public FathomLoggingOptions? Logging { get; set; }
 
-    /// <summary>The policies assigned to this branch, by name; their cadence words land on it, and a denial drops it.</summary>
+    /// <summary>The policies assigned to these objects, by name; their cadence words land on them, and a denial drops them.</summary>
     public IList<string> Policies { get; } = [];
 
     /// <summary>The policies this branch is exempt from, by name.</summary>
@@ -851,48 +855,40 @@ public sealed class SnmpAgentOptions : IFathomNamedOptions
 }
 
 /// <summary>
-/// <b>A watch: what to collect, and how often — a data collection rule.</b> Declared once, by name, and in
-/// force wherever it is assigned (<c>Watches: [system]</c> on an environment, a scope or a target), wherever
-/// its <see cref="Where"/> selects, and wherever a policy appends it. A watch assigned nowhere and selecting
-/// nothing is in force everywhere, which is what a watch called <c>system</c> usually means.
+/// <b>A watch: a subscription to what the environment polls.</b> Declared once, by name, at the root: a view of the
+/// one stream the tree produces, narrowed by its <see cref="Where"/> and fed to the <see cref="Sinks"/> it names.
+/// A watch never causes a poll — what is polled is the tree's <c>Variables</c> — so subscribing costs the devices
+/// nothing, and a watch whose <c>Where</c> matches nothing polled reads nothing.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Its cadence is the item's, and the item's wins.</b> A watch that names an <see cref="Interval"/> polls at
-/// it wherever it is in force — the tree's cadence words are the default for a watch that names none, exactly
-/// as a device's polling interval is the default for a sensor that has no word of its own. A policy's
-/// cadence, being enforcement, beats both.
+/// <b>The stream is the thing.</b> In code a watch is <c>plane.Watch(name)</c>, an
+/// <see cref="IAsyncEnumerable{T}"/> of samples like any other, so LINQ composes over it; in a file it is the
+/// same view, named, so a sink and a rule can say which samples they are about.
 /// </para>
 /// <para>
-/// One poll, however many consumers: every watch the configuration declares becomes a leaf of the one
-/// <see cref="FathomDataPlane"/> the container hands out, and a cmdlet, a store, a detector and an exporter all
-/// enumerate that.
+/// <b>A sink is fed by the watches that name it</b>, and by nothing else: a sink no watch names receives nothing,
+/// and the configuration says so when it is read.
 /// </para>
 /// </remarks>
 [OptionsSection("watches", FathomOptionsCardinality.Named, Order = 140)]
 public sealed class FathomWatchOptions : IFathomNamedOptions
 {
-    /// <summary>The objects to poll, by name or OID: <c>sysUpTime.0</c>, <c>ifInOctets.1</c>, <c>1.3.6.1.2.1.1.5.0</c>.</summary>
-    public IList<string> Objects { get; } = [];
-
-    /// <summary>How often; unset, the tree's cadence words apply, and one minute when none of them speaks.</summary>
-    public TimeSpan? Interval { get; set; }
-
-    /// <summary>How wide to spread this watch's first ticks across the targets it reaches.</summary>
-    public TimeSpan? Stagger { get; set; }
-
     /// <summary>
-    /// Which targets this watch collects from, wherever the tree put them, as a predicate over the target —
-    /// <c>Tag("role") == "core"</c> — in the grammar a policy's <c>When</c> is written in. Beside an
-    /// assignment, not instead of it: the watch is in force where either says so.
+    /// Which samples, as a predicate over a sample in the plane's grammar — <c>Object.Name.StartsWith("if")</c>,
+    /// <c>Target == "core-1"</c>, <c>Scope == "dc-a"</c>, <c>Value.ToInt64() == 2</c>. Every sample when unset.
+    /// Compiled when the configuration is read, so a typo is a startup failure naming the watch.
     /// </summary>
     public string? Where { get; set; }
 
-    // The same selection handed over as CODE (.Where(t => ...)); what a file spells as Where. ANDed with it.
-    internal Func<SnmpTarget, bool>? Rule { get; set; }
+    // The same condition handed over as CODE (.Where(s => ...)); what a file spells as Where. ANDed with it.
+    internal Func<SnmpVariableSample, bool>? Rule { get; set; }
+
+    /// <summary>The sinks this watch feeds, by name: each receives every sample the watch admits, narrowed by the sink's own <c>Where</c>.</summary>
+    public IList<string> Sinks { get; } = [];
 
     /// <summary>
-    /// The rules on the data: when a sample this watch collects says this, log that. Applied once per sample by
+    /// The rules on the data: when a sample this watch admits says this, log that. Applied once per sample by
     /// the plane, with the sample's full provenance, under <c>Fathom.Rules</c>.
     /// </summary>
     public IList<FathomLogRuleOptions> Rules { get; } = [];

@@ -116,8 +116,8 @@ public sealed class SnmpTargetCompleter : IArgumentCompleter
 
 /// <summary>
 /// Tab-completion for the session's names that are not devices: an environment (<c>-Environment</c>), a scope's path
-/// (<c>-Scope acme/hq</c>, or beneath the <c>-Environment</c> already given), a USM user (<c>-User</c>) and a sink kind
-/// (<c>-Kind</c>), each from the context as it stands.
+/// (<c>-Scope acme/hq</c>, or beneath the <c>-Environment</c> already given), a USM user (<c>-User</c>), a sink kind
+/// (<c>-Kind</c>) and a watch (<c>-Watch</c>), each from the context as it stands.
 /// </summary>
 public sealed class FathomNameCompleter : IArgumentCompleter
 {
@@ -136,6 +136,7 @@ public sealed class FathomNameCompleter : IArgumentCompleter
             "User" => (context.Options.Security?.Users ?? []).Select(user => (user.Name, $"{user.Auth}/{user.Priv}")),
             "Kind" => context.Services.GetServices<FathomSinkKind>().Select(kind => (kind.Kind, "a registered sink kind")),
             "Receiver" => context.Options.Receivers.Select(receiver => (receiver.Key, $"bound to {receiver.Value.Bind}")),
+            "Watch" => context.Options.Watches.Select(watch => (watch.Key, watch.Value.Where ?? "every sample")),
             _ => [],
         };
         return names

@@ -16,17 +16,15 @@ each layer is from a run of `dotnet run --project samples/Configured`; timestamp
 # different questions.
 #
 #   Environments   The tree: WHERE a device is, and HOW it is reached. An environment is an address space;
-#                  its scopes narrow the reach words (Community, User, Timeout, Retries) and the cadence a
-#                  watch falls back to (Interval, Stagger). The deepest level that speaks has the last word,
-#                  and a level that says nothing costs nothing.
+#                  its scopes narrow the reach words (Community, User, Timeout, Retries) and the cadence
+#                  (Interval, Stagger). Its Variables say WHAT every target beneath pulls; they add up going
+#                  down. The deepest level that speaks has the last word, and a level that says nothing costs nothing.
 #
-#   Watches        The ask: WHAT to collect and how often. In force wherever assigned (Watches: [name] on an
-#                  environment, a scope or a target), wherever its own When selects, and everywhere when
-#                  neither is said. A watch's own Interval wins over the tree's.
+#   Watches        Subscriptions: WHICH of the pulled samples to react to (Where), the sinks they feed and the
+#                  rules on them. A watch never polls.
 #
 #   Policies       Enforcement: IF the device is this, THEN this must hold -- over whatever its row said.
-#                  In force wherever assigned (Policies: [name]), and everywhere when assigned nowhere; the
-#                  nearest assignment speaks last.
+#                  In force only where assigned (Policies: [name]); the nearest assignment speaks last.
 Fathom:
   Security:                       # composed FIRST (its section says Order = 10): a target may name a user below
     Users:
@@ -42,9 +40,9 @@ Fathom:
   #   Modules:
   #     - /etc/fathom/mibs/ACME-FANS-MIB.mib
 
-  Policies:                       # enforcement: a condition and an effect, in force everywhere unless assigned somewhere
+  Policies:                       # enforcement: a condition and an effect, in force where a level assigns it
     loopback-retries:
-      When: ResolvedEndPoint.Address.ToString().StartsWith("127.")   # by where the device is
+      When: In("127.0.0.0/8")                                          # by where the device is
       Effect: Modify
       Set:
         Retries: 1                # ... so every device on loopback retries once, in whatever scope it sits
@@ -63,14 +61,19 @@ Fathom:
       Timeout: 00:00:01               # one exchange may take a second
       Retries: 1
       Stagger: 00:00:01               # spread the scopes' first ticks across one second
+      Policies: [loopback-retries, core-community, vault-is-v3]   # assigned here: in force for every device in lab
+      Variables:                      # what every target in lab pulls
+        - Name: counters
+          Objects: [sysUpTime.0, ifInOctets.1]
+          Interval: 00:00:01          # the variable's own cadence, which the tree's words do not override
 
       Scopes:
         east:                     # a site; a scope may hold scopes, keyed by path (east/rack-3)
           Interval: 00:00:01      # east polls every second
           Stagger: 00:00:01       # and spreads its own children across a second
-          Variables:              # ADDED to whatever the levels above watch: "which objects does this device
-            - OidPrefix: system   # have" is a set-valued question, so every level may answer and none has to
-            - OidPrefix: ifTable  # know what the others said
+          Variables:              # ADDED to what the levels above pull: every level may add, and none has to
+            - Objects: [system]   # know what the others said
+            - Objects: [ifTable]
               Interval: 00:00:00.5        # interface counters twice a second
           Timeout: 00:00:00.5 # east answers in half a second or not at all
           Logging:
@@ -85,9 +88,9 @@ Fathom:
               Address: 127.0.0.1:18162
               Interval: 00:00:03      # this target is slow; poll it every three seconds ...
               Variables:              # ... it adds the enterprise subtree to east's two, and names ifTable again
-                - OidPrefix: ifTable            # ... which re-paces that one branch rather than adding a second
+                - Objects: [ifTable]            # ... which re-paces that one pull rather than adding a second
                   Interval: 00:00:01
-                - OidPrefix: 1.3.6.1.4.1        # the enterprise subtree, at the target's cadence
+                - Objects: [1.3.6.1.4.1]        # the enterprise subtree, at the target's cadence
               Channel:
                 Timeout: 00:00:00.25            # a conversation fact, not a polling one
                 Retries: 0
@@ -97,7 +100,7 @@ Fathom:
               Address: 127.0.0.1:18163
               Community: public
               Variables:
-                - OidPrefix: system       # edge-1 watches only its system group
+                - Objects: [system]       # edge-1 also pulls its system group
         secure:
           Targets:
             - Name: vault-1       # says nothing about v3 at all: the policy above, matching its port, does
@@ -127,12 +130,9 @@ Fathom:
       Community: public
       Concurrency: 4
 
-  Watches:                        # the ask: what is collected, and how often; assigned nowhere, so everywhere
+  Watches:                        # subscriptions: which pulled samples to react to; a watch never polls
     counters:
-      Interval: 00:00:01          # the watch's own cadence, which the tree's words do not override
-      Objects:
-        - sysUpTime.0
-        - ifInOctets.1
+      Where: Object.Name == "ifInOctets.1"
       Rules:                      # rules on the data are the plane's: every sample it sees, fully stamped
         - When: Object.Name == "ifInOctets.1" && Value.ToInt64() > 19000
           Level: Warning
@@ -197,12 +197,12 @@ Fathom:
    Environments:lab:Scopes:east:Targets:1:Interval = 00:00:03
    Environments:lab:Scopes:east:Targets:1:Name = core-2
    Environments:lab:Scopes:east:Targets:1:Variables:0:Interval = 00:00:01
-   Environments:lab:Scopes:east:Targets:1:Variables:0:OidPrefix = ifTable
-   Environments:lab:Scopes:east:Targets:1:Variables:1:OidPrefix = 1.3.6.1.4.1
+   Environments:lab:Scopes:east:Targets:1:Variables:0:Objects:0 = ifTable
+   Environments:lab:Scopes:east:Targets:1:Variables:1:Objects:0 = 1.3.6.1.4.1
    Environments:lab:Scopes:east:Timeout = 00:00:00.5
-   Environments:lab:Scopes:east:Variables:0:OidPrefix = system
+   Environments:lab:Scopes:east:Variables:0:Objects:0 = system
    Environments:lab:Scopes:east:Variables:1:Interval = 00:00:00.5
-   Environments:lab:Scopes:east:Variables:1:OidPrefix = ifTable
+   Environments:lab:Scopes:east:Variables:1:Objects:0 = ifTable
    Environments:lab:Scopes:secure:Targets:0:Address = 127.0.0.1:18199
    Environments:lab:Scopes:secure:Targets:0:Name = vault-1
    ... 59 keys in all
@@ -222,7 +222,7 @@ The YAML adapter is the framework's own `FileConfigurationProvider` seam (`YamlC
    channels   (SnmpChannelProfileOptions ) 1: lab-core-1
    receivers  (SnmpReceiverOptions       ) 1: traps @ 127.0.0.1:0, buffer 100 DropOldest
    agents     (SnmpAgentOptions          ) 1: sim @ 127.0.0.1:18170
-   watches    (FathomWatchOptions          ) 1: counters (2 object(s) every 00:00:01)
+   watches    (FathomWatchOptions          ) 1: counters (where Object.Name == "ifInOctets.1", 1 rule(s))
    sinks      (FathomSinkOptions           ) ?
    api        (FathomApiOptions            ) ?
 ```
@@ -261,7 +261,7 @@ The YAML adapter is the framework's own `FileConfigurationProvider` seam (`YamlC
    core-1's own section of the configuration: Address = 127.0.0.1:18161, Interval = (inherited)
 ```
 
-The tree's shape is the configuration's shape: the context (`FathomEnvironments`, the root) holds the environment, the environment its scopes and targets. Branches union: a level adds what it watches to the levels above, because "which objects does this device have" is a set-valued question. core-1 watches east's two; core-2 adds the enterprise subtree and names `ifTable` again, which re-paces that one branch to a second rather than adding a duplicate. A target's `Channel` block is a conversation fact and lands on the `SnmpTarget` (core-2's timeout is a quarter second); a policy's `Set` lands there too (every loopback target retries once, vault-1 is v3 with user `ops`); `Interval`/`Stagger` are polling words and land on the node.
+The tree's shape is the configuration's shape: the context (`FathomEnvironments`, the root) holds the environment, the environment its scopes and targets. Variables add up: a level adds what it pulls to the levels above, because "what should this device be asked" is a set-valued question. core-1 pulls the environment's two counters and east's two branches; core-2 adds the enterprise subtree and names `ifTable` again, which re-paces it to a second rather than pulling it twice. A target's `Channel` block is a conversation fact and lands on the `SnmpTarget` (core-2's timeout is a quarter second); a policy's `Set` lands there too (every loopback target retries once, vault-1 is v3 with user `ops`); `Interval`/`Stagger` are polling words and land on the node.
 
 ### 5b. The logging policy, as the filter rules the framework applies: a level at a node is a rule on the categories under its path
 
@@ -328,22 +328,22 @@ Offsets come from each container's stagger width divided among its children, in 
    sim bound at 127.0.0.1:18170: sysName.0 = sim-1
 ```
 
-### 11. The watch: the data plane over the configuration's plan, one instance for every consumer that asks
+### 11. The plane: what the tree's variables pull, one instance for every consumer that asks; a watch is a view of it
 
 ```text
-   5 leaves polling sysUpTime.0, ifInOctets.1 every 00:00:01; same instance again: True
+   11 leaves pulling sysUpTime.0, ifInOctets.1 every 00:00:01 (and what each scope adds); same instance again: True
    lab/east/core-2 sysUpTimeInstance = 00:20:34.56
-   lab/west/edge-1 sysUpTimeInstance = 00:20:34.56
    lab/east/core-2 ifInOctets.1 = 19162
+   lab/east/core-2 ifIndex.1 = 1
 ```
 
-The plane is the `counters` watch of the configuration, started with the host; every consumer that asks for `FathomDataPlane` shares that one poll.
+The plane is everything the configuration's variables pull, started with the host; every consumer that asks for `FathomDataPlane` shares that one poll, and the `counters` watch is a view of it that feeds its rule.
 
 ### 12. Reload: edit the file, and the tree follows — the options re-bind, and the environment composes itself again, keeping what did not change
 
 ```text
    before: Fathom:Environments:lab:Interval = 00:00:02; the tree's word: 00:00:02
-   after:  Fathom:Environments:lab:Interval = 00:00:09; the tree's word: 00:00:09 (the same root, re-composed; its 5 poll(s) re-paced under the same plane)
+   after:  Fathom:Environments:lab:Interval = 00:00:09; the tree's word: 00:00:09 (the same root, re-composed; its 11 poll(s) re-paced under the same plane)
 ```
 
 The options graph re-binds on every file change (`IOptionsMonitor`), and the tree follows it: the same root, the changed environment composed again, the running polls re-paced.

@@ -12,8 +12,8 @@ internal static class ScaleAnEnvironment
     {
         #region scale-an-environment-discovered
         FathomConfiguration configuration = new FathomConfiguration()
-            .Watch("counters", counters => counters.WithObjects("sysUpTime", "ifHCInOctets"))
             .Environment("lab", lab => lab
+                .Variable("sysUpTime", counters => counters.WithObjects("ifHCInOctets"))
                 .WithInterval(TimeSpan.FromMinutes(1))
                 .WithStagger(TimeSpan.FromSeconds(30))              // spread the first ticks across half the interval
                 .WithTimeout(TimeSpan.FromSeconds(2))

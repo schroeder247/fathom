@@ -112,6 +112,12 @@ public static class FathomEnvironmentComposition
         FathomEnvironments? previous,
         Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
     {
+        if (loggers is not null)
+        {
+            ILogger unusedLog = loggers.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null));
+            foreach (string unused in FathomEnvironmentGraphValidator.Unused(options)) FathomLog.Unused(unusedLog, unused);
+        }
+
         Composing context = Composing.Of(options, mib, configuration, discovered, resolve, loggers, identities) with
         {
             Identify = previous is null ? static (_, _) => null : previous.Identity,
@@ -221,8 +227,6 @@ public static class FathomEnvironmentComposition
         IConfiguration Configuration,
         IReadOnlyDictionary<string, UsmUser> Users,
         IReadOnlyDictionary<string, FathomPolicy> Policies,
-        IReadOnlySet<string> AssignedPolicies,
-        IReadOnlyDictionary<string, FathomWatchSelection> Watches,
         string Version,
         Func<string, IReadOnlyList<System.Net.EndPoint>> Discovered,
         Func<SnmpTarget, SnmpTarget> Resolve,
@@ -261,8 +265,6 @@ public static class FathomEnvironmentComposition
                 configuration,
                 users,
                 FathomPolicies.Compile(options, users),
-                FathomPolicies.Assigned(options),
-                WatchSelections(options),
                 FathomEnvironmentComposition.Version(options),
                 discovered ?? (static _ => []),
                 resolve ?? (static target => target),
@@ -294,7 +296,6 @@ public static class FathomEnvironmentComposition
     /// <param name="Inherited">The branches the levels above it watch.</param>
     /// <param name="Reach">The reach words as the tree settled them.</param>
     /// <param name="Shaped">The device as the policies in force left it.</param>
-    /// <param name="Watches">The watches in force at it.</param>
     /// <param name="Levels">The path above it, for the branches' own assignments.</param>
     /// <param name="Section">Its live section of the configuration.</param>
     internal sealed record SnmpSettled(
@@ -305,20 +306,16 @@ public static class FathomEnvironmentComposition
         IReadOnlyList<Declared> Inherited,
         SnmpReach Reach,
         FathomShaping Shaped,
-        IReadOnlySet<string> Watches,
         ImmutableList<Level> Levels,
         IConfiguration Section)
     {
-        /// <summary>Why each watch in <see cref="Watches"/> is in force at it: everywhere, its Where, assigned at a level, or a policy.</summary>
-        public IReadOnlyDictionary<string, string> WatchOrigins { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
         /// <summary>The Discover service that found it, for a target nobody declared; <see langword="null"/> for a declared row.</summary>
         public string? Discovery { get; init; }
     }
 
     /// <summary>
     /// The walk: every environment, its scopes and its rows, each row settled — reach cascaded, policies
-    /// applied, watches decided, identity checked — and handed to <paramref name="leaf"/>, which makes of it
+    /// applied, identity checked — and handed to <paramref name="leaf"/>, which makes of it
     /// what the caller wants: a node for the tree, a listing for the configuration.
     /// </summary>
     internal static IReadOnlyList<FathomEnvironment> Walk(FathomConfiguration options, Composing context, Func<SnmpSettled, Composing, FathomTargetNode?> leaf)
@@ -330,7 +327,7 @@ public static class FathomEnvironmentComposition
             string here = $"Fathom:Environments:{key}";
             IConfiguration section = context.Configuration.GetSection(ConfigurationPath.Combine("Environments", key));
             ImmutableList<Level> levels = [new Level(environment.Policies, environment.Exempt, here, environment.Interval, environment.Stagger, $"environment {name}")];
-            List<IFathomNode> children = Children(environment, [], name, key, name, here, section, SnmpReach.Of(environment, $"environment {name}"), Branches([], environment.Variables, section, here), levels, [environment.Watches], context, leaf);
+            List<IFathomNode> children = Children(environment, [], name, key, name, here, section, SnmpReach.Of(environment, $"environment {name}"), Branches([], environment.Variables, section, here), levels, context, leaf);
             environments.Add(new FathomEnvironment(children, Overrides(environment.Interval, environment.Stagger), context.Mib, name, section));
         }
 
@@ -349,7 +346,6 @@ public static class FathomEnvironmentComposition
         SnmpReach reach,
         IReadOnlyList<Declared> variables,
         ImmutableList<Level> levels,
-        ImmutableList<IList<string>> watches,
         Composing context,
         Func<SnmpSettled, Composing, FathomTargetNode?> leaf)
     {
@@ -366,7 +362,6 @@ public static class FathomEnvironmentComposition
                     SnmpReach.Of(scope, origin).Over(reach),
                     Branches(variables, scope.Variables, scopeSection, scopeHere),
                     levels.Add(new Level(scope.Policies, scope.Exempt, scopeHere, scope.Interval, scope.Stagger, origin)),
-                    watches.Add(scope.Watches),
                     context, leaf),
                 Overrides(scope.Interval, scope.Stagger),
                 context.Mib,
@@ -377,7 +372,7 @@ public static class FathomEnvironmentComposition
         {
             SnmpTargetOptions row = level.Targets[index];
             string rowHere = $"{here}:Targets:{index}";
-            if (Settle(row, environment, environmentKey, path, rowHere, section.GetSection(ConfigurationPath.Combine("Targets", index.ToString(System.Globalization.CultureInfo.InvariantCulture))), reach, variables, levels, watches, context) is { } settled
+            if (Settle(row, environment, environmentKey, path, rowHere, section.GetSection(ConfigurationPath.Combine("Targets", index.ToString(System.Globalization.CultureInfo.InvariantCulture))), reach, variables, levels, context) is { } settled
                 && leaf(settled, context) is { } node)
                 children.Add(node);
         }
@@ -388,7 +383,7 @@ public static class FathomEnvironmentComposition
         {
             IConfiguration discoverSection = section.GetSection("Discover");
             foreach (System.Net.EndPoint endpoint in context.Discovered(discover.Service))
-                if (Settle(Discovered(discover, endpoint), environment, environmentKey, path, $"{here}:Discover", discoverSection, reach, variables, levels, watches, context) is { } settled
+                if (Settle(Discovered(discover, endpoint), environment, environmentKey, path, $"{here}:Discover", discoverSection, reach, variables, levels, context) is { } settled
                     && leaf(settled with { Discovery = discover.Service }, context) is { } node)
                     children.Add(node);
         }
@@ -445,7 +440,6 @@ public static class FathomEnvironmentComposition
         SnmpReach above,
         IReadOnlyList<Declared> inherited,
         ImmutableList<Level> levels,
-        ImmutableList<IList<string>> watchesAbove,
         Composing context)
     {
         // The row's own words beat what the levels above said; a word the row leaves unsaid is the nearest
@@ -460,7 +454,7 @@ public static class FathomEnvironmentComposition
 
         // The tree settled the device; the policies in force here enforce over it, root first.
         ImmutableList<Level> path = levels.Add(new Level(row.Policies, row.Exempt, here, row.Interval, row.Stagger, SnmpReach.Row));
-        IReadOnlyList<FathomPolicy> inForce = FathomPolicies.InForce(context.Policies, context.AssignedPolicies, path.Select(level => (level.Policies, level.Exempt, level.Here)), here);
+        IReadOnlyList<FathomPolicy> inForce = FathomPolicies.InForce(context.Policies, path.Select(level => (level.Policies, level.Exempt, level.Here)), here);
         FathomShaping shaped = FathomPolicies.Apply(inForce, settled, context.Audit);
         if (shaped.Denied)
         {
@@ -484,33 +478,7 @@ public static class FathomEnvironmentComposition
         if (anonymous ? !context.Conversations.Add(conversation) : !context.Composed.Add(conversation with { Name = target.Name.ToUpperInvariant() })) return null;
         context.Conversations.Add(conversation);
 
-        // The watches in force: the ones in force everywhere, the ones whose Where selects this device, the ones
-        // assigned on the path above it and on its own row, and the ones a policy appended.
-        // Each with why it is in force, the last reason to say it kept -- the provenance an operator reads.
-        var watches = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach ((string name, FathomWatchSelection selection) in context.Watches)
-        {
-            if (selection.Everywhere) watches[name] = "in force everywhere";
-            else if (selection.Where is { } where && FathomPolicies.Judged(where, target)) watches[name] = "its Where selects it";
-        }
-
-        for (int i = 0; i < watchesAbove.Count; i++) Assign(watches, watchesAbove[i], $"assigned at {(i < levels.Count ? levels[i].Origin : null) ?? "a level above"}", context, here);
-        Assign(watches, row.Watches, $"assigned at {SnmpReach.Row}", context, here);
-        foreach (string name in shaped.Watches) Assign(watches, [name], shaped.SetBy.GetValueOrDefault($"Watches:{name}") ?? "a policy", context, here);
-
-        return new SnmpSettled(environment, parent, here, row, inherited, reach, shaped, new HashSet<string>(watches.Keys, StringComparer.OrdinalIgnoreCase), path, section)
-        {
-            WatchOrigins = watches,
-        };
-
-        static void Assign(Dictionary<string, string> watches, IEnumerable<string> names, string why, Composing context, string here)
-        {
-            foreach (string name in names)
-            {
-                if (!context.Watches.ContainsKey(name)) throw new InvalidOperationException($"{here}:Watches: names watch '{name}', which the configuration does not declare");
-                watches[name] = why;
-            }
-        }
+        return new SnmpSettled(environment, parent, here, row, inherited, reach, shaped, path, section);
     }
 
     /// <summary>The node one settled device becomes — kept from the previous composition when nothing about it changed.</summary>
@@ -529,7 +497,7 @@ public static class FathomEnvironmentComposition
             + $"|{JsonSerializer.Serialize((IList<SnmpVariableOptions>)[.. settled.Inherited.Select(one => one.Variable), .. settled.Shaped.Variables], FathomConfigurationJson.Default.IListSnmpVariableOptions)}"
             + $"|{Describe(settled.Reach)}|{context.Version}|mib{Identity(context.Mib)}|at{target.Resolved}"
             + $"|policies:{string.Join(',', settled.Shaped.Applied)}|armed:{string.Join(',', settled.Shaped.Armed.Select(policy => policy.Name))}"
-            + $"|watches:{string.Join(',', settled.Watches.Order(StringComparer.OrdinalIgnoreCase))}|{settled.Shaped.Cadence}|id:{target.Identity}");
+            + $"|{settled.Shaped.Cadence}|id:{target.Identity}");
         if (context.Reusable is { } reusable && reusable.TryGetValue(key, out Stack<FathomTargetNode>? same) && same.TryPop(out FathomTargetNode? kept))
         {
             context.Reused.Add(kept);
@@ -548,34 +516,38 @@ public static class FathomEnvironmentComposition
         if (context.Loggers is { } loggers)
             channel = channel.Logged(loggers.CreateLogger(FathomLogKind.Category(FathomLogKind.Reads, path)), target.Name);
 
-        // What a target watches is every level's branches unioned with its own and what a policy appended.
+        // What a target polls is every level's variables unioned with its own and what a policy appended.
         IReadOnlyList<Declared> variables = [
             .. Branches(settled.Inherited, settled.Row.Variables, settled.Section, settled.Here),
             .. settled.Shaped.Variables.Select(appended => new Declared(appended, null, $"{settled.Here}:Variables")),
         ];
 
-        List<SnmpVariableScope> branches = [];
-        // Ordered by OID, never by declaration or by name: configuration keys arrive sorted as text, where
-        // "ifTable" precedes "system" and "1.10" precedes "1.9" -- an ordering that is neither the operator's
-        // nor the tree's, and which would make a tree's shape depend on its names.
-        foreach (Declared one in variables
-            .Select(one => (Reference: mib.Resolve(one.Variable.OidPrefix), Declared: one))
-            // One prefix is one branch however many levels named it, and it takes the nearest one's words --
-            // the levels arrive outermost first, so the nearest is the last to speak.
-            .GroupBy(one => one.Reference.Oid)
-            .Select(same => same.Last())
-            .OrderBy(one => one.Reference.Oid)
-            .Select(one => one.Declared))
+        // The policies assigned to a variable itself, over the ones in force at the device: a cadence enforced on its
+        // objects alone, or a denial of them -- a denied variable is neither polled nor a branch.
+        List<(Declared Declared, FathomPollOverrides? Enforced)> polled = [];
+        foreach (Declared one in variables)
         {
-            // The policies assigned to the branch itself, over the ones in force at the device: a cadence
-            // enforced on this branch alone, or a denial of it.
-            IReadOnlyList<FathomPolicy> onBranch = FathomPolicies.InForce(
-                context.Policies, context.AssignedPolicies,
+            IReadOnlyList<FathomPolicy> onVariable = FathomPolicies.InForce(
+                context.Policies,
                 settled.Levels.Add(new Level(one.Variable.Policies, one.Variable.Exempt, one.Here)).Select(level => (level.Policies, level.Exempt, level.Here)), one.Here);
-            (FathomPollOverrides? enforced, bool denied) = FathomPolicies.ApplyToBranch(onBranch, target);
-            if (denied) continue;
+            (FathomPollOverrides? enforced, bool denied) = FathomPolicies.ApplyToBranch(onVariable, target);
+            if (!denied) polled.Add((one, enforced));
+        }
+
+        List<SnmpVariableScope> branches = [];
+        // One branch per object, ordered by OID, never by declaration or by name: configuration keys arrive sorted as
+        // text, where "ifTable" precedes "system" and "1.10" precedes "1.9" -- an ordering that is neither the
+        // operator's nor the tree's, and which would make a tree's shape depend on its names.
+        foreach ((SnmpObjectReference reference, Declared one, FathomPollOverrides? enforced) in polled
+            .SelectMany(entry => entry.Declared.Variable.Objects.Select(@object => (Reference: mib.Resolve(SnmpObjectReference.FromString(@object)), entry.Declared, entry.Enforced)))
+            // One object is one branch however many levels named it, and it takes the nearest one's words --
+            // the levels arrive outermost first, so the nearest is the last to speak.
+            .GroupBy(entry => entry.Reference.Oid)
+            .Select(same => same.Last())
+            .OrderBy(entry => entry.Reference.Oid))
+        {
             branches.Add(new SnmpVariableScope(
-                mib.Resolve(one.Variable.OidPrefix),
+                reference,
                 channel,
                 Overrides(one.Variable.Interval, one.Variable.Stagger),
                 clock,
@@ -596,7 +568,7 @@ public static class FathomEnvironmentComposition
             settled.Section,
             context.Metrics)
         { CompositionKey = key, Wire = reached as ISnmpChannel, LeaveOpen = true };      // the root's, which closes its channel
-        node.Composed(settled.Watches, settled.Shaped.Cadence, settled.Shaped.Armed);
+        node.Composed(FathomPull.Settle(polled.Select(entry => entry.Declared.Variable), mib), settled.Shaped.Cadence, settled.Shaped.Armed);
         return node;
     }
 
@@ -637,8 +609,8 @@ public static class FathomEnvironmentComposition
         return settled;
     }
 
-    // What every target's composition depends on beyond its own words: the users it may name, the policies and
-    // the watches that shape every target whatever its row says. Change any and no target is the node it was. As a
+    // What every target's composition depends on beyond its own words: the users it may name and the policies
+    // that shape every target whatever its row says. Change any and no target is the node it was. As a
     // digest, computed once a composition, so every target's key carries sixty-four characters of it rather than
     // the sections themselves -- the Security section's passphrases included.
     private static string Version(FathomConfiguration options)
@@ -646,8 +618,6 @@ public static class FathomEnvironmentComposition
            + JsonSerializer.Serialize(options.Policies, FathomConfigurationJson.Default.IDictionaryStringFathomPolicyOptions)
            + options.Policies.Values.Count(policy => policy.Condition is not null)
            + options.Policies.Values.Count(policy => policy.ObservedCondition is not null)
-           + JsonSerializer.Serialize(options.Watches, FathomConfigurationJson.Default.IDictionaryStringFathomWatchOptions)
-           + options.Watches.Values.Count(watch => watch.Rule is not null)
            + JsonSerializer.Serialize(options.Resilience, FathomConfiguration.DataOf<IDictionary<string, FathomResilienceOptions>>())
            + options.Resilience.Values.Count(resilience => resilience.Strategies is not null));
 
@@ -671,7 +641,7 @@ public static class FathomEnvironmentComposition
     /// level re-paces a branch, never how it removes one: subtraction is not something a union can express,
     /// and a branch a device does not implement answers <c>noSuchObject</c> and costs one exchange.
     /// </remarks>
-    private static IReadOnlyList<Declared> Branches(
+    internal static IReadOnlyList<Declared> Branches(
         IReadOnlyList<Declared> above, IList<SnmpVariableOptions> mine, IConfiguration section, string here)
         => mine.Count == 0
             ? above
@@ -718,64 +688,51 @@ public static class FathomEnvironmentComposition
     /// <summary>The tree's own path, dotted: what names a node's log categories.</summary>
     private static string Path(string parent, string name) => $"{parent}.{name}";
 
-    // ── the watches ────────────────────────────────────────────────────────────────────────────────
+    // ── the pull, and the watches ──────────────────────────────────────────────────────────────────
 
-    /// <summary>How one watch decides where it is in force: by its own selection, or everywhere when nothing assigns or selects.</summary>
-    /// <param name="Where">The watch's own selection over a target, or <see langword="null"/> for none.</param>
-    /// <param name="Everywhere">Whether it is in force at every device: assigned nowhere, selecting nothing.</param>
-    internal sealed record FathomWatchSelection(Func<SnmpTarget, bool>? Where, bool Everywhere);
-
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "compiling a selection written as text is what reading the configuration means")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "the members a selection may name are the target's, listed on SnmpTarget")]
-    private static Dictionary<string, FathomWatchSelection> WatchSelections(FathomConfiguration options)
+    /// <summary>Whether anything is polled: a variable declared on some level of some environment, or one a policy appends.</summary>
+    /// <param name="options">The configuration.</param>
+    public static bool Pulls(FathomConfiguration options)
     {
-        var assigned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (FathomEnvironmentOptions environment in options.Environments.Values) Walk(environment, assigned);
-        foreach (FathomPolicyOptions policy in options.Policies.Values) assigned.UnionWith(policy.Add?.Watches ?? []);
+        ArgumentNullException.ThrowIfNull(options);
+        return options.Policies.Values.Any(policy => policy.Add?.Variables.Any(Names) is true)
+            || options.Environments.Values.Any(Declares);
 
-        var selections = new Dictionary<string, FathomWatchSelection>(StringComparer.OrdinalIgnoreCase);
-        foreach ((string name, FathomWatchOptions watch) in options.Watches)
-        {
-            Func<SnmpTarget, bool>? where = watch.Where is { Length: > 0 } text ? FathomPolicies.Predicate(text, $"Fathom:Watches:{name}") : null;
-            if (watch.Rule is { } rule) where = where is null ? rule : (target => where(target) && rule(target));
-            selections[name] = new FathomWatchSelection(where, Everywhere: where is null && !assigned.Contains(name));
-        }
-
-        return selections;
-
-        static void Walk(IFathomScopeWords level, HashSet<string> assigned)
-        {
-            assigned.UnionWith(level.Watches);
-            foreach (SnmpTargetOptions target in level.Targets) assigned.UnionWith(target.Watches);
-            foreach (FathomScopeOptions scope in level.Scopes.Values) Walk(scope, assigned);
-        }
+        static bool Names(SnmpVariableOptions variable) => variable.Objects.Count > 0;
+        static bool Declares(IFathomScopeWords level)
+            => level.Variables.Any(Names)
+               || level.Targets.Any(target => target.Variables.Any(Names))
+               || level.Scopes.Values.Any(Declares);
     }
 
     /// <summary>
-    /// The watches a configuration declares, read: each object resolved against the corpus, each rule compiled, so a
-    /// name that is not in the corpus or a rule that does not parse fails at composition rather than at the
-    /// first tick. A watch that names no objects watches nothing and is left out.
+    /// The watches a configuration declares, read: each <c>Where</c> and each rule compiled, so a predicate that does
+    /// not parse fails at composition rather than at the first sample. A rule logs on the samples its watch admits.
     /// </summary>
     /// <param name="options">The configuration.</param>
-    /// <param name="mib">The names the objects resolve against.</param>
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only a configuration that declares a rule as text compiles code; a configuration without one runs none. Under Native AOT a rule is a lambda handed to FathomDataPlane.Log.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Only a configuration that declares a rule as text binds members by name; the members it may name are the sample's, listed in FathomPredicates.")]
-    public static IReadOnlyList<FathomWatch> Watches(FathomConfiguration options, SnmpMib mib)
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only a configuration that declares a predicate as text compiles code; a configuration without one runs none. Under Native AOT a watch is a lambda.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Only a configuration that declares a predicate as text binds members by name; the members it may name are the sample's, listed in FathomPredicates.")]
+    public static IReadOnlyList<FathomWatch> Watches(FathomConfiguration options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(mib);
         List<FathomWatch> watches = [];
         foreach ((string name, FathomWatchOptions watch) in options.Watches.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
-            if (watch.Objects.Count == 0) continue;
-            // The watch's own cadence is the item's, which the tree's words do not override; a watch that says
-            // nothing takes the tree's word, and one minute where the tree says nothing either.
-            var plan = new FathomPollPlan(mib.Resolve([.. watch.Objects.Select(SnmpObjectReference.FromString)]), watch.Interval ?? TimeSpan.FromMinutes(1))
+            Func<SnmpVariableSample, bool>? where = null;
+            if (watch.Where is { Length: > 0 } text)
             {
-                IntervalFixed = watch.Interval is not null,
-                Stagger = watch.Stagger ?? TimeSpan.Zero,
-            };
-            watches.Add(new FathomWatch(name, plan, [.. watch.Rules.Select(rule => FathomLogRule.Parse(rule.When, rule.Level, rule.Message))]));
+                try { where = FathomPredicates.Compile(text); }
+                catch (ArgumentException failed) { throw new InvalidOperationException($"Fathom:Watches:{name}:Where: '{text}' is not a predicate over a sample: {failed.Message}", failed); }
+            }
+
+            if (watch.Rule is { } rule) where = where is null ? rule : (sample => where(sample) && rule(sample));
+            var admitted = new FathomWatch(name, where, [.. watch.Sinks], []);
+            watches.Add(admitted with
+            {
+                Rules = [.. watch.Rules
+                    .Select(text => FathomLogRule.Parse(text.When, text.Level, text.Message))
+                    .Select(one => one with { When = sample => admitted.Admits(sample) && one.When(sample) })],
+            });
         }
 
         return watches;
@@ -786,7 +743,7 @@ public static class FathomEnvironmentComposition
     public static IReadOnlyList<FathomLogRule> Rules(FathomConfiguration options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return [.. Watches(options, SnmpMib.Default).SelectMany(watch => watch.Rules)];
+        return [.. Watches(options).SelectMany(watch => watch.Rules)];
     }
 
     // ── the users, and a row as a target ───────────────────────────────────────────────────────────
@@ -873,9 +830,3 @@ public static class FathomEnvironmentComposition
     private static FathomPollOverrides? Overrides(TimeSpan? interval, TimeSpan? stagger)
         => interval is null && stagger is null ? null : new FathomPollOverrides(interval, stagger);
 }
-
-/// <summary>One watch, read: its plan and its rules, under its name.</summary>
-/// <param name="Name">The watch's name in the configuration.</param>
-/// <param name="Plan">What it polls, and how often.</param>
-/// <param name="Rules">Its rules on the data.</param>
-public sealed record FathomWatch(string Name, FathomPollPlan Plan, IReadOnlyList<FathomLogRule> Rules);

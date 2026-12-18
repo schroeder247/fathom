@@ -13,7 +13,7 @@ public static class LdapConfigurationExtensions
     /// <b>The estate, from the directory.</b> The OU tree beneath <see cref="LdapDirectoryOptions.BaseDn"/>
     /// becomes the configuration's environments, scopes and devices; attributes become their words; group
     /// membership becomes their watches, policies and labels; USM user entries become the security section;
-    /// and a <c>fathomWatchDefinition</c> entry becomes a watch, objects and all.
+    /// and a <c>fathomWatchDefinition</c> entry becomes a watch (its selector and rules) and, wherever an entry names it, a variable (its objects and pace).
     /// <para>
     /// <b>Order decides precedence, and this one goes first.</b> A configuration builder lets the later source
     /// win, so
@@ -155,9 +155,12 @@ public sealed class FathomDirectoryProvider : ConfigurationProvider, IDisposable
             else if (map.ContainerClasses.Any(entry.Is)) containers.Add(entry);
         }
 
-        // The ask, where the directory carries it. A watch is named by its own cn and lands in the configuration's
-        // Watches section, not under a level -- so a file layered over the directory overrides a watch by
-        // naming the same one, which is the precedence an operator expects from any two configuration sources.
+        // The ask, where the directory carries it. A definition is named by its own cn and says two things: what to
+        // pull (its objects, interval and stagger) and what to react to (its selector and rules). The reaction lands
+        // in the configuration's Watches section as a subscription of that name; the pull lands as a variable on each
+        // level or device that names the definition, because a pull is said where it happens. A file layered over the
+        // directory overrides the subscription by naming the same watch, which is the precedence an operator expects.
+        var definitions = new Dictionary<string, LdapEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (LdapEntry watch in watches)
         {
             if (Unnameable([watch.Rdn]) is { } refusedWatch)
@@ -167,10 +170,8 @@ public sealed class FathomDirectoryProvider : ConfigurationProvider, IDisposable
                 continue;
             }
 
+            definitions[watch.Rdn] = watch;
             string here = $"{root}Watches:{watch.Rdn}";
-            Many(data, $"{here}:Objects", watch.Values(map.Objects));
-            if (FathomDuration.Normalized(watch.Value(map.Interval)) is { } every) data[$"{here}:Interval"] = every;
-            if (FathomDuration.Normalized(watch.Value(map.Stagger)) is { } stagger) data[$"{here}:Stagger"] = stagger;
             if (watch.Value(map.Selector) is { Length: > 0 } selector) data[$"{here}:Where"] = selector;
 
             // Its rules are its children: containment says which watch a rule belongs to, so nothing has to
@@ -217,7 +218,7 @@ public sealed class FathomDirectoryProvider : ConfigurationProvider, IDisposable
 
             string here = root + Level([.. path, container.Rdn]);
             Words(data, here, container, map, device: false);
-            Assignments(data, here, [container], map, _options.Groups, membership);
+            Assignments(data, here, [container], map, _options.Groups, membership, definitions);
         }
 
         int skipped = 0;
@@ -253,7 +254,7 @@ public sealed class FathomDirectoryProvider : ConfigurationProvider, IDisposable
             List<LdapEntry> between = Between(device, where.Count, folded);
             foreach (LdapEntry ou in between) Words(data, here, ou, map, device: true);
             Words(data, here, device, map, device: true);
-            Assignments(data, here, [.. between, device], map, _options.Groups, membership);
+            Assignments(data, here, [.. between, device], map, _options.Groups, membership, definitions);
             // Where it sat below its site, kept as a label a policy or a filter can select on: Tag("ou") == "floor2/switches".
             if (where.Count > 2 && !data.ContainsKey($"{here}:Tags:{OuTag}"))
                 data[$"{here}:Tags:{OuTag}"] = string.Join('/', where.Skip(2));
@@ -342,10 +343,11 @@ public sealed class FathomDirectoryProvider : ConfigurationProvider, IDisposable
         if (entry.Value(map.Retries) is { Length: > 0 } retries) data[$"{wire}:Retries"] = retries;
     }
 
-    // Labels, watches and policies: the entries' own attributes, and the groups they belong to. Several entries
-    // when OUs below a site fold onto a device: watches and policies union, and a label the nearer entry states
+    // Labels, pulls and policies: the entries' own attributes, and the groups they belong to. A definition an entry
+    // names is pulled there, as a variable carrying the definition's objects and pace. Several entries
+    // when OUs below a site fold onto a device: pulls and policies union, and a label the nearer entry states
     // again takes its value -- the entries arrive shallowest first, so the last word is the nearest.
-    private static void Assignments(Dictionary<string, string?> data, string here, IReadOnlyList<LdapEntry> entries, LdapAttributeMap map, LdapGroupMap groups, ILookup<string, string> membership)
+    private static void Assignments(Dictionary<string, string?> data, string here, IReadOnlyList<LdapEntry> entries, LdapAttributeMap map, LdapGroupMap groups, ILookup<string, string> membership, Dictionary<string, LdapEntry> definitions)
     {
         var tags = new List<(string Key, string Value)>();
         var watches = new List<string>();
@@ -368,7 +370,24 @@ public sealed class FathomDirectoryProvider : ConfigurationProvider, IDisposable
         }
 
         foreach ((string key, string value) in tags) data[$"{here}:Tags:{key}"] = value;
-        Many(data, $"{here}:Watches", watches);
+        int index = 0;
+        foreach (string name in watches.Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            // A name no definition carries is the object itself -- fathomWatch: system pulls the system group --
+            // so an operator can say what to pull without defining it first; one the MIB does not know is refused by name.
+            string at = $"{here}:Variables:{index++.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+            data[$"{at}:Name"] = name;
+            if (!definitions.TryGetValue(name, out LdapEntry? definition))
+            {
+                data[$"{at}:Objects:0"] = name;
+                continue;
+            }
+
+            Many(data, $"{at}:Objects", definition.Values(map.Objects));
+            if (FathomDuration.Normalized(definition.Value(map.Interval)) is { } every) data[$"{at}:Interval"] = every;
+            if (FathomDuration.Normalized(definition.Value(map.Stagger)) is { } stagger) data[$"{at}:Stagger"] = stagger;
+        }
+
         Many(data, $"{here}:Policies", policies);
 
         static (string, string) Label(string text)

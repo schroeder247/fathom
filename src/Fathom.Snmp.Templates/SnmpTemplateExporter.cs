@@ -49,13 +49,13 @@ public interface ISnmpTemplateExporter
     }
 
     /// <summary>
-    /// <b>Export a scope of the tree as the model itself:</b> its devices, the watches in force at each, the
-    /// rules those watches carry. The default folds every watch in force anywhere in the scope into one plan
+    /// <b>Export a scope of the tree as the model itself:</b> its devices, the variables each polls, the rules the
+    /// watches carry. The default folds every variable polled anywhere in the scope into one plan
     /// and exports that, so a format with no notion of hosts or rules still gets what is collected; a format
     /// that has them overrides this to write hosts, groups, templates and triggers.
     /// </summary>
     /// <param name="scope">The scope — the environment, a site, one device.</param>
-    /// <param name="configuration">The configuration the tree was composed from: the watches by name, the policies.</param>
+    /// <param name="configuration">The configuration the tree was composed from: the watches and their rules, the policies.</param>
     /// <param name="mib">How the objects are named and classified.</param>
     string Export(IFathomScope scope, FathomConfiguration configuration, SnmpMib mib)
     {
@@ -64,11 +64,10 @@ public interface ISnmpTemplateExporter
         ArgumentNullException.ThrowIfNull(mib);
         var objects = new List<SnmpObjectReference>();
         TimeSpan interval = TimeSpan.MaxValue;
-        foreach (string name in TemplateShape.Nodes(scope).SelectMany(node => node.Watches).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (FathomPull pull in TemplateShape.Nodes(scope).SelectMany(node => node.Pulls))
         {
-            if (!configuration.Watches.TryGetValue(name, out FathomWatchOptions? watch)) continue;
-            objects.AddRange(mib.Resolve([.. watch.Objects.Select(SnmpObjectReference.FromString)]));
-            if ((watch.Interval ?? TimeSpan.FromMinutes(1)) < interval) interval = watch.Interval ?? TimeSpan.FromMinutes(1);
+            objects.AddRange(mib.Resolve(pull.Objects));
+            if ((pull.Interval ?? TimeSpan.FromMinutes(1)) < interval) interval = pull.Interval ?? TimeSpan.FromMinutes(1);
         }
 
         return Export(new FathomPollPlan([.. objects.Distinct()], interval == TimeSpan.MaxValue ? TimeSpan.FromMinutes(1) : interval), mib);

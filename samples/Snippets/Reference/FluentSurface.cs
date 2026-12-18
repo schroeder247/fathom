@@ -20,11 +20,12 @@ internal static class FluentSurface
             snmp.AddUser("ops", AuthProtocol.HmacSha256, "auth-pass", PrivProtocol.Aes128, "priv-pass");
             snmp.Environments.Add("acme", acme => acme
                 .WithTimeout(TimeSpan.FromSeconds(2))
+                .Variable("ifTable", ifs => ifs.WithInterval(TimeSpan.FromSeconds(30)))
                 .Scope("hq", hq => hq
                     .WithCommunity("hq-ro")
                     .Assign("v3-for-core")
                     .Target("core-1", "10.40.1.1", t => t.WithTags("role=core", "vendor=cisco"))));
-            snmp.Watches.Add("core-ifs", w => w.WithInterval(TimeSpan.FromSeconds(30)).WithObjects("ifTable").Where("Tag(\"role\") == \"core\""));
+            snmp.Watches.Add("core-ifs", w => w.Where("Scope == \"hq\""));
             snmp.Policies.Add("v3-for-core", p => p.Where("Tag(\"role\") == \"core\"").Modify(s => s.WithUser("ops")));
         });
         #endregion

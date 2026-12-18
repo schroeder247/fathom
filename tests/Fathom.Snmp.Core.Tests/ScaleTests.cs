@@ -40,7 +40,7 @@ public sealed class ScaleTests(ITestOutputHelper output)
             ["Fathom:Environments:lab:Stagger"] = "00:00:03",
             ["Fathom:Environments:lab:Timeout"] = "00:00:02",
             ["Fathom:Environments:lab:Retries"] = "1",
-            ["Fathom:Watches:system:Objects:0"] = "sysName.0",
+            ["Fathom:Environments:lab:Variables:0:Objects:0"] = "sysName.0",
         };
         if (rows)
         {
@@ -107,6 +107,7 @@ public sealed class ScaleTests(ITestOutputHelper output)
 
         // A policy speaks about every target, so a changed policy shapes them all and every node is composed
         // afresh. This is the price of the second axis, measured rather than assumed.
+        builder.Configuration["Fathom:Environments:lab:Policies:0"] = "p0";
         builder.Configuration["Fathom:Policies:p0:When"] = "Name.StartsWith(\"t\")";
         builder.Configuration["Fathom:Policies:p0:Set:Retries"] = "3";
         long policing = Stopwatch.GetTimestamp();

@@ -16,7 +16,7 @@ Write a scope into the configuration: a named group of targets under an environm
 
 ```
 Add-FathomScope [-Environment] <string> [-Path] <string> [-Community <string>] [-Version <SnmpVersion>]
- [-User <string>] [-Timeout <timespan>] [-Retries <int>] [-Interval <timespan>] [-Watches <string[]>]
+ [-User <string>] [-Timeout <timespan>] [-Retries <int>] [-Interval <timespan>] [-Variables <string[]>]
  [-Policies <string[]>] [-Discover <string>] [-Configuration <FathomConfiguration>] [<CommonParameters>]
 ```
 
@@ -26,9 +26,9 @@ Add-FathomScope writes the scope that -Path names under the environment -Environ
 
 The cmdlet accepts a path of several segments (`dc-a/rack-4`; `\` and `:` separate segments too) and writes a scope inside a scope for it: the targets beneath take the nearest level's words. To group targets across scopes, give them a tag (Add-SnmpTarget -Tags) and select on it with a policy (Add-FathomPolicy -When).
 
-The scope holds the same words an environment does — community, version, v3 user, timeout, retries, interval — and the targets beneath inherit them, the nearest level's word taking precedence. -Watches and -Policies assign entries of the configuration's `Watches:` and `Policies:` sections, by name, to every target beneath; the names must be declared in the configuration (Add-FathomWatch, Add-FathomPolicy) by the time it becomes the context, or Set-FathomContext refuses it naming the one that is missing. -Discover makes the scope find its targets instead of listing them.
+The scope holds the same words an environment does — community, version, v3 user, timeout, retries, interval — and the targets beneath inherit them, the nearest level's word taking precedence. -Variables says what the targets beneath pull: each object (a MIB name or OID; a whole table such as `ifTable` too) is a variable of the scope, polled at the scope's interval, and adds to what the levels above pull. -Policies assigns entries of the configuration's `Policies:` section, by name, to every target beneath; the names must be declared in the configuration (Add-FathomPolicy) by the time it becomes the context, or Set-FathomContext refuses it naming the one that is missing. -Discover makes the scope find its targets instead of listing them.
 
-The cmdlet writes; it never removes. When the scope already exists, only the words given on this call are written, and the names in -Watches and -Policies are added to the ones it has.
+The cmdlet writes; it never removes. When the scope already exists, only the words given on this call are written, and the objects in -Variables and the names in -Policies are added to the ones it has.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -92,7 +92,7 @@ A path of two segments writes a scope inside a scope, and the context composes i
 
 ### EXAMPLE 4
 ```powershell
-$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a -Watches system
+$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomScope -Environment lab -Path dc-a -Policies lldp-capable
 Set-FathomContext -Properties $configuration
 Get-SnmpValue -Target core-1 -Object sysName | Format-Table Target, Object, Value
 ```
@@ -104,16 +104,15 @@ core-1 sysName.0 core-1
 
 
 Set-FathomContext: the Fathom configuration is not usable:
-  • Fathom:Environments:lab:Scopes:dc-a:Watches: names watch 'system', which the configuration does not declare
+  • Fathom:Environments:lab:Scopes:dc-a:Policies: names policy 'lldp-capable', which the configuration does not declare
 ```
 
-A scope that assigns a Watches entry the configuration does not declare is refused when the configuration becomes the context, and the previous context stays.
+A scope that assigns a policy the configuration does not declare is refused when the configuration becomes the context, and the previous context stays.
 
 ### EXAMPLE 5
 ```powershell
 $configuration = New-FathomConfiguration |
-    Add-FathomWatch -Name system -Objects sysName -Interval 30s |
-    Add-FathomScope -Environment lab -Path dc-a -Watches system |
+    Add-FathomScope -Environment lab -Path dc-a -Variables sysName -Interval 30s |
     Add-FathomScope -Environment lab -Path edge -Community public -Discover 10.40.0.0/30
 $configuration | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
 Get-Content -Path ./fathom.yaml
@@ -125,21 +124,18 @@ Fathom:
     lab:
       Scopes:
         dc-a:
-          Watches:
-          - system
+          Interval: 00:00:30
+          Variables:
+          - Objects:
+            - sysName
         edge:
           Community: public
           Discover:
             Service: 10.40.0.0/30
             Community: public
-  Watches:
-    system:
-      Objects:
-      - sysName
-      Interval: 00:00:30
 ```
 
-A scope that assigns the `system` entry to every target beneath it, and a scope that discovers its targets by sweeping a network; the community given on the same call goes to the discovery too.
+A scope whose targets pull sysName every 30 seconds, and a scope that discovers its targets by sweeping a network; the community given on the same call goes to the discovery too.
 
 ## PARAMETERS
 
@@ -250,7 +246,7 @@ Accept wildcard characters: False
 ```
 
 ### -Interval
-How often the targets beneath are polled, for the Watches entries assigned to them that do not state their own: seconds (`30`), a number with a unit (`30s`, `5m`), or a timespan.
+How often the targets beneath are polled, for the variables that do not state their own: seconds (`30`), a number with a unit (`30s`, `5m`), or a timespan.
 
 ```yaml
 Type: TimeSpan
@@ -264,8 +260,8 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Watches
-Names of entries in the configuration's `Watches:` section to assign to every target beneath. Added to the names the scope already has.
+### -Variables
+What the targets beneath pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each. Names tab-complete from the context's MIB. Added to the variables the scope already has.
 
 ```yaml
 Type: String[]

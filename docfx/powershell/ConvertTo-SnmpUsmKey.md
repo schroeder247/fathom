@@ -130,7 +130,7 @@ Accept wildcard characters: False
 ```
 
 ### -Auth
-The authentication protocol whose hash expands the passphrase, by net-snmp's name or the enumeration's: `MD5` (`HmacMd5`), `SHA` (`HmacSha1`), `SHA-256` (`HmacSha256`), `SHA-384` (`HmacSha384`) or `SHA-512` (`HmacSha512`), in any case. `None` is refused.
+The authentication protocol whose hash expands the passphrase, by net-snmp's name or the enumeration's: `MD5` (`HmacMd5`), `SHA` (`HmacSha1`), `SHA-224` (`HmacSha224`), `SHA-256` (`HmacSha256`), `SHA-384` (`HmacSha384`) or `SHA-512` (`HmacSha512`), in any case. `None` is refused.
 
 ```yaml
 Type: AuthProtocol

@@ -81,9 +81,9 @@ public sealed class FathomEnvironment : FathomScope, IFathomEnvironment
 /// samples on the channel it already holds and stops seeing a removed one's.
 /// </para>
 /// <para>
-/// A watch is observed here with the set of targets it is in force at, decided per target when the tree was
-/// composed (<see cref="FathomTargetNode.Watches"/>): the root routes the plan to the leaves that carry the
-/// watch's name, and routes it again when the configuration changes.
+/// The data plane observes <see cref="FathomPollPlan.Declared"/> here: each target answers it with its own variables
+/// (<see cref="FathomTargetNode.Pulls"/>), decided when the tree was composed, and the root routes it again when the
+/// configuration changes or an observed policy appends or releases a variable.
 /// </para>
 /// </remarks>
 public sealed class FathomEnvironments : FathomScope
@@ -425,12 +425,6 @@ public sealed class FathomEnvironments : FathomScope
         lock (_observing) _observations.Add(observation);
         return live;
     }
-
-    /// <summary>Whether the leaf a route reaches carries <paramref name="watch"/> — a leaf that is not a composed target carries every watch.</summary>
-    /// <param name="route">The route.</param>
-    /// <param name="watch">The watch's name.</param>
-    internal static bool InForce(FathomRoute route, string watch)
-        => route.Node is not FathomTargetNode target || target.Watches.Contains(watch);
 
     /// <summary>Change the plan a monitor this root handed out observes; its readers stay attached.</summary>
     /// <param name="live">The monitor.</param>

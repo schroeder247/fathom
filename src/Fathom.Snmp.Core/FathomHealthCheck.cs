@@ -37,8 +37,8 @@ public sealed class FathomHealthCheck(IOptionsMonitor<FathomConfiguration> optio
             ["targets"] = root.Targets.Count,
         };
 
-        if (!FathomHostedConfiguration.Watches(configuration))
-            return Task.FromResult(HealthCheckResult.Healthy("composed; nothing watched", data));
+        if (!FathomHostedConfiguration.Pulls(configuration))
+            return Task.FromResult(HealthCheckResult.Healthy("composed; nothing polled", data));
 
         FathomDataPlane watched = (FathomDataPlane)plane.GetService(typeof(FathomDataPlane))!;
         int answered = watched.Current.Select(sample => sample.Target).Distinct(StringComparer.Ordinal).Count();

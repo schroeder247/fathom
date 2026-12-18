@@ -25,6 +25,7 @@ public class FathomConfigurationTests
         .Policy("core-ro", p => p.Where("Name.StartsWith(\"core-\")").Modify(s => s.Community = "public"))
         .Environment("lab", lab => lab
             .WithInterval(TimeSpan.FromSeconds(2)).WithTimeout(TimeSpan.FromSeconds(1)).WithRetries(1).WithStagger(TimeSpan.FromSeconds(1))
+            .Assign("core-ro")
             .Scope("dc-a", dcA => dcA
                 .WithInterval(TimeSpan.FromSeconds(1)).WithStagger(TimeSpan.FromSeconds(1))
                 .Variable("system")
@@ -40,7 +41,7 @@ public class FathomConfigurationTests
                     .WithChannel(channel => { channel.Timeout = TimeSpan.FromMilliseconds(250); channel.Retries = 0; })
                     .WithCommunity("public")))
             .Scope("west", west => west
-                .WithWatches("counters")
+                .Variable("sysUpTime.0", counters => counters.WithObjects("ifInOctets.1").WithInterval(TimeSpan.FromSeconds(1)))
                 .Target("edge-1", "127.0.0.1:18163", edge1 => edge1.Variable("system").WithCommunity("public")))
             .Scope("secure", secure => secure
                 .Target("vault-1", "127.0.0.1:18199", vault1 => vault1.WithVersion(SnmpVersion.V3).WithUser("ops")))
@@ -48,10 +49,7 @@ public class FathomConfigurationTests
         .Channel("lab-core-1", profile => profile.WithAddress("127.0.0.1:18161").WithChannel(channel => channel.Timeout = TimeSpan.FromSeconds(1)).WithCommunity("public"))
         .Receiver("traps", traps => traps.WithBind("127.0.0.1:0").WithBuffer(100, BoundedChannelFullMode.DropOldest))
         .Agent("sim", sim => { sim.Bind = "127.0.0.1:18170"; sim.Community = "public"; sim.Concurrency = 4; })
-        .Watch("counters", watch => watch
-            .WithInterval(TimeSpan.FromSeconds(1))
-            .WithObjects("sysUpTime.0", "ifInOctets.1")
-            .Rule("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 19000", LogLevel.Warning, "a busy port"));
+        .Watch("counters", watch => watch.Rule("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 19000", LogLevel.Warning, "a busy port"));
 
     private const string Yaml = """
         Fathom:
@@ -75,13 +73,15 @@ public class FathomConfigurationTests
               Timeout: 00:00:01
               Retries: 1
               Stagger: 00:00:01
+              Policies:
+                - core-ro
               Scopes:
                 dc-a:
                   Interval: 00:00:01
                   Stagger: 00:00:01
                   Variables:
-                    - OidPrefix: system
-                    - OidPrefix: ifTable
+                    - Objects: [system]
+                    - Objects: [ifTable]
                       Interval: 00:00:00.5
                   Timeout: 00:00:00.5
                   Logging:
@@ -98,22 +98,23 @@ public class FathomConfigurationTests
                       Community: public
                       Interval: 00:00:03
                       Variables:
-                        - OidPrefix: system
-                        - OidPrefix: ifTable
+                        - Objects: [system]
+                        - Objects: [ifTable]
                           Interval: 00:00:01
-                        - OidPrefix: 1.3.6.1.4.1
+                        - Objects: [1.3.6.1.4.1]
                       Channel:
                         Timeout: 00:00:00.25
                         Retries: 0
                 west:
-                  Watches:
-                    - counters
+                  Variables:
+                    - Objects: [sysUpTime.0, ifInOctets.1]
+                      Interval: 00:00:01
                   Targets:
                     - Name: edge-1
                       Address: 127.0.0.1:18163
                       Community: public
                       Variables:
-                        - OidPrefix: system
+                        - Objects: [system]
                 secure:
                   Targets:
                     - Name: vault-1
@@ -142,10 +143,6 @@ public class FathomConfigurationTests
               Concurrency: 4
           Watches:
             counters:
-              Interval: 00:00:01
-              Objects:
-                - sysUpTime.0
-                - ifInOctets.1
               Rules:
                 - When: Object.Name == "ifInOctets.1" && Value.ToInt64() > 19000
                   Level: Warning
@@ -166,13 +163,14 @@ public class FathomConfigurationTests
                 ["Timeout"] = TimeSpan.FromSeconds(1),                                        // a real TimeSpan, as a shell would hand over
                 ["Retries"] = 1,
                 ["Stagger"] = "00:00:01",
+                ["Policies"] = new object[] { "core-ro" },
                 ["Scopes"] = new Hashtable
                 {
                     ["dc-a"] = new Hashtable
                     {
                         ["Interval"] = "00:00:01",
                         ["Stagger"] = "00:00:01",
-                        ["Variables"] = new object[] { new Hashtable { ["OidPrefix"] = "system" }, new Hashtable { ["OidPrefix"] = "ifTable", ["Interval"] = "00:00:00.5" } },
+                        ["Variables"] = new object[] { new Hashtable { ["Objects"] = new object[] { "system" } }, new Hashtable { ["Objects"] = new object[] { "ifTable" }, ["Interval"] = "00:00:00.5" } },
                         ["Timeout"] = "00:00:00.5",
                         ["Logging"] = new Hashtable { ["Kinds"] = new Hashtable { ["Wire"] = "Debug" }, ["Providers"] = new Hashtable { ["Console"] = "Warning" } },
                         ["Targets"] = new object[]
@@ -181,12 +179,12 @@ public class FathomConfigurationTests
                             new Hashtable
                             {
                                 ["Name"] = "core-2", ["Address"] = "127.0.0.1:18162", ["Community"] = "public", ["Interval"] = "00:00:03",
-                                ["Variables"] = new object[] { new Hashtable { ["OidPrefix"] = "system" }, new Hashtable { ["OidPrefix"] = "ifTable", ["Interval"] = "00:00:01" }, new Hashtable { ["OidPrefix"] = "1.3.6.1.4.1" } },
+                                ["Variables"] = new object[] { new Hashtable { ["Objects"] = new object[] { "system" } }, new Hashtable { ["Objects"] = new object[] { "ifTable" }, ["Interval"] = "00:00:01" }, new Hashtable { ["Objects"] = new object[] { "1.3.6.1.4.1" } } },
                                 ["Channel"] = new Hashtable { ["Timeout"] = "00:00:00.25", ["Retries"] = 0 },
                             },
                         },
                     },
-                    ["west"] = new Hashtable { ["Watches"] = new object[] { "counters" }, ["Targets"] = new object[] { new Hashtable { ["Name"] = "edge-1", ["Address"] = "127.0.0.1:18163", ["Community"] = "public", ["Variables"] = new object[] { new Hashtable { ["OidPrefix"] = "system" } } } } },
+                    ["west"] = new Hashtable { ["Variables"] = new object[] { new Hashtable { ["Objects"] = new object[] { "sysUpTime.0", "ifInOctets.1" }, ["Interval"] = "00:00:01" } }, ["Targets"] = new object[] { new Hashtable { ["Name"] = "edge-1", ["Address"] = "127.0.0.1:18163", ["Community"] = "public", ["Variables"] = new object[] { new Hashtable { ["Objects"] = new object[] { "system" } } } } } },
                     ["secure"] = new Hashtable { ["Targets"] = new object[] { new Hashtable { ["Name"] = "vault-1", ["Address"] = "127.0.0.1:18199", ["Version"] = "V3", ["User"] = "ops" } } },
                 },
                 ["Targets"] = new object[] { new Hashtable { ["Name"] = "stray-1", ["Address"] = "127.0.0.1:18164", ["Community"] = "public" } },
@@ -199,8 +197,6 @@ public class FathomConfigurationTests
         {
             ["counters"] = new Hashtable
             {
-                ["Interval"] = "00:00:01",
-                ["Objects"] = new object[] { "sysUpTime.0", "ifInOctets.1" },
                 ["Rules"] = new object[] { new Hashtable { ["When"] = "Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 19000", ["Level"] = "Warning", ["Message"] = "a busy port" } },
             },
         },
@@ -262,8 +258,8 @@ public class FathomConfigurationTests
             Assert.Equal(TimeSpan.FromMilliseconds(250), lab.Targets["core-2"].Target.Timeout);
             Assert.Equal("ops", lab.Targets["vault-1"].Target.User?.UserName);
             Assert.Equal(3, lab.Targets["core-2"].Variables.Count);
-            Assert.Contains("counters", lab.Targets["edge-1"].Watches);                              // assigned at west, so in force there alone
-            Assert.DoesNotContain("counters", lab.Targets["core-1"].Watches);
+            Assert.Contains(lab.Targets["edge-1"].Pulls, pull => pull.Name == "sysUpTime.0");          // declared at west, so pulled there alone
+            Assert.DoesNotContain(lab.Targets["core-1"].Pulls, pull => pull.Name == "sysUpTime.0");
             Assert.NotNull(context.Plane);
             Assert.Equal("127.0.0.1", context.Channels.Create("lab-core-1").Target.ResolvedEndPoint.Address.ToString());
         }
@@ -302,12 +298,12 @@ public class FathomConfigurationTests
         await using FathomContext context = FathomContext.From(Fluent());
         string name = context.Environments["lab"].Name;
 
-        context.Set("Watches", new Dictionary<string, object?> { ["counters"] = new Dictionary<string, object?> { ["Objects"] = new[] { "sysUpTime.0" }, ["Interval"] = "00:00:07" } });
+        context.Set("Watches", new Dictionary<string, object?> { ["counters"] = new Dictionary<string, object?> { ["Where"] = "Object.Name == \"sysUpTime.0\"" } });
 
-        Assert.Equal(["sysUpTime.0"], context.Options.Watches["counters"].Objects);
-        Assert.Equal(TimeSpan.FromSeconds(7), context.Options.Watches["counters"].Interval);
+        Assert.Equal("Object.Name == \"sysUpTime.0\"", context.Options.Watches["counters"].Where);
+        Assert.Empty(context.Options.Watches["counters"].Rules);
         Assert.Equal(name, context.Environments["lab"].Name);
-        Assert.Null(context["Watches:counters:Objects:1"]);
+        Assert.Null(context["Watches:counters:Rules:0:When"]);
     }
 
     /// <summary>A refused write — a typo, a bad value — throws naming it and leaves the configuration exactly as it was.</summary>

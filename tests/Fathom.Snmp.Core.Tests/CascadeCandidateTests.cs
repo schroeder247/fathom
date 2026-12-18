@@ -34,6 +34,7 @@ public sealed class CascadeCandidateTests
             ["Fathom:Environments:lab:InFlight"] = "4",
             ["Fathom:Environments:lab:Scopes:dc-a:Timeout"] = "00:00:02",                                   // a site, nearer
             ["Fathom:Environments:lab:Scopes:dc-a:Retries"] = "3",
+            ["Fathom:Environments:lab:Policies:0"] = "p0",
             ["Fathom:Policies:p0:When"] = "Name.StartsWith(\"core-\")",                               // and the second axis, last
             ["Fathom:Policies:p0:Set:InFlight"] = "9",
         };
@@ -82,9 +83,9 @@ public sealed class CascadeCandidateTests
     {
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["root:Variables:0:OidPrefix"] = "system",
+            ["root:Variables:0:Objects:0"] = "system",
             ["root:Interval"] = "00:01:00",
-            ["scope:Variables:0:OidPrefix"] = "ifTable",
+            ["scope:Variables:0:Objects:0"] = "ifTable",
             ["scope:Interval"] = "00:00:05",
         }).Build();
 
@@ -93,7 +94,7 @@ public sealed class CascadeCandidateTests
         configuration.GetSection("scope").Bind(settled);
 
         Assert.Equal(TimeSpan.FromSeconds(5), settled.Interval);                           // scalar: the nearest
-        Assert.Equal(["system", "ifTable"], settled.Variables.Select(v => v.OidPrefix));   // collection: every one
+        Assert.Equal(["system", "ifTable"], settled.Variables.Select(v => v.Objects[0]));   // collection: every one
     }
 
     // ── the candidate against the incumbent ────────────────────────────────────────────────────────

@@ -43,8 +43,8 @@ Fathom:
           Interval: 00:00:05
           Stagger: 00:00:02
           Variables:
-            - OidPrefix: system
-            - OidPrefix: ifTable
+            - Objects: [system]
+            - Objects: [ifTable]
               Interval: 00:00:02          # the nearest word wins
           Targets:
             - { Name: core-1, Address: 127.0.0.1:17161, Community: public }
@@ -58,7 +58,7 @@ Fathom:
               Address: 127.0.0.1:17163
               Community: public
               Variables:
-                - OidPrefix: system
+                - Objects: [system]
 ```
 
 ---
@@ -165,7 +165,7 @@ Fathom:                                   # the host's configuration: AddFathom(
       Scopes:
         dc-a:
           Interval: 00:00:05
-          Variables: [ { OidPrefix: system } ]
+          Variables: [ { Objects: [system] } ]
           Targets: [ { Name: core-1, Address: 127.0.0.1:17161, Community: public } ]
 ```
 

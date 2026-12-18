@@ -50,7 +50,7 @@ public sealed class MibFollowTests : IDisposable
             ["Fathom:Mibs:Directories:0"] = _directory,
             ["Fathom:Mibs:Settle"] = "00:00:00.200",
             ["Fathom:Environments:lab:Targets:0:Address"] = "127.0.0.1:16999",
-            ["Fathom:Environments:lab:Targets:0:Variables:0:OidPrefix"] = "alphaThing",
+            ["Fathom:Environments:lab:Targets:0:Variables:0:Objects:0"] = "alphaThing",
         });
         builder.Services.AddFathom();
         using IHost host = builder.Build();
