@@ -63,9 +63,9 @@ Get-Content -Path ./lab.json
   "Fathom": {
     "Environments": {
       "lab": {
+        "Community": "***",
         "Timeout": "00:00:02",
         "Retries": 1,
-        "Community": "***",
         "Scopes": {
           "dc-a": {
             "Targets": [
@@ -114,9 +114,13 @@ Get-Content -Path ./running.yaml
 Fathom:
   Environments:
     lab:
+      Community: '***'
       Timeout: 00:00:02
       Retries: 1
-      Community: '***'
+      Variables:
+      - Objects:
+        - sysName
+        Interval: 00:00:30
       Scopes:
         dc-a:
           Targets:
@@ -124,10 +128,6 @@ Fathom:
             Name: core-1
           - Address: 127.0.0.1:1162
             Name: core-2
-      Variables:
-      - Objects:
-        - sysName
-        Interval: 00:00:30
 ```
 
 The running context's configuration, after a key was written into it in place: its Options are a configuration like any other. A context's Options show its secrets as `***`, as every view of the context does; exported with -IncludeSecret they are written as the context holds them, so the file reads back into the same tree.
@@ -140,9 +140,15 @@ Get-Content -Path ./running.ini
 
 ```Output
 [Fathom:Environments:lab]
+Community=***
 Timeout=00:00:02
 Retries=1
-Community=***
+
+[Fathom:Environments:lab:Variables:0:Objects]
+0=sysName
+
+[Fathom:Environments:lab:Variables:0]
+Interval=00:00:30
 
 [Fathom:Environments:lab:Scopes:dc-a:Targets:0]
 Address=127.0.0.1:1161
@@ -151,12 +157,6 @@ Name=core-1
 [Fathom:Environments:lab:Scopes:dc-a:Targets:1]
 Address=127.0.0.1:1162
 Name=core-2
-
-[Fathom:Environments:lab:Variables:0:Objects]
-0=sysName
-
-[Fathom:Environments:lab:Variables:0]
-Interval=00:00:30
 ```
 
 With no -Configuration, the session's own configuration; the extension chooses INI, a section per parent key.
@@ -168,15 +168,15 @@ Get-Content -Path ./running.env
 ```
 
 ```Output
+Fathom__Environments__lab__Community=***
 Fathom__Environments__lab__Timeout=00:00:02
 Fathom__Environments__lab__Retries=1
-Fathom__Environments__lab__Community=***
+Fathom__Environments__lab__Variables__0__Objects__0=sysName
+Fathom__Environments__lab__Variables__0__Interval=00:00:30
 Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address=127.0.0.1:1161
 Fathom__Environments__lab__Scopes__dc-a__Targets__0__Name=core-1
 Fathom__Environments__lab__Scopes__dc-a__Targets__1__Address=127.0.0.1:1162
 Fathom__Environments__lab__Scopes__dc-a__Targets__1__Name=core-2
-Fathom__Environments__lab__Variables__0__Objects__0=sysName
-Fathom__Environments__lab__Variables__0__Interval=00:00:30
 ```
 
 The same configuration as an environment file, for `docker run --env-file`: each key with `:` written `__`, the way a host's environment-variable provider reads it.

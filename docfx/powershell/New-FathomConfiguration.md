@@ -128,16 +128,11 @@ Get-Content -Path ./fathom.yaml
 Fathom:
   Environments:
     lab:
-      Timeout: 00:00:02
       Community: public
+      Timeout: 00:00:02
       Scopes:
         dc-a:
           Interval: 00:00:30
-          Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
           Variables:
           - Name: sysName
             Objects:
@@ -145,6 +140,11 @@ Fathom:
           - Name: sysUpTime
             Objects:
             - sysUpTime
+          Targets:
+          - Address: 127.0.0.1:1161
+            Name: core-1
+          - Address: 127.0.0.1:1162
+            Name: core-2
 ```
 
 The configuration the builder wrote, as the file says it: Set-FathomContext -Path ./fathom.yaml makes the same context. Written with -IncludeSecret, the file keeps the community and works as it stands.

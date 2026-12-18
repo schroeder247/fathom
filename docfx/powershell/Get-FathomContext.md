@@ -142,10 +142,15 @@ Get-Content -Path ./fathom.yaml
 Fathom:
   Environments:
     lab:
-      Interval: 00:00:01
+      Community: '***'
       Timeout: 00:00:02
       Retries: 1
-      Community: '***'
+      Interval: 00:00:01
+      Variables:
+      - Name: system
+        Objects:
+        - sysName
+        - sysUpTime
       Scopes:
         dc-a:
           Targets:
@@ -153,11 +158,6 @@ Fathom:
             Name: core-1
           - Address: 127.0.0.1:1162
             Name: core-2
-      Variables:
-      - Name: system
-        Objects:
-        - sysName
-        - sysUpTime
 ```
 
 The context's Options as a file says them: the lab's file, and the variable the key in Example 6 wrote in place.
