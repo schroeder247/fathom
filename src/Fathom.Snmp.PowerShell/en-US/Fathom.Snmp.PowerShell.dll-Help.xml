@@ -379,7 +379,7 @@ Get-Content -Path ./fathom.yaml</dev:code>
 - `Deny` leaves the target out: it is not composed and not polled.
 - `Audit` changes nothing and logs -Message at -Level.
 
-A policy is in force wherever it is assigned by name (Add-FathomScope -Policies, Add-SnmpTarget -Policies), and everywhere when it is assigned nowhere. Several in force at one target apply from the root down, so the one assigned nearest the target speaks last. -Observed makes the policy react to what the targets report: it is in force at a target from a sample that matches until a later one does not and -Holds has passed.
+A policy is in force wherever it is assigned by name (Add-FathomEnvironment -Policies, Add-FathomScope -Policies, Add-SnmpTarget -Policies), and nowhere else: one assigned nowhere is in force nowhere, and the context warns about it when it starts. Several in force at one target apply from the root down, so the one assigned nearest the target speaks last. -Observed makes the policy react to what the targets report: it is in force at a target from a sample that matches until a later one does not and -Holds has passed.
 
 Writing a name the configuration already has replaces that policy whole.
 
@@ -651,41 +651,31 @@ Get-Content -Path ./fathom.yaml</dev:code>
         </maml:introduction>
         <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration |
     Add-FathomPolicy -Name core -When 'Name.StartsWith("core-")' -Effect Append -Add @{ Tags = @{ role = 'core' } } |
-    Add-FathomPolicy -Name slow -When 'Name == "core-2"' -Set @{ Timeout = '1s'; Retries = 3 }
+    Add-FathomPolicy -Name slow -When 'Name == "core-2"' -Set @{ Timeout = '1s'; Retries = 3 } |
+    Add-FathomEnvironment -Name lab -Policies core, slow
 Set-FathomContext -Properties $configuration
 (Get-FathomContext).Environments.Targets | Sort-Object -Property Name | ForEach-Object { $_.Target } | Format-Table Name, Timeout, Retries, Tags</dev:code>
         <dev:remarks>
           <maml:para>Name   Timeout  Retries Tags
 ----   -------  ------- ----
-core-1 00:00:02       1 {}
-core-2 00:00:02       1 {}
-
-WARNING: Fathom:Policies:core: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
-WARNING: Fathom:Policies:slow: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
-WARNING: Fathom:Policies:core: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
-WARNING: Fathom:Policies:slow: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for</maml:para>
-          <maml:para>Two policies over the lab, assigned nowhere and so in force everywhere: both switches gain the tag, and core-2 alone has its timeout and retries set over the environment's.</maml:para>
+core-1 00:00:02       1 {[role, core]}
+core-2 00:00:01       3 {[role, core]}</maml:para>
+          <maml:para>Two policies assigned to the lab: both switches gain the tag, and core-2 alone has its timeout and retries set over the environment's.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 3 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration | Add-FathomPolicy -Name off -When 'Name == "core-2"' -Effect Deny
+        <dev:code>$configuration = Get-FathomContext | New-FathomConfiguration |
+    Add-FathomPolicy -Name off -When 'Name == "core-2"' -Effect Deny |
+    Add-FathomEnvironment -Name lab -Policies off
 Set-FathomContext -Properties $configuration
 (Get-FathomContext).Environments.Targets | Get-SnmpValue -Object sysName | Format-Table Target, Object, Value</dev:code>
         <dev:remarks>
           <maml:para>Target Object    Value
 ------ ------    -----
-core-1 sysName.0 core-1
-core-2 sysName.0 core-2
-
-WARNING: Fathom:Policies:core: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
-WARNING: Fathom:Policies:off: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
-WARNING: Fathom:Policies:slow: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
-WARNING: Fathom:Policies:core: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
-WARNING: Fathom:Policies:off: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
-WARNING: Fathom:Policies:slow: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for</maml:para>
+core-1 sysName.0 core-1</maml:para>
           <maml:para>A Deny policy leaves core-2 out of the context: reading every target reads core-1 alone.</maml:para>
         </dev:remarks>
       </command:example>
