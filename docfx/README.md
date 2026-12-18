@@ -38,7 +38,7 @@ docfx/
     toc.yml                 THE MAP — every article is listed here, and only written ones
     overview.md             the three surfaces (SDK / PowerShell / CLI), the packages, the vocabulary table
     get-started/            install · quickstart: C# · quickstart: PowerShell · quickstart: the CLI
-    tutorial/               "Build a monitored environment": index + steps 01–09 over ONE running example
+    tutorial/               "Build a monitored environment": index + steps 01–10 over ONE running example
     concepts/               the model · the MIB and names · channels and decorators · watching ·
                             composition · components · streams and queries · where a fact is said · security
     how-to/                 one task per page, no theory, links to the concept; cli.md is the CLI reference

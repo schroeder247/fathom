@@ -44,3 +44,8 @@ header .navbar .nav-link:hover {
   width: 32px;
   margin-right: 0.5rem;
 }
+
+/* The C# / fathom.yaml tabs take the link colour, not the template's own blue. */
+.tabGroup a[role="tab"] {
+  color: rgb(var(--bs-link-color-rgb));
+}

@@ -5,10 +5,10 @@ Fathom throws, what it logs, what it measures, and how to reproduce a fault with
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `factory`, `mib`,
-`target`, `channel`, plus `using Microsoft.Extensions.Logging;`.
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `core`, `mib`,
+and from its channel block `factory` and `target`, plus `using Microsoft.Extensions.Logging;`.
 
-- **Minimum:** one `ISnmpChannel` and a logger.
+- **Minimum:** one target node and a logger.
 - **Fits into:** the environment, where a failing target is a failed tick that the cadence survives (event
   1006) and says to its readers as a sample whose `Failure` is set, and the status every tier reports (§7).
 
@@ -21,11 +21,11 @@ itself wherever a read across many targets must survive one bad one.
 ```csharp
 try
 {
-    await channel.ReadAsync(["sysName"]);
+    await core.ReadAsync(["sysName"]);
 }
 catch (SnmpException failure)
 {
-    Console.WriteLine($"{target.Name}: {failure.GetType().Name}: {failure.Message}");
+    Console.WriteLine($"{core.Name}: {failure.GetType().Name}: {failure.Message}");
 }
 ```
 
@@ -153,7 +153,7 @@ Serve what `SnapshotAsync` read from the device, and the fault is on loopback:
 
 <!-- snippet: troubleshoot-reproduce -->
 ```csharp
-SnmpVariableSet set = await channel.SnapshotAsync("system");
+SnmpVariableSet set = await core.SnapshotAsync("system");
 await using ISnmpListener replica = set.Serve();
 ISnmpChannel local = factory.Create(new SnmpTarget { Name = "replica", EndPoint = replica.EndPoint, Community = "public" });
 ```

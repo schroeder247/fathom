@@ -6,7 +6,7 @@ schedule.
 
 ## Prerequisites
 
-[Step 4](04-the-environment.md): `environment`, with dc-a every 5 s, its ifTable branch every 2 s, dc-b
+[Step 2](02-the-environment.md): `environment`, with dc-a every 5 s, its ifTable branch every 2 s, dc-b
 inheriting 10 s.
 
 ## Observe
@@ -96,13 +96,13 @@ In a configuration, the levels' `Variables` are this plane — what every target
 host and handed to every consumer that asks (`context.Plane`, or `FathomDataPlane` from the container). A watch is
 a named view of it that polls nothing: its `Where` narrows the samples, it feeds the sinks it names, and its
 `Rules` log a matching sample at a level, a `LogLevel` from `Microsoft.Extensions.Logging`. Both are said in code
-or in the file, beside step 4's environment:
+or in the file, beside step 2's environment:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: tutorial-watch-rules -->
 ```csharp
-FathomConfiguration configuration = /* step 4 */ new FathomConfiguration()
+FathomConfiguration configuration = /* step 2 */ new FathomConfiguration()
     .Environment("lab", lab => lab.Variable("ifOperStatus.1", port => port.WithInterval(TimeSpan.FromMilliseconds(500))))
     .Watch("ports", w => w
         .Rule("Object.Name == \"ifOperStatus.1\" && Value == 2", LogLevel.Warning, "port 1 is down"));
@@ -114,7 +114,7 @@ FathomConfiguration configuration = /* step 4 */ new FathomConfiguration()
 ```yaml
 Fathom:
   Environments:
-    lab:                                           # step 4's, with what it pulls
+    lab:                                           # step 2's, with what it pulls
       Variables:
         - Objects: [ ifOperStatus.1 ]              # port 1: this rule is about one row
           Interval: 00:00:00.5
@@ -137,4 +137,4 @@ warn: Fathom.Rules[1010]
 
 ## Next steps
 
-[6. Serve and proxy](06-serve-and-proxy.md): the other side of the engine.
+[6. Configure from a file](06-configure-from-a-file.md): the same configuration, as a file.

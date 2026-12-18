@@ -3,7 +3,7 @@
 using Fathom;
 namespace Snippets.Tutorial;
 
-// docfx/articles/tutorial/07-export-a-template.md: a plan as a Zabbix template, a variable set as a Prometheus module.
+// docfx/articles/tutorial/08-export-a-template.md: a plan as a Zabbix template, a variable set as a Prometheus module.
 internal static class ExportATemplate
 {
     public static string Zabbix(SnmpMib mib)

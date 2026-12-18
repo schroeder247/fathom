@@ -1,6 +1,7 @@
 # Compose a request
 
-One read is one verb at any depth of the tree: a channel, a target, a scope, the whole environment. What
+One read is one verb at any depth of the tree: a target, a scope, the whole environment — and the channel
+beneath them. What
 changes is how far the request travels and where the answers are stamped from. This page is the read verbs
 and the shapes they return.
 
@@ -31,21 +32,29 @@ Fathom:
 ---
 
 A context over it, and the names it answers in (from a file, `FathomContext.From(section)` takes the bound
-`Fathom` section instead — see [Configure from a file](../tutorial/08-configure-from-a-file.md)):
+`Fathom` section instead — see [Configure from a file](../tutorial/06-configure-from-a-file.md)):
 
 <!-- snippet: compose-a-request-setup -->
 ```csharp
 await using FathomContext context = FathomContext.From(configuration);
 
+IFathomTargetNode core = context.Environments.Targets["core-1"];   // the device, by its name
+SnmpMib mib = context.Mib;                                         // the names the context resolves against
+```
+
+A page that writes, decorates or builds transports works a layer down, on the channel the target reads
+through (see [Channels by hand](../tutorial/10-channels-by-hand.md)):
+
+<!-- snippet: compose-a-request-setup-channel -->
+```csharp
 ISnmpChannelFactory factory = context.Channels;        // mints channels over the context's one socket set
-SnmpMib mib = context.Mib;                             // the names the context resolves against
-SnmpTarget target = context.Environments.Targets["core-1"].Target;
+SnmpTarget target = core.Target;
 await using ISnmpChannel channel = factory.Create(target);
 ```
 
-- **Minimum:** one `ISnmpChannel` — §1 to §3 need no environment.
-- **Fits into:** the same verbs on a target node, a scope and the environment (§4), which is where a
-  configuration's targets live — see [The environment](../tutorial/04-the-environment.md).
+- **Minimum:** a context and one target node; §1 to §3 read one device.
+- **Fits into:** the same verbs on a scope and the environment (§4), which is where a configuration's
+  targets live — see [The environment](../tutorial/02-the-environment.md).
 
 ## 1. Read several objects in one PDU
 
@@ -54,7 +63,7 @@ keyed by OID, typed by the MIB, readable by name.
 
 <!-- snippet: compose-a-request-read-several -->
 ```csharp
-SnmpVariableSet read = await channel.ReadAsync(["sysName", "sysUpTime", "sysContact"]);
+SnmpVariableSet read = await core.ReadAsync(["sysName", "sysUpTime", "sysContact"]);
 
 Console.WriteLine($"{read.Get<string>("sysName")} up {read.Get<TimeSpan>("sysUpTime")}");
 ```
@@ -62,10 +71,10 @@ Console.WriteLine($"{read.Get<string>("sysName")} up {read.Get<TimeSpan>("sysUpT
 Output:
 
 ```text
-core-1 up 00:20:34.56
+core-1 up 00:20:34.5600000
 ```
 
-A name resolves through the MIB the channel was minted with, and means every instance it names: a scalar's
+A name resolves through the context's MIB, and means every instance it names: a scalar's
 name is its one instance (`sysName` reads `sysName.0`), a column's or a table's is every row. A dotted OID works
 anywhere a name does. The set is keyed by instance and looked up by the same names — `read.Get<string>("sysName")`
 finds the scalar's one instance, and a row is named by its index (`ifDescr.2`);
@@ -86,7 +95,7 @@ last is decoded, and every sample carries the object, the value and the time it 
 
 <!-- snippet: compose-a-request-stream -->
 ```csharp
-await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName"), mib.Reference("ifNumber")]))
+await foreach (SnmpVariableSample sample in core.GetAsync([mib.Reference("sysName"), mib.Reference("ifNumber")]))
     Console.WriteLine($"{sample.Object.Name} = {sample.Value} at {sample.At:HH:mm:ss}");
 ```
 
@@ -107,8 +116,8 @@ export:
 
 <!-- snippet: compose-a-request-snapshot -->
 ```csharp
-SnmpVariableSet system = await channel.SnapshotAsync("system");
-SnmpVariableSet later = await channel.SnapshotAsync("system");
+SnmpVariableSet system = await core.SnapshotAsync("system");
+SnmpVariableSet later = await core.SnapshotAsync("system");
 
 foreach (SnmpVariableDelta change in system.Diff(later).Changed)
     Console.WriteLine(change);                          // sysUpTimeInstance: 00:20:34.57 → 00:20:34.58
@@ -118,8 +127,8 @@ A walk that streams is `WalkAsync` — see [Walk a subtree and read tables](walk
 
 ## 4. Run the same request at any depth
 
-Every node of the tree is an `ISnmpQueryable`: the target node, its scope, the environment. The verb is the
-same; the request fans out to every target beneath, and each sample is stamped with where it came from.
+Every node of the tree is an `ISnmpQueryable`: the target node above, its scope, the environment. The verb is
+the same; the request fans out to every target beneath, and each sample is stamped with where it came from.
 
 <!-- snippet: compose-a-request-any-depth -->
 ```csharp

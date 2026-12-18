@@ -1,6 +1,8 @@
 # The components
 
-Fathom is a ladder of components. Each rung is usable on its own with nothing above it, and each has one
+Most programs never meet these pieces one by one: they start from a configuration and a context, and read the
+devices by name ([Read a device](../tutorial/01-read-a-device.md)). This page is for when you build on the layer
+underneath. Fathom is a ladder of components. Each rung is usable on its own with nothing above it, and each has one
 verb that lifts it onto the next. This page shows every component **alone** (the smallest complete use,
 with what it prints), and the verb it **composes into**. The words are the [model](model.md)'s; every
 identifier exists in `Fathom.Snmp.Wire` and `Fathom.Snmp.Core`.
