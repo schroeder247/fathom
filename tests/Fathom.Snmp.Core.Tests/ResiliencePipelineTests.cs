@@ -47,7 +47,7 @@ public sealed class ResiliencePipelineTests
                 "Resilience": { "fragile": {
                     "Retry": { "MaxRetryAttempts": 5, "BackoffType": "Exponential", "Delay": "00:00:00.200" },
                     "Timeout": { "Timeout": "00:00:09" } } },
-                "Environments": { "lab": { "Resilience": [ "fragile" ], "Targets": [ { "Name": "core-1", "Address": "10.0.0.1" } ] } } } }
+                "Environments": { "lab": { "Resilience": [ "fragile" ], "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }
             """));
 
         FathomResilienceOptions fragile = context.Options.Resilience["FRAGILE"];

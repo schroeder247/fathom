@@ -114,15 +114,15 @@ public sealed class AddressFamilyTests
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Address"] = "10.0.0.1",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Address"] = "10.0.0.1",
+            ["Fathom:Environments:lab:Targets:10.0.0.1:Community"] = "public",              // keyed by its address, twice over
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:10.0.0.1:Community"] = "public",
         });
         builder.Services.AddFathom();
         using IHost host = builder.Build();
         FathomEnvironments environment = host.Services.GetRequiredService<FathomEnvironments>();
         Assert.Single(environment.Targets);                                                // the twins are one device
 
-        builder.Configuration["Fathom:Environments:lab:Scopes:dc-a:Targets:2:Address"] = "10.0.0.2";
+        builder.Configuration["Fathom:Environments:lab:Scopes:dc-a:Targets:10.0.0.2:Community"] = "public";
         ((IConfigurationRoot)builder.Configuration).Reload();
 
         Assert.Equal(2, environment.Targets.Count);                                        // it was kept, the third arrived

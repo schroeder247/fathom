@@ -58,7 +58,7 @@ Fathom:
       Scopes:
         east:
           Targets:
-            - { Name: core-1, Address: 10.40.0.1, Tags: { ou: dc-a } }
+            core-1: { Address: 10.40.0.1, Tags: { ou: dc-a } }
 ```
 
 ---

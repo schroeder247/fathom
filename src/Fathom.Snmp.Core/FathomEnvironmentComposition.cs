@@ -368,11 +368,12 @@ public static class FathomEnvironmentComposition
                 scopeSection));
         }
 
-        for (int index = 0; index < level.Targets.Count; index++)
+        // A row keyed by its address alone is the device by its conversation, so it joins a named row at the same
+        // conversation wherever the keys happen to sort: the named rows settle first.
+        foreach ((string key, SnmpTargetOptions row) in level.Targets.OrderBy(pair => pair.Value.Anonymous(pair.Key)))
         {
-            SnmpTargetOptions row = level.Targets[index];
-            string rowHere = $"{here}:Targets:{index}";
-            if (Settle(row, environment, environmentKey, path, rowHere, section.GetSection(ConfigurationPath.Combine("Targets", index.ToString(System.Globalization.CultureInfo.InvariantCulture))), reach, variables, levels, context) is { } settled
+            string rowHere = $"{here}:Targets:{key}";
+            if (Settle(key, row, environment, environmentKey, path, rowHere, section.GetSection(ConfigurationPath.Combine("Targets", key)), reach, variables, levels, context) is { } settled
                 && leaf(settled, context) is { } node)
                 children.Add(node);
         }
@@ -383,7 +384,7 @@ public static class FathomEnvironmentComposition
         {
             IConfiguration discoverSection = section.GetSection("Discover");
             foreach (System.Net.EndPoint endpoint in context.Discovered(discover.Service))
-                if (Settle(Discovered(discover, endpoint), environment, environmentKey, path, $"{here}:Discover", discoverSection, reach, variables, levels, context) is { } settled
+                if (Discovered(discover, endpoint) is var found && Settle(found.Address, found, environment, environmentKey, path, $"{here}:Discover", discoverSection, reach, variables, levels, context) is { } settled
                     && leaf(settled with { Discovery = discover.Service }, context) is { } node)
                     children.Add(node);
         }
@@ -431,6 +432,7 @@ public static class FathomEnvironmentComposition
 
     /// <summary>One row, settled; <see langword="null"/> when a policy denies it or the device was already composed in this address space.</summary>
     private static SnmpSettled? Settle(
+        string key,
         SnmpTargetOptions row,
         string environment,
         string environmentKey,
@@ -447,7 +449,7 @@ public static class FathomEnvironmentComposition
         SnmpReach reach = SnmpReach.Of(row).Over(above);
         // A named target resolves through discovery: the address the name resolved to is part of what settles
         // the device, so a name that now points elsewhere settles afresh.
-        SnmpTarget settled = context.Resolve(ToTarget(row, context.Users, reach));
+        SnmpTarget settled = context.Resolve(ToTarget(key, row, context.Users, reach));
         // What the device said it is, once asked: a fact a policy may select on (Implements, Vendor, Model),
         // carried on the target like a label, and part of what makes the node the node.
         if (context.Identify(environment, settled.Name) is { } known) settled = settled with { Identity = known };
@@ -474,8 +476,7 @@ public static class FathomEnvironmentComposition
         // conversation alone: it joins whatever is already composed there rather than polling it again.
         SnmpTarget target = shaped.Target;
         var conversation = new SnmpIdentity(environmentKey, target.EndPoint.ToString() ?? string.Empty, target.Version, target.Community, target.User?.UserName, target.User?.ContextName, null);
-        bool anonymous = string.IsNullOrEmpty(row.Name) || string.Equals(row.Name, row.Address, StringComparison.OrdinalIgnoreCase);
-        if (anonymous ? !context.Conversations.Add(conversation) : !context.Composed.Add(conversation with { Name = target.Name.ToUpperInvariant() })) return null;
+        if (row.Anonymous(key) ? !context.Conversations.Add(conversation) : !context.Composed.Add(conversation with { Name = target.Name.ToUpperInvariant() })) return null;
         context.Conversations.Add(conversation);
 
         return new SnmpSettled(environment, parent, here, row, inherited, reach, shaped, path, section);
@@ -734,7 +735,7 @@ public static class FathomEnvironmentComposition
         static bool Names(SnmpVariableOptions variable) => variable.Objects.Count > 0;
         static bool Declares(IFathomScopeWords level)
             => level.Variables.Any(Names)
-               || level.Targets.Any(target => target.Variables.Any(Names))
+               || level.Targets.Values.Any(target => target.Variables.Any(Names))
                || level.Scopes.Values.Any(Declares);
     }
 
@@ -813,18 +814,19 @@ public static class FathomEnvironmentComposition
             StringComparer.Ordinal);
 
     /// <summary>A row as the target it describes, with the reach words as the tree settled them and the defaults where nothing spoke.</summary>
+    /// <param name="key">The row's key: its name, and its address when it states none.</param>
     /// <param name="options">The row.</param>
     /// <param name="users">The USM users the security section declares, for a row that names one.</param>
     /// <param name="reach">The reach words, the row's over the levels above; the row alone when <see langword="null"/>.</param>
-    internal static SnmpTarget ToTarget(SnmpTargetOptions options, IReadOnlyDictionary<string, UsmUser>? users = null, SnmpReach? reach = null)
+    internal static SnmpTarget ToTarget(string key, SnmpTargetOptions options, IReadOnlyDictionary<string, UsmUser>? users = null, SnmpReach? reach = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         reach ??= SnmpReach.Of(options);
 
         return new SnmpTarget
         {
-            Name = options.Name ?? options.Address,
-            EndPoint = SnmpAddress.Parse(options.Address, reach.Port ?? 161),
+            Name = options.NameOr(key),
+            EndPoint = SnmpAddress.Parse(options.AddressOr(key), reach.Port ?? 161),
             Version = reach.Version ?? (reach.User is not null ? SnmpVersion.V3 : SnmpVersion.V2c),
             Tags = options.Tags.ToImmutableDictionary(static pair => pair.Key, static pair => pair.Value ?? string.Empty, StringComparer.Ordinal),
 
@@ -835,7 +837,7 @@ public static class FathomEnvironmentComposition
             // moment a runtime object is built -- the one place that knows no credential could read it. Its
             // own comment claimed it "runs on every path that builds runtime objects"; it had no caller at
             // all, so the ciphertext went on the wire as though it were the community (C5).
-            Community = FathomSecrets.RequirePlain(reach.Community, $"{options.Name ?? options.Address}:Community") ?? "public",
+            Community = FathomSecrets.RequirePlain(reach.Community, $"{options.NameOr(key)}:Community") ?? "public",
             Timeout = reach.Timeout ?? TimeSpan.FromSeconds(5),
             Retries = reach.Retries ?? 2,
             MaxRepetitions = reach.MaxRepetitions ?? SnmpChannel.BulkRepetitions,

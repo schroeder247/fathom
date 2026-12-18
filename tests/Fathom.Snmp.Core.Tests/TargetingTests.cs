@@ -39,9 +39,8 @@ public sealed class TargetingTests
         await using ISnmpListener device = Serve("by-number");
         HostApplicationBuilder builder = Builder(new Dictionary<string, string?>
         {
-            ["Fathom:Environments:lab:Targets:0:Name"] = "core-1",
-            ["Fathom:Environments:lab:Targets:0:Address"] = $"127.0.0.1:{device.EndPoint.Port}",
-            ["Fathom:Environments:lab:Targets:0:Community"] = "wrong",
+            ["Fathom:Environments:lab:Targets:core-1:Address"] = $"127.0.0.1:{device.EndPoint.Port}",
+            ["Fathom:Environments:lab:Targets:core-1:Community"] = "wrong",
             ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
             ["Fathom:Policies:p0:When"] = "In(\"127.0.0.0/8\")",
             ["Fathom:Policies:p0:Set:Community"] = "public",
@@ -70,8 +69,7 @@ public sealed class TargetingTests
         {
             HostApplicationBuilder builder = Builder(new Dictionary<string, string?>
             {
-                ["Fathom:Environments:lab:Targets:0:Name"] = "six-1",
-                ["Fathom:Environments:lab:Targets:0:Address"] = $"[::1]:{six.EndPoint.Port}",
+                ["Fathom:Environments:lab:Targets:six-1:Address"] = $"[::1]:{six.EndPoint.Port}",
                 ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
                 ["Fathom:Policies:p0:When"] = "In(\"::1/128\")",
                 ["Fathom:Policies:p0:Set:Retries"] = "4",
@@ -105,9 +103,8 @@ public sealed class TargetingTests
         await using ISnmpListener device = Serve("by-name");
         HostApplicationBuilder builder = Builder(new Dictionary<string, string?>
         {
-            ["Fathom:Environments:lab:Targets:0:Name"] = "named-1",
-            ["Fathom:Environments:lab:Targets:0:Address"] = $"localhost:{device.EndPoint.Port}",
-            ["Fathom:Environments:lab:Targets:0:Community"] = "wrong",
+            ["Fathom:Environments:lab:Targets:named-1:Address"] = $"localhost:{device.EndPoint.Port}",
+            ["Fathom:Environments:lab:Targets:named-1:Community"] = "wrong",
             ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
             ["Fathom:Policies:p0:When"] = "In(\"127.0.0.0/8\")",                            // localhost resolves into this
             ["Fathom:Policies:p0:Set:Community"] = "public",
@@ -133,8 +130,7 @@ public sealed class TargetingTests
         await using ISnmpListener device = Serve("by-predicate");
         HostApplicationBuilder builder = Builder(new Dictionary<string, string?>
         {
-            ["Fathom:Environments:lab:Targets:0:Name"] = "named-1",
-            ["Fathom:Environments:lab:Targets:0:Address"] = $"localhost:{device.EndPoint.Port}",
+            ["Fathom:Environments:lab:Targets:named-1:Address"] = $"localhost:{device.EndPoint.Port}",
             ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
             ["Fathom:Policies:p0:When"] = $"ResolvedEndPoint.Port == {device.EndPoint.Port}",
             ["Fathom:Policies:p0:Set:Retries"] = "5",
@@ -234,13 +230,10 @@ public sealed class TargetingTests
         {
             ["Fathom:Environments:lab:Retries"] = "1",                                                      // the environment
             ["Fathom:Environments:lab:Scopes:dc-a:Retries"] = "2",                                          // the scope, nearer
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Name"] = "core-1",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Address"] = "10.0.0.1",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Name"] = "core-2",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Address"] = "10.0.0.2",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Channel:Retries"] = "3",                        // its own row, nearer still
-            ["Fathom:Environments:lab:Scopes:dc-b:Targets:0:Name"] = "edge-1",
-            ["Fathom:Environments:lab:Scopes:dc-b:Targets:0:Address"] = "10.1.0.9",
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:core-1:Address"] = "10.0.0.1",
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:core-2:Address"] = "10.0.0.2",
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:core-2:Channel:Retries"] = "3",                        // its own row, nearer still
+            ["Fathom:Environments:lab:Scopes:dc-b:Targets:edge-1:Address"] = "10.1.0.9",
             ["Fathom:Environments:lab:Policies:0"] = "p0",                         // in force where it is assigned
             ["Fathom:Policies:p0:When"] = "Name.StartsWith(\"core-\")",                              // and the second axis, last
             ["Fathom:Policies:p0:Set:Retries"] = "7",
@@ -260,11 +253,9 @@ public sealed class TargetingTests
         await using ISnmpListener device = Serve("viewed");
         HostApplicationBuilder builder = Builder(new Dictionary<string, string?>
         {
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Name"] = "core-1",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:0:Address"] = $"127.0.0.1:{device.EndPoint.Port}",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Name"] = "edge-1",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Address"] = $"127.0.0.1:{device.EndPoint.Port}",
-            ["Fathom:Environments:lab:Scopes:dc-a:Targets:1:Community"] = "public-too",      // the same box under a second credential is a second conversation
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:core-1:Address"] = $"127.0.0.1:{device.EndPoint.Port}",
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:edge-1:Address"] = $"127.0.0.1:{device.EndPoint.Port}",
+            ["Fathom:Environments:lab:Scopes:dc-a:Targets:edge-1:Community"] = "public-too",      // the same box under a second credential is a second conversation
         });
         using IHost host = builder.Build();
         FathomEnvironments environment = host.Services.GetRequiredService<FathomEnvironments>();

@@ -76,17 +76,16 @@ public sealed class TargetNodeTests
         {
             ["lab"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
             {
-                ["Targets"] = new List<object?>(targets.Select((name, i) => (object?)new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+                ["Targets"] = targets.Select((name, i) => KeyValuePair.Create(name, (object?)new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["Name"] = name,
                     ["Address"] = $"10.0.0.{i + 1}",
-                })),
+                })).ToDictionary(StringComparer.OrdinalIgnoreCase),
             },
         },
     };
 
-    private static List<object?> Targets(Dictionary<string, object?> configuration)
-        => (List<object?>)((Dictionary<string, object?>)((Dictionary<string, object?>)configuration["Environments"]!)["lab"]!)["Targets"]!;
+    private static Dictionary<string, object?> Targets(Dictionary<string, object?> configuration)
+        => (Dictionary<string, object?>)((Dictionary<string, object?>)((Dictionary<string, object?>)configuration["Environments"]!)["lab"]!)["Targets"]!;
 
     // ── built by hand ─────────────────────────────────────────────────────────────────────────────────
 
@@ -191,7 +190,7 @@ public sealed class TargetNodeTests
             return channel;
         });
 
-        Targets(configuration).RemoveAt(1);
+        Targets(configuration).Remove("core-2");
         section.Reload();
 
         Assert.False(root.TryGet("core-2", out _));

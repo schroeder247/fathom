@@ -107,11 +107,11 @@ Fathom:
             - Objects: [ifTable]
               Interval: 00:00:00.5
           Targets:
-            - { Name: core-1, Address: 127.0.0.1:17161, Community: public }
-            - { Name: core-2, Address: 127.0.0.1:17162, Community: public }
+            core-1: { Address: 127.0.0.1:17161, Community: public }
+            core-2: { Address: 127.0.0.1:17162, Community: public }
         dc-b:
           Targets:
-            - { Name: edge-1, Address: 127.0.0.1:17163, Community: public }
+            edge-1: { Address: 127.0.0.1:17163, Community: public }
 # Logging and the notification sender are services: registered in code, beside AddFathom(section).
 ```
 
@@ -575,8 +575,8 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-            - { Name: core-1, Address: 127.0.0.1:17161, Community: public }
-            - { Name: core-2, Address: 127.0.0.1:17162, Community: public }
+            core-1: { Address: 127.0.0.1:17161, Community: public }
+            core-2: { Address: 127.0.0.1:17162, Community: public }
 ```
 
 
@@ -697,8 +697,8 @@ Fathom:
         dc-a:
           Logging: { Level: Information }    # dc-a's reads, polls and wire at Information
           Targets:
-            - { Name: core-1, Address: 127.0.0.1:17161, Community: public }
-            - Name: edge-9
+            core-1: { Address: 127.0.0.1:17161, Community: public }
+            edge-9:
               Address: 127.0.0.1:17163
               Community: public
               Logging:

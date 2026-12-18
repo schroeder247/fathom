@@ -907,6 +907,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **Targets are keyed by name.** A level's `Targets` is a map, not a list: `Targets: { core-1: { Address: 10.0.0.1 } }`.
+  The key is the device's name, unique at its level, and its address when the row states none, so a device known by
+  its DNS name is just `core-1.example.net: {}`. `Address` is no longer required; configuration keys and validation
+  messages name the device (`…:Targets:core-1:Community`, not `…:Targets:0 (core-1)`), and environment variables and
+  key-per-file secrets follow (`Fathom__…__Targets__core-1__Community`). Rows list in key order; a row keyed by its
+  address alone still joins a named target at the same conversation. `.Target(name, …)` said twice at one level is one
+  target configured again; `Add-SnmpTarget` with a name the level holds replaces that row; a directory with two devices
+  of one name at one level keeps the first and logs warning 1704. No migration: rewrite `- Name: x` rows as `x:` keys.
+
 - **One level type.** `FathomEnvironmentOptions`, `FathomScopeOptions` and `SnmpTargetOptions` derive from
   `FathomLevelOptions` (interface `IFathomLevelWords`): the reach words, `Interval`, `Stagger`, `Logging`,
   `Variables`, `Policies` and `Exempt` are stated once and mean the same at every level. A written configuration lists a

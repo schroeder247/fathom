@@ -35,7 +35,7 @@ public sealed class EffectiveConfigurationTests
         string path = File("""
             { "Fathom": { "Environments": { "lab": {
                 "Interval": "00:00:10", "Timeout": "00:00:05", "Community": "file-s3cret",
-                "Targets": [ { "Name": "core-1", "Address": "10.0.0.1" } ] } } } }
+                "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }
             """);
         string prefix = $"FATHOMTEST{Guid.NewGuid():N}_";
         Environment.SetEnvironmentVariable($"{prefix}Fathom__Environments__lab__Timeout", "00:00:02");

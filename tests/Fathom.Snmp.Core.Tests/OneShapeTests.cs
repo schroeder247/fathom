@@ -95,7 +95,7 @@ public sealed class OneShapeTests
         Assert.Equal(TimeSpan.FromSeconds(10), acme.Scopes["hq"].Interval);
         Assert.Equal("hq-ro", acme.Scopes["hq"].Community);
         Assert.Equal("system", Assert.Single(acme.Scopes["hq"].Variables).Objects[0]);
-        Assert.Equal("core", Assert.Single(acme.Scopes["hq"].Targets).Tags["role"]);
+        Assert.Equal("core", Assert.Single(acme.Scopes["hq"].Targets).Value.Tags["role"]);
     }
 
     /// <summary>A verb is its key, prefixed <c>With</c>: what the YAML calls <c>Interval</c> the chain calls <c>WithInterval</c>.</summary>
@@ -181,8 +181,8 @@ public sealed class OneShapeTests
 
         FathomEnvironmentOptions production = bound.Environments["production"];
         Assert.Equal(TimeSpan.FromSeconds(30), production.Interval);
-        Assert.Equal("core-1", Assert.Single(production.Scopes["hq"].Targets).Name);
-        Assert.Equal(["core"], Assert.Single(production.Scopes["hq"].Targets).Tags.Keys);
+        Assert.Equal("core-1", Assert.Single(production.Scopes["hq"].Targets).Key);
+        Assert.Equal(["core"], Assert.Single(production.Scopes["hq"].Targets).Value.Tags.Keys);
         Assert.Equal("sysUpTime.0", Assert.Single(Assert.Single(production.Variables).Objects));
     }
 
