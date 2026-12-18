@@ -308,7 +308,9 @@ a certificate that validates but is not the pinned one is `snmpTlstmSessionUnkno
 does not validate is `snmpTlstmSessionInvalidServerCertificates`. A server counts the sessions it accepted and saw
 end, and the clients its map named no one. `Statistics.ToVarbinds()` is the group as an agent serves it.
 The certificate map serves itself the same way: `map.ToVarbinds()` is `snmpTlstmCertToTSNTable`, a row per rule in
-the order they are tried, read-only.
+the order they are tried, read-only. `map.ServeOn(agent)` serves it writable instead: the rules become the agent's rows,
+and the map reads them from then on, so a manager's SET of the table decides who the next session is. A fingerprint
+may be SHA-1, SHA-256, SHA-384 or SHA-512.
 
 ## 9. Change a user's keys over SNMP
 
