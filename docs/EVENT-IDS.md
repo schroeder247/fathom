@@ -83,6 +83,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Core | 1603 | Warning | `ListenerLog.RequestRefused` | `An SNMPv3 request from {Source} was refused by USM: {Reason}` |
 | Fathom.Snmp.Core | 1604 | Debug | `ListenerLog.RequestAnswered` | `{Operation} from {Source}: {Count} varbind(s), request-id {RequestId}; answered {Status}` |
 | Fathom.Snmp.Core | 1605 | Debug | `ListenerLog.RequestDeclined` | `{Operation} from {Source} (request-id {RequestId}) was declined and not answered, as a request in a community the agent does not accept is` |
+| Fathom.Snmp.Core | 1606 | Error | `ListenerLog.AgentNotBound` | `Agent '{Agent}', written into the running configuration, could not be bound: {Reason}` |
 | Fathom.Snmp.Core | 1610 | Information | `SocketSetLog.Bound` | `listening on {EndPoint}: {Sockets} socket(s), one per address` |
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Snmp.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |

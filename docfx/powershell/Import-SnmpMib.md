@@ -237,7 +237,7 @@ A path that does not exist is an error naming the path; with -ErrorAction Stop i
 
 ```powershell
 (Get-FathomContext).Options.Mibs.Assemblies | Split-Path -Leaf
-$fan = (Get-FathomContext).Services.GetService([Fathom.MibTypes])['ACME-FAN-MIB']
+$fan = (Get-FathomContext).Types['ACME-FAN-MIB']
 $fan.Class.FullName
 $fan.Tables['acmeFanTable'].GetType().GetGenericArguments().Name -join ', '
 ```

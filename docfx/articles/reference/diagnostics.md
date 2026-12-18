@@ -148,6 +148,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1603 | Warning | `ListenerLog.RequestRefused` | `An SNMPv3 request from {Source} was refused by USM: {Reason}` |
 | Fathom.Snmp.Core | 1604 | Debug | `ListenerLog.RequestAnswered` | `{Operation} from {Source}: {Count} varbind(s), request-id {RequestId}; answered {Status}` |
 | Fathom.Snmp.Core | 1605 | Debug | `ListenerLog.RequestDeclined` | `{Operation} from {Source} (request-id {RequestId}) was declined and not answered, as a request in a community the agent does not accept is` |
+| Fathom.Snmp.Core | 1606 | Error | `ListenerLog.AgentNotBound` | `Agent '{Agent}', written into the running configuration, could not be bound: {Reason}` |
 | Fathom.Snmp.Core | 1610 | Information | `SocketSetLog.Bound` | `listening on {EndPoint}: {Sockets} socket(s), one per address` |
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Snmp.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |
@@ -264,6 +265,8 @@ SDK logs is on this list or one of the two after it, and
 - **1501** an inform was never acknowledged: `SendAsync` returns `false`.
 - **1502**, **1600** a datagram that could not be decoded: dropped; the loop lives on.
 - **1601** the agent failed handling a request: that request goes unanswered, and the listener goes on serving the rest.
+- **1606** an agent written into a running configuration could not be bound (its port is taken, its `Serves` file is
+  missing or unreadable): it does not serve, and every other agent goes on serving.
 - **1308** a TLS session to an agent failed, opening or later: everything waiting on it fails as unreachable, and the
   next request opens another.
 - **1615** a TLS client was refused in the handshake: no rule of the listener's certificate map names its certificate,

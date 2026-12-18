@@ -101,7 +101,7 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet
         return false;
     }
 
-    private static string Article(string noun) => noun is "environment" ? "an" : "a";
+    private static string Article(string noun) => noun is "environment" or "agent" ? "an" : "a";
 
     private static string Noun(string noun) => noun switch
     {
@@ -112,6 +112,7 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet
         "watch" => "FathomWatch",
         "policy" => "FathomPolicy",
         "sink" => "FathomSink",
+        "agent" => "SnmpAgent",
         _ => noun,
     };
 
@@ -1409,6 +1410,167 @@ public sealed class RemoveFathomSinkCommand : FathomNounCmdlet
         foreach (FathomWatchOptions watch in configuration.Watches.Values)
             for (int i = watch.Sinks.Count - 1; i >= 0; i--)
                 if (string.Equals(watch.Sinks[i], Name, StringComparison.OrdinalIgnoreCase)) watch.Sinks.RemoveAt(i);
+    }
+}
+
+// ── agents ──────────────────────────────────────────────────────────────────────────────────────────
+
+/// <summary>The words an agent says: where it listens, what it serves, and who may read and write it.</summary>
+public abstract class SnmpAgentCmdlet : FathomConfigurationCmdlet
+{
+    /// <summary>Only this module's cmdlets derive from it.</summary>
+    private protected SnmpAgentCmdlet()
+    {
+    }
+
+    /// <summary>The name.</summary>
+    [Parameter(Mandatory = true, Position = 0, ValueFromPipelineByPropertyName = true)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Where it listens: <c>host</c>, <c>host:port</c>, <c>[::]:161</c>; port 0 takes any free port.</summary>
+    [Parameter]
+    public string? Bind { get; set; }
+
+    /// <summary>What it serves: a recording (<c>.snmprec</c>, as <c>Export-SnmpSnapshot</c> writes one) or a saved variable set (<c>.json</c>).</summary>
+    [Parameter]
+    public string? Serves { get; set; }
+
+    /// <summary>The least level it answers at: <c>AuthPriv</c> serves only signed and encrypted v3, and silences v1 and v2c.</summary>
+    [Parameter]
+    public SnmpSecurityLevel? SecurityLevel { get; set; }
+
+    /// <summary>The USM users whose writes it applies, by name (<c>Add-SnmpUser</c>); every other user only reads. A list given is the whole list.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
+    [Parameter]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
+    public string[]? WriteUsers { get; set; }
+
+    /// <summary>The community that may read it; anyone when not set. Never bound from a piped item.</summary>
+    [Parameter]
+    [SecretTextTransformation]
+    public string? Community { get; set; }
+
+    /// <summary>The community that may write it, and read it.</summary>
+    [Parameter]
+    [SecretTextTransformation]
+    public string? WriteCommunity { get; set; }
+
+    /// <summary>Where its engine identity is minted once and kept, with its count of starts: what serving v3 needs.</summary>
+    [Parameter]
+    public string? EngineIdFile { get; set; }
+
+    /// <summary>A fixed engine identity, as hex, instead of one minted in <see cref="EngineIdFile"/>.</summary>
+    [Parameter]
+    public string? EngineId { get; set; }
+
+    /// <summary>How many requests it may handle at once.</summary>
+    [Parameter]
+    [ValidateRange(1, 4096)]
+    public int? Concurrency { get; set; }
+
+    /// <summary>Whether this verb puts a new one in (Add) or changes one there (Set).</summary>
+    private protected abstract bool Adding { get; }
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord()
+    {
+        FathomConfiguration configuration = Written;
+        bool exists = configuration.Agents.TryGetValue(Name, out SnmpAgentOptions? agent);
+        if (!(Adding ? Absent(exists, "agent", Name) : Present(exists, "agent", Name))) return;
+        if (agent is null) configuration.Agents[Name] = agent = new SnmpAgentOptions();
+        if (Bind is not null) agent.Bind = Bind;
+        // A path is the reader's, from where the shell stands; the configuration keeps it whole, so a save reads the same file.
+        if (Serves is not null) agent.Serves = GetUnresolvedProviderPathFromPSPath(Serves);
+        if (EngineIdFile is not null) agent.EngineIdFile = GetUnresolvedProviderPathFromPSPath(EngineIdFile);
+        if (SecurityLevel is { } level) agent.SecurityLevel = level;
+        if (WriteUsers is not null)
+        {
+            agent.WriteUsers.Clear();
+            foreach (string user in WriteUsers) agent.WriteUsers.Add(user);
+        }
+
+        if (Community is not null) agent.Community = Community;
+        if (WriteCommunity is not null) agent.WriteCommunity = WriteCommunity;
+        if (EngineId is not null) agent.EngineId = EngineId;
+        if (Concurrency is { } concurrency) agent.Concurrency = concurrency;
+        string name = Name;
+        Result($"the agent '{name}'", now => now.Agents.TryGetValue(name, out SnmpAgentOptions? held) ? SnmpAgentItems.Of(this, held, name) : null);
+    }
+}
+
+/// <summary>An agent as the shell holds it: its words, and where it answers now.</summary>
+internal static class SnmpAgentItems
+{
+    public static PSObject Of(FathomConfigurationCmdlet cmdlet, SnmpAgentOptions agent, string name)
+    {
+        PSObject item = FathomItems.Of(agent, "Fathom.SnmpAgent", cmdlet.Session, ("Name", name));
+        // Bound as the context started it, or as the edit just bound it: the port a 0 took is what a target addresses.
+        System.Net.IPEndPoint? endpoint = null;
+        try { endpoint = cmdlet.Session.Agents.Create(name).EndPoint; }
+        catch (InvalidOperationException) { }
+        item.Properties.Add(new PSNoteProperty("EndPoint", endpoint));
+        return item;
+    }
+}
+
+/// <summary>
+/// <b>Put an agent in the context:</b> it serves from then on. What it serves is a recording, where it listens is
+/// <c>-Bind</c>, and v3 is served to the context's users at <c>-SecurityLevel</c> and above.
+/// </summary>
+/// <example>
+///   <code>Add-SnmpAgent lab-v3 -Bind 127.0.0.1:0 -Serves ./core-1.snmprec -EngineIdFile ./lab-v3.engine -SecurityLevel AuthPriv</code>
+/// </example>
+[Cmdlet(VerbsCommon.Add, "SnmpAgent")]
+[OutputType(typeof(SnmpAgentOptions))]
+public sealed class AddSnmpAgentCommand : SnmpAgentCmdlet
+{
+    private protected override bool Adding => true;
+}
+
+/// <summary><b>Change an agent</b>: the words given, over what it said; it is bound again on them.</summary>
+[Cmdlet(VerbsCommon.Set, "SnmpAgent")]
+[OutputType(typeof(SnmpAgentOptions))]
+public sealed class SetSnmpAgentCommand : SnmpAgentCmdlet
+{
+    private protected override bool Adding => false;
+}
+
+/// <summary><b>The agents the context serves</b>, and where each answers.</summary>
+[Cmdlet(VerbsCommon.Get, "SnmpAgent")]
+[OutputType(typeof(SnmpAgentOptions))]
+public sealed class GetSnmpAgentCommand : FathomNounCmdlet
+{
+    /// <summary>The names or patterns; every agent when not given.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
+    [Parameter(Position = 0, ValueFromPipelineByPropertyName = true)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
+    [SupportsWildcards]
+    public string[]? Name { get; set; }
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord()
+    {
+        FathomConfiguration options = Session.Options;
+        foreach (string name in Matching(options.Agents.Keys, Name)) WriteObject(SnmpAgentItems.Of(this, options.Agents[name], name));
+    }
+}
+
+/// <summary><b>Take an agent out of the context</b>: its socket closes.</summary>
+[Cmdlet(VerbsCommon.Remove, "SnmpAgent", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.Medium)]
+public sealed class RemoveSnmpAgentCommand : FathomNounCmdlet
+{
+    /// <summary>The name.</summary>
+    [Parameter(Mandatory = true, Position = 0, ValueFromPipelineByPropertyName = true)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
+    public string Name { get; set; } = string.Empty;
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord()
+    {
+        FathomConfiguration configuration = Written;
+        if (!Present(configuration.Agents.ContainsKey(Name), "agent", Name)) return;
+        if (ShouldProcess(Name, "Remove the agent and close its socket")) configuration.Agents.Remove(Name);
     }
 }
 
