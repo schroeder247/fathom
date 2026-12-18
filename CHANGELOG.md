@@ -409,6 +409,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **The documentation has three homes.** The README is a short front door with a quickstart; the
+  [docs site](https://schroeder247.github.io/fathom/) is the learning path and reference; the new
+  [wiki](https://github.com/schroeder247/fathom/wiki) holds the FAQ, a glossary, a Net-SNMP translation table, the
+  releases, the architecture, the roadmap and how to contribute. The wiki is written in `wiki/` and published on merge.
+  The architecture, roadmap, conventions and coverage pages moved off the site to the wiki and the repository.
+
 - **A scope may hold scopes, and a scope's key may be its path.** `Scopes: { dc-a/rack-4: {...} }` is the scope
   `rack-4` inside `dc-a`, composed exactly as the nested form, so a deep tree is written flat; a level a path passes
   through need not be declared. A scope inside a scope was refused at start and is now a level of the tree. One path
