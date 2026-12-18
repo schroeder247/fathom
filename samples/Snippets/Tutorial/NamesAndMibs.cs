@@ -5,12 +5,12 @@ using Fathom.Snmp;
 
 namespace Snippets.Tutorial;
 
-// docfx/articles/tutorial/02-read-by-name.md: the corpus turns names into OIDs and back.
-internal static class ReadByName
+// docfx/articles/tutorial/06-names-and-mibs.md: the corpus turns names into OIDs and back, and takes vendor modules.
+internal static class NamesAndMibs
 {
     public static SnmpMib Corpus()
     {
-        #region tutorial-read-by-name-corpus
+        #region tutorial-names-and-mibs-corpus
         SnmpMib mib = SnmpMib.Default;
         SnmpObjectReference sysName = mib.Reference("sysName.0");
         Console.WriteLine(sysName.Oid);
@@ -19,19 +19,10 @@ internal static class ReadByName
         return mib;
     }
 
-    public static async Task ReadAsync(ISnmpChannelFactory factory, SnmpTarget target)
-    {
-        #region tutorial-read-by-name-read
-        await using ISnmpChannel channel = factory.Create(target);
-        SnmpVariableSet system = await channel.ReadAsync(["sysName", "sysUpTime"]);
-        Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
-        #endregion
-    }
-
-    [ConfigurationExample("tutorial-read-by-name-vendor-module")]
+    [ConfigurationExample("tutorial-names-and-mibs-vendor-module")]
     public static FathomConfiguration VendorModule()
     {
-        #region tutorial-read-by-name-vendor-module
+        #region tutorial-names-and-mibs-vendor-module
         FathomConfiguration configuration = new FathomConfiguration()
             .WithMibs(mibs => mibs.Directories.Add("/etc/fathom/mibs/cisco/**"));
         #endregion

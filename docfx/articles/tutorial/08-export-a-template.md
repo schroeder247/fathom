@@ -1,4 +1,4 @@
-# 7. Export a template
+# 8. Export a template
 
 A plan is data — what to poll, how often — before any engine runs it, so it exports: as a Zabbix template
 whose items poll the plan's objects at the plan's delay and whose tables become discovery rules, or as a
@@ -6,7 +6,7 @@ Prometheus `snmp_exporter` module. A variable set exports the same way.
 
 ## Prerequisites
 
-[Step 5](05-watch.md): `mib`, a plan; `core` from [step 4](04-the-environment.md). The exporters are
+[Step 4](04-watch.md): a plan; `mib` (`context.Mib`); `core` from [step 2](02-the-environment.md). The exporters are
 `src/Fathom.Snmp.Templates` (`using Fathom;` — the exporters share the root namespace).
 
 ## Zabbix
@@ -43,4 +43,4 @@ engines read seconds apart; everything else exactly. Run it with the lab in the 
 
 ## Next steps
 
-[8. Configure from a file](08-configure-from-a-file.md).
+[9. Keep history](09-keep-history.md).

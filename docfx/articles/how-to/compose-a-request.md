@@ -31,7 +31,7 @@ Fathom:
 ---
 
 A context over it, and the names it answers in (from a file, `FathomContext.From(section)` takes the bound
-`Fathom` section instead — see [Configure from a file](../tutorial/08-configure-from-a-file.md)):
+`Fathom` section instead — see [Configure from a file](../tutorial/05-configure-from-a-file.md)):
 
 <!-- snippet: compose-a-request-setup -->
 ```csharp
@@ -45,7 +45,7 @@ await using ISnmpChannel channel = factory.Create(target);
 
 - **Minimum:** one `ISnmpChannel` — §1 to §3 need no environment.
 - **Fits into:** the same verbs on a target node, a scope and the environment (§4), which is where a
-  configuration's targets live — see [The environment](../tutorial/04-the-environment.md).
+  configuration's targets live — see [The environment](../tutorial/02-the-environment.md).
 
 ## 1. Read several objects in one PDU
 

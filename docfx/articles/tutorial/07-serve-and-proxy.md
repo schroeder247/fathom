@@ -1,4 +1,4 @@
-# 6. Serve and proxy
+# 7. Serve and proxy
 
 The same engine is an agent. A variable set served is a device; a plane served is one twin per target,
 fed by the one poll, so managers read the twins and the devices see one manager. A twin fed from history is
@@ -6,7 +6,7 @@ a simulator.
 
 ## Prerequisites
 
-[Step 5](05-watch.md): `context`, `core`, `plane`, `factory`.
+[Step 4](04-watch.md): `context`, `core`, `plane`, and `factory` (`context.Channels`).
 
 ## Serve a snapshot
 
@@ -138,4 +138,4 @@ configuration's `Receivers` section opens receivers with the host.
 
 ## Next steps
 
-[7. Export a template](07-export-a-template.md).
+[8. Export a template](08-export-a-template.md).

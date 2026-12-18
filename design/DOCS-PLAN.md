@@ -44,17 +44,18 @@ docfx/
       quickstart.md                     C#: read a device in five minutes, no hardware (a served SnmpVariableSet), with output
       quickstart-powershell.md          PowerShell: start the lab → Set-FathomContext → Get-SnmpValue, with output
       quickstart-cli.md                 CLI: fathom get / walk / table, with output
-    tutorial/                           "Build a monitored environment" — ONE running example, each step builds on the last
+    tutorial/                           "Build a monitored environment" — ONE running example, each step builds on the last; front door first (§6)
       index.md                          what you will build, the steps, the running example (a lab of served devices)
-      01-read-one-value.md              Oid · Varbind · SnmpValue · SnmpTarget · ISnmpChannel · GetAsync · batching
-      02-read-by-name.md                SnmpMib (this is `mib`) · Reference · Describe · ReadAsync · SnmpVariableSet · Mibs:
-      03-walk-and-tables.md             WalkAsync · Table · typed rows (Fathom.Mibs) · LINQ over a variable set
-      04-the-environment.md             FathomConfiguration · FathomContext · FathomEnvironment · IFathomScope · IFathomTargetNode · SnmpVariableSetCollection · Where · Scopes · AddFathom
-      05-watch.md                       FathomPollPlan · Observe · FathomMonitor · await foreach · Current · Status · FathomDataPlane · Windows · Watches:
-      06-serve-and-proxy.md             SnmpVariableSet.Serve · a proxy · plane.Serve() → SnmpServedTwins · SnmpTwin · traps and informs
-      07-export-a-template.md           Zabbix / Prometheus from a variable set; verified against a real Zabbix
-      08-configure-from-a-file.md       YAML → the same environment · fathom-service
+      01-read-a-device.md               FathomConfiguration · FathomContext · Targets["core-1"] · ReadAsync by name · GetValueAsync typed
+      02-the-environment.md             FathomEnvironment · IFathomScope · IFathomTargetNode · SnmpVariableSetCollection · Where · Scopes · AddFathom
+      03-walk-and-tables.md             WalkAsync · TableAsync · typed rows (Fathom.Mibs) · IMibRowBound<T> · diff
+      04-watch.md                       FathomPollPlan · Observe · FathomMonitor · await foreach · Current · Status · FathomDataPlane · Windows · Watches:
+      05-configure-from-a-file.md       YAML → the same environment · discovery
+      06-names-and-mibs.md              SnmpMib (this is `mib`, `context.Mib`) · Reference · Describe · Mibs:
+      07-serve-and-proxy.md             SnmpVariableSet.Serve · a proxy · plane.Serve() → SnmpServedTwins · SnmpTwin · traps and informs
+      08-export-a-template.md           Zabbix / Prometheus from a variable set; verified against a real Zabbix
       09-keep-history.md                the EF store: spool, history, retention
+      10-channels-by-hand.md            the layer under the context: Oid · SnmpTarget · UdpSnmpExchange · ISnmpChannel · ISnmpChannelFactory
     concepts/
       components.md                     every component, usable ALONE at the smallest level, then composed — with a diagram per step
       model.md                          the vocabulary; a value is f(target, oid, time); the three axes
@@ -267,7 +268,7 @@ section). Its output is what a run of that program printed:
 - **Recipes:** every recipe on `cookbook.md` is a `#region` in `samples/Cookbook/Program.cs`, named for the
   recipe; the outputs are from `dotnet run --project samples/Cookbook` (its README).
 - **Every other page:** its C# is in `samples/Snippets`, one file per page in the page's folder
-  (`Concepts/Components.cs` is `concepts/components.md`, `Tutorial/Watch.cs` is `tutorial/05-watch.md`), one method
+  (`Concepts/Components.cs` is `concepts/components.md`, `Tutorial/Watch.cs` is `tutorial/04-watch.md`), one method
   per example; the method's parameters are what the page's Setup block or an earlier example defined, so they
   stay outside the region. Region names start with the page's name (`components-channel`, `tutorial-watch-plan`).
   `Program.cs` is the landing page's example, a whole program that serves its own device (`dotnet run --project
@@ -346,22 +347,22 @@ write — and a fence of those kinds is added to this table.
 - The read cmdlets emit the SDK's own `SnmpVariableSample`; a page that shows a value shows how to cast it
   (`[string]$_.Value`, `[long]$_.Value`, `[timespan]$_.Value`).
 
-## 6. Components: each usable alone, then composed — and drawn
+## 6. Front door first, then down (2026-12-18)
 
-The reader must be able to SEE the components and use each one at the smallest level before composing it.
-`concepts/components.md` is the page for that, and every concept and tutorial page follows its rule:
+Thomas, 2026-12-18: a reader starts where a program starts — the main entry points — not with hand-built channels.
+So every learning path (the quickstarts, the tutorial, the concept and how-to orders in `toc.yml`) is **top down**:
 
-1. **Alone first.** For each component — `Oid`/`Varbind`/`SnmpValue`, `SnmpTarget`, `ISnmpChannel`,
-   the MIB (`SnmpMib`), `SnmpVariableSet`, `IFathomScope`/`FathomEnvironment`, the monitor and the plane,
-   the agent, the twin, the exporters, the store — show the smallest complete use with nothing else (a
-   single channel created by hand: `new SnmpTarget{…}` + `factory.Create(target)`, no environment, no DI),
-   then what it composes INTO (channels grouped into a scope; a scope observed into a monitor; the plane
-   served into twins…).
-2. **One diagram per composition step**, as a ```` ```mermaid ```` fence (rendered by GitHub and by DocFX's
-   modern template): boxes are components, arrows are the verb that composes them (`Create`, `Where`,
-   `Observe`, `Serve`, `As`), so the diagram reads as code. Keep them small (≤ 8 nodes) and left-to-right.
-3. **Independent and together.** Each how-to page states which component it needs at minimum and which
-   larger composition it fits, linking the components page anchor.
+1. **The front door first.** The first example of a path is a configuration, a `FathomContext` and a device read by
+   name through it (`context.Environments.Targets["core-1"].ReadAsync([...])`, `GetValueAsync(SnmpV2Mib.SysName)`).
+   Walks, tables, the environment, watching and files build on that same context.
+2. **The layer underneath last.** `Oid`, `Varbind`, `SnmpTarget`, the exchange, `ISnmpChannel`, codecs, decorators
+   and handlers are taught after the reader has used the context: tutorial step 10, `concepts/components.md` and
+   `concepts/channels-and-decorators.md` at the end of Concepts, and the *Advanced and extending* how-to group. A
+   served lab device that an example needs is framed as lab-only scaffolding, not as the first thing to learn.
+3. **Components alone, when you get there.** `concepts/components.md` still shows each component at its smallest
+   with nothing above it, then what it composes into, with one small left-to-right mermaid diagram per step (boxes
+   are components, arrows the verb that composes them, ≤ 8 nodes), and each how-to page states the smallest
+   component it needs and the larger composition it fits.
 
 ## 7. Maintaining this
 

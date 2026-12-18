@@ -1,18 +1,20 @@
-# 1. Read one value
+# 10. Channels by hand
 
-One device, one object, one round trip. This step is the wire with nothing above it, so every later step
-is this plus one idea.
+Everything so far went through the context, and the context built the pieces underneath for you. This step builds
+them by hand: an exchange, a target, a channel, and an object named by its OID. You need this layer when you write a
+decorator, test against a fake, extend Fathom, or want one channel with nothing else. Most programs never do.
 
 ## Prerequisites
 
-The [Setup](index.md#setup) block: `core1` served on `127.0.0.1:17161`.
+The [Setup](index.md#setup) block: `core-1` served on `127.0.0.1:17161`. The page's code needs `using System.Net;`,
+`using Fathom;` and `using Fathom.Snmp;`.
 
 ## The smallest read
 
 A channel speaks to one target over the exchange, the one socket set every channel shares. Nothing is
 registered and nothing is resolved by name yet: the object is its OID.
 
-<!-- snippet: tutorial-read-one-value-smallest-read -->
+<!-- snippet: tutorial-channels-by-hand-smallest-read -->
 ```csharp
 await using var exchange = new UdpSnmpExchange();
 var target = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("127.0.0.1:17161"), Community = "public" };
@@ -36,11 +38,12 @@ filters on.
 
 ## The same read, through the container
 
-An application does not build exchanges. `AddFathom()` registers the exchange, the codec, the MIB corpus and
+An application does not build exchanges: this is what `FathomContext` does for you, and `context.Channels` is the
+same factory. `AddFathom()` registers the exchange, the codec, the MIB corpus and
 the channel factory; the factory mints a channel over the shared substrate, with the target's resilience
 words applied. The container needs `using Microsoft.Extensions.DependencyInjection;`.
 
-<!-- snippet: tutorial-read-one-value-container -->
+<!-- snippet: tutorial-channels-by-hand-container -->
 ```csharp
 await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
 ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
@@ -63,6 +66,25 @@ is a `ProtectedSecret` that renders as `***`; `User` names a USM user for v3; `T
 `Deadline`, `Breaker`, `InFlight` and `Rate` are its wire words. Two targets with the same values are the
 same target.
 
+## Read by name
+
+A channel the factory minted carries the container's corpus, so `ReadAsync` takes names, as a node of the tree does:
+
+<!-- snippet: tutorial-channels-by-hand-names -->
+```csharp
+await using ISnmpChannel channel = factory.Create(target);
+SnmpVariableSet system = await channel.ReadAsync(["sysName", "sysUpTime"]);
+Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
+```
+
+Output:
+
+```text
+core-1 up 00:20:34.5600000
+```
+
 ## Next steps
 
-[2. Read by name](02-read-by-name.md): the OID above is `sysName.0`, and the corpus knows it.
+- [Components](../concepts/components.md): every piece used alone at its smallest, then composed.
+- [Write handlers and decorators](../how-to/handlers-and-decorators.md): change what every channel does.
+- [Test SNMP code](../how-to/test-snmp-code.md): a fake in place of the wire.
