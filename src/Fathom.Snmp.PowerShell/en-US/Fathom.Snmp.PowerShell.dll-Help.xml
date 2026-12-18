@@ -13562,4 +13562,179 @@ WARNING: Fathom:Sinks:audit: no watch feeds it, so it receives nothing; name it 
       </maml:navigationLink>
     </command:relatedLinks>
   </command:command>
+  <command:command>
+    <command:details>
+      <command:name>Get-FathomInForce</command:name>
+      <maml:description>
+        <maml:para>List what is in force at a device, and the level that put it there.</maml:para>
+      </maml:description>
+      <command:verb>Get</command:verb>
+      <command:noun>FathomInForce</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Get-FathomInForce answers "why is this polled" and "why does this device read with these words". For each device it lists every variable the device pulls and every policy in force there, each with where it was assigned: `environment lab`, `scope lab/dc-a`, `target row`, or `policy deep` for a variable a policy appended. A policy whose `Observed` condition decides when it applies is listed as Armed.
+
+Nothing is in force everywhere by default: a variable or a policy is in force at a device only because a level on its path names it, so what this lists is exactly what the levels above the device said. The answer is the one composition already settled, so it costs no read of the device.
+
+Each entry is the SDK's FathomInForce (Kind, Name, AssignedAt, Objects, Interval, Armed), with the device's name added as Target.
+
+The lab the examples below run against is described in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Get-FathomInForce</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="true" pipelineInput="true (bypropertyname, byvalue)" position="0" aliases="Name">
+          <maml:name>Target</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Kind</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomInForceKind</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomInForceKind</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Kind</maml:name>
+        <maml:description>
+          <maml:para>Only variables (`Variable`) or only policies (`Policy`).</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">FathomInForceKind</command:parameterValue>
+        <dev:type>
+          <maml:name>FathomInForceKind</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="true" pipelineInput="true (bypropertyname, byvalue)" position="0" aliases="Name">
+        <maml:name>Target</maml:name>
+        <maml:description>
+          <maml:para>The devices, by their names in the context (`core-1`); wildcards match (`core-*`); every device when not given. Names tab-complete. A string piped in, or the Target or Name property of a piped object, binds here. A name without wildcards that matches no device is an error.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>System.String
+A device's name, or an object with a Target or Name property.</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.FathomInForce
+One entry per variable pulled and policy in force, with the device's name as Target.</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para />
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Set-FathomEnvironment -Name lab -Variables sysUpTime -Interval 30s | Out-Null
+Set-FathomScope -Environment lab -Path dc-a -Variables @{ Name = 'ports'; Objects = 'ifOperStatus'; Interval = '10s' } | Out-Null
+Get-FathomInForce -Target core-1 | Format-Table -Property Kind, Name, AssignedAt, Objects, Interval</dev:code>
+        <dev:remarks>
+          <maml:para>    Kind Name      AssignedAt      Objects        Interval
+    ---- ----      ----------      -------        --------
+Variable sysUpTime environment lab {sysUpTime}
+Variable ports     scope lab/dc-a  {ifOperStatus} 00:00:10</maml:para>
+          <maml:para>The environment pulls sysUpTime and the scope adds the ports; each row says which level said it. sysUpTime says no interval of its own, so it polls at the environment's 30 seconds.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Add-FathomPolicy -Name slow -When 'Name == "core-2"' -Set @{ Timeout = '1s'; Retries = 3 } | Out-Null
+Set-FathomEnvironment -Name lab -Policies slow | Out-Null
+Get-FathomInForce -Kind Policy | Format-Table -Property Target, Name, AssignedAt</dev:code>
+        <dev:remarks>
+          <maml:para>Target Name AssignedAt
+------ ---- ----------
+core-2 slow environment lab
+
+WARNING: Fathom:Policies:slow: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for</maml:para>
+          <maml:para>The policy is assigned on the environment and its condition picks core-2, so it is in force there alone. Between the two commands it was assigned nowhere, and said so once.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Get-SnmpTarget -Environment lab | Get-FathomInForce -Kind Variable | Group-Object -Property Target | Format-Table -Property Name, Count</dev:code>
+        <dev:remarks>
+          <maml:para>Name   Count
+----   -----
+core-1     2
+core-2     2</maml:para>
+          <maml:para>Targets pipe in by name, and Group-Object counts what each one pulls.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-FathomInForce.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-FathomConfiguration</maml:linkText>
+        <maml:uri>Get-FathomConfiguration.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-SnmpTarget</maml:linkText>
+        <maml:uri>Get-SnmpTarget.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-FathomEnvironment</maml:linkText>
+        <maml:uri>Set-FathomEnvironment.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Fathom</maml:linkText>
+        <maml:uri>about_Fathom.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
 </helpItems>

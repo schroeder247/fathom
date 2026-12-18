@@ -54,6 +54,7 @@ Find-SnmpDevice
 Get-FathomConfiguration
 Get-FathomContext
 Get-FathomEnvironment
+Get-FathomInForce
 Get-FathomPolicy
 Get-FathomScope
 Get-FathomSink
