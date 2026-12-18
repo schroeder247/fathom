@@ -43,18 +43,17 @@ docfx/
                             composition · components · streams and queries · where a fact is said · security
     how-to/                 one task per page, no theory, links to the concept; cli.md is the CLI reference
     powershell/             the numbered learning path, 00 (a lab agent) to 13 (the drive), and its cookbook
-    reference/              the fluent surface · the feature catalog · the configuration file · errors ·
-                            diagnostics · roadmap · architecture and conventions (the site's own
-                            pages), coverage and RFC conformance (rendered from docs/)
+    reference/              the fluent surface · the feature catalog · the configuration file · MIBs as types ·
+                            analysis · the directory · errors · diagnostics · RFC conformance (rendered from docs/)
     cookbook.md             recipes, first rungs first, every one a region of samples/Cookbook/Program.cs
   powershell/               platyPS cmdlet pages: one per cmdlet, Fathom.md (the module), about_Fathom.md
 ```
 
-`articles/reference/coverage.md` and `rfc-conformance.md` are rendered from `docs/COVERAGE.md` and
-`docs/RFC-CONFORMANCE.md` by `MirroredPageTests`, each headed "Generated from docs/…": edit the file in `docs/` and
-re-render with `FATHOM_WRITE_PAGES=1`; the test fails while a copy is behind. `architecture.md` and
-`conventions.md` are the site's own pages — the map of the design and the conventions as a reader meets them — and
-not copies of their namesakes in `docs/`, which are the source map and the binding contract.
+`articles/reference/rfc-conformance.md` is rendered from `docs/RFC-CONFORMANCE.md` by `MirroredPageTests`, headed
+"Generated from docs/…": edit the file in `docs/` and re-render with `FATHOM_WRITE_PAGES=1`; the test fails while the
+copy is behind. The architecture, the roadmap and the design conventions are not on this site: they are about the
+project rather than how to use it, so they are wiki pages (`wiki/`). `images/fathom.svg` is the mark the site, the
+README and the wiki share.
 
 ## The rule this site is built on
 
@@ -81,7 +80,9 @@ typed. `design/DOCS-PLAN.md` §4 has the rules.
 - `DocumentationClaimsTests` (`tests/Fathom.Snmp.Core.Tests`) fails on a test a page claims as evidence ("verified
   by", "pinned by", …) that no test file names, and on a `src/…` or `tests/…` `file.cs:line` citation that does
   not resolve.
+- `SnippetTests` and `ConfigurationPairTests` (`tests/Fathom.Snmp.Core.Tests`) fail on a C# fence that differs from
+  its region, and on a YAML fence that is not the configuration its paired C# builds.
+- `MirroredPageTests` (`tests/Fathom.Snmp.Core.Tests`) fails while `rfc-conformance.md` is behind its source.
 
-Nothing checks the C# examples against their programs, dead links, TOC coverage or YAML style; those are
-review's. `articles/reference/feature-catalog.md` is the completeness ledger — every public entry verb and
+Nothing checks dead links, TOC coverage or YAML style; those are review's. `articles/reference/feature-catalog.md` is the completeness ledger — every public entry verb and
 every cmdlet appears in it with the page that teaches it — and it is kept by hand.

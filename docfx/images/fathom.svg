@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Fathom">
+  <!-- Fathom's mark: a sounding line dropped through three depths. Licensed with the project, MPL-2.0. -->
+  <rect width="64" height="64" rx="14" fill="#0b3d5c"/>
+  <path d="M10 22h44M14 34h36M18 46h28" stroke="#5fb3d9" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M32 10v38" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="32" cy="51" r="4" fill="#ffffff"/>
+</svg>

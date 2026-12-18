@@ -23,7 +23,7 @@ the map of that catalogue: what each section covers and which page teaches it.
 | AgentX (RFC 2741) | an agent as the master snmpd's subagents register with; an agent served into another master as a subagent; the AgentX MIB (RFC 2742) and sysORTable from the subagents' capabilities | [Extend an agent with AgentX](../how-to/agentx.md) |
 | The tiers over the SDK | the CLI, the PowerShell module (`Set-FathomContext` and friends), the templates (Zabbix, Prometheus), the Service sample, the lab against real agents and a real Zabbix | [Quickstarts](../get-started/quickstart.md), [Verify in Zabbix](../how-to/verify-in-zabbix.md) |
 | Encoding | BER, the SMI types, the v3 envelope: carried across unchanged, with `System.Formats.Asn1` as the differential oracle | [RFC conformance](rfc-conformance.md) |
-| Not yet built | the honest list, with each item's reason | [Roadmap](roadmap.md) |
+| Not yet built | the honest list, with each item's reason | [Roadmap](https://github.com/schroeder247/fathom/wiki/Roadmap), on the wiki |
 
 A claim marked **debugged** in the catalogue was checked in a debugger session that stopped inside the
 library and read its frames, not inferred from a passing assertion.

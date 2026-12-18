@@ -17,7 +17,6 @@ public sealed partial class MirroredPageTests
     // Each design document the site publishes, and where.
     private static readonly (string Source, string Page)[] Mirrors =
     [
-        ("docs/COVERAGE.md", "docfx/articles/reference/coverage.md"),
         ("docs/RFC-CONFORMANCE.md", "docfx/articles/reference/rfc-conformance.md"),
     ];
 
@@ -26,7 +25,6 @@ public sealed partial class MirroredPageTests
     private static readonly Dictionary<string, string> Links = new(StringComparer.Ordinal)
     {
         ["FEATURES.md"] = "feature-catalog.md",
-        ["COVERAGE.md"] = "coverage.md",
         ["RFC-CONFORMANCE.md"] = "rfc-conformance.md",
     };
 

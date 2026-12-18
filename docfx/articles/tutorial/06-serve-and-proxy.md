@@ -1,7 +1,7 @@
 # 6. Serve and proxy
 
 The same engine is an agent. A variable set served is a device; a plane served is one twin per target,
-fed by the one poll, so managers read the twins and the devices see one poller. A twin fed from history is
+fed by the one poll, so managers read the twins and the devices see one manager. A twin fed from history is
 a simulator.
 
 ## Prerequisites

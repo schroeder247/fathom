@@ -1,0 +1,52 @@
+# The wiki is written in the repository, under wiki/, and reviewed like code; this job publishes it to the GitHub
+# wiki when a change reaches main. The wiki is a git repository of its own (<repo>.wiki.git), so publishing is a
+# clone, a mirror of wiki/ into it, and a push. An edit made in the wiki's own web editor is overwritten by the next
+# publish: wiki/ is the source.
+#
+# One thing this workflow cannot do for you: GitHub creates the wiki's repository only when its first page is saved,
+# so create any page once in the web editor (Settings -> Features -> Wikis must be on). After that, this job owns it.
+name: Wiki
+
+on:
+  push:
+    branches: [main]
+    paths: ['wiki/**', '.github/workflows/wiki.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # the wiki's repository is written with the workflow's own token
+
+concurrency:
+  group: wiki
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Fathom
+        uses: actions/checkout@v5
+        with:
+          path: fathom
+
+      - name: Check out the wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git clone "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.wiki.git" wiki
+
+      # --delete: a page removed from wiki/ is removed from the wiki. The wiki's .git is left alone.
+      - name: Mirror wiki/ into the wiki
+        run: rsync --archive --delete --exclude .git fathom/wiki/ wiki/
+
+      - name: Publish
+        working-directory: wiki
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          if git diff --cached --quiet; then
+            echo "The wiki already matches wiki/."
+            exit 0
+          fi
+          git commit --message "Publish wiki from ${GITHUB_SHA::7}"
+          git push origin HEAD

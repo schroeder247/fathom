@@ -317,7 +317,7 @@ can use the user's key exactly as Fathom does.
 
 ### Build once, ship, trust the key
 
-For a fleet, compile once — in CI — with a key of your own, and ship the folder:
+For many hosts, compile once — in CI — with a key of your own, and ship the folder:
 
 ```text
 fathom mib key --out ci-signing.pem

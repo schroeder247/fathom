@@ -1,0 +1,20 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+   License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0 */
+
+/* Fathom's colours over DocFX's modern template: the mark's deep blue for links in the light theme, its line blue in
+   the dark one, so the site, the README and the wiki read as one project. Everything else is the template's own. */
+[data-bs-theme="light"] {
+  --bs-link-color-rgb: 11, 92, 138;
+  --bs-link-hover-color-rgb: 11, 61, 92;
+}
+
+[data-bs-theme="dark"] {
+  --bs-link-color-rgb: 95, 179, 217;
+  --bs-link-hover-color-rgb: 150, 205, 232;
+}
+
+#logo {
+  height: 32px;
+  width: 32px;
+  margin-right: 0.5rem;
+}
