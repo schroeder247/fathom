@@ -223,7 +223,7 @@ directory-driven agent has no use for network-scoped community lists: that coars
 ## Agents, and the identities they verify against
 
 An agent the configuration declares now builds its USM engine from whatever store the host registered, so
-`AddSnmpDirectoryUsers` serves both ends: the poller authenticates with the directory's identity and the
+`AddSnmpDirectoryUsers` serves both ends: the manager authenticates with the directory's identity and the
 agent verifies against it. Serving v3 needs a stable engine identity, so an agent says one:
 
 # [C#](#tab/csharp)
