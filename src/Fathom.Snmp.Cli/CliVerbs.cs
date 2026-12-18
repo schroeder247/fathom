@@ -4,6 +4,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Fathom.Snmp;
+using Microsoft.Extensions.Configuration;
 
 namespace Fathom.Cli;
 
@@ -508,6 +509,38 @@ internal sealed partial class CliApp
         await _out.WriteLineAsync($"{reach.Configuration}: valid -- {targets} target(s) in {environments} environment(s)").ConfigureAwait(false);
         return CliExit.Done;
     }, cancellationToken);
+
+    /// <summary>
+    /// <c>config migrate</c>: the file alone -- not its environment's overlay, not the environment's variables, so nothing
+    /// of this machine is written into it -- rewritten in the current shape (<see cref="FathomConfigurationMigration"/>),
+    /// written as YAML to standard output or to <c>--out</c>, each change said on stderr. Comments are not carried over:
+    /// the file is read as its keys.
+    /// </summary>
+    internal async Task<int> ConfigMigrateAsync(ParseResult parse, CancellationToken cancellationToken)
+    {
+        string path = parse.GetValue(_syntax.Config)!;
+        FathomConfigurationMigrated migrated;
+        var read = (IConfigurationRoot)FathomConfigurationFile.Read(path, reloadOnChange: false);
+        using (read as IDisposable)
+        using (var alone = new ConfigurationRoot([read.Providers.First()]))       // the file's own provider: the first
+            migrated = FathomConfigurationMigration.Migrate(alone.GetSection(FathomConfiguration.Section));
+
+        var whole = new Dictionary<string, object?> { [FathomConfiguration.Section] = FathomConfiguration.ToDictionary(migrated.Configuration) };
+        string? into = parse.GetValue(_syntax.MigrateOut);
+        string text = into is not null && Path.GetExtension(into).Equals(".json", StringComparison.OrdinalIgnoreCase)
+            ? System.Text.Json.JsonSerializer.Serialize(whole, MigratedJson)
+            : new YamlDotNet.Serialization.SerializerBuilder().WithQuotingNecessaryStrings().Build().Serialize(whole);
+        if (into is null) await _out.WriteAsync(text.AsMemory(), cancellationToken).ConfigureAwait(false);
+        else await File.WriteAllTextAsync(into, text, cancellationToken).ConfigureAwait(false);
+
+        foreach (string change in migrated.Changes) await NoteAsync(parse, change).ConfigureAwait(false);
+        await NoteAsync(parse, migrated.Changes.Count == 0
+            ? $"{path}: already in the current shape"
+            : $"{path}: {migrated.Changes.Count} change(s){(into is null ? "" : $", written to {into}")}; comments are not carried over").ConfigureAwait(false);
+        return CliExit.Done;
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions MigratedJson = new() { WriteIndented = true };
 
     // ── shared ─────────────────────────────────────────────────────────────────────────────────────
 

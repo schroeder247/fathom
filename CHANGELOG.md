@@ -6,6 +6,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`fathom config migrate`.** Rewrites a configuration from before variables pulled in the current shape, keeping
+  what it meant: an assigned watch's objects become a variable where it was assigned (every environment when it was
+  assigned nowhere), a watch's target `Where` becomes an `Append` policy, a policy assigned nowhere is assigned at every
+  environment, and unnamed sinks are fed by a watch `every`. Each change is said on stderr. In code:
+  `FathomConfigurationMigration.Migrate(section)`.
+
 - **HMAC-SHA-224 (RFC 7860 `usmHMAC128SHA224AuthProtocol`).** `AuthProtocol.HmacSha224`, read as `SHA-224` on every
   face: 28-octet keys, a 16-octet MAC. .NET ships no SHA-224, so it is the one hash Fathom computes itself, held to
   FIPS 180-4's examples and RFC 4231's HMAC vectors; every other algorithm is still the platform's.

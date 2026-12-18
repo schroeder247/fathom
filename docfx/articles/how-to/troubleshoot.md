@@ -194,7 +194,8 @@ dropped. An inform the receiver could not acknowledge logs 1504, and the sender 
 The binder is strict: a key no property has stops the process at start, naming the key. `Objcets` under a
 variable in `Variables:` is refused as `Objcets`, not silently ignored; so is a watch written the old way, with
 `Objects` or `Interval` under `Watches:`, naming them: a watch no longer pulls, so move them to a `Variables:` entry
-on the level whose devices should be asked. A breaker ratio outside 0..1, or a deadline shorter
+on the level whose devices should be asked, or let `fathom config migrate --config <file>` rewrite the file with
+the meaning it had ([the configuration file](../reference/config-file.md#a-file-written-before-variables-pulled)). A breaker ratio outside 0..1, or a deadline shorter
 than one attempt, is refused the same way — see [the configuration file](../reference/config-file.md).
 
 ## Next steps

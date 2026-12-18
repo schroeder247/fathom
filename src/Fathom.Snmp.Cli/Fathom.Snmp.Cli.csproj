@@ -43,6 +43,8 @@
     <!-- The configuration option reads YAML through the same provider every host does. -->
     <ProjectReference Include="../Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <!-- config migrate writes YAML as Export-FathomConfiguration does. -->
+    <PackageReference Include="YamlDotNet" />
     <!-- The context log (a rule that matched, a poll that failed) goes to stderr through the framework's console provider. -->
     <PackageReference Include="Microsoft.Extensions.Logging.Console" />
   </ItemGroup>
