@@ -39,18 +39,18 @@ public sealed class ExportSnmpTemplateCommand : SnmpCmdletBase
     {
         if (ParameterSetName == "Scope")
         {
-            IFathomScope at = SnmpPaths.Scope(Context, Scope);
+            IFathomScope at = SnmpPaths.Scope(Session, Scope);
             ISnmpTemplateExporter projection = Format switch
             {
                 "prometheus" => new PrometheusTemplateExporter(TemplateName ?? at.Name),
                 _ => new ZabbixTemplateExporter(TemplateName ?? "Fathom"),
             };
-            WriteObject(projection.Export(at, Context.Options, Mib));
+            WriteObject(projection.Export(at, Session.Options, Mib));
             return;
         }
 
         SnmpTarget device = Device;
-        ISnmpChannel channel = Context.Channels.Create(device);
+        ISnmpChannel channel = Session.Channels.Create(device);
         string name = TemplateName ?? device.Name;
 
         SnmpMib mib = Mib;                                    // read on the pipeline thread: the runspace is thread-static
@@ -66,7 +66,7 @@ public sealed class ExportSnmpTemplateCommand : SnmpCmdletBase
         ISnmpTemplateExporter exporter = Format switch
         {
             "prometheus" => new PrometheusTemplateExporter(TemplateName
-                ?? (Context.Environments.TryGet(device.Name, out _) ? device.Name : PrometheusTemplateExporter.ModuleName(walked))),
+                ?? (Session.Environments.TryGet(device.Name, out _) ? device.Name : PrometheusTemplateExporter.ModuleName(walked))),
             _ => new ZabbixTemplateExporter(name),
         };
 

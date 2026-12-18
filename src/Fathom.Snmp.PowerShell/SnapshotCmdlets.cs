@@ -46,7 +46,7 @@ public sealed class ExportSnmpSnapshotCommand : SnmpCmdletBase
         if (!ShouldProcess(path, $"Record what {device.Name} answers beneath {Subtree}")) return;
         _recorded = device.Name;
 
-        ISnmpChannel channel = Context.Channels.Create(device);
+        ISnmpChannel channel = Session.Channels.Create(device);
         SnmpMib mib = Mib;                                    // read on the pipeline thread: the runspace is thread-static
         SnmpObjectReference subtree = mib.Resolve(Subtree);
         CancellationToken stopping = StoppingToken;
@@ -69,7 +69,7 @@ public sealed class ExportSnmpSnapshotCommand : SnmpCmdletBase
 /// </example>
 [Cmdlet(VerbsData.Import, "SnmpSnapshot")]
 [OutputType(typeof(SnmpVariableSet))]
-public sealed class ImportSnmpSnapshotCommand : PSCmdlet
+public sealed class ImportSnmpSnapshotCommand : FathomCmdlet
 {
     /// <summary>The recording.</summary>
     [Parameter(Mandatory = true, Position = 0, ValueFromPipelineByPropertyName = true)]
@@ -86,7 +86,7 @@ public sealed class ImportSnmpSnapshotCommand : PSCmdlet
             return;
         }
 
-        try { WriteObject(SnmpRecording.LoadSnmprec(path, SnmpCmdletBase.Mib)); }
+        try { WriteObject(SnmpRecording.LoadSnmprec(path, Mib)); }
         catch (FormatException bad) { WriteError(new ErrorRecord(bad, "RecordingNotReadable", ErrorCategory.InvalidData, Path)); }
     }
 }

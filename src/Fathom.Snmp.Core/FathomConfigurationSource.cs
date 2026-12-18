@@ -36,6 +36,12 @@ internal sealed class FathomConfigurationProvider(FathomConfigurationSource sour
     /// <summary>The tree this provider projects.</summary>
     public IDictionary Tree => source.Tree;
 
+    /// <summary>
+    /// What the layer holds for a key removed over a live configuration beneath it: the base's value at that key is
+    /// hidden, the way a list the layer owns hides the base's list, rather than shown through again.
+    /// </summary>
+    internal static readonly object Removed = new();
+
     /// <inheritdoc/>
     public override void Load() => Data = Project(source.Tree);
 
@@ -134,6 +140,8 @@ internal sealed class FathomConfigurationProvider(FathomConfigurationSource sour
         switch (value)
         {
             case null:
+                break;
+            case var removed when ReferenceEquals(removed, Removed):
                 break;
             case string text:
                 flat[path] = text;
@@ -373,7 +381,7 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
         {
             if (node is not IDictionary dictionary) return false;
             node = Entry(dictionary, segment);
-            if (node is IList) return true;
+            if (node is IList || ReferenceEquals(node, FathomConfigurationProvider.Removed)) return true;
             if (node is null) return false;
         }
 

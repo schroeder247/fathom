@@ -16,12 +16,12 @@ What a device says it is, or what every device in the context says: its sysObjec
 
 ### All (Default)
 ```
-Get-SnmpIdentity [<CommonParameters>]
+Get-SnmpIdentity [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ### One
 ```
-Get-SnmpIdentity [[-Target] <string>] [<CommonParameters>]
+Get-SnmpIdentity [[-Target] <string>] [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -151,6 +151,21 @@ Required: False
 Position: 0
 Default value: None
 Accept pipeline input: True (ByPropertyName, ByValue)
+Accept wildcard characters: False
+```
+
+### -Context
+The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+
+```yaml
+Type: FathomContext
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: The session's context
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 

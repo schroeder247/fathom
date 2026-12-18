@@ -25,6 +25,8 @@
     CmdletsToExport   = @(
         'Set-FathomContext',
         'Get-FathomContext',
+        'New-FathomContext',
+        'Save-FathomContext',
         'Get-FathomConfiguration',
         'New-FathomConfiguration',
         'Add-FathomEnvironment',

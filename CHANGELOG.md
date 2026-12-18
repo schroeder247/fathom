@@ -6,6 +6,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **One context per session, started from your own file, and others beside it.** A PowerShell session's context
+  starts from `$env:FATHOM_CONFIG`, else `fathom.yaml`/`.yml`/`.json` in the user's Fathom folder (`~/.config/fathom`,
+  `%APPDATA%\Fathom`), else empty. Every cmdlet that works in a context takes `-Context` (bound by property name too);
+  `New-FathomContext [-Path]` makes one beside the session's, and `Save-FathomContext [-Path]` writes what was written in
+  place into the followed file and reads it back. In the SDK, `FathomContext.Set(key, null)` over a followed file now
+  hides the file's key, `Reload()` reads the followed file again and drops what was written over it, and `IsModified`
+  says whether anything is.
+
 - **What is in force at a device, and who put it there.** `IFathomTargetNode.InForce` lists the variables a device
   pulls and the policies applied or armed there as `FathomInForce` records (`Kind`, `Name`, `AssignedAt`, a variable's
   `Objects` and `Interval`, a policy's `Armed`), each with the level that assigned it or the policy that appended it.

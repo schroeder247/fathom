@@ -1,7 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Management.Automation;
-using System.Management.Automation.Runspaces;
 using Fathom.Mibs;
 using Fathom.Snmp;
 
@@ -10,7 +9,7 @@ namespace Fathom.PowerShell;
 /// <summary>What a device says it is, or what every device in the context says: <c>sysObjectID</c>, the enterprise, the modules it implements.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpIdentity", DefaultParameterSetName = "All")]
 [OutputType(typeof(PSObject))]
-public sealed class GetSnmpIdentityCommand : PSCmdlet
+public sealed class GetSnmpIdentityCommand : FathomCmdlet
 {
     /// <summary>One device, by name in the context; every device when omitted — and the tree composes again with the answers.</summary>
     [Parameter(Position = 0, ParameterSetName = "One", ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
@@ -21,7 +20,7 @@ public sealed class GetSnmpIdentityCommand : PSCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
+        FathomContext context = Session;
         if (Target is { } name)
         {
             if (!context.Environments.TryGet(name, out IFathomTargetNode? node)) throw new PSArgumentException($"'{name}' is not a target in the context");
@@ -80,7 +79,7 @@ public sealed class GetSnmpNeighborCommand : SnmpCmdletBase
     protected override void ProcessTarget()
     {
         object target = Target is PSObject wrapped ? wrapped.BaseObject : Target;
-        ISnmpQueryable device = target is string name && Context.Environments.TryGet(name, out IFathomTargetNode? node) ? node : Open();
+        ISnmpQueryable device = target is string name && Session.Environments.TryGet(name, out IFathomTargetNode? node) ? node : Open();
         // Non-terminating, like every read: one dark switch in a piped list must not end the walk of the rest.
         CancellationToken stopping = StoppingToken;
         if (!TryRun(async () => await device.NeighborsAsync(stopping).ConfigureAwait(false), out IReadOnlyList<SnmpNeighbor>? neighbors)) return;
@@ -91,7 +90,7 @@ public sealed class GetSnmpNeighborCommand : SnmpCmdletBase
 /// <summary>The cables between the devices of a scope: every device's neighbours joined to the scope's own devices.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpLink")]
 [OutputType(typeof(SnmpLink))]
-public sealed class GetSnmpLinkCommand : PSCmdlet
+public sealed class GetSnmpLinkCommand : FathomCmdlet
 {
     /// <summary>The scope: an environment, or a path <c>acme/hq</c>; the whole context when omitted.</summary>
     [Parameter(Position = 0)]
@@ -101,7 +100,7 @@ public sealed class GetSnmpLinkCommand : PSCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
+        FathomContext context = Session;
         IFathomScope at = SnmpPaths.Scope(context, Scope);
         string activity = $"Reading LLDP neighbours of {at.Targets.Count:N0} targets";
         IReadOnlyList<SnmpLink> links = SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
@@ -122,7 +121,7 @@ public sealed class GetSnmpArpEntryCommand : SnmpCmdletBase
     protected override void ProcessTarget()
     {
         object target = Target is PSObject wrapped ? wrapped.BaseObject : Target;
-        ISnmpQueryable device = target is string name && Context.Environments.TryGet(name, out IFathomTargetNode? node) ? node : Open();
+        ISnmpQueryable device = target is string name && Session.Environments.TryGet(name, out IFathomTargetNode? node) ? node : Open();
         string named = Device.Name;
         CancellationToken stopping = StoppingToken;
         if (!TryRun(() => Task.FromResult(SnmpArp.Entries(device, named, stopping)), out IReadOnlyList<PSObject>? entries)) return;
@@ -165,7 +164,7 @@ internal static class SnmpArp
 /// <summary>Follow the cables: identify every device, and make each <c>lldp://</c> seed's neighbours targets, that many hops out.</summary>
 [Cmdlet(VerbsCommon.Find, "SnmpDevice")]
 [OutputType(typeof(SnmpTarget))]
-public sealed class FindSnmpDeviceCommand : PSCmdlet
+public sealed class FindSnmpDeviceCommand : FathomCmdlet
 {
     /// <summary>How many cables out to follow: 1 to 16.</summary>
     [Parameter(Position = 0)]
@@ -175,7 +174,7 @@ public sealed class FindSnmpDeviceCommand : PSCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
+        FathomContext context = Session;
         HashSet<string> before = [.. context.Environments.Targets.Select(t => t.Name)];
         string activity = $"Exploring {Hops} hop(s) out from {before.Count:N0} targets";
         int hops = Hops;
@@ -197,7 +196,7 @@ public sealed class FindSnmpDeviceCommand : PSCmdlet
 /// </summary>
 [Cmdlet(VerbsCommon.Watch, "SnmpValue")]
 [OutputType(typeof(SnmpVariableSample))]
-public sealed class WatchSnmpValueCommand : PSCmdlet
+public sealed class WatchSnmpValueCommand : FathomCmdlet
 {
     /// <summary>Which samples: <c>Object.Name == "ifOperStatus.1" &amp;&amp; Value == 2</c>.</summary>
     [Parameter(Position = 0)]
@@ -215,7 +214,7 @@ public sealed class WatchSnmpValueCommand : PSCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
+        FathomContext context = Session;
         if (context.Plane is not { } plane) throw new PSInvalidOperationException("the context pulls nothing: give a level or target a variable (-Variables, or Variables: in the configuration) before watching its values");
         IAsyncEnumerable<SnmpVariableSample> watched = Watch is null ? plane : Watched(plane, Watch);
         IAsyncEnumerable<SnmpVariableSample> samples = string.IsNullOrWhiteSpace(Where) ? watched : watched.Where(Where);
