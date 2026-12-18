@@ -114,6 +114,9 @@ internal sealed class FathomDecoratedTargetNode(IFathomTargetNode inner, Func<IF
     /// <inheritdoc/>
     public FathomPollOverrides? Enforced => inner.Enforced;
 
+    /// <inheritdoc/>
+    public IReadOnlyList<FathomInForce> InForce => inner.InForce;
+
     /// <summary>The node this decorates: what a module client is minted from.</summary>
     internal IFathomTargetNode Undecorated => inner;
 }

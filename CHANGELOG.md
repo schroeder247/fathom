@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **What is in force at a device, and who put it there.** `IFathomTargetNode.InForce` lists the variables a device
+  pulls and the policies applied or armed there as `FathomInForce` records (`Kind`, `Name`, `AssignedAt`, a variable's
+  `Objects` and `Interval`, a policy's `Armed`), each with the level that assigned it or the policy that appended it.
+
 - **A value compares with a number.** `SnmpValue` has `==`, `!=`, `<`, `>`, `<=`, `>=` with `int`, `long` and `double`
   (`IComparisonOperators`), and `Number` (an `Int128?`): an INTEGER, a counter, a gauge and TimeTicks compare as the
   number they are, a Counter64 past `long` exactly; a value that is no number matches no comparison. So a rule says
