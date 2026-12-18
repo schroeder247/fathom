@@ -901,6 +901,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **One level type.** `FathomEnvironmentOptions`, `FathomScopeOptions` and `SnmpTargetOptions` derive from
+  `FathomLevelOptions` (interface `IFathomLevelWords`): the reach words, `Interval`, `Stagger`, `Logging`,
+  `Variables`, `Policies` and `Exempt` are stated once and mean the same at every level. A written configuration lists a
+  level's name (or a target's address) first, then its words, then what it holds.
+
 - **Variables pull; watches subscribe; nothing is in force everywhere.** A breaking change to the configuration's
   shape, so a file says what each part of it is for:
   - A level's `Variables:` (`{ Name, Objects: [...], Interval, Stagger }`) are the only thing that polls: every target

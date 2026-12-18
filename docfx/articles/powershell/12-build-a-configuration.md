@@ -83,12 +83,18 @@ Fathom:
           lldp: yes
   Environments:
     lab:
+      Community: '***'
       Timeout: 00:00:02
       Retries: 1
-      Community: '***'
+      Policies:
+      - lldp
       Scopes:
         dc-a:
           Interval: 00:00:01
+          Variables:
+          - Name: ifOperStatus
+            Objects:
+            - ifOperStatus
           Targets:
           - Address: 127.0.0.1:1161
             Name: core-1
@@ -98,12 +104,6 @@ Fathom:
             Name: core-2
             Tags:
               role: core
-          Variables:
-          - Name: ifOperStatus
-            Objects:
-            - ifOperStatus
-      Policies:
-      - lldp
   Watches:
     ports:
       Sinks:
