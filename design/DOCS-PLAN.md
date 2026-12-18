@@ -23,7 +23,9 @@ Each home does what it is best at, and none repeats another: one links to the ot
 | **Docs** (`docfx/`, GitHub Pages) | a versioned, searchable, built and tested site: the learning path (overview, get started, tutorial, concepts, how-to, PowerShell, cookbook) and the reference (API, cmdlets, configuration, errors, diagnostics, RFC conformance) | pages about the project rather than its use |
 | **Wiki** (`wiki/`, published by `.github/workflows/wiki.yml`) | a light, linked, quickly navigated set of pages about the project: Home, FAQ, Glossary, Coming from Net-SNMP, Releases, Architecture, Design Conventions, Roadmap, Contributing; a sidebar and footer on every page; links straight into the repository's files | teaching (that is the docs' job); links into `design/` |
 
-One voice across all three: the same mark (`docfx/images/fathom.svg`), the same one-line description ("an SNMP SDK
+One voice across all three: the same mark (`docfx/images/fathom.svg`, the sonar ping), the same colour scheme (graphite
+`#1f2328`, steel `#9aa4ad`, signal orange `#ff6b2c`; links `#c2410c` on light, `#ff8a50` on dark, in
+`docfx/template/public/main.css`), the same one-line description ("an SNMP SDK
 for .NET: the network as ordinary C#"), the same vocabulary (§2), and the same link row in the same order — Docs ·
 Wiki · Releases · Changelog — under the README's badges, in the wiki's footer and in the site's footer. Wiki pages carry
 no H1 (GitHub prints the page name) and end with a *See also* line of `[[Page]]` links. `WikiTests` holds the wiki's

@@ -5,7 +5,7 @@
 [![CI](https://github.com/schroeder247/fathom/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/schroeder247/fathom/actions/workflows/ci.yml)
 [![Docs](https://github.com/schroeder247/fathom/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/schroeder247/fathom/actions/workflows/docs.yml)
 [![Release](https://img.shields.io/github/v/release/schroeder247/fathom?include_prereleases&sort=semver)](https://github.com/schroeder247/fathom/releases)
-[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE)
+[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-1f2328.svg)](LICENSE)
 
 **[Docs](https://schroeder247.github.io/fathom/)** · **[Wiki](https://github.com/schroeder247/fathom/wiki)** ·
 **[Releases](https://github.com/schroeder247/fathom/releases)** · **[Changelog](CHANGELOG.md)**
