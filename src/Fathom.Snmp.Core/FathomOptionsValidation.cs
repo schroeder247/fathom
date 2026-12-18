@@ -205,7 +205,7 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         if (level.Discover is { } discover) Leaf($"{here}:Discover", new FathomDiscoverOptionsValidator().Validate(null, discover), problems);
         Assigned(here, level.Policies, level.Exempt, configuration, problems);
         Resilience(here, level.Resilience, configuration, problems);
-        for (int i = 0; i < level.Targets.Count; i++) Target($"{here}:Targets:{i}", level.Targets[i], configuration, problems);
+        foreach ((string key, SnmpTargetOptions target) in level.Targets) Target($"{here}:Targets:{key}", key, target, configuration, problems);
         for (int i = 0; i < level.Variables.Count; i++) Variable($"{here}:Variables:{i}", level.Variables[i], configuration, problems);
 
         foreach ((string key, FathomScopeOptions scope) in level.Scopes) Level($"{here}:Scopes:{key}", scope, configuration, problems);
@@ -298,31 +298,21 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         }
     }
 
-    private static void Target(string path, SnmpTargetOptions target, FathomConfiguration configuration, List<string> problems)
+    private static void Target(string path, string key, SnmpTargetOptions target, FathomConfiguration configuration, List<string> problems)
     {
-        // The row's name in parentheses, never as another segment. `Targets:1:core-1:Watches` reads like a
-        // configuration key and is not one -- an operator who greps their configuration for it finds nothing, and
-        // the whole point of this validator is to name a place that can be gone to. Parenthesised, the real
-        // key (`…:Targets:1`) is still the prefix, and the device is still named.
-        string here = target.Name is { Length: > 0 } || target.Address is { Length: > 0 }
-            ? $"{path} ({target.Name ?? target.Address})"
-            : path;
-
-        if (string.IsNullOrWhiteSpace(target.Address))
-        {
-            problems.Add($"{path}: a target has no Address");
-            return;
-        }
+        // The key is the target's name and the path names it, so the place an operator goes to is the place said.
+        string here = path;
+        string address = target.AddressOr(key);
 
         // Parsed here rather than left to fail at the first poll: an unparseable endpoint in a file is a
         // typo, and a typo should stop a deployment starting rather than make one device silently mute.
         try
         {
-            _ = SnmpAddress.Parse(target.Address, target.Channel?.Port ?? 161);
+            _ = SnmpAddress.Parse(address, target.Channel?.Port ?? 161);
         }
         catch (Exception failure) when (failure is FormatException or ArgumentException)
         {
-            problems.Add($"{here}: '{target.Address}' is not an address ({failure.Message})");
+            problems.Add($"{here}: '{address}' is not an address ({failure.Message})");
         }
 
         // A secret that is still an `enc.v1.` token when the configuration is validated means nothing composed can

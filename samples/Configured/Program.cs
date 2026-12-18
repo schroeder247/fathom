@@ -62,8 +62,8 @@ try
 {
     FathomConfiguration.Bind(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
-        ["Scopes:east:Targets:0:Address"] = "not an address at all",
-        ["Scopes:east:Targets:0:Variables:0:Interval"] = "00:00:05",   // and no Objects
+        ["Scopes:east:Targets:not:Address"] = "not an address at all",
+        ["Scopes:east:Targets:not:Variables:0:Interval"] = "00:00:05",   // and no Objects
     }).Build());
 }
 catch (InvalidOperationException invalid)

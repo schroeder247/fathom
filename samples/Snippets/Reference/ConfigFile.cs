@@ -168,8 +168,8 @@ internal static class ConfigFile
                         .Variable("system")
                         .Variable("ifTable", ifTable => ifTable.WithInterval(TimeSpan.FromMinutes(1)))
                         .Target("core-1", "10.0.0.1", core => core.WithCommunity("public"));
-                    dc.Targets.Add(new SnmpTargetOptions { Address = "10.0.7.1", Tags = { ["rack"] = "7" } });   // a row with no name
-                    dc.Targets.Add(new SnmpTargetOptions { Address = "10.0.7.2", Tags = { ["rack"] = "7" } });
+                    dc.Targets["10.0.7.1"] = new SnmpTargetOptions { Tags = { ["rack"] = "7" } };   // keyed by its address: the key is its name too
+                    dc.Targets["10.0.7.2"] = new SnmpTargetOptions { Tags = { ["rack"] = "7" } };
                 })
                 .Scope("campus", campus => campus
                     .Discover("10.20.0.0/16", discover => discover.WithCommunity("public"))));

@@ -80,7 +80,7 @@ Fathom:
       Variables:
         - { Objects: [sysUpTime, sysName] }   # what every target in lab pulls
       Scopes:
-        dc-a: { Targets: [ { Name: core-1, Address: 10.0.0.1 } ] }
+        dc-a: { Targets: { core-1: { Address: 10.0.0.1 } } }
   Watches:
     system: { Where: 'Object.Name == "sysUpTime"' }
 ```
@@ -348,7 +348,7 @@ Fathom:
         hq:
           Policies: [v3-for-core]         # and beneath hq
           Targets:
-            - { Name: lab-1, Address: 10.40.9.1, Exempt: [no-v1] }
+            lab-1: { Address: 10.40.9.1, Exempt: [no-v1] }
 ```
 
 # [C#](#tab/csharp)
@@ -450,7 +450,7 @@ Fathom:
         dc-a/rack-4:
           Resilience: [fragile]          # every device in rack-4 goes through it
           Targets:
-            - { Name: edge-1, Address: 10.0.4.1 }
+            edge-1: { Address: 10.0.4.1 }
 ```
 
 # [C#](#tab/csharp)
@@ -510,10 +510,10 @@ Fathom:
       User: ops                            # v3 as ops, unless a scope says otherwise
       Timeout: 00:00:02
       Scopes:
-        hq: { Community: hq-ro, Targets: [ { Name: core-1, Address: 10.40.1.1, Tags: { role: core } } ] }
+        hq: { Community: hq-ro, Targets: { core-1: { Address: 10.40.1.1, Tags: { role: core } } } }
     globex:
       Scopes:
-        dc: { Targets: [ { Name: core-1, Address: 10.40.1.1 } ] }   # the same address, a different device
+        dc: { Targets: { core-1: { Address: 10.40.1.1 } } }   # the same address, a different device
 ```
 
 # [C#](#tab/csharp)
@@ -572,9 +572,9 @@ Fathom:
             - { Objects: [system] }
             - { Objects: [ifTable], Interval: 00:01:00 }
           Targets:
-            - { Name: core-1, Address: 10.0.0.1, Community: public }
-            - { Address: 10.0.7.1, Tags: { rack: "7" } }      # a row with no name
-            - { Address: 10.0.7.2, Tags: { rack: "7" } }
+            core-1: { Address: 10.0.0.1, Community: public }
+            10.0.7.1: { Tags: { rack: "7" } }      # a row with no name
+            10.0.7.2: { Tags: { rack: "7" } }
         campus:
           Discover: { Service: 10.20.0.0/16, Community: public }
 ```
@@ -591,8 +591,8 @@ FathomConfiguration configuration = new FathomConfiguration()
                 .Variable("system")
                 .Variable("ifTable", ifTable => ifTable.WithInterval(TimeSpan.FromMinutes(1)))
                 .Target("core-1", "10.0.0.1", core => core.WithCommunity("public"));
-            dc.Targets.Add(new SnmpTargetOptions { Address = "10.0.7.1", Tags = { ["rack"] = "7" } });   // a row with no name
-            dc.Targets.Add(new SnmpTargetOptions { Address = "10.0.7.2", Tags = { ["rack"] = "7" } });
+            dc.Targets["10.0.7.1"] = new SnmpTargetOptions { Tags = { ["rack"] = "7" } };   // keyed by its address: the key is its name too
+            dc.Targets["10.0.7.2"] = new SnmpTargetOptions { Tags = { ["rack"] = "7" } };
         })
         .Scope("campus", campus => campus
             .Discover("10.20.0.0/16", discover => discover.WithCommunity("public"))));
@@ -615,7 +615,7 @@ Fathom:
         dc-a/rack-4:                  # the scope rack-4, inside dc-a
           Timeout: 00:00:01
           Targets:
-            - { Name: core-1, Address: 10.0.4.1 }
+            core-1: { Address: 10.0.4.1 }
 ```
 
 # [C#](#tab/csharp)
@@ -670,7 +670,7 @@ Fathom:
           Variables:
             - { Objects: [ifTable], Interval: 00:01:00 }  # ... and everything in east pulls this too
           Targets:
-            - Name: core-2
+            core-2:
               Address: 10.0.0.2
               Variables:
                 - { Objects: [ifTable], Interval: 00:00:05 }   # one branch, re-paced, not a second
@@ -731,10 +731,14 @@ and says so (warning 1029, naming the seed and the targets the environment holds
 
 ## `Targets`
 
+A map, keyed by the device's name: `Targets: { core-1: { Address: 10.0.0.1 } }`. The key is unique at its level, it
+is how `environment.Targets["core-1"]` finds the device, and it is the address too when the row states none — so a
+device known by its DNS name is just `core-1.example.net: {}`.
+
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `Address` | string, required | `host`, `host:port`, `[::1]:161`; a name resolves through discovery before the tree composes and re-resolves on the record's period and when the host's addresses change |
-| `Name` | string | what to call it; the address when unset; how `environment.Targets["name"]` finds it |
+| `Address` | string | `host`, `host:port`, `[::1]:161`; the key when unset; a name resolves through discovery before the tree composes and re-resolves on the record's period and when the host's addresses change |
+| `Name` | string | what to call it; the key when unset |
 | `Version` | `V1` · `V2c` · `V3` | `V2c` when unset |
 | `Community` | string, `[Secret]` | for v1/v2c; `public` when unset |
 | `User` | string | a USM user's `Name` from `Security`, for v3 |
@@ -746,9 +750,9 @@ and says so (warning 1029, naming the seed and the targets the environment holds
 | `Logging` | section | the target's levels |
 | `Policies`, `Exempt` | lists of names | policy assignments in force at this device |
 
-A target is its name and its conversation (address, version, credential), so the same row declared twice in
+A target is its name and its conversation (address, version, credential), so the same row declared at two levels of
 one environment is one target, polled once, at the first place it was declared. Two names on one address are
-two targets — two views of one agent — and each is found by its own name. A row with no `Name` (and every
+two targets — two views of one agent — and each is found by its own name. A row keyed by its address alone (and every
 target `Discover` finds) is the device by its conversation alone: it joins a target already declared there
 rather than polling it a second time.
 
@@ -912,7 +916,7 @@ Fathom:
         branch:
           Variables:
             - { Objects: [ ifHCInOctets, ifHCOutOctets ], Interval: 00:15:00 }   # pulled here only
-          Targets: [ { Name: branch-1, Address: 10.50.0.1 } ]
+          Targets: { branch-1: { Address: 10.50.0.1 } }
   Watches:
     core-ifs:
       Where: Target.StartsWith("core-")                         # the samples it subscribes to
@@ -1030,7 +1034,7 @@ The sections above are the core's. A part of Fathom beyond the core keeps its ow
 
 ```yaml
 Fathom:
-  Environments: { lab: { Targets: [ { Name: core-1, Address: 10.0.0.1 } ] } }
+  Environments: { lab: { Targets: { core-1: { Address: 10.0.0.1 } } } }
   Store:                       # claimed by AddFathomStore: how much history, how eagerly written
     BatchSize: 500
     FlushInterval: 00:00:10

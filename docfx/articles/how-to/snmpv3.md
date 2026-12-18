@@ -83,7 +83,7 @@ Fathom:
       Scopes:
         secure:
           Targets:
-            - { Name: vault-1, Address: 10.0.0.5, Version: V3, User: ops }
+            vault-1: { Address: 10.0.0.5, Version: V3, User: ops }
 ```
 
 ---

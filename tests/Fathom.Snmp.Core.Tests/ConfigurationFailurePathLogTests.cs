@@ -54,7 +54,7 @@ public sealed class ConfigurationFailurePathLogTests
     }
 
     private const string Lab = """
-    { "Fathom": { "Environments": { "lab": { "Targets": [ { "Name": "core-1", "Address": "10.0.0.1" } ] } } } }
+    { "Fathom": { "Environments": { "lab": { "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }
     """;
 
     /// <summary>

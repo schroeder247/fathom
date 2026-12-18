@@ -78,7 +78,7 @@ Fathom:
       Scopes:
         lab:
           Targets:
-            - { Name: sim-1, Address: 127.0.0.1:18171, Community: public }
+            sim-1: { Address: 127.0.0.1:18171, Community: public }
 ```
 
 # [appsettings.json](#tab/json)
@@ -91,7 +91,7 @@ Fathom:
       "site": {
         "Interval": "00:00:02",
         "Variables": [ { "Objects": [ "sysName", "sysUpTime" ] } ],
-        "Scopes": { "lab": { "Targets": [ { "Name": "sim-1", "Address": "127.0.0.1:18171", "Community": "public" } ] } }
+        "Scopes": { "lab": { "Targets": { "sim-1": { "Address": "127.0.0.1:18171", "Community": "public" } } } }
       }
     }
   }
@@ -110,7 +110,7 @@ A community or a passphrase should not sit in `appsettings.json`. `AddKeyPerFile
 each file is one key, named the way environment variables are named:
 
 ```text
-/etc/fathom/community   -> Fathom__Environments__site__Scopes__lab__Targets__0__Community
+/etc/fathom/community   -> Fathom__Environments__site__Scopes__lab__Targets__sim-1__Community
 ```
 
 systemd's `LoadCredential=` drops it there and sets `CREDENTIALS_DIRECTORY`; a Kubernetes secret mounted at a
@@ -130,7 +130,7 @@ WatchdogSec=30
 ExecStart=/opt/fathom-service/Service
 WorkingDirectory=/opt/fathom-service
 Restart=on-failure
-LoadCredential=Fathom__Environments__site__Scopes__lab__Targets__0__Community:/etc/fathom/community
+LoadCredential=Fathom__Environments__site__Scopes__lab__Targets__sim-1__Community:/etc/fathom/community
 
 [Install]
 WantedBy=multi-user.target

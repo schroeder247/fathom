@@ -68,16 +68,14 @@ Get-Content -Path ./lab.json
         "Retries": 1,
         "Scopes": {
           "dc-a": {
-            "Targets": [
-              {
-                "Address": "127.0.0.1:1161",
-                "Name": "core-1"
+            "Targets": {
+              "core-1": {
+                "Address": "127.0.0.1:1161"
               },
-              {
-                "Address": "127.0.0.1:1162",
-                "Name": "core-2"
+              "core-2": {
+                "Address": "127.0.0.1:1162"
               }
-            ]
+            }
           }
         }
       }
@@ -124,10 +122,10 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
 ```
 
 The running context's configuration, after a key was written into it in place: its Options are a configuration like any other. A context's Options show its secrets as `***`, as every view of the context does; exported with -IncludeSecret they are written as the context holds them, so the file reads back into the same tree.
@@ -150,13 +148,11 @@ Retries=1
 [Fathom:Environments:lab:Variables:0]
 Interval=00:00:30
 
-[Fathom:Environments:lab:Scopes:dc-a:Targets:0]
+[Fathom:Environments:lab:Scopes:dc-a:Targets:core-1]
 Address=127.0.0.1:1161
-Name=core-1
 
-[Fathom:Environments:lab:Scopes:dc-a:Targets:1]
+[Fathom:Environments:lab:Scopes:dc-a:Targets:core-2]
 Address=127.0.0.1:1162
-Name=core-2
 ```
 
 With no -Configuration, the session's own configuration; the extension chooses INI, a section per parent key.
@@ -173,10 +169,8 @@ Fathom__Environments__lab__Timeout=00:00:02
 Fathom__Environments__lab__Retries=1
 Fathom__Environments__lab__Variables__0__Objects__0=sysName
 Fathom__Environments__lab__Variables__0__Interval=00:00:30
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address=127.0.0.1:1161
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Name=core-1
-Fathom__Environments__lab__Scopes__dc-a__Targets__1__Address=127.0.0.1:1162
-Fathom__Environments__lab__Scopes__dc-a__Targets__1__Name=core-2
+Fathom__Environments__lab__Scopes__dc-a__Targets__core-1__Address=127.0.0.1:1161
+Fathom__Environments__lab__Scopes__dc-a__Targets__core-2__Address=127.0.0.1:1162
 ```
 
 The same configuration as an environment file, for `docker run --env-file`: each key with `:` written `__`, the way a host's environment-variable provider reads it.
@@ -192,7 +186,7 @@ Get-SnmpValue -Target core-2 -Object sysName | ForEach-Object -Process { [string
 ```Output
 Fathom__Environments__lab__Community
 Fathom__Environments__lab__Retries
-Fathom__Environments__lab__Scopes__dc-a__Targets__0__Address
+Fathom__Environments__lab__Scopes__dc-a__Targets__core-1__Address
 core-2
 ```
 

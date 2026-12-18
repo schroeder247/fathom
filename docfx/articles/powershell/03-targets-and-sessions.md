@@ -100,10 +100,10 @@ $properties = @{
             Scopes    = @{
                 'dc-a' = @{
                     Retries = 2
-                    Targets = @(
-                        @{ Name = 'core-1'; Address = '127.0.0.1:1161' }
-                        @{ Name = 'core-2'; Address = '127.0.0.1:1162'; Channel = @{ Timeout = '00:00:01'; Retries = 0 } }
-                    )
+                    Targets = @{
+                        'core-1' = @{ Address = '127.0.0.1:1161' }
+                        'core-2' = @{ Address = '127.0.0.1:1162'; Channel = @{ Timeout = '00:00:01'; Retries = 0 } }
+                    }
                 }
             }
         }
@@ -142,13 +142,13 @@ Fathom:
         dc-a:
           Retries: 2
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
-            Channel:
-              Timeout: 00:00:01
-              Retries: 0
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
+              Channel:
+                Timeout: 00:00:01
+                Retries: 0
 ```
 
 Written with `-IncludeSecret`, the file is a working configuration: `Set-FathomContext -Path ./fathom.yaml` makes
@@ -178,7 +178,7 @@ replaces its whole section, so `-Environments` gives the whole environment — h
 
 ```powershell
 $ctx = Get-FathomContext
-$properties.Environments.lab.Scopes['dc-a'].Targets += @{ Name = 'edge-1'; Address = '127.0.0.1:1'; Channel = @{ Timeout = '00:00:01'; Retries = 0 } }
+$properties.Environments.lab.Scopes['dc-a'].Targets['edge-1'] = @{ Address = '127.0.0.1:1'; Channel = @{ Timeout = '00:00:01'; Retries = 0 } }
 Set-FathomContext -Environments $properties.Environments
 [object]::ReferenceEquals($ctx, (Get-FathomContext))
 $ctx.Environments.Targets.Name

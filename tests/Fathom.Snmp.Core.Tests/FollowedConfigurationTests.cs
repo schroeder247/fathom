@@ -28,7 +28,7 @@ public sealed class FollowedConfigurationTests
             ["lab"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
             {
                 ["Interval"] = interval,
-                ["Targets"] = new List<object?> { new Dictionary<string, object?> { ["Name"] = "core-1", ["Address"] = "10.0.0.1" } },
+                ["Targets"] = new Dictionary<string, object?> { ["core-1"] = new Dictionary<string, object?> { ["Address"] = "10.0.0.1" } },
             },
         },
     };

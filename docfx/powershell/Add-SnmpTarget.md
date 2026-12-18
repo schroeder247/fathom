@@ -44,8 +44,8 @@ Fathom:
   Environments:
     lab:
       Targets:
-      - Address: 127.0.0.1:1161
-        Name: core-1
+        core-1:
+          Address: 127.0.0.1:1161
 ```
 
 One target, directly under the environment `lab`, which is made along the way.
@@ -85,16 +85,16 @@ Fathom:
   Environments:
     lab:
       Targets:
-      - Address: 127.0.0.1:1161
-        Name: core-1
-        Tags:
-          role: core
-          rack: "4"
-      - Address: 127.0.0.1:1162
-        Name: core-2
-        Tags:
-          role: core
-          poe: ""
+        core-1:
+          Address: 127.0.0.1:1161
+          Tags:
+            role: core
+            rack: "4"
+        core-2:
+          Address: 127.0.0.1:1162
+          Tags:
+            role: core
+            poe: ""
 ```
 
 Tags as a hashtable or as `key=value` text, written as the target's `Tags:` map; a word with no `=` is a tag with an empty value.
@@ -165,7 +165,7 @@ Accept wildcard characters: False
 ```
 
 ### -Name
-The target's name: what Get-SnmpValue -Target and the other device cmdlets resolve once the configuration is the context. Binds from a piped object's Name property or one of the aliases.
+The target's name, and its key in the level's Targets: one name per level, so adding a name the level holds replaces that row. What Get-SnmpValue -Target and the other device cmdlets resolve once the configuration is the context. Binds from a piped object's Name property or one of the aliases.
 
 ```yaml
 Type: String
@@ -180,7 +180,7 @@ Accept wildcard characters: False
 ```
 
 ### -Address
-Where the device is: `host`, `host:port`, `10.0.0.1`, `[::1]:161`. A prefix length (`10.0.0.1/24`) is dropped. Binds from a piped object's Address property or one of the aliases.
+Where the device is: `host`, `host:port`, `10.0.0.1`, `[::1]:161`. A prefix length (`10.0.0.1/24`) is dropped, and an address the same as the name is left unsaid, since the key is the address then. Binds from a piped object's Address property or one of the aliases.
 
 ```yaml
 Type: String

@@ -54,7 +54,7 @@ Fathom:
           Community: hq-ro
           Policies: [v3-for-core]
           Targets:
-            - { Name: core-1, Address: 10.40.1.1, Tags: { role: core, vendor: cisco } }
+            core-1: { Address: 10.40.1.1, Tags: { role: core, vendor: cisco } }
   Watches:
     core-ifs: { Where: Scope == "hq" }
   Policies:

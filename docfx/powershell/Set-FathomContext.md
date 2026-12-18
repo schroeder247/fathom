@@ -87,10 +87,10 @@ Fathom:
       Scopes:
         dc-a:
           Targets:
-          - Address: 127.0.0.1:1161
-            Name: core-1
-          - Address: 127.0.0.1:1162
-            Name: core-2
+            core-1:
+              Address: 127.0.0.1:1161
+            core-2:
+              Address: 127.0.0.1:1162
 
 Target Object    Value
 ------ ------    -----
@@ -122,10 +122,10 @@ $configuration = @{
             Variables = @( @{ Objects = @('ifOperStatus'); Interval = '30s' } )
             Scopes    = @{
                 'dc-a' = @{
-                    Targets = @(
-                        @{ Name = 'core-1'; Address = '127.0.0.1:1161' }
-                        @{ Name = 'core-2'; Address = '127.0.0.1:1162' }
-                    )
+                    Targets = @{
+                        'core-1' = @{ Address = '127.0.0.1:1161' }
+                        'core-2' = @{ Address = '127.0.0.1:1162' }
+                    }
                 }
             }
         }
@@ -207,7 +207,7 @@ A configuration object from the builder verbs, piped in: the file read, a variab
 
 ### EXAMPLE 9
 ```powershell
-$json = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @(@{ Name = 'core-2'; Address = '127.0.0.1:1162' }) } } } | ConvertTo-Json -Depth 8
+$json = @{ Environments = @{ lab = @{ Community = 'public'; Targets = @{ 'core-2' = @{ Address = '127.0.0.1:1162' } } } } } | ConvertTo-Json -Depth 8
 Set-FathomContext -Json $json
 Get-SnmpValue -Target core-2 -Object sysName | ForEach-Object -Process { [string]$_.Value }
 ```

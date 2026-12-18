@@ -51,7 +51,7 @@ public sealed class FailureTests
             Fathom:
               Environments:
                 lab:
-                  Targets: [ { Name: core-1, Address: "127.0.0.1:1161" } ]
+                  Targets: { core-1: { Address: "127.0.0.1:1161" } }
             """, TestContext.Current.CancellationToken);
 
         (int code, string output, string error) = await Cli.RunAsync("config", "show", "--target", "core-9", "--config", configuration);
