@@ -17,7 +17,7 @@ Write targets into the configuration, from anything that has a name and an addre
 ```
 Add-SnmpTarget [-Name] <string> [-Address] <string> -Configuration <FathomConfiguration> -Environment <string>
  [-Scope <string>] [-Community <string>] [-Version <SnmpVersion>] [-User <string>] [-Tags <Object>]
- [-Variables <string[]>] [-Policies <string[]>] [<CommonParameters>]
+ [-Variables <Object[]>] [-Policies <string[]>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -256,10 +256,10 @@ Accept wildcard characters: False
 ```
 
 ### -Variables
-What these targets pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, added to what the levels above pull. Names tab-complete from the context's MIB.
+What these targets pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, named after the object and added to what the levels above pull. A hashtable is one variable by its own keys, as the file's `Variables:` entry says it: `@{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' }`; a key a variable does not have is refused by its name. Names tab-complete from the context's MIB.
 
 ```yaml
-Type: String[]
+Type: Object[]
 Parameter Sets: (All)
 Aliases:
 
@@ -271,7 +271,7 @@ Accept wildcard characters: False
 ```
 
 ### -Policies
-Names of entries in the configuration's `Policies:` section to put in force at these targets. A policy assigned nowhere is in force everywhere.
+Names of entries in the configuration's `Policies:` section to put in force at these targets. A policy assigned nowhere is in force nowhere.
 
 ```yaml
 Type: String[]

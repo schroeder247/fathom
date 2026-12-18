@@ -120,7 +120,7 @@ public sealed class AddFathomEnvironmentCommand : FathomConfigurationCmdlet
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
     [ArgumentCompleter(typeof(MibNameCompleter))]
-    public string[]? Variables { get; set; }
+    public object[]? Variables { get; set; }
     /// <summary>The policies assigned here, by name: in force for everything in the environment.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
@@ -132,7 +132,7 @@ public sealed class AddFathomEnvironmentCommand : FathomConfigurationCmdlet
         FathomConfiguration configuration = Written;
         var environment = (FathomEnvironmentOptions)At(configuration, Name, null);
         Reach(environment, Community, Version, User, Timeout, Retries, Interval);
-        foreach (string @object in Variables ?? []) environment.Variables.Add(new SnmpVariableOptions { Objects = { @object } });
+        foreach (object variable in Variables ?? []) environment.Variables.Add(FathomVariableArgument.Of(variable));
         foreach (string policy in Policies ?? []) environment.Policies.Add(policy);
         if (Bind is not null) (environment.Exchange ??= new SnmpExchangeOptions()).Bind = Bind;
         WriteObject(configuration);
@@ -179,7 +179,7 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
     [ArgumentCompleter(typeof(MibNameCompleter))]
-    public string[]? Variables { get; set; }
+    public object[]? Variables { get; set; }
     /// <summary>The policies assigned here, by name.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
@@ -203,7 +203,7 @@ public sealed class AddFathomScopeCommand : FathomConfigurationCmdlet
         FathomConfiguration configuration = Written;
         IFathomScopeWords scope = At(configuration, Environment, Path);
         Reach(scope, Community, Version, User, Timeout, Retries, Interval);
-        foreach (string @object in Variables ?? []) scope.Variables.Add(new SnmpVariableOptions { Objects = { @object } });
+        foreach (object variable in Variables ?? []) scope.Variables.Add(FathomVariableArgument.Of(variable));
         foreach (string policy in Policies ?? []) scope.Policies.Add(policy);
         if (Discover is not null)
         {
@@ -266,7 +266,7 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
     [ArgumentCompleter(typeof(MibNameCompleter))]
-    public string[]? Variables { get; set; }
+    public object[]? Variables { get; set; }
     /// <summary>The policies assigned here, by name.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
@@ -280,7 +280,7 @@ public sealed class AddSnmpTargetCommand : PSCmdlet
         string address = Address.Contains('/', StringComparison.Ordinal) && !Address.StartsWith('[') ? Address[..Address.IndexOf('/', StringComparison.Ordinal)] : Address;
         var target = new SnmpTargetOptions { Name = Name, Address = address, Community = Community, Version = Version, User = User };
         foreach ((string key, string value) in Labels(Tags)) target.Tags[key] = value;
-        foreach (string @object in Variables ?? []) target.Variables.Add(new SnmpVariableOptions { Objects = { @object } });
+        foreach (object variable in Variables ?? []) target.Variables.Add(FathomVariableArgument.Of(variable));
         foreach (string policy in Policies ?? []) target.Policies.Add(policy);
         at.Targets.Add(target);
     }
@@ -481,7 +481,7 @@ public sealed class AddFathomPolicyCommand : FathomConfigurationCmdlet
         if (Add is { } add)
         {
             var added = new FathomPolicyAddOptions();
-            foreach (string @object in Many(add["Variables"])) added.Variables.Add(new SnmpVariableOptions { Objects = { @object } });
+            foreach (object? variable in Items(add["Variables"])) added.Variables.Add(FathomVariableArgument.Of(variable));
             if (add["Tags"] is IDictionary tags) foreach (DictionaryEntry tag in tags) added.Tags[tag.Key.ToString()!] = tag.Value?.ToString() ?? string.Empty;
             policy.Add = added;
         }
@@ -490,6 +490,14 @@ public sealed class AddFathomPolicyCommand : FathomConfigurationCmdlet
         configuration.Policies[Name] = policy;
         WriteObject(configuration);
     }
+
+    private static IEnumerable<object?> Items(object? value) => (value is PSObject wrapped ? wrapped.BaseObject : value) switch
+    {
+        null => [],
+        string or IDictionary => [value],
+        IEnumerable many => many.Cast<object?>(),
+        _ => [value],
+    };
 
     private static IEnumerable<string> Many(object? value) => (value is PSObject wrapped ? wrapped.BaseObject : value) switch
     {
@@ -996,4 +1004,47 @@ internal static class FathomConfigurationFiles
         => key.Value.AsSpan().ContainsAny('\r', '\n')
             ? throw new FormatException($"{string.Join(':', key.Path)}: a value of more than one line cannot be written as INI or an environment file; write YAML or JSON")
             : key.Value;
+}
+
+/// <summary>
+/// <b>One <c>-Variables</c> item</b>: an object's name or OID, which is a variable of that one object named after it, or a
+/// hashtable of the variable's own keys -- <c>@{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' }</c> --
+/// bound as the file's <c>Variables:</c> entry is, so an unknown key is refused by its name.
+/// </summary>
+internal static class FathomVariableArgument
+{
+    public static SnmpVariableOptions Of(object? item) => (item is PSObject wrapped ? wrapped.BaseObject : item) switch
+    {
+        string @object => new SnmpVariableOptions { Name = @object, Objects = { @object } },
+        IDictionary keys => Bound(keys),
+        null => throw new ArgumentException("a variable is an object's name, or a hashtable of its keys (Name, Objects, Interval, Stagger); not $null"),
+        var other => throw new ArgumentException($"a variable is an object's name, or a hashtable of its keys (Name, Objects, Interval, Stagger); not a {other.GetType().Name}"),
+    };
+
+    // The keys that are lists: one value is a list of one, as the shell treats a lone item everywhere else.
+    private static readonly string[] Lists = [nameof(SnmpVariableOptions.Objects), nameof(SnmpVariableOptions.Policies), nameof(SnmpVariableOptions.Exempt)];
+
+    private static SnmpVariableOptions Bound(IDictionary said)
+    {
+        var keys = new Hashtable(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry entry in said)
+        {
+            object? value = entry.Value is PSObject wrapped ? wrapped.BaseObject : entry.Value;
+            keys[entry.Key.ToString()!] = value is string one && Lists.Contains(entry.Key.ToString(), StringComparer.OrdinalIgnoreCase) ? new object[] { one } : value;
+        }
+
+        var variable = new SnmpVariableOptions();
+        try
+        {
+            FathomConfiguration.ToConfiguration(keys).Bind(variable, binder => binder.ErrorOnUnknownConfiguration = true);
+        }
+        catch (InvalidOperationException refused)
+        {
+            throw new ArgumentException($"the variable {{ {string.Join("; ", said.Keys.Cast<object>())} }} does not bind: {refused.Message}", refused);
+        }
+
+        if (variable.Objects.Count == 0) throw new ArgumentException("a variable names the objects it pulls: Objects = 'sysUpTime', 'ifTable'");
+        variable.Name ??= variable.Objects[0];
+        return variable;
+    }
 }

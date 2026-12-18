@@ -93,9 +93,9 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Variables</maml:name>
           <maml:description />
-          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
+          <command:parameterValue required="true" variableLength="false">object[]</command:parameterValue>
           <dev:type>
-            <maml:name>String[]</maml:name>
+            <maml:name>Object[]</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
@@ -210,11 +210,11 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Variables</maml:name>
         <maml:description>
-          <maml:para>What every target in the environment pulls: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, polled at the environment's interval. Names tab-complete from the context's MIB. Added to the variables the environment already has.</maml:para>
+          <maml:para>What every target in the environment pulls: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, named after the object and polled at the environment's interval. A hashtable is one variable by its own keys, as the file's `Variables:` entry says it: `@{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' }`; a key a variable does not have is refused by its name. Names tab-complete from the context's MIB. Added to the variables the environment already has.</maml:para>
         </maml:description>
-        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <command:parameterValue required="true" variableLength="true">Object[]</command:parameterValue>
         <dev:type>
-          <maml:name>String[]</maml:name>
+          <maml:name>Object[]</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -489,7 +489,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Add</maml:name>
         <maml:description>
-          <maml:para>What an Append policy adds, as a hashtable: `Variables`, one object or several (MIB names, tables or OIDs), each a variable the selected targets pull; `Tags`, a hashtable of labels. Other keys are ignored.</maml:para>
+          <maml:para>What an Append policy adds, as a hashtable: `Variables`, one object or several (MIB names, tables or OIDs), each a variable the selected targets pull, or hashtables of a variable's own keys (`@{ Name = 'neighbours'; Objects = 'lldpRemTable', 'lldpLocPortTable' }`); `Tags`, a hashtable of labels. Other keys are ignored.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable</command:parameterValue>
         <dev:type>
@@ -847,9 +847,9 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Variables</maml:name>
           <maml:description />
-          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
+          <command:parameterValue required="true" variableLength="false">object[]</command:parameterValue>
           <dev:type>
-            <maml:name>String[]</maml:name>
+            <maml:name>Object[]</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
@@ -952,7 +952,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Policies</maml:name>
         <maml:description>
-          <maml:para>Names of entries in the configuration's `Policies:` section to put in force at this scope. Added to the names the scope already has. A policy assigned nowhere is in force everywhere.</maml:para>
+          <maml:para>Names of entries in the configuration's `Policies:` section to put in force at this scope. Added to the names the scope already has. A policy assigned nowhere is in force nowhere.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
@@ -992,11 +992,11 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Variables</maml:name>
         <maml:description>
-          <maml:para>What the targets beneath pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each. Names tab-complete from the context's MIB. Added to the variables the scope already has.</maml:para>
+          <maml:para>What the targets beneath pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, named after the object. A hashtable is one variable by its own keys, as the file's `Variables:` entry says it: `@{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' }`; a key a variable does not have is refused by its name. Names tab-complete from the context's MIB. Added to the variables the scope already has.</maml:para>
         </maml:description>
-        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <command:parameterValue required="true" variableLength="true">Object[]</command:parameterValue>
         <dev:type>
-          <maml:name>String[]</maml:name>
+          <maml:name>Object[]</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
@@ -1509,7 +1509,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
         <maml:name>Where</maml:name>
         <maml:description>
-          <maml:para>Which samples the watch sees, as a condition over a sample in the plane's grammar: `Object.Name == "ifOperStatus"`, `Scope == "dc-a"`, `Target.StartsWith("edge-")`, `Environment == "lab"`. Every sample when not given. Replaces the condition the entry has.</maml:para>
+          <maml:para>Which samples the watch sees, as a condition over a sample in the plane's grammar: `Object.Name == "ifOperStatus"`, `Scope == "dc-a"`, `Target.StartsWith("edge-")`, `Tag("role") == "core"` (the tags of the target the sample came from), `Environment == "lab"`. Every sample when not given. Replaces the condition the entry has.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -1767,9 +1767,9 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Variables</maml:name>
           <maml:description />
-          <command:parameterValue required="true" variableLength="false">string[]</command:parameterValue>
+          <command:parameterValue required="true" variableLength="false">object[]</command:parameterValue>
           <dev:type>
-            <maml:name>String[]</maml:name>
+            <maml:name>Object[]</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
@@ -1836,7 +1836,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Policies</maml:name>
         <maml:description>
-          <maml:para>Names of entries in the configuration's `Policies:` section to put in force at these targets. A policy assigned nowhere is in force everywhere.</maml:para>
+          <maml:para>Names of entries in the configuration's `Policies:` section to put in force at these targets. A policy assigned nowhere is in force nowhere.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
@@ -1876,11 +1876,11 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Variables</maml:name>
         <maml:description>
-          <maml:para>What these targets pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, added to what the levels above pull. Names tab-complete from the context's MIB.</maml:para>
+          <maml:para>What these targets pull: MIB names (`sysUpTime`, `IF-MIB::ifInOctets`), whole tables or subtrees (`ifTable`), or dotted OIDs, one variable each, named after the object and added to what the levels above pull. A hashtable is one variable by its own keys, as the file's `Variables:` entry says it: `@{ Name = 'cpu'; Objects = 'hrProcessorLoad'; Interval = '00:00:30' }`; a key a variable does not have is refused by its name. Names tab-complete from the context's MIB.</maml:para>
         </maml:description>
-        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <command:parameterValue required="true" variableLength="true">Object[]</command:parameterValue>
         <dev:type>
-          <maml:name>String[]</maml:name>
+          <maml:name>Object[]</maml:name>
         </dev:type>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">

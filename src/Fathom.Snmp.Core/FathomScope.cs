@@ -558,7 +558,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
 
         IAsyncEnumerable<SnmpVariableSample> mine = covered.Count == 0
             ? AsyncEnumerable.Empty<SnmpVariableSample>()
-            : _reads.GetAsync([.. covered.Distinct()], cancellationToken).Select(sample => sample with { Target = sample.Target ?? Name });
+            : _reads.GetAsync([.. covered.Distinct()], cancellationToken).Select(sample => sample.StampedBy(Target));
 
         // The target's own answer, then each child's that is not a branch, in order: the BCL's SelectMany over them.
         IAsyncEnumerable<SnmpVariableSample>[] answers = [mine, .. others];
@@ -573,7 +573,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
     public override IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken cancellationToken = default)
     {
         SnmpObjectReference asked = Mib?.Resolve(root) ?? root;
-        IAsyncEnumerable<SnmpVariableSample> mine = _reads.WalkAsync(asked, cancellationToken).Select(sample => sample with { Target = sample.Target ?? Name });
+        IAsyncEnumerable<SnmpVariableSample> mine = _reads.WalkAsync(asked, cancellationToken).Select(sample => sample.StampedBy(Target));
         IAsyncEnumerable<SnmpVariableSample>[] others = [.. Children.Where(child => child is not SnmpVariableScope).Select(child => child.WalkAsync(asked, cancellationToken))];
         return others.Length == 0 ? mine : new[] { mine }.Concat(others).ToAsyncEnumerable().SelectMany(answer => answer);
     }
@@ -631,7 +631,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
         foreach ((FathomPollPlan shape, List<SnmpObjectReference> objects) in batches)
             monitors.Add(FathomPoll.Start(shape with { Objects = [.. objects.Distinct()] }, _reads, _clock, _polls, Name, _metrics));
 
-        return FathomMonitor.Merge(monitors).StampedBy(Name, FathomTier.Target);
+        return FathomMonitor.Merge(monitors).StampedBy(Target);
 
         void Batch(FathomPollPlan refined)
         {
