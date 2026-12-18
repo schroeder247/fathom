@@ -6,6 +6,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Configuration tables a manager changes over SNMP.** `SnmpNotifyConfiguration.ServeOn(agent, targets)` and
+  `SnmpTlsCertificateMap.ServeOn(agent)` serve SNMP-TARGET-MIB, SNMP-NOTIFICATION-MIB and `snmpTlstmCertToTSNTable` rows
+  writable (`SnmpStorageType`, nonVolatile by default), and from then on read the rows the agent holds: a manager's SET
+  adds, moves, retypes, filters or retires a destination, and adds or retires a certificate rule, with no restart.
+  `notify.Targets` and `notify.Senders(factory)` give the destinations as the tables stand. `ToVarbinds` takes a storage
+  type. A certificate rule's fingerprint may now be SHA-1, SHA-384 or SHA-512 as well as SHA-256.
+
 - **SNMP-TLS-TM-MIB certificate map table.** `SnmpTlsCertificateMap.ToVarbinds()` serves `snmpTlstmCertToTSNCount` and
   `snmpTlstmCertToTSNTable` (RFC 6353 §7) read-only, a row per rule.
 - **Refinements in the built-in MIB index.** The shipped corpus now carries each compliance's OBJECT refinements in a
@@ -867,6 +874,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **`SnmpTlsCertificateMap` is an `IReadOnlyList<SnmpTlsCertificateRule>`, no longer a `List`.** Rules are added with
+  `Add` as before; `Insert`, `Remove` and the rest of `List`'s mutation surface are gone, so a served map cannot be
+  changed behind the agent's rows.
 
 - **A text predicate reads a tag with `Tag(name)`; a lookup on the tag map is refused.** System.Linq.Dynamic.Core 1.8 allows a dictionary's lookups only on the BCL's mutable and read-only dictionaries, so `Tags.ContainsKey("core")` and `Tags["core"]` in a `Where`, a `When` or a cmdlet's condition no longer parse; the refusal says to write `Tag("core") != null` or `Tag("core") == "yes"`, which every page already did. A lambda in C# is unaffected.
 - **Metric tags carry Fathom's namespace, as the spans' already did.** `node`, `target`, `operation`, `agent` and `usm.counter` are now `fathom.node`, `fathom.target`, `fathom.operation`, `fathom.agent` and `fathom.usm.counter`. The same concept was `node` on a metric and `fathom.node` on its span, and an unprefixed `target` collides with other libraries' tags in a shared backend. `error.type` is unchanged. Dashboards that filter on the old tags need the new names.

@@ -443,6 +443,7 @@ public sealed partial class SnmpAgent : ISnmpAgent
             _twin.Write(new SnmpVariableSample(write.Oid, value, at) { Target = _twin.Target.Name });
         }
 
+        _twin.Applied();
         return request with { ErrorStatus = 0, ErrorIndex = 0 };
     }
 }

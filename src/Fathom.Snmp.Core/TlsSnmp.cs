@@ -40,12 +40,44 @@ public enum SnmpTlsMapping
 /// One row of RFC 6353's <c>snmpTlstmCertToTSNTable</c>: the certificate it applies to, by fingerprint — the
 /// presented certificate itself, or a CA it chains to — and how that certificate's identity is named.
 /// </summary>
-/// <param name="Fingerprint">The certificate's SHA-256 hash, as hex (colons or spaces between octets are ignored).</param>
+/// <param name="Fingerprint">
+/// The certificate's hash, as hex (colons or spaces between octets are ignored): SHA-256 as <see cref="SnmpTlsCertificateMap.FingerprintOf"/>
+/// gives it, or SHA-1, SHA-384 or SHA-512, which a fingerprint's length tells apart (RFC 6353 <c>SnmpTLSFingerprint</c>).
+/// </param>
 /// <param name="Mapping">How the presented certificate is named.</param>
 /// <param name="Name">The name, for <see cref="SnmpTlsMapping.Specified"/>.</param>
 public sealed record SnmpTlsCertificateRule(string Fingerprint, SnmpTlsMapping Mapping, string? Name = null)
 {
     internal byte[] Hash { get; } = Convert.FromHexString(Fingerprint.Replace(":", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal));
+
+    /// <summary>The hash <see cref="Hash"/> was made with, by its length; <see langword="null"/> for a length no algorithm the BCL has makes.</summary>
+    internal HashAlgorithmName? Algorithm => SnmpTlsFingerprint.AlgorithmOf(Hash.Length);
+}
+
+/// <summary>
+/// RFC 6353's <c>SnmpTLSFingerprint</c>: a hash, preceded by the octet naming its algorithm in the TLS HashAlgorithm registry
+/// (RFC 5246 §7.4.1.4.1). The algorithms a certificate can be hashed with here are told apart by length alone.
+/// </summary>
+internal static class SnmpTlsFingerprint
+{
+    /// <summary>The algorithm a hash of <paramref name="length"/> octets was made with, as a certificate's hash is taken.</summary>
+    public static HashAlgorithmName? AlgorithmOf(int length) => length switch
+    {
+        20 => HashAlgorithmName.SHA1,
+        32 => HashAlgorithmName.SHA256,
+        48 => HashAlgorithmName.SHA384,
+        64 => HashAlgorithmName.SHA512,
+        _ => null,
+    };
+
+    /// <summary>The registry's octet for a hash of <paramref name="length"/> octets: sha1(2), sha256(4), sha384(5), sha512(6).</summary>
+    public static byte Code(int length) => length switch { 20 => 2, 48 => 5, 64 => 6, _ => 4 };
+
+    /// <summary>The hash a fingerprint carries, once its algorithm octet agrees with its length; <see langword="null"/> otherwise.</summary>
+    public static byte[]? HashOf(ReadOnlySpan<byte> fingerprint)
+        => fingerprint.Length > 1 && AlgorithmOf(fingerprint.Length - 1) is not null && Code(fingerprint.Length - 1) == fingerprint[0]
+            ? fingerprint[1..].ToArray()
+            : null;
 }
 
 /// <summary>
@@ -59,19 +91,58 @@ public sealed record SnmpTlsCertificateRule(string Fingerprint, SnmpTlsMapping M
 ///     .Add("9C:21:…", SnmpTlsMapping.SanDnsName);           // anything the lab CA issued, by its DNS name
 /// </code>
 /// </summary>
-public sealed class SnmpTlsCertificateMap : List<SnmpTlsCertificateRule>
+/// <remarks>
+/// <see cref="ServeOn"/> hands the map to an agent: its rules become <c>snmpTlstmCertToTSNTable</c> rows the agent holds,
+/// and from then on the map <i>is</i> those rows — a manager that creates, changes or destroys one with a SET changes
+/// who the next session is, with no restart (RFC 6353 §7).
+/// </remarks>
+public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule>
 {
+    private readonly List<SnmpTlsCertificateRule> _rules = [];
+    private SnmpTwin? _served;
+
+    /// <summary>The rule tried <paramref name="index"/>th.</summary>
+    public SnmpTlsCertificateRule this[int index] => Rules[index];
+
+    /// <summary>How many rules there are.</summary>
+    public int Count => Rules.Count;
+
+    /// <summary>The rules, in the order they are tried.</summary>
+    public IEnumerator<SnmpTlsCertificateRule> GetEnumerator() => Rules.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <summary>Whether the map is served (<see cref="ServeOn"/>), and so is changed by a manager's SET rather than by code.</summary>
+    public bool IsReadOnly => _served is not null;
+
+    /// <summary>The rules as they stand: the map's own, or once served, the active rows of the table the agent holds, by ID.</summary>
+    private IReadOnlyList<SnmpTlsCertificateRule> Rules => _served is { } twin ? Served(twin) : _rules;
+
     /// <summary>Add a rule, after those already held.</summary>
-    /// <param name="fingerprint">The SHA-256 fingerprint of the certificate or its CA, as hex.</param>
+    /// <param name="rule">The rule.</param>
+    /// <exception cref="InvalidOperationException">The map is served.</exception>
+    public SnmpTlsCertificateMap Add(SnmpTlsCertificateRule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        if (_served is not null) throw new InvalidOperationException("this certificate map is served: a manager changes it with a SET of snmpTlstmCertToTSNTable");
+        _rules.Add(rule);
+        return this;
+    }
+
+    /// <summary>Add a rule, after those already held.</summary>
+    /// <param name="fingerprint">The fingerprint of the certificate or its CA, as hex: SHA-256, or SHA-1, SHA-384 or SHA-512.</param>
     /// <param name="mapping">How the presented certificate is named.</param>
     /// <param name="name">The name, for <see cref="SnmpTlsMapping.Specified"/>.</param>
+    /// <exception cref="InvalidOperationException">The map is served.</exception>
     public SnmpTlsCertificateMap Add(string fingerprint, SnmpTlsMapping mapping, string? name = null)
     {
         ArgumentNullException.ThrowIfNull(fingerprint);
         if (mapping is SnmpTlsMapping.Specified && string.IsNullOrEmpty(name))
             throw new ArgumentException("a Specified mapping names the security name it gives", nameof(name));
-        Add(new SnmpTlsCertificateRule(fingerprint, mapping, name));
-        return this;
+        var rule = new SnmpTlsCertificateRule(fingerprint, mapping, name);
+        if (rule.Algorithm is null)
+            throw new ArgumentException($"a fingerprint is a SHA-1, SHA-256, SHA-384 or SHA-512 hash: {rule.Hash.Length} octets is none of them", nameof(fingerprint));
+        return Add(rule);
     }
 
     /// <summary>
@@ -85,13 +156,12 @@ public sealed class SnmpTlsCertificateMap : List<SnmpTlsCertificateRule>
     public string? NameOf(X509Certificate2 presented, X509Chain? chain = null, bool chainValid = false)
     {
         ArgumentNullException.ThrowIfNull(presented);
-        byte[] own = presented.GetCertHash(HashAlgorithmName.SHA256);
-        byte[][] issuers = chainValid && chain is not null
-            ? [.. chain.ChainElements.Skip(1).Select(element => element.Certificate.GetCertHash(HashAlgorithmName.SHA256))]
-            : [];
-        foreach (SnmpTlsCertificateRule rule in this)
+        X509Certificate2[] issuers = chainValid && chain is not null ? [.. chain.ChainElements.Skip(1).Select(element => element.Certificate)] : [];
+        foreach (SnmpTlsCertificateRule rule in Rules)
         {
-            if (!rule.Hash.AsSpan().SequenceEqual(own) && !issuers.Any(issuer => rule.Hash.AsSpan().SequenceEqual(issuer))) continue;
+            if (rule.Algorithm is not { } algorithm) continue;
+            bool Names(X509Certificate2 certificate) => rule.Hash.AsSpan().SequenceEqual(certificate.GetCertHash(algorithm));
+            if (!Names(presented) && !issuers.Any(Names)) continue;
             if (Named(presented, rule) is { Length: > 0 } name) return name;
         }
 
@@ -106,20 +176,25 @@ public sealed class SnmpTlsCertificateMap : List<SnmpTlsCertificateRule>
     /// the <see cref="SnmpTlsCertificateRule.Name"/> a <see cref="SnmpTlsMapping.Specified"/> rule gives; each row is
     /// <c>readOnly</c> and <c>active</c>.
     /// </summary>
-    public IEnumerable<Varbind> ToVarbinds()
+    public IEnumerable<Varbind> ToVarbinds() => ToVarbinds(SnmpStorageType.ReadOnly);
+
+    /// <summary>This map as an agent serves it, as <see cref="ToVarbinds()"/> does, each row of <paramref name="storage"/>.</summary>
+    /// <param name="storage">The rows' storage type: <see cref="SnmpStorageType.ReadOnly"/> keeps a manager from changing them.</param>
+    public IEnumerable<Varbind> ToVarbinds(SnmpStorageType storage)
     {
-        var bindings = new List<Varbind>(1 + (Count * 5)) { new(Tlstm.CertToTsnCount, SnmpValue.Gauge32((uint)Count)) };
-        for (uint column = 2; column <= 6; column++)
+        IReadOnlyList<SnmpTlsCertificateRule> rules = Rules;
+        var bindings = new List<Varbind>(1 + (rules.Count * 5)) { new(Tlstm.CertToTsnCount, SnmpValue.Gauge32((uint)rules.Count)) };
+        for (uint column = Tlstm.Fingerprint; column <= Tlstm.Status; column++)
         {
-            for (int i = 0; i < Count; i++)
+            for (int i = 0; i < rules.Count; i++)
             {
-                SnmpTlsCertificateRule rule = this[i];
+                SnmpTlsCertificateRule rule = rules[i];
                 SnmpValue value = column switch
                 {
-                    2 => SnmpValue.OctetString([Tlstm.Sha256, .. rule.Hash]),
-                    3 => SnmpValue.ObjectIdentifier(Tlstm.MapTypes.Append((uint)rule.Mapping + 1)),
-                    4 => SnmpValue.OctetString(rule.Mapping is SnmpTlsMapping.Specified ? rule.Name ?? string.Empty : string.Empty),
-                    5 => SnmpValue.Integer(5),     // readOnly: the map is configuration, not rows a manager created
+                    Tlstm.Fingerprint => SnmpValue.OctetString([SnmpTlsFingerprint.Code(rule.Hash.Length), .. rule.Hash]),
+                    Tlstm.MapType => SnmpValue.ObjectIdentifier(Tlstm.MapTypes.Append((uint)rule.Mapping + 1)),
+                    Tlstm.Data => SnmpValue.OctetString(rule.Mapping is SnmpTlsMapping.Specified ? rule.Name ?? string.Empty : string.Empty),
+                    Tlstm.Storage => SnmpValue.Integer((int)storage),
                     _ => SnmpValue.Integer(1),     // active
                 };
                 bindings.Add(new Varbind(Tlstm.CertToTsnEntry.Append(column).Append((uint)i + 1), value));
@@ -129,9 +204,60 @@ public sealed class SnmpTlsCertificateMap : List<SnmpTlsCertificateRule>
         return bindings;
     }
 
+    /// <summary>
+    /// <b>Serve this map from <paramref name="agent"/>, writable</b>: its rules become the agent's
+    /// <c>snmpTlstmCertToTSNTable</c> rows (and <c>snmpTlstmCertToTSNCount</c>), and from then on the map reads those
+    /// rows — the active ones, in the order of their <c>snmpTlstmCertToTSNID</c> — wherever it is used. A manager with
+    /// write access makes a rule with a <c>createAndGo</c> row, retires one with <c>notInService</c> or <c>destroy</c>,
+    /// and the next session a listener accepts is named by the table as it then stands.
+    /// </summary>
+    /// <remarks>
+    /// A row whose fingerprint names no algorithm a certificate can be hashed with here, or whose map type is not one of
+    /// RFC 6353's six, names no one and is passed over, as is a <c>specified</c> row with no data. The count follows
+    /// every SET the agent applies.
+    /// </remarks>
+    /// <param name="agent">The agent that serves the table, and whose SETs change it.</param>
+    /// <param name="storage">The storage type the map's own rules are served with: <see cref="SnmpStorageType.NonVolatile"/> lets a manager change and destroy them, <see cref="SnmpStorageType.Permanent"/> only change them.</param>
+    /// <returns>This map, served.</returns>
+    /// <exception cref="InvalidOperationException">The map is already served.</exception>
+    public SnmpTlsCertificateMap ServeOn(SnmpAgent agent, SnmpStorageType storage = SnmpStorageType.NonVolatile)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+        if (_served is not null) throw new InvalidOperationException("this certificate map is already served");
+        SnmpTwin twin = agent.Twin;
+        SnmpServedTables.Write(twin, ToVarbinds(storage));
+        twin.Set += () => SnmpServedTables.Write(twin,
+            [new Varbind(Tlstm.CertToTsnCount, SnmpValue.Gauge32((uint)SnmpServedTables.RowCount(twin, Tlstm.CertToTsnEntry, Tlstm.Status)))]);
+        _served = twin;
+        return this;
+    }
+
+    /// <summary>The rules the twin's active rows hold, in the order of their IDs.</summary>
+    private static List<SnmpTlsCertificateRule> Served(SnmpTwin twin)
+    {
+        var rules = new List<SnmpTlsCertificateRule>();
+        foreach ((_, IReadOnlyDictionary<uint, SnmpValue> row) in SnmpServedTables.ActiveRows(twin, Tlstm.CertToTsnEntry, Tlstm.Status))
+        {
+            if (!row.TryGetValue(Tlstm.Fingerprint, out SnmpValue fingerprint) || fingerprint.Type is not SmiType.OctetString
+                || SnmpTlsFingerprint.HashOf(fingerprint.AsBytes()) is not { } hash)
+                continue;
+            if (!row.TryGetValue(Tlstm.MapType, out SnmpValue type) || type.Type is not SmiType.ObjectIdentifier) continue;
+            Fathom.Snmp.Oid identity = (Fathom.Snmp.Oid)type;
+            if (identity.Length != Tlstm.MapTypes.Length + 1 || !identity.StartsWith(Tlstm.MapTypes)
+                || identity[^1] is < 1 or > (uint)SnmpTlsMapping.CommonName + 1)
+                continue;
+            var mapping = (SnmpTlsMapping)(identity[^1] - 1);
+            string data = SnmpServedTables.Text(row, Tlstm.Data);
+            if (mapping is SnmpTlsMapping.Specified && data.Length == 0) continue;
+            rules.Add(new SnmpTlsCertificateRule(Convert.ToHexString(hash), mapping, mapping is SnmpTlsMapping.Specified ? data : null));
+        }
+
+        return rules;
+    }
+
     private static class Tlstm
     {
-        public const byte Sha256 = 4;   // the TLS HashAlgorithm registry's sha256 (RFC 5246 §7.4.1.4.1)
+        public const uint Fingerprint = 2, MapType = 3, Data = 4, Storage = 5, Status = 6;
         public static readonly Fathom.Snmp.Oid CertToTsnCount = Fathom.Snmp.Oid.Parse("1.3.6.1.2.1.198.2.2.1.1.0");
         public static readonly Fathom.Snmp.Oid CertToTsnEntry = Fathom.Snmp.Oid.Parse("1.3.6.1.2.1.198.2.2.1.3.1");
         public static readonly Fathom.Snmp.Oid MapTypes = Fathom.Snmp.Oid.Parse("1.3.6.1.2.1.198.1.1");
