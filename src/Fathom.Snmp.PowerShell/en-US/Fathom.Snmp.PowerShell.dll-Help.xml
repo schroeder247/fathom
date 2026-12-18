@@ -490,7 +490,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Observed</maml:name>
         <maml:description>
-          <maml:para>Which samples put it in force, for a policy that reacts to what a device reports.</maml:para>
+          <maml:para>Which samples put it in force, for a policy that reacts to what a device reports: a scriptblock over the sample, or the configuration's text.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -510,7 +510,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>When</maml:name>
         <maml:description>
-          <maml:para>Which devices, as a condition over a target: `Implements("LLDP-MIB")`, `Tag("role") == "core"`, `In("10.0.0.0/8")`, `Name.StartsWith("core-")`.</maml:para>
+          <maml:para>Which devices, as a condition over a target: a scriptblock over `$_` (`{ $_.Implements('LLDP-MIB') }`, `{ $_.Tags.role -eq 'core' }`, `{ $_.Name -like 'core-*' }`), stored as the configuration's text, or that text itself (`Implements("LLDP-MIB")`, `In("10.0.0.0/8")`).</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -549,8 +549,8 @@ The policy as the context holds it, with its Name and Context.</maml:name>
         <maml:title>--------- EXAMPLE 1 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Add-FathomPolicy -Name core -When 'Name.StartsWith("core-")' -Effect Append -Add @{ Tags = @{ role = 'core' } } | Out-Null
-Add-FathomPolicy -Name slow -When 'Name == "core-2"' -Set @{ Timeout = '1s'; Retries = 3 } | Out-Null
+        <dev:code>Add-FathomPolicy -Name core -When { $_.Name -like 'core-*' } -Effect Append -Add @{ Tags = @{ role = 'core' } } | Out-Null
+Add-FathomPolicy -Name slow -When { $_.Name -eq 'core-2' } -Set @{ Timeout = '1s'; Retries = 3 } | Out-Null
 Set-FathomEnvironment -Name lab -Policies core, slow | Out-Null
 (Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, Timeout, Retries, Tags</dev:code>
         <dev:remarks>
@@ -1239,7 +1239,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Rules</maml:name>
         <maml:description>
-          <maml:para>Rules on the samples: `@{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }`; a sample that matches is logged at that level.</maml:para>
+          <maml:para>Rules on the samples: `@{ When = { $_.Value -eq 'down' }; Level = 'Warning'; Message = 'port is down' }`, When a scriptblock or the configuration's text; a sample that matches is logged at that level.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable[]</command:parameterValue>
         <dev:type>
@@ -1259,7 +1259,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
         <maml:name>Where</maml:name>
         <maml:description>
-          <maml:para>Which samples, as a condition over a sample: `Object.Name == "ifOperStatus" &amp;&amp; Scope == "dc-a"`, `Tag("role") == "core"`. Every sample when not given.</maml:para>
+          <maml:para>Which samples, as a condition over a sample: a scriptblock over `$_` (`{ $_.Scope -eq 'dc-a' -and $_.Target.Tags.role -eq 'core' }`), stored as the configuration's text, or that text itself (`Scope == "dc-a" &amp;&amp; Tag("role") == "core"`). Watch-SnmpValue lists what a scriptblock can say. Every sample when not given.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -1299,23 +1299,23 @@ The watch as the context holds it, with its Name and Context.</maml:name>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Set-FathomScope -Environment lab -Path dc-a -Variables sysName, sysUpTime -Interval 1s | Out-Null
-Add-FathomWatch -Name names -Where 'Object.Name == "sysName.0"' | Out-Null
+Add-FathomWatch -Name names -Where { $_.Object.Name -eq 'sysName.0' } | Out-Null
 Watch-SnmpValue -Watch names -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
           <maml:para>Target Object    Value
 ------ ------    -----
 core-1 sysName.0 core-1
 core-2 sysName.0 core-2</maml:para>
-          <maml:para>The scope pulls two objects every second; the watch takes only the names.</maml:para>
+          <maml:para>The scope pulls two objects every second; the watch takes only the names. The scriptblock is stored as the configuration's own text, `Object.Name == "sysName.0"`.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$portDown = @{ When = 'Object.Name == "ifOperStatus" &amp;&amp; Value == 2'; Level = 'Warning'; Message = 'port is down' }
+        <dev:code>$portDown = @{ When = { $_.Object.Name -like 'ifOperStatus*' -and $_.Value -eq 'down' }; Level = 'Warning'; Message = 'port is down' }
 Add-FathomSink -Name audit -Kind log | Out-Null
-Add-FathomWatch -Name ports -Where 'Scope == "dc-a"' -Sinks audit -Rules $portDown | Format-List -Property Name, Where, Sinks</dev:code>
+Add-FathomWatch -Name ports -Where { $_.Scope -eq 'dc-a' } -Sinks audit -Rules $portDown | Format-List -Property Name, Where, Sinks</dev:code>
         <dev:remarks>
           <maml:para>Name  : ports
 Where : Scope == "dc-a"
@@ -9412,7 +9412,7 @@ edge-9   False '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:p
     <maml:description>
       <maml:para>Watch-SnmpValue reads the context's plane: the one observation of everything the configuration's variables pull, started with the context and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the variables say (`Variables:` on an environment, scope or target).
 
--Watch reads one of the configuration's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples in the plane's own grammar, a predicate over the sample (`Target == "core-1"`, `Object.Name == "ifOperStatus.2"`, `Value == 2`), compiled once and applied before a sample reaches the pipeline.
+-Watch reads one of the configuration's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples with a predicate over the sample, a scriptblock (`{ $_.Target -eq 'core-1' }`, `{ $_.Value -eq 'down' }`, `{ $_.Object.Name -like 'ifOper*' }`) or the same predicate as the configuration stores it (`'Target == "core-1"'`), compiled once and applied in the plane, before a sample reaches the pipeline. A scriptblock says what the grammar can: members of `$_` and their methods, -eq -ne -gt -ge -lt -le, -like with `word*`, `*word` or `*word*`, -in and -contains, -and -or -not, literals, and your variables, read once when the cmdlet runs; anything else is refused naming the part. A value compared with a word is compared by its label (`{ $_.Value -eq 'down' }`). Piping to Where-Object is the shell's own way and needs none of this; -Where filters before the shell sees a sample.
 
 While it waits for the next sample, Watch-SnmpValue writes what the context logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the configuration's Logging section filters out is not written; about_Fathom (WHAT THE CONTEXT LOGS) has the whole mapping.
 
@@ -9499,7 +9499,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
         <maml:name>Where</maml:name>
         <maml:description>
-          <maml:para>Which samples to emit, as a predicate over the sample in the plane's grammar: its members (`Target`, `Scope`, `Environment`, `Object.Name`, `Value`, `At`) and the value's own methods (`Value.ToInt64()`), joined with `&amp;&amp;` and `||`. Every sample when not given.</maml:para>
+          <maml:para>Which samples to emit, as a predicate over the sample: a scriptblock over `$_` (`{ $_.Target -eq 'core-1' -and $_.Value -gt 90 }`), written as the plane's grammar before it runs, or that grammar as text: the sample's members (`Target`, `Scope`, `Environment`, `Object.Name`, `Value`, `Text`, `At`, `Tag("role")`) and their methods, joined with `&amp;&amp;` and `||`. Every sample when not given.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -9552,12 +9552,12 @@ core-2             sysName.0                    core-2</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>Set-FathomEnvironment -Name lab -Interval 1s -Variables ifOperStatus | Out-Null
-Watch-SnmpValue -Where 'Value == 2' -First 1 | Format-Table -Property Target, Object, Value</dev:code>
+Watch-SnmpValue -Where { $_.Value -eq 'down' } -First 1 | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
           <maml:para>Target Object         Value
 ------ ------         -----
 core-1 ifOperStatus.2 down</maml:para>
-          <maml:para>Only the samples that match: a port whose ifOperStatus is 2. The predicate is the plane's and reads the value as it travelled; the sample's Value in the shell is its label.</maml:para>
+          <maml:para>Only the samples that match: a port whose ifOperStatus is down. The scriptblock is stored as `Text == "down"`, the value by its label; `{ $_.Value -eq 2 }` says the same by number.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -9565,7 +9565,7 @@ core-1 ifOperStatus.2 down</maml:para>
         <maml:introduction>
         </maml:introduction>
         <dev:code>(Get-FathomContext).Options.Environments['lab'].Variables.Objects
-Watch-SnmpValue -Where 'Target == "core-2" &amp;&amp; Object.Name == "ifOperStatus.2"' -First 1 | ForEach-Object -Process { '{0} {1} is {2}' -f $_.Target, $_.Object.Name, $_.Value }</dev:code>
+Watch-SnmpValue -Where { $_.Target -eq 'core-2' -and $_.Object.Name -eq 'ifOperStatus.2' } -First 1 | ForEach-Object -Process { '{0} {1} is {2}' -f $_.Target, $_.Object.Name, $_.Value }</dev:code>
         <dev:remarks>
           <maml:para>ifOperStatus
 core-2 ifOperStatus.2 is up</maml:para>
@@ -9576,12 +9576,12 @@ core-2 ifOperStatus.2 is up</maml:para>
         <maml:title>--------- EXAMPLE 4 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$rule = @{ When = 'Object.Name == "ifOperStatus.2" &amp;&amp; Value == 2'; Level = 'Warning'; Message = 'port 2 is down' }
-Add-FathomWatch -Name ports -Where 'Object.Name == "ifOperStatus.2"' -Rules $rule | Out-Null
-$samples = Watch-SnmpValue -Watch ports -Where 'Target == "core-1"' -First 3 -WarningVariable fired -WarningAction SilentlyContinue
+        <dev:code>$rule = @{ When = { $_.Value -eq 'down' }; Level = 'Warning'; Message = 'port 2 is down' }
+Add-FathomWatch -Name ports -Where { $_.Object.Name -eq 'ifOperStatus.2' } -Rules $rule | Out-Null
+$samples = Watch-SnmpValue -Watch ports -Where { $_.Target -eq 'core-1' } -First 3 -WarningVariable fired -WarningAction SilentlyContinue
 $fired[0].Message</dev:code>
         <dev:remarks>
-          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T21:34:57.8920944+00:00</maml:para>
+          <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T21:58:39.7214734+00:00</maml:para>
           <maml:para>A rule on a watch, read through that watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
         </dev:remarks>
       </command:example>
@@ -9592,7 +9592,7 @@ $fired[0].Message</dev:code>
         <dev:code>Watch-SnmpValue -Where 'Name == "core-1"' -First 1</dev:code>
         <dev:remarks>
           <maml:para>Watch-SnmpValue: 'Name == "core-1"' is not a predicate over a sample: No property or field 'Name' exists in type 'SnmpVariableSample' (Parameter 'predicate')</maml:para>
-          <maml:para>A predicate that does not compile over a sample is refused before anything is read, naming what it could not find.</maml:para>
+          <maml:para>A predicate that does not compile over a sample is refused before anything is read, naming what it could not find. Text is the grammar as the configuration stores it, for whoever writes it directly.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>

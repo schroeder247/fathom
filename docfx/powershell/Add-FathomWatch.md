@@ -32,7 +32,7 @@ The lab the examples below run against is described in about_Fathom.
 ### EXAMPLE 1
 ```powershell
 Set-FathomScope -Environment lab -Path dc-a -Variables sysName, sysUpTime -Interval 1s | Out-Null
-Add-FathomWatch -Name names -Where 'Object.Name == "sysName.0"' | Out-Null
+Add-FathomWatch -Name names -Where { $_.Object.Name -eq 'sysName.0' } | Out-Null
 Watch-SnmpValue -Watch names -First 2 | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
 ```
 
@@ -43,13 +43,13 @@ core-1 sysName.0 core-1
 core-2 sysName.0 core-2
 ```
 
-The scope pulls two objects every second; the watch takes only the names.
+The scope pulls two objects every second; the watch takes only the names. The scriptblock is stored as the configuration's own text, `Object.Name == "sysName.0"`.
 
 ### EXAMPLE 2
 ```powershell
-$portDown = @{ When = 'Object.Name == "ifOperStatus" && Value == 2'; Level = 'Warning'; Message = 'port is down' }
+$portDown = @{ When = { $_.Object.Name -like 'ifOperStatus*' -and $_.Value -eq 'down' }; Level = 'Warning'; Message = 'port is down' }
 Add-FathomSink -Name audit -Kind log | Out-Null
-Add-FathomWatch -Name ports -Where 'Scope == "dc-a"' -Sinks audit -Rules $portDown | Format-List -Property Name, Where, Sinks
+Add-FathomWatch -Name ports -Where { $_.Scope -eq 'dc-a' } -Sinks audit -Rules $portDown | Format-List -Property Name, Where, Sinks
 ```
 
 ```Output
@@ -81,7 +81,7 @@ Accept wildcard characters: False
 ```
 
 ### -Where
-Which samples, as a condition over a sample: `Object.Name == "ifOperStatus" && Scope == "dc-a"`, `Tag("role") == "core"`. Every sample when not given.
+Which samples, as a condition over a sample: a scriptblock over `$_` (`{ $_.Scope -eq 'dc-a' -and $_.Target.Tags.role -eq 'core' }`), stored as the configuration's text, or that text itself (`Scope == "dc-a" && Tag("role") == "core"`). Watch-SnmpValue lists what a scriptblock can say. Every sample when not given.
 
 ```yaml
 Type: String
@@ -111,7 +111,7 @@ Accept wildcard characters: False
 ```
 
 ### -Rules
-Rules on the samples: `@{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }`; a sample that matches is logged at that level.
+Rules on the samples: `@{ When = { $_.Value -eq 'down' }; Level = 'Warning'; Message = 'port is down' }`, When a scriptblock or the configuration's text; a sample that matches is logged at that level.
 
 ```yaml
 Type: Hashtable[]

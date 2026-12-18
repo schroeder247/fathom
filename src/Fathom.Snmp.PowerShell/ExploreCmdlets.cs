@@ -200,6 +200,7 @@ public sealed class WatchSnmpValueCommand : FathomCmdlet
 {
     /// <summary>Which samples: <c>Object.Name == "ifOperStatus.1" &amp;&amp; Value == 2</c>.</summary>
     [Parameter(Position = 0)]
+    [PredicateTransformation]
     public string? Where { get; set; }
 
     /// <summary>The configuration's watch to read, by name: what it lets through, rather than every sample pulled.</summary>
