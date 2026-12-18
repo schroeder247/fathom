@@ -1,11 +1,11 @@
-# 3. Walk a subtree and read a table
+# 4. Walk a subtree and read a table
 
 A walk is a stream of samples; a table is those samples shaped into rows by what the MIB says a row is.
 
 ## Prerequisites
 
-[Step 2](02-read-by-name.md): `mib`, and `channel` to `core-1`, whose `ifTable` has two rows. The last two
-sections also use `core` and `environment` from [step 4](04-the-environment.md).
+[Step 2](02-the-environment.md): `core` (`core-1`, whose `ifTable` has two rows) and `environment`. The typed table
+needs `using Fathom.Mibs;`.
 
 ## Walk
 
@@ -14,10 +14,10 @@ a query over the walk is async LINQ.
 
 <!-- snippet: tutorial-walk-and-tables-walk -->
 ```csharp
-await foreach (SnmpVariableSample sample in channel.WalkAsync(mib.Reference("ifTable")))
+await foreach (SnmpVariableSample sample in core.WalkAsync("ifTable"))
     Console.WriteLine($"{sample.Object.Name} = {sample.Value}");
 
-int up = await channel.WalkAsync(mib.Reference("ifOperStatus")).CountAsync(sample => sample.Value.As<int>() == 1);
+int up = await core.WalkAsync("ifOperStatus").CountAsync(sample => sample.Value == 1);
 Console.WriteLine($"interfaces up: {up}");
 ```
 
@@ -35,15 +35,16 @@ ifInOctets.2 = 19161
 interfaces up: 2
 ```
 
+The same walk on `environment` walks every device beneath it, each sample stamped with the target it came from.
+
 ## A table is rows
 
-The MIB says where the entry is, which arc names the column and which arcs are the index; shaping the
-walk is a group-by. `TableAsync` does the walk and the shaping in one verb, on a channel as on any node of the
-tree (`SnmpTable.Shape` is the shaping alone, for a walk you already hold).
+The MIB says where the entry is, which arc names the column and which arcs are the index; shaping the walk is a
+group-by. `TableAsync` does the walk and the shaping in one verb:
 
 <!-- snippet: tutorial-walk-and-tables-table -->
 ```csharp
-SnmpTable table = await channel.TableAsync("ifTable", mib);           // the walk and the shaping, one verb
+SnmpTable table = await core.TableAsync("ifTable");                   // the walk and the shaping, one verb
 Console.WriteLine($"{table.Name}: {table.Count} rows; first ifDescr = {table[0]["ifDescr"].As<string>()}");
 ```
 
@@ -53,10 +54,29 @@ Output:
 ifTable: 2 rows; first ifDescr = eth0
 ```
 
-## A row type binds itself
+## A typed table
 
-A record that says which table it is and how a row becomes it is a typed table. `IMibRowBound<T>` is the
-whole contract.
+The standard tables ship as types, so a row comes back as a record, keyed by its index, every column typed —
+`ifOperStatus` as its enumeration, not a number:
+
+<!-- snippet: tutorial-walk-and-tables-typed -->
+```csharp
+IReadOnlyDictionary<int, IfMib.IfEntry> interfaces = await core.TableAsync(IfMib.IfTable);
+foreach ((int index, IfMib.IfEntry entry) in interfaces)
+    Console.WriteLine($"{index}: {entry.IfDescr} is {entry.IfOperStatus}, {entry.IfInOctets} octets in");
+```
+
+Output:
+
+```text
+1: eth0 is Up, 18161 octets in
+2: eth1 is Up, 19161 octets in
+```
+
+## Your own row type
+
+For a table no module types, or a row shaped your way, write the record yourself: one that says which table it is
+and how a row becomes it is a typed table. `IMibRowBound<T>` is the whole contract.
 
 <!-- snippet: tutorial-walk-and-tables-row-type -->
 ```csharp
@@ -83,9 +103,6 @@ eth0: 18161 octets in, up
 eth1: 19161 octets in, up
 ```
 
-`core` here is a node of the tree (`IFathomTargetNode`, from step 4); on a bare channel, shape the walk as
-above.
-
 ## Snapshot and diff
 
 `SnapshotAsync` walks a branch into an `SnmpVariableSet`; two sets diff.
@@ -100,4 +117,4 @@ foreach (SnmpVariableDelta change in diff.Changed) Console.WriteLine(change);
 
 ## Next steps
 
-[4. The environment](04-the-environment.md): three devices as one tree.
+[5. Watch the environment](05-watch.md): the same tree, polled on a plan.

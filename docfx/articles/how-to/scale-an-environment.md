@@ -6,7 +6,7 @@ page is about shape first and knobs second.
 
 ## Prerequisites
 
-- [Configure from a file](../tutorial/08-configure-from-a-file.md) and [Run as a service](run-as-a-service.md).
+- [Configure from a file](../tutorial/06-configure-from-a-file.md) and [Run as a service](run-as-a-service.md).
 - The scale harness, `ScaleTests` in `tests/Fathom.Snmp.Core.Tests`: `FATHOM_SCALE=20000 FATHOM_SCALE_MODE=discover` runs it at size.
 
 ## 1. Name the environment as a service, not as rows

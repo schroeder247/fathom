@@ -245,4 +245,4 @@ own, cannot see this one, and releases its own when it closes. The full rules ar
 
 - [4. Write safely](04-write-safely.md)
 - Reference: [Set-FathomContext](../../powershell/Set-FathomContext.md) · [Get-FathomContext](../../powershell/Get-FathomContext.md)
-- The same tree in C#: [The environment](../tutorial/04-the-environment.md); the words: [Configuration file](../reference/config-file.md)
+- The same tree in C#: [The environment](../tutorial/02-the-environment.md); the words: [Configuration file](../reference/config-file.md)

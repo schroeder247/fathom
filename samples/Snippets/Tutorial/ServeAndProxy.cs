@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Snippets.Tutorial;
 
-// docfx/articles/tutorial/06-serve-and-proxy.md: a snapshot served, the plane served as twins, history replayed, notifications.
+// docfx/articles/tutorial/07-serve-and-proxy.md: a snapshot served, the plane served as twins, history replayed, notifications.
 internal static class ServeAndProxy
 {
     public static async Task SnapshotAsync(IFathomTargetNode core, ISnmpChannelFactory factory)

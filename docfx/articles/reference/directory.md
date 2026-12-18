@@ -127,7 +127,7 @@ builder.Services.AddSnmpDirectoryUsers(ldap => { ldap.Server = "adlds.example"; 
 The estate is a *configuration source* and is built before the container exists, so the three consumers
 cannot share a registration — they share the options object instead. Every one of them takes an
 `LdapDirectoryOptions` as well as a lambda (`twin` is the `SnmpTwin` the agent serves, as in
-[Serve and proxy](../tutorial/06-serve-and-proxy.md#replay-history-through-a-twin)):
+[Serve and proxy](../tutorial/07-serve-and-proxy.md#replay-history-through-a-twin)):
 
 <!-- snippet: directory-described-once -->
 ```csharp

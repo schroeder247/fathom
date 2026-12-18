@@ -5,7 +5,7 @@ database EF Core reaches; read it back and it is the stream it was, typed as it 
 
 ## Prerequisites
 
-[Step 5](05-watch.md): `plane` or `monitor`; `mib` from [step 2](02-read-by-name.md). A project reference to
+[Step 5](05-watch.md): `plane` or `monitor`; `mib` (`context.Mib`). A project reference to
 `src/Fathom.Snmp.Store/Fathom.Snmp.Store.csproj` and an EF Core provider (`Microsoft.EntityFrameworkCore.Sqlite` here), with
 `using Microsoft.Data.Sqlite;` and `using Microsoft.EntityFrameworkCore;`.
 
@@ -74,7 +74,7 @@ thing you graph as a rate.
 
 ## History as a device
 
-Feed the read stream into a twin ([step 6](06-serve-and-proxy.md)) and yesterday is a target in an
+Feed the read stream into a twin ([step 7](07-serve-and-proxy.md)) and yesterday is a target in an
 environment, read with every verb the live one has.
 
 <!-- snippet: tutorial-keep-history-as-a-device -->
@@ -85,7 +85,8 @@ await twin.WriteAsync(store.ReadAsync(where: r => r.Target == "core-1", mib));
 
 ## Where you are
 
-Nine steps, one engine: a channel over the exchange, names from the corpus, walks as streams and tables as
-rows, one tree read with one verb, watched on a plan, served back out, exported, described in a file, and
-kept. The [Cookbook](../cookbook.md) has every recipe with the output of a run; the how-to guides take one
+Nine steps, one engine: a device read by name through the context, one tree read with one verb, walks as
+streams and tables as rows, watched on a plan, described in a file, named by the MIB, served back out, exported and
+kept. [Step 10](10-channels-by-hand.md) opens the layer underneath — channels, OIDs and the exchange — for when you
+build on it directly. The [Cookbook](../cookbook.md) has every recipe with the output of a run; the how-to guides take one
 task each.

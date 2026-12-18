@@ -1,16 +1,16 @@
-# 4. The environment
+# 2. The environment
 
 Three devices are one tree: an environment of scopes, each of targets, each of variable branches. Every
 node reads with the same verb, and the words a level says about cadence reach everything beneath it.
 
 ## Prerequisites
 
-The [Setup](index.md#setup) block: `core-1`, `core-2` and `edge-1` served.
+The [Setup](index.md#setup) block: `core-1`, `core-2` and `edge-1` served. [Step 1](01-read-a-device.md) read one of them; this step names all three.
 
 ## The configuration
 
 The fluent verbs write the one options graph, and a file says the same graph in the same words: the two tabs
-below are one configuration ([step 8](08-configure-from-a-file.md) binds the file).
+below are one configuration ([step 6](06-configure-from-a-file.md) binds the file).
 
 # [C#](#tab/csharp)
 
@@ -173,4 +173,4 @@ Fathom:                                   # the host's configuration: AddFathom(
 
 ## Next steps
 
-[5. Watch the environment](05-watch.md): the same tree, polled on a plan.
+[3. Your MIBs](03-your-mibs.md): where the names come from, and how your vendor's MIBs join them.

@@ -114,4 +114,4 @@ Whether the template polls the same values Fathom reads is a question for Zabbix
 
 - [9. Configuration files](09-config-files.md)
 - Reference: [Export-SnmpTemplate](../../powershell/Export-SnmpTemplate.md)
-- The same in C#: [Export a template](../tutorial/07-export-a-template.md)
+- The same in C#: [Export a template](../tutorial/08-export-a-template.md)
