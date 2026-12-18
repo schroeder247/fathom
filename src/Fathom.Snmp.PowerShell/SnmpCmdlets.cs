@@ -1,7 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Management.Automation;
-using System.Management.Automation.Runspaces;
 using System.Threading.Channels;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,7 +23,7 @@ namespace Fathom.PowerShell;
 /// PowerShell verb is a <b>compile error</b> — not an analyzer, not a warning at import time.
 /// </para>
 /// </remarks>
-public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
+public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
 {
     /// <summary>Only this module's cmdlets derive from it: a base open to other assemblies is an extension point nobody designed.</summary>
     private protected SnmpCmdletBase()
@@ -42,13 +41,13 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         bool verbose = MyInvocation.BoundParameters.TryGetValue("Verbose", out object? bound)
             ? bound is SwitchParameter { IsPresent: true }
             : GetVariableValue("VerbosePreference") is ActionPreference preference && preference is not (ActionPreference.SilentlyContinue or ActionPreference.Ignore);
-        if (verbose && PowerShellLog.Of(Context) is { } log) _listening = log.Listen();
+        if (verbose && PowerShellLog.Of(Session) is { } log) _listening = log.Listen();
     }
 
     /// <summary>What the reads said, for a <c>-Verbose</c> invocation; a derived end calls this last.</summary>
     protected override void EndProcessing()
     {
-        if (_listening is not null) this.WriteLog(Context);
+        if (_listening is not null) this.WriteLog(Session);
     }
 
     /// <summary>Closes the <c>-Verbose</c> scope, however the invocation ended.</summary>
@@ -128,7 +127,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         if (Several(Target) is not { } devices)
         {
             ProcessOne();
-            if (_listening is not null) this.WriteLog(Context);
+            if (_listening is not null) this.WriteLog(Session);
             return;
         }
 
@@ -138,7 +137,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
             ProcessOne();
         }
 
-        if (_listening is not null) this.WriteLog(Context);
+        if (_listening is not null) this.WriteLog(Session);
     }
 
     // One unusable item -- a name nothing answers to, a row with no device column -- is that item's error, and the
@@ -191,20 +190,14 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         _ => null,
     };
 
-    /// <summary>The session's context.</summary>
-    protected internal static FathomContext Context => FathomContexts.Current(Runspace.DefaultRunspace);
-
-    /// <summary>The MIB the context resolves names against.</summary>
-    protected internal static SnmpMib Mib => Context.Mib;
-
     /// <summary>The modules the context knows as types: what a name's compiled shape is looked up in.</summary>
-    protected internal static MibTypes Types => Context.Services.GetRequiredService<MibTypesSource>().Current;
+    protected internal MibTypes Types => Session.Services.GetRequiredService<MibTypesSource>().Current;
 
     /// <summary>The target this invocation addresses.</summary>
     protected SnmpTarget Device => Resolve(Target);
 
     /// <summary>A channel to it, minted by the context.</summary>
-    protected ISnmpChannel Open() => Context.Channels.Create(Device);
+    protected ISnmpChannel Open() => Session.Channels.Create(Device);
 
     // A device the context holds -- by name, as a node piped from a scope, as a neighbour it knows -- is what the
     // configuration says it is, with this call's words over it (Override). A node piped from a scope took the
@@ -215,7 +208,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         SnmpTarget device => device,
         IFathomTargetNode node => Override(node.Target),
         // A neighbour heard on LLDP: the device it names when that is in the context, else the address it is managed at.
-        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Context.Environments.TryGet(named, out IFathomTargetNode? known) => Override(known.Target),
+        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Session.Environments.TryGet(named, out IFathomTargetNode? known) => Override(known.Target),
         SnmpNeighbor neighbor when neighbor.ManagementAddresses.Count > 0 => new SnmpTarget
         {
             Name = neighbor.SystemName is { Length: > 0 } named ? named : neighbor.ChassisId,
@@ -226,7 +219,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         SnmpNeighbor neighbor => throw new UnusableTargetException(
             $"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the context and reports no management address",
             "NeighborNotManaged", ErrorCategory.ObjectNotFound, neighbor),
-        string name when Context.Environments.TryGet(name, out IFathomTargetNode? node) => Override(node.Target),
+        string name when Session.Environments.TryGet(name, out IFathomTargetNode? node) => Override(node.Target),
         string address => Override(new SnmpTarget
         {
             Name = address,
@@ -253,7 +246,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
                 $"'{row}' names no device: give a name in the context, an address, a target, or an object with one of the properties {string.Join(", ", AddressColumns)}",
                 "NoTargetProperty", ErrorCategory.InvalidData, row);
         SnmpTarget target = Resolve(address);
-        return Column("Name") is { } name && !string.Equals(name, address, StringComparison.Ordinal) && !Context.Environments.TryGet(address, out _)
+        return Column("Name") is { } name && !string.Equals(name, address, StringComparison.Ordinal) && !Session.Environments.TryGet(address, out _)
             ? target with { Name = name }
             : target;
     }
@@ -286,7 +279,7 @@ public abstract class SnmpCmdletBase : PSCmdlet, IDisposable
         if (Version is { } version) target = target with { Version = version };
         if (User is { Length: > 0 } user)
         {
-            IReadOnlyDictionary<string, UsmUser> users = FathomEnvironmentComposition.Users(Context.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<FathomConfiguration>>().CurrentValue.Security);   // the credentials themselves, deliberately: Options withholds them
+            IReadOnlyDictionary<string, UsmUser> users = FathomEnvironmentComposition.Users(Session.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<FathomConfiguration>>().CurrentValue.Security);   // the credentials themselves, deliberately: Options withholds them
             if (!users.TryGetValue(user, out UsmUser? known))
                 throw new PSArgumentException(
                     $"'{user}' is not a user the context declares; declare it with Set-FathomContext -Security (known: {(users.Count == 0 ? "none" : string.Join(", ", users.Keys))})");
@@ -745,7 +738,7 @@ public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
     {
         SnmpMib mib = Mib;
         SnmpObjectReference[] asked = [.. Object.Select(name => mib.Resolve(name))];
-        ISnmpChannelFactory channels = Context.Channels;
+        ISnmpChannelFactory channels = Session.Channels;
         bool bulk = MyInvocation.BoundParameters.ContainsKey(nameof(NonRepeaters)) || MyInvocation.BoundParameters.ContainsKey(nameof(MaxRepetitions));
 
         // One PDU type per read: GETNEXT and GETBULK are different questions, and asking both at once is a typo.
@@ -806,7 +799,7 @@ public sealed class InvokeSnmpWalkCommand : SnmpReadCmdletBase
     {
         SnmpMib mib = Mib;
         SnmpObjectReference root = mib.Resolve(Subtree);
-        ISnmpChannelFactory channels = Context.Channels;
+        ISnmpChannelFactory channels = Session.Channels;
         return (target, cancellationToken) => channels.Create(target).WalkAsync(root, cancellationToken).Select(sample => Stamped(sample, target));
     }
 
@@ -847,7 +840,7 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
     {
         SnmpMib mib = Mib;                                    // read on the pipeline thread: the runspace is thread-static
         MibTypes types = Types;
-        ISnmpChannelFactory channels = Context.Channels;
+        ISnmpChannelFactory channels = Session.Channels;
         string table = Table;
         bool keyed = AsDictionary;
         IProgress<ProgressRecord> reporter = Reporter;
@@ -924,7 +917,7 @@ public sealed class GetSnmpModuleCommand : SnmpReadCmdletBase
             return null!;
         }
 
-        ISnmpChannelFactory channels = Context.Channels;
+        ISnmpChannelFactory channels = Session.Channels;
         IProgress<ProgressRecord> reporter = Reporter;
         return (target, cancellationToken) => SnapshotAsync(channels.Create(target), snapshot, target, Bridge(reporter, ProgressIds(target).Id, ProgressIds(target).Parent, target.Name), cancellationToken);
     }
@@ -1016,7 +1009,7 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
         if (!ShouldProcess($"{device.Name} {target.Name}", "Set SNMP value")) return;
 
         SnmpMib mib = Mib;
-        ISnmpChannel channel = Context.Channels.Create(device);
+        ISnmpChannel channel = Session.Channels.Create(device);
         WriteProgress(new ProgressRecord(1, "Setting SNMP values", $"{target.Name} on {device.Name}") { CurrentOperation = $"{++_set:N0} so far" });
         WriteAll(channel.SetAsync([new Varbind(target.Oid, value)]).Select(object (sample) => sample));
         FathomProvider.Forget();                                                     // the drive shows what is there now
@@ -1057,7 +1050,7 @@ public sealed class TestSnmpTargetCommand : SnmpReadCmdletBase
     /// <inheritdoc/>
     private protected override Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> Reader()
     {
-        ISnmpChannelFactory channels = Context.Channels;
+        ISnmpChannelFactory channels = Session.Channels;
         return (target, cancellationToken) => ProbeAsync(target, channels, cancellationToken);
     }
 

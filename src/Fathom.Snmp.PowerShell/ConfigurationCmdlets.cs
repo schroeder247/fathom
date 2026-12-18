@@ -629,7 +629,7 @@ public sealed class SetSnmpIdentifyCommand : FathomConfigurationCmdlet
 /// another door", and for a while it still was.
 /// </remarks>
 [Cmdlet(VerbsData.Export, "FathomConfiguration", SupportsShouldProcess = true)]
-public sealed class ExportFathomConfigurationCommand : PSCmdlet
+public sealed class ExportFathomConfigurationCommand : FathomCmdlet
 {
     /// <summary>The configuration to write — a hashtable is one; the session's own when none is given.</summary>
     [Parameter(ValueFromPipeline = true)]
@@ -660,7 +660,7 @@ public sealed class ExportFathomConfigurationCommand : PSCmdlet
     protected override void ProcessRecord()
     {
         string path = GetUnresolvedProviderPathFromPSPath(Path);
-        FathomConfiguration configuration = Configuration ?? FathomContexts.Current(System.Management.Automation.Runspaces.Runspace.DefaultRunspace).Options;
+        FathomConfiguration configuration = Configuration ?? Session.Options;
         if (NoClobber && File.Exists(path))
         {
             ThrowTerminatingError(new ErrorRecord(
@@ -742,7 +742,7 @@ public sealed class ImportFathomConfigurationCommand : PSCmdlet
 [OutputType(typeof(FathomEffectiveValue), ParameterSetName = ["Effective"])]
 [OutputType(typeof(FathomEffectiveSetting), ParameterSetName = ["Target"])]
 [OutputType(typeof(System.Collections.Specialized.OrderedDictionary), ParameterSetName = ["Hashtable"])]
-public sealed class GetFathomConfigurationCommand : PSCmdlet
+public sealed class GetFathomConfigurationCommand : FathomCmdlet
 {
     /// <summary>
     /// The configuration as an ordered hashtable — the shape <c>Set-FathomContext -Properties</c> takes and a person writes
@@ -769,7 +769,7 @@ public sealed class GetFathomConfigurationCommand : PSCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = FathomContexts.Current(System.Management.Automation.Runspaces.Runspace.DefaultRunspace);
+        FathomContext context = Session;
         switch (ParameterSetName)
         {
             case "Target":

@@ -29,10 +29,40 @@ internal static class FathomContexts
         ArgumentNullException.ThrowIfNull(runspace, nameof(runspace));
         if (Contexts.TryGetValue(runspace, out FathomContext? context)) return context;
 
-        context = Started(FathomContext.From(new FathomConfiguration(), PowerShellLog.Compose));
+        context = Started(Read(DefaultPath()));
         Contexts.Add(runspace, context);
-        runspace.StateChanged += Release;
+        Hook(runspace);
         return context;
+    }
+
+    private static readonly string[] DefaultNames = ["fathom.yaml", "fathom.yml", "fathom.json"];
+
+    /// <summary>
+    /// The file a session starts from: <c>$env:FATHOM_CONFIG</c> when it is set, otherwise
+    /// <c>fathom.yaml</c> (or <c>.yml</c>, <c>.json</c>) in the user's configuration folder — <c>~/.config/fathom</c> on
+    /// Linux and macOS, <c>%APPDATA%\Fathom</c> on Windows — when one is there.
+    /// </summary>
+    public static string? DefaultPath()
+    {
+        if (Environment.GetEnvironmentVariable("FATHOM_CONFIG") is { Length: > 0 } named) return named;
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), OperatingSystem.IsWindows() ? "Fathom" : "fathom");
+        return DefaultNames.Select(name => Path.Combine(folder, name)).FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>A new context, not yet started: from <paramref name="path"/>, followed as it is saved, or empty when there is none.</summary>
+    public static FathomContext Read(string? path)
+    {
+        if (path is null) return FathomContext.From(new FathomConfiguration(), PowerShellLog.Compose);
+        IConfigurationRoot read = FathomConfigurationFiles.Read(path, reloadOnChange: true);
+        try
+        {
+            return Owning(FathomContext.From(read, PowerShellLog.Compose), (IDisposable)read);
+        }
+        catch
+        {
+            (read as IDisposable)?.Dispose();
+            throw;
+        }
     }
 
     /// <summary>The context, started: what its configuration declares — the plane, the agents, the receivers — runs from here on.</summary>
@@ -78,20 +108,39 @@ internal static class FathomContexts
         }
     }
 
+    // The runspaces whose closing ends their contexts: hooked once each.
+    private static readonly ConditionalWeakTable<Runspace, object> Hooked = [];
+
+    private static void Hook(Runspace runspace)
+    {
+        if (Hooked.TryAdd(runspace, Hooked)) runspace.StateChanged += Release;
+    }
+
+    // The contexts a runspace made beside its own (New-FathomContext): ended with it, unless something ends them first.
+    private static readonly ConditionalWeakTable<Runspace, List<FathomContext>> Beside = [];
+
+    /// <summary>A context made in this runspace that is not its own: it ends when the runspace closes.</summary>
+    public static void Track(Runspace? runspace, FathomContext context)
+    {
+        ArgumentNullException.ThrowIfNull(runspace, nameof(runspace));
+        List<FathomContext> beside = Beside.GetOrCreateValue(runspace);
+        lock (beside) beside.Add(context);
+        Hook(runspace);
+    }
+
     /// <summary>Make this the runspace's context; the previous one ends its polls first.</summary>
     public static void Set(Runspace? runspace, FathomContext context)
     {
         ArgumentNullException.ThrowIfNull(runspace, nameof(runspace));
+        if (Beside.TryGetValue(runspace, out List<FathomContext>? made)) lock (made) made.Remove(context);   // the runspace's own now
         if (Contexts.TryGetValue(runspace, out FathomContext? previous))
         {
+            if (ReferenceEquals(previous, context)) return;
             Contexts.Remove(runspace);
             End(previous);                                                               // the old root ends its polls before the new one starts
         }
-        else
-        {
-            runspace.StateChanged += Release;
-        }
 
+        Hook(runspace);
         Contexts.Add(runspace, context);
     }
 
@@ -99,10 +148,42 @@ internal static class FathomContexts
     {
         if (sender is not Runspace runspace || e.RunspaceStateInfo.State is not (RunspaceState.Closed or RunspaceState.Broken)) return;
         runspace.StateChanged -= Release;
+        Hooked.Remove(runspace);
+        if (Beside.TryGetValue(runspace, out List<FathomContext>? made))
+        {
+            Beside.Remove(runspace);
+            FathomContext[] ending;
+            lock (made) ending = [.. made];
+            foreach (FathomContext other in ending) End(other);
+        }
+
         if (!Contexts.TryGetValue(runspace, out FathomContext? context)) return;
         Contexts.Remove(runspace);
         End(context);
     }
+}
+
+/// <summary>
+/// <b>A cmdlet that works in a context.</b> Every Fathom cmdlet takes <c>-Context</c>: the session's own when it is not
+/// given, and any other — one <c>New-FathomContext</c> made, or the one an item came from, bound by property name — when
+/// it is. So a second context is used without being made the session's.
+/// </summary>
+public abstract class FathomCmdlet : PSCmdlet
+{
+    /// <summary>Only this module's cmdlets derive from it: a base open to other assemblies is an extension point nobody designed.</summary>
+    private protected FathomCmdlet()
+    {
+    }
+
+    /// <summary>The context to work in; the session's when not given.</summary>
+    [Parameter(ValueFromPipelineByPropertyName = true)]
+    public FathomContext? Context { get; set; }
+
+    /// <summary>The context this invocation works in: the one given, or the session's.</summary>
+    protected internal FathomContext Session => Context ?? FathomContexts.Current(Runspace.DefaultRunspace);
+
+    /// <summary>The MIB the context resolves names against.</summary>
+    protected internal SnmpMib Mib => Session.Mib;
 }
 
 /// <summary>
@@ -219,15 +300,86 @@ public sealed class SetFathomContextCommand : PSCmdlet, IDynamicParameters
 /// </summary>
 [Cmdlet(VerbsCommon.Get, "FathomContext")]
 [OutputType(typeof(FathomContext))]
-public sealed class GetFathomContextCommand : PSCmdlet
+public sealed class GetFathomContextCommand : FathomCmdlet
 {
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
+        FathomContext context = Session;
         this.WriteLog(context);                                                          // what it logged since a Fathom cmdlet last reported
         // A followed file's bad save is not taken; the session is told here, where it looks at its context (M8).
         if (context.ConfigurationError is { } refused) WriteWarning($"The followed configuration's latest change was not taken; the last good configuration stays live: {refused.Message}");
         WriteObject(context);
+    }
+}
+
+/// <summary>
+/// <b>A context beside the session's.</b> Read from a file (<c>-Path</c>) and followed as it is saved, or empty; started,
+/// so what it declares runs; and not the session's — give it to any cmdlet with <c>-Context</c>, or make it the session's
+/// with <c>Set-FathomContext</c>. A second lab, a test, a comparison side by side. It ends when the session does.
+/// </summary>
+/// <example>
+///   <code>$test = New-FathomContext ./test.yaml; Get-SnmpValue -Context $test -Target core-1 -Object sysName</code>
+/// </example>
+[Cmdlet(VerbsCommon.New, "FathomContext")]
+[OutputType(typeof(FathomContext))]
+public sealed class NewFathomContextCommand : PSCmdlet
+{
+    /// <summary>The file to read it from; an empty context when not given.</summary>
+    [Parameter(Position = 0, ValueFromPipelineByPropertyName = true)]
+    [Alias("PSPath", "FullName")]
+    public string? Path { get; set; }
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord()
+    {
+        FathomContext context = FathomContexts.Started(FathomContexts.Read(Path is null ? null : GetUnresolvedProviderPathFromPSPath(Path)));
+        FathomContexts.Track(Runspace.DefaultRunspace, context);                         // ended with the runspace, if nobody ends it first
+        this.WriteLog(context);
+        WriteObject(context);
+    }
+}
+
+/// <summary>
+/// <b>Write the context to its file.</b> Everything written in place goes into the file the context follows — or into
+/// <c>-Path</c> — with its credentials; the context then reads the file again, so the file is the whole configuration
+/// and nothing is left written over it.
+/// </summary>
+/// <example>
+///   <code>Save-FathomContext</code>
+/// </example>
+[Cmdlet(VerbsData.Save, "FathomContext", SupportsShouldProcess = true)]
+public sealed class SaveFathomContextCommand : FathomCmdlet
+{
+    /// <summary>The file to write; the one the context follows when not given. Its extension chooses the format.</summary>
+    [Parameter(Position = 0)]
+    public string? Path { get; set; }
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord()
+    {
+        FathomContext context = Session;
+        string? followed = context.Files.Count > 0 ? context.Files[0] : null; // the file named; later ones are layers over it
+        string? path = Path is null ? followed : GetUnresolvedProviderPathFromPSPath(Path);
+        if (path is null)
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                new InvalidOperationException("this context was not read from a file; give -Path to say where to write it"),
+                "NoFile", ErrorCategory.InvalidOperation, context));
+            return;
+        }
+
+        if (!ShouldProcess(path, "Write the context's configuration, credentials included")) return;
+        try
+        {
+            FathomConfigurationFiles.Write(context.Options, path, FathomConfigurationFiles.FormatOf(path), includeSecret: true);
+        }
+        catch (Exception refused) when (refused is ArgumentException or IOException or FormatException or NotSupportedException)
+        {
+            ThrowTerminatingError(new ErrorRecord(refused, "ConfigurationNotWritten", ErrorCategory.WriteError, path));
+        }
+
+        if (followed is not null && string.Equals(System.IO.Path.GetFullPath(path), System.IO.Path.GetFullPath(followed), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            context.Reload();                                                            // the file is the whole configuration again
     }
 }
