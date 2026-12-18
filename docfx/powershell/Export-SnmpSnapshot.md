@@ -16,7 +16,7 @@ Record what a device answers as a `.snmprec` file, which `fathom serve`, snmpsim
 
 ```
 Export-SnmpSnapshot [-Target] <Object> [-Path] <String> [-Subtree <String>] [-Community <String>]
- [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-WhatIf] [-Confirm] [<CommonParameters>]
+ [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-WhatIf] [-Confirm] [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -205,6 +205,21 @@ Required: False
 Position: Named
 Default value: False
 Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Context
+The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+
+```yaml
+Type: FathomContext
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: The session's context
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 

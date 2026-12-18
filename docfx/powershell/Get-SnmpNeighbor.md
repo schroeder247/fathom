@@ -16,7 +16,7 @@ Who is on each port of a device (LLDP), and how they are reached.
 
 ```
 Get-SnmpNeighbor [-Target] <Object> [-Community <string>] [-Timeout <timespan>] [-Retries <int>] [-Version <SnmpVersion>]
- [-User <string>] [<CommonParameters>]
+ [-User <string>] [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -230,6 +230,21 @@ Aliases: UserName
 Required: False
 Position: Named
 Default value: None
+Accept pipeline input: True (ByPropertyName)
+Accept wildcard characters: False
+```
+
+### -Context
+The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+
+```yaml
+Type: FathomContext
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: The session's context
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

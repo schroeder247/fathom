@@ -448,6 +448,54 @@ public class FathomConfigurationTests
         Assert.Equal(["ifTable"], variables[1].Objects);
     }
 
+    /// <summary>
+    /// <b>A key removed over a followed source is gone, not shown through again.</b> The layer holds the removal, so
+    /// a target the file declares can be taken out of the context without editing the file, the way one written in
+    /// place can.
+    /// </summary>
+    [Fact]
+    public async Task A_key_removed_over_a_followed_source_hides_the_sources_key()
+    {
+        await using FathomContext context = FathomContext.From(JsonForm(Fluent()));
+
+        context.Set("Environments:lab:Scopes:dc-a:Targets:core-2", null);
+
+        Assert.Equal(["core-1"], context.Options.Environments["lab"].Scopes["dc-a"].Targets.Keys);
+        Assert.DoesNotContain(context.Environments.Targets, node => node.Name == "core-2");
+        Assert.True(context.IsModified);
+    }
+
+    /// <summary>
+    /// <b>Reload drops what was written in place and reads the followed file again</b> — what a caller does after
+    /// saving those keys into the file, so the file is the whole configuration once more.
+    /// </summary>
+    [Fact]
+    public async Task Reload_reads_the_followed_file_again_and_drops_the_keys_written_over_it()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-reload-").FullName;
+        try
+        {
+            string file = Path.Combine(folder, "fathom.json");
+            File.WriteAllText(file, """{ "Fathom": { "Environments": { "lab": { "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }""");
+            IConfigurationRoot root = new ConfigurationBuilder().AddJsonFile(file, optional: false, reloadOnChange: false).Build();
+            await using FathomContext context = FathomContext.From(root);
+            Assert.False(context.IsModified);
+
+            context.Set("Environments:lab:Targets:core-2:Address", "10.0.0.2");
+            Assert.True(context.IsModified);
+            File.WriteAllText(file, """{ "Fathom": { "Environments": { "lab": { "Targets": { "core-1": { "Address": "10.0.0.1" }, "core-3": { "Address": "10.0.0.3" } } } } } }""");
+
+            context.Reload();
+
+            Assert.False(context.IsModified);
+            Assert.Equal(["core-1", "core-3"], context.Options.Environments["lab"].Targets.Keys);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void A_fluent_word_is_the_property_it_names()
     {

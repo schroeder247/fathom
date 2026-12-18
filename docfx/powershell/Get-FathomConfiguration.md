@@ -16,22 +16,22 @@ The runspace's configuration: as written, as in force with the source of every k
 
 ### Configuration (Default)
 ```
-Get-FathomConfiguration [<CommonParameters>]
+Get-FathomConfiguration [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ### Hashtable
 ```
-Get-FathomConfiguration -AsHashtable [-IncludeSecret] [<CommonParameters>]
+Get-FathomConfiguration -AsHashtable [-IncludeSecret] [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ### Effective
 ```
-Get-FathomConfiguration -Effective [<CommonParameters>]
+Get-FathomConfiguration -Effective [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ### Target
 ```
-Get-FathomConfiguration [-Effective] -Target <String> [<CommonParameters>]
+Get-FathomConfiguration [-Effective] -Target <String> [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -247,6 +247,21 @@ Required: True
 Position: Named
 Default value: None
 Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Context
+The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+
+```yaml
+Type: FathomContext
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: The session's context
+Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 

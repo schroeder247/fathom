@@ -8,6 +8,10 @@
       href: Set-FathomContext.md
     - name: Get-FathomContext
       href: Get-FathomContext.md
+    - name: New-FathomContext
+      href: New-FathomContext.md
+    - name: Save-FathomContext
+      href: Save-FathomContext.md
     - name: Get-FathomConfiguration
       href: Get-FathomConfiguration.md
 - name: The configuration

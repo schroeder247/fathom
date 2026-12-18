@@ -262,7 +262,10 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
                     // Into one item of a base's list: the layer takes that list as it stands first, so it owns it
                     // whole and the one key changes in place -- no item is lost, and none mixes with another.
                     if (_base is { } layered) layered.Adopt(key, _writable);
-                    _writable.Write(key, entry.Value);
+                    // Removed over a live base: the layer hides the base's key, so a followed file's target can be removed
+                    // too. An item of a list is the layer's own list by now (Adopt), and is simply taken out of it.
+                    bool item = int.TryParse(key[(key.LastIndexOf(ConfigurationPath.KeyDelimiter, StringComparison.Ordinal) + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _);
+                    _writable.Write(key, entry.Value ?? (_base is not null && !item ? FathomConfigurationProvider.Removed : null));
                 }
                 FathomConfiguration.Bind(_configuration, _claimed);                        // the whole configuration, as it would stand
             }
@@ -275,6 +278,37 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
             _writable.Announce();                                                        // the root's token, then every IOptionsMonitor
         }
     }
+
+    /// <summary>
+    /// Read the configuration it follows again, now, and drop every key written in place over it — what a caller does
+    /// after saving those keys into the followed file, so the file is the whole configuration again. Validated as the
+    /// configuration would then stand, announced once; a configuration given as a tree, which follows nothing, is
+    /// left as it is.
+    /// </summary>
+    public void Reload()
+    {
+        if (_base is null) return;
+        lock (_writable.Commit)
+        {
+            object? before = _writable.Snapshot();
+            try
+            {
+                _origin?.Reload();                                                       // the files, read now: the base follows them at once
+                _writable.Restore(null);
+                FathomConfiguration.Bind(_configuration, _claimed);
+            }
+            catch
+            {
+                _writable.Restore(before);
+                throw;
+            }
+
+            _writable.Announce();
+        }
+    }
+
+    /// <summary>Whether keys have been written in place over the configuration it follows since it was read: what <see cref="Reload"/> would drop.</summary>
+    public bool IsModified => _base is not null && _writable.Tree.Count > 0;
 
     // ── what the configuration made ─────────────────────────────────────────────────────────────────────
 

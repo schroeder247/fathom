@@ -12,7 +12,7 @@ namespace Fathom.PowerShell;
 /// </example>
 [Cmdlet(VerbsCommon.Get, "SnmpMibNode", DefaultParameterSetName = "ByName")]
 [OutputType(typeof(MibNode))]
-public sealed class GetSnmpMibNodeCommand : PSCmdlet
+public sealed class GetSnmpMibNodeCommand : FathomCmdlet
 {
     /// <summary>The descriptor or dotted OID to look up.</summary>
     [Parameter(Mandatory = true, Position = 0, ParameterSetName = "ByName", ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
@@ -37,7 +37,7 @@ public sealed class GetSnmpMibNodeCommand : PSCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        SnmpMib mib = SnmpCmdletBase.Mib;
+        SnmpMib mib = Mib;
         if (ParameterSetName == "Subtree")
         {
             foreach (MibNode node in mib.Subtree(Subtree)) WriteObject(node);
@@ -86,7 +86,7 @@ public sealed class GetSnmpMibNodeCommand : PSCmdlet
 /// </example>
 [Cmdlet(VerbsData.Import, "SnmpMib", SupportsShouldProcess = true, DefaultParameterSetName = "Path")]
 [OutputType(typeof(MibNode))]
-public sealed class ImportSnmpMibCommand : PSCmdlet
+public sealed class ImportSnmpMibCommand : FathomCmdlet
 {
     private const string Activity = "Importing MIB modules";
 
@@ -137,7 +137,7 @@ public sealed class ImportSnmpMibCommand : PSCmdlet
     protected override void EndProcessing()
     {
         if (_modules.Count == 0 && _directories.Count == 0) return;
-        FathomContext current = FathomContexts.Current(Runspace.DefaultRunspace);
+        FathomContext current = Session;
         SnmpMib before = current.Mib;
 
         // The configuration with more words, realised: a corpus is immutable and composed from the configuration,
@@ -151,7 +151,7 @@ public sealed class ImportSnmpMibCommand : PSCmdlet
         });
         FathomContexts.Set(Runspace.DefaultRunspace, FathomContexts.Started(FathomContext.From(next, PowerShellLog.Compose)));
 
-        if (PassThru) foreach (MibNode node in SnmpCmdletBase.Mib.Except(before)) WriteObject(node);
+        if (PassThru) foreach (MibNode node in Mib.Except(before)) WriteObject(node);
     }
 
     // The paths this record names: -LiteralPath as written, -Path with its wildcards expanded. A path that is not
@@ -250,7 +250,7 @@ public sealed class ImportSnmpMibCommand : PSCmdlet
 /// <summary>Turn an OID into the name it means, or a name into its OID.</summary>
 [Cmdlet(VerbsDiagnostic.Resolve, "SnmpName")]
 [OutputType(typeof(string))]
-public sealed class ResolveSnmpNameCommand : PSCmdlet
+public sealed class ResolveSnmpNameCommand : FathomCmdlet
 {
     /// <summary>A descriptor, an instance name, or a dotted OID.</summary>
     [Parameter(Mandatory = true, Position = 0, ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
@@ -260,7 +260,7 @@ public sealed class ResolveSnmpNameCommand : PSCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        SnmpMib mib = SnmpCmdletBase.Mib;
+        SnmpMib mib = Mib;
         if (Oid.TryParse(Name, out Oid oid))
         {
             WriteObject(mib.Describe(oid));
