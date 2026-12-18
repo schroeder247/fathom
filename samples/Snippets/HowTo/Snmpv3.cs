@@ -89,6 +89,17 @@ internal static class Snmpv3
         Console.WriteLine(system.Count);
     }
 
+    public static async Task PinByTableAsync(X509Certificate2 agentCertificate, X509Certificate2 managerCertificate, SnmpTarget[] agents)
+    {
+        #region snmpv3-tls-targets
+        var tls = new SnmpTlsTargetMap([managerCertificate])
+            .Add("core-1", new SnmpTlsTarget(ServerFingerprint: SnmpTlsCertificateMap.FingerprintOf(agentCertificate)))
+            .Add("core-2", new SnmpTlsTarget(ServerIdentity: "core-2.example.net"));
+        await using var exchange = new TlsSnmpExchange(tls.Options(agents));
+        #endregion
+        Console.WriteLine(tls.Count);
+    }
+
     public static async Task DiscoverEngineAsync(SnmpVariableSet values, SnmpEngineIdentity identity, X509Certificate2 agentCertificate, SnmpTlsCertificateMap managers, SnmpChannel channel)
     {
         #region snmpv3-context-engine
