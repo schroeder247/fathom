@@ -37,7 +37,7 @@ two switches served on your own machine — and every later step reads, writes, 
 | [9. Configuration files](09-config-files.md) | run the same file a service runs, and follow it as it changes | `Set-FathomContext -Path` |
 | [10. Watch continuously](10-watch-continuously.md) | poll every target on an interval; read the status and the latest values | `Set-FathomContext -Watches`, `Watch-SnmpValue` |
 | [11. Compare and test](11-compare-and-test.md) | find what changed between two reads; check which devices answer | `Test-SnmpTarget` |
-| [12. Build a configuration in the shell](12-build-a-configuration.md) | write the configuration a verb at a time | `New-FathomConfiguration`, `Add-FathomEnvironment`, `Add-SnmpTarget`, `Add-FathomWatch` |
+| [12. Build a configuration in the shell](12-build-a-configuration.md) | write the context a noun at a time, and save it | `Add-FathomEnvironment`, `Add-SnmpTarget`, `Set-SnmpTarget`, `Save-FathomContext` |
 | [13. Explore the drive](13-explore-the-drive.md) | walk the context's tree, a device's neighbours and its ARP cache as the `Fathom:` drive | `Get-ChildItem -Path Fathom:\` |
 
 For one task at a time, see the [PowerShell cookbook](cookbook.md); for one cmdlet's parameters, the
@@ -53,9 +53,9 @@ context's tree piped in. They differ only in how much you have set up;
 [about_Fathom](../../powershell/about_Fathom.md#which-target-a-call-addresses) shows all three side by side.
 Step 1 uses names and an address, step 3 the tree, and step 9 is where the configuration comes from a file.
 
-## The shell is a builder, and the environment is a drive
+## The context is written a noun at a time, and the environment is a drive
 
-The configuration is written a verb at a time (`New-FathomConfiguration | Add-FathomEnvironment -Name lab | Add-FathomScope …`),
+The context is written a noun at a time (`Add-FathomEnvironment -Name lab`, `Add-FathomScope -Environment lab -Path dc-a`, `Set-SnmpTarget`, `Remove-FathomWatch`),
 targets come from any object with a name and an address (`Import-Csv -Path hosts.csv | Add-SnmpTarget …`),
 and once the context is set, `Fathom:\` is the tree: `Set-Location -Path Fathom:\lab\dc-a\core-1\neighbors\core-2`
 walks a cable. [12. Build a configuration in the shell](12-build-a-configuration.md) · [13. Explore the drive](13-explore-the-drive.md).

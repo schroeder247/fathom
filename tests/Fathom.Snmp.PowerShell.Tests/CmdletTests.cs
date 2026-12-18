@@ -793,9 +793,9 @@ public sealed class CmdletTests : IAsyncLifetime
     [InlineData("'1d'", 86_400)]
     public void An_interval_written_with_its_unit_binds_as_that_unit(string written, int seconds)
     {
-        var configuration = (FathomConfiguration)Assert.Single(Run($"New-FathomConfiguration | Set-SnmpIdentify -Every {written}")).BaseObject;
+        var identify = (SnmpIdentifyOptions)Assert.Single(Run($"$side = New-FathomContext; Set-SnmpIdentify -Context $side -Every {written}")).BaseObject;
 
-        Assert.Equal(TimeSpan.FromSeconds(seconds), configuration.Identify!.Every);
+        Assert.Equal(TimeSpan.FromSeconds(seconds), identify.Every);
     }
 
     /// <summary>A numeric literal whose suffix is no unit of time (<c>2l</c> is the long 2) is refused, never read as seconds by guess.</summary>
@@ -804,7 +804,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
-        shell.AddScript("New-FathomConfiguration | Set-SnmpIdentify -Every 2l");
+        shell.AddScript("Set-SnmpIdentify -Context (New-FathomContext) -Every 2l");
 
         Assert.Empty(shell.Invoke());
         Assert.Contains("'2l' is not an interval", Assert.Single(shell.Streams.Error).Exception.Message, StringComparison.Ordinal);

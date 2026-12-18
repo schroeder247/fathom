@@ -1,10 +1,11 @@
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
 # 12. Build a configuration in the shell
 
-**The module is a builder.** The configuration the SDK, the file and the CLI share can be written a verb at a
-time, down the pipeline, and its targets can come from anything that has a name and an address: an API, a
-CSV, a CMDB. What you build is the same object `Set-FathomContext` makes the context and
-`Export-FathomConfiguration` writes to a file.
+**The context is written a noun at a time.** Every section of the configuration has its noun (an environment, a
+scope, a target, a user, a watch, a policy, a sink) and the same four verbs: `Get` lists them, `Add` puts one
+in, `Set` changes one, `Remove` takes one out. Each writes the running context in place, so what you add is
+polled, watched and enforced as soon as the command returns. Targets can come from anything that has a name and
+an address: an API, a CSV, a CMDB. When it looks right, `Save-FathomContext` writes it to a file.
 
 ## Prerequisites
 
@@ -12,62 +13,151 @@ CSV, a CMDB. What you build is the same object `Set-FathomContext` makes the con
 - [Step 9](09-config-files.md) (the configuration as a file) and [step 10](10-watch-continuously.md) (variables,
   watches and the plane).
 
-## Write it a verb at a time
+## Start from nothing
 
-Each verb writes one part of the configuration and hands the configuration on. The environment carries the words
-every target inherits and assigns a policy that tags the devices that say they implement LLDP-MIB; the scope
-says what every target beneath it pulls; a watch over those samples carries a rule and feeds a sink that logs
-the ports that are down; and `Set-SnmpIdentify` asks
-every device what it is when the context starts, which is what the policy selects on.
+`New-FathomContext` with no file is an empty context; piped to `Set-FathomContext`, it is the session's:
 
 ```powershell
-$portDown = @{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }
-$configuration = New-FathomConfiguration |
-    Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 -Policies lldp |
-    Add-FathomScope -Environment lab -Path dc-a -Variables ifOperStatus -Interval 1s |
-    Add-FathomWatch -Name ports -Sinks down -Rules $portDown |
-    Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } |
-    Add-FathomSink -Name down -Kind log -Where 'Value == 2' |
-    Set-SnmpIdentify
-```
-
-A duration is written the way you say it (`2s`, `1s`, `5m`, `1h`). Each verb's parameters, and what it does
-when the configuration already has the name, are on its reference page: [Add-FathomEnvironment](../../powershell/Add-FathomEnvironment.md),
-[Add-FathomScope](../../powershell/Add-FathomScope.md), [Add-FathomWatch](../../powershell/Add-FathomWatch.md),
-[Add-FathomPolicy](../../powershell/Add-FathomPolicy.md), [Add-FathomSink](../../powershell/Add-FathomSink.md),
-[Set-SnmpIdentify](../../powershell/Set-SnmpIdentify.md).
-
-A scope may hold scopes: `-Path dc-a/rack-4` writes the scope `rack-4` inside `dc-a`, and the targets beneath it take the nearest level's words.
-
-## Targets from wherever they are
-
-`Add-SnmpTarget` takes the configuration through `-Configuration` and the devices from the pipeline, binding by
-property name with aliases for the names inventories use (`Hostname`, `ComputerName`, `IPAddress`,
-`primary_ip4`, …). Here the devices arrive as JSON in the shape an inventory API returns them:
-
-```powershell
-$devices = '[{ "hostname": "core-1", "primary_ip4": "127.0.0.1:1161", "role": "core" }, { "hostname": "core-2", "primary_ip4": "127.0.0.1:1162", "role": "core" }]' | ConvertFrom-Json
-$devices | Where-Object -Property role -EQ -Value core | Add-SnmpTarget -Configuration $configuration -Environment lab -Scope dc-a -Tags @{ role = 'core' } | Out-Null
-$configuration.Environments['lab'].Scopes['dc-a'].Targets
+New-FathomContext | Set-FathomContext
+(Get-FathomContext).Environments.Targets.Count
 ```
 
 ```Output
-Key    Value
----    -----
-core-1 127.0.0.1:1161
-core-2 127.0.0.1:1162
+0
 ```
 
-`Import-Csv -Path devices.csv | Add-SnmpTarget …` reads a spreadsheet the same way.
+## Write it a noun at a time
+
+The policy comes first, because a level can only assign a policy the context has. The environment carries the
+words every target inherits and assigns the policy, which tags the devices that say they implement LLDP-MIB; the
+scope says what every target in it pulls; a sink logs the ports that are down, and a watch over the samples
+carries a rule and feeds it.
+
+```powershell
+$portDown = @{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }
+Add-FathomPolicy -Name lldp -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } | Out-Null
+Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 -Policies lldp | Out-Null
+Add-FathomScope -Environment lab -Path dc-a -Variables ifOperStatus -Interval 1s | Out-Null
+Add-FathomSink -Name down -Kind log -Where 'Value == 2' | Out-Null
+Add-FathomWatch -Name ports -Sinks down -Rules $portDown | Out-Null
+Get-FathomScope | Format-Table -Property Environment, Path, Interval
+```
+
+```Output
+Environment Path Interval
+----------- ---- --------
+lab         dc-a 00:00:01
+
+
+WARNING: Fathom:Policies:lldp: is assigned nowhere, so it is in force nowhere; name it under Policies: on the environment, scope, target or variable it is for
+WARNING: Fathom:Sinks:down: no watch feeds it, so it receives nothing; name it under Sinks: on the watch whose samples it is for
+```
+
+A duration is written the way you say it (`2s`, `1s`, `5m`, `1h`). A noun the context already has is an error
+for `Add` (use `Set`), and one it does not have is an error for `Set`. Each cmdlet's parameters are on its
+reference page: [Add-FathomEnvironment](../../powershell/Add-FathomEnvironment.md),
+[Add-FathomScope](../../powershell/Add-FathomScope.md), [Add-FathomWatch](../../powershell/Add-FathomWatch.md),
+[Add-FathomPolicy](../../powershell/Add-FathomPolicy.md),
+[Add-FathomSink](../../powershell/Add-FathomSink.md). Until the environment assigns the policy and the watch
+feeds the sink, each says once that it is in force nowhere.
+
+A scope may hold scopes: `-Path dc-a/rack-4` puts the scope `rack-4` inside `dc-a`, and the targets beneath it
+take the nearest level's words.
+
+## Targets from wherever they are
+
+`Add-SnmpTarget` binds by property name, with aliases for the names inventories use (`Hostname`,
+`ComputerName`, `IPAddress`, `primary_ip4`, …). Here the devices arrive as JSON in the shape an inventory API
+returns them:
+
+```powershell
+$devices = '[{ "hostname": "core-1", "primary_ip4": "127.0.0.1:1161", "role": "core" }, { "hostname": "core-2", "primary_ip4": "127.0.0.1:1162", "role": "core" }]' | ConvertFrom-Json
+$devices | Where-Object -Property role -EQ -Value core | Add-SnmpTarget -Environment lab -Scope dc-a -Tags @{ role = 'core' } | Out-Null
+Get-SnmpTarget | Format-Table -Property Name, Scope, Address
+```
+
+```Output
+Name   Scope Address
+----   ----- -------
+core-1 dc-a  127.0.0.1:1161
+core-2 dc-a  127.0.0.1:1162
+```
+
+`Import-Csv -Path devices.csv | Add-SnmpTarget …` reads a spreadsheet the same way. With the devices in,
+`Set-SnmpIdentify` asks each what it is, which is what the policy selects on:
+
+```powershell
+Set-SnmpIdentify | Format-Table -Property Every, Hops
+```
+
+```Output
+Every Hops
+----- ----
+         1
+```
+
+## It is running already
+
+Nothing needs starting: the tree composed as each noun went in, the plane polls what the scope pulls, the sink
+is fed, and the devices are being identified. The policy's tag appears once a device has said what it implements,
+so the loop waits for it:
+
+```powershell
+$ctx = Get-FathomContext
+$deadline = (Get-Date).AddSeconds(5)
+while (($ctx.Environments.Targets.Target | Where-Object -FilterScript { -not $_.Tags['lldp'] }) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
+$role = @{ Name = 'role'; Expression = { $_.Tags['role'] } }
+$lldp = @{ Name = 'lldp'; Expression = { $_.Tags['lldp'] } }
+$ctx.Environments.Targets.Target | Format-Table -Property Name, EndPoint, Timeout, $role, $lldp
+Watch-SnmpValue -First 1 -Where 'Value == 2' -WarningAction SilentlyContinue | Format-Table -Property Target, Object, Value
+```
+
+```Output
+Name   EndPoint        Timeout  role lldp
+----   --------        -------  ---- ----
+core-1 127.0.0.1:1161 00:00:02 core yes
+core-2 127.0.0.1:1162 00:00:02 core yes
+
+
+Target Object         Value
+------ ------         -----
+core-1 ifOperStatus.2 down
+```
+
+Each target has the environment's timeout, the row's `role` tag and the policy's `lldp` tag. The watch's rule
+fires on every down port it sees, and each firing is a warning of the cmdlet that is running: at the prompt,
+`WARNING: port is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at …` beside the samples.
+`-WarningAction SilentlyContinue` keeps them out of this one table.
+
+## Change it, take it out
+
+`Set` changes the words given and leaves the rest; `Remove` takes a noun out, with what it held and every
+mention of it: the watch no longer names the sink. An item
+one cmdlet hands back pipes into the next by its name:
+
+```powershell
+Get-SnmpTarget -Name core-2 | Set-SnmpTarget -Timeout 5s | Format-Table -Property Name, Timeout
+Get-FathomSink -Name down | Remove-FathomSink
+(Get-FathomWatch -Name ports).Sinks.Count
+```
+
+```Output
+Name   Timeout
+----   -------
+core-2 00:00:05
+
+0
+```
 
 ## Keep it, share it
 
-The configuration goes to a file with `Export-FathomConfiguration`; without `-IncludeSecret` the community is
-written as `***`, so the file can be committed and shared without the credential:
+`Save-FathomContext -Path` writes the context to a file, credentials included, so the file is a working
+configuration; `Export-FathomConfiguration` writes it with every credential as `***`, so the file can be
+committed and shared:
 
 ```powershell
-$configuration | Export-FathomConfiguration -Path ./fathom.yaml
-Get-Content -Path ./fathom.yaml
+Export-FathomConfiguration -Path ./shared.yaml
+Get-Content -Path ./shared.yaml
 ```
 
 ```Output
@@ -102,84 +192,45 @@ Fathom:
                 role: core
             core-2:
               Address: 127.0.0.1:1162
+              Timeout: 00:00:05
               Tags:
                 role: core
   Watches:
     ports:
-      Sinks:
-      - down
       Rules:
       - When: Value == 2
         Level: Warning
         Message: port is down
-  Sinks:
-    down:
-      Kind: log
-      Where: Value == 2
 ```
-
-## Start it
-
-`Set-FathomContext -Properties` takes the built configuration: the tree composes, the plane starts, the sink is
-fed, and the devices are identified. The policy's tag appears once a device has said what it implements,
-so the loop waits for it:
-
-```powershell
-Set-FathomContext -Properties $configuration
-$ctx = Get-FathomContext
-$deadline = (Get-Date).AddSeconds(5)
-while (($ctx.Environments.Targets.Target | Where-Object -FilterScript { -not $_.Tags['lldp'] }) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
-$role = @{ Name = 'role'; Expression = { $_.Tags['role'] } }
-$lldp = @{ Name = 'lldp'; Expression = { $_.Tags['lldp'] } }
-$ctx.Environments.Targets.Target | Format-Table -Property Name, EndPoint, Timeout, $role, $lldp
-Watch-SnmpValue -First 1 -Where 'Value == 2' -WarningAction SilentlyContinue | Format-Table -Property Target, Object, Value
-```
-
-```Output
-Name   EndPoint        Timeout  role lldp
-----   --------        -------  ---- ----
-core-1 127.0.0.1:1161 00:00:02 core yes
-core-2 127.0.0.1:1162 00:00:02 core yes
-
-
-Target Object         Value
------- ------         -----
-core-1 ifOperStatus.2 down
-```
-
-Each target has the environment's timeout, the row's `role` tag and the policy's `lldp` tag; the plane polls
-what the scope pulls. The watch's rule fires on every down port it sees, and each firing is a warning of the cmdlet that
-is running — at the prompt, `WARNING: port is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at …` beside the
-samples. `-WarningAction SilentlyContinue` keeps them out of this one table.
 
 ## Open it again
 
-A file written with `-IncludeSecret` is a working configuration: `Import-FathomConfiguration` reads it back as a
-configuration to build on, and `Set-FathomContext -Path` makes it the context and follows it.
+A saved file is the whole configuration: `Set-FathomContext -Path` makes it the context and follows it, and
+`New-FathomContext` reads it into a second context beside the session's.
 
 ```powershell
-$configuration | Export-FathomConfiguration -Path ./fathom.yaml -IncludeSecret
-$copy = Import-FathomConfiguration -Path ./fathom.yaml
-$copy.Watches.Keys
-$copy.Policies.Keys
-Set-FathomContext -Path ./fathom.yaml
-Get-SnmpValue -Target core-2 -Object sysName
+Save-FathomContext -Path ./fathom.yaml
+$copy = New-FathomContext -Path ./fathom.yaml
+Get-FathomPolicy -Context $copy | Format-Table -Property Name, Effect
+Get-SnmpValue -Context $copy -Target core-2 -Object sysName | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
-ports
-lldp
+Name Effect
+---- ------
+lldp Append
 
-Target             Object                       Value
-------             ------                       -----
-core-2             sysName.0                    core-2
+
+Target Object    Value
+------ ------    -----
+core-2 sysName.0 core-2
 ```
 
 ## Next steps
 
 - [13. Explore the drive](13-explore-the-drive.md): the context as `Fathom:\`.
-- [The configuration file](../reference/config-file.md): every key the verbs write.
-- Reference: [New-FathomConfiguration](../../powershell/New-FathomConfiguration.md) ·
-  [Add-SnmpTarget](../../powershell/Add-SnmpTarget.md) ·
+- [The configuration file](../reference/config-file.md): every key the nouns write.
+- Reference: [Add-SnmpTarget](../../powershell/Add-SnmpTarget.md) ·
+  [Save-FathomContext](../../powershell/Save-FathomContext.md) ·
   [Export-FathomConfiguration](../../powershell/Export-FathomConfiguration.md) ·
-  [Import-FathomConfiguration](../../powershell/Import-FathomConfiguration.md)
+  [New-FathomContext](../../powershell/New-FathomContext.md)
