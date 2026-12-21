@@ -26,8 +26,8 @@ mapping admits a v1 and a v2c request alike. In Fathom a community is `SnmpTarge
 
 Two facts shape how failures look: an agent that rejects a community usually answers with **silence**, so a
 wrong community is indistinguishable from an unreachable host (an `SnmpUnreachableException`, not an error status); and a
-GETBULK reply to a spoofed source is an amplification vector, so Fathom's agent caps a community reply at
-one MTU and byte-budgets every response.
+GETBULK reply to a spoofed source is an amplification vector, so Fathom's agent caps every unauthenticated reply (a
+community's, and a v3 noAuthNoPriv one whatever `msgMaxSize` it claims) at one MTU and byte-budgets every response.
 
 ## USM (v3)
 

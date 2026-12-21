@@ -97,7 +97,7 @@ internal sealed class SnmpNotificationReceiverFactory(
             // reader of the config should see which of the three a deployment chose.
             (receiver.Buffer, receiver.WhenFull) switch
             {
-                (null, _) => FathomStreamPolicy.Unbounded,
+                (null, _) => FathomStreamPolicy.Wait(UdpSnmpNotificationReceiver.DefaultBuffer),
                 ({ } capacity, System.Threading.Channels.BoundedChannelFullMode.DropOldest)
                     => FathomStreamPolicy.DropOldest(capacity),
                 ({ } capacity, System.Threading.Channels.BoundedChannelFullMode.DropNewest or System.Threading.Channels.BoundedChannelFullMode.DropWrite)

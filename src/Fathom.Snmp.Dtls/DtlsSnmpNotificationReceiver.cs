@@ -27,7 +27,8 @@ public sealed class DtlsSnmpNotificationReceiver : ISnmpNotificationReceiver
     /// <param name="bind">Where to listen; <see cref="SnmpTls.NotificationPort"/> is the IANA port, for DTLS as for TLS.</param>
     /// <param name="certificate">This receiver's certificate, with its private key.</param>
     /// <param name="senders">Who may notify, by certificate.</param>
-    /// <param name="policy">How the buffer behaves; lossless by default.</param>
+    /// <param name="policy">How the buffer behaves; by default <see cref="FathomStreamPolicy.Wait(int)"/> of
+    /// <see cref="UdpSnmpNotificationReceiver.DefaultBuffer"/>: lossless and bounded.</param>
     /// <param name="timeProvider">The clock that stamps each arrival and measures a session's idleness.</param>
     /// <param name="logger">Where a refused sender, an undecodable message and every dropped notification are said.</param>
     /// <param name="idle">How long a sender's session may be silent before it is closed; five minutes by default.</param>
@@ -52,6 +53,9 @@ public sealed class DtlsSnmpNotificationReceiver : ISnmpNotificationReceiver
 
     /// <inheritdoc/>
     public long DroppedCount => _notifications.DroppedCount;
+
+    /// <inheritdoc/>
+    public FathomStreamPolicy Policy => _notifications.Policy;
 
     /// <inheritdoc/>
     public IAsyncEnumerator<SnmpNotification> GetAsyncEnumerator(CancellationToken cancellationToken = default)

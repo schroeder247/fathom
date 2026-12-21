@@ -215,6 +215,27 @@ public sealed class ResponseBudgetTests
     }
 
     /// <summary>
+    /// An unauthenticated v3 message's <c>msgMaxSize</c> is the requester's word alone, and its source can be forged, so
+    /// a noAuthNoPriv GETBULK is held to one MTU as a community's is: 109 octets in under a spoofed address once came
+    /// back as 65,448 at someone else's (beta SEC-003). An authenticated requester still gets the size it asked for.
+    /// </summary>
+    [Fact]
+    public async Task An_unauthenticated_v3_getbulk_is_held_to_one_mtu_whatever_msgMaxSize_it_claims()
+    {
+        (UsmUser open, UsmCredentials anyone) = Operator(AuthProtocol.None, PrivProtocol.None);
+        (UsmUser signed, UsmCredentials trusted) = Operator(AuthProtocol.HmacSha256, PrivProtocol.Aes128);
+        SnmpVariableSet large = SnmpVariableSet.From(
+            [.. Enumerable.Range(1, 3000).Select(row => new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.2.{row}"), SnmpValue.OctetString(new byte[16])))],
+            SnmpMib.Default);
+
+        byte[]? amplified = await new UsmEngine(EngineId, [open], engineBoots: 1).ProcessAsync(V3(anyone, Bulk(34), msgMaxSize: 65507), new SnmpAgent(large));
+        byte[]? asked = await new UsmEngine(EngineId, [signed], engineBoots: 1).ProcessAsync(V3(trusted, Bulk(35), msgMaxSize: 8000), new SnmpAgent(large));
+
+        Assert.InRange(amplified!.Length, SnmpRequestContext.RecommendedMaxResponseSize - 96, SnmpRequestContext.RecommendedMaxResponseSize);
+        Assert.InRange(asked!.Length, 8000 - 96, 8000);
+    }
+
+    /// <summary>
     /// RFC 1157 §4.1.2: a v1 agent that cannot fit its answer sends "the GetResponse-PDU of identical form"
     /// to the request with <c>tooBig</c> — the request's bindings come back, where RFC 3416 §4.2.1 sends none.
     /// </summary>
