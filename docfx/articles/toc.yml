@@ -100,6 +100,8 @@
       items:
         - name: Run as a service
           href: how-to/run-as-a-service.md
+        - name: Deploy Fathom
+          href: how-to/deploy.md
         - name: Inject devices into an app
           href: how-to/inject-devices.md
         - name: Serve the context over HTTP
