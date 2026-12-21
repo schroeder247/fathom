@@ -127,6 +127,33 @@ public sealed class DtlsTransportTests
         Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1620)));
     }
 
+    /// <summary>
+    /// A cookie proves an address, not a right to a session: each one is a thread and a signature before the client
+    /// has shown a certificate. One address holds its share and the hello past it is refused (event 1620), while the
+    /// session already held goes on being served.
+    /// </summary>
+    [Fact]
+    public async Task One_address_holds_its_share_of_sessions_and_the_one_past_it_is_refused()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 client = Ecdsa("CN=manager");
+        var log = new FakeLogger<DtlsSnmpListener>();
+        await using var listener = new DtlsSnmpListener(
+            Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, Admit(client), log,
+            limits: new SnmpServerLimits { MaxConnectionsPerAddress = 1 });
+        await using DtlsSnmpExchange first = Exchange(client, server);
+        await using SnmpChannel held = Channel(listener.EndPoint, first);
+        await using DtlsSnmpExchange second = Exchange(client, server);
+        await using SnmpChannel past = Channel(listener.EndPoint, second);
+
+        Assert.Equal("a switch", (await ReadAsync(held)).Get<string>(SysDescr.ToString()));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(past));
+
+        Assert.Equal(1, listener.Sessions);
+        Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1620 && record.Message.Contains("the most one address may", StringComparison.Ordinal));
+        Assert.Equal("a switch", (await ReadAsync(held)).Get<string>(SysDescr.ToString()));
+    }
+
     /// <summary>An agent whose certificate is not the pinned one is not spoken to, and the exchange says so (event 1310).</summary>
     [Fact]
     public async Task An_agent_that_is_not_the_pinned_one_is_refused()

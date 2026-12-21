@@ -90,6 +90,10 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     public SnmpAgentXMaster(SnmpAgentXMasterOptions options, TimeProvider? timeProvider = null, ILoggerFactory? loggerFactory = null, IMeterFactory? meterFactory = null)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (options.MaxConnections < 1) throw new ArgumentOutOfRangeException(nameof(options), options.MaxConnections, "Fathom:AgentX:Master:MaxConnections must be at least 1");
+        if (options.MaxSessionsPerConnection < 1) throw new ArgumentOutOfRangeException(nameof(options), options.MaxSessionsPerConnection, "Fathom:AgentX:Master:MaxSessionsPerConnection must be at least 1");
+        if (options.MaxRegistrationsPerSession < 1) throw new ArgumentOutOfRangeException(nameof(options), options.MaxRegistrationsPerSession, "Fathom:AgentX:Master:MaxRegistrationsPerSession must be at least 1");
+        if (options.OpenTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(options), options.OpenTimeout, "Fathom:AgentX:Master:OpenTimeout must be more than nothing");
         _options = options;
         Time = timeProvider ?? TimeProvider.System;
         _logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger(AgentXLog.MasterCategory);
@@ -307,6 +311,10 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
                     continue;
                 }
 
+                // AgentX authenticates no one (RFC 2741 §9), so a connection is whatever reached the socket: the
+                // master holds so many and closes the one past them, as a stream listener does.
+                if (Full(accepted, endpoint)) continue;
+
                 if (accepted.ProtocolType == ProtocolType.Tcp) accepted.NoDelay = true;
                 serving.RemoveAll(task => task.IsCompleted);
                 serving.Add(ServeAsync(accepted, endpoint, stoppingToken));
@@ -338,6 +346,8 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         _connections[connection.Index] = connection;
         ConnectionsChanged = SysUpTime;
         _own.Changed();
+        var life = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        Task unopened = CloseUnopenedAsync(connection, remote, life.Token);
         try
         {
             await foreach (AgentXPdu pdu in connection.Connection.ReadAsync(stoppingToken).ConfigureAwait(false))
@@ -363,7 +373,37 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
             ConnectionsChanged = SysUpTime;
             _own.Changed();
             await connection.Connection.DisposeAsync().ConfigureAwait(false);
+            await life.CancelAsync().ConfigureAwait(false);
+            await unopened.ConfigureAwait(false);
+            life.Dispose();
         }
+    }
+
+    // Whether the master holds all the connections it serves; the one just accepted is closed when it does.
+    private bool Full(Socket accepted, EndPoint endpoint)
+    {
+        if (_connections.Count < _options.MaxConnections) return false;
+        _logger.Refused(AgentXEndpoint.Describe(endpoint), $"the master holds {_options.MaxConnections} connections, the most it serves at once (Fathom:AgentX:Master:MaxConnections)");
+        accepted.Dispose();
+        return true;
+    }
+
+    // A connection has OpenTimeout to open a session. One that has opened none by then is closed: connecting and
+    // saying nothing would otherwise hold a slot for as long as the peer cared to.
+    private async Task CloseUnopenedAsync(AgentXMasterConnection connection, string remote, CancellationToken ended)
+    {
+        try
+        {
+            await Task.Delay(_options.OpenTimeout, Time, ended).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (connection.EverOpened || !_connections.ContainsKey(connection.Index)) return;
+        _logger.Refused(remote, $"it opened no session within {_options.OpenTimeout.TotalSeconds:0.#} s (Fathom:AgentX:Master:OpenTimeout)");
+        await connection.Connection.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -392,7 +432,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
                     return AgentXResponse.Done(header, up);
 
                 case AgentXRegister register when header.Type == AgentXPduType.Register:
-                    AgentXError registered = Registry.Register(session, register, out _);
+                    AgentXError registered = Registry.Register(session, register, out _, _options.MaxRegistrationsPerSession);
                     if (registered == AgentXError.NoAgentXError)
                     {
                         if (_logger.IsEnabled(LogLevel.Information)) _logger.Registered(session.Id, Describe(register), register.ContextName, register.Priority);
@@ -455,6 +495,16 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     // §7.1.1: a session, in the subagent's byte order, keeping the timeout it asked for.
     private AgentXResponse Open(AgentXMasterConnection connection, AgentXOpen open, uint up)
     {
+        int held = 0;
+        foreach (AgentXMasterSession existing in _sessions.Values)
+            if (existing.Connection == connection) held++;
+        if (held >= _options.MaxSessionsPerConnection)
+        {
+            _logger.Refused(connection.Connection.Remote, $"its connection holds {held} sessions, the most one may (Fathom:AgentX:Master:MaxSessionsPerConnection); answered openFailed");
+            return AgentXResponse.Failed(open.Header, up, AgentXError.OpenFailed);
+        }
+
+        connection.EverOpened = true;
         uint id = unchecked((uint)Interlocked.Increment(ref _sessionIds));
         var session = new AgentXMasterSession(id, connection, open, up, this);
         _sessions[id] = session;
@@ -575,7 +625,11 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
 }
 
 /// <summary>A transport connection a subagent made, as the AgentX MIB's <c>agentxConnectionTable</c> describes it.</summary>
-internal sealed record AgentXMasterConnection(uint Index, AgentXConnection Connection, Oid Domain, byte[] Address, uint Opened);
+internal sealed record AgentXMasterConnection(uint Index, AgentXConnection Connection, Oid Domain, byte[] Address, uint Opened)
+{
+    /// <summary>Whether it has opened a session yet; a connection that never does is closed at the master's <c>OpenTimeout</c>.</summary>
+    public volatile bool EverOpened;
+}
 
 /// <summary>An open session: what the subagent's Open said, and how the master reaches it.</summary>
 internal sealed class AgentXMasterSession

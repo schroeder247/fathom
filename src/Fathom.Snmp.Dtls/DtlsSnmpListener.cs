@@ -40,6 +40,7 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
     private readonly DtlsVerifier _verifier = new(DtlsCertificates.Crypto);
     private readonly ConcurrentDictionary<IPEndPoint, Peer> _peers = new();
     private readonly CancellationTokenSource _stop = new();
+    private readonly SnmpServerLimits _limits;
     private readonly Task _receiving;
     private int _disposed;
 
@@ -51,10 +52,16 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
     /// <param name="logger">Where a refused handshake, a closed session or an undecodable message is said.</param>
     /// <param name="idle">How long a session may be silent before it is closed; five minutes by default.</param>
     /// <param name="clock">The clock idleness is measured on.</param>
+    /// <param name="limits">
+    /// How many sessions it holds, and how many from one address; <see cref="SnmpServerLimits.Default"/> when not
+    /// given. A session here is a handshake as well: each takes a thread and the server's signature, before the
+    /// client has shown who it is.
+    /// </param>
     public DtlsSnmpListener(
         ISnmpAgent agent, IPEndPoint bind, X509Certificate2 certificate, SnmpTlsCertificateMap clients,
-        ILogger? logger = null, TimeSpan? idle = null, TimeProvider? clock = null)
+        ILogger? logger = null, TimeSpan? idle = null, TimeProvider? clock = null, SnmpServerLimits? limits = null)
     {
+        _limits = (limits ?? SnmpServerLimits.Default).Validated();
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(bind);
         _certificate = certificate ?? throw new ArgumentNullException(nameof(certificate));
@@ -114,13 +121,25 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
             {
                 request = _verifier.VerifyRequest(ClientId(from), datagram, 0, datagram.Length, new DtlsCookieSender(_socket, from));
             }
-            catch (Exception failure) when (failure is IOException or SocketException)
+#pragma warning disable CA1031 // one datagram's fault is that datagram's: escaping here would end the only receive loop and leave the listener deaf
+            catch (Exception failure) when (failure is not OperationCanceledException)
+#pragma warning restore CA1031
             {
                 Log.Refused(_logger, from, failure.Message);
                 continue;
             }
 
             if (request is null) continue;
+
+            // The cookie proves the sender receives at its address and nothing more, so a hello that carries one
+            // still has to find room: a session is a thread and a private-key signature before the client has
+            // shown a certificate, and one host has sixty-four thousand ports to say hello from.
+            if (peer is null && Full(from) is { } full)
+            {
+                Log.Refused(_logger, from, full);
+                continue;
+            }
+
 #pragma warning disable CA2000 // the peer's transport is disposed when the peer is forgotten (Forget), which its serving thread always reaches
             var started = new Peer(new DtlsPeerTransport(_socket, from));
 #pragma warning restore CA2000
@@ -135,10 +154,42 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
         }
     }
 
+    // Why a new peer finds no room, or null when it does. Counted over the peers held: at most MaxConnections of them.
+    private string? Full(IPEndPoint from)
+    {
+        if (_peers.Count >= _limits.MaxConnections)
+            return $"the listener holds {_limits.MaxConnections} sessions, the most it serves at once";
+        int shared = 0;
+        foreach (IPEndPoint held in _peers.Keys)
+            if (held.Address.Equals(from.Address)) shared++;
+        return shared >= _limits.MaxConnectionsPerAddress
+            ? $"{from.Address} holds {_limits.MaxConnectionsPerAddress} sessions, the most one address may"
+            : null;
+    }
+
     // The cookie binds the hello to the address it came from.
     private static byte[] ClientId(IPEndPoint from) => [.. from.Address.GetAddressBytes(), (byte)(from.Port >> 8), (byte)from.Port];
 
+    // Whatever ends a session, the peer is forgotten: a peer left behind held its slot, and its address, for ever.
     private void Serve(IPEndPoint from, Peer peer, DtlsRequest request, CancellationToken token)
+    {
+        try
+        {
+            Session(from, peer, request, token);
+        }
+#pragma warning disable CA1031 // a session's thread has no caller to fault: what ends it is said, and the slot is given back
+        catch (Exception fault)
+#pragma warning restore CA1031
+        {
+            Log.Refused(_logger, from, fault.Message);
+        }
+        finally
+        {
+            Forget(from, peer);
+        }
+    }
+
+    private void Session(IPEndPoint from, Peer peer, DtlsRequest request, CancellationToken token)
     {
         var server = new SnmpDtlsServer(DtlsCertificates.Crypto, _certificate, _clients, Statistics);
         DtlsTransport dtls;
@@ -149,7 +200,6 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
         catch (Exception refused) when (refused is IOException or CryptographicException or ArgumentException)
         {
             Log.Refused(_logger, from, refused.Message);
-            Forget(from, peer);
             return;
         }
 
@@ -192,7 +242,6 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
         catch (Exception closing) when (closing is IOException or SocketException or ObjectDisposedException) { /* the peer is gone already */ }
         Log.Closed(_logger, from, reason);
         Statistics.Count(SnmpTlstmStatistics.SessionServerCloses);
-        Forget(from, peer);
     }
 
     private void Forget(IPEndPoint from, Peer peer)

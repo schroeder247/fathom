@@ -74,6 +74,9 @@ internal static partial class AgentXLog
     [LoggerMessage(EventId = 1818, Level = LogLevel.Error, Message = "Handling a {PduType} from AgentX session {Session} failed; answered processingError")]
     public static partial void ProcessingFailed(this ILogger logger, Exception failure, AgentXPduType pduType, uint session);
 
+    [LoggerMessage(EventId = 1819, Level = LogLevel.Warning, Message = "The AgentX master refused {Remote}: {Reason}")]
+    public static partial void Refused(this ILogger logger, string remote, string reason);
+
     [LoggerMessage(EventId = 1850, Level = LogLevel.Information, Message = "Subagent '{Name}' opened session {Session} with the master at {Master} and registered {Registered} of {Subtrees} subtree(s)")]
     public static partial void SubagentOpened(this ILogger logger, string name, uint session, string master, int registered, int subtrees);
 

@@ -12,6 +12,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   (`IdleTimeout`, 5 min) or may take to finish a message it began (`MessageTimeout`, 10 s), and how large a message may
   be (`MaxMessageSize`, 1 MiB). The defaults apply when none is given.
 
+- **Bounds on the DTLS listener and the AgentX master.** `DtlsSnmpListener` takes the same `SnmpServerLimits` as the
+  stream listeners (sessions held, and held by one address). `Fathom:AgentX:Master` gains `MaxConnections` (64),
+  `OpenTimeout` (10 s), `MaxSessionsPerConnection` (16) and `MaxRegistrationsPerSession` (4,096); a refusal is event 1819.
+
 - **`SnmpTarget.MaxWalkRows` and `SnmpAgent.MaxVarbindsPerRequest`.** A walk reads at most a million objects of one
   subtree unless its target says otherwise, and an agent resolves at most 2,000 bindings of one request.
 
@@ -514,6 +518,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **A walk the agent never ends no longer grows until the manager runs out of memory.** The walk checked that object
   identifiers increased, which stops a loop and not a climb. It now stops at `MaxWalkRows` with an
   `SnmpProtocolException` that says it was cut short, after yielding the rows it read.
+
+- **A DTLS hello with a valid cookie no longer always gets a thread.** The listener had no session cap, one handshake
+  thread per hello, and a session that ended on an unexpected exception kept its slot for ever. Sessions are capped,
+  overall and per address (1620), a session is always forgotten when it ends, and one bad datagram cannot end the
+  receive loop.
+
+- **The AgentX master is bounded.** Connections were never counted, a connection that never opened a session was held
+  for ever, one connection could open sessions without end, and a description of a megabyte was kept, served and logged.
+  A session or capability description over 255 octets (RFC 2741 §6.2.1) is now answered `parseError`.
 
 - **An agent stops working on a GET or GETNEXT once the answer is `tooBig`.** It used to resolve every remaining binding
   through the requester's view for a reply that would carry none, and a request naming more bindings than
