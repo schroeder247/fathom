@@ -39,9 +39,9 @@ filters on.
 ## The same read, through the container
 
 An application does not build exchanges: this is what `FathomContext` does for you, and `context.Channels` is the
-same factory. `AddFathom()` registers the exchange, the codec, the MIB corpus and
-the channel factory; the factory mints a channel over the shared substrate, with the target's resilience
-words applied. The container needs `using Microsoft.Extensions.DependencyInjection;`.
+same factory. `AddSnmp()`, which `AddFathom()` includes, registers one `SnmpEngine` (the sockets, the engine ID, the
+v3 peers), the MIB corpus and the channel factory; the factory mints a channel from the engine, with the target's
+resilience applied. The container needs `using Microsoft.Extensions.DependencyInjection;`.
 
 <!-- snippet: tutorial-channels-by-hand-container -->
 ```csharp
@@ -62,9 +62,9 @@ core-1
 
 `SnmpTarget` is a value: where and how to reach one device. `EndPoint` may be a literal or a host name (a
 `DnsEndPoint`, resolved through discovery before the tree composes); `Version` is v1, v2c or v3; `Community`
-is a `ProtectedSecret` that renders as `***`; `User` names a USM user for v3; `Timeout`, `Retries`,
-`Deadline`, `Breaker`, `InFlight` and `Rate` are its wire words. Two targets with the same values are the
-same target.
+is a `ProtectedSecret` that renders as `***`; `User` names a USM user for v3; `Timeout` and `Retries` are its wire
+words (RFC 3413). Deadline, breaker, in-flight and rate limits are resilience, which the configuration sets per
+target and the engine applies. Two targets with the same values are the same target.
 
 ## Read by name
 
@@ -85,6 +85,7 @@ core-1 up 00:20:34.5600000
 
 ## Next steps
 
+- [Tutorial: build with the parts](../parts/index.md): the same layer climbed from the bottom, an engine to a tree.
 - [Components](../concepts/components.md): every piece used alone at its smallest, then composed.
 - [Write handlers and decorators](../how-to/handlers-and-decorators.md): change what every channel does.
 - [Test SNMP code](../how-to/test-snmp-code.md): a fake in place of the wire.

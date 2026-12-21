@@ -96,7 +96,36 @@ public sealed partial class ConfigurationPairTests
     // A map is unordered -- environments, watches and policies are keyed by name -- so a page may list them in the order
     // that teaches; a sequence keeps its order, because there it means something. Objects are compared with their keys
     // sorted, recursively; arrays as they are.
-    private static string Canonical(string json) => Sorted(System.Text.Json.Nodes.JsonNode.Parse(json))?.ToJsonString() ?? "null";
+    // Two things more make two graphs one configuration as every reader sees it: top-level Targets are the default
+    // environment's (every reader folds them there), and a Mibs section at its defaults says what no section says (a
+    // code-only MIB delegate, such as a module client's, makes the section without setting a word of it).
+    private static string Canonical(string json) => Sorted(Read(System.Text.Json.Nodes.JsonNode.Parse(json)))?.ToJsonString() ?? "null";
+
+    private static readonly string DefaultMibs =
+        System.Text.Json.Nodes.JsonNode.Parse(FathomConfiguration.ToJson(new FathomConfiguration { Mibs = new SnmpMibOptions() }))?["Mibs"]?.ToJsonString() ?? "null";
+
+    private static System.Text.Json.Nodes.JsonNode? Read(System.Text.Json.Nodes.JsonNode? node)
+    {
+        if (node is not System.Text.Json.Nodes.JsonObject graph) return node;
+        if (graph["Mibs"]?.ToJsonString() == DefaultMibs) graph.Remove("Mibs");
+        if (graph["Targets"] is System.Text.Json.Nodes.JsonObject { Count: > 0 } targets)
+        {
+            System.Text.Json.Nodes.JsonObject environments = graph["Environments"] as System.Text.Json.Nodes.JsonObject ?? [];
+            graph["Environments"] = environments;
+            if (environments[FathomConfiguration.DefaultEnvironment] is not System.Text.Json.Nodes.JsonObject held)
+            {
+                held = System.Text.Json.Nodes.JsonNode.Parse(FathomConfiguration.ToJson(new FathomConfiguration().Environment(FathomConfiguration.DefaultEnvironment, _ => { })))?["Environments"]?[FathomConfiguration.DefaultEnvironment]?.AsObject() ?? [];
+                held = (System.Text.Json.Nodes.JsonObject)held.DeepClone();
+                environments[FathomConfiguration.DefaultEnvironment] = held;
+            }
+            System.Text.Json.Nodes.JsonObject into = held["Targets"] as System.Text.Json.Nodes.JsonObject ?? [];
+            held["Targets"] = into;
+            foreach ((string name, System.Text.Json.Nodes.JsonNode? target) in targets.ToList())
+                into[name] = target?.DeepClone();
+            graph["Targets"] = new System.Text.Json.Nodes.JsonObject();
+        }
+        return graph;
+    }
 
     private static System.Text.Json.Nodes.JsonNode? Sorted(System.Text.Json.Nodes.JsonNode? node) => node switch
     {

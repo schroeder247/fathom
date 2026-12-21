@@ -56,7 +56,16 @@ docfx/
       08-export-a-template.md           Zabbix / Prometheus from a variable set; verified against a real Zabbix
       09-keep-history.md                the EF store: spool, history, retention
       10-channels-by-hand.md            the layer under the context: Oid · SnmpTarget · UdpSnmpExchange · ISnmpChannel · ISnmpChannelFactory
+    parts/                              "Build with the parts" — the second track, for the C# developer: bottom up, one layer per step
+      index.md                          the four packages (Wire < Core < Hosting < Environment) and what each step uses
+      01-values-and-targets.md          Oid · SnmpValue · Varbind · SnmpTarget · UsmUser (Fathom.Snmp.Wire)
+      02-engine-and-channel.md          SnmpEngine · CreateChannel · WithMib · ReadAsync · WalkAsync (Fathom.Snmp.Core)
+      03-typed-clients.md               SnmpV2Mib.Client · IfMib.Client: views over a channel, not disposable
+      04-decorators.md                  WithinSubtree · AsReadOnly · SnmpChannelDecorator
+      05-add-snmp.md                    AddSnmp · AddClient<T> · ConfigureChannelDefaults · keyed clients (Fathom.Snmp.Hosting)
+      06-lift-into-an-environment.md    AddFathom · the keyed client over the tree's channel · a scope read (Fathom.Snmp.Environment)
     concepts/
+      layers.md                         one engine, cheap clients, one graph: the four packages and which to reference (opens Concepts)
       components.md                     every component, usable ALONE at the smallest level, then composed — with a diagram per step
       model.md                          the vocabulary; a value is f(target, oid, time); the three axes
       where-a-fact-is-said.md           cardinality decides the source; the tree vs policies; branches union; selection is not assignment
@@ -361,6 +370,8 @@ So every learning path (the quickstarts, the tutorial, the concept and how-to or
    and handlers are taught after the reader has used the context: tutorial step 10, `concepts/components.md` and
    `concepts/channels-and-decorators.md` at the end of Concepts, and the *Advanced and extending* how-to group. A
    served lab device that an example needs is framed as lab-only scaffolding, not as the first thing to learn.
+   The one bottom-up path is the second tutorial, `parts/` (2026-12-21, the layered-SDK proposal): it sits after the
+   first in `toc.yml`, the C# quickstart links both, and it is for the developer who builds on the layers directly.
 3. **Components alone, when you get there.** `concepts/components.md` still shows each component at its smallest
    with nothing above it, then what it composes into, with one small left-to-right mermaid diagram per step (boxes
    are components, arrows the verb that composes them, ≤ 8 nodes), and each how-to page states the smallest
