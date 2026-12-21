@@ -6,6 +6,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **One SNMP engine per process (`SnmpEngine`).** The sockets, this entity's one engine ID (RFC 3411), the v3 engine cache
+  and each target's resilience pipeline now have one owner, and every channel is a cheap view minted from it
+  (`engine.CreateChannel(target)` picks the v1/v2c or v3 channel). A target's breaker is shared by every channel to it and
+  survives the channel being recreated on a reload, where before each channel built its own. A receiver with no engine
+  identity of its own, and v3 notifications, speak under the engine's identity, so the process no longer mints one per
+  receiver and another for its senders.
+
 - **PowerShell without the SDK's types.** No PowerShell page needs a `[Fathom.…]` literal any more, and a documentation
   test keeps it so: `Compare-SnmpValue` compares two reads the way `Compare-Object` does (one row per difference,
   `-ExcludeCounter` for drift rather than traffic, a recording as a side); `Send-SnmpTrap` sends a trap or an inform with

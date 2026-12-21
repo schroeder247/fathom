@@ -33,10 +33,11 @@ public sealed partial class DesignConformanceTests
     private const BindingFlags Declared =
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-    // General III.5. The one exemption is listed here, with its reason.
+    // General III.5. Each exemption is listed here, with its reason.
     private static readonly IReadOnlyDictionary<string, string> SuffixExemptions = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["UsmEngine"] = "RFC 3411 §3.1's own noun for the SNMP engine",
+        ["SnmpEngine"] = "RFC 3411 §3.1.1: the SNMP engine itself, one per SNMP entity, which every channel, sender and receiver sits on",
     };
 
     private static readonly string[] ForbiddenSuffixes = ["Manager", "Helper", "Coordinator", "Orchestrator", "Engine", "Util", "Utils", "Impl"];
