@@ -314,7 +314,7 @@ public static class FathomServiceCollectionExtensions
                 // decorator applies -- the tree and a caller asking the factory by name get the same channel.
                 // Named by its path in the tree, environment first, so a policy at any level above reaches
                 // its wire by prefix and the factory mints it over the environment's own sockets when it has them.
-                (target, path) => factory.Create(target, path),
+                (target, resilience, path) => factory.Create(target, path, resilience),
                 provider.GetService<TimeProvider>(),
                 loggers,
                 provider.GetKeyedService<IConfiguration>(FathomConfiguration.Section),

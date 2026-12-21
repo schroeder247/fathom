@@ -25,5 +25,6 @@ public interface ISnmpChannelFactory
     /// <summary>Mint a channel for a target given here and now.</summary>
     /// <param name="target">Which device.</param>
     /// <param name="path">Where the channel lives in the tree, naming its log category; the target's name when <see langword="null"/>.</param>
-    ISnmpChannel Create(SnmpTarget target, string? path = null);
+    /// <param name="resilience">How hard to try the target beyond retransmits; nothing beyond them when <see langword="null"/>.</param>
+    ISnmpChannel Create(SnmpTarget target, string? path = null, FathomTargetResilience? resilience = null);
 }

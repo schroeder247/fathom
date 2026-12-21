@@ -39,15 +39,15 @@ internal sealed class SnmpChannelFactory(
                     : $"no channel profile named '{name}' is registered; the registered names are "
                       + string.Join(", ", profiles.Keys.Order()));
 
-        return Wrap(Open(ToTarget(name, profile, options.CurrentValue.Security), null), profile);
+        return Wrap(Open(ToTarget(name, profile, options.CurrentValue.Security), null, ToResilience(profile.Channel)), profile);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "the channel is the caller's to dispose; that is the whole contract of a factory that mints per call")]
-    public ISnmpChannel Create(SnmpTarget target, string? path = null)
+    public ISnmpChannel Create(SnmpTarget target, string? path = null, FathomTargetResilience? resilience = null)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return Wrap(Open(target, path), null);
+        return Wrap(Open(target, path, resilience), null);
     }
 
     // An environment's own socket set, minted once from its Exchange words and closed with the factory; the
@@ -115,7 +115,7 @@ internal sealed class SnmpChannelFactory(
     /// The channel a target needs, from the engine's dispatcher (<see cref="SnmpEngine.CreateChannel"/>), so nothing above
     /// the factory branches on version, and a consumer holding an <see cref="ISnmpChannel"/> cannot tell which it has.
     /// </summary>
-    private ISnmpChannel Open(SnmpTarget target, string? path)
+    private ISnmpChannel Open(SnmpTarget target, string? path, FathomTargetResilience? resilience)
     {
         // A named target is resolved here if the tree did not already: discovery's answer when it has one, a
         // lookup otherwise -- the one place the SDK looks a name up on a caller's behalf.
@@ -124,7 +124,7 @@ internal sealed class SnmpChannelFactory(
         if (wire is not null) ExchangeLog.Opened(wire, target.Name, target);
         // The target's resilience -- retransmit, breaker, deadline -- sits at its exchange, beneath either channel, and
         // is the engine's: one pipeline per target's words, so a recomposed target with the same words keeps its breaker.
-        return engine.CreateChannel(target, Substrate(path), FathomResilience.Named(target, options.CurrentValue.Resilience), wire);
+        return engine.CreateChannel(target, resilience, Substrate(path), FathomResilience.Named(target, resilience, options.CurrentValue.Resilience), wire);
     }
 
     // A profile's user is a name in the Security section, resolved here as a configuration row's is: unknown, it is
@@ -151,10 +151,11 @@ internal sealed class SnmpChannelFactory(
             Timeout = channel.Timeout ?? TimeSpan.FromSeconds(5),
             Retries = channel.Retries ?? 2,
             MaxRepetitions = channel.MaxRepetitions ?? SnmpChannel.BulkRepetitions,
-            Breaker = FathomEnvironmentComposition.ToBreaker(channel.Breaker),
-            Deadline = channel.Deadline,
-            InFlight = channel.InFlight,
-            Rate = channel.Rate,
         };
     }
+
+    // A profile's resilience words, beside the target they describe.
+    private static FathomTargetResilience ToResilience(SnmpChannelOptions? channel)
+        => channel is null ? FathomTargetResilience.None
+            : new(FathomEnvironmentComposition.ToBreaker(channel.Breaker), channel.Deadline, channel.InFlight, channel.Rate);
 }

@@ -104,13 +104,13 @@ public sealed class CascadeCandidateTests
     public void The_candidate_and_the_incumbent_settle_the_same_words()
     {
         IConfiguration configuration = Configuration();
-        SnmpTarget incumbent = FathomConfiguration.Targets(FathomConfiguration.Bind(configuration.GetSection("Fathom"))).Single();
+        (SnmpTarget incumbent, FathomTargetResilience words) = FathomConfiguration.Settled(FathomConfiguration.Bind(configuration.GetSection("Fathom"))).Single();
         SnmpChannelOptions candidate = Bound(configuration, 0);
 
         Assert.Equal(incumbent.Timeout, candidate.Timeout);                                // dc-a's two seconds
         Assert.Equal(incumbent.Retries, candidate.Retries);                                // dc-a's three
-        Assert.Equal(incumbent.Deadline, candidate.Deadline);                              // the row's nine
-        Assert.Equal(incumbent.InFlight, candidate.InFlight);                              // the policy's nine
+        Assert.Equal(words.Deadline, candidate.Deadline);                              // the row's nine
+        Assert.Equal(words.InFlight, candidate.InFlight);                              // the policy's nine
 
         Assert.Equal(TimeSpan.FromSeconds(2), candidate.Timeout);                          // and the words are the ones the configuration said
         Assert.Equal(3, candidate.Retries);

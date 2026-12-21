@@ -39,7 +39,7 @@ public static class FathomEnvironmentComposition
     /// </summary>
     /// <param name="options">The graph.</param>
     /// <param name="mib">How names resolve.</param>
-    /// <param name="channels">How a target becomes something readable, given its path in the tree (<c>environment.scope.target</c>).</param>
+    /// <param name="channels">How a target becomes something readable, given its resilience words and its path in the tree (<c>environment.scope.target</c>).</param>
     /// <param name="clock">The clock the tree polls by; the system clock by default.</param>
     /// <param name="loggers">Where the tree logs, each node under its own path; silent when <see langword="null"/>.</param>
     /// <param name="configuration">The configuration the graph was bound from, so every node holds its own live section; empty when there is none.</param>
@@ -55,7 +55,7 @@ public static class FathomEnvironmentComposition
     public static FathomEnvironments Compose(
         FathomConfiguration options,
         SnmpMib mib,
-        Func<SnmpTarget, string, ISnmpQueryable> channels,
+        Func<SnmpTarget, FathomTargetResilience, string, ISnmpQueryable> channels,
         TimeProvider? clock = null,
         ILoggerFactory? loggers = null,
         IConfiguration? configuration = null,
@@ -102,7 +102,7 @@ public static class FathomEnvironmentComposition
     private static SnmpAssembly Assemble(
         FathomConfiguration options,
         SnmpMib mib,
-        Func<SnmpTarget, string, ISnmpQueryable> channels,
+        Func<SnmpTarget, FathomTargetResilience, string, ISnmpQueryable> channels,
         TimeProvider? clock,
         ILoggerFactory? loggers,
         IConfiguration configuration,
@@ -242,7 +242,7 @@ public static class FathomEnvironmentComposition
         /// <summary>What a device said it is, when the root has asked it; <see langword="null"/> until then.</summary>
         public Func<string, string, SnmpDeviceIdentity?> Identify { get; init; } = static (_, _) => null;
 
-        public Func<SnmpTarget, string, ISnmpQueryable>? Channels { get; init; }
+        public Func<SnmpTarget, FathomTargetResilience, string, ISnmpQueryable>? Channels { get; init; }
         public TimeProvider? Clock { get; init; }
         public ILoggerFactory? Loggers { get; init; }
         public FathomMetrics? Metrics { get; init; }
@@ -467,7 +467,7 @@ public static class FathomEnvironmentComposition
         // The tree settled the device; the policies in force here enforce over it, root first.
         ImmutableList<Level> path = levels.Add(new Level(row.Policies, row.Exempt, here, row.Interval, row.Stagger, SnmpReach.Row));
         IReadOnlyList<FathomPolicy> inForce = FathomPolicies.InForce(context.Policies, path.Select(level => (level.Policies, level.Exempt, level.Here)), here);
-        FathomShaping shaped = FathomPolicies.Apply(inForce, settled, context.Audit);
+        FathomShaping shaped = FathomPolicies.Apply(inForce, settled, ToResilience(reach), context.Audit);
         if (shaped.Denied)
         {
             if (context.Audit is { } audit) FathomLog.PolicyDenied(audit, shaped.Applied[^1], settled.Name);
@@ -521,7 +521,7 @@ public static class FathomEnvironmentComposition
         // One channel for the target, shared by every variable beneath it -- which is what lets a target's
         // branches batch into one PDU rather than one datagram each. Named by its path, environment first, so
         // the factory can mint it over the environment's own sockets when it has them.
-        ISnmpQueryable reached = (context.Channels ?? throw new InvalidOperationException("the walk was asked for nodes without a way to reach them"))(target, path);
+        ISnmpQueryable reached = (context.Channels ?? throw new InvalidOperationException("the walk was asked for nodes without a way to reach them"))(target, settled.Shaped.Resilience, path);
         ISnmpQueryable channel = reached;
         // Its reads are logged where it is built, under its own path, so instrumentation arrives by composition.
         if (context.Loggers is { } loggers)
@@ -562,7 +562,7 @@ public static class FathomEnvironmentComposition
             path,
             settled.Section,
             context.Metrics)
-        { CompositionKey = key, Wire = reached as ISnmpChannel, LeaveOpen = true };      // the root's, which closes its channel
+        { CompositionKey = key, Wire = reached as ISnmpChannel, LeaveOpen = true, Resilience = settled.Shaped.Resilience };      // the root's, which closes its channel
         node.Composed(FathomPull.Settle(polled.Select(entry => entry.Declared.Variable), mib), settled.Shaped.Cadence, settled.Shaped.Armed,
             InForce(settled, polled));
         return node;
@@ -644,13 +644,13 @@ public static class FathomEnvironmentComposition
 
     /// <summary>Every target a graph declares, at whatever depth, settled exactly as the tree settles them — without building the tree.</summary>
     /// <param name="options">The graph.</param>
-    internal static IEnumerable<SnmpTarget> Targets(FathomConfiguration options)
+    internal static IEnumerable<(SnmpTarget Target, FathomTargetResilience Resilience)> Targets(FathomConfiguration options)
     {
-        List<SnmpTarget> targets = [];
+        List<(SnmpTarget, FathomTargetResilience)> targets = [];
         Composing context = Composing.Of(options, SnmpMib.Default, new ConfigurationBuilder().Build(), null, null, null);
         Walk(options, context, (settled, _) =>
         {
-            targets.Add(settled.Shaped.Target);
+            targets.Add((settled.Shaped.Target, settled.Shaped.Resilience));
             return null;
         });
         return targets;
@@ -850,6 +850,11 @@ public static class FathomEnvironmentComposition
             }),
             StringComparer.Ordinal);
 
+    /// <summary>The resilience words the tree settled for a row: its breaker, deadline, limits and named pipelines.</summary>
+    /// <param name="reach">The reach words, the row's over the levels above.</param>
+    internal static FathomTargetResilience ToResilience(SnmpReach reach)
+        => new(ToBreaker(reach.Breaker), reach.Deadline, reach.InFlight, reach.Rate) { Pipelines = reach.Resilience ?? [] };
+
     /// <summary>A row as the target it describes, with the reach words as the tree settled them and the defaults where nothing spoke.</summary>
     /// <param name="key">The row's key: its name, and its address when it states none.</param>
     /// <param name="options">The row.</param>
@@ -878,11 +883,6 @@ public static class FathomEnvironmentComposition
             Timeout = reach.Timeout ?? TimeSpan.FromSeconds(5),
             Retries = reach.Retries ?? 2,
             MaxRepetitions = reach.MaxRepetitions ?? SnmpChannel.BulkRepetitions,
-            Breaker = ToBreaker(reach.Breaker),
-            Deadline = reach.Deadline,
-            InFlight = reach.InFlight,
-            Rate = reach.Rate,
-            Resilience = reach.Resilience ?? [],
 
             // Named, not inlined: a credential belongs in one place, and several targets sharing an
             // operator account should share one row rather than repeating a passphrase per device.
