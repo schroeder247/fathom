@@ -6,7 +6,7 @@ put the switch's address in the configuration, and nothing else changes.
 
 ## Prerequisites
 
-- [Install](install.md): a project referencing `src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj`.
+- [Install](install.md): a project referencing `src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj`, which brings the layers beneath it.
 - `using Fathom; using Fathom.Snmp; using System.Net;` at the top of `Program.cs`.
 
 ## 1. A device to talk to (lab only)

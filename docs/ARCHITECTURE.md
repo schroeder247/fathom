@@ -16,7 +16,7 @@ Fathom.Snmp.Templates               export what a device implements: Zabbix, Pro
 Fathom.Snmp.Store                   history as a pipeline stage (EF Core)
 Fathom.Snmp.Analysis                spikes and change points over the plane (ML.NET), and the `spikes` sink
 Fathom.Snmp.AspNetCore              `MapFathom()`: the control plane and the data plane as minimal API endpoints
-Fathom.Snmp.PowerShell              the shell surface — twenty-nine cmdlets and the `Fathom:` drive over the context (the session's root: a host over a configuration manager)
+Fathom.Snmp.PowerShell              the shell surface — the cmdlets, over the session's one context (the session's root: a host over a configuration manager)
 Fathom.Snmp.Cli                     the `fathom` command line: task-named commands (get, walk, table, set, …) that mirror the cmdlets
 ```
 
@@ -24,7 +24,7 @@ The projects below the gap are tiers *over* the SDK, not parts of it: each is a 
 and keeping them separate is what keeps a YAML serializer, EF Core and the PowerShell contract out of the
 core's dependency graph.
 
-Dependencies point one way: `Core -> Wire -> Asn`. Nothing points back.
+Dependencies point one way: `Environment -> Hosting -> Core -> Wire -> Asn`. Nothing points back.
 
 ## Fathom.Snmp.Asn — the encoding
 
@@ -49,7 +49,7 @@ Dependencies point one way: `Core -> Wire -> Asn`. Nothing points back.
 | `SnmpText.cs`, `DisplayHint.cs` | RFC 2579 DISPLAY-HINT rendering. |
 | `SnmpAddress.cs`, `TrapV1Translation.cs`, `SnmpNotificationPreamble.cs` | Endpoint description, and RFC 3584 v1→v2c trap translation (the preamble OIDs are internal; their public name is `Fathom.SnmpNotifications`). |
 
-## Fathom.Snmp.Core — the tree
+## Fathom.Snmp.Core, Hosting and Environment — the parts, the graph and the tree
 
 Three assemblies, one namespace (`Fathom`), fenced by `DesignConformanceTests.Each_layer_references_nothing_above_it`:
 `Fathom.Snmp.Core` holds the SNMP parts (channels, engine, MIBs, agent and notification applications, resilience);
@@ -123,7 +123,7 @@ cannot name the tree. The source map below lists all three; a `Hosting/` path is
 | `Hosting/FathomConfiguration.cs` | The graph: the root's sections, plus `FathomEnvironmentOptions`, `SnmpMibOptions`, `FathomScopeOptions`, `SnmpTargetOptions`, `SnmpChannelOptions`, `SnmpVariableOptions`, `FathomWatchOptions` (policies in `FathomPolicy.cs`, sinks in `FathomSinkOptions.cs`). |
 | `Hosting/FathomSettlement.cs` | **The one walk.** Every row settled — reach cascaded, policies applied, identity checked, pulls decided — and handed to whatever the caller makes of it: the factory's declared target, a listing, the validator, the tree. Builds no node. |
 | `FathomEnvironmentComposition.cs` | Graph → tree, over the settlement's walk. Switches over the generated section enum with **no discard arm**, so a new section is `CS8509` until an arm names what composes it. |
-| `Hosting/FathomConfiguration.Binding.cs`, `FathomConfiguration.Build.cs` | `Bind` / `Declared` / `Settled`, `Build` (the tree, so it sits above), and the pivot: `ToDictionary`, `ToJson`, `ToConfiguration(IDictionary)`, `Bind(IDictionary)`. **No key is written here** — section names are property names, bound by the framework's source-generated binder. |
+| `Hosting/FathomConfiguration.Binding.cs`, `FathomEnvironments.Build.cs` | `Bind` / `Declared` / `Settled`, `Build` (the tree, so it sits above), and the pivot: `ToDictionary`, `ToJson`, `ToConfiguration(IDictionary)`, `Bind(IDictionary)`. **No key is written here** — section names are property names, bound by the framework's source-generated binder. |
 | `Hosting/FathomOptionsValidation.cs` | The recursive graph validator. Written, not generated: scopes nest, and `[OptionsValidator]` refuses a circular type reference. Reports the path — `Fathom:Environments:lab:Scopes:dc-a:Scopes:rack-3:Targets`. |
 | `Hosting/SnmpServiceCollectionExtensions.cs` | `AddSnmp` and the `AddSnmp*` verbs (`AddSnmpTarget`, `AddSnmpClient`, `AddSnmpAgent`, `AddSnmpNotificationReceiver`, `AddSnmpNotificationSender`, `AddSnmpChannelDecorator`): the devices, without the tree. |
 | `FathomServiceCollectionExtensions.cs` | `AddFathom`: `AddSnmp` plus the tree, the plane, the sinks, the health check and the tree's hosted half. |

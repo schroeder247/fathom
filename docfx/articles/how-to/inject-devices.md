@@ -9,7 +9,7 @@ as `[FromKeyedServices("github")] HttpClient` is.
 
 - A host with a service collection: `WebApplication.CreateBuilder(args)`, `Host.CreateApplicationBuilder(args)`, or a
   bare `ServiceCollection`.
-- The `Fathom` package (and `Fathom.Snmp.AspNetCore` for `MapFathom()` in §6), with `using Fathom;`, `using Fathom.Mibs;`
+- The `Fathom.Snmp.Environment` package (and `Fathom.Snmp.AspNetCore` for `MapFathom()` in §6), with `using Fathom;`, `using Fathom.Mibs;`
   and `using Microsoft.Extensions.DependencyInjection;`.
 - For the typed client: a compiled module, `AcmeFanMib`, declared as in [MIBs as types](../reference/mibs-as-types.md#any-module-one-line).
 - **Minimum:** `AddFathom()` and one target; every other line on this page is optional.
