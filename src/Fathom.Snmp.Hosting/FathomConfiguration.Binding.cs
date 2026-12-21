@@ -42,10 +42,10 @@ public sealed partial class FathomConfiguration
         ArgumentNullException.ThrowIfNull(claimed);
 
         var options = new FathomConfiguration();
-        // Strict: a key the graph does not have is a typo, and the framework's own switch refuses it naming
-        // the key -- so `Objcets:` fails here rather than watching nothing. A section another part claimed is that
-        // part's to bind (CONVENTIONS §2b), so the core binds the rest.
-        FathomClaimedSection.Unclaimed(section, claimed).Bind(options, binder => binder.ErrorOnUnknownConfiguration = true);
+        // Strict: a key the graph does not have is a typo, refused naming every one by its path -- so `Objcets:` fails
+        // here rather than watching nothing. A section another part claimed is that part's to bind (CONVENTIONS §2b), so
+        // the core binds the rest.
+        FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(section, claimed), options);
 
         // Checked here, not at the first poll. An unparseable endpoint or a variable with no Objects is a
         // typo, and a typo should stop a deployment starting -- with the path to it -- rather than make one

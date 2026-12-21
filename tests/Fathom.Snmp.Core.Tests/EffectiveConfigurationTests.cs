@@ -225,6 +225,36 @@ public sealed class EffectiveConfigurationTests
         Assert.Contains("corp/hq/rtr-1 and corp/nyc/rtr-1", said.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A word that cannot be used is refused at the key that holds it (beta CFG-012): an object no MIB defines in a policy's
+    /// Add, a rule that does not compile, a user nobody declares said at the environment. Each said only its own words --
+    /// "no loaded MIB defines 'cpmCPUTotal5minRev'", the expression library's, the target by its address.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        { "Fathom": {
+            "Policies": { "cisco-cpu": { "Add": { "Variables": [ { "Name": "cpu", "Objects": [ "cpmCPUTotal5minRev" ] } ] } } },
+            "Environments": { "lab": { "Community": "hq-ro", "Policies": [ "cisco-cpu" ], "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }
+        """, "Fathom:Policies:cisco-cpu")]
+    [InlineData("""
+        { "Fathom": {
+            "Watches": { "ports": { "Rules": [ { "When": "Value == \"down\"", "Level": "Warning", "Message": "down" } ] } },
+            "Environments": { "lab": { "Community": "hq-ro", "Variables": [ { "Name": "p", "Objects": [ "ifOperStatus" ] } ], "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }
+        """, "Fathom:Watches:ports:Rules:0:When")]
+    [InlineData("""
+        { "Fathom": { "Environments": { "dc": { "Version": "V3", "User": "net-ops", "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }
+        """, "the environment dc names USM user 'net-ops' for target 'core-1'")]
+    public async Task A_word_that_cannot_be_used_is_refused_at_its_key(string json, string said)
+    {
+        Exception refused = await Assert.ThrowsAnyAsync<Exception>(async () =>
+        {
+            await using FathomContext context = FathomContext.From(FathomConfiguration.Bind(Section(json)));
+            _ = context.Environments.Targets.Count;
+        });
+
+        Assert.True(refused.Message.Contains(said, StringComparison.Ordinal), refused.ToString());
+    }
+
     private static IConfigurationSection Section(string json)
         => new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json))).Build().GetSection("Fathom");
 

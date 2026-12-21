@@ -304,9 +304,12 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
         Dictionary<string, string?> candidate = Flat(_configuration!);
         bool emptied = !candidate.Values.Any(value => value is not null) || FilesEmptied();
         Exception? fault = emptied && _good.HasValues
-            ? new InvalidOperationException(
-                "the followed configuration is now empty -- its file deleted, unreadable, or without a Fathom root; "
-                + "the last good configuration stays live until a configuration is saved there again")
+            ? Unparsed() is { } unparsed
+                ? new InvalidOperationException(
+                    $"{unparsed}; the last good configuration stays live until the file parses again")
+                : new InvalidOperationException(
+                    "the followed configuration is now empty -- its file deleted, unreadable, or without a Fathom root; "
+                    + "the last good configuration stays live until a configuration is saved there again")
             : Validate(candidate);
 
         if (fault is not null)
@@ -327,6 +330,33 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
     // the root -- whatever the layers over it still say: one environment variable is not a configuration the file meant.
     private bool FilesEmptied()
         => _files.Length > 0 && _files.All(file => !file.GetChildKeys([], FathomConfiguration.Section).Any());
+
+    // A followed file saved so that it does not parse reloads to nothing, and the framework keeps why to itself; read it
+    // again, with a provider of its own, for the parser's reason and where (beta PS-005: it was said to be "now empty").
+    private string? Unparsed()
+    {
+        foreach (FileConfigurationProvider file in _files)
+        {
+            if (file.Source is not { FileProvider: { } files, Path: { } path, Optional: false } source
+                || files.GetFileInfo(path) is not { Exists: true, PhysicalPath: var physical } info) continue;
+            try
+            {
+                using var probe = (FileConfigurationProvider)source.Build(new ConfigurationBuilder());
+                using Stream text = info.CreateReadStream();
+                probe.Load(text);
+            }
+            catch (Exception unread) when (unread is FormatException or InvalidDataException or InvalidOperationException or IOException
+                or System.Text.Json.JsonException)
+            {
+                var said = new List<string>();
+                for (Exception? layer = unread; layer is not null; layer = layer.InnerException)
+                    if (layer.Message.TrimEnd('.') is { Length: > 0 } message && !said.Exists(earlier => earlier.Contains(message, StringComparison.Ordinal))) said.Add(message);
+                return $"'{physical ?? path}' does not parse: {string.Join(": ", said)}";
+            }
+        }
+
+        return null;
+    }
 
     private Exception? Validate(Dictionary<string, string?> candidate)
     {

@@ -70,7 +70,7 @@ public static class SnmpServiceCollectionExtensions
         // A section another part of Fathom claimed (AddFathomSection) is that part's to bind; the core binds the rest.
         services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, section));
         Validated(services.AddOptions<FathomConfiguration>().Configure<IEnumerable<FathomClaimedSection>>((graph, claimed) =>
-            FathomClaimedSection.Unclaimed(section, claimed.Select(claim => claim.Name)).Bind(graph, binder => binder.ErrorOnUnknownConfiguration = true)));
+            FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(section, claimed.Select(claim => claim.Name)), graph)));
         // The configuration itself, by its name, so every node the tree composes holds its own live section --
         // and [FromKeyedServices("Fathom")] IConfiguration injects it.
         services.TryAddKeyedSingleton(FathomConfiguration.Section, section);
@@ -138,8 +138,7 @@ public static class SnmpServiceCollectionExtensions
             services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(provider =>
                 new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, provider.GetRequiredService<IConfiguration>()));
             Validated(services.AddOptions<FathomConfiguration>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>>((graph, root, claimed) =>
-                FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name))
-                    .Bind(graph, binder => binder.ErrorOnUnknownConfiguration = true)));
+                FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name)), graph)));
             services.TryAddKeyedSingleton<IConfiguration>(FathomConfiguration.Section, (provider, _) => provider.GetRequiredService<IConfiguration>().GetSection(FathomConfiguration.Section));
         }
 
