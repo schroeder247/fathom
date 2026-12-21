@@ -476,7 +476,7 @@ public static class FathomPolicies
             MaxRepetitions = set.MaxRepetitions ?? target.MaxRepetitions,
         }, resilience with
         {
-            Breaker = FathomEnvironmentComposition.ToBreaker(set.Breaker) ?? resilience.Breaker,
+            Breaker = FathomSettlement.ToBreaker(set.Breaker) ?? resilience.Breaker,
             Deadline = set.Deadline ?? resilience.Deadline,
             InFlight = set.InFlight ?? resilience.InFlight,
             Rate = set.Rate ?? resilience.Rate,

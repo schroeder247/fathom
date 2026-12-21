@@ -83,12 +83,12 @@ public sealed partial class FathomContext
     {
         ArgumentException.ThrowIfNullOrEmpty(target);
         // The running tree's own discovery answers, so a target a sweep, a service or an exploration found is settled too.
-        IReadOnlyList<(string Path, FathomEnvironmentComposition.SnmpSettled Settled)> all = FathomEnvironmentComposition.Settled(Configuration, Mib, Environments.Discovered);
-        (string path, FathomEnvironmentComposition.SnmpSettled settled) = all.FirstOrDefault(one => string.Equals(one.Path, target, StringComparison.OrdinalIgnoreCase));
+        IReadOnlyList<(string Path, FathomSettlement.SnmpSettled Settled)> all = FathomSettlement.Settled(Configuration, Mib, Environments.Discovered);
+        (string path, FathomSettlement.SnmpSettled settled) = all.FirstOrDefault(one => string.Equals(one.Path, target, StringComparison.OrdinalIgnoreCase));
         if (settled is null)
         {
             // By name, a name one target has: one several share says none of them (beta CFG-005), so it is refused with their paths.
-            (string Path, FathomEnvironmentComposition.SnmpSettled Settled)[] named =
+            (string Path, FathomSettlement.SnmpSettled Settled)[] named =
                 [.. all.Where(one => string.Equals(one.Settled.Shaped.Target.Name, target, StringComparison.OrdinalIgnoreCase))];
             if (named.Length > 1)
                 throw new KeyNotFoundException($"'{target}' names {named.Length} targets, at {string.Join(", ", named.Select(one => one.Path))}; ask for one by its path");
@@ -139,12 +139,12 @@ public sealed partial class FathomContext
 
         // The cadence: the policy's when one enforces it, else the nearest level that says it -- the default for a
         // variable that names none of its own (a variable's own interval wins over the tree's, as config-file.md says).
-        foreach ((string word, Func<FathomEnvironmentComposition.Level, TimeSpan?> said, TimeSpan? policy) in
-            (ReadOnlySpan<(string, Func<FathomEnvironmentComposition.Level, TimeSpan?>, TimeSpan?)>)[
+        foreach ((string word, Func<FathomSettlement.Level, TimeSpan?> said, TimeSpan? policy) in
+            (ReadOnlySpan<(string, Func<FathomSettlement.Level, TimeSpan?>, TimeSpan?)>)[
                 (nameof(FathomPollOverrides.Interval), static level => level.Interval, settled.Shaped.Cadence?.Interval),
                 (nameof(FathomPollOverrides.Stagger), static level => level.Stagger, settled.Shaped.Cadence?.Stagger)])
         {
-            FathomEnvironmentComposition.Level? nearest = settled.Levels.LastOrDefault(level => said(level) is not null) is { Origin: not null } found ? found : null;
+            FathomSettlement.Level? nearest = settled.Levels.LastOrDefault(level => said(level) is not null) is { Origin: not null } found ? found : null;
             settings.Add(policy is { } enforcedCadence
                 ? new(word, Text(enforcedCadence), enforced.GetValueOrDefault(word) ?? "a policy")
                 : nearest is { } level ? new(word, Text(said(level)), level.Origin!) : new(word, null, "default"));
@@ -156,9 +156,9 @@ public sealed partial class FathomContext
         // row, or appended by a policy -- and the cadence it is pulled at: a policy's where one enforces it over the
         // variable's (beta CFG-003: the variable's own was reported while the policy's ran), else the variable's, else the tree's.
         var polled = new Dictionary<string, (string Value, string Origin)>(StringComparer.OrdinalIgnoreCase);
-        foreach (FathomEnvironmentComposition.Pulled pulled in settled.Pulls)
+        foreach (FathomSettlement.Pulled pulled in settled.Pulls)
         {
-            FathomEnvironmentComposition.Declared declared = pulled.Declared;
+            FathomSettlement.Declared declared = pulled.Declared;
             string cadence = pulled.Interval is { } interval ? $"every {Text(interval)}" : "at the tree's cadence";
             if (pulled.IntervalBy is { } by)
                 cadence += declared.Variable.Interval is { } own && own != pulled.Interval ? $" ({by}; the variable says every {Text(own)})" : $" ({by})";
@@ -176,8 +176,8 @@ public sealed partial class FathomContext
             settings.Add(new($"Policies:{armed.Name}", "armed: applied while its Observed condition holds", Assigned(settled.Levels, armed.Name)));
         return settings;
 
-        static string Assigned(System.Collections.Immutable.ImmutableList<FathomEnvironmentComposition.Level> levels, string policy)
-            => FathomEnvironmentComposition.AssignedAt(levels, policy) is "a variable" ? "assigned on a variable" : $"assigned at {FathomEnvironmentComposition.AssignedAt(levels, policy)}";
+        static string Assigned(System.Collections.Immutable.ImmutableList<FathomSettlement.Level> levels, string policy)
+            => FathomSettlement.AssignedAt(levels, policy) is "a variable" ? "assigned on a variable" : $"assigned at {FathomSettlement.AssignedAt(levels, policy)}";
     }
 
     // A secret, by its classification, as the redactor renders it; anything else as it stands.

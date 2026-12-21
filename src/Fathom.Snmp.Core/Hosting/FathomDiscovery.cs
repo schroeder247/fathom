@@ -27,7 +27,7 @@ namespace Fathom;
 /// Its release is synchronous — it stops following the network, the configuration and each source's change
 /// token — so it is <see cref="IDisposable"/>, the shape a container disposes either way. The container that
 /// holds it still needs <c>await using</c>: the framework's resolver beneath it releases only asynchronously
-/// (see <see cref="FathomServiceCollectionExtensions.AddFathom(Microsoft.Extensions.DependencyInjection.IServiceCollection, Func{SnmpMib, SnmpMib})"/>).
+/// (see <see cref="SnmpServiceCollectionExtensions.AddSnmp(Microsoft.Extensions.DependencyInjection.IServiceCollection, Func{SnmpMib, SnmpMib})"/>).
 /// </para>
 /// </remarks>
 public sealed class FathomDiscovery : IDisposable
@@ -159,7 +159,7 @@ public sealed class FathomDiscovery : IDisposable
             EndPoint[] endpoints;
             // A neighbour source is learned by exploring the tree (FathomEnvironments.ExploreAsync), not resolved
             // here: the resolver has no device to ask. Until then it names nothing, which composes as nothing.
-            if (service.StartsWith(FathomEnvironments.NeighborScheme, StringComparison.OrdinalIgnoreCase)) return false;
+            if (service.StartsWith(FathomDiscoverOptions.NeighborScheme, StringComparison.OrdinalIgnoreCase)) return false;
             if (SnmpNetworkEndpoints.TryParse(service, out IPNetwork network))
             {
                 // A network is swept here, not resolved: it names every address in it, and never changes.

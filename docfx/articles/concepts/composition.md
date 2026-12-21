@@ -108,8 +108,9 @@ By hand you own the lifetime and the wiring. The container adds five things you 
 4. **The shared wire.** One `UdpSnmpExchange` for every channel, one `FathomRateLimits` for every target's
    `Rate` and `InFlight`, one `ISnmpChannelFactory` that applies the target's `Retries`, `Breaker` and
    `Deadline` at its exchange and wraps every channel with the MIB and the registered decorators.
-5. **Hosting.** `FathomHostedConfiguration` starts with the host: the plane observes, the agents bind, the
-   receivers open when the host starts, never when the first consumer asks. The health check `fathom` reports
+5. **Hosting.** What the configuration declares runs with the host: the agents bind and the receivers open
+   (registered by `AddSnmp`), then the tree composes and the plane observes (registered by `AddFathom`), when the
+   host starts, never when the first consumer asks. The health check `fathom` reports
    the fold of every poll's `FathomPollStatus`.
 
 ## Named things are keyed services
