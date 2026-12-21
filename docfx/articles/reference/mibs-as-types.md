@@ -136,7 +136,8 @@ AcmeFanMib.Client fan = context.Environments.Targets["fan-1"].GetClient<AcmeFanM
 ```
 
 The client reads over the target's own channel — its settled reach, its policies, its environment's sockets — and
-borrows it: disposing the client leaves the wire the tree polls over. In a container, a client is injected by the
+is a view over it: a client owns nothing and is not disposable, as a gRPC client is not, so the tree keeps the wire it
+polls over. In a container, a client is injected by the
 device's name, keyed, as Microsoft now advises for `HttpClient` too; SNMP is that case, since many devices implement
 one module:
 
@@ -167,22 +168,23 @@ IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEn
 ```
 
 A name means one device: the target the configuration names `fan-1`, or the one `bench` declares in code (a file's
-top-level `Targets: bench:` says the same), minted by `factory.Create<AcmeFanMib.Client>("bench")` too. A name two
+top-level `Targets: bench:` says the same). A name two
 targets share is refused, and one none has says so. Registering the client teaches the container's MIB the module, so
 the configuration, the plane and the shell name its objects too; the target's builder takes `AddDecorator` for that
-device's channels only. Without a container or a tree, a client is built over any channel, and owns it:
+device's channels only. Without a container or a tree, a client is built over any channel, which stays yours to
+dispose:
 
 <!-- snippet: mibs-as-types-client -->
 ```csharp
-await using var fans = new AcmeFanMib.Client(channel);                                           // any channel, one built by hand included
+var fans = new AcmeFanMib.Client(channel);                                                       // a view over any channel; the channel stays yours to dispose
 IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry> rows = await fans.GetAcmeFanTableAsync();   // keyed by (tray, slot)
 AcmeFanMib.AcmeFanEntry fan = await fans.GetAcmeFanEntryAsync(2, 5);                             // one row, by its INDEX
 await foreach (SnmpVariableSample sample in fans.WalkAsync(AcmeFanMib.AcmeFanTable))
     Console.WriteLine(sample);                                                                   // prints: acmeFanSpeed.2.5 = 4200
 ```
 
-**What the module does not know.** A client is a channel, so everything a channel does stays on it: an object no
-compiled module defines is read as any channel reads it, named as far as the MIB knows — the untyped call on the same
+**What the module does not know.** A client reads as a channel does, and the rest of the channel is its `Channel` (a
+SET, the target): an object no compiled module defines is read as any channel reads it, named as far as the MIB knows — the untyped call on the same
 client, as `GetStringAsync` is on a typed `HttpClient`'s. Against a device that also answers a board revision under
 ACME's arc:
 
@@ -220,10 +222,7 @@ they're sent rather than read. Either way the answer is already there, so asking
 IFathomTargetNode core = context.Environments.Targets["core-1"];
 bool compliant = core.Implements<IfMib.IIfCompliance3>();                         // what the device said when it was identified
 if (core.TryAs(out IfMib.IIfGeneralInformationGroup? interfaces))                 // IF-MIB's client, as the group it implements
-{
-    await using var lent = (IfMib.Client)interfaces;
     return await interfaces.GetIfNumberAsync();
-}
 ```
 
 `TryAs` mints the client over the target's own channel, borrowed as `GetClient` does, and only when the device

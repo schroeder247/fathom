@@ -34,7 +34,8 @@ public sealed class MibClientTests
         await using ISnmpListener tray = FanTray();
         await using var exchange = new UdpSnmpExchange();
 
-        await using var fans = new AcmeFanMib.Client(new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = tray.EndPoint }, exchange, new BerSnmpCodec()));
+        await using var channel = new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = tray.EndPoint }, exchange, new BerSnmpCodec());
+        var fans = new AcmeFanMib.Client(channel);
 
         Assert.Equal("chassis-7", await fans.GetAcmeFanChassisAsync());
         IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry> rows = await fans.GetAcmeFanTableAsync();
@@ -54,7 +55,8 @@ public sealed class MibClientTests
     {
         await using ISnmpListener tray = FanTray();
         await using var exchange = new UdpSnmpExchange();
-        await using var fans = new AcmeFanMib.Client(new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = tray.EndPoint }, exchange, new BerSnmpCodec()));
+        await using var channel = new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = tray.EndPoint }, exchange, new BerSnmpCodec());
+        var fans = new AcmeFanMib.Client(channel);
 
         Assert.Equal(["enterprises.99999.9.0 = rev-b"], await fans.WalkAsync("1.3.6.1.4.1.99999.9").Select(sample => sample.ToString()).ToListAsync());
     }
@@ -79,7 +81,7 @@ public sealed class MibClientTests
         await using var exchange = new UdpSnmpExchange();
         ISnmpChannel channel = new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = tray.EndPoint }, exchange, new BerSnmpCodec()).WithMib(known).AsReadOnly();
 
-        await using var fans = new AcmeFanMib.Client(channel);
+        var fans = new AcmeFanMib.Client(channel);
         List<string> walked = await fans.WalkAsync("1.3.6.1.4.1.99999").Select(sample => sample.Object.Name).ToListAsync();
 
         Assert.Contains("acmeFanSpeed.2.5", walked);                                                 // the client's module
@@ -97,7 +99,7 @@ public sealed class MibClientTests
         await using ISnmpListener tray = FanTray();
         using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("fan-1", tray.EndPoint.ToString())));
 
-        await using AcmeFanMib.Client fan = context.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();
+        AcmeFanMib.Client fan = context.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();
 
         Assert.Equal(4200u, (await fan.GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
         Assert.Equal(["acmeFanSpeed.2.5 = 4200"], await fan.WalkAsync(AcmeFanMib.AcmeFanTable).Select(sample => sample.ToString()).ToListAsync());
@@ -124,7 +126,7 @@ public sealed class MibClientTests
         Assert.Equal(4200u, tables["fan-1"][(2, 5)].AcmeFanSpeed);
     }
 
-    /// <summary>A client the tree lends borrows the node's channel: disposing the client leaves the wire the node polls over.</summary>
+    /// <summary>A client the tree mints is a view over the node's channel: it owns nothing, so it has nothing to dispose.</summary>
     [Fact]
     public async Task A_client_minted_by_a_node_leaves_the_nodes_channel_open()
     {
@@ -133,10 +135,10 @@ public sealed class MibClientTests
         var wire = new DisposalWitness(new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = tray.EndPoint }, exchange, new BerSnmpCodec()));
         await using var node = new FathomTargetNode(wire.Target, wire);
 
-        await using (node.GetClient<AcmeFanMib.Client>())
-        {
-        }
+        AcmeFanMib.Client fan = node.GetClient<AcmeFanMib.Client>();
 
+        Assert.IsNotAssignableFrom<IAsyncDisposable>(fan);
+        Assert.Equal(4200u, (await fan.GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
         Assert.False(wire.Disposed);
     }
 
@@ -291,11 +293,12 @@ public sealed class MibClientTests
             .AddDecorator(channel => channel.AsReadOnly());
         await using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         AcmeFanMib.Client keyed = provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1");
-        AcmeFanMib.Client minted = provider.GetRequiredService<ISnmpChannelFactory>().Create<AcmeFanMib.Client>("fan-1");
+        await using ISnmpChannel channel = provider.GetRequiredService<ISnmpChannelFactory>().Create("fan-1");
+        var minted = new AcmeFanMib.Client(channel);
 
         Assert.Equal("chassis-7", await keyed.GetAcmeFanChassisAsync());
         Assert.Equal(4200u, (await minted.GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
-        await Assert.ThrowsAsync<SnmpRefusedException>(async () => await minted.SetAsync([new Varbind(AcmeFanMib.AcmeFanChassis.Instance.ToOid(), SnmpValue.OctetString("x"u8.ToArray()))]).ToListAsync());
+        await Assert.ThrowsAsync<SnmpRefusedException>(async () => await minted.Channel.SetAsync([new Varbind(AcmeFanMib.AcmeFanChassis.Instance.ToOid(), SnmpValue.OctetString("x"u8.ToArray()))]).ToListAsync());
         Assert.Null(provider.GetService<AcmeFanMib.Client>());
     }
 
@@ -309,7 +312,8 @@ public sealed class MibClientTests
     {
         await using ISnmpListener tray = FanTray();
         await using var exchange = new UdpSnmpExchange();
-        await using var fans = new AcmeFanMib.Client(new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = tray.EndPoint }, exchange, new BerSnmpCodec()));
+        await using var channel = new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = tray.EndPoint }, exchange, new BerSnmpCodec());
+        var fans = new AcmeFanMib.Client(channel);
 
         SnmpTable table = await fans.TableAsync("acmeFanTable");
         SnmpVariableSet read = await fans.ReadAsync(["acmeFanChassis.0"]);
@@ -337,7 +341,8 @@ public sealed class MibClientTests
         await using ISnmpListener agent = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"u8.ToArray()))], SnmpMib.Default).Serve();
         await using var exchange = new UdpSnmpExchange();
 
-        await using var system = new SnmpV2Mib.Client(new SnmpChannel(new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint }, exchange, new BerSnmpCodec()));
+        await using var channel = new SnmpChannel(new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint }, exchange, new BerSnmpCodec());
+        var system = new SnmpV2Mib.Client(channel);
 
         Assert.Equal("core-1", await system.GetSysNameAsync());
         Assert.Same(SnmpV2Mib.Module, SnmpV2Mib.Client.Definition);

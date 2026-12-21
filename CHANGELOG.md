@@ -995,6 +995,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **A module client is a view, not a channel.** `AcmeFanMib.Client` holds its channel (`fans.Channel`) and reads
+  through it, but is no longer an `ISnmpChannel` and is not disposable: drop `await using` on clients and dispose the
+  channel you made (`await using var channel = …; var fans = new AcmeFanMib.Client(channel);`). Reads, walks, typed
+  methods and names stay on the client; a SET goes through `fans.Channel.SetAsync(…)`. `factory.Create<TClient>(name)`
+  and `factory.Create<TClient>(target)` are removed: write `new AcmeFanMib.Client(factory.Create(name))` and keep the
+  channel. Generated method names no longer dodge channel members, so a module object called `next` reads as
+  `GetNextAsync`.
 - **Core is three packages.** `Fathom.Snmp.Core` keeps the SNMP parts (engine, channels, MIBs, agent and notification
   applications, resilience) and takes no hosting dependency; `Fathom.Snmp.Hosting` holds the options graph, `AddSnmp`
   and keyed clients; `Fathom.Snmp.Environment` holds the tree, the plane, watches, policies, sinks and `AddFathom`. All

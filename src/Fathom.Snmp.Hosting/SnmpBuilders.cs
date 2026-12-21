@@ -122,7 +122,7 @@ public static class SnmpBuilderExtensions
     /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
     /// <param name="builder">SNMP.</param>
     public static ISnmpBuilder AddClient<TClient>(this ISnmpBuilder builder)
-        where TClient : class, ISnmpChannel, IMibClient<TClient>
+        where TClient : MibClient, IMibClient<TClient>
     {
         ArgumentNullException.ThrowIfNull(builder);
         IServiceCollection services = builder.Services;

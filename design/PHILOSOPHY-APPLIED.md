@@ -1273,7 +1273,10 @@ The maintainer, 2026-12-21, approving the layered-SDK proposal: a factory of che
 own: the engine, the factory, the MIB and the graph, with every target the graph declares a keyed `ISnmpChannel` and,
 after `AddClient<T>()`, a keyed module client. Each is one view per name for the container's life that follows the live
 graph on every call and owns nothing, so a client holds a channel and is not disposable (amending 5.9ah's
-"a client disposes the channel it owns" for injected clients; a client built by hand still owns its channel).
+"a client disposes the channel it owns" for injected clients). Completed the same day for every client: `MibClient`
+is no longer a channel decorator but a view, an `ISnmpQueryable` over its `Channel`, never disposable, as a gRPC client
+holds its `CallInvoker`; whoever made the channel disposes it, the hand-built case included, and
+`factory.Create<TClient>(name)` is gone because it handed out a channel nobody owned.
 `AddFathom()` is `AddSnmp()` plus the tree, and a keyed view finds a name in the tree first so the tree's breaker is the
 injected one's. And the channel profile (`Channels:`, `AddSnmpChannel`) is gone: it was a second way to say "a device",
 with its own words, its own validation and its own refusal when a name was both. A device outside every environment

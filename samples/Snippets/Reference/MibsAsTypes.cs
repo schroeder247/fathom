@@ -95,10 +95,7 @@ internal static class MibsAsTypes
         IFathomTargetNode core = context.Environments.Targets["core-1"];
         bool compliant = core.Implements<IfMib.IIfCompliance3>();                         // what the device said when it was identified
         if (core.TryAs(out IfMib.IIfGeneralInformationGroup? interfaces))                 // IF-MIB's client, as the group it implements
-        {
-            await using var lent = (IfMib.Client)interfaces;
             return await interfaces.GetIfNumberAsync();
-        }
         #endregion
         return compliant ? 0 : null;
     }
@@ -123,7 +120,7 @@ internal static class MibsAsTypes
     public static async Task ClientAsync(ISnmpChannel channel)
     {
         #region mibs-as-types-client
-        await using var fans = new AcmeFanMib.Client(channel);                                           // any channel, one built by hand included
+        var fans = new AcmeFanMib.Client(channel);                                                       // a view over any channel; the channel stays yours to dispose
         IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry> rows = await fans.GetAcmeFanTableAsync();   // keyed by (tray, slot)
         AcmeFanMib.AcmeFanEntry fan = await fans.GetAcmeFanEntryAsync(2, 5);                             // one row, by its INDEX
         await foreach (SnmpVariableSample sample in fans.WalkAsync(AcmeFanMib.AcmeFanTable))
