@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using Oid = Fathom.Snmp.Oid;
 
@@ -80,6 +81,64 @@ public sealed class TcpTransportTests
         await using var exchange = new TcpSnmpExchange();
         await using var channel = new SnmpChannel(Target(listener.EndPoint), exchange, new BerSnmpCodec());
         Assert.Equal("a switch", (await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
+    }
+
+    /// <summary>
+    /// A connection that says nothing is not a manager: it is closed once the admission deadline passes (event 1618),
+    /// so idle connections cannot hold the listener's descriptors until the process runs out (beta SEC-001).
+    /// </summary>
+    [Fact]
+    public async Task A_connection_that_sends_nothing_is_closed_at_the_admission_deadline()
+    {
+        var clock = new FakeTimeProvider();
+        var log = new FakeLogger<TcpSnmpListener>();
+        await using var listener = new TcpSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), logger: log, timeProvider: clock);
+        using var idle = new TcpClient();
+        await idle.ConnectAsync(listener.EndPoint, TestContext.Current.CancellationToken);
+#pragma warning disable CA2025 // awaited below, before the client is disposed
+        Task<bool> closed = ClosedByPeerAsync(idle);
+#pragma warning restore CA2025
+
+        Assert.True(await Eventually.AdvanceUntilAsync(clock, TimeSpan.FromSeconds(1), () => closed.IsCompleted));
+        Assert.True(await closed);
+        Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1618 && record.Message.Contains("not admitted", StringComparison.Ordinal));
+    }
+
+    /// <summary>The deadline is for the first message only: a manager that has asked keeps its connection however long it then waits.</summary>
+    [Fact]
+    public async Task A_connection_that_has_asked_is_kept_past_the_admission_deadline()
+    {
+        var clock = new FakeTimeProvider();
+        var log = new FakeLogger<TcpSnmpListener>();
+        await using var listener = new TcpSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), logger: log, timeProvider: clock);
+        await using var exchange = new TcpSnmpExchange();
+        await using var channel = new SnmpChannel(Target(listener.EndPoint), exchange, new BerSnmpCodec());
+        await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+
+        clock.Advance(TcpListenerDeadline * 6);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        SnmpVariableSet again = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("a switch", again.Get<string>(SysDescr.ToString()));
+        Assert.Single(log.Collector.GetSnapshot(), record => record.Id.Id == 1614);
+        Assert.DoesNotContain(log.Collector.GetSnapshot(), record => record.Id.Id == 1618);
+    }
+
+    /// <summary>The admission deadline the listener documents: ten seconds.</summary>
+    private static readonly TimeSpan TcpListenerDeadline = TimeSpan.FromSeconds(10);
+
+    /// <summary>Completes true when the peer closes the connection (end of stream, or a reset), and never otherwise.</summary>
+    internal static async Task<bool> ClosedByPeerAsync(TcpClient client)
+    {
+        byte[] buffer = new byte[64];
+        try
+        {
+            return await client.GetStream().ReadAsync(buffer) == 0;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
     }
 
     /// <summary>Nothing listening is unreachable, said once (event 1308), and a later request tries again.</summary>

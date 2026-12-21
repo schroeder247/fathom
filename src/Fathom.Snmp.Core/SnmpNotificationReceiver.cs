@@ -21,6 +21,9 @@ public interface ISnmpNotificationReceiver : IAsyncEnumerable<SnmpNotification>,
 
     /// <summary>How many notifications were dropped because the buffer was full under a lossy policy.</summary>
     long DroppedCount { get; }
+
+    /// <summary>How the buffer in front of the reader behaves: the policy given, or the bounded, lossless default.</summary>
+    FathomStreamPolicy Policy { get; }
 }
 
 /// <summary>
@@ -41,11 +44,13 @@ public interface ISnmpNotificationReceiver : IAsyncEnumerable<SnmpNotification>,
 /// pace happened to have.
 /// </para>
 /// <para>
-/// The buffer is lossless by default (<see cref="FathomStreamPolicy.Unbounded"/>): nothing is dropped, and a slow
-/// reader's backlog grows in memory, which is the bound. A bound is opt-in: under <c>Wait</c> a full buffer leaves the
-/// OS's socket queue to decide what to drop, which is what a UDP listener's queue is for; a drop policy discards
-/// here and counts it, because a stream that silently loses traps is indistinguishable from a quiet network: every
-/// notification the channel discards is counted in <see cref="DroppedCount"/> and logged (event 1505).
+/// The buffer is lossless and bounded by default (<see cref="FathomStreamPolicy.Wait(int)"/> of
+/// <see cref="DefaultBuffer"/>): nothing is dropped in the process, and a full buffer leaves the OS's socket queue to
+/// decide what to drop, which is what a UDP listener's queue is for. A trap needs no credentials and its source can be
+/// spoofed, so a sender must never be what sets this process's memory; <see cref="FathomStreamPolicy.Unbounded"/> is
+/// there for a reader that asks for it. A drop policy discards here and counts it, because a stream that silently
+/// loses traps is indistinguishable from a quiet network: every notification the channel discards is counted in
+/// <see cref="DroppedCount"/> and logged (event 1505).
 /// </para>
 /// <para>
 /// <b>An inform is acknowledged when it arrives, under every policy.</b> Under <c>Wait</c> a full buffer
@@ -98,10 +103,16 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
     /// </summary>
     private const int Backlog = 1024;
 
+    /// <summary>
+    /// How many notifications wait for the reader when no policy is given: the buffer of a receiver's default
+    /// <see cref="FathomStreamPolicy.Wait(int)"/>, the same figure as each stage in front of it.
+    /// </summary>
+    public const int DefaultBuffer = Backlog;
+
     /// <summary>Begin listening.</summary>
     /// <param name="bind">Where to listen; port 162 is the RFC 3417 default.</param>
     /// <param name="codec">How a datagram becomes a message.</param>
-    /// <param name="policy">How the buffer behaves; lossless by default.</param>
+    /// <param name="policy">How the buffer behaves; by default <see cref="FathomStreamPolicy.Wait(int)"/> of <see cref="DefaultBuffer"/>, lossless and bounded.</param>
     /// <param name="timeProvider">The clock that stamps each arrival.</param>
     /// <param name="logger">Where a malformed datagram, an unacknowledged inform and every dropped notification are reported.</param>
     /// <param name="usm">
@@ -123,7 +134,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         _time = timeProvider ?? TimeProvider.System;
         _logger = logger;
 
-        _policy = policy ??= FathomStreamPolicy.Unbounded;
+        _policy = policy ??= FathomStreamPolicy.Wait(DefaultBuffer);
         // The drop is the channel's, so the count is too: under DropOldest, DropNewest and DropWrite the
         // writer's TryWrite answers true whether or not the item was kept, and the only thing told what was
         // discarded is the itemDropped callback. Counting TryWrite's false counted nothing (H5).
@@ -170,6 +181,9 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
 
     /// <inheritdoc/>
     public long DroppedCount => Interlocked.Read(ref _dropped);
+
+    /// <inheritdoc/>
+    public FathomStreamPolicy Policy => _policy;
 
     /// <inheritdoc/>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",

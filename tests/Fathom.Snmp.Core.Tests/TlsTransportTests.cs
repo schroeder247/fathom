@@ -1,10 +1,12 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using Oid = Fathom.Snmp.Oid;
 
@@ -209,5 +211,33 @@ public sealed class TlsTransportTests
 
         Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1616)));
         Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1617)));
+    }
+
+    /// <summary>
+    /// A connection that never starts its handshake is closed at the admission deadline (event 1618), where it once held
+    /// a descriptor for ever: twenty thousand of them took the agent down (beta SEC-001).
+    /// </summary>
+    [Fact]
+    public async Task A_connection_that_never_shakes_hands_is_closed_at_the_admission_deadline()
+    {
+        using X509Certificate2 agentCertificate = Certificate("CN=agent");
+        var clock = new FakeTimeProvider();
+        var log = new FakeLogger<TlsSnmpListener>();
+        await using var listener = new TlsSnmpListener(
+            new SnmpAgent(SnmpVariableSet.From([new Varbind(SysDescr, SnmpValue.OctetString("a switch"u8.ToArray()))], SnmpMib.Default)),
+            new IPEndPoint(IPAddress.Loopback, 0),
+            agentCertificate,
+            new SnmpTlsCertificateMap(),
+            log,
+            clock);
+        using var idle = new TcpClient();
+        await idle.ConnectAsync(listener.EndPoint, TestContext.Current.CancellationToken);
+#pragma warning disable CA2025 // awaited below, before the client is disposed
+        Task<bool> closed = TcpTransportTests.ClosedByPeerAsync(idle);
+#pragma warning restore CA2025
+
+        Assert.True(await Eventually.AdvanceUntilAsync(clock, TimeSpan.FromSeconds(1), () => closed.IsCompleted));
+        Assert.True(await closed);
+        Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1618);
     }
 }

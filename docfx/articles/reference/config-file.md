@@ -813,7 +813,7 @@ service (`ISnmpNotificationReceiver`). An inform is acknowledged from the socket
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `Bind` | string, required | | `host`, `host:port`, `[::]:162`; port 162 by default; an unspecified address is one socket per address the host has |
-| `Buffer` | int | unbounded | how many notifications may wait for the reader |
+| `Buffer` | int | 1024 | how many notifications may wait for the reader; always bounded, because a trap needs no credentials and its source can be forged |
 | `WhenFull` | `Wait` · `DropOldest` · `DropNewest` · `DropWrite` | `Wait` | what to do when the buffer is full; waiting is lossless and still acknowledges informs; `DropNewest` and `DropWrite` both discard the arriving notification; every drop is counted and logged (event 1505) |
 
 ## `Agents`

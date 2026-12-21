@@ -117,6 +117,11 @@ public sealed partial class EventIdCoverageTests
         new(1814, "a SocketException from accepting an AgentX connection. Accept fails only when the host loses the "
                 + "listening socket underneath it -- the interface goes, the descriptor table is full -- and stopping the "
                 + "master, the one way a test can end the accept, is the cancellation the loop treats as a stop, not a failure."),
+        new(1622, "a SocketException from accepting a TLS or TCP connection: 1814's case on the SNMP stream listener. Accept "
+                + "fails when the descriptor table is full (EMFILE) or the host loses the listening socket; a test cannot fill "
+                + "its own process's table without failing every other test beside it, and stopping the listener is the "
+                + "cancellation the loop treats as a stop. The admission deadline and the connection cap that keep it from "
+                + "filling are asserted (TcpTransportTests, TlsTransportTests)."),
         new(1818, "an exception from handling an administrative AgentX PDU. Every PDU the codec can decode is handled by "
                 + "the registry under its own validation, which answers an error rather than throwing; the catch stands in "
                 + "front of a future defect so that one PDU is answered processingError and the session survives it."),

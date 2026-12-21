@@ -279,8 +279,9 @@ public sealed record SnmpTarget
 /// shapes is a <see cref="Channel{T}"/> of decoded items.
 /// </para>
 /// <para>
-/// <b>Lossless by default.</b> <see cref="Unbounded"/> keeps everything and lets the backlog grow;
-/// <see cref="Wait"/> keeps everything and slows the producer instead (backpressure). The
+/// <b>Lossless by default.</b> <see cref="Wait"/> keeps everything and slows the producer (backpressure), and is a
+/// notification receiver's default; <see cref="Unbounded"/> keeps everything and lets the backlog grow, so it is opt-in
+/// wherever the producer is someone else, as an unauthenticated trap sender is. The
 /// <see cref="DropOldest"/>/<see cref="DropNewest"/> modes discard received data, so they are opt-in and
 /// their consumers report what they discarded — lossy is a legitimate choice, silently lossy is not.
 /// </para>
@@ -300,7 +301,7 @@ public sealed record FathomStreamPolicy
     /// <summary>Whether this policy can discard data (true only for the explicit drop modes).</summary>
     public bool IsLossy => Capacity is not null && WhenFull is not BoundedChannelFullMode.Wait;
 
-    /// <summary>Keep everything; the backlog grows with memory. The default — no SNMP data is discarded unless asked.</summary>
+    /// <summary>Keep everything; the backlog grows with memory. Opt-in: whoever produces faster than the reader reads sets how much.</summary>
     public static FathomStreamPolicy Unbounded { get; } = new();
 
     /// <summary>Bound the buffer and slow the producer when it is full (backpressure) — lossless.</summary>

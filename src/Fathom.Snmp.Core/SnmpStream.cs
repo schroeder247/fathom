@@ -274,10 +274,32 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
     private readonly Func<ReadOnlyMemory<byte>, IPEndPoint, string, CancellationToken, ValueTask<ReadOnlyMemory<byte>?>> _answer;
     private readonly SnmpTlstmStatistics? _statistics;
     private readonly ILogger _logger;
+    private readonly TimeProvider _clock;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _accepting;
     private readonly ConcurrentDictionary<Task, byte> _connections = new();
+    private readonly SemaphoreSlim _slots = new(MaxConnections, MaxConnections);
     private int _disposed;
+
+    /// <summary>
+    /// How long a connection has, from accept, to be admitted (a TLS handshake) and to send its first whole message.
+    /// A manager connects to ask, so one that says nothing for this long is not one; it holds a descriptor and a slot
+    /// that a manager could use, and is closed (1618).
+    /// </summary>
+    public static readonly TimeSpan AdmissionTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// The most connections served at once. Past it the listener stops accepting until one ends, and the operating
+    /// system's backlog holds or refuses the rest, so a flood of idle connections cannot take every descriptor the
+    /// process has.
+    /// </summary>
+    public const int MaxConnections = 1024;
+
+    /// <summary>Why a connection the deadline closed was closed, as 1618 says it.</summary>
+    private static readonly string NotAdmitted = $"not admitted, or no message, within {AdmissionTimeout.TotalSeconds:0} s";
+
+    /// <summary>How long accepting pauses when the operating system refuses a connection (out of descriptors, say).</summary>
+    private static readonly TimeSpan AcceptBackOff = TimeSpan.FromMilliseconds(100);
 
     /// <param name="bind">Where to listen.</param>
     /// <param name="transport">The transport's name, as the log says it.</param>
@@ -285,14 +307,17 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
     /// <param name="answer">One message's answer, or null to send none.</param>
     /// <param name="logger">Where connections are said.</param>
     /// <param name="statistics">Where the sessions are counted (SNMP-TLS-TM-MIB); none for a transport that MIB does not cover.</param>
+    /// <param name="clock">The clock <see cref="AdmissionTimeout"/> runs on.</param>
     public SnmpStreamListener(
         IPEndPoint bind,
         string transport,
         Func<NetworkStream, IPEndPoint, CancellationToken, Task<(Stream Stream, string Name)>> admit,
         Func<ReadOnlyMemory<byte>, IPEndPoint, string, CancellationToken, ValueTask<ReadOnlyMemory<byte>?>> answer,
         ILogger logger,
-        SnmpTlstmStatistics? statistics = null)
+        SnmpTlstmStatistics? statistics = null,
+        TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _transport = transport;
         _statistics = statistics;
         _admit = admit;
@@ -313,15 +338,38 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
             TcpClient client;
             try
             {
-                client = await _listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                // A slot first: at the cap, the backlog waits in the kernel rather than as descriptors in this process.
+                await _slots.WaitAsync(token).ConfigureAwait(false);
+                try
+                {
+                    client = await _listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                }
+                catch
+                {
+                    _slots.Release();
+                    throw;
+                }
             }
             catch (OperationCanceledException) { return; }
             catch (ObjectDisposedException) { return; }
             catch (SocketException) when (token.IsCancellationRequested) { return; }
+            catch (SocketException refused)
+            {
+                // Out of descriptors (EMFILE), a connection reset before it was taken: the next one may be fine, so the
+                // listener backs off and goes on accepting. It never stops for one connection it could not take.
+                Log.AcceptFailed(_logger, _transport, refused.SocketErrorCode, refused.Message);
+                try { await Task.Delay(AcceptBackOff, _clock, token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return; }
+                continue;
+            }
 
             Task connection = Task.Run(() => ServeAsync(client, token), CancellationToken.None);
             _connections[connection] = 0;
-            _ = connection.ContinueWith(done => _connections.TryRemove(done, out _), TaskScheduler.Default);
+            _ = connection.ContinueWith(done =>
+            {
+                _connections.TryRemove(done, out _);
+                _slots.Release();
+            }, TaskScheduler.Default);
         }
     }
 
@@ -330,12 +378,21 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
         IPEndPoint from = (IPEndPoint)client.Client.RemoteEndPoint!;
         using (client)
         {
+            // The admission deadline: the handshake and the first message, or the connection is closed.
+            using var admission = new CancellationTokenSource(AdmissionTimeout, _clock);
+            using var admitting = CancellationTokenSource.CreateLinkedTokenSource(token, admission.Token);
             Stream stream;
             string name;
             try
             {
-                (stream, name) = await _admit(client.GetStream(), from, token).ConfigureAwait(false);
+                (stream, name) = await _admit(client.GetStream(), from, admitting.Token).ConfigureAwait(false);
             }
+            catch (OperationCanceledException) when (admission.IsCancellationRequested && !token.IsCancellationRequested)
+            {
+                Log.Closed(_logger, _transport, from, NotAdmitted);
+                return;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
             catch (Exception refused) when (refused is AuthenticationException or IOException)
             {
                 Log.Refused(_logger, _transport, from, refused.Message);
@@ -348,14 +405,22 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
                 _statistics?.Count(SnmpTlstmStatistics.SessionAccepts);
                 try
                 {
-                    while (await SnmpStreamFraming.ReadAsync(stream, token).ConfigureAwait(false) is { } message)
+                    CancellationToken reading = admitting.Token;
+                    while (await SnmpStreamFraming.ReadAsync(stream, reading).ConfigureAwait(false) is { } message)
+                    {
+                        reading = token;
                         if (await _answer(message, from, name, token).ConfigureAwait(false) is { } answer)
                         {
                             await stream.WriteAsync(answer, token).ConfigureAwait(false);
                             await stream.FlushAsync(token).ConfigureAwait(false);
                         }
+                    }
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                catch (OperationCanceledException) when (admission.IsCancellationRequested)
+                {
+                    Log.Closed(_logger, _transport, from, NotAdmitted);
+                }
                 catch (Exception ended) when (ended is IOException or InvalidDataException or SocketException)
                 {
                     Log.Closed(_logger, _transport, from, ended.Message);
@@ -375,10 +440,14 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
         catch (OperationCanceledException) { /* stopping */ }
         _listener.Dispose();
         _stop.Dispose();
+        _slots.Dispose();
     }
 
     private static partial class Log
     {
+        [LoggerMessage(EventId = 1622, Level = LogLevel.Warning, Message = "{Transport} listener could not accept a connection ({Error}: {Reason}); it backs off and goes on accepting")]
+        public static partial void AcceptFailed(ILogger logger, string transport, SocketError error, string reason);
+
         [LoggerMessage(EventId = 1614, Level = LogLevel.Debug, Message = "{Transport} connection from {Source} accepted as {SecurityName}")]
         public static partial void Accepted(ILogger logger, string transport, IPEndPoint source, string securityName);
 

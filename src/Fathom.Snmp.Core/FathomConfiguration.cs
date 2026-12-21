@@ -612,7 +612,10 @@ public sealed class SnmpReceiverOptions : IFathomNamedOptions
     [Required(AllowEmptyStrings = false, ErrorMessage = "a receiver needs a Bind")]
     public string Bind { get; set; } = string.Empty;
 
-    /// <summary>How many notifications may wait for the reader; unbounded by default.</summary>
+    /// <summary>
+    /// How many notifications may wait for the reader; 1024 by default. A sender needs no credentials and its address
+    /// can be forged, so the buffer is always bounded: a full one waits (<see cref="WhenFull"/>), and the kernel drops.
+    /// </summary>
     public int? Buffer { get; set; }
 
     /// <summary>What to do when the buffer is full. Waiting is lossless and the default.</summary>

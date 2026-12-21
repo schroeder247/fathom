@@ -363,7 +363,10 @@ public sealed class UsmEngine
     /// <summary>
     /// The RFC 3412 processPdu facts: the PRINCIPAL is the USM user name (never smuggled through Community),
     /// the context comes from the wire's scoped PDU, and the response budget is the sender's negotiated
-    /// msgMaxSize — clamped to RFC 3412 §6.2's floor.
+    /// msgMaxSize — clamped to RFC 3412 §6.2's floor. An unauthenticated message's msgMaxSize is the requester's say
+    /// alone, and its source can be forged, so a noAuthNoPriv answer is held to one MTU
+    /// (<see cref="SnmpRequestContext.RecommendedMaxResponseSize"/>), exactly as a community's is: a GETBULK sent under
+    /// a spoofed address must not become a datagram forty times its size at someone else's.
     /// </summary>
     private static SnmpRequestContext Context(V3Message request, UsmUser user, ScopedPdu scoped) => new()
     {
@@ -374,7 +377,10 @@ public sealed class UsmEngine
         // the flags are the level.
         SecurityLevel = request.SecurityLevel,
         ContextName = scoped.ContextName,
-        MaxResponseSize = SnmpResponseBudget.Bindings(request, user, scoped, Math.Clamp(request.MaxSize, MinMessageSize, MaxMessageSize)),
+        MaxResponseSize = SnmpResponseBudget.Bindings(request, user, scoped, Math.Clamp(
+            request.MaxSize,
+            MinMessageSize,
+            request.SecurityLevel is SnmpSecurityLevel.NoAuthNoPriv ? SnmpRequestContext.RecommendedMaxResponseSize : MaxMessageSize)),
     };
 
     /// <summary>

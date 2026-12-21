@@ -60,7 +60,10 @@ public sealed class TcpSnmpListener : ISnmpListener
     /// <param name="codec">How a v1 or v2c message is read; BER by default.</param>
     /// <param name="logger">Where a bad message, a faulting agent and each connection are said.</param>
     /// <param name="usm">The USM engine that makes this listener speak v3, or <see langword="null"/> for v1 and v2c only.</param>
-    public TcpSnmpListener(ISnmpAgent agent, IPEndPoint bind, ISnmpCodec? codec = null, ILogger? logger = null, UsmEngine? usm = null)
+    /// <param name="timeProvider">The clock a connection's admission deadline runs on: a client that has sent no message
+    /// within ten seconds of connecting is closed.</param>
+    public TcpSnmpListener(
+        ISnmpAgent agent, IPEndPoint bind, ISnmpCodec? codec = null, ILogger? logger = null, UsmEngine? usm = null, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(bind);
@@ -84,7 +87,8 @@ public sealed class TcpSnmpListener : ISnmpListener
                     return null;
                 }
             },
-            log);
+            log,
+            clock: timeProvider);
         EndPoint = _connections.EndPoint;
     }
 
