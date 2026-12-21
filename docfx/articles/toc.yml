@@ -2,6 +2,8 @@
   href: overview.md
 - name: Get started
   items:
+    - name: SNMP in five minutes
+      href: get-started/snmp-primer.md
     - name: Install
       href: get-started/install.md
     - name: "Quickstart: C#"
@@ -90,6 +92,8 @@
           href: how-to/credentials-at-scale.md
         - name: Use the CLI
           href: how-to/cli.md
+        - name: Coming from Net-SNMP
+          href: how-to/coming-from-net-snmp.md
         - name: Troubleshoot
           href: how-to/troubleshoot.md
     - name: Applications and services
@@ -186,3 +190,5 @@
       href: reference/diagnostics.md
     - name: RFC conformance
       href: reference/rfc-conformance.md
+    - name: Glossary
+      href: reference/glossary.md

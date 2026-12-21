@@ -133,6 +133,7 @@ The [durable store](durability.md) is the same verb over a database.
 `ISnmpTemplateExporter` self-describes (`Format`, `FileExtension`) and exports a variable set; the CLI's
 `--format` and the shell's `-Format` address the built-in two by name.
 
+<!-- illustrative: a type you would write, shown for its shape -->
 ```csharp
 public sealed class DatadogProfileExporter(string name) : ISnmpTemplateExporter
 {

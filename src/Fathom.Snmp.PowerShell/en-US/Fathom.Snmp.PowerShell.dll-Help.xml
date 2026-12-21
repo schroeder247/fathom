@@ -8229,7 +8229,7 @@ enterprises.99999.7.1</maml:para>
       <command:noun>FathomContext</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane of everything its variables pull, and the watches over it, its receivers, agents and channel profiles, its MIB. Set-FathomContext makes a context the runspace's: the previous one ends its polls first, and every cmdlet without -Context works in the new one.
+      <maml:para>A runspace has one context (the SDK's FathomContext): the configuration, realised. Its environments of scopes and targets, the plane of everything its variables pull, and the watches over it, its receivers and agents, its MIB. Set-FathomContext makes a context the runspace's: the previous one ends its polls first, and every cmdlet without -Context works in the new one.
 
 Given -Path, it reads a YAML or JSON file with a `Fathom:` root and follows it: save the file, and the context's tree follows, the context object unchanged. A save that does not validate, or a file deleted or left without a `Fathom:` root, is not taken: the last good configuration stays live, `$ctx.ConfigurationError` names the reason (and the key), Get-FathomContext writes it as a warning, and the next good save is taken. A file whose configuration cannot start — a MIB module or directory that is not there, a v3 user nothing declares — ends the command with that reason, and the previous context stays the runspace's, untouched.
 

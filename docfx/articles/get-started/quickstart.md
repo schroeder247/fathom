@@ -1,13 +1,28 @@
 # Quickstart: C#
 
-Ten minutes: name a device in a configuration, read it by name through the context, walk a table, watch it. So that
+Five minutes once the repository is built: name a device in a configuration, read it by name through the context, walk a table, watch it. So that
 nothing needs hardware, step 1 has Fathom serve the device itself on loopback; against a real switch you skip it and
 put the switch's address in the configuration, and nothing else changes.
 
 ## Prerequisites
 
-- [Install](install.md): a project referencing `src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj`, which brings the layers beneath it.
-- `using Fathom; using Fathom.Snmp; using System.Net;` at the top of `Program.cs`.
+- The .NET 11 SDK, and a checkout of the repository ([Install: build from source](install.md#build-from-source)).
+- No SNMP knowledge is assumed beyond [SNMP in five minutes](snmp-primer.md).
+
+## 0. A project
+
+Beside your checkout of `fathom`, make a console project and reference the environment layer, which brings the layers
+beneath it:
+
+```bash
+dotnet new console -n FirstRead
+cd FirstRead
+dotnet add reference ../fathom/src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj
+```
+
+Empty `Program.cs` and start it with `using System.Net; using Fathom; using Fathom.Snmp;`. Each step below adds its
+block to the end of the file, and `dotnet run` prints the outputs shown. Port `16161` stands in for SNMP's own port,
+161, which needs elevation to bind.
 
 ## 1. A device to talk to (lab only)
 

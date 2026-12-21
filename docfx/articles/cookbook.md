@@ -13,6 +13,7 @@ leaf polls on its own `PeriodicTimer`.
 
 ## Setup
 
+<!-- illustrative: the using directives every recipe assumes -->
 ```csharp
 using Fathom;
 using Fathom.Snmp;

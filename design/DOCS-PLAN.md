@@ -21,7 +21,7 @@ Each home does what it is best at, and none repeats another: one links to the ot
 | --- | --- | --- |
 | **README** | the first screen a visitor sees on GitHub: what Fathom is, a quickstart a reader runs in five minutes (tested like a page: its C# is regions, its YAML paired, its PowerShell run), the components in one table, and links to the docs and the wiki | an install manual, a feature tour, a contributor guide |
 | **Docs** (`docfx/`, GitHub Pages) | a versioned, searchable, built and tested site: the learning path (overview, get started, tutorial, concepts, how-to, PowerShell, cookbook) and the reference (API, cmdlets, configuration, errors, diagnostics, RFC conformance) | pages about the project rather than its use |
-| **Wiki** (`wiki/`, published by `.github/workflows/wiki.yml`) | a light, linked, quickly navigated set of pages about the project: Home, FAQ, Glossary, Coming from Net-SNMP, Releases, Architecture, Design Conventions, Roadmap, Contributing; a sidebar and footer on every page; links straight into the repository's files | teaching (that is the docs' job); links into `design/` |
+| **Wiki** (`wiki/`, published by `.github/workflows/wiki.yml`) | a light, linked, quickly navigated set of pages about the project: Home, FAQ, Releases, Architecture, Design Conventions, Roadmap, Contributing (Glossary and Coming from Net-SNMP teach, so since 2026-12-21 they are site pages and the wiki keeps a pointer to each); a sidebar and footer on every page; links straight into the repository's files | teaching (that is the docs' job); links into `design/` |
 
 One voice across all three: the same mark (`docfx/images/fathom.svg`, the sonar ping), the same colour scheme (graphite
 `#1f2328`, steel `#9aa4ad`, signal orange `#ff6b2c`; links `#c2410c` on light, `#ff8a50` on dark, in
@@ -40,7 +40,8 @@ docfx/
     toc.yml
     overview.md                         the three surfaces (SDK / PowerShell / CLI), the packages, the vocabulary table
     get-started/
-      install.md                        prerequisites, packages, sibling repo, Import-Module, the CLI tool
+      snmp-primer.md                    SNMP in five minutes: the protocol's words for a reader who has never used it; no code
+      install.md                        requirements, pick your path, packages, sibling repo, Import-Module, the CLI tool
       quickstart.md                     C#: read a device in five minutes, no hardware (a served SnmpVariableSet), with output
       quickstart-powershell.md          PowerShell: start the lab → Set-FathomContext → Get-SnmpValue, with output
       quickstart-cli.md                 CLI: fathom get / walk / table, with output
@@ -98,6 +99,7 @@ docfx/
       dataflow.md
       troubleshoot.md
       cli.md                            every verb of the fathom CLI, options, install
+      coming-from-net-snmp.md           each Net-SNMP command and option in the CLI, PowerShell and C#; where snmp.conf went
     powershell/
       index.md                          the numbered path
       00-install-and-lab-agent.md       build · Import-Module · start the lab · read it back
@@ -113,7 +115,6 @@ docfx/
       10-watch-continuously.md
       11-compare-and-test.md
       12-build-a-configuration.md
-      13-explore-the-drive.md
       cookbook.md                       recipes, one task each, run against the lab
     reference/
       fluent-surface.md                 the chain tables (was sdk/index.md)
@@ -122,6 +123,7 @@ docfx/
       diagnostics.md
       rfc-conformance.md                (generated from docs/)
       feature-catalog.md                every feature → the page that teaches it
+      glossary.md                       SNMP's words, then Fathom's (§2), each with its type
                                         (architecture, roadmap and conventions are wiki pages, §0)
     cookbook.md                         recipes; first rungs first; every recipe a usage-only snippet
   powershell/                           platyPS cmdlet pages (unchanged location)
