@@ -4,18 +4,17 @@ Every public type in Fathom, generated from the XML documentation in the source.
 build-enforced (`GenerateDocumentationFile` with warnings-as-errors), so a stale `<see cref>` after a rename
 is a build failure rather than a broken link here.
 
-| Package | What lives there |
-| --- | --- |
-| `Fathom.Snmp.Asn` | The zero-copy BER reader and writer everything else stands on. |
-| `Fathom.Snmp.Wire` | The wire: OIDs, typed SMI values, varbinds, PDUs, the codec, USM and the target. |
-| `Fathom.Snmp.Core` | The SDK: the MIB and its generated types, channels, the configuration and context, the environment, the data plane, agents, notifications, discovery. |
-| `Fathom.Snmp.Templates` | Zabbix and Prometheus templates from a variable set or a configuration. |
-| `Fathom.Snmp.Store` | The durable store of samples on EF Core. |
-| `Fathom.Snmp.Analysis` | Spikes and change points over a measurement stream. |
-| `Fathom.Snmp.Ldap` | The estate read out of an LDAP directory. |
-| `Fathom.Snmp.Dtls` | SNMPv3 over DTLS, on BouncyCastle, in its own package. |
-| `Fathom.Snmp.AspNetCore` | The configuration, the tree and the plane as HTTP endpoints. |
-| `Fathom.Snmp.PowerShell` | The binary module's cmdlets. |
+The packages, lowest layer first. Each layer references only the ones before it, so a type never needs one after
+it. Every SDK package keeps the `Fathom` namespace (`Fathom.Snmp` for the wire), so one `using` serves all, and the
+reference is browsed by namespace; the last column is where each package starts.
+
+| Package | What lives there | Start at |
+| --- | --- | --- |
+| `Fathom.Snmp.Asn`, `Fathom.Snmp.Wire` | Values: the zero-copy BER reader and writer, OIDs, typed SMI values, varbinds, PDUs, the codecs, USM and the target. | <xref:Fathom.Snmp.SnmpTarget> |
+| `Fathom.Snmp.Core` | The parts: the engine, channels and their decorators, the MIB and its generated module clients, agents, notifications. | <xref:Fathom.SnmpEngine>, <xref:Fathom.ISnmpChannel> |
+| `Fathom.Snmp.Hosting` | Devices in an application: the configuration graph, `AddSnmp`, keyed channels and clients, hosted agents and receivers. | <xref:Fathom.SnmpServiceCollectionExtensions>, <xref:Fathom.FathomConfiguration> |
+| `Fathom.Snmp.Environment` | The estate as one tree: the context, environments, monitors, the data plane, watches, policies, sinks, discovery. | <xref:Fathom.FathomContext> |
+| Faces and add-ons | `Templates` (Zabbix, Prometheus), `Store` (EF Core history), `Analysis` (spikes, change points), `Ldap` (the estate from a directory), `Dtls` (SNMPv3 over DTLS), `AspNetCore` (HTTP endpoints), `PowerShell` (the cmdlets). | |
 
 Browse the namespaces in the table of contents.
 

@@ -6,7 +6,8 @@ opens the layer underneath, for when you build on it directly. Every step runs o
 serves itself, and the same code runs against a real environment by changing addresses. Every step's code is compiled
 in `samples/Snippets/Tutorial`, one file per step, and its output is from a run against the devices below. The complete
 programs that do the same things end to end are `samples/Tour`, `samples/Cookbook`, `samples/Configured` and
-`samples/Service`, each with a README that says what it runs and how to run it.
+`samples/Service`, each with a README that says what it runs and how to run it. A C# developer who would rather start
+from the parts and climb is served by the second track, [Tutorial: build with the parts](../parts/index.md).
 
 ## What you will build
 

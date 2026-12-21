@@ -3,7 +3,6 @@
 using System.Net;
 using Fathom;
 using Fathom.Snmp;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Snippets.Concepts;
 
@@ -13,9 +12,8 @@ internal static class Components
     public static async Task SetupAsync()
     {
         #region components-setup
-        await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
-        ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
-        SnmpMib mib = provider.GetRequiredService<SnmpMib>();
+        await using var engine = new SnmpEngine();
+        SnmpMib mib = SnmpMib.Default;
         var target = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161"), Community = "public" };
         #endregion
     }
@@ -39,11 +37,10 @@ internal static class Components
         #endregion
     }
 
-    public static async Task ChannelAsync(SnmpTarget target, SnmpMib mib)
+    public static async Task ChannelAsync(SnmpEngine engine, SnmpTarget target, SnmpMib mib)
     {
         #region components-channel
-        await using var exchange = new UdpSnmpExchange();
-        await using ISnmpChannel channel = new SnmpChannel(target, exchange, new BerSnmpCodec()).WithMib(mib);
+        await using ISnmpChannel channel = engine.CreateChannel(target).WithMib(mib);
         await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName")]))
             Console.WriteLine($"{sample.Object.Name} = {sample.Value}");   // prints: sysName.0 = core-1
         #endregion

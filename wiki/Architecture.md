@@ -102,13 +102,38 @@ The data is the stream. What the SDK knows about itself is state that composes l
 get the BCL's shapes: the meter `Fathom.Snmp.Core`, the activity source `Fathom.Snmp.Core`, the health check `fathom`,
 the log categories `Fathom.{Kind}.{path}`.
 
+## The layers
+
+The tree sits on three layers that know nothing of it, as the typed `HttpClient` sits on one `SocketsHttpHandler`:
+
+```mermaid
+flowchart TB
+    E["Fathom.Snmp.Environment: FathomContext, AddFathom, the tree, the plane, watches, policies, sinks"]
+    H["Fathom.Snmp.Hosting: AddSnmp, the one configuration graph, keyed channels and clients"]
+    C["Fathom.Snmp.Core: SnmpEngine, channels, decorators, the MIB, module clients, agents, notifications"]
+    W["Fathom.Snmp.Wire: OIDs, values, varbinds, PDUs, targets, USM, the codecs"]
+    E --> H --> C --> W
+```
+
+| Layer | What it owns | Entry point |
+| --- | --- | --- |
+| Wire | values, no sockets | `SnmpTarget`, `Varbind` |
+| Core | one `SnmpEngine` per process (sockets, engine ID, v3 peers, a pipeline per target); channels and module clients are cheap views of it | `new SnmpEngine().CreateChannel(target)` |
+| Hosting | the configuration graph, composed into a keyed channel and client per declared device | `services.AddSnmp(...).AddClient<T>()` |
+| Environment | the tree and everything that watches through it | `services.AddFathom(...)`, `FathomContext` |
+
+Each assembly references only those below it, and `DesignConformanceTests.Each_layer_references_nothing_above_it`
+holds that.
+
 ## Assemblies
 
 | Assembly | Holds |
 | --- | --- |
 | `Fathom.Snmp.Asn` | BER, with `System.Formats.Asn1` as the tests' oracle |
 | `Fathom.Snmp.Wire` | the messages, PDUs, values, targets, USM, TSM and the codecs: what the RFCs say, no shape |
-| `Fathom.Snmp.Core` | the tree, the wire's substrate (UDP, TCP, TLS), the configuration, discovery, the corpus, agents, notifications, telemetry; the standard modules as types (`Fathom.Mibs`) |
+| `Fathom.Snmp.Core` | the SNMP parts: `SnmpEngine`, the wire's substrate (UDP, TCP, TLS), channels and decorators, the corpus and the standard modules as types (`Fathom.Mibs`), module clients, agents, notifications |
+| `Fathom.Snmp.Hosting` | `AddSnmp`: the configuration graph and its one settling walk, the channel factory, keyed channels and clients, hosted agents and receivers |
+| `Fathom.Snmp.Environment` | `AddFathom` and `FathomContext`: the tree, monitors, the data plane, watches, policies, sinks, discovery, telemetry |
 | `Fathom.Snmp.Configuration` | every source a configuration is read from: `AddYamlFile`, `AddFathomConfiguration` |
 | `Fathom.Snmp.Configuration.Generator` | the source generator that folds every options section into the graph |
 | `Fathom.Snmp.Mib.Generator` | the source generator that fills a `[MibModule("X")]` class from a `.mib` file |

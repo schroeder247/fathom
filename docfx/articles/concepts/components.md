@@ -11,7 +11,7 @@ identifier exists in `Fathom.Snmp.Wire`, `Fathom.Snmp.Core` (the parts), `Fathom
 ```mermaid
 flowchart LR
     V["Oid · SnmpValue · Varbind"] -->|GetAsync| C["ISnmpChannel"]
-    T["SnmpTarget"] -->|factory.Create| C
+    T["SnmpTarget"] -->|engine.CreateChannel| C
     M["SnmpMib"] -->|WithMib| C
     C -->|ReadAsync / SnapshotAsync| S["SnmpVariableSet"]
     C -->|WalkAsync| W["a walk: IAsyncEnumerable of SnmpVariableSample"]
@@ -25,14 +25,13 @@ flowchart LR
     S -->|Export| X["a template"]
 ```
 
-Every example below assumes `using Fathom;`, `using Fathom.Snmp;` and `using System.Net;`. Where a
-container is used, the Setup block is:
+Every example below assumes `using Fathom;`, `using Fathom.Snmp;` and `using System.Net;`. The Setup block is the
+parts alone, with no container: one engine for the process, the standard MIB and a target.
 
 <!-- snippet: components-setup -->
 ```csharp
-await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
-ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
-SnmpMib mib = provider.GetRequiredService<SnmpMib>();
+await using var engine = new SnmpEngine();
+SnmpMib mib = SnmpMib.Default;
 var target = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161"), Community = "public" };
 ```
 
@@ -61,24 +60,24 @@ var target = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0
 Console.WriteLine(target.Name);               // prints: core-1
 ```
 
-**Composes into** a channel (`factory.Create(target)`), a target row of the configuration, a sender
+**Composes into** a channel (`engine.CreateChannel(target)`), a target row of the configuration, a sender
 (`Senders.Create(target)`).
 
 ## 3. `ISnmpChannel`: one device on the wire
 
-**Alone.** `SnmpChannel` over a `UdpSnmpExchange` with a codec; `V3SnmpChannel` for USM. The factory decides
-which from the target's `Version`.
+**Alone.** Minted by the process's `SnmpEngine`, which owns the sockets and picks `SnmpChannel` or `V3SnmpChannel`
+(USM) from the target's `Version`. A channel is cheap: two to one target share the engine's sockets and the target's
+breaker.
 
 <!-- snippet: components-channel -->
 ```csharp
-await using var exchange = new UdpSnmpExchange();
-await using ISnmpChannel channel = new SnmpChannel(target, exchange, new BerSnmpCodec()).WithMib(mib);
+await using ISnmpChannel channel = engine.CreateChannel(target).WithMib(mib);
 await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sysName")]))
     Console.WriteLine($"{sample.Object.Name} = {sample.Value}");   // prints: sysName.0 = core-1
 ```
 
 `WithMib(mib)` composes the MIB into the channel: names are resolved on the way out, and every sample is named
-and defined on the way in. It is the first thing the factory does to every channel it mints; a channel without it
+and defined on the way in. In a container, every channel the factory mints already carries the container's MIB; a channel without it
 names what it reads by OID (`1.3.6.1.2.1.1.5.0`).
 
 **Composes into** a variable set (`ReadAsync`, `SnapshotAsync`), a table (`TableAsync`), a target node of the
@@ -95,7 +94,7 @@ Console.WriteLine(mib.Reference("ifInOctets.3").Oid);            // prints: 1.3.
 Console.WriteLine(mib.Describe(Oid.Parse("1.3.6.1.2.1.1.5.0")));  // prints: sysName.0
 ```
 
-**Composes into** a channel (`channel.WithMib(mib)`, which every channel the factory mints already carries), the
+**Composes into** a channel (`channel.WithMib(mib)`, which every channel a container mints already carries), the
 tree (`WithNames`), the configuration (`Mibs:`), and `SnmpMibSource`, which follows its directories.
 
 ## 5. `SnmpVariableSet`: one device, one moment
