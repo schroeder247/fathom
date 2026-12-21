@@ -53,6 +53,32 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
     </View>
 
     <View>
+      <Name>Fathom.SnmpValueDifference#ByTarget</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpValueDifference#ByTarget</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Target</Label><Width>18</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Name</Label><Width>28</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Reference</Label><Width>24</Width></TableColumnHeader>
+          <TableColumnHeader><Label>SideIndicator</Label><Width>13</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Difference</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Reference</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>SideIndicator</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Difference</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
       <Name>Fathom.SnmpValueDifference</Name>
       <ViewSelectedBy>
         <TypeName>Fathom.SnmpValueDifference</TypeName>

@@ -20,27 +20,36 @@ namespace Fathom.PowerShell;
 /// with a prefix, suffix or infix pattern, <c>-in</c> and <c>-contains</c>, <c>-and</c> <c>-or</c> <c>-not</c>, literals, and
 /// variables of the caller, read once, when the cmdlet runs. Anything else — a command, a loop, <c>-match</c> — is refused
 /// naming the part and where it is, rather than translated into something that means less.
+/// <para>
+/// Text compares as the shell compares it (beta PS-001): <c>-eq</c>, <c>-like</c>, <c>-in</c> and their <c>-i</c> forms ignore
+/// case, so <c>{ $_.Target -eq 'CORE-2' }</c> keeps what <c>Where-Object</c> keeps; the <c>-c</c> forms are ordinal. Which
+/// members are text is read off the type the predicate is over, so a number is still compared as a number.
+/// </para>
 /// </remarks>
 internal static class FathomPredicateText
 {
     /// <summary>The grammar text the scriptblock says.</summary>
     /// <param name="block">The predicate.</param>
     /// <param name="state">Where the caller's variables are read.</param>
-    public static string Of(ScriptBlock block, SessionState? state)
+    /// <param name="subject">What <c>$_</c> is: a sample, unless said otherwise (a policy's <c>When</c> is over a device).</param>
+    public static string Of(ScriptBlock block, SessionState? state, Type? subject = null)
     {
         ArgumentNullException.ThrowIfNull(block);
         var ast = (ScriptBlockAst)block.Ast;
         if (ast.ParamBlock is not null || ast.BeginBlock is not null || ast.ProcessBlock is not null || ast.DynamicParamBlock is not null
             || ast.EndBlock is not { Statements.Count: 1 } end || end.Statements[0] is not PipelineAst pipeline)
             throw Refused(ast, "a predicate is one expression over $_");
-        return new Writer(state).Pipeline(pipeline);
+        return new Writer(state, subject ?? typeof(SnmpVariableSample)).Pipeline(pipeline);
     }
 
     private static ArgumentTransformationMetadataException Refused(Ast at, string why)
         => new($"{why}: '{at.Extent.Text}' (line {at.Extent.StartLineNumber.ToString(CultureInfo.InvariantCulture)}, column {at.Extent.StartColumnNumber.ToString(CultureInfo.InvariantCulture)}) has no counterpart in the predicate grammar");
 
-    private sealed class Writer(SessionState? state)
+    private sealed class Writer(SessionState? state, Type subject)
     {
+        private const string IgnoreCase = "StringComparison.OrdinalIgnoreCase";
+        private const string Ordinal = "StringComparison.Ordinal";
+
         public string Pipeline(PipelineBaseAst pipeline)
             => pipeline is PipelineAst { PipelineElements: [CommandExpressionAst { Redirections.Count: 0 } command] }
                 ? Expression(command.Expression)
@@ -68,8 +77,8 @@ internal static class FathomPredicateText
                 case TokenKind.Or: return $"{Operand(binary.Left)} || {Operand(binary.Right)}";
                 case TokenKind.Ilike or TokenKind.Clike: return Like(binary, negate: false);
                 case TokenKind.Inotlike or TokenKind.Cnotlike: return Like(binary, negate: true);
-                case TokenKind.Iin or TokenKind.Cin: return AnyOf(binary.Left, Values(binary.Right), negate: false);
-                case TokenKind.Inotin or TokenKind.Cnotin: return AnyOf(binary.Left, Values(binary.Right), negate: true);
+                case TokenKind.Iin or TokenKind.Cin: return AnyOf(binary.Left, Values(binary.Right), negate: false, Cased(binary.Operator));
+                case TokenKind.Inotin or TokenKind.Cnotin: return AnyOf(binary.Left, Values(binary.Right), negate: true, Cased(binary.Operator));
                 case TokenKind.Icontains or TokenKind.Ccontains: return Contains(binary, negate: false);
                 case TokenKind.Inotcontains or TokenKind.Cnotcontains: return Contains(binary, negate: true);
             }
@@ -88,8 +97,11 @@ internal static class FathomPredicateText
             string right = Expression(binary.Right);
             // A value compared with a word is its label: { $_.Value -eq 'down' } is the sample's Text, which renders
             // an enumeration by its label, since an SNMP value is a number and 'down' is what the MIB calls it.
-            if (op is "==" or "!=" && left == "Value" && Constant(binary.Right) is string word && !double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
-                left = "Text";
+            bool label = op is "==" or "!=" && left == "Value" && Constant(binary.Right) is string word && !double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+            if (label) left = "Text";
+            // Text against text, as the shell compares it: -eq and -ieq ignore case, -ceq does not.
+            if (op is "==" or "!=" && !Cased(binary.Operator) && Constant(binary.Right) is string && (label || IsText(binary.Left)))
+                return $"{(op == "!=" ? "!" : string.Empty)}string.Equals({left}, {right}, {IgnoreCase})";
             return $"{left} {op} {right}";
         }
 
@@ -104,12 +116,14 @@ internal static class FathomPredicateText
             string core = pattern.Trim('*');
             if (core.Length == 0 || core.IndexOfAny(['*', '?', '[', ']', '`']) >= 0)
                 throw Refused(binary.Right, "-like here takes a word, a word*, a *word or a *word*");
+            // -like ignores case and -clike does not; either way the comparison is said, never left to the culture.
+            string comparison = Cased(binary.Operator) ? Ordinal : IgnoreCase;
             string said = (pattern.StartsWith('*'), pattern.EndsWith('*')) switch
             {
-                (false, false) => $"{left} == {Literal(core)}",
-                (false, true) => $"{left}.StartsWith({Literal(core)})",
-                (true, false) => $"{left}.EndsWith({Literal(core)})",
-                (true, true) => $"{left}.Contains({Literal(core)})",
+                (false, false) => $"string.Equals({left}, {Literal(core)}, {comparison})",
+                (false, true) => $"{left}.StartsWith({Literal(core)}, {comparison})",
+                (true, false) => $"{left}.EndsWith({Literal(core)}, {comparison})",
+                (true, true) => $"{left}.Contains({Literal(core)}, {comparison})",
             };
             return negate ? $"!({said})" : said;
         }
@@ -118,16 +132,19 @@ internal static class FathomPredicateText
         {
             // A list on the left is -in turned round; a member on the left is a collection the sample holds.
             if (Constant(binary.Left) is IEnumerable and not string || binary.Left is ArrayLiteralAst or ArrayExpressionAst)
-                return AnyOf(binary.Right, Values(binary.Left), negate);
+                return AnyOf(binary.Right, Values(binary.Left), negate, Cased(binary.Operator));
             string said = $"{Expression(binary.Left)}.Contains({Expression(binary.Right)})";
             return negate ? $"!({said})" : said;
         }
 
-        private string AnyOf(ExpressionAst item, List<object?> values, bool negate)
+        private string AnyOf(ExpressionAst item, List<object?> values, bool negate, bool cased)
         {
             if (values.Count == 0) return negate ? "true" : "false";
             string left = Expression(item);
-            string said = string.Join(" || ", values.Select(value => $"{left} == {Literal(value)}"));
+            bool text = !cased && IsText(item);
+            string said = string.Join(" || ", values.Select(value => text && value is string
+                ? $"string.Equals({left}, {Literal(value)}, {IgnoreCase})"
+                : $"{left} == {Literal(value)}"));
             return negate ? $"!({said})" : values.Count == 1 ? said : $"({said})";
         }
 
@@ -164,6 +181,44 @@ internal static class FathomPredicateText
         }
 
         private static object? Plain(object? value) => value is PSObject wrapped ? wrapped.BaseObject : value;
+
+        private static bool Cased(TokenKind op) => op is TokenKind.Ceq or TokenKind.Cne or TokenKind.Clike or TokenKind.Cnotlike
+            or TokenKind.Cin or TokenKind.Cnotin or TokenKind.Ccontains or TokenKind.Cnotcontains;
+
+        // Whether a side reads text off $_: a tag, or a member or method whose type, walked from the subject, is a string.
+        // Anything not known to be text is compared as written, so a number or an enumeration keeps its own equality.
+        private bool IsText(ExpressionAst side)
+        {
+            switch (side)
+            {
+                case InvokeMemberExpressionAst { Member: StringConstantExpressionAst method } call:
+                    Type? owner = call.Expression is VariableExpressionAst variable && IsItem(variable) ? subject
+                        : call.Expression is MemberExpressionAst receiver ? Walk(subject, SafeMembers(receiver)) : null;
+                    return owner?.GetMethods().FirstOrDefault(found => string.Equals(found.Name, method.Value, StringComparison.OrdinalIgnoreCase))?.ReturnType == typeof(string);
+                case MemberExpressionAst member:
+                    List<string> names;
+                    try { names = Members(member, member); }
+                    catch (ArgumentTransformationMetadataException) { return false; }
+                    int tags = names.FindIndex(name => string.Equals(name, "Tags", StringComparison.OrdinalIgnoreCase));
+                    if (tags >= 0) return tags + 2 == names.Count;
+                    return Walk(subject, names) == typeof(string);
+                default:
+                    return false;
+            }
+        }
+
+        private static List<string> SafeMembers(MemberExpressionAst member)
+        {
+            try { return Members(member, member); }
+            catch (ArgumentTransformationMetadataException) { return []; }
+        }
+
+        private static Type? Walk(Type? type, List<string> names)
+        {
+            foreach (string name in names)
+                type = type?.GetProperty(name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase)?.PropertyType;
+            return type;
+        }
 
         private static bool IsItem(VariableExpressionAst variable)
             => variable.VariablePath.UserPath == "_" || string.Equals(variable.VariablePath.UserPath, "PSItem", StringComparison.OrdinalIgnoreCase);
@@ -222,9 +277,19 @@ internal static class FathomPredicateText
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class PredicateTransformationAttribute : ArgumentTransformationAttribute
 {
+    /// <summary>A predicate over a sample.</summary>
+    public PredicateTransformationAttribute() : this(typeof(SnmpVariableSample)) { }
+
+    /// <summary>A predicate over <paramref name="subject"/>: what <c>$_</c> is, which says which of its members are text.</summary>
+    /// <param name="subject">The type the predicate is over.</param>
+    public PredicateTransformationAttribute(Type subject) => Subject = subject;
+
+    /// <summary>The type the predicate is over.</summary>
+    public Type Subject { get; }
+
     /// <inheritdoc/>
     public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
         => (inputData is PSObject wrapped ? wrapped.BaseObject : inputData) is ScriptBlock block
-            ? FathomPredicateText.Of(block, engineIntrinsics?.SessionState)
+            ? FathomPredicateText.Of(block, engineIntrinsics?.SessionState, Subject)
             : inputData;
 }

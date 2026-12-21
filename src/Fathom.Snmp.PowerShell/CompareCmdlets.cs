@@ -14,7 +14,9 @@ namespace Fathom.PowerShell;
 /// </summary>
 /// <remarks>
 /// The comparison is <see cref="SnmpVariableSet.Diff"/>, keyed by OID, so it compares one device across time or two
-/// devices built alike, row by row at the same index. A side may be a walk's samples or a recorded
+/// devices built alike, row by row at the same index. A side that holds several devices is compared device by device,
+/// each target with the same target on the other side, and every row says which (beta PS-002: folded into one instant,
+/// one device's value stood for another's and the drift reported was false). A side may be a walk's samples or a recorded
 /// <see cref="SnmpVariableSet"/> (<c>Import-SnmpSnapshot</c>). The values are the operator's, as <c>Value</c> shows
 /// them on a sample: labels for enumerations, numbers for counters.
 /// </remarks>
@@ -54,8 +56,40 @@ public sealed class CompareSnmpValueCommand : FathomCmdlet
     protected override void EndProcessing()
     {
         SnmpMib mib = Mib;
-        SnmpVariableSet reference = Fold(ReferenceObject, mib);
-        SnmpVariableSet difference = Fold(_difference, mib);
+        Dictionary<string, List<PSObject>> references = ByTarget(ReferenceObject), differences = ByTarget(_difference);
+
+        // One device a side, whichever: one comparison, as Compare-Object makes one. Several on either side: each device
+        // with itself, so a row never sets one device's value against another's.
+        if (references.Count <= 1 && differences.Count <= 1)
+        {
+            Compare(Fold(ReferenceObject, mib), Fold(_difference, mib), mib, target: null);
+            return;
+        }
+
+        foreach (string target in references.Keys.Union(differences.Keys, StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
+            Compare(
+                Fold(references.GetValueOrDefault(target) ?? [], mib),
+                Fold(differences.GetValueOrDefault(target) ?? [], mib),
+                mib,
+                target);
+    }
+
+    // A recording, or a sample no target stamped, is the side's unnamed device: it pairs with the other side's unnamed one.
+    private static Dictionary<string, List<PSObject>> ByTarget(IEnumerable<PSObject> side)
+    {
+        var grouped = new Dictionary<string, List<PSObject>>(StringComparer.OrdinalIgnoreCase);
+        foreach (PSObject item in side)
+        {
+            string target = (item?.BaseObject as SnmpVariableSample)?.Target ?? string.Empty;
+            if (!grouped.TryGetValue(target, out List<PSObject>? items)) grouped[target] = items = [];
+            items.Add(item!);
+        }
+
+        return grouped;
+    }
+
+    private void Compare(SnmpVariableSet reference, SnmpVariableSet difference, SnmpMib mib, string? target)
+    {
         SnmpVariableDiff diff = reference.Diff(difference);
 
         IEnumerable<(Oid Oid, string Name, SnmpValue? From, SnmpValue? To, string Side)> rows =
@@ -77,6 +111,12 @@ public sealed class CompareSnmpValueCommand : FathomCmdlet
             MibNode? definition = mib.Find(row.Oid);
             var written = new PSObject();
             written.TypeNames.Insert(0, "Fathom.SnmpValueDifference");
+            if (target is not null)
+            {
+                written.TypeNames.Insert(0, "Fathom.SnmpValueDifference#ByTarget");
+                written.Properties.Add(new PSNoteProperty("Target", target.Length == 0 ? null : target));
+            }
+
             written.Properties.Add(new PSNoteProperty("Name", row.Name));
             written.Properties.Add(new PSNoteProperty("Reference", row.From is { } from ? SnmpRowView.Plain(from, definition, mib) : null));
             written.Properties.Add(new PSNoteProperty("Difference", row.To is { } to ? SnmpRowView.Plain(to, definition, mib) : null));
