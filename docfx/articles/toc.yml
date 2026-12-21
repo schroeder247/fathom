@@ -204,6 +204,8 @@
       href: reference/diagnostics.md
     - name: RFC conformance
       href: reference/rfc-conformance.md
+    - name: Compatibility and support
+      href: reference/compatibility-and-support.md
     - name: Limits and known issues
       href: reference/limits-and-known-issues.md
     - name: Glossary
