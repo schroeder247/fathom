@@ -74,8 +74,6 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         if (options.Identify is { Hops: < 1 or > 16 } identify)
             problems.Add($"Fathom:Identify:Hops: {identify.Hops} is outside 1 to 16; an exploration follows at least one cable and at most sixteen");
 
-        foreach ((string profileName, SnmpChannelProfileOptions profile) in options.Channels)
-            Breaker($"Fathom:Channels:{profileName}:Channel", profile.Channel?.Breaker, profile.Channel?.Deadline, profile.Channel?.Timeout, problems);
         foreach ((string agentName, SnmpAgentOptions agent) in options.Agents)
         {
             foreach (string network in agent.Communities.Keys)

@@ -994,6 +994,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **Channel profiles are gone; every device is a target.** `Channels:`, `SnmpChannelProfileOptions`, `AddSnmpChannel`,
+  `ISnmpChannelBuilder` and the root `Channel(name, …)` verb are removed. A device outside your environments is a
+  top-level target: `Targets: { bench: { Address: 10.9.0.5 } }` in a file, `snmp.Target("bench", "10.9.0.5")` in code,
+  or `services.AddSnmpTarget("bench", "10.9.0.5").AddDecorator(…)` (`ISnmpTargetBuilder`). Top-level targets are the
+  `default` environment's, so they appear in the tree there. `AddSnmpClient<T>(name, address, configure)` takes the
+  address instead of a profile delegate. `ISnmpChannelFactory.Create(name)` mints a channel to any declared target, and
+  AgentX `NotificationTargets` name targets. `FathomConfiguration.Targets(...)` (the static listing) is now
+  `FathomConfiguration.Declared(...)`, since `Targets` is the section.
 - **A keyed channel or module client is one view per name.** `[FromKeyedServices(name)] ISnmpChannel` and a keyed module
   client are now container singletons that follow the live configuration on every call (a reload that moves the device
   is followed by the instance you hold), not a transient minted per resolution. They own nothing; disposing one is

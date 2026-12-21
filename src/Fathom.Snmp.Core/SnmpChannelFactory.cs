@@ -26,20 +26,26 @@ internal sealed class SnmpChannelFactory(
     TimeProvider? time = null,
     SnmpMib? mib = null) : ISnmpChannelFactory, IAsyncDisposable
 {
+    // The device the configuration declares by that name, settled exactly as the tree settles it: its reach words
+    // cascaded, its policies applied, its resilience words beside it. A name held twice is refused naming both places.
     public ISnmpChannel Create(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        IDictionary<string, SnmpChannelProfileOptions> profiles = options.CurrentValue.Channels;
+        IReadOnlyList<(string Path, FathomEnvironmentComposition.SnmpSettled Settled)> all =
+            FathomEnvironmentComposition.Settled(options.CurrentValue, mib ?? SnmpMib.Default);
+        (string Path, FathomEnvironmentComposition.SnmpSettled Settled)[] named =
+            [.. all.Where(one => string.Equals(one.Settled.Shaped.Target.Name, name, StringComparison.OrdinalIgnoreCase))];
+        if (named.Length > 1)
+            throw new InvalidOperationException($"'{name}' names {named.Length} targets, at {string.Join(", ", named.Select(one => one.Path))}; a name means one device, so rename one of them");
+        if (named.Length == 0)
+            throw new InvalidOperationException(all.Count == 0
+                ? $"no target named '{name}': the configuration declares none"
+                : $"no target named '{name}'; the configuration declares {string.Join(", ", all.Select(one => one.Path))}");
 
-        if (!profiles.TryGetValue(name, out SnmpChannelProfileOptions? profile))
-            throw new InvalidOperationException(
-                profiles.Count == 0
-                    ? $"no channel profile named '{name}' is registered; none are"
-                    : $"no channel profile named '{name}' is registered; the registered names are "
-                      + string.Join(", ", profiles.Keys.Order()));
-
-        return Wrap(Open(ToTarget(name, profile, options.CurrentValue.Security), null, ToResilience(profile.Channel)), profile);
+        FathomEnvironmentComposition.SnmpSettled settled = named[0].Settled;
+        SnmpTarget target = settled.Shaped.Target;
+        return Create(target, $"{settled.Parent}.{target.Name}", settled.Shaped.Resilience);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
@@ -47,7 +53,7 @@ internal sealed class SnmpChannelFactory(
     public ISnmpChannel Create(SnmpTarget target, string? path = null, FathomTargetResilience? resilience = null)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return Wrap(Open(target, path, resilience), null);
+        return Wrap(Open(target, path, resilience), target.Name);
     }
 
     // An environment's own socket set, minted once from its Exchange words and closed with the factory; the
@@ -97,7 +103,7 @@ internal sealed class SnmpChannelFactory(
     /// Environment-wide decorators first, then the profile's own — so registration reads top-down along the
     /// request's path, which is the order <c>HttpMessageHandlerBuilder.CreateHandlerPipeline</c> uses.
     /// </summary>
-    private ISnmpChannel Wrap(ISnmpChannel channel, SnmpChannelProfileOptions? profile)
+    private ISnmpChannel Wrap(ISnmpChannel channel, string name)
     {
         // The MIB is the innermost decoration: deserialization happens on reception, before any other
         // decorator sees a sample, so a logger logs names and a subtree guard compares positions.
@@ -105,8 +111,9 @@ internal sealed class SnmpChannelFactory(
         foreach (Func<ISnmpChannel, ISnmpChannel> decorate in options.CurrentValue.ChannelDecorators)
             channel = decorate(channel);
 
-        foreach (Func<IServiceProvider, ISnmpChannel, ISnmpChannel> decorate in profile?.Decorators ?? [])
-            channel = decorate(services, channel);
+        if (options.CurrentValue.TargetDecorators.TryGetValue(name, out List<Func<IServiceProvider, ISnmpChannel, ISnmpChannel>>? mine))
+            foreach (Func<IServiceProvider, ISnmpChannel, ISnmpChannel> decorate in mine)
+                channel = decorate(services, channel);
 
         return channel;
     }
@@ -126,36 +133,4 @@ internal sealed class SnmpChannelFactory(
         // is the engine's: one pipeline per target's words, so a recomposed target with the same words keeps its breaker.
         return engine.CreateChannel(target, resilience, Substrate(path), FathomResilience.Named(target, resilience, options.CurrentValue.Resilience), wire);
     }
-
-    // A profile's user is a name in the Security section, resolved here as a configuration row's is: unknown, it is
-    // refused naming the users there are, rather than the profile going out as v2c with the community `public`.
-    private static SnmpTarget ToTarget(string name, SnmpChannelProfileOptions profile, SnmpSecurityOptions? security)
-    {
-        SnmpChannelOptions channel = profile.Channel ?? new SnmpChannelOptions();
-        UsmUser? user = null;
-        if (profile.User is { Length: > 0 } named)
-        {
-            IReadOnlyDictionary<string, UsmUser> users = FathomEnvironmentComposition.Users(security);
-            if (!users.TryGetValue(named, out user))
-                throw new InvalidOperationException(
-                    $"channel profile '{name}' names the user '{named}', which the Security section does not declare; it declares {(users.Count == 0 ? "none" : string.Join(", ", users.Keys.Order(StringComparer.Ordinal)))}");
-        }
-
-        return new SnmpTarget
-        {
-            Name = profile.Name ?? name,
-            EndPoint = SnmpAddress.Parse(profile.Address, channel.Port ?? 161),
-            Version = profile.Version ?? (user is null ? SnmpVersion.V2c : SnmpVersion.V3),
-            User = user,
-            Community = profile.Community ?? "public",
-            Timeout = channel.Timeout ?? TimeSpan.FromSeconds(5),
-            Retries = channel.Retries ?? 2,
-            MaxRepetitions = channel.MaxRepetitions ?? SnmpChannel.BulkRepetitions,
-        };
-    }
-
-    // A profile's resilience words, beside the target they describe.
-    private static FathomTargetResilience ToResilience(SnmpChannelOptions? channel)
-        => channel is null ? FathomTargetResilience.None
-            : new(FathomEnvironmentComposition.ToBreaker(channel.Breaker), channel.Deadline, channel.InFlight, channel.Rate);
 }

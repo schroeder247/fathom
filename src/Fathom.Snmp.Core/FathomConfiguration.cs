@@ -23,7 +23,7 @@ namespace Fathom;
 /// enforcement: a condition and an effect, in force only where a level assigns it, applied over whatever a row said.
 /// A definition reaches a device only by being named on the path to it: nothing is in force everywhere by default. Beside them are the
 /// things that belong to the process rather than to a device: the USM users, the MIB corpus, the sockets, the
-/// channel profiles, the receivers and the agents.
+/// receivers and the agents.
 /// </para>
 /// <para>
 /// <b>Nothing lists the sections.</b> The root's section properties are checked against the
@@ -67,11 +67,20 @@ public sealed partial class FathomConfiguration
     /// <inheritdoc cref="FathomResilienceOptions"/>
     public IDictionary<string, FathomResilienceOptions> Resilience { get; } = new Dictionary<string, FathomResilienceOptions>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// <b>Devices, without an environment to put them in</b> — <c>Targets: { core-1: 10.0.0.1 }</c>, the shorthand for
+    /// <c>Environments: { default: { Targets: … } }</c>. An estate of a handful of devices, or an application that only
+    /// talks to some, needs no tree to name them; the graph folds these into the <see cref="DefaultEnvironment"/> when
+    /// it is bound, so everything that reads environments reads them there.
+    /// </summary>
+    public IDictionary<string, SnmpTargetOptions> Targets { get; } = new Dictionary<string, SnmpTargetOptions>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The environment the top-level <see cref="Targets"/> are held in: <c>default</c>.</summary>
+    public const string DefaultEnvironment = "default";
+
     /// <inheritdoc cref="FathomEnvironmentOptions"/>
     public IDictionary<string, FathomEnvironmentOptions> Environments { get; } = new Dictionary<string, FathomEnvironmentOptions>(StringComparer.OrdinalIgnoreCase);
 
-    /// <inheritdoc cref="SnmpChannelProfileOptions"/>
-    public IDictionary<string, SnmpChannelProfileOptions> Channels { get; } = new Dictionary<string, SnmpChannelProfileOptions>(StringComparer.OrdinalIgnoreCase);
 
     /// <inheritdoc cref="SnmpReceiverOptions"/>
     public IDictionary<string, SnmpReceiverOptions> Receivers { get; } = new Dictionary<string, SnmpReceiverOptions>(StringComparer.OrdinalIgnoreCase);
@@ -90,6 +99,28 @@ public sealed partial class FathomConfiguration
 
     /// <summary>What wraps every channel this context mints.</summary>
     internal List<Func<ISnmpChannel, ISnmpChannel>> ChannelDecorators { get; } = [];
+
+    /// <summary>
+    /// What wraps the channels to one device, by its name. Internal because a decorator is a function, and a configuration
+    /// cannot carry one.
+    /// </summary>
+    internal Dictionary<string, List<Func<IServiceProvider, ISnmpChannel, ISnmpChannel>>> TargetDecorators { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The top-level <see cref="Targets"/>, moved into the <see cref="DefaultEnvironment"/>: one place a device is held,
+    /// whichever way it was written. A name both places hold is refused, naming it.
+    /// </summary>
+    internal static void Fold(FathomConfiguration options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.Targets.Count == 0) return;
+        if (!options.Environments.TryGetValue(DefaultEnvironment, out FathomEnvironmentOptions? held))
+            options.Environments[DefaultEnvironment] = held = new FathomEnvironmentOptions();
+        foreach ((string name, SnmpTargetOptions target) in options.Targets)
+            if (!held.Targets.TryAdd(name, target))
+                throw new InvalidOperationException($"'{name}' is declared both at Fathom:Targets:{name} and at Fathom:Environments:{DefaultEnvironment}:Targets:{name}; declare it once");
+        options.Targets.Clear();
+    }
 }
 
 /// <summary>
@@ -350,6 +381,7 @@ public sealed class FathomDiscoverOptions
 /// <see cref="Channel"/> block says the same wire words (and the port) as a section; a word is said in one of
 /// the two places, and saying it in both is refused at start, naming both.
 /// </remarks>
+[OptionsSection("targets", FathomOptionsCardinality.Named, Order = 45)]
 public sealed class SnmpTargetOptions : FathomLevelOptions, IFathomNamedOptions
 {
     /// <summary>Where it is: <c>host</c>, <c>host:port</c>, or <c>[::1]:161</c>; the key it is held under when this is not set.</summary>
@@ -431,7 +463,7 @@ public sealed class SnmpChannelOptions : ISnmpWireWords
 /// stopped answering is not asked again for a while: when, over the sampling window, at least the minimum
 /// number of exchanges ran and the failing share reached the ratio, the circuit opens for the break, and every
 /// exchange in that time is refused at once as "not answering". At the environment it covers every target; at
-/// a scope, a target's channel or a channel profile, that alone; the nearest level wins.
+/// a scope or a target's channel, that alone; the nearest level wins.
 /// </summary>
 public sealed class FathomBreakerOptions
 {
@@ -486,44 +518,6 @@ public sealed class SnmpVariableOptions
 
     /// <summary>The policies this branch is exempt from, by name.</summary>
     public IList<string> Exempt { get; } = [];
-}
-
-/// <summary>
-/// A named channel profile — a target you can mint a channel for by name, without it being part of the
-/// polled environment. Addressed by name, so the section is a map: a name means exactly one profile, and a
-/// second declaration of one name continues configuring that row.
-/// </summary>
-[OptionsSection("channels", FathomOptionsCardinality.Named, Order = 80)]
-public sealed class SnmpChannelProfileOptions : IFathomNamedOptions
-{
-    /// <summary>Where it is: <c>host</c>, <c>host:port</c>, or <c>[::1]:161</c>.</summary>
-    [Required(AllowEmptyStrings = false, ErrorMessage = "a channel profile needs an Address")]
-    public string Address { get; set; } = string.Empty;
-
-    /// <summary>What to call it; the profile's key when this is not set.</summary>
-    public string? Name { get; set; }
-
-    /// <summary>Which protocol version.</summary>
-    public SnmpVersion? Version { get; set; }
-
-    /// <summary>The community string, for v1 and v2c.</summary>
-    [Secret]
-    public string? Community { get; set; }
-
-    /// <summary>The USM user, for v3.</summary>
-    public string? User { get; set; }
-
-    /// <summary>What is true of the conversation rather than of the device.</summary>
-    public SnmpChannelOptions? Channel { get; set; }
-
-    /// <inheritdoc cref="FathomLoggingOptions"/>
-    public FathomLoggingOptions? Logging { get; set; }
-
-    /// <summary>
-    /// What wraps this profile's channels. Internal because a decorator is a function, and a configuration cannot
-    /// carry one — a file names them instead, and the name reaches a registered decorator.
-    /// </summary>
-    internal List<Func<IServiceProvider, ISnmpChannel, ISnmpChannel>> Decorators { get; } = [];
 }
 
 /// <summary>

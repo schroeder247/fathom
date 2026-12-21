@@ -27,7 +27,7 @@ public sealed class SectionVerbTests
                 .Distinct(),
         ];
 
-        Assert.Equal(10, rows.Length);                                   // environments, scopes, targets, watches, policies, resilience, sinks, channels, receivers, agents
+        Assert.Equal(9, rows.Length);                                    // environments, scopes, targets, watches, policies, resilience, sinks, receivers, agents
         Assert.All(rows, row => Assert.True(typeof(IFathomNamedOptions).IsAssignableFrom(row), $"{row.Name} is a named section's row"));
     }
 

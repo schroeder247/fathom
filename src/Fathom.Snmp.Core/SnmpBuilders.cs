@@ -39,16 +39,15 @@ public interface ISnmpAgentBuilder
 }
 
 /// <summary>
-/// <b>One named channel profile, being composed</b> — what <c>AddSnmpChannel</c> returns. A decorator added here
-/// wraps the channels minted for this profile only; <c>AddSnmpChannelDecorator</c> stays the verb for every
-/// channel (<c>ConfigureHttpClientDefaults</c>'s place).
+/// <b>One device declared in code, being composed</b> — what <c>AddSnmpTarget</c> returns. A decorator added here wraps
+/// the channels to this device only; <c>ConfigureChannelDefaults</c> stays the verb for every channel.
 /// </summary>
-public interface ISnmpChannelBuilder
+public interface ISnmpTargetBuilder
 {
-    /// <summary>The profile's name — its key under <c>Channels</c>, and the key an <c>ISnmpChannel</c> is injected by.</summary>
+    /// <summary>The device's name — its key under <c>Targets</c>, and the key an <c>ISnmpChannel</c> is injected by.</summary>
     string Name { get; }
 
-    /// <summary>The collection the profile is registered in.</summary>
+    /// <summary>The collection the device is registered in.</summary>
     IServiceCollection Services { get; }
 }
 
@@ -66,7 +65,7 @@ internal sealed record SnmpBuilder(IServiceCollection Services) : ISnmpBuilder;
 
 internal sealed record SnmpAgentBuilder(string Name, IServiceCollection Services) : ISnmpAgentBuilder;
 
-internal sealed record SnmpChannelBuilder(string Name, IServiceCollection Services) : ISnmpChannelBuilder;
+internal sealed record SnmpTargetBuilder(string Name, IServiceCollection Services) : ISnmpTargetBuilder;
 
 /// <summary>
 /// That <typeparamref name="TClient"/>'s module has joined the container's MIB — ASP.NET Core's marker-service idiom, so
@@ -112,8 +111,8 @@ public static class SnmpBuilderExtensions
 {
     /// <summary>
     /// <b>A module's client, injected by a device's name</b>: <c>[FromKeyedServices("fan-1")] AcmeFanMib.Client</c> is the
-    /// client of the device <c>fan-1</c> means — a target the configuration declares (the tree's, when there is one) or a
-    /// channel profile. The container's MIB learns the module, so a configuration and the shell name its objects too.
+    /// client of the device <c>fan-1</c> means — a target the configuration declares, the tree's own when there is a
+    /// tree. The container's MIB learns the module, so a configuration and the shell name its objects too.
     /// </summary>
     /// <remarks>
     /// One client per name for the container's life, over the keyed channel of that name: a view that owns nothing and
@@ -245,33 +244,33 @@ public static class SnmpAgentBuilderExtensions
     }
 }
 
-/// <summary>The verbs that shape one named channel profile.</summary>
-public static class SnmpChannelBuilderExtensions
+/// <summary>The verbs that shape one device declared in code.</summary>
+public static class SnmpTargetBuilderExtensions
 {
     /// <summary>
-    /// Wrap the channels minted for this profile in <paramref name="decorate"/>, after the decorators every
-    /// channel gets — so registration reads top-down along the request's path.
+    /// Wrap the channels to this device in <paramref name="decorate"/>, after the decorators every channel gets — so
+    /// registration reads top-down along the request's path. The tree's channel to it is wrapped too.
     /// </summary>
-    /// <param name="builder">The profile.</param>
+    /// <param name="builder">The device.</param>
     /// <param name="decorate">What to wrap each channel in, given the container (its MIB, its clock).</param>
-    public static ISnmpChannelBuilder AddDecorator(this ISnmpChannelBuilder builder, Func<IServiceProvider, ISnmpChannel, ISnmpChannel> decorate)
+    public static ISnmpTargetBuilder AddDecorator(this ISnmpTargetBuilder builder, Func<IServiceProvider, ISnmpChannel, ISnmpChannel> decorate)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(decorate);
         string name = builder.Name;
         builder.Services.Configure<FathomConfiguration>(options =>
         {
-            if (!options.Channels.TryGetValue(name, out SnmpChannelProfileOptions? profile))
-                options.Channels[name] = profile = new SnmpChannelProfileOptions();
-            profile.Decorators.Add(decorate);
+            if (!options.TargetDecorators.TryGetValue(name, out List<Func<IServiceProvider, ISnmpChannel, ISnmpChannel>>? mine))
+                options.TargetDecorators[name] = mine = [];
+            mine.Add(decorate);
         });
         return builder;
     }
 
-    /// <summary>Wrap the channels minted for this profile in <paramref name="decorate"/>.</summary>
-    /// <param name="builder">The profile.</param>
+    /// <summary>Wrap the channels to this device in <paramref name="decorate"/>.</summary>
+    /// <param name="builder">The device.</param>
     /// <param name="decorate">What to wrap each channel in: <c>c => c.AsReadOnly()</c>.</param>
-    public static ISnmpChannelBuilder AddDecorator(this ISnmpChannelBuilder builder, Func<ISnmpChannel, ISnmpChannel> decorate)
+    public static ISnmpTargetBuilder AddDecorator(this ISnmpTargetBuilder builder, Func<ISnmpChannel, ISnmpChannel> decorate)
     {
         ArgumentNullException.ThrowIfNull(decorate);
         return builder.AddDecorator((_, channel) => decorate(channel));

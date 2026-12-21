@@ -61,7 +61,7 @@ public sealed class ConfigurationKeyTests
             },
         });
 
-        Dictionary<string, int> pages = FathomConfiguration.Targets(configuration).ToDictionary(t => t.Name!, t => t.MaxRepetitions);
+        Dictionary<string, int> pages = FathomConfiguration.Declared(configuration).ToDictionary(t => t.Name!, t => t.MaxRepetitions);
 
         Assert.Equal(10, pages["edge-1"]);                                                 // the environment's
         Assert.Equal(40, pages["core-1"]);                                                 // the scope's
@@ -95,7 +95,7 @@ public sealed class ConfigurationKeyTests
             .Environment("lab", lab => lab.WithMaxRepetitions(12).Target("core-1", "10.0.0.1"));
 
         Assert.Equal(12, configuration.Environments["lab"].MaxRepetitions);
-        Assert.Equal(12, Assert.Single(FathomConfiguration.Targets(configuration)).MaxRepetitions);
+        Assert.Equal(12, Assert.Single(FathomConfiguration.Declared(configuration)).MaxRepetitions);
     }
 
     // ── Serves ─────────────────────────────────────────────────────────────────────────────────────

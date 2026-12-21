@@ -59,7 +59,7 @@ public sealed class SnmpAgentXMasterOptions
     public string SocketPermissions { get; set; } = "0660";
 
     /// <summary>
-    /// Where the notifications subagents send go: channel profile names (<c>Fathom:Channels</c>), each a manager a trap
+    /// Where the notifications subagents send go: target names (<c>Fathom:Targets</c>), each a manager a trap
     /// is sent to — net-snmp's <c>trap2sink</c>. Every notification is also on
     /// <see cref="SnmpAgentXMaster.ReadNotificationsAsync"/> for code to react to, whether or not any are named here.
     /// </summary>

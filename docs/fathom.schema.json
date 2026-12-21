@@ -10,7 +10,6 @@
       "properties": {
         "Agents": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpAgentOptions" } },
         "Api": { "$ref": "#/$defs/FathomApiOptions" },
-        "Channels": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpChannelProfileOptions" } },
         "Environments": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomEnvironmentOptions" } },
         "Exchange": { "$ref": "#/$defs/SnmpExchangeOptions" },
         "Identify": { "$ref": "#/$defs/SnmpIdentifyOptions" },
@@ -21,6 +20,7 @@
         "Resilience": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomResilienceOptions" } },
         "Security": { "$ref": "#/$defs/SnmpSecurityOptions" },
         "Sinks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomSinkOptions" } },
+        "Targets": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpTargetOptions" } },
         "Watches": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomWatchOptions" } }
       }
     }
@@ -280,19 +280,6 @@
         "Rate": { "type": "number", "minimum": 0.001, "maximum": 1000000 },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
         "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
-      }
-    },
-    "SnmpChannelProfileOptions": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "Address": { "type": "string", "x-required": true },
-        "Channel": { "$ref": "#/$defs/SnmpChannelOptions" },
-        "Community": { "type": "string" },
-        "Logging": { "$ref": "#/$defs/FathomLoggingOptions" },
-        "Name": { "type": "string" },
-        "User": { "type": "string" },
-        "Version": { "enum": ["V1", "V2c", "V3"] }
       }
     },
     "SnmpExchangeOptions": {

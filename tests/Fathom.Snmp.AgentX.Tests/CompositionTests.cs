@@ -130,7 +130,7 @@ public sealed class CompositionTests
     [InlineData("Fathom:AgentX:Master:Listen:0", "udp:1.2.3.4", "is not an AgentX address")]
     [InlineData("Fathom:AgentX:Master:Timeout", "00:10:00", "is not 1 to 255 seconds")]
     [InlineData("Fathom:AgentX:Master:SocketPermissions", "rw", "is not octal permissions")]
-    [InlineData("Fathom:AgentX:Master:NotificationTargets:0", "nms", "no channel profile is named 'nms'")]
+    [InlineData("Fathom:AgentX:Master:NotificationTargets:0", "nms", "no target is named 'nms'")]
     public async Task A_master_the_configuration_gets_wrong_is_refused_at_start_naming_its_key(string key, string value, string said)
     {
         HostApplicationBuilder builder = Builder(new Dictionary<string, string?> { [key] = value, ["Fathom:AgentX:Master:Listen:1"] = "tcp:127.0.0.1:0" });
@@ -194,7 +194,7 @@ public sealed class CompositionTests
     {
         var log = new FakeLoggerProvider();
         HostApplicationBuilder builder = Builder(log: log);
-        builder.Services.AddSnmpChannel("nms", channel => channel.Address = "127.0.0.1:16299");
+        builder.Services.AddSnmpTarget("nms", "127.0.0.1:16299");
         builder.Services.AddSnmpAgent("main", _ => new SnmpAgent(Served()), agent => agent.Bind = "127.0.0.1:0")
             .AddAgentXMaster(master =>
             {

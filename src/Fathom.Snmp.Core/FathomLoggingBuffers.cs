@@ -23,8 +23,6 @@ internal sealed class FathomLoggingBuffers(IOptionsMonitor<FathomConfiguration> 
         FathomConfiguration configuration = options.CurrentValue;
         Add(buffering, configuration.Logging, null);
         foreach ((string name, FathomEnvironmentOptions environment) in configuration.Environments) Scope(buffering, environment, environment.Name ?? name);
-        foreach ((string name, SnmpChannelProfileOptions profile) in configuration.Channels)
-            Add(buffering, profile.Logging, profile.Name ?? name, [FathomLogKind.Wire]);
     }
 
     private static void Scope(GlobalLogBufferingOptions buffering, IFathomScopeWords scope, string path)

@@ -733,7 +733,7 @@ warn: Fathom.Rules[1010] port 1 is down: lab/dc-a/edge-9 ifOperStatus.1 = 2 at 2
 ### 25. Fluent, top to bottom
 
 The whole configuration in one expression — the tree with its reach and cadence words, the policies that enforce
-over it, a named channel profile, a receiver and a watch with a rule — then the context over it, and every word read
+over it, a device outside any environment, a receiver and a watch with a rule — then the context over it, and every word read
 back from where it landed.
 
 <!-- snippet: fluent-top-to-bottom -->
@@ -763,7 +763,7 @@ configuration.Policies
     .Add("loopback-community", p => p.Where("In(\"127.0.0.0/8\")").Modify(s => s.WithCommunity("public")))                                        // by where the device is
     .Add("edge-pace", p => p.Where(t => t.Tag("role") == "edge").Modify(s => s.WithInFlight(2)))                                        // by what it is
     .Add("odd-port", p => p.Where("ResolvedEndPoint.Port == 17162").Modify(s => s.WithTimeout(TimeSpan.FromMilliseconds(750))));
-configuration.Channels.Add("vault", c => c.WithAddress("127.0.0.1:17161").WithCommunity("public").WithChannel(ch => ch.WithDeadline(TimeSpan.FromSeconds(2))));   // minted on demand, never polled
+configuration.Target("vault", "127.0.0.1:17161", t => t.WithCommunity("public").WithDeadline(TimeSpan.FromSeconds(2)));   // a device outside lab: nothing there pulls it
 configuration.Receivers.Add("traps", r => r.WithBind("127.0.0.1:0").WithBuffer(256));
 configuration.Watches.Add("counters", w => w                                          // a subscription to what lab pulls: never polls
     .Rule("Object.Name == \"ifInOctets.1\" && Value > 18161", LogLevel.Warning, "busy port"));

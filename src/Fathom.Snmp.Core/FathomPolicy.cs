@@ -210,7 +210,7 @@ internal sealed record FathomShaping(
 
 /// <summary>
 /// <b>Policies, read and applied.</b> The one place a policy meets a target, so the composed tree and
-/// <see cref="FathomConfiguration.Targets(FathomConfiguration)"/> cannot disagree about what a configuration says.
+/// <see cref="FathomConfiguration.Declared(FathomConfiguration)"/> cannot disagree about what a configuration says.
 /// </summary>
 public static class FathomPolicies
 {

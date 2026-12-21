@@ -1211,7 +1211,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         var before = (FathomContext)Run($"$c = New-FathomContext | Set-FathomContext -PassThru; $c.Set({Configuration}); $c").Single().BaseObject;
 
-        Run("(Get-FathomContext).Set(@{ Logging = @{ Level = 'Warning' }; Channels = @{ spare = @{ Address = '10.0.0.99' } } })");
+        Run("(Get-FathomContext).Set(@{ Logging = @{ Level = 'Warning' }; Targets = @{ spare = @{ Address = '10.0.0.99' } } })");
 
         var after = (FathomContext)Run("Get-FathomContext").Single().BaseObject;
         Assert.Same(before, after);

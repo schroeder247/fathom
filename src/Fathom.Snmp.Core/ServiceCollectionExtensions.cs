@@ -508,6 +508,9 @@ public static class FathomServiceCollectionExtensions
     {
         // Validated at start on every path, the fluent one included; the annotations on the graph are rules.
         Validated(services.AddOptions<FathomConfiguration>());
+        // The top-level targets join the default environment once every Configure has written the graph, so every reader
+        // of environments -- the validator first -- finds them there.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<FathomConfiguration>, FathomTargetsFolded>());
         services.TryAddEnumerable(ServiceDescriptor
             .Singleton<IValidateOptions<FathomConfiguration>, FathomEnvironmentGraphValidator>());
         return services;
@@ -591,37 +594,35 @@ public static class FathomServiceCollectionExtensions
     }
 
     /// <summary>
-    /// A named channel profile: a target a channel is minted for by name (<c>[FromKeyedServices("uplink")]
-    /// ISnmpChannel</c>), written to the <c>Channels</c> section a file can also declare.
+    /// <b>A device by name, in code</b> — <c>AddHttpClient("name", …)</c>'s shape: writes the top-level <c>Targets</c> a file
+    /// can also declare (the default environment's), so <c>[FromKeyedServices("bench")] ISnmpChannel</c> reaches it and
+    /// a module client of that name reads it.
     /// </summary>
     /// <param name="services">The collection.</param>
-    /// <param name="name">The profile's name.</param>
-    /// <param name="configure">Where it is and how it is spoken to; a profile a file already declares needs nothing here.</param>
-    /// <returns>The profile's builder, so <c>AddDecorator</c> wraps this profile's channels only.</returns>
-    public static ISnmpChannelBuilder AddSnmpChannel(
+    /// <param name="name">What an operator calls it, and the key it is injected by.</param>
+    /// <param name="address">Where it is: <c>host</c>, <c>host:port</c>, or <c>[::1]:161</c>.</param>
+    /// <param name="configure">How it is spoken to, if anything beyond the defaults.</param>
+    /// <returns>The target's builder, so <c>AddDecorator</c> wraps this device's channels only.</returns>
+    public static ISnmpTargetBuilder AddSnmpTarget(
         this IServiceCollection services,
         string name,
-        Action<SnmpChannelProfileOptions>? configure = null)
+        string address,
+        Action<SnmpTargetOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentException.ThrowIfNullOrEmpty(address);
 
-        services.Configure<FathomConfiguration>(options =>
-        {
-            if (!options.Channels.TryGetValue(name, out SnmpChannelProfileOptions? profile))
-                options.Channels[name] = profile = new SnmpChannelProfileOptions();
-            configure?.Invoke(profile);
-        });
-
-        services.AddFathom();
-        return new SnmpChannelBuilder(name, services);
+        services.Configure<FathomConfiguration>(options => options.Target(name, address, configure));
+        services.AddSnmp();
+        return new SnmpTargetBuilder(name, services);
     }
 
     /// <summary>
     /// <b>A module's client, injected by a device's name</b> — keyed DI, which Microsoft now advises over typed clients,
     /// and SNMP's own case, where many devices implement one module: after <c>services.AddSnmpClient&lt;AcmeFanMib.Client&gt;()</c>,
     /// <c>[FromKeyedServices("fan-1")] AcmeFanMib.Client</c> is the client of the device that name means — a target the
-    /// graph declares, in the tree when there is one, or a channel profile. The container's MIB learns the module, so a
+    /// configuration declares, the tree's own when there is a tree. The container's MIB learns the module, so a
     /// configuration, the plane and the shell name its objects too. The same as <c>services.AddSnmp().AddClient&lt;T&gt;()</c>.
     /// </summary>
     /// <remarks>
@@ -639,23 +640,25 @@ public static class FathomServiceCollectionExtensions
     }
 
     /// <summary>
-    /// <b>A module's client for a device outside the tree</b> — <c>AddGrpcClient&lt;TClient&gt;("name", …)</c>'s shape: a
-    /// channel profile of that name (<c>Channels:bench</c>, which a file can declare instead), injected as
+    /// <b>A module's client for one device, declared here</b> — <c>AddGrpcClient&lt;TClient&gt;("name", …)</c>'s shape: the
+    /// device written to the top-level <c>Targets</c> (<see cref="AddSnmpTarget"/>), injected as
     /// <c>[FromKeyedServices("bench")] AcmeFanMib.Client</c> and minted by <c>factory.Create&lt;AcmeFanMib.Client&gt;("bench")</c>.
-    /// A device the tree already declares needs no profile: <see cref="AddSnmpClient{TClient}(IServiceCollection)"/>.
+    /// A device the configuration already declares needs only <see cref="AddSnmpClient{TClient}(IServiceCollection)"/>.
     /// </summary>
     /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
     /// <param name="services">The collection.</param>
-    /// <param name="name">The channel profile's name, and the key the client is injected by.</param>
-    /// <param name="configure">Where the device is and how it is spoken to; a profile a file already declares needs nothing here.</param>
-    /// <returns>The profile's builder, so <c>AddDecorator</c> wraps this client's channels only.</returns>
-    public static ISnmpChannelBuilder AddSnmpClient<TClient>(
+    /// <param name="name">The device's name, and the key the client is injected by.</param>
+    /// <param name="address">Where it is.</param>
+    /// <param name="configure">How it is spoken to, if anything beyond the defaults.</param>
+    /// <returns>The target's builder, so <c>AddDecorator</c> wraps this client's channels only.</returns>
+    public static ISnmpTargetBuilder AddSnmpClient<TClient>(
         this IServiceCollection services,
         string name,
-        Action<SnmpChannelProfileOptions>? configure = null)
+        string address,
+        Action<SnmpTargetOptions>? configure = null)
         where TClient : class, ISnmpChannel, IMibClient<TClient>
     {
-        ISnmpChannelBuilder builder = services.AddSnmpChannel(name, configure);
+        ISnmpTargetBuilder builder = services.AddSnmpTarget(name, address, configure);
         services.AddSnmpClient<TClient>();
         return builder;
     }
@@ -709,4 +712,10 @@ internal sealed class UncomposedSecretProtector : IFathomSecretProtector
 
     /// <inheritdoc/>
     public byte[] Unprotect(ReadOnlySpan<byte> ciphertext) => throw new InvalidOperationException(Compose);
+}
+
+/// <summary>The top-level <c>Targets</c>, folded into the default environment after the graph is written.</summary>
+internal sealed class FathomTargetsFolded : IPostConfigureOptions<FathomConfiguration>
+{
+    public void PostConfigure(string? name, FathomConfiguration options) => FathomConfiguration.Fold(options);
 }

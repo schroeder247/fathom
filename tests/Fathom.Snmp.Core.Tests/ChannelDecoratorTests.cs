@@ -183,14 +183,10 @@ public class ChannelDecoratorTests
     /// keyed by a name, and a factory reads it back.
     /// </summary>
     [Fact]
-    public async Task A_named_channel_profile_is_minted_by_the_factory()
+    public async Task A_named_target_is_minted_by_the_factory()
     {
         ServiceProvider services = new ServiceCollection()
-            .AddFathom(snmp => snmp.Channel("edge", channel =>
-            {
-                channel.Address = "10.9.0.1";
-                channel.Community = "read-only-community";
-            }))
+            .AddFathom(snmp => snmp.Target("edge", "10.9.0.1", target => target.WithCommunity("read-only-community")))
             .BuildValidated();
 
         await using (services)
@@ -202,15 +198,15 @@ public class ChannelDecoratorTests
         }
     }
 
-    /// <summary>A profile the file declares is the same profile a verb declares — one graph.</summary>
+    /// <summary>A target the file declares at the top level is the same target a verb declares — one graph.</summary>
     [Fact]
-    public async Task A_channel_profile_can_come_from_the_file()
+    public async Task A_top_level_target_can_come_from_the_file()
     {
         ServiceProvider services = new ServiceCollection()
             .AddFathom(new ConfigurationBuilder().AddInMemoryCollection(
             [
-                new("Fathom:Channels:edge:Address", "10.9.0.1"),
-                new("Fathom:Channels:edge:Community", "public"),
+                new("Fathom:Targets:edge:Address", "10.9.0.1"),
+                new("Fathom:Targets:edge:Community", "public"),
             ]).Build().GetSection("Fathom"))
             .BuildValidated();
 
@@ -223,10 +219,10 @@ public class ChannelDecoratorTests
     }
 
     [Fact]
-    public async Task An_unknown_profile_name_says_which_names_exist()
+    public async Task An_unknown_target_name_says_which_names_exist()
     {
         ServiceProvider services = new ServiceCollection()
-            .AddFathom(snmp => snmp.Channel("edge", channel => channel.Address = "10.9.0.1"))
+            .AddFathom(snmp => snmp.Target("edge", "10.9.0.1"))
             .BuildValidated();
 
         await using (services)
@@ -249,7 +245,7 @@ public class ChannelDecoratorTests
     {
         ServiceProvider services = new ServiceCollection()
             .AddSnmpChannelDecorator(channel => channel.AsReadOnly())
-            .AddFathom(snmp => snmp.Channel("edge", channel => channel.Address = "10.9.0.1"))
+            .AddFathom(snmp => snmp.Target("edge", "10.9.0.1"))
             .BuildValidated();
 
         await using (services)

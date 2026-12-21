@@ -55,10 +55,10 @@ public static class MibClients
         }
     }
 
-    /// <summary>The client of <typeparamref name="TClient"/>'s module over the channel minted for a named profile.</summary>
+    /// <summary>The client of <typeparamref name="TClient"/>'s module over a channel minted to the device the configuration names.</summary>
     /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
     /// <param name="factory">The channel factory.</param>
-    /// <param name="name">The channel profile's name.</param>
+    /// <param name="name">The target's name.</param>
     public static TClient Create<TClient>(this ISnmpChannelFactory factory, string name)
         where TClient : ISnmpChannel, IMibClient<TClient>
     {

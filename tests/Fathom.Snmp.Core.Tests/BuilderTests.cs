@@ -11,9 +11,9 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>A named thing is composed through its own builder.</b> <c>AddSnmpAgent</c>, <c>AddSnmpChannel</c> and
+/// <b>A named thing is composed through its own builder.</b> <c>AddSnmpAgent</c>, <c>AddSnmpTarget</c> and
 /// <c>AddSnmpNotificationReceiver</c> return a <c>(Name, Services)</c> builder, and what a verb on it adds
-/// reaches that one name — a view on this agent, a decorator on this profile — and nothing registered beside it.
+/// reaches that one name — a view on this agent, a decorator on this device — and nothing registered beside it.
 /// </summary>
 public sealed class BuilderTests
 {
@@ -110,37 +110,21 @@ public sealed class BuilderTests
     }
 
     /// <summary>
-    /// <b>A profile that names a user speaks as that user.</b> <c>Channels: uplink: { User: ops }</c> minted a v2c
-    /// channel with the community <c>public</c>: the profile's user was never read, so a channel meant to authenticate
-    /// went out in the clear with the most common community there is.
+    /// <b>A device declared in code that names a user speaks as that user</b>, settled as a configuration row is: a v3
+    /// channel for that user, never v2c with the community <c>public</c>.
     /// </summary>
     [Fact]
-    public async Task A_profile_that_names_a_user_mints_a_v3_channel_for_that_user()
+    public async Task A_target_declared_in_code_that_names_a_user_mints_a_v3_channel_for_that_user()
     {
         var services = new ServiceCollection();
         services.AddFathom(configuration => configuration.AddUser("ops", AuthProtocol.HmacSha256, "ops-passphrase-1"));
-        services.AddSnmpChannel("uplink", profile => { profile.Address = "127.0.0.1:16100"; profile.User = "ops"; });
+        services.AddSnmpTarget("uplink", "127.0.0.1:16100", target => target.User = "ops");
         await using ServiceProvider provider = services.BuildValidated();
 
-        SnmpTarget minted = provider.GetRequiredService<ISnmpChannelFactory>().Create("uplink").Target;
+        await using ISnmpChannel channel = provider.GetRequiredService<ISnmpChannelFactory>().Create("uplink");
 
-        Assert.Equal(SnmpVersion.V3, minted.Version);
-        Assert.Equal("ops", minted.User?.UserName);
-    }
-
-    /// <summary>A profile naming a user the configuration does not declare is refused naming the users it does.</summary>
-    [Fact]
-    public async Task A_profile_that_names_an_unknown_user_is_refused_naming_the_users_there_are()
-    {
-        var services = new ServiceCollection();
-        services.AddFathom(configuration => configuration.AddUser("ops", AuthProtocol.HmacSha256, "ops-passphrase-1"));
-        services.AddSnmpChannel("uplink", profile => { profile.Address = "127.0.0.1:16100"; profile.User = "nobody"; });
-        await using ServiceProvider provider = services.BuildValidated();
-
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<ISnmpChannelFactory>().Create("uplink"));
-
-        Assert.Contains("nobody", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("ops", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(SnmpVersion.V3, channel.Target.Version);
+        Assert.Equal("ops", channel.Target.User?.UserName);
     }
 
     /// <summary>
@@ -158,14 +142,14 @@ public sealed class BuilderTests
     }
 
     [Fact]
-    public async Task A_decorator_added_on_one_profile_wraps_that_profiles_channels_only()
+    public async Task A_decorator_added_on_one_target_wraps_that_targets_channels_only()
     {
         var services = new ServiceCollection();
-        services.AddSnmpChannel("uplink", profile => profile.Address = "127.0.0.1:16100").AddDecorator(channel => new Marked(channel));
-        services.AddSnmpChannel("plain", profile => profile.Address = "127.0.0.1:16101");
+        services.AddSnmpTarget("uplink", "127.0.0.1:16100").AddDecorator(channel => new Marked(channel));
+        services.AddSnmpTarget("plain", "127.0.0.1:16101");
         await using ServiceProvider provider = services.BuildValidated();
 
-        // The keyed channel is a view that follows the name; what the factory mints beneath it is what the profile decorates.
+        // The keyed channel is a view that follows the name; what the factory mints beneath it is what the target's decorator wraps.
         ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
         await using ISnmpChannel uplink = factory.Create("uplink");
         await using ISnmpChannel plain = factory.Create("plain");
@@ -198,17 +182,34 @@ public sealed class BuilderTests
         Assert.NotEmpty(await node.GetAsync(["1.3.6.1.2.1.1.5.0"]).ToListAsync());
     }
 
+    /// <summary>A name means one device: two targets of one name, in two environments, are refused as a channel, naming both.</summary>
     [Fact]
-    public async Task A_name_that_is_both_a_profile_and_a_target_is_refused_as_a_channel()
+    public async Task A_name_two_targets_share_is_refused_as_a_channel()
     {
         var services = new ServiceCollection();
-        services.AddFathom(configuration => configuration.Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16102")));
-        services.AddSnmpChannel("core-1", profile => profile.Address = "127.0.0.1:16103");
+        services.AddSnmp(configuration => configuration
+            .Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16102"))
+            .Target("core-1", "127.0.0.1:16103"));
         await using ServiceProvider provider = services.BuildValidated();
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredKeyedService<ISnmpChannel>("core-1"));
 
-        Assert.Contains("'core-1' is both a channel profile and a target", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("'core-1' names 2 targets", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A top-level target and a default-environment target of one name are one device declared twice: refused, naming both.</summary>
+    [Fact]
+    public async Task A_top_level_target_the_default_environment_also_declares_is_refused()
+    {
+        var services = new ServiceCollection();
+        services.AddSnmp(configuration => configuration
+            .Environment(FathomConfiguration.DefaultEnvironment, held => held.Target("core-1", "127.0.0.1:16102"))
+            .Target("core-1", "127.0.0.1:16103"));
+        await using ServiceProvider provider = services.BuildServiceProvider();
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IOptions<FathomConfiguration>>().Value);
+
+        Assert.Contains("Fathom:Targets:core-1", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

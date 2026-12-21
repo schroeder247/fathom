@@ -373,7 +373,7 @@ configuration.Policies
     .Add("loopback-community", p => p.Where("In(\"127.0.0.0/8\")").Modify(s => s.WithCommunity("public")))                                        // by where the device is
     .Add("edge-pace", p => p.Where(t => t.Tag("role") == "edge").Modify(s => s.WithInFlight(2)))                                        // by what it is
     .Add("odd-port", p => p.Where("ResolvedEndPoint.Port == 17162").Modify(s => s.WithTimeout(TimeSpan.FromMilliseconds(750))));
-configuration.Channels.Add("vault", c => c.WithAddress("127.0.0.1:17161").WithCommunity("public").WithChannel(ch => ch.WithDeadline(TimeSpan.FromSeconds(2))));   // minted on demand, never polled
+configuration.Target("vault", "127.0.0.1:17161", t => t.WithCommunity("public").WithDeadline(TimeSpan.FromSeconds(2)));   // a device outside lab: nothing there pulls it
 configuration.Receivers.Add("traps", r => r.WithBind("127.0.0.1:0").WithBuffer(256));
 configuration.Watches.Add("counters", w => w                                          // a subscription to what lab pulls: never polls
     .Rule("Object.Name == \"ifInOctets.1\" && Value > 18161", LogLevel.Warning, "busy port"));
@@ -413,7 +413,7 @@ static void Copy(FathomConfiguration from, FathomConfiguration into)
     foreach ((string name, FathomEnvironmentOptions environment) in from.Environments) into.Environments[name] = environment;
     foreach ((string name, FathomPolicyOptions policy) in from.Policies) into.Policies[name] = policy;
     foreach ((string name, FathomWatchOptions watch) in from.Watches) into.Watches[name] = watch;
-    foreach ((string name, SnmpChannelProfileOptions profile) in from.Channels) into.Channels[name] = profile;
+    foreach ((string name, SnmpTargetOptions target) in from.Targets) into.Targets[name] = target;
     foreach ((string name, SnmpReceiverOptions receiver) in from.Receivers) into.Receivers[name] = receiver;
 }
 

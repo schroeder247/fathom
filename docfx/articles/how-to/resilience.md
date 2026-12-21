@@ -12,7 +12,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 `using System.Net;`.
 
 - **Minimum:** an `SnmpTarget` and its `FathomTargetResilience` words — §1 needs no environment.
-- **Fits into:** the words at the environment, a scope, a target's `Channel` and a channel profile, in code
+- **Fits into:** the words at the environment, a scope, and a target's `Channel`, in code
   or in a configuration (§2).
 
 ## 1. The words, on one target
@@ -80,7 +80,7 @@ Fathom:
 
 ---
 
-`FathomConfiguration.Targets(configuration)` shows what each target ended up with. The words are validated at
+`FathomConfiguration.Declared(configuration)` shows what each target ended up with. The words are validated at
 start: a ratio outside 0..1, or a deadline shorter than one attempt's timeout, stops the process from
 starting rather than making one device silently mute.
 

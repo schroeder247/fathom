@@ -46,7 +46,7 @@ public class FathomConfigurationTests
             .Scope("secure", secure => secure
                 .Target("vault-1", "127.0.0.1:18199", vault1 => vault1.WithVersion(SnmpVersion.V3).WithUser("ops")))
             .Target("stray-1", "127.0.0.1:18164", stray1 => stray1.WithCommunity("public")))
-        .Channel("lab-core-1", profile => profile.WithAddress("127.0.0.1:18161").WithChannel(channel => channel.Timeout = TimeSpan.FromSeconds(1)).WithCommunity("public"))
+        .Target("lab-core-1", "127.0.0.1:18161", target => target.WithChannel(channel => channel.Timeout = TimeSpan.FromSeconds(1)).WithCommunity("public"))
         .Receiver("traps", traps => traps.WithBind("127.0.0.1:0").WithBuffer(100, BoundedChannelFullMode.DropOldest))
         .Agent("sim", sim => { sim.Bind = "127.0.0.1:18170"; sim.Community = "public"; sim.Concurrency = 4; })
         .Watch("counters", watch => watch.Rule("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 19000", LogLevel.Warning, "a busy port"));
@@ -125,7 +125,7 @@ public class FathomConfigurationTests
                 stray-1:
                   Address: 127.0.0.1:18164
                   Community: public
-          Channels:
+          Targets:
             lab-core-1:
               Address: 127.0.0.1:18161
               Community: public
@@ -192,7 +192,7 @@ public class FathomConfigurationTests
                 ["Targets"] = new Hashtable { ["stray-1"] = new Hashtable { ["Address"] = "127.0.0.1:18164", ["Community"] = "public" } },
             },
         },
-        ["Channels"] = new Hashtable { ["lab-core-1"] = new Hashtable { ["Address"] = "127.0.0.1:18161", ["Community"] = "public", ["Channel"] = new Hashtable { ["Timeout"] = "00:00:01" } } },
+        ["Targets"] = new Hashtable { ["lab-core-1"] = new Hashtable { ["Address"] = "127.0.0.1:18161", ["Community"] = "public", ["Channel"] = new Hashtable { ["Timeout"] = "00:00:01" } } },
         ["Receivers"] = new Hashtable { ["traps"] = new Hashtable { ["Bind"] = "127.0.0.1:0", ["Buffer"] = 100, ["WhenFull"] = "DropOldest" } },
         ["Agents"] = new Hashtable { ["sim"] = new Hashtable { ["Bind"] = "127.0.0.1:18170", ["Community"] = "public", ["Concurrency"] = 4 } },
         ["Watches"] = new Hashtable
@@ -325,14 +325,14 @@ public class FathomConfigurationTests
         Assert.False(raised);
     }
 
-    /// <summary>What holds an options monitor follows a write: a channel profile written into the configuration can be minted at once.</summary>
+    /// <summary>What holds an options monitor follows a write: a target written into the configuration can be minted at once.</summary>
     [Fact]
     public async Task A_write_reaches_what_follows_the_configuration()
     {
         await using FathomContext context = FathomContext.From(Fluent());
         Assert.Throws<InvalidOperationException>(() => context.Channels.Create("spare"));
 
-        context.Set("Channels:spare", new Dictionary<string, object?> { ["Address"] = "10.0.0.99", ["Community"] = "private" });
+        context.Set("Targets:spare", new Dictionary<string, object?> { ["Address"] = "10.0.0.99", ["Community"] = "private" });
 
         Assert.Equal("10.0.0.99", context.Channels.Create("spare").Target.ResolvedEndPoint.Address.ToString());
     }

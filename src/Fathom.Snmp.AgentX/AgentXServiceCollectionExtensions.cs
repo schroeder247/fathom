@@ -149,9 +149,10 @@ internal sealed class AgentXOptionsValidation(IOptionsMonitor<FathomConfiguratio
             {
                 failures.Add(unreadable.Message);
             }
+            HashSet<string> declared = master.NotificationTargets.Count == 0 ? [] : [.. FathomConfiguration.Settled(fathom.CurrentValue).Select(one => one.Target.Name)];
             foreach (string target in master.NotificationTargets)
-                if (!fathom.CurrentValue.Channels.ContainsKey(target))
-                    failures.Add($"Fathom:AgentX:Master:NotificationTargets: no channel profile is named '{target}' (Fathom:Channels)");
+                if (!declared.Contains(target, StringComparer.OrdinalIgnoreCase))
+                    failures.Add($"Fathom:AgentX:Master:NotificationTargets: no target is named '{target}' (Fathom:Targets)");
         }
 
         SnmpMib mib = provider.GetService<SnmpMib>() ?? SnmpMib.Default;

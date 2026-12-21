@@ -227,7 +227,7 @@ public sealed class MibClientTests
             .Scope("dallas", dallas => dallas.Target("fan-1", fan1.EndPoint.ToString()).Target("fan-2", fan2.EndPoint.ToString()))
             .Target("core-1", core.EndPoint.ToString())));
         services.AddSnmpClient<AcmeFanMib.Client>();
-        services.AddSnmpClient<AcmeFanMib.Client>("bench", target => target.Address = bench.EndPoint.ToString());
+        services.AddSnmpClient<AcmeFanMib.Client>("bench", bench.EndPoint.ToString());
         await using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
         Assert.Equal(4200u, (await provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1").GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
@@ -259,15 +259,15 @@ public sealed class MibClientTests
         Assert.Equal(["fan-1", "fan-2"], environments["lab"]["dallas"].Select(node => node.Name).Order());
     }
 
-    /// <summary>A name means one device: one that is both a channel profile and a target in the tree is refused, never guessed.</summary>
+    /// <summary>A name means one device: one two targets in the tree share is refused, never guessed.</summary>
     [Fact]
-    public async Task A_name_that_is_both_a_profile_and_a_target_is_refused()
+    public async Task A_name_two_targets_share_is_refused()
     {
         await using ISnmpListener tray = FanTray();
         var services = new ServiceCollection();
         services.AddFathom(configuration => configuration.Environment("lab", lab => lab.Target("fan-1", tray.EndPoint.ToString())));
 
-        services.AddSnmpClient<AcmeFanMib.Client>("fan-1", target => target.Address = tray.EndPoint.ToString());
+        services.AddSnmpClient<AcmeFanMib.Client>("fan-1", tray.EndPoint.ToString());
         await using ServiceProvider provider = services.BuildServiceProvider();
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1"));
@@ -284,7 +284,7 @@ public sealed class MibClientTests
         await using ISnmpListener tray = FanTray();
         var services = new ServiceCollection();
 
-        services.AddSnmpClient<AcmeFanMib.Client>("fan-1", target => target.Address = tray.EndPoint.ToString())
+        services.AddSnmpClient<AcmeFanMib.Client>("fan-1", tray.EndPoint.ToString())
             .AddDecorator(channel => channel.AsReadOnly());
         await using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         AcmeFanMib.Client keyed = provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1");

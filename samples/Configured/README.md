@@ -6,7 +6,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 One configuration, every section of the options graph, followed from the YAML text to the flat `IConfiguration` map, to the
 bound and validated `FathomConfiguration`, to the composed tree, to the plan every leaf ends up polling, and then to
-the named things the configuration declares — a channel profile, a receiver, an agent — asked for by name. The output under
+the named things the configuration declares — a device outside any environment, a receiver, an agent — asked for by name. The output under
 each layer is from a run of `dotnet run --project samples/Configured`; timestamps and ephemeral ports vary.
 
 ## The configuration
@@ -111,7 +111,7 @@ Fathom:
           Address: 127.0.0.1:18164
           Community: public
 
-  Channels:                       # named ways to reach a device, minted on demand — not polled
+  Targets:                        # devices outside any environment (the default one's): reached by name, no variable pulls them
     lab-core-1:
       Address: 127.0.0.1:18161
       Community: not-the-real-one   # the real one arrives from a secret file (see Program.cs); the device refuses this
@@ -180,10 +180,10 @@ Fathom:
    Agents:sim:Bind = 127.0.0.1:18170
    Agents:sim:Community = public
    Agents:sim:Concurrency = 4
-   Channels:lab-core-1:Address = 127.0.0.1:18161
-   Channels:lab-core-1:Channel:Timeout = 00:00:01
-   Channels:lab-core-1:Community = not-the-real-one
    Environments:lab:Interval = 00:00:02
+   Environments:lab:Policies:0 = loopback-retries
+   Environments:lab:Policies:1 = core-community
+   Environments:lab:Policies:2 = vault-is-v3
    Environments:lab:Retries = 1
    Environments:lab:Scopes:east:Interval = 00:00:01
    Environments:lab:Scopes:east:Logging:Kinds:Wire = Debug
@@ -202,6 +202,9 @@ Fathom:
    Environments:lab:Scopes:east:Variables:1:Interval = 00:00:00.5
    Environments:lab:Scopes:east:Variables:1:Objects:0 = ifTable
    Environments:lab:Scopes:secure:Targets:vault-1:Address = 127.0.0.1:18199
+   Environments:lab:Scopes:west:Targets:edge-1:Address = 127.0.0.1:18163
+   Environments:lab:Scopes:west:Targets:edge-1:Community = public
+   Environments:lab:Scopes:west:Targets:edge-1:Variables:0:Objects:0 = system
    ... 59 keys in all
 ```
 
@@ -214,14 +217,15 @@ The YAML adapter is the framework's own `FileConfigurationProvider` seam (`YamlC
    security   (SnmpSecurityOptions       ) 1 user(s): ops (HmacSha1/Aes128)
    mibs       (SnmpMibOptions            ) 0 director(ies), 0 module(s)
    identify   (SnmpIdentifyOptions       ) ?
-   policies   (FathomPolicyOptions         ) 3: core-community (Modify), loopback-retries (Modify), vault-is-v3 (Modify)
-   environments (FathomEnvironmentOptions    ) 1: lab (3 scope(s))
-   channels   (SnmpChannelProfileOptions ) 1: lab-core-1
+   policies   (FathomPolicyOptions       ) 3: core-community (Modify), loopback-retries (Modify), vault-is-v3 (Modify)
+   resilience (FathomResilienceOptions   ) ?
+   environments (FathomEnvironmentOptions  ) 1: lab (3 scope(s))
+   targets    (SnmpTargetOptions         ) 1: lab-core-1
    receivers  (SnmpReceiverOptions       ) 1: traps @ 127.0.0.1:0, buffer 100 DropOldest
    agents     (SnmpAgentOptions          ) 1: sim @ 127.0.0.1:18170
-   watches    (FathomWatchOptions          ) 1: counters (where Object.Name == "ifInOctets.1", 1 rule(s))
-   sinks      (FathomSinkOptions           ) ?
-   api        (FathomApiOptions            ) ?
+   watches    (FathomWatchOptions        ) 1: counters (where Object.Name == "ifInOctets.1", 1 rule(s))
+   sinks      (FathomSinkOptions         ) ?
+   api        (FathomApiOptions          ) ?
 ```
 
 `FathomConfigurationSections.InOrder`, `Key` and `OptionsType` are generated from the `[OptionsSection]` attributes on the options types, so the sections and their composition order are declared once, on the types.
@@ -242,18 +246,29 @@ The YAML adapter is the framework's own `FileConfigurationProvider` seam (`YamlC
          scope east  says: interval 1s stagger 1s
             target core-1: 127.0.0.1:18161 V2c timeout 0.5s retries 1  (says nothing)
                branch system (1.3.6.1.2.1.1)  (says nothing)
+               branch sysUpTime.0 (1.3.6.1.2.1.1.3.0)  says: interval 1s
                branch ifTable (1.3.6.1.2.1.2.2)  says: interval 0.5s
+               branch ifInOctets.1 (1.3.6.1.2.1.2.2.1.10.1)  says: interval 1s
             target core-2: 127.0.0.1:18162 V2c timeout 0.25s retries 1  says: interval 3s
                branch system (1.3.6.1.2.1.1)  (says nothing)
+               branch sysUpTime.0 (1.3.6.1.2.1.1.3.0)  says: interval 1s
                branch ifTable (1.3.6.1.2.1.2.2)  says: interval 1s
+               branch ifInOctets.1 (1.3.6.1.2.1.2.2.1.10.1)  says: interval 1s
                branch 1.3.6.1.4.1 (1.3.6.1.4.1)  (says nothing)
          scope secure  (says nothing)
             target vault-1: 127.0.0.1:18199 V3 timeout 1s retries 1 user ops  (says nothing)
-               branch 1 (1)  (says nothing)
+               branch sysUpTime.0 (1.3.6.1.2.1.1.3.0)  says: interval 1s
+               branch ifInOctets.1 (1.3.6.1.2.1.2.2.1.10.1)  says: interval 1s
          scope west  (says nothing)
             target edge-1: 127.0.0.1:18163 V2c timeout 1s retries 1  (says nothing)
                branch system (1.3.6.1.2.1.1)  (says nothing)
+               branch sysUpTime.0 (1.3.6.1.2.1.1.3.0)  says: interval 1s
+               branch ifInOctets.1 (1.3.6.1.2.1.2.2.1.10.1)  says: interval 1s
          target stray-1: 127.0.0.1:18164 V2c timeout 1s retries 1  (says nothing)
+            branch sysUpTime.0 (1.3.6.1.2.1.1.3.0)  says: interval 1s
+            branch ifInOctets.1 (1.3.6.1.2.1.2.2.1.10.1)  says: interval 1s
+      environment default  (says nothing)
+         target lab-core-1: 127.0.0.1:18161 V2c timeout 1s retries 2  (says nothing)
             branch 1 (1)  (says nothing)
    core-1's own section of the configuration: Address = 127.0.0.1:18161, Interval = (inherited)
 ```
@@ -269,7 +284,7 @@ The tree's shape is the configuration's shape: the context (`FathomEnvironments`
    Console          Fathom.Reads.lab.east            Warning
    (every provider) Fathom.Rules                     Information
    Console          Fathom.Rules.lab.east            Warning
-   (every provider) Fathom.Snmp.Wire                      Information
+   (every provider) Fathom.Wire                      Information
    (every provider) Fathom.Wire.lab.east             Debug
    Console          Fathom.Wire.lab.east             Warning
 ```
@@ -279,13 +294,22 @@ The tree's shape is the configuration's shape: the context (`FathomEnvironments`
 ```text
    asked: every 10s, 4 objects (the wire words are the target's, settled once: see layer 5)
    fathom/lab/east/core-1/system          every    1s  offset    0s  objects 2
+   fathom/lab/east/core-1/sysUpTime.0     every    1s  offset    0s  objects 0
    fathom/lab/east/core-1/ifTable         every  0.5s  offset    0s  objects 2
+   fathom/lab/east/core-1/ifInOctets.1    every    1s  offset    0s  objects 1
    fathom/lab/east/core-2/system          every    3s  offset    0s  objects 2
+   fathom/lab/east/core-2/sysUpTime.0     every    1s  offset    0s  objects 0
    fathom/lab/east/core-2/ifTable         every    1s  offset    0s  objects 2
+   fathom/lab/east/core-2/ifInOctets.1    every    1s  offset    0s  objects 1
    fathom/lab/east/core-2/1.3.6.1.4.1     every    3s  offset    0s  objects 0
-   fathom/lab/secure/vault-1/1            every    2s  offset    0s  objects 4
+   fathom/lab/secure/vault-1/sysUpTime.0  every    1s  offset    0s  objects 0
+   fathom/lab/secure/vault-1/ifInOctets.1 every    1s  offset    0s  objects 1
    fathom/lab/west/edge-1/system          every    2s  offset    0s  objects 2
-   fathom/lab/stray-1/1                   every    2s  offset    0s  objects 4
+   fathom/lab/west/edge-1/sysUpTime.0     every    1s  offset    0s  objects 0
+   fathom/lab/west/edge-1/ifInOctets.1    every    1s  offset    0s  objects 1
+   fathom/lab/stray-1/sysUpTime.0         every    1s  offset    0s  objects 0
+   fathom/lab/stray-1/ifInOctets.1        every    1s  offset    0s  objects 1
+   fathom/default/lab-core-1/1            every   10s  offset    0s  objects 4
 ```
 
 `plan.With(overrides)` at each container is the same call the tree makes inside `Observe`; `SnmpVariableScope.Refine` is the branch's last word and keeps only the objects under its prefix (the enterprise branch covers none of the four, so it polls nothing). The wire words (timeout, retries) are not on the plan any more: they are the target's, settled once when the tree composed (layer 5).
@@ -293,19 +317,20 @@ The tree's shape is the configuration's shape: the context (`FathomEnvironments`
 ### 7. The same, observed: each leaf's first tick shows the stagger each container assigned (four seconds of stream)
 
 ```text
-   6 leaves polling
-   east/core-1/ifTable            first tick at +0.54s
-   east/core-1/system             first tick at +1.00s
+   9 leaves polling
+   east/core-1/ifTable            first tick at +0.55s
+   east/core-1/system             first tick at +1.01s
+   west/edge-1/ifTable            first tick at +1.34s
    east/core-2/ifTable            first tick at +1.50s
+   /stray-1/ifTable               first tick at +1.67s
    west/edge-1/system             first tick at +2.34s
-   /stray-1/system                first tick at +2.67s
-   /stray-1/ifTable               first tick at +2.67s
-   east/core-2/system             first tick at +3.50s
+   /stray-1/system                first tick at +2.68s
+   east/core-2/system             first tick at +3.51s
 ```
 
 Offsets come from each container's stagger width divided among its children, in order. `Where` pruned vault-1, so the environment has three children: east at +0, west at +1/3 s, stray-1 at +2/3 s — which is exactly where edge-1 and stray-1 first ticked, one interval later. Inside east, its one-second width spreads core-1 and core-2 half a second apart.
 
-### 8. The named channel profile, a keyed service — a way to reach a device, not a declaration that it is watched; its community came from a secret file
+### 8. A device by its name, a keyed service — declared outside any environment, so no variable pulls it; its community came from a secret file
 
 ```text
    lab-core-1 -> 127.0.0.1:18161, timeout 1s, community *** (redacted on its own): sysName.0 = core-1
@@ -315,7 +340,7 @@ Offsets come from each container's stagger width divided among its children, in 
 ### 9. The receiver the configuration declares, opened when the host started, resolved by its name
 
 ```text
-   traps bound at 127.0.0.1:65499
+   traps bound at 127.0.0.1:54461
    received linkUp: ifIndex.3 = 3
 ```
 
@@ -329,9 +354,9 @@ Offsets come from each container's stagger width divided among its children, in 
 
 ```text
    11 leaves pulling sysUpTime.0, ifInOctets.1 every 00:00:01 (and what each scope adds); same instance again: True
-   lab/east/core-2 sysUpTimeInstance = 00:20:34.56
-   lab/east/core-2 ifInOctets.1 = 19162
-   lab/east/core-2 ifIndex.1 = 1
+   lab/east/core-1 ifIndex.1 = 1
+   lab/east/core-1 ifIndex.2 = 2
+   lab/east/core-1 ifDescr.1 = eth0
 ```
 
 The plane is everything the configuration's variables pull, started with the host; every consumer that asks for `FathomDataPlane` shares that one poll, and the `counters` watch is a view of it that feeds its rule.
@@ -348,8 +373,10 @@ The options graph re-binds on every file change (`IOptionsMonitor`), and the tre
 ### 13. Health: the SDK's one check under the host's health service — composed, and every watched target answering
 
 ```text
-   fathom: Degraded — 4 of 5 target(s) have answered (environments=lab, targets=5, leaves=5, answered=4, polls=5, answering=4, ticks=18, failures=2, lastFailure=SnmpUnreachableException: '127.0.0.1:18199' did not answer within 1s)
-   and the same state in process, folded up the tree: FathomPollStatus { Polls = 5, Answering = 4, Broken = 0, Ticks = 18, Failures = 2, LastTickAt = 11/11/2026 00:49:21 +00:00, LastDuration = 00:00:00.0006907, LastFailureAt = 11/11/2026 00:49:20 +00:00, LastFailure = SnmpUnreachableException: '127.0.0.1:18199' did not answer within 1s }
+   fathom: Degraded — 4 of 6 target(s) have answered (environments=lab, default, targets=6, leaves=11, answered=4, polls=11, answering=9, ticks=36, failures=1, lastFailure=SnmpUnreachableException: '127.0.0.1:18199' did not answer within 2s (2 attempts of 1s))
+   and the same state in process, folded up the tree: FathomPollStatus { Polls = 11, Answering = 9, Broken = 0, Ticks = 36, Failures = 1, LastTickAt = 12/21/2026 17:36:11 +00:00, LastDuration = 00:00:00.0061729, LastFailureAt = 12/21/2026 17:36:10 +00:00, LastFailure = SnmpUnreachableException: '127.0.0.1:18199' did not answer within 2s (2 attempts of 1s) }
+
+CONFIGURED-DONE
 ```
 
 vault-1 is composed but deliberately not served, so the check stays `Degraded` and names the target that did not answer.

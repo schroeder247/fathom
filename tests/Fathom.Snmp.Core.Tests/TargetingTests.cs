@@ -157,7 +157,7 @@ public sealed class TargetingTests
                 .Target("by-number", "10.0.0.1:161"))
             .Policy("port", p => p.Where("ResolvedEndPoint.Port == 161").Modify(set => set.Retries = 6));
 
-        SnmpTarget[] targets = [.. FathomConfiguration.Targets(configuration)];                   // resolves nothing
+        SnmpTarget[] targets = [.. FathomConfiguration.Declared(configuration)];                   // resolves nothing
 
         Assert.Equal(2, targets[0].Retries);                                               // the name: not judged, not selected
         Assert.Equal(6, targets[1].Retries);                                               // the number: judged, and selected

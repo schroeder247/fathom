@@ -59,7 +59,7 @@ as an empty context.
 | `Policies` | map | empty | named policies: a condition and an effect, in force where assigned |
 | `Resilience` | map | empty | named resilience pipelines: Polly's strategies, in force where assigned |
 | `Environments` | map | empty | named environments: each an address space, and the tree beneath it |
-| `Channels` | map | empty | named channel profiles: ways to reach a device, minted on demand, not polled |
+| `Targets` | map | empty | devices without an environment: the `default` environment's targets, below |
 | `Receivers` | map | empty | where traps and informs arrive |
 | `Agents` | map | empty | agents this process serves |
 | `Watches` | map | empty | named watches: what is collected, and how often |
@@ -104,7 +104,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 ## `Breaker`
 
 Leaves a device that stopped answering alone for the break instead of asking it every tick. May be said at
-an environment, a scope, a target's `Channel`, a profile's `Channel`, a `Discover`'s `Channel`, a policy's `Set`.
+an environment, a scope, a target's `Channel`, a `Discover`'s `Channel`, a policy's `Set`.
 
 | Key | Type | Default |
 | --- | --- | --- |
@@ -156,7 +156,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 ## `Logging`
 
 May be said at the root (context-wide, category `Fathom.{Kind}`), an environment, a scope, a target, a
-variable branch, a channel profile. Categories are `Fathom.{Kind}.{environment}.{scope}.{target}`; a word
+variable branch. Categories are `Fathom.{Kind}.{environment}.{scope}.{target}`; a word
 here becomes filter rules on the host's logging for exactly those categories, and the longest prefix wins.
 
 | Key | Type | Meaning |
@@ -756,7 +756,7 @@ two targets — two views of one agent — and each is found by its own name. A 
 target `Discover` finds) is the device by its conversation alone: it joins a target already declared there
 rather than polling it a second time.
 
-### `Channel` (a target's, a profile's, a `Discover`'s)
+### `Channel` (a target's, a `Discover`'s)
 
 On a target the row and its `Channel` are one level: a wire word is said in one of the two places
 (`{ Address: 10.0.0.1, Timeout: 00:00:02 }` and `{ Address: 10.0.0.1, Channel: { Timeout: 00:00:02 } }` mean the
@@ -773,34 +773,31 @@ same), and a word said in both is refused at start, naming both keys.
 | `InFlight` | int ≥ 1 | outstanding at once |
 | `Rate` | number > 0 | a second |
 
-## `Channels`
+## `Targets`
 
-Named ways to reach a device, minted on demand by `ISnmpChannelFactory.Create(name)` and as keyed services
-(`[FromKeyedServices("uplink")] ISnmpChannel`); not polled. A keyed channel may also name a target in the tree, which
-lends its own channel; a name that is both a profile and a target is refused.
-
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `Address`, `Name`, `Version`, `Community`, `User`, `Channel`, `Logging` | as a target's | the profile's words |
+Devices without an environment: the shorthand for `Environments: { default: { Targets: … } }`, for an application that
+only talks to a few devices or an estate small enough to need no tree. Each row is a target, with every key a target
+has; the graph folds them into the `default` environment when it is bound, so a name declared both here and there is
+refused. Every target, wherever it is declared, is a keyed service by its name (`[FromKeyedServices("uplink")]
+ISnmpChannel`) and is minted by `ISnmpChannelFactory.Create(name)`.
 
 # [fathom.yaml](#tab/yaml)
 
-<!-- configuration: config-file-channels -->
+<!-- configuration: config-file-targets -->
 ```yaml
 Fathom:
-  Channels:
-    lab-core-1: { Address: 127.0.0.1:18161, Community: public, Channel: { Timeout: 00:00:01 } }
+  Targets:
+    lab-core-1: { Address: 127.0.0.1:18161, Community: public, Timeout: 00:00:01 }
 ```
 
 # [C#](#tab/csharp)
 
-<!-- snippet: config-file-channels -->
+<!-- snippet: config-file-targets -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
-    .Channel("lab-core-1", profile => profile
-        .WithAddress("127.0.0.1:18161")
+    .Target("lab-core-1", "127.0.0.1:18161", target => target
         .WithCommunity("public")
-        .WithChannel(channel => channel.WithTimeout(TimeSpan.FromSeconds(1))));
+        .WithTimeout(TimeSpan.FromSeconds(1)));
 ```
 
 ---

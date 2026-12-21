@@ -153,8 +153,8 @@ when the host's addresses change.
 ## Every section
 
 `Security` (USM users a target names), `Mibs`, `Identify`, `Policies`, `Environments` (each holding `Scopes`,
-`Targets`, `Variables`, `Discover`, `Policies`, `Exempt`), `Channels` (named profiles, minted on
-demand), `Receivers`, `Agents`, `Watches`, `Sinks`, `Api`, `Logging`, `Exchange`. Every word is a property of
+`Targets`, `Variables`, `Discover`, `Policies`, `Exempt`), `Targets` (devices without an environment:
+the `default` one's), `Receivers`, `Agents`, `Watches`, `Sinks`, `Api`, `Logging`, `Exchange`. Every word is a property of
 `FathomConfiguration` and its sections, so IntelliSense on the fluent verbs is the reference for the file.
 
 ## Next steps

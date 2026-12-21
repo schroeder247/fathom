@@ -323,7 +323,7 @@ public sealed class ObservedPolicyTests
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
             .Policy("hot", p => p.Observing("Value.ToInt64() == 2").Modify(s => s.Community = "other"));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Declared(configuration).ToList());
         Assert.Contains("Fathom:Policies:hot", refused.Message, StringComparison.Ordinal);
         Assert.Contains("cadence only", refused.Message, StringComparison.Ordinal);
     }
@@ -336,7 +336,7 @@ public sealed class ObservedPolicyTests
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
             .Policy("drowning", p => p.Observing("Value.ToInt64() == 2").Deny());
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Declared(configuration).ToList());
         Assert.Contains("Fathom:Policies:drowning:Holds", refused.Message, StringComparison.Ordinal);
     }
 
@@ -348,7 +348,7 @@ public sealed class ObservedPolicyTests
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
             .Policy("hot", p => p.Observing("Nonsense.Word > 2").Modify(s => s.Interval = TimeSpan.FromSeconds(1)));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Declared(configuration).ToList());
         Assert.Contains("Fathom:Policies:hot:Observed", refused.Message, StringComparison.Ordinal);
     }
 
