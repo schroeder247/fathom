@@ -50,11 +50,11 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
     private static int _compiles;
 
     /// <inheritdoc/>
-    public MibAssemblyManifest Compile(string source, MibAssemblyScope scope = MibAssemblyScope.CurrentUser, IProgress<MibCompileProgress>? progress = null, IEnumerable<string>? search = null, CancellationToken cancellationToken = default)
-        => Compile(source, scope, progress, MibAssemblyManifest.CurrentFathomVersion, search, cancellationToken);
+    public MibAssemblyManifest Compile(string source, MibAssemblyScope scope = MibAssemblyScope.CurrentUser, IProgress<MibCompileProgress>? progress = null, IEnumerable<string>? search = null, ICollection<SmiDiagnostic>? diagnostics = null, CancellationToken cancellationToken = default)
+        => Compile(source, scope, progress, MibAssemblyManifest.CurrentFathomVersion, search, cancellationToken, diagnostics);
 
     /// <summary>The compile, stamped with a given Fathom version — the seam a test uses to make a genuine but stale entry.</summary>
-    internal static MibAssemblyManifest Compile(string source, MibAssemblyScope scope, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, CancellationToken cancellationToken)
+    internal static MibAssemblyManifest Compile(string source, MibAssemblyScope scope, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, CancellationToken cancellationToken, ICollection<SmiDiagnostic>? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         string path = Path.GetFullPath(source);
@@ -64,7 +64,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         string cache = MibAssemblyStore.Directory(scope);
         using ECDsa key = SigningKey(scope, cache, name);
         string entry = MibAssemblyStore.Entry(scope, path);
-        return Produce(path, name, entry, key, progress, fathomVersion, search, write => Writable(scope, cache, name, write), staged: true, cancellationToken);
+        return Produce(path, name, entry, key, progress, fathomVersion, search, diagnostics, write => Writable(scope, cache, name, write), staged: true, cancellationToken);
     }
 
     /// <summary>
@@ -76,9 +76,10 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
     /// <param name="output">The folder to write; created when missing.</param>
     /// <param name="signingKey">The private key to sign the manifest with.</param>
     /// <param name="search">Where the modules it imports may be found; by default the files beside it.</param>
+    /// <param name="diagnostics">Where to say what built but deserves a look, as <see cref="Compile(string, MibAssemblyScope, IProgress{MibCompileProgress}?, IEnumerable{string}?, ICollection{SmiDiagnostic}?, CancellationToken)"/> does.</param>
     /// <param name="cancellationToken">Stops the build.</param>
     /// <exception cref="MibCompileException">The MIB does not compile, or what it imports is nowhere to be found.</exception>
-    public static MibAssemblyManifest Build(string source, string output, ECDsa signingKey, IEnumerable<string>? search = null, CancellationToken cancellationToken = default)
+    public static MibAssemblyManifest Build(string source, string output, ECDsa signingKey, IEnumerable<string>? search = null, ICollection<SmiDiagnostic>? diagnostics = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(output);
@@ -86,22 +87,36 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         string path = Path.GetFullPath(source);
         string name = Path.GetFileName(path);
         if (!File.Exists(path)) throw new MibCompileException(name, $"Cannot find path '{path}' because it does not exist.");
-        return Produce(path, name, Path.GetFullPath(output), signingKey, null, MibAssemblyManifest.CurrentFathomVersion, search, write => write(), staged: false, cancellationToken);
+        return Produce(path, name, Path.GetFullPath(output), signingKey, null, MibAssemblyManifest.CurrentFathomVersion, search, diagnostics, write => write(), staged: false, cancellationToken);
     }
+
+    // One diagnostic as a refusal says it: at its line, naming the definition.
+    private static string Said(SmiDiagnostic diagnostic)
+        => (diagnostic.Line is int line ? $"line {line}: " : "") + (diagnostic.Symbol is null ? diagnostic.Message : $"{diagnostic.Symbol}: {diagnostic.Message}");
 
     // Parse, resolve imports, generate, compile, audit -- then write the assembly, its manifest and the signature into
     // `entry` with `key`, through `guard` (which turns a cache that cannot be written into the designed error).
-    private static MibAssemblyManifest Produce(string path, string name, string entry, ECDsa key, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, Action<Action> guard, bool staged, CancellationToken cancellationToken)
+    private static MibAssemblyManifest Produce(string path, string name, string entry, ECDsa key, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, ICollection<SmiDiagnostic>? diagnostics, Action<Action> guard, bool staged, CancellationToken cancellationToken)
     {
         // Parse: the runtime's own parser, the one the build reads modules with.
         (string text, MibSourceHash hash) = MibImports.ReadSource(path);
-        IReadOnlyList<SmiParsedModule> parsed = SmiParser.ParseModules(text, Path.GetFileNameWithoutExtension(path));
+        var said = new List<SmiDiagnostic>();
+        IReadOnlyList<SmiParsedModule> parsed = SmiParser.ParseModules(text, Path.GetFileNameWithoutExtension(path), said);
+        // A definition the text does not let the parser read (beta SEC-012: `::= goodMib 1 }`, a brace never closed) is a
+        // MIB that does not compile: refused at its line, as a compiler refuses a syntax error, rather than compiled without it.
+        SmiDiagnostic[] unread = [.. said.Where(diagnostic => diagnostic.Symbol is not null)];
+        if (unread.Length > 0)
+            throw new MibCompileException(name,
+                $"{name} does not compile: {string.Join("; ", unread.Take(5).Select(Said))}{(unread.Length > 5 ? $"; and {unread.Length - 5} more" : "")}");
+        foreach (SmiDiagnostic diagnostic in said.Where(diagnostic => diagnostic.Severity is SmiSeverity.Warning)) diagnostics?.Add(diagnostic);   // not a MIB at all is refused below
+
         string[] modules = [.. parsed.Where(module => module.Definitions.Count > 0).Select(module => module.Name).Distinct(StringComparer.Ordinal)];
         if (modules.Length == 0)
         {
             // A module of textual conventions only (a vendor's ACME-TC) defines no object, so it has no types of its own:
-            // it compiles to nothing, and is read by the modules that import it. Anything else with no definition is not a MIB.
-            if (parsed.Any(module => module.TextualConventions.Count > 0))
+            // it compiles to nothing, and is read by the modules that import it. So does one of macros only (beta MIB-012:
+            // SNMPv2-CONF, RFC-1212, RFC-1215 define the grammar the others are written in). Anything else is not a MIB.
+            if (parsed.Any(module => module.TextualConventions.Count > 0 || module.Macros.Count > 0))
                 return new MibAssemblyManifest([], [hash], string.Empty, string.Empty, fathomVersion, MibAssemblyManifest.CurrentGeneratorVersion);
             throw new MibCompileException(name, $"{name} holds no MIB module: no definition between DEFINITIONS ::= BEGIN and END");
         }
@@ -121,6 +136,12 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         MibModuleEmitter.Entry[] placed = [.. MibModuleEmitter.Placed(parsed.Concat(imports.Modules).SelectMany(module => module.Definitions), shipped, conventions)];
         var unplaced = new HashSet<string>(parsed.SelectMany(module => module.Definitions).Select(d => d.Name), StringComparer.Ordinal);
         unplaced.ExceptWith(placed.Select(entry => entry.Name));
+        // A module it imports that no file defines, with nothing hung beneath it, still costs something (beta MIB-008): the
+        // types and the INDEX objects it would have lent. Said, so a table that lost its typed key is not a mystery.
+        if (unplaced.Count == 0 && imports.Missing.Count > 0)
+            diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, modules[0],
+                $"imports {string.Join(", ", imports.Missing)}, which no file in {imports.Searched} defines: what it lends "
+                + "(a SYNTAX, an INDEX object) is untyped; put the MIB that defines it beside this one"));
         if (unplaced.Count > 0 && imports.Missing.Count > 0)
             throw new MibCompileException(modules[0],
                 $"{string.Join(", ", modules)} imports {string.Join(", ", imports.Missing)}, which no file in {imports.Searched} defines, and "

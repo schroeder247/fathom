@@ -210,6 +210,72 @@ public sealed class MibCommandTests
 
         Assert.Equal(0, code);
         Assert.Contains("ACME-SET-MIB\tcurrent-user", output, StringComparison.Ordinal);
-        Assert.Contains("ACME-SET-TC.mib: textual conventions only", error, StringComparison.Ordinal);
+        Assert.Contains("ACME-SET-TC.mib: textual conventions or macros only", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A MIB with a definition the parser cannot read (beta SEC-012: <c>::= acmeMIB 1 }</c>) does not compile: said at
+    /// the file and line, naming the object, with the exit code the table gives a MIB that does not compile.
+    /// </summary>
+    [Fact]
+    public async Task A_mib_whose_definition_cannot_be_read_fails_naming_the_line()
+    {
+        string folder = Folder(("ACME-UNREAD-MIB.mib", Own("ACME-UNREAD-MIB", "acmeUnread", 9993).Replace("::= { acmeUnreadMIB 1 }", "::= acmeUnreadMIB 1 }", StringComparison.Ordinal)));
+
+        (int code, string output, string error) = await Cli.RunAsync("mib", "import", Path.Combine(folder, "ACME-UNREAD-MIB.mib"));
+
+        Assert.Equal(1, code);
+        Assert.Empty(output);
+        Assert.Contains("ACME-UNREAD-MIB.mib", error, StringComparison.Ordinal);
+        Assert.Contains("line 17: acmeUnread: ", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A folder of the standard MIBs holds SNMPv2-CONF and RFC-1212, which define macros and no object (beta MIB-012):
+    /// each is a note, as a module of conventions only is, and the import exits 0.
+    /// </summary>
+    [Fact]
+    public async Task A_module_of_macros_only_is_a_note_not_a_failure()
+    {
+        const string Macros = """
+            ACME-SET-CONF DEFINITIONS ::= BEGIN
+            IMPORTS ObjectName FROM SNMPv2-SMI;
+            ACME-GROUP MACRO ::=
+            BEGIN
+                TYPE NOTATION ::= "OBJECTS" "{" Objects "}"
+                VALUE NOTATION ::= value(VALUE OBJECT IDENTIFIER)
+            END
+            END
+            """;
+        string folder = Folder(("ACME-SET-CONF.mib", Macros), ("ACME-MACRO-USER-MIB.mib", Own("ACME-MACRO-USER-MIB", "acmeMacroUser", 9992)));
+
+        (int code, string output, string error) = await Cli.RunAsync("mib", "import", folder);
+
+        Assert.True(code == 0, error);
+        Assert.Contains("ACME-MACRO-USER-MIB\tcurrent-user", output, StringComparison.Ordinal);
+        Assert.Contains("ACME-SET-CONF.mib: textual conventions or macros only", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("holds no MIB module", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// What compiled but deserves a look is said on stderr at the file and line (beta MIB-008): a string closed where the
+    /// author forgot to, a module it imports that nothing defines. --quiet keeps it back; the exit is still 0.
+    /// </summary>
+    [Fact]
+    public async Task What_a_compile_said_is_a_warning_at_the_file_and_line()
+    {
+        string module = Own("ACME-WARNED-MIB", "acmeWarned", 9991)
+            .Replace("DESCRIPTION  \"Acme private objects.\"", "DESCRIPTION  \"Acme private objects.", StringComparison.Ordinal)
+            .Replace("enterprises FROM SNMPv2-SMI;", "enterprises FROM SNMPv2-SMI\n    AcmeLent FROM ACME-ABSENT-MIB;", StringComparison.Ordinal);
+        string folder = Folder(("ACME-WARNED-MIB.mib", module));
+        string file = Path.Combine(folder, "ACME-WARNED-MIB.mib");
+
+        (int code, _, string error) = await Cli.RunAsync("mib", "import", file);
+        (_, _, string quiet) = await Cli.RunAsync("mib", "import", file, "--quiet");
+
+        Assert.True(code == 0, error);
+        Assert.Contains("ACME-WARNED-MIB.mib line 9: warning: a quoted string is not closed", error, StringComparison.Ordinal);
+        Assert.Contains("warning: imports ACME-ABSENT-MIB", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("warning", quiet, StringComparison.Ordinal);
     }
 }
