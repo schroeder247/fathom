@@ -14,7 +14,9 @@
     <PackageTags>$(PackageTags);agentx;subagent;rfc2741</PackageTags>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+    <ProjectReference Include="../Fathom.Snmp.Hosting/Fathom.Snmp.Hosting.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
   </ItemGroup>
   <ItemGroup>
     <!-- The binding generator runs where the binding is written: the section is bound here (AddSnmpAgentX), so the

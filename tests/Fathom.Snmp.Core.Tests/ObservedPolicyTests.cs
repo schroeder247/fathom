@@ -69,7 +69,7 @@ public sealed class ObservedPolicyTests
             Log = provider.Collector;
             var loggers = new LoggerFactory([provider]);
             IConfigurationSection section = Section(Lab(policy));
-            Root = FathomConfiguration.Build(section, channels: t => new Wire(t, Status), clock: Clock, loggers: loggers);
+            Root = FathomEnvironments.Build(section, channels: t => new Wire(t, Status), clock: Clock, loggers: loggers);
             Plane = new FathomDataPlane(Root.Observe(FathomPollPlan.Declared));
             Plane.Subscribe(FathomEnvironmentComposition.Watches(FathomConfiguration.Bind(section)));
             _enforcing = Plane.Enforce(Root, Clock, loggers.CreateLogger("Fathom.Policies"));

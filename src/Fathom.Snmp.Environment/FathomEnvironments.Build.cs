@@ -6,8 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Fathom;
 
-/// <summary>The tree a configuration describes, built from it without a container.</summary>
-public sealed partial class FathomConfiguration
+public sealed partial class FathomEnvironments
 {
     /// <summary>Build the tree a configuration section describes.</summary>
     /// <param name="section">The configuration root.</param>
@@ -51,7 +50,7 @@ public sealed partial class FathomConfiguration
             reach = (target, _, _) => channels(target);
         }
 
-        FathomEnvironments root = FathomEnvironmentComposition.Compose(Bind(section), mib, reach, clock, loggers, section);
+        FathomEnvironments root = FathomEnvironmentComposition.Compose(FathomConfiguration.Bind(section), mib, reach, clock, loggers, section);
         if (engine is not null) root.Own(engine);
         root.Follow(section);                                                              // the tree follows its configuration
         return root;

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The environment: Fathom's own product on top of hosting; AddFathom. The configuration's environments composed
+    into a live tree, the polls, the data plane every consumer shares, watches and sinks, the health check, and
+    FathomContext, the configuration realised in a host of its own.
+  -->
+  <PropertyGroup>
+    <Description>The Fathom environment: AddFathom() composes the configuration's environments into a live tree of targets that poll, one data plane every consumer shares, watches, sinks and a health check; FathomContext is the same in a host of its own.</Description>
+    <RootNamespace>Fathom</RootNamespace>
+    <AssemblyName>Fathom.Snmp.Environment</AssemblyName>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The context is a host over a configuration manager: HostApplicationBuilder is the framework's own
+         composition root (configuration, options, logging, lifetime). An application that already has a host calls
+         AddFathom() on it instead. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <!-- One health check, registered when the environment is added: are the targets answering, are the polls ticking. -->
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fathom.Snmp.Hosting/Fathom.Snmp.Hosting.csproj" />
+  </ItemGroup>
+</Project>

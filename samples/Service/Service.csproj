@@ -15,7 +15,7 @@
     <RollForward>Major</RollForward>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.AgentX/Fathom.Snmp.AgentX.csproj" />
   </ItemGroup>
   <ItemGroup>

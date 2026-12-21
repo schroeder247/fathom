@@ -61,7 +61,9 @@ public sealed class FathomOptionsGraphGenerator : IIncrementalGenerator
             // Only the assembly that DECLARES the root grows it. A downstream assembly sees the same
             // attributes through metadata but must not emit a second, conflicting half of the partial.
             if (!input.Root.Owned) return;
-            List<Section> all = input.Sections.Where(s => s != null).Select(s => s!).ToList();
+            // The sections declared here, and those a lower layer declares: a part's own options (the MIB corpus, the
+            // resilience pipelines) carry the attribute where they are declared, beneath the assembly that owns the root.
+            List<Section> all = input.Sections.Where(s => s != null).Select(s => s!).Concat(input.Root.Referenced).ToList();
             all.Sort((a, b) => a.Order != b.Order ? a.Order.CompareTo(b.Order) : string.CompareOrdinal(a.Key, b.Key));
             if (all.Count == 0) return;
             // The root's section PROPERTIES are not emitted, and cannot be: source generators all run
@@ -81,31 +83,54 @@ public sealed class FathomOptionsGraphGenerator : IIncrementalGenerator
     private static RootShape ReadRoot(Compilation compilation)
     {
         INamedTypeSymbol? root = compilation.Assembly.GetTypeByMetadataName(RootName);
-        if (root == null) return new RootShape(false, ImmutableHashSet<string>.Empty);
+        if (root == null) return new RootShape(false, ImmutableHashSet<string>.Empty, ImmutableArray<Section>.Empty);
+
+        ImmutableArray<Section>.Builder referenced = ImmutableArray.CreateBuilder<Section>();
+        foreach (IAssemblySymbol assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+            if (assembly.Name.StartsWith("Fathom.", StringComparison.Ordinal))
+                Collect(assembly.GlobalNamespace, referenced);
 
         return new RootShape(
             true,
-            root.GetMembers().OfType<IPropertySymbol>().Select(p => p.Name).ToImmutableHashSet(StringComparer.Ordinal));
+            root.GetMembers().OfType<IPropertySymbol>().Select(p => p.Name).ToImmutableHashSet(StringComparer.Ordinal),
+            referenced.ToImmutable());
+    }
+
+    // Every type a referenced Fathom assembly declares with the attribute, read as the syntax provider reads one here.
+    private static void Collect(INamespaceSymbol space, ImmutableArray<Section>.Builder sections)
+    {
+        foreach (INamespaceOrTypeSymbol member in space.GetMembers())
+        {
+            if (member is INamespaceSymbol inner) Collect(inner, sections);
+            else if (member is INamedTypeSymbol type
+                && type.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == AttributeName) is { } attribute
+                && Read(type, attribute) is { } section)
+                sections.Add(section);
+        }
     }
 
     private readonly struct RootShape
     {
-        public RootShape(bool owned, ImmutableHashSet<string> properties)
+        public RootShape(bool owned, ImmutableHashSet<string> properties, ImmutableArray<Section> referenced)
         {
             Owned = owned;
             Properties = properties;
+            Referenced = referenced;
         }
 
         public bool Owned { get; }
 
         public ImmutableHashSet<string> Properties { get; }
+
+        public ImmutableArray<Section> Referenced { get; }
     }
 
     private static Section? Read(GeneratorAttributeSyntaxContext context)
+        => context.TargetSymbol is INamedTypeSymbol type && context.Attributes.FirstOrDefault() is { } attribute ? Read(type, attribute) : null;
+
+    private static Section? Read(INamedTypeSymbol type, AttributeData attribute)
     {
-        if (context.TargetSymbol is not INamedTypeSymbol type) return null;
-        AttributeData? attribute = context.Attributes.FirstOrDefault();
-        if (attribute == null || attribute.ConstructorArguments.Length == 0) return null;
+        if (attribute.ConstructorArguments.Length == 0) return null;
         if (attribute.ConstructorArguments[0].Value is not string key || key.Length == 0) return null;
 
         int cardinality = attribute.ConstructorArguments.Length > 1 && attribute.ConstructorArguments[1].Value is int c ? c : 0;

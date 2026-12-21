@@ -67,7 +67,7 @@ public sealed class ConfigurationFailurePathLogTests
     public async Task A_read_that_fails_is_logged_against_the_node_that_was_reading()
     {
         (FakeLogCollector log, ILoggerFactory loggers) = Logging();
-        await using FathomEnvironments lab = FathomConfiguration.Build(Section(Lab), channels: t => new Refusing(t), loggers: loggers);
+        await using FathomEnvironments lab = FathomEnvironments.Build(Section(Lab), channels: t => new Refusing(t), loggers: loggers);
 
         List<SnmpVariableSample> read = await lab.GetAsync(["sysName.0"]).ToListAsync();
 
@@ -84,7 +84,7 @@ public sealed class ConfigurationFailurePathLogTests
     public async Task A_device_that_will_not_identify_is_logged_and_the_sweep_completes()
     {
         (FakeLogCollector log, ILoggerFactory loggers) = Logging();
-        await using FathomEnvironments lab = FathomConfiguration.Build(Section(Lab), channels: t => new Refusing(t), loggers: loggers);
+        await using FathomEnvironments lab = FathomEnvironments.Build(Section(Lab), channels: t => new Refusing(t), loggers: loggers);
 
         int identified = await lab.IdentifyAsync();
 
@@ -100,7 +100,7 @@ public sealed class ConfigurationFailurePathLogTests
     public async Task A_configuration_that_will_not_recompose_is_logged_and_the_running_tree_stands()
     {
         (FakeLogCollector log, ILoggerFactory loggers) = Logging();
-        await using FathomEnvironments lab = FathomConfiguration.Build(Section(Lab), channels: t => new Refusing(t), loggers: loggers);
+        await using FathomEnvironments lab = FathomEnvironments.Build(Section(Lab), channels: t => new Refusing(t), loggers: loggers);
         string[] before = [.. lab.Targets.Select(target => target.Name)];
 
         // Pulls an object no module defines, which is what composition refuses.
