@@ -99,6 +99,13 @@ public static class FathomConfigurationFile
         {
             root = builder.Build();
         }
+        catch (InvalidDataException unread) when (unread.InnerException is not null)
+        {
+            foreach (FileProviders files in builder.Sources.OfType<FileProviders>()) files.Release();   // a file that does not parse is not followed
+            // The framework's own words name the file and nothing else ("Failed to load configuration from file"); the reason,
+            // with its line and column, is the parser's, beneath it (beta CFG-006, NET-015, SEC-013).
+            throw new InvalidDataException($"'{path}' does not parse: {Reason(unread)}", unread);
+        }
         catch
         {
             foreach (FileProviders files in builder.Sources.OfType<FileProviders>()) files.Release();   // a file that does not parse is not followed
@@ -121,6 +128,20 @@ public static class FathomConfigurationFile
         }
 
         return root;
+    }
+
+    /// <summary>
+    /// What a file that would not load says is wrong with it: the parser's own message beneath the framework's, every
+    /// layer of it that adds something (JSON's says where in a second exception under its first).
+    /// </summary>
+    /// <param name="failure">What loading the file threw.</param>
+    public static string Reason(Exception failure)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+        var said = new List<string>();
+        for (Exception? layer = failure is InvalidDataException { InnerException: { } inner } ? inner : failure; layer is not null; layer = layer.InnerException)
+            if (layer.Message.TrimEnd('.') is { Length: > 0 } message && !said.Exists(earlier => earlier.Contains(message, StringComparison.Ordinal))) said.Add(message);
+        return string.Join(": ", said);
     }
 
     // The host's own word for which environment this is.

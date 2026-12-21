@@ -19,26 +19,49 @@ namespace Fathom;
 /// </summary>
 internal static class YamlConfigurationParser
 {
+    /// <summary>
+    /// How many nodes an alias may make a file read as, past those it writes: an alias repeats a node where it is named, so
+    /// nine lines of anchors each naming the last ten times read as a hundred million keys (beta SEC-006, "billion laughs").
+    /// A file is read as at most this many nodes more than a hundred times those it holds, which no file that shares a
+    /// list or two by anchor comes near.
+    /// </summary>
+    internal const int AliasBudget = 100_000;
+
     public static Dictionary<string, string?> Parse(Stream input)
     {
         var yaml = new YamlStream();
+        string text;
+        using (var reader = new StreamReader(input, detectEncodingFromByteOrderMarks: true, leaveOpen: true)) text = reader.ReadToEnd();
+        var parser = new Parser(new StringReader(text));
         try
         {
-            using var reader = new StreamReader(input, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-            yaml.Load(reader);
+            yaml.Load(parser);
         }
         catch (YamlException wrong)
         {
-            throw new FormatException($"Could not parse the YAML at line {wrong.Start.Line}, column {wrong.Start.Column}: {wrong.Message}", wrong);
+            // The scanner marks where what it was reading began and where it gave up; a tab under a mapping begun on line 1 is
+            // found on line 2, so both are said when they differ.
+            string to = wrong.End.Line > wrong.Start.Line ? $" (found at line {wrong.End.Line}, column {wrong.End.Column})"
+                : wrong.Message.Contains("tab", StringComparison.OrdinalIgnoreCase) && TabIndented(text) is int line ? $" (a tab indents line {line}; YAML indents with spaces)"
+                : string.Empty;
+            throw new FormatException($"Could not parse the YAML at line {wrong.Start.Line}, column {wrong.Start.Column}{to}: {wrong.Message}", wrong);
+        }
+        catch (InvalidOperationException wrong)
+        {
+            // What the representation model throws for a document the parser ended early -- an unclosed '{' or '[' at the end
+            // of the file -- says nothing of where. The parser's last event does.
+            Mark at = parser.Current?.End ?? Mark.Empty;
+            throw new FormatException($"Could not parse the YAML at line {at.Line}, column {at.Column}: the file ends inside an unclosed '{{', '[' or quoted text", wrong);
         }
 
         var data = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var walk = new Walk();
         switch (yaml.Documents.FirstOrDefault()?.RootNode)
         {
             case null:
                 break;                                                              // an empty file: no configuration
             case YamlMappingNode root:
-                Mapping(root, path: null, data);
+                Mapping(root, path: null, data, walk);
                 break;
             case YamlScalarNode root when Scalar(root) is null:
                 break;                                                              // a document that says only null
@@ -49,19 +72,49 @@ internal static class YamlConfigurationParser
         return data;
     }
 
-    private static void Node(YamlNode node, string path, Dictionary<string, string?> data)
+    // The first line a tab indents: the scanner names the mapping it was reading, not the line.
+    private static int? TabIndented(string text)
     {
+        int line = 1;
+        foreach (ReadOnlySpan<char> each in text.AsSpan().EnumerateLines())
+        {
+            if (each[..(each.Length - each.TrimStart().Length)].Contains('\t')) return line;
+            line++;
+        }
+
+        return null;
+    }
+
+    // The nodes the walk has read, and how many of them it had not read before: an alias reads its node again.
+    private sealed class Walk
+    {
+        private readonly HashSet<YamlNode> _seen = new(ReferenceEqualityComparer.Instance);
+        private long _read;
+
+        public void Read(YamlNode node, string path)
+        {
+            _seen.Add(node);
+            if (++_read > AliasBudget + (100L * _seen.Count))
+                throw new FormatException(
+                    $"The YAML reads as more than {_read} nodes from {_seen.Count} it writes (at '{path}', line {node.Start.Line}): "
+                    + "its aliases repeat nodes past what a configuration says; write the repeated part out, or anchor less");
+        }
+    }
+
+    private static void Node(YamlNode node, string path, Dictionary<string, string?> data, Walk walk)
+    {
+        walk.Read(node, path);
         switch (node)
         {
             case YamlMappingNode mapping:
-                Mapping(mapping, path, data);
+                Mapping(mapping, path, data, walk);
                 break;
             case YamlSequenceNode sequence when sequence.Children.Count == 0:
                 Set(data, path, string.Empty);                                      // [] -- as the JSON provider reads it
                 break;
             case YamlSequenceNode sequence:
                 for (int index = 0; index < sequence.Children.Count; index++)
-                    Node(sequence.Children[index], ConfigurationPath.Combine(path, index.ToString(CultureInfo.InvariantCulture)), data);
+                    Node(sequence.Children[index], ConfigurationPath.Combine(path, index.ToString(CultureInfo.InvariantCulture)), data, walk);
                 break;
             case YamlScalarNode scalar:
                 Set(data, path, Scalar(scalar));
@@ -69,7 +122,7 @@ internal static class YamlConfigurationParser
         }
     }
 
-    private static void Mapping(YamlMappingNode mapping, string? path, Dictionary<string, string?> data)
+    private static void Mapping(YamlMappingNode mapping, string? path, Dictionary<string, string?> data, Walk walk)
     {
         if (mapping.Children.Count == 0)
         {
@@ -81,7 +134,7 @@ internal static class YamlConfigurationParser
         {
             if (key is not YamlScalarNode { Value: { } name })
                 throw new FormatException($"A key under '{path ?? "the top level"}' is a {Kind(key)}; a configuration key is text.");
-            Node(value, path is null ? name : ConfigurationPath.Combine(path, name), data);
+            Node(value, path is null ? name : ConfigurationPath.Combine(path, name), data, walk);
         }
     }
 
@@ -98,7 +151,7 @@ internal static class YamlConfigurationParser
 
     private static void Set(Dictionary<string, string?> data, string key, string? value)
     {
-        if (!data.TryAdd(key, value)) throw new FormatException($"A duplicate key '{key}' was found.");
+        if (!data.TryAdd(key, value)) throw new FormatException($"A duplicate key '{key}' was found (keys are told apart ignoring case).");
     }
 
     private static string Kind(YamlNode node) => node switch

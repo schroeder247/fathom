@@ -183,6 +183,24 @@ public sealed class FathomConfigurationFileTests : IDisposable
     }
 
     /// <summary>
+    /// A file that does not parse is refused with the parser's reason and where, not the framework's "Failed to load
+    /// configuration from file" alone (beta CFG-006, NET-015, SEC-013): the CLI and the module print this message.
+    /// </summary>
+    [Theory]
+    [InlineData("fathom.yaml", "Fathom:\n  Environments:\n    lab:\n      Targets:\n        core-1: { Address: 10.0.0.1 }\n        core-1: { Address: 10.0.0.2 }\n", "line 6")]
+    [InlineData("fathom.yaml", "Fathom:\n\tEnvironments: {}\n", "line 2")]
+    [InlineData("fathom.json", "{ \"Fathom\": { \"Environments\": [ }\n", "LineNumber: 0")]
+    public void A_file_that_does_not_parse_is_refused_saying_why_and_where(string name, string text, string where)
+    {
+        string file = Write(name, text);
+
+        InvalidDataException refused = Assert.Throws<InvalidDataException>(() => FathomConfigurationFile.Read(file));
+
+        Assert.Contains($"'{file}' does not parse: ", refused.Message, StringComparison.Ordinal);
+        Assert.True(refused.Message.Contains(where, StringComparison.Ordinal), refused.Message);
+    }
+
+    /// <summary>
     /// A file that does not parse is refused; one saved broken after it was read is not thrown — not on the watcher's
     /// thread, which would end the process, and not on a reload asked for — and a context following it keeps its last
     /// good configuration and says so.

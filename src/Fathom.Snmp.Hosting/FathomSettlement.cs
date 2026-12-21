@@ -569,7 +569,10 @@ internal static class FathomSettlement
             User = reach.User is { } named
                 ? users?.GetValueOrDefault(named)
                   ?? throw new InvalidOperationException(
-                      $"target '{options.Name ?? options.Address}' names USM user '{named}', which no security section declares")
+                      // Who said the word, as the read-back names it, and the target by its name (beta CFG-012: the address was
+                      // named, and the target blamed for a word its environment said).
+                      $"the {(reach.Origins.GetValueOrDefault(nameof(SnmpReach.User)) is { } said && said != SnmpReach.Row ? said : $"target row '{options.NameOr(key)}'")} "
+                      + $"names USM user '{named}' for target '{options.NameOr(key)}', and no entry under Fathom:Security:Users declares it")
                 : null,
         };
     }

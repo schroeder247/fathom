@@ -325,6 +325,29 @@ public class FathomConfigurationTests
         Assert.False(raised);
     }
 
+    /// <summary>
+    /// A stray key is refused by its path, every one at once, with the word it most likely meant (beta CFG-001, PS-013): the
+    /// binder named only the type -- "not found on the instance of Fathom.SnmpVariableOptions: 'Objcets'" -- so nobody could
+    /// tell which of a hundred variables, and a word moved to another level was refused with no word of where it went.
+    /// </summary>
+    [Fact]
+    public void Every_stray_key_is_refused_by_its_path_with_the_word_it_meant()
+    {
+        IConfiguration section = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Fathom:Environments:lab:Community"] = "public",
+            ["Fathom:Environments:lab:Scopes:hq:Variables:0:Objects:0"] = "sysName",
+            ["Fathom:Environments:lab:Scopes:nyc:Variables:0:Objcets:0"] = "sysName",
+            ["Fathom:Environments:lab:Watches:0:Objects:0"] = "sysName",
+        }).Build().GetSection(FathomConfiguration.Section);
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind(section));
+
+        Assert.Contains("Fathom:Environments:lab:Scopes:nyc:Variables:0:Objcets: 'Objcets' is not a word of a variable; did you mean 'Objects'?", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Fathom:Environments:lab:Watches: 'Watches' is not a word of an environment; 'Watches' is said at Fathom:Watches, not here", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ErrorOnUnknownConfiguration", refused.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>What holds an options monitor follows a write: a target written into the configuration can be minted at once.</summary>
     [Fact]
     public async Task A_write_reaches_what_follows_the_configuration()

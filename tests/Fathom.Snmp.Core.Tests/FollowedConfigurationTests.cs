@@ -131,6 +131,40 @@ public sealed class FollowedConfigurationTests
         }
     }
 
+    /// <summary>
+    /// A followed file saved so that it does not parse keeps the last good configuration, and says why with the parser's
+    /// line, not that the file is "now empty" (beta PS-005).
+    /// </summary>
+    [Fact]
+    public async Task A_followed_file_saved_broken_says_why_it_does_not_parse()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-followed-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "fathom.yaml");
+            File.WriteAllText(path, "Fathom:\n  Environments:\n    lab:\n      Targets:\n      - { Name: core-1, Address: 10.0.0.1 }\n");
+            bool loaded = false;
+            using var root = (ConfigurationRoot)new ConfigurationBuilder()
+                .SetFileLoadExceptionHandler(failure => failure.Ignore = loaded)                 // as FathomConfigurationFile.Read sets it
+                .AddYamlFile(path, optional: false, reloadOnChange: true)
+                .Build();
+            loaded = true;
+            await using FathomContext context = FathomContext.From(root);
+
+            File.WriteAllText(path, "Fathom:\n  Environments:\n    lab:\n      Retries: [1\n");
+            for (var waited = System.Diagnostics.Stopwatch.StartNew(); context.ConfigurationError is null && waited.Elapsed < TimeSpan.FromSeconds(30);)
+                await Task.Delay(50, TestContext.Current.CancellationToken);
+
+            Assert.Equal("core-1", context.Environments.Targets["core-1"].Target.Name);
+            Assert.Contains("does not parse: Could not parse the YAML at line", context.ConfigurationError?.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("now empty", context.ConfigurationError?.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task A_deleted_file_keeps_its_targets_whatever_the_layers_over_it_still_say()
     {
