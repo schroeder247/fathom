@@ -76,6 +76,7 @@ docfx/
       streams-and-queries.md            a stream is IAsyncEnumerable; pull and push as equals; hot; back-pressure; streaming vs non-streaming operators
       composition.md                    by hand and through DI: the same graph two ways
       security.md                       v1/v2c communities, v3 USM, VACM, engine identity — the concepts only
+      reliability.md                    where state lives, what a restart keeps, what to persist, two copies of one configuration
     how-to/                             one task per page, no theory, links to concepts
       compose-a-request.md
       walk-and-tables.md
@@ -254,6 +255,9 @@ Variable names in every example, always the same: `mib` (an `SnmpMib`), `target`
     - **PowerShell pages** — the configuration built with the cmdlets, then written with `Export-FathomConfiguration`
       and shown with `Get-Content`: the YAML is the example's `Output`, so `DocumentationExampleTests` holds it to the
       cmdlets. A page that reads a file (`Set-FathomContext -Path`) also shows the cmdlets that build the same context.
+    - **A whole file with no twin still binds.** A file to start from, or one an operator copies, may stand as YAML alone;
+      any fence that opens `Fathom:` at the margin is bound by `ConfigurationPairTests.Every_whole_file_a_page_shows_binds`
+      with the same reader and strict binder, leaving out the sections a part beyond the core claims.
     - **Names, not instances.** A face says what it means: `sysName`, `ifDescr`, `ifTable` — a name means every instance
       it names — and writes an instance (`ifDescr.3`) only when it means that one row.
 

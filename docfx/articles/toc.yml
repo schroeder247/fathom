@@ -72,6 +72,8 @@
       href: concepts/security.md
     - name: Components, used alone
       href: concepts/components.md
+    - name: Reliability
+      href: concepts/reliability.md
     - name: Channels, handlers and decorators
       href: concepts/channels-and-decorators.md
 - name: How-to guides

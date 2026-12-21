@@ -131,4 +131,5 @@ database up first: [Keep a durable store](durability.md).
 
 - [Harden a deployment](harden-a-deployment.md).
 - [Monitor Fathom](monitor-fathom.md).
+- [Reliability: what a restart keeps](../concepts/reliability.md).
 - [Scale an environment](scale-an-environment.md), before the device count grows.
