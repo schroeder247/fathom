@@ -98,6 +98,36 @@ public sealed class TlsTransportTests
         Assert.Null(new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(unit), SnmpTlsMapping.CommonName).NameOf(unit));
     }
 
+    /// <summary>
+    /// <b>An agent that accepts and never shakes hands does not hold its manager</b> (design review TLS-05). A session
+    /// is opened once and every request to the agent waits on it, so a connect or handshake with no deadline held
+    /// them all, and every later one. The open has ten seconds; then it fails as unreachable and the next request
+    /// opens anew.
+    /// </summary>
+    [Fact]
+    public async Task A_session_that_never_finishes_its_handshake_is_given_up()
+    {
+        var silent = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        silent.Start();
+        try
+        {
+            var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+            using X509Certificate2 client = Certificate("CN=manager");
+            await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client), clock: clock);
+
+            Task<ReadOnlyMemory<byte>> asked = exchange.ExchangeAsync(
+                new byte[] { 0x30, 0x00 }, 1, (IPEndPoint)silent.LocalEndpoint, TimeSpan.FromMinutes(10), TestContext.Current.CancellationToken).AsTask();
+
+            Assert.True(await Eventually.AdvanceUntilAsync(clock, TimeSpan.FromSeconds(1), () => asked.IsCompleted));
+            SnmpUnreachableException given = await Assert.ThrowsAsync<SnmpUnreachableException>(() => asked);
+            Assert.Contains("within 10 s", given.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            silent.Stop();
+        }
+    }
+
     /// <summary>The map names a certificate by the first rule that fingerprints it and yields a name, in RFC 6353's mapping types.</summary>
     [Fact]
     public void The_certificate_map_names_by_the_first_rule_that_yields_a_name()

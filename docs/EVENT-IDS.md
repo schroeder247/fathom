@@ -118,7 +118,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.AgentX | 1811 | Warning | `AgentXLog.NotifyRefused` | `A notification from AgentX session {Session} was refused: {Reason}` |
 | Fathom.Snmp.AgentX | 1812 | Debug | `AgentXLog.Notified` | `AgentX session {Session} sent notification {TrapOid}` |
 | Fathom.Snmp.AgentX | 1813 | Warning | `AgentXLog.ForwardFailed` | `A subagent's notification {TrapOid} could not be sent on to '{Target}'` |
-| Fathom.Snmp.AgentX | 1814 | Error | `AgentXLog.AcceptFailed` | `The AgentX listener on {Endpoint} stopped accepting connections` |
+| Fathom.Snmp.AgentX | 1814 | Error | `AgentXLog.AcceptFailed` | `The AgentX listener on {Endpoint} could not accept a connection; it backs off and goes on accepting` |
 | Fathom.Snmp.AgentX | 1815 | Warning | `AgentXLog.UndoFailed` | `A SET committed in part could not be wholly undone ({Status}); the objects it reached may hold the values it wrote` |
 | Fathom.Snmp.AgentX | 1816 | Warning | `AgentXLog.WrongDirection` | `AgentX session {Session} sent a {PduType}, which only a master sends; answered processingError` |
 | Fathom.Snmp.AgentX | 1817 | Information | `AgentXLog.ClosedByManager` | `AgentX session {Session} ('{Description}') closed by a manager through agentxSessionAdminStatus` |

@@ -59,7 +59,7 @@ internal static partial class AgentXLog
     [LoggerMessage(EventId = 1813, Level = LogLevel.Warning, Message = "A subagent's notification {TrapOid} could not be sent on to '{Target}'")]
     public static partial void ForwardFailed(this ILogger logger, Exception failure, string trapOid, string target);
 
-    [LoggerMessage(EventId = 1814, Level = LogLevel.Error, Message = "The AgentX listener on {Endpoint} stopped accepting connections")]
+    [LoggerMessage(EventId = 1814, Level = LogLevel.Error, Message = "The AgentX listener on {Endpoint} could not accept a connection; it backs off and goes on accepting")]
     public static partial void AcceptFailed(this ILogger logger, Exception failure, string endpoint);
 
     [LoggerMessage(EventId = 1815, Level = LogLevel.Warning, Message = "A SET committed in part could not be wholly undone ({Status}); the objects it reached may hold the values it wrote")]

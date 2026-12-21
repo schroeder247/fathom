@@ -113,6 +113,9 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     /// <summary>A PDU sent a subagent for an SNMP request, counted.</summary>
     internal void Dispatching(AgentXPduType type) => _dispatched?.Add(1, new KeyValuePair<string, object?>(SnmpAgentXTelemetryNames.TagPdu, type.ToString()));
 
+    /// <summary>How long accepting pauses when the operating system refuses a connection.</summary>
+    private static readonly TimeSpan AcceptBackOff = TimeSpan.FromMilliseconds(100);
+
     internal TimeProvider Time { get; }
 
     internal AgentXRegistry Registry { get; }
@@ -289,7 +292,21 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                Socket accepted = await listener.AcceptAsync(stoppingToken).ConfigureAwait(false);
+                Socket accepted;
+                try
+                {
+                    accepted = await listener.AcceptAsync(stoppingToken).ConfigureAwait(false);
+                }
+                catch (SocketException failure) when (!_stopping && !stoppingToken.IsCancellationRequested)
+                {
+                    // Out of descriptors, a connection reset before it was taken: the next accept may be fine. The
+                    // master said so and stopped accepting for good, so one refused connection ended AgentX for every
+                    // subagent that came after (design review DOS-04). It backs off and goes on, as the stream listener does.
+                    _logger.AcceptFailed(failure, AgentXEndpoint.Describe(endpoint));
+                    await Task.Delay(AcceptBackOff, Time, stoppingToken).ConfigureAwait(false);
+                    continue;
+                }
+
                 if (accepted.ProtocolType == ProtocolType.Tcp) accepted.NoDelay = true;
                 serving.RemoveAll(task => task.IsCompleted);
                 serving.Add(ServeAsync(accepted, endpoint, stoppingToken));
@@ -299,10 +316,6 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
             && (_stopping || stoppingToken.IsCancellationRequested))
         {
             // The master is stopping: it closed the listener under the accept, or the host cancelled it.
-        }
-        catch (SocketException failure)
-        {
-            _logger.AcceptFailed(failure, AgentXEndpoint.Describe(endpoint));
         }
         await Task.WhenAll(serving).ConfigureAwait(false);
     }

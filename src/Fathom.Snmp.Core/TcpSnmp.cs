@@ -62,8 +62,11 @@ public sealed class TcpSnmpListener : ISnmpListener
     /// <param name="usm">The USM engine that makes this listener speak v3, or <see langword="null"/> for v1 and v2c only.</param>
     /// <param name="timeProvider">The clock a connection's admission deadline runs on: a client that has sent no message
     /// within ten seconds of connecting is closed.</param>
+    /// <param name="limits">How many connections it holds, how many from one address, and how long each may say nothing;
+    /// <see cref="SnmpServerLimits.Default"/> when <see langword="null"/>.</param>
     public TcpSnmpListener(
-        ISnmpAgent agent, IPEndPoint bind, ISnmpCodec? codec = null, ILogger? logger = null, UsmEngine? usm = null, TimeProvider? timeProvider = null)
+        ISnmpAgent agent, IPEndPoint bind, ISnmpCodec? codec = null, ILogger? logger = null, UsmEngine? usm = null, TimeProvider? timeProvider = null,
+        SnmpServerLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(bind);
@@ -88,7 +91,8 @@ public sealed class TcpSnmpListener : ISnmpListener
                 }
             },
             log,
-            clock: timeProvider);
+            clock: timeProvider,
+            limits: limits);
         EndPoint = _connections.EndPoint;
     }
 
