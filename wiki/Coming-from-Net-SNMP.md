@@ -1,45 +1,7 @@
-If your hands already know `snmpget` and `snmpwalk`, this is the translation. Each row is the same task in the
-`fathom` CLI, in PowerShell and in C#. Options are long words, never Net-SNMP's letters, and a target can be an
-address or, with a configuration, a name.
-
-| Net-SNMP | `fathom` CLI | PowerShell | C# |
-| --- | --- | --- | --- |
-| `snmpget -v2c -c public host sysName.0` | `fathom get host sysName --community public` | `Get-SnmpValue -Target host -Object sysName -Community public` | `ReadAsync(["sysName"])` |
-| `snmpgetnext` | `fathom get host ifIndex --next` | `Get-SnmpValue -Target host -Object ifIndex -Next` | `GetNextAsync` |
-| `snmpwalk`, `snmpbulkwalk` | `fathom walk host system` | `Invoke-SnmpWalk -Target host -Subtree system` | `WalkAsync("system")` |
-| `snmptable` | `fathom table host ifTable` | `Get-SnmpTable -Target host -Table ifTable` | `TableAsync("ifTable")` |
-| `snmpset` | `fathom set host sysLocation "rack 9"` | `Set-SnmpValue -Target host -Object sysLocation -Value 'rack 9'` | `SetAsync` |
-| `snmpstatus`, a ping | `fathom probe host` | `Test-SnmpTarget -Target host` | `SnmpProbe` |
-| `snmptranslate -On sysName` | `fathom resolve sysName` | `Resolve-SnmpName -Name sysName` | `mib.TryResolve("sysName", out Oid oid)`, `mib.Describe(oid)` |
-| `snmptranslate -Td` | `fathom describe ifAdminStatus` | `Get-SnmpMibNode -Name ifAdminStatus` | `mib["ifAdminStatus"]` (a `MibNode`) |
-| `snmptrapd` | | `Receive-SnmpTrap` | `UdpSnmpNotificationReceiver` |
-| `snmptrap`, `snmpinform` | | | `SnmpNotifications.Trap(...)`, `Inform(...)` |
-| `snmpd` serving a recording | `fathom serve edge-1.snmprec` | | `SnmpVariableSet.Serve(...)` |
-| a recording for snmpsim | `fathom snapshot host --out edge-1.snmprec` | `Export-SnmpSnapshot -Target host -Path edge-1.snmprec` | `SnapshotAsync` |
-
-## The options
-
-| Net-SNMP | `fathom` | Note |
-| --- | --- | --- |
-| `-c public` | `--community public` | or `FATHOM_COMMUNITY`, which stays out of shell history |
-| `-v 1`, `-v 2c`, `-v 3` | `--snmp-version 1\|2c\|3` | `--user` implies 3 |
-| `-t 2 -r 1` | `--timeout 2s --retries 1` | a retry resends the same bytes with the same request id |
-| `-u ops -l authPriv -a SHA-256 -x AES` | `--user ops --auth-protocol SHA-256 --priv-protocol AES` | the level follows from which protocols are given |
-| `-A`, `-X` (passphrases) | `FATHOM_AUTH_PASSPHRASE`, `FATHOM_PRIV_PASSPHRASE` | never an argument; a terminal prompts without echo |
-| `-e` (engine ID) | `--engine-id` | skips discovery |
-| `-m`, `-M` (MIBs) | `--mibs <path>` | a file or a directory, repeatable |
-| `-O` output flags | `--output text\|table\|json\|jsonl\|csv` | |
-
-## What is different
-
-- **Names first.** `sysName` means its one instance and `ifTable` means every row: you rarely type `.0` or an OID.
-- **One configuration.** A `fathom.yaml` names your devices and the words they share, so `fathom get core-1 sysName
-  --config fathom.yaml` reads by name, and `fathom get lab/dc-a sysName` reads a whole scope at once.
-- **Writes ask first.** `fathom set` asks on a terminal, as `Set-SnmpValue` honours `-WhatIf` and `-Confirm`.
-- **The recordings are snmpsim's.** A `.snmprec` made here plays in snmpsim, and the other way round.
-
-The full CLI is [Use the CLI](https://schroeder247.github.io/fathom/articles/how-to/cli.html); the cmdlets are the
-[cmdlet reference](https://schroeder247.github.io/fathom/powershell/Fathom.html).
+The translation from `snmpget`, `snmpwalk`, `snmptable` and the rest is part of the docs:
+**[Coming from Net-SNMP](https://schroeder247.github.io/fathom/articles/how-to/coming-from-net-snmp.html)**. Each row is
+one task in Net-SNMP, the `fathom` CLI, PowerShell and C#, followed by the options (`-c`, `-v`, `-u`, `-m`) and where
+`snmp.conf` and `MIBDIRS` went.
 
 ## See also
 

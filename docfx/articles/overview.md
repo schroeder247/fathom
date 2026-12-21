@@ -9,6 +9,30 @@ by name through it; that is where the quickstarts and the tutorial begin. Channe
 the layer underneath, used directly only to extend Fathom, so they come last: the tutorial's final step,
 [Components](concepts/components.md), and the *Advanced and extending* how-to guides.
 
+## Choose Fathom when
+
+- you write .NET 10 or later and want devices, tables and polls as ordinary C#: `await foreach`, LINQ, dependency
+  injection, options and `ILogger`, with no second model to learn;
+- you manage more than one device and want to say a setting once and have a whole site inherit it;
+- you need both sides: reading devices, and serving agents or receiving traps, in one process;
+- you want the same configuration to drive a C# service, a PowerShell session and a command line.
+
+Look elsewhere, for now, when you need .NET Framework or .NET 8, a package from nuget.org, a stable API (this is an
+alpha, and releases still break), or a finished monitoring product with dashboards and alert delivery: Fathom is the
+SDK such a product is built on, and it exports to [Zabbix and Prometheus](tutorial/08-export-a-template.md) rather than
+replacing them.
+
+## Which path
+
+| You are | Start with |
+| --- | --- |
+| new to SNMP | [SNMP in five minutes](get-started/snmp-primer.md) |
+| building an application that monitors devices | [Quickstart: C#](get-started/quickstart.md), then [Tutorial: build a monitored environment](tutorial/index.md): the configuration and the context first |
+| building on the parts: one engine, a channel, a typed client, no tree | [Tutorial: build with the parts](parts/index.md), and [the layers](concepts/layers.md) for which package to reference |
+| a network administrator at a prompt | [Quickstart: PowerShell](get-started/quickstart-powershell.md) or [the CLI](get-started/quickstart-cli.md); [Coming from Net-SNMP](how-to/coming-from-net-snmp.md) is the translation |
+
+A word you do not know is in the [glossary](reference/glossary.md).
+
 ## The model, in one picture
 
 ```text
@@ -65,7 +89,7 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
 ## The project around the code
 
 The [wiki](https://github.com/schroeder247/fathom/wiki) holds what is about the project rather than how to use it: the [FAQ](https://github.com/schroeder247/fathom/wiki/FAQ), the
-[glossary](https://github.com/schroeder247/fathom/wiki/Glossary), [Coming from Net-SNMP](https://github.com/schroeder247/fathom/wiki/Coming-from-Net-SNMP), the [releases](https://github.com/schroeder247/fathom/wiki/Releases), the
+[releases](https://github.com/schroeder247/fathom/wiki/Releases), the
 [architecture](https://github.com/schroeder247/fathom/wiki/Architecture), the [roadmap](https://github.com/schroeder247/fathom/wiki/Roadmap) and how to [contribute](https://github.com/schroeder247/fathom/wiki/Contributing). What is built,
 each feature with the page that teaches it, is the [feature catalogue](reference/feature-catalog.md).
 
