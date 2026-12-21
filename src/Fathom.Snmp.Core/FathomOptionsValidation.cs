@@ -146,6 +146,39 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
     }
 
     /// <summary>
+    /// <b>A target name declared at more than one place in one environment</b>, said as a warning whenever the tree is
+    /// composed (event 1039), as the directory says its own (1704): a lookup by the name (<c>Targets["rtr-1"]</c>,
+    /// <c>--target rtr-1</c>) cannot tell which is meant and refuses, listing the paths; and where both rows reach the
+    /// same device it is polled once, at the first, so the later row's words and tags are not used (beta CFG-005, CFG-017).
+    /// </summary>
+    internal static IEnumerable<string> Doubled(FathomConfiguration options)
+    {
+        foreach ((string key, FathomEnvironmentOptions environment) in options.Environments)
+        {
+            var named = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            Collect(environment, environment.Name ?? key, named);
+            foreach ((string name, List<string> paths) in named.Where(pair => pair.Value.Count > 1).OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+                yield return $"Fathom:Environments:{key}: the target name '{name}' is declared at {string.Join(" and ", paths)}; a lookup by "
+                    + $"that name cannot tell which is meant, so ask by path. Where the rows reach the same device it is polled once, at {paths[0]}, "
+                    + "and the other rows' words and tags are not used; give each its own name";
+        }
+
+        static void Collect(IFathomScopeWords level, string path, Dictionary<string, List<string>> named)
+        {
+            foreach ((string key, SnmpTargetOptions row) in level.Targets)
+            {
+                if (row.Anonymous(key)) continue;
+                string name = row.NameOr(key);
+                if (!named.TryGetValue(name, out List<string>? paths)) named[name] = paths = [];
+                paths.Add($"{path}/{name}");
+            }
+
+            foreach ((string key, FathomScopeOptions scope) in level.Scopes)
+                Collect(scope, $"{path}/{scope.Name ?? key}", named);
+        }
+    }
+
+    /// <summary>
     /// The definitions nothing names: a policy no level assigns and a sink no watch feeds. Each is in force nowhere --
     /// a library entry kept for later, or a file written when an unassigned definition was in force everywhere -- so it
     /// is said, as a warning, whenever the tree is composed, and never refused: a central library assigned elsewhere is

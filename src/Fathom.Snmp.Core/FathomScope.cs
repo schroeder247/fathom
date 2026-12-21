@@ -700,22 +700,40 @@ public sealed class FathomTargetCollection : IReadOnlyList<IFathomTargetNode>
     /// <param name="index">The position.</param>
     public IFathomTargetNode this[int index] => _targets[index];
 
-    /// <summary>The target called <paramref name="name"/>; throws when none is, with <see cref="TryGetValue"/> beside it.</summary>
+    /// <summary>The target called <paramref name="name"/>; throws when none is, or when several are, with <see cref="TryGetValue"/> beside it.</summary>
     /// <param name="name">The target's name.</param>
     /// <exception cref="KeyNotFoundException">No target has that name.</exception>
-    public IFathomTargetNode this[string name] =>
-        TryGetValue(name, out IFathomTargetNode? node)
-            ? node
-            : throw new KeyNotFoundException($"no target named '{name}' beneath '{_beneath}'");
+    /// <exception cref="InvalidOperationException">Several targets, in different scopes, have that name; the message lists where.</exception>
+    public IFathomTargetNode this[string name]
+    {
+        get
+        {
+            IFathomTargetNode[] named = Named(name);
+            return named.Length switch
+            {
+                1 => named[0],
+                0 => throw new KeyNotFoundException($"no target named '{name}' beneath '{_beneath}'"),
+                _ => throw new InvalidOperationException(
+                    $"{named.Length} targets beneath '{_beneath}' are named '{name}', at {string.Join(", ", named.Select(Where))}; "
+                    + "a name says one target, so reach each through its scope (scope[\"name\"]), or give each its own name"),
+            };
+        }
+    }
 
-    /// <summary>The target called <paramref name="name"/>, if there is one.</summary>
+    /// <summary>The target called <paramref name="name"/>, if exactly one is: a name several targets share says none of them.</summary>
     /// <param name="name">The target's name.</param>
     /// <param name="node">What was found.</param>
     public bool TryGetValue(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IFathomTargetNode? node)
     {
-        node = _targets.FirstOrDefault(candidate => string.Equals(candidate.Target.Name, name, StringComparison.OrdinalIgnoreCase));
+        IFathomTargetNode[] named = Named(name);
+        node = named.Length == 1 ? named[0] : null;
         return node is not null;
     }
+
+    private IFathomTargetNode[] Named(string name)
+        => [.. _targets.Where(candidate => string.Equals(candidate.Target.Name, name, StringComparison.OrdinalIgnoreCase))];
+
+    private static string Where(IFathomTargetNode node) => (node as FathomTargetNode)?.Path.Replace('.', '/') ?? node.Target.Name;
 
     /// <inheritdoc/>
     public IEnumerator<IFathomTargetNode> GetEnumerator() => ((IEnumerable<IFathomTargetNode>)_targets).GetEnumerator();

@@ -2,6 +2,9 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Collections;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Xunit;
 
 namespace Fathom.Core.Tests;
@@ -141,6 +144,89 @@ public sealed class EffectiveConfigurationTests
         Assert.Equal("discovery 10.99.7.0/30", words["Tags:candidate"].Origin);
         await context.StopAsync();
     }
+
+    /// <summary>
+    /// A policy's cadence is enforced over a variable's own, and the read-back says the one that runs, naming the policy:
+    /// the variable's 15 s was reported while the policy's 2 s polled (beta CFG-003). Both <c>InForce</c> and the
+    /// effective settings answer alike.
+    /// </summary>
+    [Fact]
+    public async Task A_cadence_a_policy_enforces_is_the_interval_the_read_back_reports()
+    {
+        const string Json = """
+            { "Fathom": {
+                "Policies": { "fast": { "Set": { "Interval": "00:00:02" } } },
+                "Environments": { "lab": {
+                    "Community": "hq-ro",
+                    "Policies": [ "fast" ],
+                    "Variables": [ { "Name": "ports", "Objects": [ "ifOperStatus" ], "Interval": "00:00:15" } ],
+                    "Targets": { "t1": { "Address": "127.0.0.1:20601" } } } } } }
+            """;
+        await using FathomContext context = FathomContext.From(FathomConfiguration.Bind(Section(Json)));
+
+        FathomInForce ports = Assert.Single(context.Environments.Targets["t1"].InForce, entry => entry.Name == "ports");
+        FathomEffectiveSetting pulled = context.GetEffectiveSettings("t1").Single(setting => setting.Setting == "Variables:ifOperStatus");
+
+        Assert.Equal((TimeSpan.FromSeconds(2), "policy fast"), (ports.Interval, ports.IntervalBy));
+        Assert.Equal("every 00:00:02 (policy fast; the variable says every 00:00:15)", pulled.Value);
+    }
+
+    /// <summary>
+    /// A policy that gives a target a user made it v3, and the read-back says so: Version names the policy rather than
+    /// the default, and Community says it is not used (beta CFG-009).
+    /// </summary>
+    [Fact]
+    public async Task A_target_a_policys_user_made_v3_says_so_in_its_version_and_community()
+    {
+        const string Json = """
+            { "Fathom": {
+                "Security": { "Users": [ { "Name": "netops", "Auth": "HmacSha256", "AuthPassword": "auth-pass-1234" } ] },
+                "Policies": { "cisco-v3": { "When": "Tag(\"vendor\") == \"cisco\"", "Set": { "User": "netops" } } },
+                "Environments": { "lab": {
+                    "Community": "hq-ro",
+                    "Policies": [ "cisco-v3" ],
+                    "Targets": { "c1": { "Address": "10.0.0.1", "Tags": { "vendor": "cisco" } } } } } } }
+            """;
+        await using FathomContext context = FathomContext.From(FathomConfiguration.Bind(Section(Json)));
+
+        Dictionary<string, FathomEffectiveSetting> words = context.GetEffectiveSettings("c1").ToDictionary(setting => setting.Setting, StringComparer.Ordinal);
+
+        Assert.Equal(("V3", "policy cisco-v3"), (words["Version"].Value, words["Version"].Origin));
+        Assert.Equal("not used: v3 as netops (policy cisco-v3)", words["Community"].Origin);
+    }
+
+    /// <summary>
+    /// One name at two sites (beta CFG-005, CFG-017): the composition says so as a warning naming both paths, a lookup
+    /// by the bare name refuses rather than answering with whichever came first, and a lookup by path still answers.
+    /// </summary>
+    [Fact]
+    public async Task A_name_declared_at_two_sites_is_said_and_a_lookup_by_it_refuses()
+    {
+        const string Json = """
+            { "Fathom": { "Environments": { "corp": {
+                "Community": "hq-ro",
+                "Scopes": {
+                    "hq":  { "Targets": { "rtr-1": { "Address": "10.0.0.1" } } },
+                    "nyc": { "Targets": { "rtr-1": { "Address": "10.0.1.1" } } } } } } } }
+            """;
+        await using FathomContext context = FathomContext.From(FathomConfiguration.Bind(Section(Json)), services => services.AddLogging(logging => logging.AddFakeLogging()));
+
+        InvalidOperationException indexed = Assert.Throws<InvalidOperationException>(() => context.Environments.Targets["rtr-1"]);
+        Assert.Contains("hq", indexed.Message, StringComparison.Ordinal);
+        Assert.Contains("nyc", indexed.Message, StringComparison.Ordinal);
+        Assert.False(context.Environments.Targets.TryGetValue("rtr-1", out _));
+
+        KeyNotFoundException asked = Assert.Throws<KeyNotFoundException>(() => context.GetEffectiveSettings("rtr-1").ToList());
+        Assert.Contains("corp/nyc/rtr-1", asked.Message, StringComparison.Ordinal);
+        Assert.Equal("10.0.1.1:161", context.GetEffectiveSettings("corp/nyc/rtr-1").Single(setting => setting.Setting == "Address").Value);
+
+        FakeLogRecord said = Assert.Single(context.Services.GetRequiredService<FakeLogCollector>().GetSnapshot(), r => r.Id.Id == 1039);
+        Assert.Equal(LogLevel.Warning, said.Level);
+        Assert.Contains("corp/hq/rtr-1 and corp/nyc/rtr-1", said.Message, StringComparison.Ordinal);
+    }
+
+    private static IConfigurationSection Section(string json)
+        => new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json))).Build().GetSection("Fathom");
 
     /// <summary>A target nobody declares is refused naming the ones that are.</summary>
     [Fact]

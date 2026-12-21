@@ -68,6 +68,23 @@ public sealed class StatusTests
         Assert.Equal(1, monitor.Status.Broken);
     }
 
+    /// <summary>
+    /// The same for a node that reads through a MIB over a source that is not a channel — every node a configured host
+    /// composes: the naming and noting layers between the node and its wire forward the breaker. They did not, so
+    /// <c>Broken</c> read 0 while every circuit was open (beta PERF-002).
+    /// </summary>
+    [Fact]
+    public async Task A_target_that_names_by_a_mib_is_counted_as_broken_while_its_breaker_is_open()
+    {
+        var clock = new FakeTimeProvider();
+        var target = new SnmpTarget { Name = "broken-2", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161) };
+        await using var node = new FathomTargetNode(target, new Wire(circuit: FathomCircuit.Open), clock: clock, mib: SnmpMib.Default);
+        await using FathomMonitor monitor = node.Observe(new FathomPollPlan(["sysName.0"], TimeSpan.FromSeconds(5)));
+
+        Assert.Equal(FathomCircuit.Open, node.Circuit);
+        Assert.Equal(1, monitor.Status.Broken);
+    }
+
     [Fact]
     public void A_context_over_a_configuration_that_watches_nothing_has_no_polls()
     {

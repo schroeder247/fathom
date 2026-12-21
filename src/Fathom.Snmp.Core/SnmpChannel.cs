@@ -207,7 +207,8 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     /// stopped walking and started looping. The walk stops there -- the peer is not assumed honest, and asking
     /// again would never end -- but it stops as an <see cref="SnmpProtocolException"/> after the rows already
     /// yielded, as a timeout part-way through does: what was read is the caller's, and what lies beyond was
-    /// never read. Ended quietly instead, a table with its tail missing read as the whole table.
+    /// never read. Ended quietly instead, a table with its tail missing read as the whole table. A step answered with
+    /// no bindings at all is cut short the same way: RFC 3416 §4.2.3 allows it, and it is not the end of the view.
     /// </para>
     /// <para>
     /// <b>A walk rooted at an instance answers the instance</b>, as <c>snmpwalk sysName.0</c> does: a subtree
@@ -330,9 +331,10 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
 
             if (ended) yield break;
 
-            // A round trip that moved the cursor nowhere has nothing left to ask: asking again sends the
-            // identical request and gets the identical answer.
-            if (cursor.Equals(began)) yield break;
+            // A round trip that moved the cursor nowhere answered no binding at all. RFC 3416 §4.2.3 lets a
+            // responder trim a GETBULK that far, so it is not the end of the view; asking again sends the identical
+            // request and gets the identical answer, so the walk stops -- as cut short, never as complete.
+            if (cursor.Equals(began)) throw NoBindings(Target.ResolvedEndPoint, cursor);
         }
     }
 
@@ -348,6 +350,19 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     internal static SnmpProtocolException NotIncreasing(IPEndPoint from, Oid after, Oid answered)
         => new($"{from} cut the walk short with an OID not increasing: {answered} after {after}. RFC 3416 §4.2.2 answers with the " +
                "lexicographic successor; the rows before it were read, and whatever lies beyond it was not");
+
+    /// <summary>
+    /// What a walk raises when a step is answered with no bindings at all. RFC 3416 §4.2.3 lets an agent trim a GETBULK
+    /// response down to none when not even one binding fits, so an empty answer says nothing of where the view ends;
+    /// only <c>endOfMibView</c>, or an OID past the subtree, does (RFC 3413 §3.1). Ended quietly instead, a table with its
+    /// tail missing read as the whole table.
+    /// </summary>
+    /// <param name="from">The agent.</param>
+    /// <param name="after">The last OID the walk had reached.</param>
+    internal static SnmpProtocolException NoBindings(IPEndPoint from, Oid after)
+        => new($"{from} answered the walk with no variable bindings past {after}. An agent trims a response that far when not " +
+               "even one binding fits (RFC 3416 §4.2.3), which is not the end of its view; the rows before it were read, and " +
+               "whatever lies beyond it was not");
 
     /// <summary>What a reply is when its bytes are not an SNMP message: the decoder's refusal, in the family every caller filters on.</summary>
     /// <param name="from">The peer that sent it.</param>

@@ -120,6 +120,9 @@ public static class FathomEnvironmentComposition
             HashSet<string> before = previous?.LastOptions is { } last ? [.. FathomEnvironmentGraphValidator.Unused(last)] : [];
             foreach (string unused in FathomEnvironmentGraphValidator.Unused(options))
                 if (!before.Contains(unused)) FathomLog.Unused(unusedLog, unused);
+            HashSet<string> doubledBefore = previous?.LastOptions is { } earlier ? [.. FathomEnvironmentGraphValidator.Doubled(earlier)] : [];
+            foreach (string doubled in FathomEnvironmentGraphValidator.Doubled(options))
+                if (!doubledBefore.Contains(doubled)) FathomLog.Doubled(unusedLog, doubled);
         }
 
         Composing context = Composing.Of(options, mib, configuration, discovered, resolve, loggers, identities) with
@@ -315,6 +318,9 @@ public static class FathomEnvironmentComposition
     {
         /// <summary>The Discover service that found it, for a target nobody declared; <see langword="null"/> for a declared row.</summary>
         public string? Discovery { get; init; }
+
+        /// <summary>What it pulls and at what cadence (<see cref="FathomEnvironmentComposition.Pulls(Composing, SnmpSettled, SnmpTarget)"/>), when the read-back asked; empty in the tree's own walk.</summary>
+        public IReadOnlyList<Pulled> Pulls { get; init; } = [];
     }
 
     /// <summary>
@@ -521,30 +527,14 @@ public static class FathomEnvironmentComposition
         if (context.Loggers is { } loggers)
             channel = channel.Logged(loggers.CreateLogger(FathomLogKind.Category(FathomLogKind.Reads, path)), target.Name);
 
-        // What a target polls is every level's variables unioned with its own and what a policy appended.
-        IReadOnlyList<Declared> variables = [
-            .. Branches(settled.Inherited, settled.Row.Variables, settled.Section, settled.Here),
-            .. settled.Shaped.Variables.Select(appended => new Declared(appended, null, $"{settled.Here}:Variables")),
-        ];
-
-        // The policies assigned to a variable itself, over the ones in force at the device: a cadence enforced on its
-        // objects alone, or a denial of them -- a denied variable is neither polled nor a branch.
-        List<(Declared Declared, FathomPollOverrides? Enforced)> polled = [];
-        foreach (Declared one in variables)
-        {
-            IReadOnlyList<FathomPolicy> onVariable = FathomPolicies.InForce(
-                context.Policies,
-                settled.Levels.Add(new Level(one.Variable.Policies, one.Variable.Exempt, one.Here)).Select(level => (level.Policies, level.Exempt, level.Here)), one.Here);
-            (FathomPollOverrides? enforced, bool denied) = FathomPolicies.ApplyToBranch(onVariable, target);
-            if (!denied) polled.Add((one, enforced));
-        }
+        IReadOnlyList<Pulled> polled = Pulls(context, settled, target);
 
         List<SnmpVariableScope> branches = [];
         // One branch per object, ordered by OID, never by declaration or by name: configuration keys arrive sorted as
         // text, where "ifTable" precedes "system" and "1.10" precedes "1.9" -- an ordering that is neither the
         // operator's nor the tree's, and which would make a tree's shape depend on its names.
         foreach ((SnmpObjectReference reference, Declared one, FathomPollOverrides? enforced) in polled
-            .SelectMany(entry => entry.Declared.Variable.Objects.Select(@object => (Reference: mib.Resolve(SnmpObjectReference.FromString(@object)), entry.Declared, entry.Enforced)))
+            .SelectMany(entry => entry.Declared.Variable.Objects.Select(@object => (Reference: mib.Resolve(SnmpObjectReference.FromString(@object)), entry.Declared, entry.OnVariable)))
             // One object is one branch however many levels named it, and it takes the nearest one's words --
             // the levels arrive outermost first, so the nearest is the last to speak.
             .GroupBy(entry => entry.Reference.Oid)
@@ -574,20 +564,61 @@ public static class FathomEnvironmentComposition
             context.Metrics)
         { CompositionKey = key, Wire = reached as ISnmpChannel, LeaveOpen = true };      // the root's, which closes its channel
         node.Composed(FathomPull.Settle(polled.Select(entry => entry.Declared.Variable), mib), settled.Shaped.Cadence, settled.Shaped.Armed,
-            InForce(settled, polled.Select(entry => entry.Declared)));
+            InForce(settled, polled));
         return node;
     }
+
+    /// <summary>
+    /// <b>What a settled device pulls, and at what cadence</b>: every level's variables unioned with its own and what a
+    /// policy appended, less the ones a policy denies, each with the cadence a policy enforces on it -- one assigned on
+    /// the variable itself over the ones in force at the device. The tree polls by this, and the read-back reports it,
+    /// so "how often is this asked" has one answer.
+    /// </summary>
+    internal static IReadOnlyList<Pulled> Pulls(Composing context, SnmpSettled settled, SnmpTarget target)
+    {
+        IReadOnlyList<Declared> variables = [
+            .. Branches(settled.Inherited, settled.Row.Variables, settled.Section, settled.Here),
+            .. settled.Shaped.Variables.Select(appended => new Declared(appended, null, $"{settled.Here}:Variables")),
+        ];
+
+        List<Pulled> polled = [];
+        foreach (Declared one in variables)
+        {
+            IReadOnlyList<FathomPolicy> onVariable = FathomPolicies.InForce(
+                context.Policies,
+                settled.Levels.Add(new Level(one.Variable.Policies, one.Variable.Exempt, one.Here)).Select(level => (level.Policies, level.Exempt, level.Here)), one.Here);
+            (FathomPollOverrides? enforced, bool denied, string? by) = FathomPolicies.ApplyToBranch(onVariable, target);
+            if (denied) continue;
+            // The variable's own policy over the device's, as the branch is built (SnmpVariableScope's enforced word).
+            (TimeSpan? interval, string? intervalBy) = enforced?.Interval is { } own
+                ? ((TimeSpan?)own, by)
+                : settled.Shaped.Cadence?.Interval is { } device
+                    ? ((TimeSpan?)device, settled.Shaped.SetBy.GetValueOrDefault(nameof(FathomPollOverrides.Interval)) ?? "a policy")
+                    : (one.Variable.Interval, (string?)null);
+            polled.Add(new Pulled(one, enforced, interval, intervalBy));
+        }
+
+        return polled;
+    }
+
+    /// <summary>One variable a device pulls, with the cadence in force on it.</summary>
+    /// <param name="Declared">The variable, where it was declared.</param>
+    /// <param name="OnVariable">The cadence the policies assigned to the variable itself enforce, or <see langword="null"/>.</param>
+    /// <param name="Interval">The interval it is pulled at: a policy's when one enforces it, else the variable's own, else the tree's (<see langword="null"/>).</param>
+    /// <param name="IntervalBy">The policy that enforces <paramref name="Interval"/>, <c>policy fast</c>; <see langword="null"/> when none does.</param>
+    internal readonly record struct Pulled(Declared Declared, FathomPollOverrides? OnVariable, TimeSpan? Interval, string? IntervalBy);
 
     /// <summary>
     /// <b>What is in force at a settled device, each with the level that put it there</b>: the variables it pulls, a
     /// declared one by the level whose section holds it and an appended one by the policy that appended it, then the
     /// policies applied and armed, each by the nearest level that assigns it.
     /// </summary>
-    internal static IReadOnlyList<FathomInForce> InForce(SnmpSettled settled, IEnumerable<Declared> variables)
+    internal static IReadOnlyList<FathomInForce> InForce(SnmpSettled settled, IEnumerable<Pulled> variables)
     {
         List<FathomInForce> inForce = [];
-        foreach (Declared declared in variables)
+        foreach (Pulled pulled in variables)
         {
+            Declared declared = pulled.Declared;
             SnmpVariableOptions variable = declared.Variable;
             string at = declared.Section is null
                 ? variable.Objects.Select(@object => settled.Shaped.SetBy.GetValueOrDefault($"Variables:{@object}")).FirstOrDefault(said => said is not null) ?? "a policy"
@@ -595,7 +626,8 @@ public static class FathomEnvironmentComposition
             inForce.Add(new FathomInForce(FathomInForceKind.Variable, variable.Name ?? variable.Objects.FirstOrDefault() ?? string.Empty, at)
             {
                 Objects = [.. variable.Objects],
-                Interval = variable.Interval,
+                Interval = pulled.Interval,
+                IntervalBy = pulled.IntervalBy,
             });
         }
 
@@ -638,8 +670,9 @@ public static class FathomEnvironmentComposition
     {
         List<(string, SnmpSettled)> settled = [];
         Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), discovered, null, null);
-        Walk(options, context, (one, _) =>
+        Walk(options, context, (one, composing) =>
         {
+            one = one with { Pulls = Pulls(composing, one, one.Shaped.Target) };
             // The tree's separators become slashes, never the dots in a name (an address, a host name): 10.0.0.1 stays itself.
             settled.Add((one.Parent.Length == 0 ? one.Shaped.Target.Name : $"{one.Parent.Replace('.', '/')}/{one.Shaped.Target.Name}", one));
             return null;

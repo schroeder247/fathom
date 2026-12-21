@@ -249,6 +249,9 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1038, Level = LogLevel.Warning, Message = "{Definition}")]
     public static partial void Unused(ILogger logger, string definition);
 
+    [LoggerMessage(EventId = 1039, Level = LogLevel.Warning, Message = "{Declaration}")]
+    public static partial void Doubled(ILogger logger, string declaration);
+
     [LoggerMessage(EventId = 1008, Level = LogLevel.Information, Message = "{Node}: the configuration changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept")]
     public static partial void Reconciled(ILogger logger, string node, int targets, int added, int removed, int kept);
 

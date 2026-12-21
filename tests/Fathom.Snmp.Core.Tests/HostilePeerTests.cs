@@ -86,26 +86,56 @@ public sealed class HostilePeerTests
     // ── a walk that cannot be talked into running for ever ─────────────────────────────────────────
 
     /// <summary>
-    /// <b>An empty reply ends the walk.</b> RFC 3416 §4.2.3 lets a responder return fewer bindings than
-    /// max-repetitions asked for, down to none, so a reply with an empty variable-binding list is a legal
-    /// answer and not merely a broken one. It is also the one answer that advances nothing.
+    /// <b>An empty reply ends the walk, as cut short.</b> RFC 3416 §4.2.3 lets a responder return fewer bindings than
+    /// max-repetitions asked for, down to none, so a reply with an empty variable-binding list is a legal answer: an
+    /// agent trims that far when not even one binding fits. It is also the one answer that advances nothing.
     /// </summary>
     /// <remarks>
     /// The walk's three ends — an exception value, an OID outside the subtree, an OID that did not increase
     /// — are all read off a binding. With no bindings to read, none of them can fire, so a loop that tests
-    /// them only per binding re-sends the identical request at full speed for ever. That is a flood aimed at
-    /// the device by its own manager, and it is uncancellable except by the caller's token.
+    /// them only per binding re-sends the identical request at full speed for ever: a flood aimed at the device by its
+    /// own manager. So the walk asks once; and since an empty answer is not the end of the view, it says it was cut
+    /// short (beta PROTO-001: a walk that stopped there quietly read a table with its tail missing as the whole table).
     /// </remarks>
     [Fact]
-    public async Task A_reply_with_no_variable_bindings_ends_the_walk_rather_than_asking_again()
+    public async Task A_reply_with_no_variable_bindings_cuts_the_walk_short_rather_than_asking_again()
     {
         var peer = new Liar(_ => new Pdu { Type = PduType.Response, Varbinds = [] });
         var channel = new SnmpChannel(Target(), peer, Codec);
 
-        List<SnmpVariableSample> read = await DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1"))));
+        await Assert.ThrowsAsync<SnmpProtocolException>(() => DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1")))));
 
-        Assert.Empty(read);
         Assert.Equal(1, peer.Exchanges);
+    }
+
+    /// <summary>
+    /// The rows read before an empty answer are the caller's, and the walk then fails rather than completes: the
+    /// agent answered two rows, then nothing, and the walk is not the whole subtree.
+    /// </summary>
+    [Fact]
+    public async Task An_empty_reply_after_rows_yields_the_rows_then_says_the_walk_was_cut_short()
+    {
+        var peer = new Liar(request => request.Varbinds[0].Oid.Equals(Oid.Parse("1.3.6.1.2.1.1"))
+            ? new Pdu
+            {
+                Type = PduType.Response,
+                Varbinds =
+                [
+                    new Varbind(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString("a"u8.ToArray())),
+                    new Varbind(Oid.Parse("1.3.6.1.2.1.1.2.0"), SnmpValue.ObjectIdentifier(Oid.Parse("1.3.6.1.4.1.8072"))),
+                ],
+            }
+            : new Pdu { Type = PduType.Response, Varbinds = [] });
+        var channel = new SnmpChannel(Target(), peer, Codec);
+        var read = new List<SnmpVariableSample>();
+
+        await Assert.ThrowsAsync<SnmpProtocolException>(async () =>
+        {
+            await foreach (SnmpVariableSample sample in channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1")))) read.Add(sample);
+        });
+
+        Assert.Equal(2, read.Count);
+        Assert.Equal(2, peer.Exchanges);
     }
 
     /// <summary>
@@ -180,12 +210,12 @@ public sealed class HostilePeerTests
 
     /// <summary>The same, on the v1 path, where the step is a GETNEXT rather than a GETBULK.</summary>
     [Fact]
-    public async Task A_v1_reply_with_no_variable_bindings_ends_the_walk()
+    public async Task A_v1_reply_with_no_variable_bindings_cuts_the_walk_short()
     {
         var peer = new Liar(_ => new Pdu { Type = PduType.Response, Varbinds = [] });
         var channel = new SnmpChannel(Target(SnmpVersion.V1), peer, Codec);
 
-        Assert.Empty(await DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1")))));
+        await Assert.ThrowsAsync<SnmpProtocolException>(() => DrainAsync(channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1")))));
         Assert.Equal(1, peer.Exchanges);
     }
 
