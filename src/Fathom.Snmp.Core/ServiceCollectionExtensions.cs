@@ -283,6 +283,18 @@ public static class FathomServiceCollectionExtensions
         // The secret-protection boundary always has an occupant, so the subsystem is never dark: by default it
         // is the protector that can read nothing and says so (C5). AddFathomSecretProtection replaces it.
         services.TryAddSingleton<IFathomSecretProtector>(_ => new UncomposedSecretProtector());
+        // The process's SNMP engine (RFC 3411): the sockets, its one engine ID, the v3 engine cache and each target's
+        // resilience pipeline, which every channel, sender and receiver shares. A durable identity the host registered is
+        // the engine's; without one, the engine mints one for the process.
+        services.TryAddSingleton(provider => new SnmpEngine(
+            provider.GetRequiredService<ISnmpExchange>(),
+            provider.GetRequiredService<ISnmpCodec>(),
+            provider.GetRequiredService<UsmEngineCache>(),
+            provider.GetService<SnmpEngineIdentity>(),
+            provider.GetService<TimeProvider>(),
+            provider.GetService<FathomMetrics>(),
+            provider.GetService<FathomRateLimits>(),
+            () => provider.GetService<Polly.ResiliencePipelineBuilder>() ?? new Polly.ResiliencePipelineBuilder()));
         services.TryAddSingleton<ISnmpChannelFactory, SnmpChannelFactory>();
         services.TryAddSingleton<ISnmpNotificationReceiverFactory, SnmpNotificationReceiverFactory>();
         services.TryAddSingleton<ISnmpAgentHostFactory, SnmpAgentHostFactory>();
@@ -470,7 +482,7 @@ public static class FathomServiceCollectionExtensions
             provider.GetService<ILoggerFactory>(),
             new CounterSaltSource(),
             provider.GetRequiredService<UsmEngineCache>(),
-            provider.GetService<SnmpEngineIdentity>()));
+            provider.GetService<SnmpEngine>()?.Identity ?? provider.GetService<SnmpEngineIdentity>()));
 
         return services.AddFathom();
     }

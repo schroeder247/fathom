@@ -30,7 +30,8 @@ internal sealed class SnmpNotificationReceiverFactory(
     ISnmpCodec codec,
     ILoggerFactory? loggers = null,
     TimeProvider? time = null,
-    IUsmUserStore? users = null) : ISnmpNotificationReceiverFactory
+    IUsmUserStore? users = null,
+    SnmpEngine? engine = null) : ISnmpNotificationReceiverFactory
 {
     // Each name's listener beside the words it was opened from: a name whose words change in place (a new Bind
     // written into the context in place) describes another socket, and is reopened on it.
@@ -130,7 +131,7 @@ internal sealed class SnmpNotificationReceiverFactory(
             ? SnmpConfiguredEngine.Start($"Fathom:Receivers:{name}", engineId, receiver.EngineIdFile, time)
             : receiver.EngineIdFile is { Length: > 0 } file
                 ? SnmpEngineIdentity.FromFile(file, receiver.Enterprise ?? DocumentationEnterprise, time)
-                : SnmpEngineIdentity.Create(receiver.Enterprise ?? DocumentationEnterprise, time);
+                : engine?.Identity ?? SnmpEngineIdentity.Create(receiver.Enterprise ?? DocumentationEnterprise, time);   // the process's one engine ID (RFC 3411)
         return new UsmEngine(identity, users, timeProvider: time);
     }
 

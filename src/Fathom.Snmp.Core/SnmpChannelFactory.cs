@@ -3,8 +3,6 @@
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Polly;
-using Polly.CircuitBreaker;
 using Microsoft.Extensions.Options;
 
 namespace Fathom;
@@ -22,9 +20,7 @@ namespace Fathom;
 /// </remarks>
 internal sealed class SnmpChannelFactory(
     IOptionsMonitor<FathomConfiguration> options,
-    ISnmpExchange exchange,
-    ISnmpCodec codec,
-    UsmEngineCache engines,
+    SnmpEngine engine,
     IServiceProvider services,
     ILoggerFactory? loggers = null,
     TimeProvider? time = null,
@@ -65,9 +61,9 @@ internal sealed class SnmpChannelFactory(
 
     private ISnmpExchange Substrate(string? path)
     {
-        if (path is null) return exchange;
+        if (path is null) return engine.Exchange;
         string environment = path.Split('.', 2)[0];
-        if (!options.CurrentValue.Environments.TryGetValue(environment, out FathomEnvironmentOptions? declared) || declared.Exchange is null) return exchange;
+        if (!options.CurrentValue.Environments.TryGetValue(environment, out FathomEnvironmentOptions? declared) || declared.Exchange is null) return engine.Exchange;
         lock (_minting)
         {
             // A socket set minted after the factory closed its own would be one nothing closes.
@@ -75,7 +71,7 @@ internal sealed class SnmpChannelFactory(
             if (!_own.TryGetValue(environment, out UdpSnmpExchange? own))
                 _own.Add(environment, own = new UdpSnmpExchange(
                     declared.Exchange,
-                    codec,
+                    engine.Codec,
                     loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, environment)),
                     time));
             return own;
@@ -116,14 +112,9 @@ internal sealed class SnmpChannelFactory(
     }
 
     /// <summary>
-    /// The channel a target needs. A v3 target gets the USM envelope; everything else gets the plain one.
+    /// The channel a target needs, from the engine's dispatcher (<see cref="SnmpEngine.CreateChannel"/>), so nothing above
+    /// the factory branches on version, and a consumer holding an <see cref="ISnmpChannel"/> cannot tell which it has.
     /// </summary>
-    /// <remarks>
-    /// Decided here, once, from the target — so nothing above the factory branches on version, and a
-    /// consumer holding an <see cref="ISnmpChannel"/> cannot tell which it has.
-    /// </remarks>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "the resilient exchange is the channel's, and disposing it is a no-op by design: the exchange beneath is shared, the container's or (for an environment with sockets of its own) the factory's")]
     private ISnmpChannel Open(SnmpTarget target, string? path)
     {
         // A named target is resolved here if the tree did not already: discovery's answer when it has one, a
@@ -131,25 +122,9 @@ internal sealed class SnmpChannelFactory(
         target = services.GetService<FathomDiscovery>()?.Resolve(target, lookup: true) ?? SnmpAddress.Resolve(target);
         ILogger? wire = loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, path ?? target.Name));
         if (wire is not null) ExchangeLog.Opened(wire, target.Name, target);
-        // The target's resilience -- retransmit, breaker, deadline -- sits at its exchange, beneath either
-        // channel: one pipeline per channel, built on the builder the host registered (its logging, its meter,
-        // its clock), so a recomposed target's new words arrive with its new channel.
-        CircuitBreakerStateProvider? circuit = target.Breaker is null ? null : new CircuitBreakerStateProvider();
-        ISnmpExchange beneath = Substrate(path);
-        ISnmpExchange substrate = FathomResilience.Wanted(target)
-            ? new ResilientSnmpExchange(beneath, FathomResilience.For(Builder(), target, wire, services.GetService<FathomMetrics>(), circuit, services.GetService<FathomRateLimits>(),
-                FathomResilience.Named(target, options.CurrentValue.Resilience)), circuit)
-            : beneath;
-        return target.Version is SnmpVersion.V3
-            ? new V3SnmpChannel(substrate, RandomRequestIds.Shared, new CounterSaltSource(), engines, target, wire, time)
-            : new SnmpChannel(target, substrate, codec, logger: wire, clock: time, metrics: services.GetService<FathomMetrics>());
-    }
-
-    private ResiliencePipelineBuilder Builder()
-    {
-        ResiliencePipelineBuilder builder = services.GetService<ResiliencePipelineBuilder>() ?? new ResiliencePipelineBuilder();
-        if (time is not null) builder.TimeProvider = time;
-        return builder;
+        // The target's resilience -- retransmit, breaker, deadline -- sits at its exchange, beneath either channel, and
+        // is the engine's: one pipeline per target's words, so a recomposed target with the same words keeps its breaker.
+        return engine.CreateChannel(target, Substrate(path), FathomResilience.Named(target, options.CurrentValue.Resilience), wire);
     }
 
     // A profile's user is a name in the Security section, resolved here as a configuration row's is: unknown, it is
