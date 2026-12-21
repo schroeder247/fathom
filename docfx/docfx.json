@@ -4,7 +4,7 @@
       "src": [
         {
           "src": "../src/Fathom.Snmp.PowerShell/bin/Release/net10.0",
-          "files": [ "Fathom.Snmp.Asn.dll", "Fathom.Snmp.Wire.dll", "Fathom.Snmp.Core.dll", "Fathom.Snmp.Templates.dll", "Fathom.Snmp.PowerShell.dll" ]
+          "files": [ "Fathom.Snmp.Asn.dll", "Fathom.Snmp.Wire.dll", "Fathom.Snmp.Core.dll", "Fathom.Snmp.Hosting.dll", "Fathom.Snmp.Environment.dll", "Fathom.Snmp.Templates.dll", "Fathom.Snmp.PowerShell.dll" ]
         },
         {
           "src": "../src",

@@ -12,6 +12,6 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053;IL3000</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
   </ItemGroup>
 </Project>

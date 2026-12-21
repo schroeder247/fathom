@@ -18,7 +18,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+    <ProjectReference Include="../Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
     <ProjectReference Include="../Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj" />
     <!-- Import-SnmpMib compiles a module into a signed assembly of its types. Roslyn binds to the host's own copy:
          PowerShell 7.6 ships Microsoft.CodeAnalysis 5.0, which this references. -->

@@ -119,7 +119,9 @@ what each alpha ships.
 
 | Component | What it does |
 | --- | --- |
-| **SDK** (`Fathom.Snmp.Core`, over `Asn` and `Wire`) | the wire codecs (v1, v2c, v3 with USM), the environment tree, the configuration, channels, the MIB corpus, discovery, resilience, telemetry, agents with VACM, and notification receivers |
+| **SDK parts** (`Fathom.Snmp.Core`, over `Asn` and `Wire`) | one SNMP engine per process (v1, v2c, v3 with USM, TLS and TCP), channels, the MIB corpus and typed module clients, resilience, telemetry, agents with VACM, and notification senders and receivers; no container needed |
+| **Hosting** (`Fathom.Snmp.Hosting`) | `AddSnmp`: the configuration, discovery, the channel factory, and every declared device as a keyed channel and module client |
+| **Environment** (`Fathom.Snmp.Environment`) | `AddFathom` and `FathomContext`: the environment tree, polls, the data plane, watches, sinks and the health check |
 | **PowerShell module** (`Fathom.Snmp.PowerShell`) | the cmdlets: one context per runspace, `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget` and the rest |
 | **CLI** (`Fathom.Snmp.Cli`) | `fathom get`, `walk`, `table`, `set`, `probe`, `describe`, `watch` and more, each mirroring a cmdlet |
 | **Configuration** (`Fathom.Snmp.Configuration`) | `AddYamlFile`: `fathom.yaml` as a .NET configuration source |

@@ -217,7 +217,7 @@ public class FathomScope : FathomContainer, IFathomScope
 /// container scope that resolved it by name and disposes what it resolved — cannot close a wire the tree still
 /// polls over. A <see cref="FathomScope.Where(Func{SnmpTarget, bool})"/> over a node is a view and owns nothing.
 /// </remarks>
-public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
+public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTargetSource
 {
     /// <summary>The whole subtree, when a target names no variables.</summary>
     // The whole tree is iso (1): a branch of 1.3 (iso.org) would leave out iso.std (1.0), where LLDP-MIB lives.

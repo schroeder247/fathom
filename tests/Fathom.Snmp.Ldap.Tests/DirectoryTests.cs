@@ -545,7 +545,7 @@ public sealed class DirectoryTests
             .AddFathomDirectory(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = Base; ldap.Refresh = null; ldap.Directory = _ => directory; })
             .Build();
 
-        await using FathomEnvironments root = FathomConfiguration.Build(configuration.GetSection(FathomConfiguration.Section), channels: _ => new Silent());
+        await using FathomEnvironments root = FathomEnvironments.Build(configuration.GetSection(FathomConfiguration.Section), channels: _ => new Silent());
 
         Assert.Equal(["acme", "globex"], root.Scopes.OfType<FathomEnvironment>().Select(e => e.Name).Order(StringComparer.Ordinal));
         Assert.Equal(4, root.Targets.Count);
@@ -687,12 +687,12 @@ public sealed class DirectoryTests
             .AddFathomDirectory(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = Base; ldap.Refresh = null; ldap.Directory = _ => directory; })
             .Build().GetSection(FathomConfiguration.Section);
 
-        await using (FathomEnvironments root = FathomConfiguration.Build(section, channels: _ => new Silent()))
+        await using (FathomEnvironments root = FathomEnvironments.Build(section, channels: _ => new Silent()))
             Assert.Equal(["system"], root["acme"].Targets["core-1"].Pulls.Select(pull => pull.Name));
 
         directory.Entries[1] = Entry($"CN=core-1,OU=acme,{Base}", ("objectClass", "fathomDevice"), ("fathomAddress", "10.0.0.1"),
             ("memberOf", "CN=fathom-watch-nonesuch,OU=Groups,DC=acme,DC=local"));
-        Exception refused = Assert.ThrowsAny<Exception>(() => FathomConfiguration.Build(new ConfigurationBuilder()
+        Exception refused = Assert.ThrowsAny<Exception>(() => FathomEnvironments.Build(new ConfigurationBuilder()
             .AddFathomDirectory(ldap => { ldap.Server = "adlds.example"; ldap.BaseDn = Base; ldap.Refresh = null; ldap.Directory = _ => directory; })
             .Build().GetSection(FathomConfiguration.Section), channels: _ => new Silent()));
         Assert.Contains("nonesuch", refused.Message, StringComparison.Ordinal);

@@ -12,7 +12,7 @@
     <AssemblyMetadata Include="FathomLts" Value="$(FathomLts)" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
     <!-- The documentation's programs and the cookbook: ConfigurationPairTests runs the methods that build a page's configurations. -->
     <ProjectReference Include="../../samples/Snippets/Snippets.csproj" />
     <ProjectReference Include="../../samples/Cookbook/Cookbook.csproj" />

@@ -5,7 +5,8 @@ devices by name ([Read a device](../tutorial/01-read-a-device.md)). This page is
 underneath. Fathom is a ladder of components. Each rung is usable on its own with nothing above it, and each has one
 verb that lifts it onto the next. This page shows every component **alone** (the smallest complete use,
 with what it prints), and the verb it **composes into**. The words are the [model](model.md)'s; every
-identifier exists in `Fathom.Snmp.Wire` and `Fathom.Snmp.Core`.
+identifier exists in `Fathom.Snmp.Wire`, `Fathom.Snmp.Core` (the parts), `Fathom.Snmp.Hosting` (`AddSnmp`) or
+`Fathom.Snmp.Environment` (`AddFathom`, the tree).
 
 ```mermaid
 flowchart LR

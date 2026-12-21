@@ -145,7 +145,7 @@ records, exactly as the tree settles them — policies applied.
 | `services.AddFathom()` | `IServiceCollection` | the host's own `Fathom` section is the configuration, followed as the host reloads it |
 | `services.AddFathom(section)` | `IServiceCollection` | a section given explicitly |
 | `FathomConfiguration.Bind(section)` / `Bind(dictionary)` | `FathomConfiguration` | the graph, validated |
-| `FathomConfiguration.Build(section, mib, channels, ...)` | `FathomEnvironments` | the tree without a container: every environment, as one scope |
+| `FathomEnvironments.Build(section, mib, channels, ...)` | `FathomEnvironments` | the tree without a container: every environment, as one scope |
 | `FathomConfiguration.ToDictionary(configuration)` / `ToJson(configuration)` | a dictionary / JSON | the configuration as a hashtable, or as text |
 
 ## Writing the graph from a container

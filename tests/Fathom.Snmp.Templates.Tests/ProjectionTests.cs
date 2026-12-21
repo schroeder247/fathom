@@ -33,7 +33,7 @@ public sealed class ProjectionTests
     private static (FathomEnvironments Root, FathomConfiguration Configuration) Built()
     {
         IConfigurationSection section = new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Lab))).Build().GetSection("Fathom");
-        return (FathomConfiguration.Build(section), FathomConfiguration.Bind(section));
+        return (FathomEnvironments.Build(section), FathomConfiguration.Bind(section));
     }
 
     private static Dictionary<object, object> Yaml(string yaml)
@@ -90,7 +90,7 @@ public sealed class ProjectionTests
                     "core-1": { "Address": "10.0.0.1" },
                     "vault-1": { "Address": "10.0.0.2", "User": "ops" } } } } } }
             """))).Build().GetSection("Fathom");
-        await using FathomEnvironments root = FathomConfiguration.Build(section);
+        await using FathomEnvironments root = FathomEnvironments.Build(section);
 
         string yaml = new ZabbixTemplateExporter("Fathom").Export(root, FathomConfiguration.Bind(section), root.Mib);
         List<object> hosts = Many(Yaml(yaml), "hosts");
@@ -236,7 +236,7 @@ public sealed class ProjectionTests
                 "Watches": { "system": { "Rules": [ { "When": "Value.ToString(null).Length > 3", "Message": "long" } ] } },
                 "Environments": { "lab": { "Variables": [ { "Objects": [ "sysName.0" ] } ], "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }
             """))).Build().GetSection("Fathom");
-        await using FathomEnvironments root = FathomConfiguration.Build(section);
+        await using FathomEnvironments root = FathomEnvironments.Build(section);
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => new ZabbixTemplateExporter("Fathom").Export(root, FathomConfiguration.Bind(section), root.Mib));
 
@@ -287,7 +287,7 @@ public sealed class ProjectionTests
         Assert.Equal("Object.Name == \"sysName.0\" && Value.ToString(null).Contains(\"lab\")", Assert.Single(imported.Watches["Fathom - system"].Rules).When);
 
         // Round trip: the imported plan, composed and exported, says the same things.
-        await using FathomEnvironments again = FathomConfiguration.Build(FathomConfiguration.ToConfiguration((System.Collections.IDictionary)FathomConfiguration.ToDictionary(imported)));
+        await using FathomEnvironments again = FathomEnvironments.Build(FathomConfiguration.ToConfiguration((System.Collections.IDictionary)FathomConfiguration.ToDictionary(imported)));
         Dictionary<object, object> a = Yaml(first), b = Yaml(new ZabbixTemplateExporter("Fathom").Export(again, imported, again.Mib));
         Dictionary<object, object> sa = One(Many(a, "templates"), "name", "Fathom - system"), sb = One(Many(b, "templates"), "name", "Fathom - system");
         Dictionary<object, object> ta = One(Many(a, "templates"), "name", "Fathom - ports"), tb = One(Many(b, "templates"), "name", "Fathom - ifTable");

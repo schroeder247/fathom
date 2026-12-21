@@ -257,7 +257,7 @@ public sealed class TypedMibTests
         {
             ["Fathom:Environments:lab:Scopes:dc-a:Targets:sw-1:Address"] = "10.0.0.1",
         }).Build().GetSection("Fathom");
-        await using FathomEnvironments lab = FathomConfiguration.Build(section, channels: t => new TableWire(t), clock: clock);
+        await using FathomEnvironments lab = FathomEnvironments.Build(section, channels: t => new TableWire(t), clock: clock);
 
         var rows = new List<SnmpRowSample<IfMib.IfEntry>>();
         using var stop = new CancellationTokenSource();

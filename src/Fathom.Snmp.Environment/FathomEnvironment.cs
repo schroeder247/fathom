@@ -86,7 +86,7 @@ public sealed class FathomEnvironment : FathomScope, IFathomEnvironment
 /// configuration changes or an observed policy appends or releases a variable.
 /// </para>
 /// </remarks>
-public sealed class FathomEnvironments : FathomScope
+public sealed partial class FathomEnvironments : FathomScope
 {
     // One route change at a time: a reconcile (the configuration changed) and a reroute (a sample put a policy in
     // force) both replace each observation's polls, and two at once raced on the same monitor. A semaphore rather

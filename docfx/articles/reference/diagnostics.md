@@ -36,46 +36,46 @@ A level of `None` is the configuration's: the method takes its level from whatev
 <!-- event-ids: 10xx -->
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
-| Fathom.Snmp.Core | 1000 | Debug | `FathomLog.ReadStarting` | `{Node}: {Verb} {What}` |
-| Fathom.Snmp.Core | 1001 | Debug | `FathomLog.ReadCompleted` | `{Node}: {Verb} yielded {Samples} sample(s) in {Elapsed:0.#}ms` |
-| Fathom.Snmp.Core | 1002 | Warning | `FathomLog.ReadFailed` | `{Node}: {Verb} {What} failed after {Samples} sample(s)` |
-| Fathom.Snmp.Core | 1003 | Debug | `FathomLog.ReadCancelled` | `{Node}: {Verb} cancelled after {Samples} sample(s)` |
-| Fathom.Snmp.Core | 1004 | Trace | `FathomLog.Sample` | `{Node}: {ObjectName} = {Value}` |
-| Fathom.Snmp.Core | 1005 | Information | `FathomLog.Observing` | `{Node}: observing {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
-| Fathom.Snmp.Core | 1006 | Warning | `FathomLog.PollFailed` | `{Node}: tick {Tick} failed; the cadence continues and the objects are asked again next tick` |
-| Fathom.Snmp.Core | 1007 | Information | `FathomLog.Polling` | `{Node}: polling {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
-| Fathom.Snmp.Core | 1008 | Information | `FathomLog.Reconciled` | `{Node}: the configuration changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept` |
-| Fathom.Snmp.Core | 1009 | Error | `FathomLog.ReconcileFailed` | `{Node}: the configuration changed but the tree could not follow it; the tree is as it was` |
-| Fathom.Snmp.Core | 1010 | None | `FathomLog.Rule` | `{Message}: {Environment}/{Scope}/{Target} {ObjectName} = {Value} at {At:O}` |
-| Fathom.Snmp.Core | 1011 | Information | `FathomLog.Discovered` | `'{Service}' resolved to {Endpoints} endpoint(s)` |
-| Fathom.Snmp.Core | 1012 | Warning | `FathomLog.DiscoveryFailed` | `'{Service}' could not be resolved; its last known endpoints stand` |
-| Fathom.Snmp.Core | 1013 | Information | `FathomLog.CorpusReloaded` | `the MIB corpus was imported again (generation {Generation}): {Nodes} node(s); the tree composes over the new names` |
-| Fathom.Snmp.Core | 1014 | Error | `FathomLog.CorpusReloadFailed` | `the MIB corpus changed but could not be imported again; the corpus is as it was` |
-| Fathom.Snmp.Core | 1015 | None | `FathomLog.PolicyMatched` | `policy '{Policy}' matched {Target}: {Message}` |
-| Fathom.Snmp.Core | 1016 | Information | `FathomLog.PolicyDenied` | `policy '{Policy}' denies {Target}; it is not composed` |
-| Fathom.Snmp.Core | 1017 | Information | `FathomLog.PolicyActivated` | `policy '{Policy}' is in force at {Target}: {ObjectName} = {Value}` |
-| Fathom.Snmp.Core | 1018 | Information | `FathomLog.PolicyReleased` | `policy '{Policy}' is released at {Target}: {ObjectName} = {Value}` |
-| Fathom.Snmp.Core | 1019 | Information | `FathomLog.PolicyExpired` | `policy '{Policy}' is released at {Target}: its hold of {Holds} has passed` |
-| Fathom.Snmp.Core | 1020 | Information | `FathomLog.Identified` | `{Target} is {Model}{Vendor} and implements {Modules}` |
-| Fathom.Snmp.Core | 1021 | Warning | `FathomLog.IdentifyFailed` | `{Target} could not be identified; it is composed as declared` |
-| Fathom.Snmp.Core | 1022 | Information | `FathomLog.Explored` | `{Service} reaches {Count} neighbour(s) of {Seed}: {Addresses}` |
-| Fathom.Snmp.Core | 1023 | None | `FathomLog.Sample` | `{Environment}/{Scope}/{Target}: {ObjectName} = {Value} at {At}` |
-| Fathom.Snmp.Core | 1024 | Error | `FathomLog.SinkFailed` | `sink '{Sink}' ({Kind}) stopped on a failure; the plane continues without it` |
-| Fathom.Snmp.Core | 1025 | Information | `FathomLog.SinkStarted` | `sink '{Sink}' ({Kind}) is fed{Where}` |
-| Fathom.Snmp.Core | 1026 | Error | `FathomLog.SinksRefused` | `the changed configuration's sinks were refused; the sinks fed before stay as they were` |
-| Fathom.Snmp.Core | 1027 | Warning | `FathomLog.ConfigurationChangeRefused` | `the followed configuration's change was not taken; the last good configuration stays live: {Reason}` |
-| Fathom.Snmp.Core | 1028 | Information | `FathomLog.ConfigurationChangeTaken` | `the followed configuration validates again; its change is taken` |
-| Fathom.Snmp.Core | 1029 | Warning | `FathomLog.SeedUnknown` | `'{Service}' names no target in {Environment}, so it explores nothing; the environment holds {Targets}` |
-| Fathom.Snmp.Core | 1030 | Warning | `FathomLog.RuleFailed` | `rule '{Message}' could not be judged against {Target} {ObjectName}; the other rules continue, and this one is still asked of every sample, its later failures unsaid` |
-| Fathom.Snmp.Core | 1031 | Error | `FathomLog.ReaderFailed` | `the plane's {Reader} stopped on a failure; the plane and its other readers continue` |
-| Fathom.Snmp.Core | 1032 | Warning | `FathomLog.ReaderFellBehind` | `a reader of the plane fell behind: its buffer of {Buffer} sample(s) is full, so its oldest samples give way to the newest; the polls do not wait` |
-| Fathom.Snmp.Core | 1033 | Information | `FathomLog.ReaderCaughtUp` | `a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind` |
-| Fathom.Snmp.Core | 1034 | Information | `FathomLog.NeighborsOutside` | `{Service} leaves {Count} neighbour(s) in none of its Networks: {Addresses}` |
-| Fathom.Snmp.Core | 1035 | Error | `FathomLog.HoldLiftFailed` | `a policy's hold on {Target} ended but the tree could not be routed again; its polls stay as they were until the next change` |
-| Fathom.Snmp.Core | 1036 | Error | `FathomLog.IdentifyPassFailed` | `an identify pass failed; the devices are as the last pass left them, and the next pass runs on the cadence` |
-| Fathom.Snmp.Core | 1037 | Information | `FathomLog.NotImplemented` | `{Node}: not polling {Objects}: the device's capabilities statement says it does not implement them` |
-| Fathom.Snmp.Core | 1038 | Warning | `FathomLog.Unused` | `{Definition}` |
-| Fathom.Snmp.Core | 1039 | Warning | `FathomLog.Doubled` | `{Declaration}` |
+| Fathom.Snmp.Hosting | 1000 | Debug | `FathomLog.ReadStarting` | `{Node}: {Verb} {What}` |
+| Fathom.Snmp.Hosting | 1001 | Debug | `FathomLog.ReadCompleted` | `{Node}: {Verb} yielded {Samples} sample(s) in {Elapsed:0.#}ms` |
+| Fathom.Snmp.Hosting | 1002 | Warning | `FathomLog.ReadFailed` | `{Node}: {Verb} {What} failed after {Samples} sample(s)` |
+| Fathom.Snmp.Hosting | 1003 | Debug | `FathomLog.ReadCancelled` | `{Node}: {Verb} cancelled after {Samples} sample(s)` |
+| Fathom.Snmp.Hosting | 1004 | Trace | `FathomLog.Sample` | `{Node}: {ObjectName} = {Value}` |
+| Fathom.Snmp.Hosting | 1005 | Information | `FathomLog.Observing` | `{Node}: observing {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
+| Fathom.Snmp.Hosting | 1006 | Warning | `FathomLog.PollFailed` | `{Node}: tick {Tick} failed; the cadence continues and the objects are asked again next tick` |
+| Fathom.Snmp.Hosting | 1007 | Information | `FathomLog.Polling` | `{Node}: polling {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
+| Fathom.Snmp.Hosting | 1008 | Information | `FathomLog.Reconciled` | `{Node}: the configuration changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept` |
+| Fathom.Snmp.Hosting | 1009 | Error | `FathomLog.ReconcileFailed` | `{Node}: the configuration changed but the tree could not follow it; the tree is as it was` |
+| Fathom.Snmp.Hosting | 1010 | None | `FathomLog.Rule` | `{Message}: {Environment}/{Scope}/{Target} {ObjectName} = {Value} at {At:O}` |
+| Fathom.Snmp.Hosting | 1011 | Information | `FathomLog.Discovered` | `'{Service}' resolved to {Endpoints} endpoint(s)` |
+| Fathom.Snmp.Hosting | 1012 | Warning | `FathomLog.DiscoveryFailed` | `'{Service}' could not be resolved; its last known endpoints stand` |
+| Fathom.Snmp.Hosting | 1013 | Information | `FathomLog.CorpusReloaded` | `the MIB corpus was imported again (generation {Generation}): {Nodes} node(s); the tree composes over the new names` |
+| Fathom.Snmp.Hosting | 1014 | Error | `FathomLog.CorpusReloadFailed` | `the MIB corpus changed but could not be imported again; the corpus is as it was` |
+| Fathom.Snmp.Hosting | 1015 | None | `FathomLog.PolicyMatched` | `policy '{Policy}' matched {Target}: {Message}` |
+| Fathom.Snmp.Hosting | 1016 | Information | `FathomLog.PolicyDenied` | `policy '{Policy}' denies {Target}; it is not composed` |
+| Fathom.Snmp.Hosting | 1017 | Information | `FathomLog.PolicyActivated` | `policy '{Policy}' is in force at {Target}: {ObjectName} = {Value}` |
+| Fathom.Snmp.Hosting | 1018 | Information | `FathomLog.PolicyReleased` | `policy '{Policy}' is released at {Target}: {ObjectName} = {Value}` |
+| Fathom.Snmp.Hosting | 1019 | Information | `FathomLog.PolicyExpired` | `policy '{Policy}' is released at {Target}: its hold of {Holds} has passed` |
+| Fathom.Snmp.Hosting | 1020 | Information | `FathomLog.Identified` | `{Target} is {Model}{Vendor} and implements {Modules}` |
+| Fathom.Snmp.Hosting | 1021 | Warning | `FathomLog.IdentifyFailed` | `{Target} could not be identified; it is composed as declared` |
+| Fathom.Snmp.Hosting | 1022 | Information | `FathomLog.Explored` | `{Service} reaches {Count} neighbour(s) of {Seed}: {Addresses}` |
+| Fathom.Snmp.Hosting | 1023 | None | `FathomLog.Sample` | `{Environment}/{Scope}/{Target}: {ObjectName} = {Value} at {At}` |
+| Fathom.Snmp.Hosting | 1024 | Error | `FathomLog.SinkFailed` | `sink '{Sink}' ({Kind}) stopped on a failure; the plane continues without it` |
+| Fathom.Snmp.Hosting | 1025 | Information | `FathomLog.SinkStarted` | `sink '{Sink}' ({Kind}) is fed{Where}` |
+| Fathom.Snmp.Hosting | 1026 | Error | `FathomLog.SinksRefused` | `the changed configuration's sinks were refused; the sinks fed before stay as they were` |
+| Fathom.Snmp.Hosting | 1027 | Warning | `FathomLog.ConfigurationChangeRefused` | `the followed configuration's change was not taken; the last good configuration stays live: {Reason}` |
+| Fathom.Snmp.Hosting | 1028 | Information | `FathomLog.ConfigurationChangeTaken` | `the followed configuration validates again; its change is taken` |
+| Fathom.Snmp.Hosting | 1029 | Warning | `FathomLog.SeedUnknown` | `'{Service}' names no target in {Environment}, so it explores nothing; the environment holds {Targets}` |
+| Fathom.Snmp.Hosting | 1030 | Warning | `FathomLog.RuleFailed` | `rule '{Message}' could not be judged against {Target} {ObjectName}; the other rules continue, and this one is still asked of every sample, its later failures unsaid` |
+| Fathom.Snmp.Hosting | 1031 | Error | `FathomLog.ReaderFailed` | `the plane's {Reader} stopped on a failure; the plane and its other readers continue` |
+| Fathom.Snmp.Hosting | 1032 | Warning | `FathomLog.ReaderFellBehind` | `a reader of the plane fell behind: its buffer of {Buffer} sample(s) is full, so its oldest samples give way to the newest; the polls do not wait` |
+| Fathom.Snmp.Hosting | 1033 | Information | `FathomLog.ReaderCaughtUp` | `a reader of the plane caught up, having dropped {Dropped} sample(s) while it was behind` |
+| Fathom.Snmp.Hosting | 1034 | Information | `FathomLog.NeighborsOutside` | `{Service} leaves {Count} neighbour(s) in none of its Networks: {Addresses}` |
+| Fathom.Snmp.Hosting | 1035 | Error | `FathomLog.HoldLiftFailed` | `a policy's hold on {Target} ended but the tree could not be routed again; its polls stay as they were until the next change` |
+| Fathom.Snmp.Hosting | 1036 | Error | `FathomLog.IdentifyPassFailed` | `an identify pass failed; the devices are as the last pass left them, and the next pass runs on the cadence` |
+| Fathom.Snmp.Hosting | 1037 | Information | `FathomLog.NotImplemented` | `{Node}: not polling {Objects}: the device's capabilities statement says it does not implement them` |
+| Fathom.Snmp.Hosting | 1038 | Warning | `FathomLog.Unused` | `{Definition}` |
+| Fathom.Snmp.Hosting | 1039 | Warning | `FathomLog.Doubled` | `{Declaration}` |
 | Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |

@@ -225,7 +225,7 @@ public class ScopeTests
 /// </summary>
 public class ConfiguredScopeTests
 {
-    private static FathomScope Tree() => FathomConfiguration.Build(
+    private static FathomScope Tree() => FathomEnvironments.Build(
         new ConfigurationBuilder()
             .AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("""
             {

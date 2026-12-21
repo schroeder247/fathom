@@ -5,7 +5,9 @@ What each file is, and why it exists: this page says where the shape lives.
 ```
 Fathom.Snmp.Asn                     BER, zero-copy over spans
 Fathom.Snmp.Wire                    the SNMP model: OIDs, values, PDUs, codecs (v1/v2c and v3), targets, USM
-Fathom.Snmp.Core                    the composite, the MIB, both ends of the wire, and the DI surface
+Fathom.Snmp.Core                    the SNMP parts: the engine, channels, MIBs, agent and notification applications, resilience
+Fathom.Snmp.Hosting                 what a process that talks to devices stands on: the options graph, its one walk, AddSnmp, keyed clients
+Fathom.Snmp.Environment             the behaviour on top: the tree, the plane, watches, policies, sinks, AddFathom
 Fathom.Snmp.Configuration.Generator [OptionsSection] types -> the graph's enum; FA1001/FA1002 (build-time only)
 Fathom.Snmp.Mib.Generator           .mib modules -> typed row records + enums (build-time only; shares SmiParser)
 
@@ -49,11 +51,12 @@ Dependencies point one way: `Core -> Wire -> Asn`. Nothing points back.
 
 ## Fathom.Snmp.Core — the tree
 
-Three layers in one project, each a folder, fenced by `DesignConformanceTests.Each_layer_names_nothing_declared_above_it`:
-`Parts/` holds the SNMP parts (channels, engine, MIBs, agent and notification applications, resilience); `Hosting/` is
-what a process that talks to devices stands on (the options graph and its one settling walk, the channel factory, keyed
-channels and clients, `AddSnmp`); the rest is the environment (the tree, the plane, watches, sinks, `AddFathom`). A file
-names nothing declared in a layer above its own.
+Three assemblies, one namespace (`Fathom`), fenced by `DesignConformanceTests.Each_layer_references_nothing_above_it`:
+`Fathom.Snmp.Core` holds the SNMP parts (channels, engine, MIBs, agent and notification applications, resilience);
+`Fathom.Snmp.Hosting` is what a process that talks to devices stands on (the options graph and its one settling walk, the
+channel factory, keyed channels and clients, `AddSnmp`); `Fathom.Snmp.Environment` is the behaviour (the tree, the plane,
+watches, sinks, `AddFathom`). An assembly references none above its own, so a part cannot name the graph and the graph
+cannot name the tree. The source map below lists all three; a `Hosting/` path is under `src/Fathom.Snmp.Hosting/`.
 
 ### The shape
 

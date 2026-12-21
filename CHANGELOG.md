@@ -995,6 +995,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **Core is three packages.** `Fathom.Snmp.Core` keeps the SNMP parts (engine, channels, MIBs, agent and notification
+  applications, resilience) and takes no hosting dependency; `Fathom.Snmp.Hosting` holds the options graph, `AddSnmp`
+  and keyed clients; `Fathom.Snmp.Environment` holds the tree, the plane, watches, policies, sinks and `AddFathom`. All
+  three keep the `Fathom` namespace: reference `Fathom.Snmp.Environment` for everything you had before.
+  `FathomConfiguration.Build(...)` is now `FathomEnvironments.Build(...)`; the scope and target-node overloads of
+  `SnmpSnapshot` moved to `FathomSnapshots`; the `Resolve` and `Instance` extensions moved from `SnmpNaming` to `SnmpMibReferences`.
+  `AddSnmpAgentX` adds SNMP (`AddSnmp()`), not the tree.
 - **The `AddSnmp*` verbs add SNMP, not the tree.** `AddSnmpAgent`, `AddSnmpNotificationReceiver`,
   `AddSnmpNotificationSender` and `AddSnmpChannelDecorator` now call `AddSnmp()` as `AddSnmpTarget` and `AddSnmpClient`
   do; call `AddFathom()` as well for the tree and the plane. `SnmpSecurityOptions.ToUsers()` replaces

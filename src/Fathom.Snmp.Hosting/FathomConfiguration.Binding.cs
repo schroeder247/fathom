@@ -153,8 +153,12 @@ public sealed partial class FathomConfiguration
     }
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode",
-        Justification = "Scans THIS assembly, whose [Secret]-marked properties are on the public options types the binder itself fills; nothing the scan needs can be trimmed away while they are bound.")]
-    private static void RegisterMarks() => FathomSecrets.Register(typeof(FathomConfiguration).Assembly);
+        Justification = "Scans this assembly and the parts beneath it, whose [Secret]-marked properties are on the public options and model types the SDK itself fills and reads; nothing the scan needs can be trimmed away while they are bound.")]
+    private static void RegisterMarks()
+    {
+        FathomSecrets.Register(typeof(FathomConfiguration).Assembly);
+        FathomSecrets.Register(typeof(SnmpEngine).Assembly);                           // the parts: a notification's community
+    }
 
     /// <summary>
     /// <b>The configuration as it may leave the process</b> — the same tree as <see cref="ToDictionary"/> with every

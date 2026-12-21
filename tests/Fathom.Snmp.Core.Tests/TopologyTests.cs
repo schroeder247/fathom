@@ -133,7 +133,7 @@ public sealed class TopologyTests
     {
         await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", b.EndPoint.Address).Serve();
-        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+        await using FathomEnvironments root = FathomEnvironments.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "{{a.EndPoint}}" } },
                 "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ], "Channel": { "Port": {{b.EndPoint.Port}} }, "Tags": { "found": "by-lldp" } } } } } }
@@ -186,7 +186,7 @@ public sealed class TopologyTests
     {
         await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", b.EndPoint.Address).Serve();
-        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+        await using FathomEnvironments root = FathomEnvironments.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "{{a.EndPoint}}" }, "core-2": { "Address": "{{b.EndPoint}}" } },
                 "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
@@ -204,7 +204,7 @@ public sealed class TopologyTests
     {
         await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "", b.EndPoint.Address).Serve();
-        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+        await using FathomEnvironments root = FathomEnvironments.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "{{a.EndPoint}}" }, "edge": { "Address": "{{b.EndPoint}}" } },
                 "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ], "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
@@ -223,7 +223,7 @@ public sealed class TopologyTests
     {
         await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2-mgmt", IPAddress.Parse("10.99.99.2")).Serve();
-        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+        await using FathomEnvironments root = FathomEnvironments.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "{{a.EndPoint}}" }, "edge": { "Address": "{{b.EndPoint}}" } },
                 "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
@@ -240,7 +240,7 @@ public sealed class TopologyTests
         byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("10.99.99.3")).Serve();
         await using ISnmpListener b = Switch("core-2", ChassisB, 2, "Gi1/0/2", chassisC, "Gi1/0/2", "core-3", IPAddress.Parse("10.99.99.4")).Serve();
-        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+        await using FathomEnvironments root = FathomEnvironments.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "{{a.EndPoint}}" }, "core-2": { "Address": "{{b.EndPoint}}" } },
                 "Discover": { "Service": "lldp://*", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
@@ -260,7 +260,7 @@ public sealed class TopologyTests
     {
         byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("203.0.113.9")).Serve();
-        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+        await using FathomEnvironments root = FathomEnvironments.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "{{a.EndPoint}}" } },
                 "Discover": { "Service": "lldp://core-1", "Networks": [ "10.0.0.0/8" ] } } } } }
@@ -299,7 +299,7 @@ public sealed class TopologyTests
     {
         byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("203.0.113.9")).Serve();
-        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+        await using FathomEnvironments root = FathomEnvironments.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "{{a.EndPoint}}" } },
                 "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
@@ -320,7 +320,7 @@ public sealed class TopologyTests
     {
         byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("2001:db8::1")).Serve();
-        await using FathomEnvironments ipv4 = FathomConfiguration.Build(Section($$"""
+        await using FathomEnvironments ipv4 = FathomEnvironments.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "{{a.EndPoint}}" } },
                 "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0" ] } } } } }
@@ -328,7 +328,7 @@ public sealed class TopologyTests
 
         Assert.Equal(1, await ipv4.ExploreAsync());
 
-        await using FathomEnvironments everywhere = FathomConfiguration.Build(Section($$"""
+        await using FathomEnvironments everywhere = FathomEnvironments.Build(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "{{a.EndPoint}}" } },
                 "Discover": { "Service": "lldp://core-1", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
@@ -346,7 +346,7 @@ public sealed class TopologyTests
     [Fact]
     public void A_neighbour_source_naming_no_network_is_refused_when_the_configuration_binds()
     {
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Build(Section("""
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomEnvironments.Build(Section("""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "127.0.0.1:161" } },
                 "Discover": { "Service": "lldp://core-1" } } } } }

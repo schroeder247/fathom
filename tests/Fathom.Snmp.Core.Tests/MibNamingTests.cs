@@ -132,7 +132,7 @@ public class MibNamingTests
             new("Fathom:Environments:lab:Targets:core-1:Address", "10.0.0.1"),
         ]).Build();
 
-        await using IFathomNode env = FathomConfiguration.Build(config.GetSection("Fathom"), channels: _ => wire);
+        await using IFathomNode env = FathomEnvironments.Build(config.GetSection("Fathom"), channels: _ => wire);
 
         await DrainAsync(env.GetAsync(["sysDescr.0"]));
 

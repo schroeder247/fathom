@@ -102,7 +102,7 @@ public class ConfigurationTests
             .Build();
 
     private static IFathomNode Tree(string json = Deployment)
-        => FathomConfiguration.Build(Config(json).GetSection("Fathom"), channels: t => new Fake(t))["lab"];   // the one environment the tests describe
+        => FathomEnvironments.Build(Config(json).GetSection("Fathom"), channels: t => new Fake(t))["lab"];   // the one environment the tests describe
 
     private static string Name(IFathomNode node) => node switch
     {
@@ -602,7 +602,7 @@ public class ConfigurationTests
     [Fact]
     public async Task Absent_configuration_builds_an_empty_environment()
     {
-        await using IFathomNode environment = FathomConfiguration.Build(Config("""{ "Fathom": { } }""").GetSection("Fathom"), channels: t => new Fake(t));
+        await using IFathomNode environment = FathomEnvironments.Build(Config("""{ "Fathom": { } }""").GetSection("Fathom"), channels: t => new Fake(t));
 
         Assert.Empty(environment.Children);
         Assert.Empty(await environment.GetAsync(["1.3.6.1.2.1.1.1.0"]).ToListAsync());

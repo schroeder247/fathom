@@ -3,6 +3,8 @@
     <Project Path="src/Fathom.Snmp.Asn/Fathom.Snmp.Asn.csproj" />
     <Project Path="src/Fathom.Snmp.Wire/Fathom.Snmp.Wire.csproj" />
     <Project Path="src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+    <Project Path="src/Fathom.Snmp.Hosting/Fathom.Snmp.Hosting.csproj" />
+    <Project Path="src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
     <Project Path="src/Fathom.Snmp.Store/Fathom.Snmp.Store.csproj" />
     <Project Path="src/Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj" />
     <Project Path="src/Fathom.Snmp.Analysis/Fathom.Snmp.Analysis.csproj" />
