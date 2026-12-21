@@ -220,7 +220,7 @@ on the subagent.
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
 | Fathom.Snmp.Core | 2000 | Debug | `MibLog.ModulesImported` | `Imported {ModuleCount} MIB module(s): {NodeCount} object(s) resolved` |
-| Fathom.Snmp.Core | 2001 | Warning | `MibLog.DefinitionUnresolved` | `MIB object '{Name}' from module {Module} could not be resolved to an OID (unresolved anchor '{Anchor}')` |
+| Fathom.Snmp.Core | 2001 | Warning | `MibLog.DefinitionUnresolved` | `MIB object '{Name}' from module {Module} could not be resolved to an OID (unresolved anchor '{Anchor}'; {Count} definition(s) beneath it skipped)` |
 | Fathom.Snmp.Core | 2002 | Information | `MibLog.DirectoryLoading` | `Loading MIB modules from directory {Directory}` |
 | Fathom.Snmp.Core | 2003 | Warning | `MibLog.ModuleParseFailed` | `MIB module {Module} could not be parsed and was skipped; every other module still resolves` |
 | Fathom.Snmp.Core | 2004 | Warning | `MibLog.ModuleFileUnreadable` | `MIB file {File} could not be read and was skipped` |
@@ -334,8 +334,8 @@ SDK logs is on this list or one of the two after it, and
 - **1701**, **1703**, **1704** a directory entry was left out: it has no address, a `:` in its name or a level's above
   it, or a device of the same name is already at its level (a target is keyed by its name). The estate is smaller than
   the directory, and **1700** counts what was left out.
-- **2001** a MIB object whose anchor no module defines is left out: every other name still resolves, but that one
-  will not.
+- **2001** a MIB object whose anchor no module defines is left out, with every definition beneath it: said once per
+  missing anchor, with how many were left out. Every other name still resolves, but those will not.
 - **2003**, **2004** a MIB module skipped: every other module still resolves, but a name from that one will not.
 - **2012** a MIB assembly is not loaded, unless it is compiled again (**2013**): its signature does not verify under a
   key trusted here, or its DLL does not hash to what its manifest signed.
