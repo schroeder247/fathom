@@ -71,7 +71,7 @@ uninstall() {
 if [ "$uninstall" = yes ]; then
     if [ -f "$manifest" ]; then uninstall; echo "Fathom removed from $prefix"; else echo "Fathom is not installed under $prefix"; fi
     if [ "$purge" = yes ]; then
-        # The MIB caches Fathom writes as it runs (src/Fathom.Snmp.Core/MibAssemblies.cs): the machine's, as root, and the
+        # The MIB caches Fathom writes as it runs (src/Fathom.Snmp.Core/Parts/MibAssemblies.cs): the machine's, as root, and the
         # user's own. Nothing else of theirs is touched.
         case "$(uname -s)" in
             Darwin) machine_cache="/Library/Application Support/Fathom SNMP"; user_cache="$HOME/Library/Application Support/fathom-snmp/mibs" ;;

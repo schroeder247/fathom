@@ -9,29 +9,6 @@ using Microsoft.Extensions.Options;
 
 namespace Fathom;
 
-/// <summary>
-/// <b>Several of everything, in one container.</b> A channel profile is registered under a name and minted
-/// by this factory — the <c>IHttpClientFactory</c> shape, in SNMP vocabulary.
-/// </summary>
-/// <remarks>
-/// A channel is a cheap façade over the shared exchange, so it is minted per call rather than cached. That
-/// is the same line <c>DefaultHttpClientFactory</c> draws between its pooled handlers and its minted
-/// clients: the expensive, shared thing lives below, and what a caller holds is disposable and cheap. An
-/// environment whose <c>Exchange:</c> words ask for sockets of its own gets them below as well: the factory holds them
-/// for every channel into that environment and closes them when the container is disposed.
-/// </remarks>
-public interface ISnmpChannelFactory
-{
-    /// <summary>Mint the channel a registered profile describes.</summary>
-    /// <param name="name">The profile's name.</param>
-    ISnmpChannel Create(string name);
-
-    /// <summary>Mint a channel for a target given here and now.</summary>
-    /// <param name="target">Which device.</param>
-    /// <param name="path">Where the channel lives in the tree, naming its log category; the target's name when <see langword="null"/>.</param>
-    ISnmpChannel Create(SnmpTarget target, string? path = null);
-}
-
 /// <summary>Mints channels over the one shared exchange, applying whatever the graph says wraps them.</summary>
 /// <remarks>
 /// <b>It owns what it mints beneath a channel, and nothing it was handed.</b> An environment that declares its own

@@ -226,7 +226,7 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
     /// A counter difference is meaningful only across an interval with no discontinuity (RFC 2578 §7.1.6),
     /// and a wrap and a reset are indistinguishable on the wire — both are "smaller than last time". The
     /// device is the only thing that knows which happened, so this is where its answer arrives. Without it a
-    /// decrease can only be met with silence, which is what <see cref="FathomAnalysis"/> does (E1): the
+    /// decrease can only be met with silence, which is what <c>FathomAnalysis</c> does (E1): the
     /// heuristic it replaced reported 43 M/s for a rebooted interface.
     /// </remarks>
     public DateTimeOffset? DiscontinuityAt { get; init; }

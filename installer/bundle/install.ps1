@@ -135,7 +135,7 @@ function Undo-Install {
 if ($Uninstall) {
     if (Undo-Install) { "Fathom removed from $root" } else { "Fathom is not installed in $root" }
     if ($Purge) {
-        # The caches src/Fathom.Snmp.Core/MibAssemblies.cs writes; nothing else of the user's is touched.
+        # The caches src/Fathom.Snmp.Core/Parts/MibAssemblies.cs writes; nothing else of the user's is touched.
         $userCache = Join-Path $env:LOCALAPPDATA 'fathom-snmp\mibs'
         if (Test-Path -LiteralPath $userCache) {
             Remove-Item -LiteralPath $userCache -Recurse -Force

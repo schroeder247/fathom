@@ -31,10 +31,10 @@
   <ItemGroup>
     <!-- The generator reads real .mib text with the SDK's own parser rather than a descriptor beside it:
          one parser at compile time and at run time, so a MIB file cannot disagree with its generated types. -->
-    <Compile Include="../Fathom.Snmp.Core/SmiVocabulary.cs" Link="Shared/SmiVocabulary.cs" />
-    <Compile Include="../Fathom.Snmp.Core/SmiParser.cs" Link="Shared/SmiParser.cs" />
+    <Compile Include="../Fathom.Snmp.Core/Parts/SmiVocabulary.cs" Link="Shared/SmiVocabulary.cs" />
+    <Compile Include="../Fathom.Snmp.Core/Parts/SmiParser.cs" Link="Shared/SmiParser.cs" />
     <!-- The corpus row's cells, read as the run time reads them, so an emitted node is the node MibIndex would build. -->
-    <Compile Include="../Fathom.Snmp.Core/MibIndexCells.cs" Link="Shared/MibIndexCells.cs" />
+    <Compile Include="../Fathom.Snmp.Core/Parts/MibIndexCells.cs" Link="Shared/MibIndexCells.cs" />
     <!-- The same corpus index Fathom.Snmp.Core embeds, so [MibModule("IF-MIB")] types a standard module with no .mib
          file to ship: the build reads the index the runtime reads, and the two cannot disagree. -->
     <EmbeddedResource Include="../Fathom.Snmp.Core/Resources/mib-index.tsv" Link="Resources/mib-index.tsv" />

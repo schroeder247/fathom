@@ -18,7 +18,7 @@ public enum FathomOptionsCardinality
 /// <summary>
 /// <b>The shared shape.</b> An options type carrying this attribute <em>is</em> a section of Fathom's one
 /// configuration graph — that is the whole declaration, and it is the only one. From it the generator emits
-/// the property on <see cref="FathomConfiguration"/> (so the key exists), and the member of
+/// the property on <c>FathomConfiguration</c> (so the key exists), and the member of
 /// <c>FathomConfigurationSection</c> the composition root must switch over (so the section is composed).
 /// Neither can be forgotten, because neither is written by hand.
 /// <para>
@@ -52,3 +52,16 @@ public sealed class OptionsSectionAttribute(string key, FathomOptionsCardinality
     /// </summary>
     public int Order { get; set; }
 }
+
+/// <summary>
+/// <b>Options a section keeps by name</b>: an environment, a scope, a watch, a policy, a sink, a channel profile, a
+/// receiver, an agent -- the rows <c>Add(name)</c>
+/// adds and continues.
+/// </summary>
+/// <remarks>
+/// A constraint, not a contract. <c>Add(name)</c> is an extension on <see cref="IDictionary{TKey, TValue}"/>, so
+/// without it every <c>IDictionary&lt;string, T&gt;</c> in a program that says <c>using Fathom;</c> gained a verb
+/// that adds a new <c>T</c>; with it, only Fathom's own sections do.
+/// </remarks>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1040:Avoid empty interfaces", Justification = "a generic constraint that keeps the section verbs off every other dictionary; it has nothing to declare")]
+public interface IFathomNamedOptions;

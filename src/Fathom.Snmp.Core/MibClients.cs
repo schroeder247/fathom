@@ -1,54 +1,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics.CodeAnalysis;
 using Fathom.Snmp;
 
 namespace Fathom;
-
-/// <summary>
-/// <b>A MIB module as a client</b> — what a generated <c>AcmeFanMib.Client</c> derives from, as a gRPC service compiles
-/// to its <c>Greeter.GreeterClient</c>. One target's channel, the module's objects read as methods
-/// (<c>await fans.GetAcmeFanTableAsync()</c>), and what arrives named by the module itself: the client composes its
-/// module into the MIB its channel names with, so nothing is registered beside it.
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>A client is a channel.</b> It is a <see cref="SnmpChannelDecorator"/>, so every verb and every typed read stays
-/// on it: what the module does not know is read as any channel reads it (<c>fans.WalkAsync("1.3.6.1.4.1.99999")</c>),
-/// the untyped call on the same client, as <c>GetStringAsync</c> is on a typed <c>HttpClient</c>'s. One abstraction per
-/// role: <see cref="ISnmpChannel"/> is the client, and a module only specialises it.
-/// </para>
-/// <para>
-/// Built by hand (<c>new AcmeFanMib.Client(channel)</c>, which owns the channel as any decorator does), minted by a
-/// target in the tree (<see cref="MibClients.GetClient{TClient}(IFathomTargetNode)"/>, which borrows the node's), or
-/// injected by a device's name (<see cref="FathomServiceCollectionExtensions.AddSnmpClient{TClient}(Microsoft.Extensions.DependencyInjection.IServiceCollection)"/>).
-/// </para>
-/// </remarks>
-public abstract class MibClient : SnmpChannelDecorator
-{
-    /// <summary>A client of <paramref name="module"/> over <paramref name="channel"/>.</summary>
-    /// <param name="channel">The target's channel; the client owns it from here.</param>
-    /// <param name="module">The module the client reads, whose nodes name what arrives.</param>
-    protected MibClient(ISnmpChannel channel, MibModuleReference module)
-        : base((channel ?? throw new ArgumentNullException(nameof(channel))).Knowing(module ?? throw new ArgumentNullException(nameof(module))))
-    {
-    }
-}
-
-/// <summary>
-/// <b>A generated module client, as a type</b>: its module and how one is made, both static, so the container and
-/// the factory mint one with no reflection — what <c>AddSnmpClient&lt;TClient&gt;</c> and
-/// <c>factory.Create&lt;TClient&gt;(name)</c> constrain on.
-/// </summary>
-/// <typeparam name="TSelf">The client type itself.</typeparam>
-public interface IMibClient<TSelf> where TSelf : ISnmpChannel, IMibClient<TSelf>
-{
-    /// <summary>The module the client reads — its <c>Definition</c>, as a row's, a group's and a snapshot's are theirs.</summary>
-    static abstract MibModuleReference Definition { get; }
-
-    /// <summary>A client over <paramref name="channel"/>.</summary>
-    /// <param name="channel">The target's channel; the client owns it from here.</param>
-    static abstract TSelf Create(ISnmpChannel channel);
-}
 
 /// <summary>
 /// <b>Module clients, minted where a device is</b>: by a target in the tree
@@ -120,5 +75,41 @@ public static class MibClients
     {
         ArgumentNullException.ThrowIfNull(factory);
         return TClient.Create(factory.Create(target));
+    }
+
+    /// <summary>
+    /// Whether the device implements <typeparamref name="T"/>: what it claimed when it was identified, as
+    /// <see cref="MibConformances.Implements{T}(SnmpTarget)"/> reads it, or what it has answered since. A group a node's reads have had
+    /// an object of answered is one the device implements, and a compliance is implemented once every group it mandates
+    /// is, so a device whose <c>sysORTable</c> is empty is learned from the reads the tree already makes.
+    /// </summary>
+    /// <typeparam name="T">A generated conformance interface: <c>IfMib.IIfGeneralInformationGroup</c>.</typeparam>
+    /// <param name="node">The target node.</param>
+    public static bool Implements<T>(this IFathomTargetNode node) where T : class, IMibConformance
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.Target.Implements<T>()) return true;
+        while (node is FathomDecoratedTargetNode decorated) node = decorated.Undecorated;
+        return node is FathomTargetNode { Answered: { } answered } && MibConformances.Answers(answered, MibConformances.Of<T>(), SnmpMib.Default);
+    }
+
+    /// <summary>
+    /// The module's client for this target as <typeparamref name="T"/>, over the node's own channel, when the device
+    /// implements it; otherwise <see langword="false"/>, and nothing is minted. The client borrows the channel, so
+    /// disposing it leaves the node's wire open, as <see cref="GetClient{TClient}(IFathomTargetNode)"/> does.
+    /// </summary>
+    /// <typeparam name="T">A generated conformance interface.</typeparam>
+    /// <param name="node">The target node.</param>
+    /// <param name="conformance">The client, as the interface.</param>
+    [UnconditionalSuppressMessage("Trimming", "IL2072",
+        Justification = "MibConformanceAttribute.Client keeps the client's public constructors, which is all this calls")]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "the lent channel becomes the client's inner channel, which the client disposes; disposing a lent channel closes nothing")]
+    public static bool TryAs<T>(this IFathomTargetNode node, [NotNullWhen(true)] out T? conformance) where T : class, IMibConformance
+    {
+        conformance = null;
+        if (!node.Implements<T>()) return false;
+        conformance = (T)Activator.CreateInstance(MibConformances.Of<T>().Client, Lend(node))!;
+        return true;
     }
 }

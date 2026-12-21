@@ -13,7 +13,7 @@ namespace Fathom;
 /// IPv4 only, and no wider than a /16: a wider sweep is a mistake a configuration should not be able to make.
 /// </summary>
 /// <remarks>
-/// Resolved by <see cref="FathomDiscovery"/> itself rather than as an <c>IServiceEndpointProviderFactory</c>:
+/// Resolved by <c>FathomDiscovery</c> itself rather than as an <c>IServiceEndpointProviderFactory</c>:
 /// the framework's <c>ServiceEndpointQuery</c> reads a service name as a URI and drops everything after a
 /// slash, so <c>10.0.0.0/28</c> would reach a provider as <c>10.0.0.0</c>. A network is not a service name in
 /// that grammar, and pretending otherwise would lose the prefix.

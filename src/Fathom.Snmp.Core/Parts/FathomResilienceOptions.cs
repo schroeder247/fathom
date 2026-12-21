@@ -19,7 +19,7 @@ namespace Fathom;
 /// <b>Polly's own options, not a copy of them.</b> Each strategy is the options type Polly binds from configuration,
 /// so a file spells its keys exactly as Polly's documentation does (<c>Retry: { MaxRetryAttempts: 3, BackoffType:
 /// Exponential }</c>) and nothing is mapped in between. What only code can say (a <c>ShouldHandle</c> predicate, an
-/// <c>OnRetry</c> callback, a hedging strategy) is said through <see cref="FathomConfigurationExtensions.Strategies(FathomResilienceOptions, Action{ResiliencePipelineBuilder})"/>,
+/// <c>OnRetry</c> callback, a hedging strategy) is said through <c>FathomConfigurationExtensions.Strategies</c>,
 /// on Polly's own builder.
 /// </para>
 /// <para>

@@ -24,7 +24,7 @@ namespace Fathom;
 /// type or a predicate instead.
 /// </para>
 /// </remarks>
-public class FathomContainer : IFathomNode
+public class FathomContainer : IFathomNode, IMibNaming
 {
     private readonly FathomTier _tier;
     private SnmpMib? _mib;
@@ -36,7 +36,7 @@ public class FathomContainer : IFathomNode
     protected SnmpMib? Mib => _mib;
 
     // The same, for the SDK's own question "what does this node name with?" (MibChannelExtensions.NamesWith).
-    internal SnmpMib? NamingMib => _mib;
+    SnmpMib? IMibNaming.NamingMib => _mib;
 
     /// <summary>Create a container.</summary>
     /// <param name="name">What this node is called — the value it stamps onto samples passing up.</param>
