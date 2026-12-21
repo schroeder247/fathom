@@ -104,6 +104,10 @@
           href: how-to/inject-devices.md
         - name: Serve the context over HTTP
           href: how-to/serve-over-http.md
+        - name: Monitor Fathom
+          href: how-to/monitor-fathom.md
+        - name: Harden a deployment
+          href: how-to/harden-a-deployment.md
         - name: Keep a durable store
           href: how-to/durability.md
         - name: Verify a template in Zabbix
@@ -184,6 +188,8 @@
       href: reference/analysis.md
     - name: The estate, from a directory
       href: reference/directory.md
+    - name: Network requirements
+      href: reference/network-requirements.md
     - name: Errors and exceptions
       href: reference/errors.md
     - name: Diagnostics and log events
