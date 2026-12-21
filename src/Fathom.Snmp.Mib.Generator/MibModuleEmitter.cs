@@ -474,14 +474,13 @@ internal static class MibModuleEmitter
         }
 
         // The module as a client, as a gRPC service compiles to its client: one target's channel, the module's objects
-        // read as methods, and what arrives named by the module. It is a channel (MibClient is a decorator), so the
-        // methods below are conveniences over the typed reads every channel already has, and nothing more.
+        // read as methods, and what arrives named by the module. It holds a channel and reads as one (MibClient is an
+        // ISnmpQueryable), so the methods below are conveniences over the typed reads every source already has.
         {
             const string Ct = "global::System.Threading.CancellationToken cancellationToken = default";
             var members = new HashSet<string>(StringComparer.Ordinal)
             {
-                "Client", "Definition", "Create", "Target", "Circuit", "Inner", "Beneath", "GetAsync", "GetNextAsync", "GetBulkAsync",
-                "WalkAsync", "SetAsync", "DisposeAsync", "GetSnapshotAsync", "Equals", "GetHashCode", "GetType", "ToString", "MemberwiseClone", "Finalize",
+                "Client", "Definition", "Create", "Channel", "GetAsync", "WalkAsync", "GetSnapshotAsync", "Equals", "GetHashCode", "GetType", "ToString", "MemberwiseClone", "Finalize",
             };
             string Method(string name) { string method = $"Get{name}Async"; while (!members.Add(method)) method = $"Get{name = name + "_"}Async"; return method; }
 
@@ -490,14 +489,14 @@ internal static class MibModuleEmitter
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}public sealed partial class Client : global::Fathom.MibClient, global::Fathom.IMibClient<Client>{string.Concat(conformance.Select(c => $", {hook.Name}.{c.Type}"))}");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}{{");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>A client over <paramref name=\"channel\"/>, which then names what arrives with this module as well as with whatever it named with before.</summary>");
-            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <param name=\"channel\">The target's channel; the client owns it from here.</param>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <param name=\"channel\">The target's channel, which stays whoever made it's to dispose.</param>");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public Client(global::Fathom.ISnmpChannel channel) : base(channel, {hook.Name}.Module) {{ }}");
             text.AppendLine();
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>The module this client reads.</summary>");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public static global::Fathom.MibModuleReference Definition => {hook.Name}.Module;");
             text.AppendLine();
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>A client over <paramref name=\"channel\"/>.</summary>");
-            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <param name=\"channel\">The target's channel; the client owns it from here.</param>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <param name=\"channel\">The target's channel, which stays whoever made it's to dispose.</param>");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public static Client Create(global::Fathom.ISnmpChannel channel) => new(channel);");
             foreach (Entry e in mine.Where(e => e.IsScalar && e.Accessible))
             {

@@ -9,23 +9,23 @@ namespace Fathom;
 /// <summary>
 /// <b>Module clients, minted where a device is</b>: by a target in the tree
 /// (<c>environments.Targets["fan-1"].GetClient&lt;AcmeFanMib.Client&gt;()</c>, as Azure's
-/// <c>BlobContainerClient.GetBlobClient(name)</c> mints a child), or by the channel factory for a profile
-/// (<c>factory.Create&lt;AcmeFanMib.Client&gt;("bench")</c>, <c>GrpcClientFactory.CreateClient&lt;T&gt;(name)</c>'s place).
+/// <c>BlobContainerClient.GetBlobClient(name)</c> mints a child). Over a channel of your own, a client is
+/// <c>new AcmeFanMib.Client(channel)</c>; in a container, <c>[FromKeyedServices("fan-1")] AcmeFanMib.Client</c>.
 /// </summary>
 public static class MibClients
 {
     /// <summary>
     /// The client of <typeparamref name="TClient"/>'s module for this target, over the target's own channel — its settled
-    /// reach, its policies, its environment's sockets. The client borrows the channel, as an Azure sub-client shares its
-    /// parent's pipeline: disposing the client leaves the wire the node polls over.
+    /// reach, its policies, its environment's sockets. The client is a view over the node's channel, as an Azure sub-client
+    /// shares its parent's pipeline: it owns nothing, and the node keeps the wire it polls over.
     /// </summary>
     /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
     /// <param name="node">The target.</param>
     /// <exception cref="NotSupportedException">The node reaches its device through something that is not a channel.</exception>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "the lent channel becomes the client's inner channel, which the client disposes; disposing a lent channel closes nothing")]
+        Justification = "a lent channel closes nothing when disposed, so the client, which never disposes it, loses nothing by not")]
     public static TClient GetClient<TClient>(this IFathomTargetNode node)
-        where TClient : ISnmpChannel, IMibClient<TClient>
+        where TClient : MibClient, IMibClient<TClient>
         => TClient.Create(Lend(node));
 
     /// <summary>
@@ -56,28 +56,6 @@ public static class MibClients
         }
     }
 
-    /// <summary>The client of <typeparamref name="TClient"/>'s module over a channel minted to the device the configuration names.</summary>
-    /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
-    /// <param name="factory">The channel factory.</param>
-    /// <param name="name">The target's name.</param>
-    public static TClient Create<TClient>(this ISnmpChannelFactory factory, string name)
-        where TClient : ISnmpChannel, IMibClient<TClient>
-    {
-        ArgumentNullException.ThrowIfNull(factory);
-        return TClient.Create(factory.Create(name));
-    }
-
-    /// <summary>The client of <typeparamref name="TClient"/>'s module over a channel minted for <paramref name="target"/>.</summary>
-    /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
-    /// <param name="factory">The channel factory.</param>
-    /// <param name="target">The target.</param>
-    public static TClient Create<TClient>(this ISnmpChannelFactory factory, SnmpTarget target)
-        where TClient : ISnmpChannel, IMibClient<TClient>
-    {
-        ArgumentNullException.ThrowIfNull(factory);
-        return TClient.Create(factory.Create(target));
-    }
-
     /// <summary>
     /// Whether the device implements <typeparamref name="T"/>: what it claimed when it was identified, as
     /// <see cref="MibConformances.Implements{T}(SnmpTarget)"/> reads it, or what it has answered since. A group a node's reads have had
@@ -105,7 +83,7 @@ public static class MibClients
     [UnconditionalSuppressMessage("Trimming", "IL2072",
         Justification = "MibConformanceAttribute.Client keeps the client's public constructors, which is all this calls")]
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "the lent channel becomes the client's inner channel, which the client disposes; disposing a lent channel closes nothing")]
+        Justification = "a lent channel closes nothing when disposed, so the client, which never disposes it, loses nothing by not")]
     public static bool TryAs<T>(this IFathomTargetNode node, [NotNullWhen(true)] out T? conformance) where T : class, IMibConformance
     {
         conformance = null;
