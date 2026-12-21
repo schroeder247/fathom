@@ -3,6 +3,25 @@
 Install a release in the way your platform installs software, or build Fathom from a checkout and reference the
 projects. Fathom is not on nuget.org or the PowerShell Gallery yet.
 
+## Requirements
+
+| | Needs |
+| --- | --- |
+| To run the SDK | .NET 10 (the LTS) or .NET 11; Windows, macOS or Linux, x64 or arm64. No .NET Framework |
+| To build from source | the .NET 11 SDK, with the .NET 10 runtime beside it |
+| PowerShell module | PowerShell 7.6 or later |
+| The `fathom` command line | nothing: it is self-contained |
+
+## Pick your path
+
+| You want to | Do this |
+| --- | --- |
+| try it now, with no hardware | [build from source](#build-from-source), then a quickstart: the lab serves two switches on your own machine |
+| use the command line and the cmdlets | [install from a release](#install-from-a-release), from the next alpha on |
+| reference the SDK from your own project | [reference the projects](#reference-the-projects) from a checkout today; the installers' package source from the next alpha on |
+
+New to SNMP? Read [SNMP in five minutes](snmp-primer.md) first.
+
 ## Install from a release
 
 From the next alpha on, every [release](https://github.com/schroeder247/fathom/releases) carries Fathom in each form a platform installs
@@ -221,7 +240,7 @@ In your own project, add a `ProjectReference` to the layer you need. Each pulls 
 | `Fathom.Snmp.PowerShell` | the cmdlets |
 | `Fathom.Snmp.Cli` | the `fathom` command line |
 
-`Fathom.Snmp.Environment` is the one the quickstart and the tutorial use; [the layers](../concepts/layers.md) says when a lower one is enough. Then follow the [C# quickstart](quickstart.md).
+`Fathom.Snmp.Environment` is the one the quickstart and the tutorial use; [the layers](../concepts/layers.md) says when a lower one is enough. The [C# quickstart](quickstart.md#0-a-project) creates the project and adds the reference in two commands. Then follow the [C# quickstart](quickstart.md).
 
 The SDK reads any configuration the host reads (`appsettings.json`, environment variables, the command
 line, a `KeyPerFile` secrets directory). Microsoft ships no YAML provider, so `Fathom.Snmp.Configuration` is one:

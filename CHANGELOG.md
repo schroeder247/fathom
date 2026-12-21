@@ -6,6 +6,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Docs for a reader who has never used SNMP.** *SNMP in five minutes* (agent and manager, OIDs and MIBs, scalars and
+  tables, the operations, communities and USM, traps and informs) opens Get started; the glossary and *Coming from
+  Net-SNMP* are site pages now, the first with SNMP's own words and the second with a PowerShell column, `snmpbulkget`,
+  and where `snmp.conf` and `MIBDIRS` went (the wiki keeps a pointer to each). The README and Install state the
+  requirements up front, the overview says when to choose Fathom and which path to take, the C# quickstart starts from
+  `dotnet new console`, and the configuration reference opens with a one-device file and a site file, both checked
+  with `fathom config validate`. `DocsSiteTests` holds the site's links, anchors, navigation, headings, code blocks
+  and retired words.
+
 - **`AddSnmp()`: the devices without the tree.** `services.AddSnmp(configuration).AddClient<AcmeFanMib.Client>()` injects
   `[FromKeyedServices("fan-1")] AcmeFanMib.Client` and `ISnmpChannel` for every target the configuration declares, with no
   tree, plane or polling composed (`AddHttpClient`'s place); with a host, the agents and receivers the configuration
