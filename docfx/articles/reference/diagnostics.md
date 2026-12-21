@@ -75,6 +75,10 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Hosting | 1037 | Information | `FathomLog.NotImplemented` | `{Node}: not polling {Objects}: the device's capabilities statement says it does not implement them` |
 | Fathom.Snmp.Hosting | 1038 | Warning | `FathomLog.Unused` | `{Definition}` |
 | Fathom.Snmp.Hosting | 1039 | Warning | `FathomLog.Doubled` | `{Declaration}` |
+| Fathom.Snmp.Hosting | 1040 | Debug | `FathomLog.PollFailedAgain` | `{Node}: tick {Tick} failed too ({Failures} in a row): {Reason}` |
+| Fathom.Snmp.Hosting | 1041 | Information | `FathomLog.PollRecovered` | `{Node}: tick {Tick} answered again, after {Failures} failed tick(s)` |
+| Fathom.Snmp.Hosting | 1042 | Debug | `FathomLog.ReadFailedAgain` | `{Node}: {Verb} {What} failed too ({Failures} in a row): {Reason}` |
+| Fathom.Snmp.Hosting | 1043 | Information | `FathomLog.ReadRecovered` | `{Node}: {Verb} {What} answered again, after {Failures} failed read(s)` |
 | Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
@@ -102,7 +106,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 <!-- event-ids: 13xx -->
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
-| Fathom.Snmp.Core | 1300 | Warning | `ExchangeLog.NoAnswer` | `'{Target}' did not answer within {Timeout:0.##}s (request-id {RequestId})` |
+| Fathom.Snmp.Core | 1300 | Debug | `ExchangeLog.NoAnswer` | `'{Target}' did not answer within {Timeout:0.##}s (request-id {RequestId})` |
 | Fathom.Snmp.Core | 1301 | Debug | `ExchangeLog.ReplyUnmatched` | `A reply with request-id {RequestId} from {Source} matched no request in flight and was dropped` |
 | Fathom.Snmp.Core | 1302 | Warning | `ExchangeLog.ReplyFromWrongSource` | `A reply with request-id {RequestId} came from {Source}, not from {Expected}, and was dropped` |
 | Fathom.Snmp.Core | 1303 | Debug | `ExchangeLog.DatagramUndecodable` | `A datagram of {Bytes} byte(s) from {Source} could not be read as an SNMP message and was dropped` |
@@ -113,6 +117,9 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1308 | Warning | `Log.SessionFailed` | `The {Transport} session to {Target} failed; the next request opens another` |
 | Fathom.Snmp.Dtls | 1309 | Debug | `Log.SessionOpened` | `DTLS session to {Target} opened` |
 | Fathom.Snmp.Dtls | 1310 | Warning | `Log.SessionFailed` | `The DTLS session to {Target} failed; the next request opens another` |
+| Fathom.Snmp.Core | 1311 | Warning | `ExchangeLog.CircuitOpened` | `The circuit for '{Target}' opened: it is left alone for {Break:0.#}s, and each request meanwhile fails at once without being sent` |
+| Fathom.Snmp.Core | 1312 | Information | `ExchangeLog.CircuitHalfOpened` | `The circuit for '{Target}' is half-open: one request goes through to see whether it answers` |
+| Fathom.Snmp.Core | 1313 | Information | `ExchangeLog.CircuitClosed` | `The circuit for '{Target}' closed: it answered, and is asked as usual` |
 
 ### 14xx: analysis
 
@@ -164,6 +171,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Dtls | 1620 | Warning | `Log.Refused` | `DTLS handshake from {Source} refused: {Reason}` |
 | Fathom.Snmp.Dtls | 1621 | Debug | `Log.Closed` | `DTLS session with {Source} closed: {Reason}` |
 | Fathom.Snmp.Core | 1622 | Warning | `Log.AcceptFailed` | `{Transport} listener could not accept a connection ({Error}: {Reason}); it backs off and goes on accepting` |
+| Fathom.Snmp.Core | 1623 | Warning | `SnmpLogGate.Held` | `{Held} more like event {EventId} were not said in the {Window:0}s after the last one was; the counters count every one` |
 
 ### 18xx: AgentX
 
@@ -228,16 +236,17 @@ SDK logs is on this list or one of the two after it, and
 `DesignConformanceTests.Every_warning_and_error_is_filed_on_the_diagnostics_page` fails on one that is not.
 
 <!-- failures: logged and thrown -->
-- **1002** a read through a node failed, after however many samples it had yielded: the exception that ended it reaches the caller unchanged.
+- **1002** a read through a node failed, after however many samples it had yielded: the exception that ended it reaches the caller unchanged. Said once a streak: the node's next failures are Debug (1042), and **1043** says when it answers again.
 - **1102** the agent answered with an error-status: `SnmpErrorException` carries the status and its index.
 - **1106** a v3 exchange failed USM: the reply did not authenticate, fell outside the time window, or came back unencrypted to an authPriv request, or the engine refused the user; `SnmpAuthenticationException` says which.
-- **1300** a target did not answer within its timeout: said for each attempt, and once the retransmits are spent the caller gets `SnmpUnreachableException`. In a poll, that is a failed tick (1006).
+- **1300** a target did not answer within its timeout: said at Debug for each attempt, and once the retransmits are spent the caller gets `SnmpUnreachableException`. In a poll, that is a failed tick (1006).
 - **1050** a datagram could not be sent from this host (no route to the target's network or host, an interface down): the caller gets `SnmpUnreachableException` with `Reason` `SendFailed` and the socket's own error inside, retransmitted and counted by the breaker as silence is.
 
 ## Failures that are logged, not thrown
 
 <!-- failures: logged, not thrown -->
-- **1006** a poll tick failed: the cadence continues and the objects are asked again next tick; `FathomPollStatus.Failures` counts it.
+- **1006** a poll tick failed: the cadence continues and the objects are asked again next tick; `FathomPollStatus.Failures` counts it. Said once a streak: the next failed ticks are Debug (1040), and **1041** says when the node answers again.
+- **1311** a target's circuit opened: each request to it fails at once, unsent, as `SnmpUnreachableException` with `Reason` `CircuitOpen`, until the break passes; **1312** says when it probes and **1313** when it closes.
 - **1009** the configuration changed but the tree could not follow it: the tree is as it was.
 - **1012** a service could not be resolved: its last known endpoints stand.
 - **1014** the MIB corpus changed but could not be imported again: the corpus is as it was.
@@ -253,7 +262,10 @@ SDK logs is on this list or one of the two after it, and
 - **1301**, **1302**, **1303** a reply that matched no request, came from the wrong source, or could not be read: dropped, and the request that was waiting times out on its own.
 - **1304**, **1613** receiving on a socket failed, a client's (1304) or an agent's (1613): that datagram is lost, and the socket stays open and goes on receiving.
 - **1501** an inform was never acknowledged: `SendAsync` returns `false`.
-- **1502**, **1600** a datagram that could not be decoded: dropped; the loop lives on.
+- **1502**, **1600** a datagram that could not be decoded: dropped; the loop lives on. Said once every ten seconds, as
+  1506 and 1603 are.
+- **1623** the agent or receiver held back more lines like one of those in the ten seconds after it said one: the
+  count is said with the next one, and usmStats still counts every refusal.
 - **1601** the agent failed handling a request: that request goes unanswered, and the listener goes on serving the rest.
 - **1606** an agent written into a running configuration could not be bound (its port is taken, its `Serves` file is
   missing or unreadable): it does not serve, and every other agent goes on serving.
