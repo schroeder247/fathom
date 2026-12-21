@@ -13,7 +13,7 @@ namespace Fathom;
 /// configuration in any of its forms — the options graph a fluent chain built, a configuration section a YAML or
 /// JSON file bound, a dictionary a PowerShell hashtable is — and it holds everything the configuration describes,
 /// composed: the <see cref="Environments"/>, the <see cref="Plane"/> the <c>watches</c> section declares, the
-/// named <see cref="Channels"/>, <see cref="Receivers"/> and <see cref="Agents"/>, the <see cref="Mib"/>. A
+/// <see cref="Channels"/> to every device by name, the named <see cref="Receivers"/> and <see cref="Agents"/>, the <see cref="Mib"/>. A
 /// shell session's current context is one of these; an application that already has a host calls
 /// <c>AddFathom()</c> on its builder, its own configuration is the configuration, and <see cref="Over"/> is the context
 /// over that host — borrowed, where <c>From</c>'s is owned.
@@ -369,7 +369,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
     /// </summary>
     public FathomPollStatus Status => Plane?.Status ?? FathomPollStatus.None;
 
-    /// <summary>The named channel profiles, minted on demand — also keyed services: <c>[FromKeyedServices("uplink")] ISnmpChannel</c>, which may name a target in the tree too.</summary>
+    /// <summary>A channel to any device the configuration declares, by its name, minted on demand — also keyed services: <c>[FromKeyedServices("uplink")] ISnmpChannel</c>.</summary>
     public ISnmpChannelFactory Channels => _host.Services.GetRequiredService<ISnmpChannelFactory>();
 
     /// <summary>The named receivers, opened on demand — also keyed services, and opened when the context starts.</summary>

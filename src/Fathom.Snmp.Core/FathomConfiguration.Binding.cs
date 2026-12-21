@@ -378,12 +378,12 @@ public sealed partial class FathomConfiguration
 
     /// <summary>Every target the configuration declares, at whatever depth — without building the tree.</summary>
     /// <param name="section">The configuration root.</param>
-    public static IEnumerable<SnmpTarget> Targets(IConfiguration section)
-        => Targets(Bind(section));
+    public static IEnumerable<SnmpTarget> Declared(IConfiguration section)
+        => Declared(Bind(section));
 
     /// <summary>Every target a graph declares, at whatever depth, settled exactly as the tree settles them.</summary>
     /// <param name="options">The graph.</param>
-    public static IEnumerable<SnmpTarget> Targets(FathomConfiguration options)
+    public static IEnumerable<SnmpTarget> Declared(FathomConfiguration options)
         => Settled(options).Select(static settled => settled.Target);
 
     /// <summary>

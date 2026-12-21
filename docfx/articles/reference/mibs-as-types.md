@@ -142,8 +142,8 @@ one module:
 
 <!-- snippet: mibs-as-types-client-services -->
 ```csharp
-services.AddSnmpClient<AcmeFanMib.Client>();                                              // any device by its name: a target in the tree
-services.AddSnmpClient<AcmeFanMib.Client>("bench", target => target.Address = "10.9.0.5")   // a device outside the tree: Channels:bench
+services.AddSnmpClient<AcmeFanMib.Client>();                                  // any device the configuration declares, by its name
+services.AddSnmpClient<AcmeFanMib.Client>("bench", "10.9.0.5")                // one declared here: Targets:bench
     .AddDecorator(channel => channel.AsReadOnly());
 ```
 
@@ -166,10 +166,10 @@ Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => targe
 IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.TableAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
 ```
 
-A name means one device: the target the tree names `fan-1`, or the channel profile `bench` declares (a file's
-`Channels: bench:` says the same), minted by `factory.Create<AcmeFanMib.Client>("bench")` too. A name that is both is
-refused, and one that is neither says so. Registering the client teaches the container's MIB the module, so the
-configuration, the plane and the shell name its objects too; the profile's builder takes `AddDecorator` for that
+A name means one device: the target the configuration names `fan-1`, or the one `bench` declares in code (a file's
+top-level `Targets: bench:` says the same), minted by `factory.Create<AcmeFanMib.Client>("bench")` too. A name two
+targets share is refused, and one none has says so. Registering the client teaches the container's MIB the module, so
+the configuration, the plane and the shell name its objects too; the target's builder takes `AddDecorator` for that
 device's channels only. Without a container or a tree, a client is built over any channel, and owns it:
 
 <!-- snippet: mibs-as-types-client -->

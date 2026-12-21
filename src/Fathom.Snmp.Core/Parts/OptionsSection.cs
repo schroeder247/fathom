@@ -22,7 +22,7 @@ public enum FathomOptionsCardinality
 /// <c>FathomConfigurationSection</c> the composition root must switch over (so the section is composed).
 /// Neither can be forgotten, because neither is written by hand.
 /// <para>
-/// <b>Root sections only.</b> A nested options type — a channel profile inside <c>channels: named:</c>, a
+/// <b>Root sections only.</b> A nested options type — a scope inside <c>environments: named: scopes:</c>, a
 /// USM user inside <c>security: users:</c> — needs no attribute: its key is its property path, and the path
 /// is already stated by the property. Only a section with nowhere else to be named declares its key here.
 /// </para>
@@ -54,7 +54,7 @@ public sealed class OptionsSectionAttribute(string key, FathomOptionsCardinality
 }
 
 /// <summary>
-/// <b>Options a section keeps by name</b>: an environment, a scope, a watch, a policy, a sink, a channel profile, a
+/// <b>Options a section keeps by name</b>: an environment, a scope, a watch, a policy, a sink, a target, a
 /// receiver, an agent -- the rows <c>Add(name)</c>
 /// adds and continues.
 /// </summary>

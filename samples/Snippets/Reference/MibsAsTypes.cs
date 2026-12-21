@@ -76,8 +76,8 @@ internal static class MibsAsTypes
     public static void ClientServices(IServiceCollection services)
     {
         #region mibs-as-types-client-services
-        services.AddSnmpClient<AcmeFanMib.Client>();                                              // any device by its name: a target in the tree
-        services.AddSnmpClient<AcmeFanMib.Client>("bench", target => target.Address = "10.9.0.5")   // a device outside the tree: Channels:bench
+        services.AddSnmpClient<AcmeFanMib.Client>();                                  // any device the configuration declares, by its name
+        services.AddSnmpClient<AcmeFanMib.Client>("bench", "10.9.0.5")                // one declared here: Targets:bench
             .AddDecorator(channel => channel.AsReadOnly());
         #endregion
     }

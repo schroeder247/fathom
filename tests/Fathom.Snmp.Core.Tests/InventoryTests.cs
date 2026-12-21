@@ -141,7 +141,7 @@ public sealed class InventoryTests
         Assert.True(context.Environments.TryGet("tc", out IFathomTargetNode? tc));
         Assert.Equal("127.0.0.1:20161", tc.Target.EndPoint.ToString());
         Assert.Single(context.Environments["lab"].Scopes["c"]);
-        Assert.Equal(["ta", "tb", "tc"], FathomConfiguration.Targets(configuration).Select(target => target.Name));
+        Assert.Equal(["ta", "tb", "tc"], FathomConfiguration.Declared(configuration).Select(target => target.Name));
     }
 
     /// <summary>And within one scope, the same: three names on one address are three targets.</summary>

@@ -220,7 +220,7 @@ Dynamic LINQ form).
   previously said the opposite; corrected 2026-08-21). Consumers already import the root namespace for the
   library's types, so the extensions are discoverable with no extra `using`.
 - Composition is expressed with a **`Func<T,T>` configure delegate**: per-registration shaping on
-  `AddSnmpChannel(name).AddDecorator(c => c.AsReadOnly().WithinSubtree(...))` (the `ConfigureHttpClient` analog),
+  `AddSnmpTarget(name, address).AddDecorator(c => c.AsReadOnly().WithinSubtree(...))` (the `ConfigureHttpClient` analog),
   and environment-wide defaults on `AddSnmpChannelDecorator(...)` (the `ConfigureHttpClientDefaults` +
   `AddHttpMessageHandler` analog).
 - Resolve dependencies **at composition**, never `GetService` per operation.
@@ -246,7 +246,7 @@ Dynamic LINQ form).
   when reconciliation drops the node and when the root goes, so a container scope that resolved the node by
   name, and disposes what it resolved, cannot close a wire the tree still polls over (`TargetNodeTests`).
 - Handlers are **DI types/decorators** registered by the builder and resolved per item
-  (channel decorators via `AddDecorator(...)` on `ISnmpChannelBuilder` or `AddSnmpChannelDecorator(...)`, agent
+  (channel decorators via `AddDecorator(...)` on `ISnmpTargetBuilder` or `AddSnmpChannelDecorator(...)`, agent
   middleware via `AddDecorator(...)` on `ISnmpAgentBuilder`) — the net-snmp helper-chain idea, in C#.
 - **The MIB is an ambient DI service — resolve object names through it, never hand a builder a MIB.**
   `SnmpMib` is registered once (`AddSnmpMib`, and by `AddFathom`, which `AddSnmpAgent` calls). Every
@@ -534,7 +534,7 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     clients. Reusing a name for a *different* thing throws where it was written; reusing it for the same
     thing accumulates configuration, per `AddHttpClient`.
   - **The builder verb grammar follows the platform's actual species split** (verified against the real
-    sources): a **DI builder** (`ISnmpAgentBuilder`, `ISnmpChannelBuilder`, the `IHttpClientBuilder` shape)
+    sources): a **DI builder** (`ISnmpAgentBuilder`, `ISnmpTargetBuilder`, the `IHttpClientBuilder` shape)
     speaks `Add{Feature}` /
     `Require{Constraint}` — never `With*`; an **instance decorator** keeps `With*`/`As*` (`channel
     .WithinSubtree(...)`, `channel.AsReadOnly()`, `agent.WithVacm(vacm)`); a **declarative config object** (`Vacm`,

@@ -11,7 +11,7 @@ flowchart LR
     X["ISnmpExchange (UdpSnmpExchange · ResilientSnmpExchange)"] --> C["SnmpChannel · V3SnmpChannel"]
     C -->|WithMib| M["names on reception"]
     M -->|AddSnmpChannelDecorator| D["AsReadOnly · WithinSubtree · yours"]
-    D -->|profile Decorators| P["the channel a caller holds"]
+    D -->|a device's own decorators| P["the channel a caller holds"]
     P --> N["FathomTargetNode"]
 ```
 
@@ -73,8 +73,8 @@ Decorators wrap in a fixed order, and the factory applies it the same way for ev
    logger logs `ifInOctets.3`, not an OID; `WithinSubtree("interfaces")` compares positions the MIB resolved.
 2. **Configuration-level decorators next**, in registration order: each `AddSnmpChannelDecorator(decorate)` wraps
    what the previous one returned. The last registered is outermost.
-3. **Profile decorators last.** A `Channels:` profile's own decorators wrap the configuration-level ones, so a
-   read-only environment can still have one profile that writes, or the reverse.
+3. **A device's own decorators last.** What `AddSnmpTarget(name, …).AddDecorator(…)` adds wraps the
+   configuration-level ones, so a read-only environment can still have one device that writes, or the reverse.
 
 The rule to remember: **what refuses should be outermost**; a refused SET must never reach a logger that
 would record it as sent. Register `AsReadOnly()` after the audit decorator, and it is.

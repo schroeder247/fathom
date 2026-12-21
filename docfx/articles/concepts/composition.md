@@ -114,7 +114,7 @@ By hand you own the lifetime and the wiring. The container adds five things you 
 
 ## Named things are keyed services
 
-Every name in the configuration is a key. A target node, a channel profile, an agent and a receiver inject by name:
+Every name in the configuration is a key. A target node, a target's channel, an agent and a receiver inject by name:
 
 <!-- snippet: composition-keyed-services -->
 ```csharp
@@ -122,7 +122,7 @@ public sealed record Uplinks([FromKeyedServices("core-1")] IFathomTargetNode Cor
 ```
 
 `context.Channels.Create("uplink")` and `context.Environments.Targets["core-1"]` are the same lookups by hand. A
-keyed channel may name a target in the tree too, and so may a module's client (`[FromKeyedServices("core-1")] AcmeFanMib.Client`
+keyed channel names any target the configuration declares, the tree's own when there is a tree, and so does a module's client (`[FromKeyedServices("core-1")] AcmeFanMib.Client`
 after `AddSnmpClient<AcmeFanMib.Client>()`); [Inject devices into an app](../how-to/inject-devices.md) injects every part of
 the tree this way.
 An unknown name fails at resolution with the factory's message naming the configuration; the container cannot
@@ -134,12 +134,12 @@ The `Add*` verbs write the same configuration the file does, so code and configu
 
 | Verb | Writes |
 | --- | --- |
-| `AddFathom(snmp => …)` | the configuration in code: `snmp.Environments`, `snmp.Watches`, `snmp.Policies`, `snmp.Channels`, `snmp.Receivers`, `snmp.Agents` — one door, layered onto whatever a file said |
+| `AddFathom(snmp => …)` | the configuration in code: `snmp.Environments`, `snmp.Targets`, `snmp.Watches`, `snmp.Policies`, `snmp.Receivers`, `snmp.Agents` — one door, layered onto whatever a file said |
 | `AddSnmpChannelDecorator(decorate)` | a decorator applied to every channel the factory mints |
 | `AddSnmpNotificationSender()` | the `ISnmpNotificationSenderFactory` |
 | `AddSnmpAgent(name, agent, configure)` | an `Agents:` entry served from the `ISnmpAgent` the delegate returns; returns the agent's builder |
 | `.AddVacm(vacm => …)`, `.RequireCommunity(…)`, `.AddDecorator(…)` on that builder | that agent's views (names resolved through the container's MIB), its community, its decorators — no other agent's |
-| `AddSnmpChannel(name, configure)` | a `Channels:` entry; its builder's `.AddDecorator(…)` wraps that profile's channels only |
+| `AddSnmpTarget(name, address, configure)` | a top-level `Targets:` entry; its builder's `.AddDecorator(…)` wraps that device's channels only |
 | `AddSnmpNotificationReceiver(name, configure)` | a `Receivers:` entry |
 | `AddSnmpMib(configure)`, `AddMibDirectory`, `AddMibModuleFile`, `AddMibModule` | the corpus every channel names with |
 

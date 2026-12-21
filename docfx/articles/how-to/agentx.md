@@ -111,7 +111,7 @@ await foreach (SnmpNotification trap in master.ReadNotificationsAsync(stopping))
     Console.WriteLine($"{trap.TrapOid} with {trap.Varbinds.Count} binding(s)");
 ```
 
-To send them on to managers as traps, as net-snmp's `trap2sink` does, name channel profiles (`Fathom:Channels`) in
+To send them on to managers as traps, as net-snmp's `trap2sink` does, name targets (`Fathom:Targets`) in
 `NotificationTargets`: `AgentX: { Master: { NotificationTargets: { nms } } }`.
 
 ## 5. Serve an agent into another master

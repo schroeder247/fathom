@@ -155,7 +155,7 @@ is a scope the configuration declared — see the [Cookbook](../cookbook.md), re
 
 | Word | Where | Meaning |
 | --- | --- | --- |
-| `Timeout`, `Retries` | the environment, a scope, a target's `Channel`, a profile | how long one exchange may take and how many retransmits follow silence; the nearest word wins |
+| `Timeout`, `Retries` | the environment, a scope, a target's `Channel` | how long one exchange may take and how many retransmits follow silence; the nearest word wins |
 | `Community`, `Version`, `User` | a target | how the target is spoken to |
 | `Mibs` | the configuration root | the corpus every name resolves against, beyond the embedded standard set |
 

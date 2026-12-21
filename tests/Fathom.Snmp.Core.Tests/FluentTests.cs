@@ -35,7 +35,7 @@ public sealed class FluentTests
                 .WithRetries(0).WithTimeout(TimeSpan.FromMilliseconds(500)).WithBreaker(b => b.FailureRatio = 0.9)
                 .WithLogging(l => l.WithLevel(LogLevel.Debug))
                 .Target("edge-1", "10.0.1.1", t => t.WithVersion(SnmpVersion.V3).WithUser("ops").WithInterval(TimeSpan.FromSeconds(3)))))
-        .Channel("vault", p => p.WithAddress("10.0.0.9").WithCommunity("vault-ro").WithChannel(c => c.WithDeadline(TimeSpan.FromSeconds(2)).WithRate(1)))
+        .Target("vault", "10.0.0.9", t => t.WithCommunity("vault-ro").WithChannel(c => c.WithDeadline(TimeSpan.FromSeconds(2)).WithRate(1)))
         .Receiver("traps", r => r.WithBind("127.0.0.1:0").WithBuffer(256))
         .Environment("lab", e => e.Variable("sysUpTime.0", v => v.WithObjects("ifInOctets.1").WithInterval(TimeSpan.FromSeconds(1))))
         .Watch("counters", w => w.Rule("Object.Name == \"ifInOctets.1\" && Value.ToInt64() > 1000", LogLevel.Warning, "busy port"));
@@ -117,8 +117,8 @@ public sealed class FluentTests
 
         SnmpTarget vault = context.Channels.Create("vault").Target;
         Assert.Equal("vault-ro", vault.Community.Reveal());
-        Assert.DoesNotContain(context.Environments.Targets, target => target.Name == "vault");
-        Assert.Equal(context.Channels.Create("vault").Target, context.Services.GetRequiredKeyedService<ISnmpChannel>("vault").Target);   // the keyed service is the same profile
+        Assert.Equal(["vault"], context.Environments[FathomConfiguration.DefaultEnvironment].Targets.Select(target => target.Name));   // a top-level target is the default environment's
+        Assert.Equal(context.Channels.Create("vault").Target, context.Services.GetRequiredKeyedService<ISnmpChannel>("vault").Target);   // the keyed service is the same device
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public sealed class FluentTests
 
         Assert.Equal(FathomConfiguration.ToJson(written), FathomConfiguration.ToJson(rebound));   // through a dictionary and back: nothing lost
         Assert.Equal(
-            FathomConfiguration.Targets(written).Select(t => t.ToString()),
-            FathomConfiguration.Targets(rebound).Select(t => t.ToString()));
+            FathomConfiguration.Declared(written).Select(t => t.ToString()),
+            FathomConfiguration.Declared(rebound).Select(t => t.ToString()));
     }
 }

@@ -101,7 +101,7 @@ public sealed class DirectoryTests
         => FathomConfiguration.Bind(Read(directory, more).GetSection(FathomConfiguration.Section));
 
     private static SnmpTarget Named(FathomConfiguration configuration, string name)
-        => FathomConfiguration.Targets(configuration).Single(target => target.Name == name);
+        => FathomConfiguration.Declared(configuration).Single(target => target.Name == name);
 
     // ── the ask, where the directory carries it ────────────────────────────────────────────────────
 
@@ -254,7 +254,7 @@ public sealed class DirectoryTests
         var provider = new FakeLoggerProvider();
         FathomConfiguration configuration = Configuration(directory, ldap => ldap.Loggers = new LoggerFactory([provider]));
 
-        Assert.Single(FathomConfiguration.Targets(configuration));
+        Assert.Single(FathomConfiguration.Declared(configuration));
         FakeLogRecord summary = Assert.Single(provider.Collector.GetSnapshot(), r => r.Id.Id == 1700);
         Assert.Contains(summary.StructuredState!, pair => pair.Key == "Devices" && pair.Value == "1");   // rendered, not classified
         Assert.Contains(summary.StructuredState!, pair => pair.Key == "Levels" && pair.Value == "1");    // the bad one is not a level
@@ -367,7 +367,7 @@ public sealed class DirectoryTests
         FathomConfiguration configuration = Configuration(directory, ldap => ldap.Loggers = new LoggerFactory([provider]));
 
         Assert.Equal("10.40.0.1", Named(configuration, "core-1").ResolvedEndPoint.Address.ToString());   // the first stands
-        Assert.Equal(4, FathomConfiguration.Targets(configuration).Count());
+        Assert.Equal(4, FathomConfiguration.Declared(configuration).Count());
         Assert.Contains(provider.Collector.GetSnapshot(), r => r.Id.Id == 1704 && r.Message.Contains("core-1b", StringComparison.Ordinal));
     }
 
@@ -387,8 +387,8 @@ public sealed class DirectoryTests
         var provider = new FakeLoggerProvider();
         FathomConfiguration configuration = Configuration(directory, ldap => ldap.Loggers = new LoggerFactory([provider]));
 
-        Assert.DoesNotContain(FathomConfiguration.Targets(configuration), target => target.Name == "smuggled");
-        Assert.Equal(4, FathomConfiguration.Targets(configuration).Count());          // the estate's own four, and no more
+        Assert.DoesNotContain(FathomConfiguration.Declared(configuration), target => target.Name == "smuggled");
+        Assert.Equal(4, FathomConfiguration.Declared(configuration).Count());          // the estate's own four, and no more
         Assert.Contains(provider.Collector.GetSnapshot(), r => r.Id.Id == 1703);
     }
 

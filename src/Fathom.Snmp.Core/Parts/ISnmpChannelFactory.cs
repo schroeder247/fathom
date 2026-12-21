@@ -6,8 +6,8 @@ using Fathom.Snmp;
 namespace Fathom;
 
 /// <summary>
-/// <b>Several of everything, in one container.</b> A channel profile is registered under a name and minted
-/// by this factory — the <c>IHttpClientFactory</c> shape, in SNMP vocabulary.
+/// <b>Several of everything, in one container.</b> Every device the configuration declares has a name, and this factory
+/// mints a channel to it by that name — the <c>IHttpClientFactory</c> shape, in SNMP vocabulary.
 /// </summary>
 /// <remarks>
 /// A channel is a cheap façade over the shared exchange, so it is minted per call rather than cached. That
@@ -18,8 +18,8 @@ namespace Fathom;
 /// </remarks>
 public interface ISnmpChannelFactory
 {
-    /// <summary>Mint the channel a registered profile describes.</summary>
-    /// <param name="name">The profile's name.</param>
+    /// <summary>Mint a channel to the device the configuration declares by <paramref name="name"/>, settled as the tree settles it.</summary>
+    /// <param name="name">The target's name.</param>
     ISnmpChannel Create(string name);
 
     /// <summary>Mint a channel for a target given here and now.</summary>

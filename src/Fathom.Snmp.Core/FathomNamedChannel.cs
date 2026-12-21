@@ -15,11 +15,10 @@ namespace Fathom;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A name means one of three things, and only one: a channel profile (<c>Channels:</c>), minted by the factory; a
-/// target in the tree, when the container composes one, which lends its own channel so the tree's breaker and the
-/// injected channel's are the same breaker; or, without a tree, a target the graph declares, minted over the
-/// process's <see cref="SnmpEngine"/> exactly as the tree would settle it. A name that is two of them, or none, is
-/// refused naming what it found.
+/// A name means one device the configuration declares. With a tree, the tree's node lends its own channel, so the
+/// tree's breaker and the injected channel's are the same breaker; without one, the factory mints a channel to the
+/// declared target over the process's <see cref="SnmpEngine"/>, settled exactly as the tree would settle it. A name
+/// that two targets share, or none has, is refused naming what it found.
 /// </para>
 /// <para>
 /// The view owns nothing a caller must release: what the factory minted for it is closed with the container, and a
@@ -102,48 +101,23 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit
         return minted?.DisposeAsync() ?? ValueTask.CompletedTask;
     }
 
-    // The device the name means under the live graph.
+    // The device the name means under the live graph: the tree's own node when there is a tree, else the declared target.
     private ISnmpChannel Current
     {
         get
         {
             FathomConfiguration graph = _options.CurrentValue;
-            bool profile = graph.Channels.ContainsKey(_name);
-            IFathomTargetNode? node = null;
-            bool inTree = _tree && _provider.GetRequiredService<FathomEnvironments>().Targets.TryGetValue(_name, out node);
-            if (profile && inTree)
-                throw new InvalidOperationException($"'{_name}' is both a channel profile and a target in the tree; a name means one device, so rename one of them");
-            if (inTree) return MibClients.Lend(node!);
+            if (_tree && _provider.GetRequiredService<FathomEnvironments>().Targets.TryGetValue(_name, out IFathomTargetNode? node))
+                return MibClients.Lend(node);
 
             lock (_minting)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
                 if (_minted is { } kept && ReferenceEquals(kept.Graph, graph)) return kept.Channel;
-                ISnmpChannel channel = profile ? Factory.Create(_name) : Declared(graph);
+                ISnmpChannel channel = _provider.GetRequiredService<ISnmpChannelFactory>().Create(_name);
                 _minted = (graph, channel);
                 return channel;
             }
         }
-    }
-
-    private ISnmpChannelFactory Factory => _provider.GetRequiredService<ISnmpChannelFactory>();
-
-    // Without a tree: the target the graph declares by that name, settled exactly as the tree would settle it.
-    private ISnmpChannel Declared(FathomConfiguration graph)
-    {
-        IReadOnlyList<(string Path, FathomEnvironmentComposition.SnmpSettled Settled)> all =
-            FathomEnvironmentComposition.Settled(graph, _provider.GetService<SnmpMib>() ?? SnmpMib.Default);
-        (string Path, FathomEnvironmentComposition.SnmpSettled Settled)[] named =
-            [.. all.Where(one => string.Equals(one.Settled.Shaped.Target.Name, _name, StringComparison.OrdinalIgnoreCase))];
-        if (named.Length > 1)
-            throw new InvalidOperationException($"'{_name}' names {named.Length} targets, at {string.Join(", ", named.Select(one => one.Path))}; a name means one device, so rename one of them");
-        if (named.Length == 0)
-            throw new InvalidOperationException(!_tree
-                ? $"no channel profile named '{_name}' is registered, and the configuration declares no target named '{_name}'"
-                : $"no channel profile named '{_name}' is registered, and no target in the tree is named '{_name}'");
-
-        FathomEnvironmentComposition.SnmpSettled settled = named[0].Settled;
-        SnmpTarget target = settled.Shaped.Target;
-        return Factory.Create(target, $"{settled.Parent}.{target.Name}", settled.Shaped.Resilience);
     }
 }

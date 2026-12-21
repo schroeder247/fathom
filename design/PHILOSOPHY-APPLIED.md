@@ -1266,6 +1266,21 @@ the framework's own `IOptionsChangeTokenSource<T>`), where before they were read
 `-Properties` for hashtables "as a file-equivalent" (a file is the file-equivalent; `Get-FathomConfiguration
 -AsHashtable` stays a view), and a provider kept beside the nouns.
 
+### 5.9al Every device is a target; SNMP stands without the tree (general II.1, III.1; amends 5.9ah)
+
+The maintainer, 2026-12-21, approving the layered-SDK proposal: a factory of cheap typed clients over one engine, the
+`IHttpClientFactory` shape, with the tree a service on top. Two things follow. `AddSnmp()` is the client half on its
+own: the engine, the factory, the MIB and the graph, with every target the graph declares a keyed `ISnmpChannel` and,
+after `AddClient<T>()`, a keyed module client. Each is one view per name for the container's life that follows the live
+graph on every call and owns nothing, so a client holds a channel and is not disposable (amending 5.9ah's
+"a client disposes the channel it owns" for injected clients; a client built by hand still owns its channel).
+`AddFathom()` is `AddSnmp()` plus the tree, and a keyed view finds a name in the tree first so the tree's breaker is the
+injected one's. And the channel profile (`Channels:`, `AddSnmpChannel`) is gone: it was a second way to say "a device",
+with its own words, its own validation and its own refusal when a name was both. A device outside every environment
+is a top-level target (`Targets:`, `AddSnmpTarget`), the shorthand for the `default` environment's, folded there when
+the graph is bound so every reader of environments finds it; a decorator for one device rides on its builder, keyed by
+its name. No migration (everything is alpha).
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health

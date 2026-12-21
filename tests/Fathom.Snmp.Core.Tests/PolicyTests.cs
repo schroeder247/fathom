@@ -26,7 +26,7 @@ public sealed class PolicyTests
             .Scope("west", west => west.Target("core-9", "192.168.4.4", t => t.WithTags("role=core"))));
 
     private static SnmpTarget Named(FathomConfiguration configuration, string name)
-        => FathomConfiguration.Targets(configuration.Everywhere()).Single(target => target.Name == name);
+        => FathomConfiguration.Declared(configuration.Everywhere()).Single(target => target.Name == name);
 
     // ── the condition ──────────────────────────────────────────────────────────────────────────────
 
@@ -99,7 +99,7 @@ public sealed class PolicyTests
     {
         FathomConfiguration configuration = Estate().Policy("nine", p => p.Modify(s => s.Timeout = TimeSpan.FromSeconds(9)));
 
-        Assert.All(FathomConfiguration.Targets(configuration.Everywhere()), target => Assert.Equal(TimeSpan.FromSeconds(9), target.Timeout));
+        Assert.All(FathomConfiguration.Declared(configuration.Everywhere()), target => Assert.Equal(TimeSpan.FromSeconds(9), target.Timeout));
     }
 
     // ── the effect ─────────────────────────────────────────────────────────────────────────────────
@@ -147,7 +147,7 @@ public sealed class PolicyTests
 
         Assert.DoesNotContain(context.Environments.Targets, target => target.Name == "edge-1");
         Assert.Equal(3, context.Environments.Count);
-        Assert.DoesNotContain(FathomConfiguration.Targets(configuration.Everywhere()), target => target.Name == "edge-1");   // and the listing agrees
+        Assert.DoesNotContain(FathomConfiguration.Declared(configuration.Everywhere()), target => target.Name == "edge-1");   // and the listing agrees
     }
 
     /// <summary>Audit says that a device matched, at the level asked, and changes nothing.</summary>
@@ -176,7 +176,7 @@ public sealed class PolicyTests
         FathomConfiguration configuration = Estate();
         configuration.Policies["empty"] = new FathomPolicyOptions { Effect = Enum.Parse<FathomPolicyEffect>(effect) };
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration.Everywhere()).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Declared(configuration.Everywhere()).ToList());
 
         Assert.Contains("Fathom:Policies:empty", refused.Message, StringComparison.Ordinal);
         Assert.Contains(said, refused.Message, StringComparison.Ordinal);
@@ -193,7 +193,7 @@ public sealed class PolicyTests
     {
         FathomConfiguration everywhere = Estate().Policy("nine", p => p.Modify(s => s.Retries = 9));
         everywhere.Environments["lab"].Policies.Add("nine");
-        Assert.All(FathomConfiguration.Targets(everywhere), target => Assert.Equal(9, target.Retries));
+        Assert.All(FathomConfiguration.Declared(everywhere), target => Assert.Equal(9, target.Retries));
 
         FathomConfiguration assigned = Estate().Policy("nine", p => p.Modify(s => s.Retries = 9));
         assigned.Environments["lab"].Scopes["dc-a"].Policies.Add("nine");
@@ -274,7 +274,7 @@ public sealed class PolicyTests
             .Policy("a-first", p => p.Modify(s => { s.Community = "first"; s.Retries = 1; }))
             .Environment("lab", lab => lab.Assign("a-first", "b-second").Target("core-1", "10.0.0.1"));
 
-        SnmpTarget target = FathomConfiguration.Targets(configuration).Single();
+        SnmpTarget target = FathomConfiguration.Declared(configuration).Single();
         Assert.Equal("second", target.Community.Reveal());                                  // b-second spoke last
         Assert.Equal(1, target.Retries);                                                    // only a-first stated this
     }
@@ -354,7 +354,7 @@ public sealed class PolicyTests
     {
         FathomConfiguration configuration = Estate().Policy("ghost-user", p => p.Modify(s => s.User = "ghost"));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration.Everywhere()).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Declared(configuration.Everywhere()).ToList());
 
         Assert.Contains("Fathom:Policies:ghost-user:Set:User", refused.Message, StringComparison.Ordinal);
         Assert.Contains("ghost", refused.Message, StringComparison.Ordinal);
@@ -368,7 +368,7 @@ public sealed class PolicyTests
             .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-passphrase")
             .Policy("contradiction", p => p.Modify(s => { s.User = "ops"; s.Version = SnmpVersion.V1; }));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Targets(configuration.Everywhere()).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Declared(configuration.Everywhere()).ToList());
 
         Assert.Contains("Fathom:Policies:contradiction:Set", refused.Message, StringComparison.Ordinal);
         Assert.Contains("V1", refused.Message, StringComparison.Ordinal);
@@ -395,7 +395,7 @@ public sealed class PolicyTests
     {
         FathomConfiguration configuration = Estate().Policy("bad-net", p => p.Where("In(\"10.0.0.0/99\")").Modify(s => s.Community = "never"));
 
-        FormatException refused = Assert.Throws<FormatException>(() => FathomConfiguration.Targets(configuration.Everywhere()).ToList());
+        FormatException refused = Assert.Throws<FormatException>(() => FathomConfiguration.Declared(configuration.Everywhere()).ToList());
 
         Assert.Contains("10.0.0.0/99", refused.Message, StringComparison.Ordinal);
     }
@@ -430,7 +430,7 @@ public sealed class PolicyTests
         FathomConfiguration configuration = Estate().Policy("core-ro", p => p.Where("Name.StartsWith(\"core-\")").Modify(s => { s.Community = "s3cret"; s.Retries = 6; }));
         await using FathomContext context = FathomContext.From(configuration.Everywhere());
 
-        foreach (SnmpTarget listed in FathomConfiguration.Targets(configuration.Everywhere()))
+        foreach (SnmpTarget listed in FathomConfiguration.Declared(configuration.Everywhere()))
         {
             SnmpTarget composed = context.Environments.Targets[listed.Name].Target;
             Assert.Equal(listed.Community.Reveal(), composed.Community.Reveal());

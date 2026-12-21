@@ -161,7 +161,7 @@ public sealed class EnvironmentsTests
                 .Scope("lab", lab => lab.WithCommunity("lab-ro").Target("sw-1", "10.40.9.1")))
             .Environment("globex", globex => globex.Target("rtr-1", "10.50.1.1"));
 
-        SnmpTarget[] targets = [.. FathomConfiguration.Targets(configuration)];
+        SnmpTarget[] targets = [.. FathomConfiguration.Declared(configuration)];
         Assert.Equal("acme-ro", targets.Single(t => t.Name == "core-1").Community.Reveal());
         Assert.Equal("lab-ro", targets.Single(t => t.Name == "sw-1").Community.Reveal());                 // nearer wins
         Assert.Equal(TimeSpan.FromSeconds(9), targets.Single(t => t.Name == "sw-1").Timeout);            // unsaid, inherited
@@ -192,7 +192,7 @@ public sealed class EnvironmentsTests
             },
         };
 
-        SnmpTarget[] targets = [.. FathomConfiguration.Targets(FathomConfiguration.Bind(configuration))];
+        SnmpTarget[] targets = [.. FathomConfiguration.Declared(FathomConfiguration.Bind(configuration))];
 
         Assert.Equal(TimeSpan.FromSeconds(3), targets.Single(t => t.Name == "core-1").Timeout);          // the row's own
         Assert.Equal(4, targets.Single(t => t.Name == "core-1").Retries);
@@ -207,7 +207,7 @@ public sealed class EnvironmentsTests
         FathomConfiguration configuration = new FathomConfiguration()
             .Environment("acme", acme => acme.Target("core-1", "10.40.1.1", row => row.WithTimeout(TimeSpan.FromSeconds(3)).WithRetries(0)));
 
-        SnmpTarget target = FathomConfiguration.Targets(configuration).Single();
+        SnmpTarget target = FathomConfiguration.Declared(configuration).Single();
 
         Assert.Equal(TimeSpan.FromSeconds(3), target.Timeout);
         Assert.Equal(0, target.Retries);

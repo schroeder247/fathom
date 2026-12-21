@@ -213,7 +213,7 @@ public sealed class OneShapeTests
             .Select(method => method.Name)];
 
         Assert.Equal(
-            ["AddUser", "Agent", "Channel", "Environment", "Policy", "Receiver", "Resilience", "Sink", "Watch", "WithApi", "WithExchange", "WithIdentify", "WithLogging", "WithMibs", "WithSecurity"],
+            ["AddUser", "Agent", "Environment", "Policy", "Receiver", "Resilience", "Sink", "Target", "Watch", "WithApi", "WithExchange", "WithIdentify", "WithLogging", "WithMibs", "WithSecurity"],
             reachable.Order(StringComparer.Ordinal));
     }
 }
