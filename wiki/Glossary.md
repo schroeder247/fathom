@@ -44,7 +44,7 @@ lookup.
 | **sample** | `SnmpVariableSample` | one measurement of one object at a moment, stamped with its environment, scope, target and tags |
 | **plan** | `FathomPollPlan` | what to poll and how often, as data, refined by every level it passes |
 | **monitor** | `FathomMonitor` | what `Observe(plan)` returns: a live stream with `Current`, `Status` and `Windows` |
-| **plane** | `FathomDataPlane` | the one shared observation the configuration's `Watches:` declare |
+| **plane** | `FathomDataPlane` | the one shared observation of everything the configuration's `Variables:` pull; a watch subscribes to it |
 | **stream** | `IAsyncEnumerable<T>` | anything that arrives over time; `await foreach` and async LINQ |
 | **status** | `FathomPollStatus` | what the polls know about themselves, folded up the tree |
 

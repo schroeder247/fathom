@@ -3,7 +3,7 @@
 #
 # Three things about this docset that decide the shape of this file:
 #
-#  * `docfx metadata` does a design-time MSBuild of the six projects listed in docfx/docfx.json, so this
+#  * `docfx metadata` does a design-time MSBuild of the projects listed in docfx/docfx.json, so this
 #    job needs everything a compile needs: the .NET SDK global.json pins, and a `dotnet restore` before
 #    docfx runs.
 #  * The cmdlet reference under docfx/powershell/ is platyPS markdown, committed to the repository. DocFX

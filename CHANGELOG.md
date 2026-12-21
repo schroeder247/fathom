@@ -493,6 +493,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **The docs name the package a first program needs.** Install, the C# quickstart and "Inject devices" pointed at
+  `Fathom.Snmp.Core` (or a `Fathom` package that never existed) for `FathomContext` and `AddFathom()`, which have lived in
+  `Fathom.Snmp.Environment` since the layers were split; the install table now has the Hosting and Environment rows.
+  Also corrected: four different cmdlet counts, a watch described as what is collected (the `Variables` are; a watch
+  subscribes), two snapshot cmdlets missing from the module page, a broken cookbook anchor, a second `## Targets`
+  heading nothing could link to, a `ConvertTo-SnmpUsmKey` example that passed a string where a `SecureString` binds,
+  and install pages that promised installers on the current alpha, which predates them. The release workflow pushed the
+  container image as `ghcr.io/<owner>/fathom`; it is `fathom-snmp`, as every page says.
+
 - **An idle connection can no longer take down a TLS or TCP agent** (beta SEC-001). A connection now has ten seconds to
   finish its handshake and send its first message, or it is closed (event 1618); at most 1,024 connections are served at
   once, and past that the kernel's backlog waits; and an accept the operating system refuses (out of descriptors) is

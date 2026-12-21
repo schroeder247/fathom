@@ -55,7 +55,7 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 - [15. Turn a name into an OID and back](#15-turn-a-name-into-an-oid-and-back)
 
 **The configuration**
-- [16. Build a configuration a verb at a time](#16-build-a-configuration-a-verb-at-a-time)
+- [16. Build a configuration a noun at a time](#16-build-a-configuration-a-noun-at-a-time)
 - [17. Save the configuration to a file, and open it again](#17-save-the-configuration-to-a-file-and-open-it-again)
 
 **Explore the network**
@@ -76,7 +76,7 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 
 The session's **context** is the configuration it reads by: which devices exist, what they are called and how
 to reach them. `lab.yaml` declares the lab's two switches under the environment `lab`, scope `dc-a`;
-[recipe 16](#16-build-a-configuration-a-verb-at-a-time) builds the same switches without a file, and
+[recipe 16](#16-build-a-configuration-a-noun-at-a-time) builds the same switches without a file, and
 [recipe 17](#17-save-the-configuration-to-a-file-and-open-it-again) shows the YAML they are.
 
 ```powershell

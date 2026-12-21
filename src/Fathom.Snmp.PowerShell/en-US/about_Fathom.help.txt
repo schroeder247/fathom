@@ -178,7 +178,7 @@ catch { $_.Exception.Message }
 # SEE ALSO
 Get-Help Get-SnmpValue -Full — every cmdlet's own help: synopsis, description, parameters, inputs, outputs and examples, the same text as the cmdlet reference on the documentation site (docfx/powershell).
 
-Get-Command -Module Fathom.Snmp — the thirty-four cmdlets.
+Get-Command -Module Fathom.Snmp — every cmdlet.
 
 The PowerShell cookbook on the documentation site — short recipes, one task each, run against the lab.
 

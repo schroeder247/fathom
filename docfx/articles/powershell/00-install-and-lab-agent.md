@@ -103,7 +103,7 @@ Test-SnmpTarget
 Watch-SnmpValue
 ```
 
-Sixty-one cmdlets. Most carry the `Snmp` noun; the ones that write or read the session's configuration carry
+Most carry the `Snmp` noun; the ones that write or read the session's configuration carry
 `Fathom`. [about_Fathom](../../powershell/about_Fathom.md#the-cmdlets) groups them by task.
 
 A session holds one version of each assembly, and the module ships its dependencies (`Microsoft.Extensions.*`

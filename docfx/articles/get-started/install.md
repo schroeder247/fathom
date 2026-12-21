@@ -5,8 +5,9 @@ projects. Fathom is not on nuget.org or the PowerShell Gallery yet.
 
 ## Install from a release
 
-Every [release](https://github.com/schroeder247/fathom/releases) carries Fathom in each form a platform installs
-software, with a `SHA256SUMS.txt` over all of them. Every form installs the same three parts:
+From the next alpha on, every [release](https://github.com/schroeder247/fathom/releases) carries Fathom in each form a platform installs
+software, with a `SHA256SUMS.txt` over all of them; the current alpha, `0.1.0-alpha.6`, predates the installers, and until the next one
+[building from source](#build-from-source) is the way in. Every form installs the same three parts:
 
 - the `fathom` command line, which is self-contained, so no .NET is needed to run it: a folder holding `fathom` and the
   .NET it runs on, which each installer puts on your PATH;
@@ -198,14 +199,16 @@ In your own project, add a `ProjectReference` to the layer you need. Each pulls 
 
 ```xml
 <ItemGroup>
-  <ProjectReference Include="../fathom/src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+  <ProjectReference Include="../fathom/src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
 </ItemGroup>
 ```
 
 | Project | Take it when you want |
 | --- | --- |
 | `Fathom.Snmp.Wire` | the wire alone: `Oid`, `SnmpValue`, `Varbind`, `Pdu`, the codec, USM, `SnmpTarget` |
-| `Fathom.Snmp.Core` | the SDK: the MIB, channels, the environment and its tree, the configuration and `AddFathom()`, the data plane, agents, receivers, discovery, resilience, metrics and health — **most applications want this one** |
+| `Fathom.Snmp.Core` | the SNMP parts, no container needed: one `SnmpEngine` per process, channels and their decorators, the MIB and typed module clients, resilience, agents, notification senders and receivers |
+| `Fathom.Snmp.Hosting` | devices in an application: `AddSnmp()`, the configuration, discovery, and every declared device as a keyed channel and module client |
+| `Fathom.Snmp.Environment` | the environment and its tree: `AddFathom()` and `FathomContext`, polls, the data plane, watches, sinks, metrics and health — **most applications want this one** |
 | `Fathom.Snmp.Configuration` | `fathom.yaml` in your own host: `AddYamlFile` and `AddYamlStream`, as `AddJsonFile` and `AddJsonStream` are — any JSON document reads the same as YAML |
 | `Fathom.Snmp.Templates` | a Zabbix or Prometheus template exported from a variable set or a poll plan |
 | `Fathom.Snmp.Store` | a durable store of samples on EF Core (bring your own provider): `FathomSampleStore`, the `store` sink |
@@ -215,7 +218,7 @@ In your own project, add a `ProjectReference` to the layer you need. Each pulls 
 | `Fathom.Snmp.PowerShell` | the cmdlets |
 | `Fathom.Snmp.Cli` | the `fathom` command line |
 
-`Fathom.Snmp.Core` is where `sysName` and `ifTable` start working. Then follow the [C# quickstart](quickstart.md).
+`Fathom.Snmp.Environment` is the one the quickstart and the tutorial use; [the layers](../concepts/layers.md) says when a lower one is enough. Then follow the [C# quickstart](quickstart.md).
 
 The SDK reads any configuration the host reads (`appsettings.json`, environment variables, the command
 line, a `KeyPerFile` secrets directory). Microsoft ships no YAML provider, so `Fathom.Snmp.Configuration` is one:

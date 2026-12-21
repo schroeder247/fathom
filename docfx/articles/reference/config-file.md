@@ -6,7 +6,7 @@ configuration binder from any provider — JSON ships with the runtime, YAML is 
 (`AddYamlFile`, read as JSON is read: any JSON document is a valid `fathom.yaml`), environment variables, key-per-file
 secrets and the command line come free. XML is not supported: its reader turns the attribute that marks a one-item
 list into a `Name` key, which the binder refuses. This page is the complete schema: every key, its type, its default,
-and what it means. The source is `src/Fathom.Snmp.Core/FathomConfiguration.cs`; a key not on this page is a
+and what it means. The source is `FathomConfiguration` in `Fathom.Snmp.Hosting`; a key not on this page is a
 key the binder refuses (`ErrorOnUnknownConfiguration` is on, so a typo is a startup failure that names itself).
 
 ## One graph, two faces
@@ -62,7 +62,7 @@ as an empty context.
 | `Targets` | map | empty | devices without an environment: the `default` environment's targets, below |
 | `Receivers` | map | empty | where traps and informs arrive |
 | `Agents` | map | empty | agents this process serves |
-| `Watches` | map | empty | named watches: what is collected, and how often |
+| `Watches` | map | empty | named watches: a subscription over what the `Variables` collect (`Where`, `Sinks`, `Rules`); a watch polls nothing |
 | `Identify` | section | none | when the tree asks its devices what they are, below |
 | `Sinks` | map | empty | named sinks: where the data goes, below |
 | `Api` | section | none | the context over HTTP, below |
@@ -773,7 +773,7 @@ same), and a word said in both is refused at start, naming both keys.
 | `InFlight` | int ≥ 1 | outstanding at once |
 | `Rate` | number > 0 | a second |
 
-## `Targets`
+## `Targets` at the root
 
 Devices without an environment: the shorthand for `Environments: { default: { Targets: … } }`, for an application that
 only talks to a few devices or an estate small enough to need no tree. Each row is a target, with every key a target

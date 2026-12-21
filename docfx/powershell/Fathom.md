@@ -7,7 +7,7 @@ Locale: en-US
 
 # Fathom Module
 ## Description
-The Fathom module is the PowerShell surface of the Fathom SNMP SDK: twenty-nine cmdlets that hold a **context**, build the **configuration** it is made from, read, walk, tabulate, write and probe devices, explore the network a device describes, watch values as they are polled, explore the MIB, and export what a device implements as a monitoring template. Every cmdlet emits the SDK's own objects rather than text, so `Where-Object`, `Sort-Object`, `Export-Csv` and `Format-Table` work on SNMP data with nothing in between. Once a context is set, the `Fathom:` drive is its tree.
+The Fathom module is the PowerShell surface of the Fathom SNMP SDK: cmdlets that hold a **context**, build the **configuration** it is made from, read, walk, tabulate, write and probe devices, explore the network a device describes, watch values as they are polled, explore the MIB, and export what a device implements as a monitoring template. Every cmdlet emits the SDK's own objects rather than text, so `Where-Object`, `Sort-Object`, `Export-Csv` and `Format-Table` work on SNMP data with nothing in between. Once a context is set, the `Fathom:` drive is its tree.
 
 The rules every cmdlet shares — the one context a runspace holds, which target a call addresses, how a failure is reported, how secrets are handled, how an interval binds, and the lab every example runs against — are written once in [about_Fathom](about_Fathom.md); each cmdlet page below documents only that cmdlet. Every example on these pages is run by the build against that lab. For task-sized recipes, see the [PowerShell cookbook](../articles/powershell/cookbook.md).
 
@@ -199,3 +199,10 @@ Expand an SNMPv3 passphrase to the key a secret store should hold instead.
 
 ### [Export-SnmpTemplate](Export-SnmpTemplate.md)
 Export what a device or a scope implements as a Zabbix or Prometheus template.
+
+## Recordings
+### [Export-SnmpSnapshot](Export-SnmpSnapshot.md)
+Record what a device answers as a `.snmprec` file, which `fathom serve`, snmpsim and LibreNMS play back.
+
+### [Import-SnmpSnapshot](Import-SnmpSnapshot.md)
+Read a `.snmprec` recording as the variables it holds.

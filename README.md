@@ -106,7 +106,7 @@ The [docs](https://schroeder247.github.io/fathom/) take it from here: a quicksta
 
 ## Install
 
-Every [release](https://github.com/schroeder247/fathom/releases) ships an MSI (Windows), a `.pkg` (macOS), deb, rpm
+From the next alpha on, every [release](https://github.com/schroeder247/fathom/releases) ships an MSI (Windows), a `.pkg` (macOS), deb, rpm
 and Arch packages (Linux), a bundle with an install script, a .NET tool, and Homebrew, Scoop and winget manifests.
 Each installs the `fathom` command, the PowerShell module and, if you ask, the SDK's NuGet packages as a local source.
 Fathom is not on nuget.org or the PowerShell Gallery yet.

@@ -4,7 +4,7 @@ Fathom composes with chains, and every chain writes the same thing: the options 
 (`FathomConfiguration`) that a file binds. A verb is *chainable* when it returns the type it was called
 on, so a configuration can be written top to bottom in one expression and handed to `FathomContext.From(...)` or
 bound by `AddFathom`. This page lists every chainable verb on the branch, with the type it extends and the key
-it writes; the source is `src/Fathom.Snmp.Core/FathomConfigurationExtensions.cs`, and every identifier here exists there.
+it writes; the source is `FathomConfigurationExtensions` in `Fathom.Snmp.Hosting`, and every identifier here exists there.
 
 ## The configuration
 
