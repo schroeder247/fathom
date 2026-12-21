@@ -122,7 +122,7 @@ public sealed class IdentityTests
     {
         await using ISnmpListener lldp = Twin("core-1", IfMib.Module.Identity!.Value, LldpMib.Module.Identity!.Value).Serve();
         await using ISnmpListener plain = Twin("edge-1", IfMib.Module.Identity!.Value).Serve();
-        await using FathomEnvironments root = FathomConfiguration.Build(Section($$"""
+        await using FathomEnvironments root = FathomEnvironments.Build(Section($$"""
             { "Fathom": {
                 "Policies": { "lldp-capable": { "When": "Implements(\"LLDP-MIB\")", "Effect": "Modify", "Set": { "Retries": 9 } },
                               "net-snmp": { "When": "Identity != null && Identity.Enterprise == 8072", "Effect": "Append", "Add": { "Tags": { "agent": "net-snmp" } } } },

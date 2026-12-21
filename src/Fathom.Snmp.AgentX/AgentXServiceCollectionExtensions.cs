@@ -33,7 +33,7 @@ public static class SnmpAgentXServiceCollectionExtensions
         // the configuration said.
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(AgentXRuntime)))
         {
-            services.AddFathom();
+            services.AddSnmp();
 
             // The section, strict as the core's is: a wrong key is refused naming it.
             services.AddFathomSection<SnmpAgentXOptions>((section, options) => section.Bind(options, binder => binder.ErrorOnUnknownConfiguration = true))

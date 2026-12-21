@@ -14,7 +14,7 @@
     <IsAotCompatible>false</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+    <ProjectReference Include="../Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Quoting and escaping are grammar. A StringBuilder emitting YAML is fine until a template is named

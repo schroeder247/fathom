@@ -17,7 +17,7 @@ public sealed class SectionVerbTests
     {
         Type[] rows =
         [
-            .. typeof(FathomConfiguration).Assembly.GetExportedTypes()
+            .. new[] { typeof(FathomConfiguration).Assembly, typeof(SnmpEngine).Assembly }.SelectMany(assembly => assembly.GetExportedTypes())
                 .Where(type => type == typeof(FathomConfiguration) || type.Name.EndsWith("Options", StringComparison.Ordinal))
                 .SelectMany(type => type.GetProperties())
                 .Select(property => property.PropertyType)

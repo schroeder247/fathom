@@ -99,7 +99,7 @@ internal class FathomDecoratedScope(IFathomScope inner, Func<IFathomNode, IFatho
 
 /// <summary>A decorated target: the decorated scope of one, plus the target it reaches.</summary>
 internal sealed class FathomDecoratedTargetNode(IFathomTargetNode inner, Func<IFathomNode, IFathomNode> decorate)
-    : FathomDecoratedScope(inner, decorate), IFathomTargetNode
+    : FathomDecoratedScope(inner, decorate), IFathomTargetNode, ISnmpTargetSource
 {
     /// <inheritdoc/>
     public SnmpTarget Target => inner.Target;

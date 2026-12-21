@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Fathom.Snmp.Mib.Runtime/Fathom.Snmp.Mib.Runtime.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
     <!-- The source generator itself, driven as the compiler drives it. Under an alias: it compiles the SDK's parser
          and vocabulary too, and its copies stay out of the global namespace the tests resolve names in. -->
     <ProjectReference Include="../../src/Fathom.Snmp.Mib.Generator/Fathom.Snmp.Mib.Generator.csproj" Aliases="generator" />

@@ -151,7 +151,7 @@ public sealed class TargetNodeTests
     public async Task Disposing_a_composed_root_disposes_every_channel_it_minted()
     {
         List<Counted> minted = [];
-        FathomEnvironments root = FathomConfiguration.Build(
+        FathomEnvironments root = FathomEnvironments.Build(
             Section(Lab("core-1", "core-2")),
             channels: target => { var channel = new Counted(target.Name); lock (minted) minted.Add(channel); return channel; },
             loggers: NullLoggerFactory.Instance);
@@ -167,7 +167,7 @@ public sealed class TargetNodeTests
     public async Task Disposing_a_node_the_root_handed_out_leaves_its_channel_to_the_root()
     {
         var channel = new Counted();
-        FathomEnvironments root = FathomConfiguration.Build(Section(Lab("core-1")), channels: _ => channel);
+        FathomEnvironments root = FathomEnvironments.Build(Section(Lab("core-1")), channels: _ => channel);
 
         await root.Targets["core-1"].DisposeAsync();
         Assert.Equal(0, channel.Disposals);
@@ -183,7 +183,7 @@ public sealed class TargetNodeTests
         Dictionary<string, object?> configuration = Lab("core-1", "core-2");
         IConfigurationRoot section = Section(configuration);
         Dictionary<string, Counted> minted = new(StringComparer.Ordinal);
-        await using FathomEnvironments root = FathomConfiguration.Build(section, channels: target =>
+        await using FathomEnvironments root = FathomEnvironments.Build(section, channels: target =>
         {
             var channel = new Counted(target.Name);
             lock (minted) minted.Add(target.Name, channel);

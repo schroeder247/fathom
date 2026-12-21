@@ -26,9 +26,10 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public sealed partial class DesignConformanceTests
 {
-    private static readonly Assembly Library = typeof(FathomScope).Assembly;
+    // The SDK's three layers: the parts, hosting and the environment, each its own assembly.
+    private static readonly Assembly[] Libraries = [typeof(SnmpEngine).Assembly, typeof(FathomConfiguration).Assembly, typeof(FathomScope).Assembly];
 
-    private static IEnumerable<Type> PublicTypes => Library.GetExportedTypes();
+    private static IEnumerable<Type> PublicTypes => Libraries.SelectMany(library => library.GetExportedTypes());
 
     private const BindingFlags Declared =
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -63,7 +64,7 @@ public sealed partial class DesignConformanceTests
     [Fact]
     public void No_public_type_name_is_declared_in_two_Fathom_namespaces()
     {
-        List<string> offenders = new[] { typeof(Fathom.Asn.AsnTag).Assembly, typeof(Oid).Assembly, Library }
+        List<string> offenders = ((Assembly[])[typeof(Fathom.Asn.AsnTag).Assembly, typeof(Oid).Assembly, .. Libraries])
             .SelectMany(assembly => assembly.GetExportedTypes())
             .Where(type => !type.IsNested)
             .GroupBy(type => type.Name, StringComparer.Ordinal)
@@ -95,56 +96,20 @@ public sealed partial class DesignConformanceTests
     [GeneratedRegex(@"\b(?:DateTime|DateTimeOffset)\.(?:UtcNow|Now|Today)\b|\bStopwatch\.(?:GetTimestamp|GetElapsedTime|StartNew)\b|\bnew\s+Stopwatch\b|\bEnvironment\.TickCount(?:64)?\b")]
     private static partial Regex ClockRead();
 
-    // The layer fences. src/Fathom.Snmp.Core/Parts holds the SNMP parts -- channels, codecs, sockets, MIBs, the agent
-    // and notification applications, the resilience pieces. Hosting, above them, is what a process that talks to devices
-    // stands on: the options graph and its one settling walk, the channel factory, keyed channels and clients, AddSnmp.
-    // The rest of the folder is the environment: the tree, the plane, watches and sinks, AddFathom. A file that names a
-    // type declared only in a layer above its own ties that layer to what composes it, so the package split cannot happen
-    // without untangling it again; this keeps each line drawn. A cref counts (it will not resolve once the layers are
-    // separate assemblies); a comment or a <c> does not.
+    // The layers are assemblies, so the compiler holds each line a test used to: a part cannot name a type declared
+    // above it, because its assembly does not reference the one that declares it. What is left to hold is the reference
+    // graph itself -- the parts reference neither layer above them, and hosting does not reference the environment --
+    // so a ProjectReference added for convenience cannot fold a layer back into the one beneath it.
     [Theory]
-    [InlineData("Parts", "FathomConfiguration")]
-    [InlineData("Hosting", "FathomEnvironments")]
-    public void Each_layer_names_nothing_declared_above_it(string layer, string declaredAbove)
+    [InlineData("Fathom.Snmp.Core", new[] { "Fathom.Snmp.Hosting", "Fathom.Snmp.Environment" })]
+    [InlineData("Fathom.Snmp.Hosting", new[] { "Fathom.Snmp.Environment" })]
+    public void Each_layer_references_nothing_above_it(string layer, string[] above)
     {
-        string[] layers = ["Parts", "Hosting"];
-        string core = Path.Combine(Repository.Root, "src", "Fathom.Snmp.Core");
-        string separator = Path.DirectorySeparatorChar.ToString();
-        string[] files = [.. Directory.EnumerateFiles(core, "*.cs", SearchOption.AllDirectories)
-            .Where(file => !file.Contains($"{separator}obj{separator}", StringComparison.Ordinal) && !file.Contains($"{separator}bin{separator}", StringComparison.Ordinal))];
-        // A file's layer is the first folder beneath the project, when it names one; anything else is the top.
-        int LayerOf(string file) => Array.IndexOf(layers, Path.GetRelativePath(core, file).Split(Path.DirectorySeparatorChar)[0]) is var at and >= 0 ? at : layers.Length;
-        int level = Array.IndexOf(layers, layer);
+        Assembly assembly = Assert.Single(Libraries, library => library.GetName().Name == layer);
+        string[] references = [.. assembly.GetReferencedAssemblies().Select(reference => reference.Name!)];
 
-        ILookup<bool, string> declared = files
-            .SelectMany(file => TopLevelDeclaration().Matches(File.ReadAllText(file)).Select(match => (atOrBelow: LayerOf(file) <= level, name: match.Groups["name"].Value)))
-            .ToLookup(declaration => declaration.atOrBelow, declaration => declaration.name);
-        HashSet<string> above = [.. declared[false].Except(declared[true], StringComparer.Ordinal)];
-        Assert.Contains(files, file => LayerOf(file) == level);
-        Assert.Contains(declaredAbove, above);
-
-        List<string> offenders = [.. files
-            .Where(file => LayerOf(file) == level)
-            .SelectMany(file => File.ReadLines(file).Select((line, index) => (file, line: index + 1, code: line.TrimStart().StartsWith("///", StringComparison.Ordinal)
-                ? string.Join(' ', Cref().Matches(line).Select(match => match.Groups[1].Value))
-                : StringLiteral().Replace(line, "\"\"").Split("//", 2)[0])))
-            .SelectMany(site => Identifier().Matches(site.code).Select(match => match.Value).Where(above.Contains).Distinct()
-                .Select(name => $"{Path.GetRelativePath(Repository.Root, site.file).Replace('\\', '/')}:{site.line}: {name}"))];
-
-        Assert.True(offenders.Count == 0, $"a file in {layer} names a type declared above it (move the type down, or the member up):\n  " + string.Join("\n  ", offenders));
+        Assert.Empty(references.Intersect(above, StringComparer.Ordinal));
     }
-
-    [GeneratedRegex(@"^(?:\[[^\]\n]*\]\s*)*(?:(?:public|internal|sealed|static|abstract|partial|readonly|ref|file|unsafe)\s+)*(?:class|struct|interface|enum|record(?:\s+struct|\s+class)?|delegate\s+[\w<>\[\],.? ]+?)\s+(?<name>\w+)", RegexOptions.Multiline)]
-    private static partial Regex TopLevelDeclaration();
-
-    [GeneratedRegex("cref=\"([^\"]*)\"")]
-    private static partial Regex Cref();
-
-    [GeneratedRegex(@"""(?:[^""\\\n]|\\.)*""")]
-    private static partial Regex StringLiteral();
-
-    [GeneratedRegex(@"\b[A-Z]\w*\b")]
-    private static partial Regex Identifier();
 
     // PHILOSOPHY's Collection audit, and §7.1's [CollectionBuilder] row: a collection a caller can build from its
     // elements -- a public constructor whose first parameter is the elements, the rest optional -- takes a collection
@@ -152,7 +117,7 @@ public sealed partial class DesignConformanceTests
     [Fact]
     public void Every_collection_a_caller_builds_takes_a_collection_expression()
     {
-        List<string> offenders = new[] { typeof(Fathom.Asn.AsnTag).Assembly, typeof(Oid).Assembly, Library }
+        List<string> offenders = ((Assembly[])[typeof(Fathom.Asn.AsnTag).Assembly, typeof(Oid).Assembly, .. Libraries])
             .SelectMany(assembly => assembly.GetExportedTypes())
             .Where(type => !type.IsAbstract && !type.IsDefined(typeof(CollectionBuilderAttribute), false))
             .Where(type => ElementType(type) is { } element && type.GetConstructors().Any(constructor =>
@@ -177,7 +142,7 @@ public sealed partial class DesignConformanceTests
     }
 
     // The three layers a reader's program compiles against, as the namespace-collision row reads them.
-    private static IEnumerable<Assembly> Layers => [typeof(Fathom.Asn.AsnTag).Assembly, typeof(Oid).Assembly, Library];
+    private static IEnumerable<Assembly> Layers => [typeof(Fathom.Asn.AsnTag).Assembly, typeof(Oid).Assembly, .. Libraries];
 
     // §7.2's five rows (general Part IX.7), each over the three layers a reader's program compiles against.
 
@@ -523,10 +488,10 @@ public sealed partial class DesignConformanceTests
             .Where(file => File.ReadAllText(file).Contains("class SmiParser", StringComparison.Ordinal))
             .Select(file => Path.GetRelativePath(root, file))];
 
-        Assert.Equal(["src/Fathom.Snmp.Core/Parts/SmiParser.cs".Replace('/', Path.DirectorySeparatorChar)], declarations);
+        Assert.Equal(["src/Fathom.Snmp.Core/SmiParser.cs".Replace('/', Path.DirectorySeparatorChar)], declarations);
 
         string project = File.ReadAllText(Path.Combine(root, "src", "Fathom.Snmp.Mib.Generator", "Fathom.Snmp.Mib.Generator.csproj"));
-        Assert.Contains("../Fathom.Snmp.Core/Parts/SmiParser.cs", project, StringComparison.Ordinal);
+        Assert.Contains("../Fathom.Snmp.Core/SmiParser.cs", project, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -618,7 +583,7 @@ public sealed partial class DesignConformanceTests
     // ---- the reflection beneath the rules ----
 
     private static IEnumerable<MethodInfo> Methods()
-        => Library.GetTypes()
+        => Libraries.SelectMany(library => library.GetTypes())
             .Where(type => !type.IsDefined(typeof(CompilerGeneratedAttribute), false))
             .SelectMany(type => type.GetMethods(Declared));
 

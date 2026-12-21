@@ -45,6 +45,7 @@
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="$(FathomRuntimeFamily)" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.Systemd" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="$(FathomRuntimeFamily)" />

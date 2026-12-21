@@ -61,7 +61,7 @@ public class LoggingPolicyTests
     public async Task Every_node_logs_under_its_own_path()
     {
         (FakeLogCollector log, ILoggerFactory loggers) = Logging();
-        await using FathomEnvironments lab = FathomConfiguration.Build(Section(Lab), channels: t => new Wire(t), loggers: loggers);
+        await using FathomEnvironments lab = FathomEnvironments.Build(Section(Lab), channels: t => new Wire(t), loggers: loggers);
 
         await lab.GetAsync(["ifOperStatus.1"]).ToListAsync();
 
@@ -77,7 +77,7 @@ public class LoggingPolicyTests
     {
         var clock = new FakeTimeProvider();
         (FakeLogCollector log, ILoggerFactory loggers) = Logging();
-        await using FathomEnvironments lab = FathomConfiguration.Build(Section(Lab), channels: t => new Wire(t), clock: clock, loggers: loggers);
+        await using FathomEnvironments lab = FathomEnvironments.Build(Section(Lab), channels: t => new Wire(t), clock: clock, loggers: loggers);
         await using var plane = new FathomDataPlane(lab, new FathomPollPlan(["ifOperStatus.1"], TimeSpan.FromSeconds(10)));
         using IDisposable rules = plane.Log(
             loggers.CreateLogger(FathomLogKind.Category(FathomLogKind.Rules, "lab")),
@@ -110,7 +110,7 @@ public class LoggingPolicyTests
     {
         var clock = new FakeTimeProvider();
         (FakeLogCollector log, ILoggerFactory loggers) = Logging();
-        await using FathomEnvironments lab = FathomConfiguration.Build(Section(Lab), channels: t => new Wire(t, broken: true), clock: clock, loggers: loggers);
+        await using FathomEnvironments lab = FathomEnvironments.Build(Section(Lab), channels: t => new Wire(t, broken: true), clock: clock, loggers: loggers);
         await using FathomMonitor polled = lab.Observe(new FathomPollPlan(["ifOperStatus.1"], TimeSpan.FromSeconds(10)));
 
         clock.Advance(TimeSpan.FromSeconds(10));

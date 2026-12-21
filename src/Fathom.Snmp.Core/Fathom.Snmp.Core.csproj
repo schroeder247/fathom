@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    The SDK core: the composite, and the leaves that reach the wire beneath it. The composition algebra was
-    built and proved first, alone, which is the whole reason for the rebuild — everything since arrives as an
-    implementation of an interface defined here, never as a change to the shape.
+    The SDK's parts: the engine, channels, MIBs, agents and notifications; everything SNMP defines, usable with no
+    container. Hosting (AddSnmp: the options graph, the channel factory, keyed clients) is the layer above, and the
+    Environment (AddFathom: the tree, the plane) above that; a part names nothing declared in either, which the
+    compiler now enforces.
   -->
   <PropertyGroup>
-    <Description>The Fathom SNMP SDK: channels, typed MIB reads and writes, the environment tree, polls, the data plane, notifications and agents, composed through Microsoft.Extensions dependency injection, options and configuration.</Description>
+    <Description>The Fathom SNMP SDK's parts: one SNMP engine per process (sockets, engine ID, v1/v2c/v3 dispatch, a resilience pipeline per target), channels, typed MIB reads and writes, generated module clients, the MIB corpus, notifications and agents. No container required: Fathom.Snmp.Hosting adds them to one, Fathom.Snmp.Environment adds the tree.</Description>
     <RootNamespace>Fathom</RootNamespace>
     <AssemblyName>Fathom.Snmp.Core</AssemblyName>
     <!-- The MIB text the embedded corpus carries is under its modules' own licences (THIRD-PARTY-NOTICES.md). -->
@@ -28,49 +29,25 @@
     <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="Microsoft.Extensions.Options" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
-    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
-    <!-- The context is a host over a configuration manager: HostApplicationBuilder is the framework's own
-         composition root (configuration, options, logging, lifetime), and what the configuration declares runs
-         as its hosted service. An application that already has a host calls AddFathom() on it instead. -->
-    <PackageReference Include="Microsoft.Extensions.Hosting" />
     <!-- Resilience is Polly, through Microsoft's package: one pipeline per target at the exchange, built from
          the configuration's words: retransmit (RFC 3413's loop as the framework's retry: the same bytes, the same
          request id), circuit breaker, deadline; with Polly's telemetry on the host's logging and meter. -->
     <PackageReference Include="Microsoft.Extensions.Resilience" />
-    <!-- Discovered targets: a scope may name a service instead of listing targets, resolved through the
-         framework's providers (configuration, the Services: section; DNS SRV; a bare hostname) and followed
-         as they change. -->
-    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" />
-    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Dns" />
-    <!-- Mibs:Directories may be globs (cisco/**, **/*.mib): the framework's matcher, not a hand-rolled one. -->
-    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" />
-    <!-- One health check, registered when the SDK is added: are the targets answering, are the polls ticking. -->
-    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
     <!-- A bounded engine cache: USM engine state expires when a target has not been spoken to for a while. -->
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
     <!-- Redaction of what the taxonomy marks Secret, registered by AddFathom so a host that enables redaction has it. -->
     <PackageReference Include="Microsoft.Extensions.Compliance.Redaction" />
     <!-- [LogProperties]: a target logged as structured state, redacted by classification. -->
     <PackageReference Include="Microsoft.Extensions.Telemetry.Abstractions" />
-    <!-- The configuration's Buffer words become rules on the host's global log buffer (GlobalLogBufferingOptions lives here). -->
-    <PackageReference Include="Microsoft.Extensions.Telemetry" />
     <!-- The in-flight bound. Polly v8 deleted its v7 bulkhead in favour of this package — "the new
          counterpart to bulkhead is ConcurrencyLimiter" — so a hand-written SemaphoreSlim here would be a
          reimplementation of something the framework already owns, and one that cannot be resized safely. -->
     <PackageReference Include="System.Threading.RateLimiting" />
-    <!-- The one third-party package in the core, by decision (the maintainer, 2026-09-07): the data plane is the
-         integration hub, and a string predicate handed to it by a cmdlet, an HTTP query string or an alert
-         rule must be parsed once, here, not in every presentation layer. The BCL has no string-to-expression
-         parser; Roslyn scripting (Microsoft.CodeAnalysis.CSharp.Scripting) was rejected as arbitrary code
-         execution and a compiler in-process. Reaches only FathomDataPlane.Where(string). -->
-    <PackageReference Include="System.Linq.Dynamic.Core" />
+    <!-- A MIB directory may be a glob (cisco/**, **/*.mib): the framework's matcher, not a hand-rolled one. -->
+    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Fathom.Snmp.Wire/Fathom.Snmp.Wire.csproj" />
-    <!-- The one declaration rule (CONVENTIONS §2a): an options type carrying [OptionsSection] IS a section
-         of the graph, and the root's section properties plus the section enum are emitted from those
-         attributes. Nothing lists the sections, so nothing can be forgotten from a list. -->
-    <ProjectReference Include="../Fathom.Snmp.Configuration.Generator/Fathom.Snmp.Configuration.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <!-- The standard modules as types (StandardMibs.cs): the same generator a consumer uses on a vendor module,
          run here over the shipped corpus, so IF-MIB, LLDP-MIB and the rest are C# before anyone asks. -->
     <ProjectReference Include="../Fathom.Snmp.Mib.Generator/Fathom.Snmp.Mib.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
@@ -89,5 +66,8 @@
          listener answers each framed message (SnmpTsmAnswerer). InternalsVisibleTo rather than making it public, as
          Wire does for Core: no consumer has a reason to see it. -->
     <InternalsVisibleTo Include="Fathom.Snmp.Dtls" />
+    <!-- The layers above are Fathom's own, split for what a consumer installs rather than for what they may see. -->
+    <InternalsVisibleTo Include="Fathom.Snmp.Hosting" />
+    <InternalsVisibleTo Include="Fathom.Snmp.Environment" />
   </ItemGroup>
 </Project>

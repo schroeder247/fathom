@@ -19,7 +19,7 @@
     <IsAotCompatible>false</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.Store/Fathom.Snmp.Store.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.Analysis/Fathom.Snmp.Analysis.csproj" />

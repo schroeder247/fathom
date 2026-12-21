@@ -34,6 +34,8 @@
     <!-- The pooled writer is an encoding helper, not API: the core encodes through it, and a consumer has
          no reason to see it. InternalsVisibleTo rather than making it public keeps the surface honest. -->
     <InternalsVisibleTo Include="Fathom.Snmp.Core" />
+    <InternalsVisibleTo Include="Fathom.Snmp.Hosting" />
+    <InternalsVisibleTo Include="Fathom.Snmp.Environment" />
     <InternalsVisibleTo Include="Fathom.Snmp.Wire.Tests" />
   </ItemGroup>
 </Project>

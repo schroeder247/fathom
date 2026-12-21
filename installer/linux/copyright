@@ -1547,6 +1547,8 @@ Files: usr/lib/fathom-snmp/Fathom.Snmp.AgentX.dll
  usr/lib/fathom-snmp/Fathom.Snmp.Asn.dll
  usr/lib/fathom-snmp/Fathom.Snmp.Configuration.dll
  usr/lib/fathom-snmp/Fathom.Snmp.Core.dll
+ usr/lib/fathom-snmp/Fathom.Snmp.Environment.dll
+ usr/lib/fathom-snmp/Fathom.Snmp.Hosting.dll
  usr/lib/fathom-snmp/Fathom.Snmp.Mib.Runtime.dll
  usr/lib/fathom-snmp/Fathom.Snmp.Templates.dll
  usr/lib/fathom-snmp/Fathom.Snmp.Wire.dll
