@@ -92,7 +92,7 @@ public static partial class SmiParser
         ArgumentNullException.ThrowIfNull(text);
         source ??= string.Empty;
         // Comments and strings go first: an END inside a DESCRIPTION must not close a module.
-        string stripped = StripComments(text);
+        string stripped = StripComments(text, source, diagnostics);
         string clean = BlankStrings(stripped);
         var modules = new List<SmiParsedModule>();
 
@@ -405,15 +405,34 @@ public static partial class SmiParser
         return anchor.Length > 0 || subs.Count > 0;
     }
 
-    private static string StripComments(string text)
+    // A string never closed before the next definition (beta MIB-007): inside a string, a line that is an OID assignment's
+    // `::= { ... }` followed by a definition header. RFC 2578 strings cannot hold a quote, so a string still open there
+    // pairs its quote with the next definition's and shifts every one after it: the name took the next object's OID.
+    [GeneratedRegex(@"\G[ \t]*::=[ \t]*\{[^}\n""]*\}[ \t]*\r?\n\s*[A-Za-z][\w-]*\s+(?:OBJECT-TYPE|MODULE-IDENTITY|OBJECT-IDENTITY|OBJECT-GROUP|NOTIFICATION-TYPE|NOTIFICATION-GROUP|MODULE-COMPLIANCE|AGENT-CAPABILITIES|TRAP-TYPE|OBJECT\s+IDENTIFIER|::=)")]
+    private static partial Regex RunawayStringEnd();
+
+    private static string StripComments(string text, string source, ICollection<SmiDiagnostic>? diagnostics)
     {
         var sb = new StringBuilder(text.Length);
         bool inString = false;
-        int i = 0;
+        int i = 0, line = 1, opened = 0;
         while (i < text.Length)
         {
             char c = text[i];
-            if (c == '"') { inString = !inString; sb.Append(c); i++; continue; }
+            if (c == '\n')
+            {
+                line++;
+                if (inString && RunawayStringEnd().IsMatch(text, i + 1))
+                {
+                    // Closed where the author meant it to be, at the end of the line before the assignment, and said.
+                    diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, source,
+                        $"line {opened}: a quoted string is not closed before the OID assignment at line {line}; it was closed there"));
+                    sb.Append('"');
+                    inString = false;
+                }
+            }
+
+            if (c == '"') { inString = !inString; if (inString) opened = line; sb.Append(c); i++; continue; }
             if (!inString && c == '-' && i + 1 < text.Length && text[i + 1] == '-')
             {
                 // RFC 2578: a comment ends at the next "--" OR at end of line, whichever comes first.

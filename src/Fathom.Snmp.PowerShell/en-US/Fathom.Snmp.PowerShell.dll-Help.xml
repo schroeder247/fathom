@@ -1306,7 +1306,7 @@ Watch-SnmpValue -Watch names -First 2 | Sort-Object -Property Target | Format-Ta
 ------ ------    -----
 core-1 sysName.0 core-1
 core-2 sysName.0 core-2</maml:para>
-          <maml:para>The scope pulls two objects every second; the watch takes only the names. The scriptblock is stored as the configuration's own text, `Object.Name == "sysName.0"`.</maml:para>
+          <maml:para>The scope pulls two objects every second; the watch takes only the names. The scriptblock is stored as the configuration's own text, `string.Equals(Object.Name, "sysName.0", StringComparison.OrdinalIgnoreCase)`: -eq ignores case, as it does in the shell.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -1318,7 +1318,7 @@ Add-FathomSink -Name audit -Kind log | Out-Null
 Add-FathomWatch -Name ports -Where { $_.Scope -eq 'dc-a' } -Sinks audit -Rules $portDown | Format-List -Property Name, Where, Sinks</dev:code>
         <dev:remarks>
           <maml:para>Name  : ports
-Where : Scope == "dc-a"
+Where : string.Equals(Scope, "dc-a", StringComparison.OrdinalIgnoreCase)
 Sinks : {audit}
 
 WARNING: Fathom:Sinks:audit: no watch feeds it, so it receives nothing; name it under Sinks: on the watch whose samples it is for</maml:para>
@@ -9409,7 +9409,7 @@ edge-9   False '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:p
     <maml:description>
       <maml:para>Watch-SnmpValue reads the context's plane: the one observation of everything the configuration's variables pull, started with the context and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the variables say (`Variables:` on an environment, scope or target).
 
--Watch reads one of the configuration's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples with a predicate over the sample, a scriptblock (`{ $_.Target -eq 'core-1' }`, `{ $_.Value -eq 'down' }`, `{ $_.Object.Name -like 'ifOper*' }`) or the same predicate as the configuration stores it (`'Target == "core-1"'`), compiled once and applied in the plane, before a sample reaches the pipeline. A scriptblock says what the grammar can: members of `$_` and their methods, -eq -ne -gt -ge -lt -le, -like with `word*`, `*word` or `*word*`, -in and -contains, -and -or -not, literals, and your variables, read once when the cmdlet runs; anything else is refused naming the part. A value compared with a word is compared by its label (`{ $_.Value -eq 'down' }`). Piping to Where-Object is the shell's own way and needs none of this; -Where filters before the shell sees a sample.
+-Watch reads one of the configuration's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples with a predicate over the sample, a scriptblock (`{ $_.Target -eq 'core-1' }`, `{ $_.Value -eq 'down' }`, `{ $_.Object.Name -like 'ifOper*' }`) or the same predicate as the configuration stores it (`'Target == "core-1"'`), compiled once and applied in the plane, before a sample reaches the pipeline. A scriptblock says what the grammar can: members of `$_` and their methods, -eq -ne -gt -ge -lt -le, -like with `word*`, `*word` or `*word*`, -in and -contains, -and -or -not, literals, and your variables, read once when the cmdlet runs; anything else is refused naming the part. A value compared with a word is compared by its label (`{ $_.Value -eq 'down' }`). Text compares as the shell compares it: -eq, -ne, -like and -in ignore case, and -ceq, -cne, -clike and -cin tell case apart. Piping to Where-Object is the shell's own way and needs none of this; -Where filters before the shell sees a sample.
 
 While it waits for the next sample, Watch-SnmpValue writes what the context logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the configuration's Logging section filters out is not written; about_Fathom (WHAT THE CONTEXT LOGS) has the whole mapping.
 
@@ -9554,7 +9554,7 @@ Watch-SnmpValue -Where { $_.Value -eq 'down' } -First 1 | Format-Table -Property
           <maml:para>Target Object         Value
 ------ ------         -----
 core-1 ifOperStatus.2 down</maml:para>
-          <maml:para>Only the samples that match: a port whose ifOperStatus is down. The scriptblock is stored as `Text == "down"`, the value by its label; `{ $_.Value -eq 2 }` says the same by number.</maml:para>
+          <maml:para>Only the samples that match: a port whose ifOperStatus is down. The scriptblock is stored as `string.Equals(Text, "down", StringComparison.OrdinalIgnoreCase)`, the value by its label; `{ $_.Value -eq 2 }` says the same by number.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -13746,7 +13746,7 @@ core-2     2</maml:para>
     <maml:description>
       <maml:para>Compare-SnmpValue takes two reads the way Compare-Object takes two sets of objects, with the same parameter names. It folds each side into one instant through the context's MIB, keyed by OID, and writes one row per object that differs. The SideIndicator says how: `&lt;=` only the reference has the object, `=&gt;` only the difference has it, `&lt;&gt;` both have it with different values.
 
-Keyed by OID, the comparison works across time (a group read before and after a change) and across devices (two switches' `ifTable`, row by row at the same index). A side is the samples a read wrote (Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable's cells) or a recording Import-SnmpSnapshot read, so a live device compares with the way it was recorded.
+Keyed by OID, the comparison works across time (a group read before and after a change) and across devices (two switches' `ifTable`, row by row at the same index). A side that holds several devices (`Get-SnmpValue -Target core-1, core-2`) is compared device by device: each target with the same target on the other side, and each row has a Target column saying which. A side is the samples a read wrote (Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable's cells) or a recording Import-SnmpSnapshot read, so a live device compares with the way it was recorded.
 
 The values are the operator's, as a sample's Value shows them: an enumeration's label, a counter's number, a TimeTicks' duration. -ExcludeCounter leaves out Counter32 and Counter64 objects, so the rows are configuration drift rather than traffic.
 

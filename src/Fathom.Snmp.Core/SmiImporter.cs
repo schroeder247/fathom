@@ -95,7 +95,12 @@ public static class SmiImporter
             foreach (SmiRawDefinition d in definitions)
             {
                 if (resolved.ContainsKey((d.Module, d.Name))) continue;
-                if (SnmpMib.WellKnownRoots.Any(root => root.Name == d.Name))
+                // A root restated is the root -- RFC1155-SMI's `internet ::= { iso org(3) dod(6) 1 }` -- but only where it
+                // is restated from the roots. A module that hangs its own node of a root's name under its own tree is
+                // defining that node (beta MIB-011: PowerNet-MIB's `experimental ::= { products 4 }`), and its
+                // MODULE::name says that node, as net-snmp's does.
+                if (SnmpMib.WellKnownRoots.Any(root => root.Name == d.Name)
+                    && (d.Anchor.Length == 0 || SnmpMib.WellKnownRoots.Any(root => root.Name == d.Anchor)))
                 {
                     resolved[(d.Module, d.Name)] = (resolvedOid[d.Name], d.Kind);           // a root restated is the root
                     continue;
