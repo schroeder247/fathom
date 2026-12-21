@@ -33,10 +33,11 @@ namespace Fathom;
 /// channel, a v3 target the USM channel over the shared engine cache, and both sit on the same sockets.
 /// </para>
 /// </remarks>
-public sealed class SnmpEngine : IDisposable
+public sealed class SnmpEngine : IAsyncDisposable
 {
     private readonly Lazy<SnmpEngineIdentity> _identity;
     private readonly bool _ownsPeers;
+    private readonly bool _ownsExchange;
     private readonly TimeProvider? _time;
     private readonly FathomMetrics? _metrics;
     private readonly FathomRateLimits? _limits;
@@ -48,7 +49,7 @@ public sealed class SnmpEngine : IDisposable
     private const uint ExampleEnterprise = 32473;
 
     /// <summary>The engine over <paramref name="exchange"/>.</summary>
-    /// <param name="exchange">The sockets every channel shares.</param>
+    /// <param name="exchange">The sockets every channel shares; sockets of the engine's own, opened now, when <see langword="null"/>.</param>
     /// <param name="codec">How v1 and v2c messages are written; BER by default.</param>
     /// <param name="peers">What is known of the engines this one talks to at v3; a cache of its own when <see langword="null"/>.</param>
     /// <param name="identity">This entity's engine identity; one minted for the process, on first use, when <see langword="null"/>.</param>
@@ -57,7 +58,7 @@ public sealed class SnmpEngine : IDisposable
     /// <param name="limits">The rate and in-flight limits, shared by every channel to a target; the engine's own when <see langword="null"/>.</param>
     /// <param name="pipelines">A fresh pipeline builder, as the host configured it (its logging, its meter); a bare one by default.</param>
     public SnmpEngine(
-        ISnmpExchange exchange,
+        ISnmpExchange? exchange = null,
         ISnmpCodec? codec = null,
         UsmEngineCache? peers = null,
         SnmpEngineIdentity? identity = null,
@@ -66,8 +67,9 @@ public sealed class SnmpEngine : IDisposable
         FathomRateLimits? limits = null,
         Func<ResiliencePipelineBuilder>? pipelines = null)
     {
-        Exchange = exchange ?? throw new ArgumentNullException(nameof(exchange));
         Codec = codec ?? new BerSnmpCodec();
+        _ownsExchange = exchange is null;
+        Exchange = exchange ?? new UdpSnmpExchange(codec: Codec, clock: time);
         _ownsPeers = peers is null;
         Peers = peers ?? new UsmEngineCache(time);
         _identity = new Lazy<SnmpEngineIdentity>(() => identity ?? SnmpEngineIdentity.Create(ExampleEnterprise, time));
@@ -95,13 +97,14 @@ public sealed class SnmpEngine : IDisposable
     /// the channel closes none of them.
     /// </summary>
     /// <param name="target">Which device, and the words that say how to ask it.</param>
+    /// <param name="resilience">How hard to try it beyond retransmits: its breaker, deadline, limits and named pipelines.</param>
     /// <param name="exchange">Other sockets to send on (an environment that declares its own); this engine's by default.</param>
-    /// <param name="resilience">The resilience pipelines the target names, resolved, outermost first.</param>
     /// <param name="logger">Where the channel's exchanges and retransmits are said.</param>
-    public ISnmpChannel CreateChannel(SnmpTarget target, ISnmpExchange? exchange = null, IReadOnlyList<FathomResilienceOptions>? resilience = null, ILogger? logger = null)
+    /// <param name="pipelines">The resilience pipelines the words name, resolved, outermost first.</param>
+    public ISnmpChannel CreateChannel(SnmpTarget target, FathomTargetResilience? resilience = null, ISnmpExchange? exchange = null, IReadOnlyList<FathomResilienceOptions>? pipelines = null, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(target);
-        ISnmpExchange substrate = Resilient(target, exchange ?? Exchange, resilience ?? [], logger);
+        ISnmpExchange substrate = Resilient(target, resilience ?? FathomTargetResilience.None, exchange ?? Exchange, pipelines ?? [], logger);
         return target.Version is SnmpVersion.V3
             ? new V3SnmpChannel(substrate, RandomRequestIds.Shared, _salt, Peers, target, logger, _time)
             : new SnmpChannel(target, substrate, Codec, logger: logger, clock: _time, metrics: _metrics);
@@ -110,34 +113,35 @@ public sealed class SnmpEngine : IDisposable
     // The target's pipeline, built once for its words and kept: a second channel to the same target, or the same target
     // recomposed with the same words, reads the breaker the first one fed. Changed words are a new key, so a reload that
     // changes them gets a pipeline built from them. Lazy because GetOrAdd may run a value factory twice.
-    private ISnmpExchange Resilient(SnmpTarget target, ISnmpExchange beneath, IReadOnlyList<FathomResilienceOptions> named, ILogger? logger)
+    private ISnmpExchange Resilient(SnmpTarget target, FathomTargetResilience words, ISnmpExchange beneath, IReadOnlyList<FathomResilienceOptions> named, ILogger? logger)
     {
-        if (!FathomResilience.Wanted(target)) return beneath;
-        return _pipelines.GetOrAdd(new SnmpPipelineKey(beneath, target, named), key => new Lazy<ResilientSnmpExchange>(() =>
+        if (!FathomResilience.Wanted(target, words)) return beneath;
+        return _pipelines.GetOrAdd(new SnmpPipelineKey(beneath, target, words, named), key => new Lazy<ResilientSnmpExchange>(() =>
         {
-            CircuitBreakerStateProvider? circuit = target.Breaker is null ? null : new CircuitBreakerStateProvider();
+            CircuitBreakerStateProvider? circuit = words.Breaker is null ? null : new CircuitBreakerStateProvider();
             ResiliencePipelineBuilder builder = _builder();
             if (_time is not null) builder.TimeProvider = _time;
-            return new ResilientSnmpExchange(beneath, FathomResilience.For(builder, target, logger, _metrics, circuit, _limits, named), circuit);
+            return new ResilientSnmpExchange(beneath, FathomResilience.For(builder, target, words, logger, _metrics, circuit, _limits, named), circuit);
         })).Value;
     }
 
     /// <inheritdoc/>
-    /// <remarks>Closes only what the engine made: an engine cache it was handed, and the sockets, are their owner's.</remarks>
-    public void Dispose()
+    /// <remarks>Closes only what the engine made: sockets or an engine cache it was handed are their owner's.</remarks>
+    public async ValueTask DisposeAsync()
     {
         if (_ownsPeers) Peers.Dispose();
+        if (_ownsExchange) await Exchange.DisposeAsync().ConfigureAwait(false);
     }
 
-    // What a pipeline is built from: the sockets beneath it and the target's resilience words, and nothing else of the
+    // What a pipeline is built from: the sockets beneath it, the retransmit count and the resilience words, and nothing else of the
     // target's, so a target that learns its identity or gains a tag keeps its breaker. The named pipelines compare by
     // reference: a reload binds new ones, which is a new pipeline.
-    private readonly struct SnmpPipelineKey(ISnmpExchange exchange, SnmpTarget target, IReadOnlyList<FathomResilienceOptions> named) : IEquatable<SnmpPipelineKey>
+    private readonly struct SnmpPipelineKey(ISnmpExchange exchange, SnmpTarget target, FathomTargetResilience words, IReadOnlyList<FathomResilienceOptions> named) : IEquatable<SnmpPipelineKey>
     {
         private readonly ISnmpExchange _exchange = exchange;
         private readonly string _name = target.Name;
         private readonly IPEndPoint _endPoint = target.ResolvedEndPoint;
-        private readonly (int, FathomBreaker?, TimeSpan?, int?, double?) _words = (target.Retries, target.Breaker, target.Deadline, target.InFlight, target.Rate);
+        private readonly (int, FathomTargetResilience) _words = (target.Retries, words);
         private readonly IReadOnlyList<FathomResilienceOptions> _named = named;
 
         public bool Equals(SnmpPipelineKey other)

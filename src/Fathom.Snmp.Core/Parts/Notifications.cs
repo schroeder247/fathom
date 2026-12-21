@@ -6,7 +6,6 @@ using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Polly;
-using Polly.CircuitBreaker;
 
 using Fathom.Snmp;
 
@@ -375,9 +374,8 @@ public sealed class SnmpNotificationSenderFactory : ISnmpNotificationSenderFacto
             // The v3 sender's channel leaves RFC 3413's retransmit -- the same bytes, the same msgID, again -- to the
             // resilience at the exchange beneath it, as every v3 channel does; handed the bare transport, an inform went
             // out once whatever Retries said. The pipeline is the one the target's words build for a channel.
-            CircuitBreakerStateProvider? circuit = target.Breaker is null ? null : new CircuitBreakerStateProvider();
             ISnmpExchange exchange = FathomResilience.Wanted(target)
-                ? new ResilientSnmpExchange(_transport, FathomResilience.For(new ResiliencePipelineBuilder(), target, _loggerFactory?.CreateLogger<V3SnmpNotificationSender>(), circuit: circuit), circuit)
+                ? new ResilientSnmpExchange(_transport, FathomResilience.For(new ResiliencePipelineBuilder(), target, logger: _loggerFactory?.CreateLogger<V3SnmpNotificationSender>()))
                 : _transport;
             return new V3SnmpNotificationSender(exchange, _ids, _salt, _engines, _identity.Value, target, _loggerFactory);
         }

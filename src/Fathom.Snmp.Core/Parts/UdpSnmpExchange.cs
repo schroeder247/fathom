@@ -580,9 +580,6 @@ internal static class SnmpTargetTags
         tags.Add("target.version", target.Version.ToString());
         tags.Add("target.timeout", target.Timeout);
         tags.Add("target.retries", target.Retries);
-        if (target.Deadline is { } deadline) tags.Add("target.deadline", deadline);
-        if (target.InFlight is { } inFlight) tags.Add("target.in_flight", inFlight);
-        if (target.Breaker is { } breaker) tags.Add("target.breaker", breaker.ToString());
         if (target.User is { } user) tags.Add("target.user", user.UserName);
     }
 }

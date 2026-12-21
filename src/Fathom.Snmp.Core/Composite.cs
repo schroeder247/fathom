@@ -129,6 +129,9 @@ public interface IFathomTargetNode : IFathomScope
     /// <summary>Where and how to reach the device.</summary>
     SnmpTarget Target { get; }
 
+    /// <summary>How hard to try it beyond retransmits, as the tree and its policies settled it: breaker, deadline, limits, named pipelines.</summary>
+    FathomTargetResilience Resilience { get; }
+
     /// <summary>
     /// The branches this target watches, in OID order, indexed by name, by OID, or by any object one of them
     /// covers — <c>core["core-1"].Variables["ifInOctets.1"]</c> is the <c>ifTable</c> branch, and observing

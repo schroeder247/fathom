@@ -188,6 +188,7 @@ internal sealed record FathomPolicy(
 
 /// <summary>What the policies in force at one device made of it.</summary>
 /// <param name="Target">The device as they leave it.</param>
+/// <param name="Resilience">The resilience words as the policies leave them.</param>
 /// <param name="Cadence">The cadence they enforce, or <see langword="null"/> for none.</param>
 /// <param name="Variables">The variables they appended.</param>
 /// <param name="Denied">Whether one of them denies the device — it is not composed.</param>
@@ -199,6 +200,7 @@ internal sealed record FathomPolicy(
 /// </param>
 internal sealed record FathomShaping(
     SnmpTarget Target,
+    FathomTargetResilience Resilience,
     FathomPollOverrides? Cadence,
     IReadOnlyList<SnmpVariableOptions> Variables,
     bool Denied,
@@ -380,11 +382,12 @@ public static class FathomPolicies
     /// <summary>The target as the policies in force leave it: each in turn, the ones that select it taking their effect.</summary>
     /// <param name="inForce">The policies in force at the device, root first.</param>
     /// <param name="target">The target the tree settled.</param>
+    /// <param name="resilience">The resilience words the tree settled for it.</param>
     /// <param name="audit">Where an auditing policy says a device matched; silent when <see langword="null"/>.</param>
-    internal static FathomShaping Apply(IReadOnlyList<FathomPolicy> inForce, SnmpTarget target, ILogger? audit = null)
+    internal static FathomShaping Apply(IReadOnlyList<FathomPolicy> inForce, SnmpTarget target, FathomTargetResilience resilience, ILogger? audit = null)
     {
         ArgumentNullException.ThrowIfNull(target);
-        if (inForce.Count == 0) return new FathomShaping(target, null, [], false, [], [], new Dictionary<string, string>(StringComparer.Ordinal));
+        if (inForce.Count == 0) return new FathomShaping(target, resilience, null, [], false, [], [], new Dictionary<string, string>(StringComparer.Ordinal));
 
         FathomPollOverrides? cadence = null;
         List<SnmpVariableOptions> variables = [];
@@ -407,7 +410,7 @@ public static class FathomPolicies
             switch (policy.Effect)
             {
                 case FathomPolicyEffect.Modify:
-                    target = Modified(target, policy);
+                    (target, resilience) = Modified(target, resilience, policy);
                     if (policy.Cadence is { } enforced) cadence = Over(cadence, enforced);
                     foreach ((string word, string origin) in policy.Set.Origins) setBy[word] = origin;
                     if (policy.User is not null) setBy[nameof(SnmpTarget.User)] = $"policy {policy.Name}";
@@ -431,7 +434,7 @@ public static class FathomPolicies
             }
         }
 
-        return new FathomShaping(target, cadence, variables, denied, applied, armed, setBy);
+        return new FathomShaping(target, resilience, cadence, variables, denied, applied, armed, setBy);
     }
 
     /// <summary>The cadence the policies assigned to one branch enforce on it, and whether one denies it.</summary>
@@ -460,10 +463,10 @@ public static class FathomPolicies
     private static FathomPollOverrides Over(FathomPollOverrides? earlier, FathomPollOverrides later)
         => earlier is null ? later : new FathomPollOverrides(later.Interval ?? earlier.Interval, later.Stagger ?? earlier.Stagger);
 
-    private static SnmpTarget Modified(SnmpTarget target, FathomPolicy policy)
+    private static (SnmpTarget, FathomTargetResilience) Modified(SnmpTarget target, FathomTargetResilience resilience, FathomPolicy policy)
     {
         SnmpReach set = policy.Set;
-        return target with
+        return (target with
         {
             Community = set.Community is { } community ? community : target.Community,
             Version = set.Version ?? target.Version,
@@ -471,12 +474,14 @@ public static class FathomPolicies
             Timeout = set.Timeout ?? target.Timeout,
             Retries = set.Retries ?? target.Retries,
             MaxRepetitions = set.MaxRepetitions ?? target.MaxRepetitions,
-            Breaker = FathomEnvironmentComposition.ToBreaker(set.Breaker) ?? target.Breaker,
-            Deadline = set.Deadline ?? target.Deadline,
-            InFlight = set.InFlight ?? target.InFlight,
-            Rate = set.Rate ?? target.Rate,
-            Resilience = set.Resilience ?? target.Resilience,
-        };
+        }, resilience with
+        {
+            Breaker = FathomEnvironmentComposition.ToBreaker(set.Breaker) ?? resilience.Breaker,
+            Deadline = set.Deadline ?? resilience.Deadline,
+            InFlight = set.InFlight ?? resilience.InFlight,
+            Rate = set.Rate ?? resilience.Rate,
+            Pipelines = set.Resilience ?? resilience.Pipelines,
+        });
     }
 
     /// <summary>Two conditions read as one, which is what stating both has always meant.</summary>

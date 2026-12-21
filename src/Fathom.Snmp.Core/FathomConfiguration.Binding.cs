@@ -88,16 +88,22 @@ public sealed partial class FathomConfiguration
         // A substrate this method creates is one this method must see closed. A channel deliberately never
         // disposes the exchange beneath it -- one socket set serves every target -- so without an owner at
         // the root, `await using` on the root would release the tree and leak the sockets.
-        ISnmpExchange? created = null;
+        SnmpEngine? engine = null;
+        Func<SnmpTarget, FathomTargetResilience, string, ISnmpQueryable> reach;
         if (channels is null)
         {
-            ISnmpExchange substrate = exchange ?? (created = new UdpSnmpExchange());
-            var codec = new BerSnmpCodec();
-            channels = target => new SnmpChannel(target, substrate, codec).WithMib(mib);
+            // The process's engine in small: one dispatcher, so a v3 target gets the USM channel, and one pipeline per
+            // target's words, as a host's engine gives them.
+            engine = new SnmpEngine(exchange, time: clock);   // sockets of its own when none were handed in, closed with the tree
+            reach = (target, resilience, _) => engine.CreateChannel(target, resilience).WithMib(mib);
+        }
+        else
+        {
+            reach = (target, _, _) => channels(target);
         }
 
-        FathomEnvironments root = FathomEnvironmentComposition.Compose(Bind(section), mib, (target, _) => channels(target), clock, loggers, section);
-        if (created is not null) root.Own(created);
+        FathomEnvironments root = FathomEnvironmentComposition.Compose(Bind(section), mib, reach, clock, loggers, section);
+        if (engine is not null) root.Own(engine);
         root.Follow(section);                                                              // the tree follows its configuration
         return root;
     }
@@ -378,6 +384,14 @@ public sealed partial class FathomConfiguration
     /// <summary>Every target a graph declares, at whatever depth, settled exactly as the tree settles them.</summary>
     /// <param name="options">The graph.</param>
     public static IEnumerable<SnmpTarget> Targets(FathomConfiguration options)
+        => Settled(options).Select(static settled => settled.Target);
+
+    /// <summary>
+    /// Every target a graph declares, settled exactly as the tree settles them, beside the resilience words the tree
+    /// settled for each (<see cref="IFathomTargetNode.Resilience"/>) — without building the tree.
+    /// </summary>
+    /// <param name="options">The graph.</param>
+    public static IEnumerable<(SnmpTarget Target, FathomTargetResilience Resilience)> Settled(FathomConfiguration options)
     {
         ArgumentNullException.ThrowIfNull(options);
         return FathomEnvironmentComposition.Targets(options);
