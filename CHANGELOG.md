@@ -12,6 +12,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   (`IdleTimeout`, 5 min) or may take to finish a message it began (`MessageTimeout`, 10 s), and how large a message may
   be (`MaxMessageSize`, 1 MiB). The defaults apply when none is given.
 
+- **`SnmpTarget.MaxWalkRows` and `SnmpAgent.MaxVarbindsPerRequest`.** A walk reads at most a million objects of one
+  subtree unless its target says otherwise, and an agent resolves at most 2,000 bindings of one request.
+
 - **Docs for a reader who has never used SNMP.** *SNMP in five minutes* (agent and manager, OIDs and MIBs, scalars and
   tables, the operations, communities and USM, traps and informs) opens Get started; the glossary and *Coming from
   Net-SNMP* are site pages now, the first with SNMP's own words and the second with a PowerShell column, `snmpbulkget`,
@@ -507,6 +510,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **A walk the agent never ends no longer grows until the manager runs out of memory.** The walk checked that object
+  identifiers increased, which stops a loop and not a climb. It now stops at `MaxWalkRows` with an
+  `SnmpProtocolException` that says it was cut short, after yielding the rows it read.
+
+- **An agent stops working on a GET or GETNEXT once the answer is `tooBig`.** It used to resolve every remaining binding
+  through the requester's view for a reply that would carry none, and a request naming more bindings than
+  `MaxVarbindsPerRequest` is now answered `tooBig` unresolved.
 
 - **A stream listener can no longer be locked out by one host.** A TCP or TLS connection that had sent one message was
   never timed out, and one address could take every connection slot: a thousand connections of two octets each and the

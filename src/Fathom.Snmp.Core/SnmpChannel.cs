@@ -275,6 +275,10 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         // whole length. What the agent refused once it will refuse again; the walk remembers.
         int repetitions = Target.MaxRepetitions;
 
+        // How many objects the walk has read. The agent decides where a walk ends; this decides how far the
+        // manager follows one that never does (Target.MaxWalkRows).
+        int read = 0;
+
         while (true)
         {
             Oid began = cursor;
@@ -312,6 +316,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
                     if (sample.Value.IsException) { ended = beyond.Value = true; break; }
                     if (!found.StartsWith(subtree)) { ended = beyond.Value = true; break; }
                     if (found.CompareTo(cursor) <= 0) throw NotIncreasing(Target.ResolvedEndPoint, cursor, found);
+                    if (++read > Target.MaxWalkRows) throw OverBudget(Target.ResolvedEndPoint, subtree, Target.MaxWalkRows);
 
                     cursor = found;
                     yield return sample;
@@ -350,6 +355,15 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     internal static SnmpProtocolException NotIncreasing(IPEndPoint from, Oid after, Oid answered)
         => new($"{from} cut the walk short with an OID not increasing: {answered} after {after}. RFC 3416 §4.2.2 answers with the " +
                "lexicographic successor; the rows before it were read, and whatever lies beyond it was not");
+
+    /// <summary>What a walk raises when it has read as many objects as its target allows one walk (<see cref="SnmpTarget.MaxWalkRows"/>).</summary>
+    /// <param name="from">The agent.</param>
+    /// <param name="subtree">The subtree walked.</param>
+    /// <param name="budget">How many objects the walk was allowed.</param>
+    internal static SnmpProtocolException OverBudget(IPEndPoint from, Oid subtree, int budget)
+        => new($"The walk of {subtree} on {from} was cut short at {budget} objects, the most one walk of this target reads " +
+               "(MaxWalkRows). The agent had not ended the subtree; the rows before the limit were read, and whatever lies " +
+               "beyond it was not. Raise MaxWalkRows on the target if the table really is that large");
 
     /// <summary>
     /// What a walk raises when a step is answered with no bindings at all. RFC 3416 §4.2.3 lets an agent trim a GETBULK
