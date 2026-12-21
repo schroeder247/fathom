@@ -97,7 +97,7 @@ Fathom:
           Address: 127.0.0.1:18164
           Community: public
 
-  Channels:                       # named ways to reach a device, minted on demand — not polled
+  Targets:                        # devices outside any environment (the default one's): reached by name, no variable pulls them
     lab-core-1:
       Address: 127.0.0.1:18161
       Community: not-the-real-one   # the real one arrives from a secret file (see Program.cs); the device refuses this

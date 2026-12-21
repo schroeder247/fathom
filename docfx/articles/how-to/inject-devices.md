@@ -131,20 +131,21 @@ public sealed class Estate(FathomEnvironments environments)
 }
 ```
 
-## 5. A device the tree does not poll
+## 5. A device outside your environments
 
-A bench device, a jump host, a box someone plugs in: a channel profile, injected by its name, never polled. A typed
-client gets one with its name; a decorator on the returned builder wraps that device's channels only:
+A bench device, a jump host, a box someone plugs in: a target declared in code (the top-level `Targets:` a file can
+also say), injected by its name, with no variable pulling it. A typed client gets one with its name; a decorator on the
+returned builder wraps that device's channels only:
 
 <!-- snippet: inject-devices-outside -->
 ```csharp
-services.AddSnmpClient<AcmeFanMib.Client>("bench", target => target.Address = "10.9.0.5")   // [FromKeyedServices("bench")] AcmeFanMib.Client
+services.AddSnmpClient<AcmeFanMib.Client>("bench", "10.9.0.5")     // [FromKeyedServices("bench")] AcmeFanMib.Client
     .AddDecorator(channel => channel.AsReadOnly());
-services.AddSnmpChannel("uplink", target => target.Address = "10.0.0.254");                  // [FromKeyedServices("uplink")] ISnmpChannel
+services.AddSnmpTarget("uplink", "10.0.0.254");                      // [FromKeyedServices("uplink")] ISnmpChannel
 ```
 
-A name means one device: a target in the tree or a profile, never both — the container refuses a name that is both
-when it is resolved, and says so for a name that is neither.
+A name means one device — the container refuses a name two targets share when it is resolved, and says so for a name
+none has.
 
 ## 6. Endpoints in ASP.NET Core
 

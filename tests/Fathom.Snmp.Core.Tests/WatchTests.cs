@@ -27,7 +27,7 @@ public sealed class WatchTests
             .Scope("west", west => west.Target("core-9", "192.168.4.4", t => t.WithTags("core", "dc-b"))));
 
     private static SnmpTarget Named(FathomConfiguration configuration, string name)
-        => FathomConfiguration.Targets(configuration).Single(target => target.Name == name);
+        => FathomConfiguration.Declared(configuration).Single(target => target.Name == name);
 
     // ── a label is the open end of the grammar ─────────────────────────────────────────────────────
 
@@ -36,7 +36,7 @@ public sealed class WatchTests
     public void A_tag_reaches_the_target_it_was_written_on()
     {
         Assert.Equal(["core", "dc-a", "poe"], Named(Estate(), "core-2").Tags.Keys.Order(StringComparer.Ordinal));
-        Assert.Empty(FathomConfiguration.Targets(new FathomConfiguration().Environment("lab", lab => lab.Target("bare", "10.0.0.5"))).Single().Tags);
+        Assert.Empty(FathomConfiguration.Declared(new FathomConfiguration().Environment("lab", lab => lab.Target("bare", "10.0.0.5"))).Single().Tags);
     }
 
     /// <summary>

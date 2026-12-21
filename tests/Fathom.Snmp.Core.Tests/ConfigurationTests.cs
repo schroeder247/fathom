@@ -552,7 +552,7 @@ public class ConfigurationTests
     public async Task A_version_is_named_not_numbered()
     {
         await using IFathomNode environment = Tree();
-        SnmpTarget edge = FathomConfiguration.Targets(Config(Deployment).GetSection("Fathom")).Single(t => t.Name == "edge-1");
+        SnmpTarget edge = FathomConfiguration.Declared(Config(Deployment).GetSection("Fathom")).Single(t => t.Name == "edge-1");
 
         Assert.Equal(SnmpVersion.V1, edge.Version);
     }
@@ -560,7 +560,7 @@ public class ConfigurationTests
     [Fact]
     public void A_community_from_config_is_protected_immediately()
     {
-        SnmpTarget core1 = FathomConfiguration.Targets(Config(Deployment).GetSection("Fathom")).Single(t => t.Name == "core-1");
+        SnmpTarget core1 = FathomConfiguration.Declared(Config(Deployment).GetSection("Fathom")).Single(t => t.Name == "core-1");
 
         Assert.DoesNotContain("s3cret", core1.ToString(), StringComparison.Ordinal);
         Assert.Equal("***", core1.Community.ToString());
@@ -570,7 +570,7 @@ public class ConfigurationTests
     [Fact]
     public void Targets_can_be_enumerated_without_building_the_tree()
     {
-        SnmpTarget[] all = [.. FathomConfiguration.Targets(Config(Deployment).GetSection("Fathom"))];
+        SnmpTarget[] all = [.. FathomConfiguration.Declared(Config(Deployment).GetSection("Fathom"))];
 
         Assert.Equal(["core-1", "10.0.0.2", "edge-1"], all.Select(t => t.Name));
     }
@@ -628,7 +628,7 @@ public class ConfigurationTests
                 "edge-1": { "Community": "edge-ro" } } } } } }
             """).GetSection("Fathom"));
 
-        Dictionary<string, SnmpTarget> targets = FathomConfiguration.Targets(bound).ToDictionary(target => target.Name);
+        Dictionary<string, SnmpTarget> targets = FathomConfiguration.Declared(bound).ToDictionary(target => target.Name);
 
         Assert.Equal(["10.0.0.2", "core-1", "edge-1"], targets.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(new IPEndPoint(IPAddress.Parse("10.0.0.1"), 161), targets["core-1"].EndPoint);
@@ -735,5 +735,5 @@ public class ConfigurationTests
     }
 
     private static SnmpTarget[] Targets(IFathomNode _)
-        => [.. FathomConfiguration.Targets(Config(Deployment).GetSection("Fathom"))];
+        => [.. FathomConfiguration.Declared(Config(Deployment).GetSection("Fathom"))];
 }

@@ -21,8 +21,8 @@ public sealed class HostingTests
     {
         ["Fathom:Environments:lab:Interval"] = "00:00:10",
         ["Fathom:Environments:lab:Scopes:dc-a:Targets:core-1:Address"] = "10.0.0.1",
-        ["Fathom:Channels:uplink:Address"] = "10.0.0.254",
-        ["Fathom:Channels:uplink:Community"] = "private",
+        ["Fathom:Targets:uplink:Address"] = "10.0.0.254",
+        ["Fathom:Targets:uplink:Community"] = "private",
         ["Fathom:Agents:sim:Bind"] = "127.0.0.1:0",
         ["Fathom:Environments:lab:Variables:0:Objects:0"] = "sysUpTime.0",
     };
@@ -52,7 +52,7 @@ public sealed class HostingTests
         // And it follows the host's configuration, the way everything bound to it does.
         builder.Configuration["Fathom:Environments:lab:Scopes:dc-a:Targets:core-2:Address"] = "10.0.0.2";
         ((IConfigurationRoot)builder.Configuration).Reload();
-        Assert.Equal(["core-1", "core-2"], environment.Targets.Select(target => target.Name));
+        Assert.Equal(["core-1", "core-2", "uplink"], environment.Targets.Select(target => target.Name));   // uplink is the default environment's
         await host.StopAsync();
     }
 
@@ -82,7 +82,7 @@ public sealed class HostingTests
 
         Assert.Equal("10.0.0.254", host.Services.GetRequiredKeyedService<ISnmpChannel>("uplink").Target.ResolvedEndPoint.Address.ToString());
         Assert.Equal("core-1", host.Services.GetRequiredKeyedService<IFathomTargetNode>("core-1").Target.Name);
-        Assert.Contains("no channel profile named 'nowhere'", Assert.Throws<InvalidOperationException>(() => host.Services.GetRequiredKeyedService<ISnmpChannel>("nowhere")).Message, StringComparison.Ordinal);
+        Assert.Contains("no target named 'nowhere'", Assert.Throws<InvalidOperationException>(() => host.Services.GetRequiredKeyedService<ISnmpChannel>("nowhere")).Message, StringComparison.Ordinal);
         await host.StopAsync();
     }
 

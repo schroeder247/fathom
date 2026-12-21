@@ -66,7 +66,7 @@ Fathom:
 `Where` takes the selection as text, as here, so a file can say it too; `Where(t => t.Tag("role") == "core")` selects
 the same as a lambda, which only code can hold.
 
-| On a named section (`snmp.Environments`, `.Watches`, `.Policies`, `.Channels`, `.Receivers`, `.Agents`) | Returns | Meaning |
+| On a named section (`snmp.Environments`, `.Targets`, `.Watches`, `.Policies`, `.Receivers`, `.Agents`) | Returns | Meaning |
 | --- | --- | --- |
 | `Add(name, configure)` | the section | a row, configured; a second call with the name continues it (the `AddHttpClient` rule) |
 | `Add(name)` | the row | the handle, to descend from later: `var hq = acme.Scopes.Add("hq");` |
@@ -74,7 +74,7 @@ the same as a lambda, which only code can hold.
 
 | Verb on `FathomConfiguration` | Writes | Meaning |
 | --- | --- | --- |
-| `Environment(name, configure)` · `Watch(name, configure)` · `Policy(name, configure)` · `Channel(name, configure)` · `Receiver(name, configure)` · `Agent(name, configure)` | the section's row | the same rows as the properties reach, as verbs that keep the root, so one expression can say a whole configuration |
+| `Environment(name, configure)` · `Watch(name, configure)` · `Policy(name, configure)` · `Target(name, address, configure)` · `Receiver(name, configure)` · `Agent(name, configure)` | the section's row | the same rows as the properties reach, as verbs that keep the root, so one expression can say a whole configuration |
 | `AddUser(name, auth, authPassword, priv, privPassword)` | `Security:Users` | a USM user a v3 target may name |
 | `WithSecurity(configure)` · `WithMibs(configure)` · `WithExchange(configure)` · `WithLogging(configure)` | the section | the root's own sections |
 
@@ -125,16 +125,15 @@ the same as a lambda, which only code can hold.
 | `Deny()` | `Effect: Deny` |
 | `Audit(message, level)` | `Effect: Audit`, `Log` |
 
-| Verb on `SnmpChannelProfileOptions` · `SnmpReceiverOptions` · `SnmpAgentOptions` · `FathomLoggingOptions` | Writes |
+| Verb on `SnmpReceiverOptions` · `SnmpAgentOptions` · `FathomLoggingOptions` | Writes |
 | --- | --- |
-| `WithAddress`, `WithCommunity`, `WithVersion`, `WithUser`, `WithChannel`, `WithLogging` | a profile's words |
 | `WithBind(bind)`, `WithBuffer(capacity, whenFull)` | a receiver's `Bind`, `Buffer` and `WhenFull` |
 | `WithBind(bind)`, `WithCommunity`, `WithWriteCommunity`, `WithWriteUsers`, `WithServes(path)`, `WithEngineId`, `WithConcurrency` | an agent's words |
 | `WithLevel`, `WithKind(kind, level)`, `WithProvider(alias, level)`, `WithBuffer(level)` | `Level`, `Kinds[kind]`, `Providers[alias]`, `Buffer` |
 
 The reach words cascade: `Community`, `User`, `Timeout`, `Retries`, `Breaker`, `Deadline`, `InFlight` and
 `Rate` at the environment reach every device beneath, a scope's word wins over the environment's, a device's
-own over its scope's. `FathomConfiguration.Targets(configuration)` shows the cascade's result as `SnmpTarget`
+own over its scope's. `FathomConfiguration.Declared(configuration)` shows the cascade's result as `SnmpTarget`
 records, exactly as the tree settles them — policies applied.
 
 ## Realising a configuration

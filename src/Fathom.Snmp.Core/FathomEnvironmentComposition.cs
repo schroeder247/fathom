@@ -21,7 +21,7 @@ namespace Fathom;
 /// </para>
 /// <para>
 /// <b>One walk settles a device, and everything reads it.</b> The tree, the list of a configuration's targets
-/// (<see cref="FathomConfiguration.Targets(FathomConfiguration)"/>) and the validator all walk the graph through
+/// (<see cref="FathomConfiguration.Declared(FathomConfiguration)"/>) and the validator all walk the graph through
 /// <see cref="Walk"/>: the reach words cascade (<see cref="SnmpReach"/>), the policies in force apply
 /// (<see cref="FathomPolicies"/>), the watches in force are decided, and a target declared twice in one address
 /// space — the same name on the same conversation — is composed once. There is no second walk to disagree with the first.
@@ -178,9 +178,9 @@ public static class FathomEnvironmentComposition
                 // The tree: every environment, its scopes and its targets, each target settled by the one walk.
                 FathomConfigurationSection.Environments => () => environments = Walk(options, context, Target),
 
-                // Named profiles are minted on demand by ISnmpChannelFactory, not polled: a profile is a
-                // way to reach a device, not a declaration that the environment watches it.
-                FathomConfigurationSection.Channels => MintedOnDemand,
+                // The top-level targets are the default environment's, folded there when the graph was bound
+                // (FathomConfiguration.Fold), so the Environments arm walks them.
+                FathomConfigurationSection.Targets => FoldedIntoTheDefaultEnvironment,
 
                 // A receiver owns a bound socket and is a stream in its own right, not a node of the polled
                 // tree: nothing is beneath it and no plan travels to it. ISnmpNotificationReceiverFactory
@@ -216,7 +216,7 @@ public static class FathomEnvironmentComposition
         // Named, rather than a discard arm, so the reason is in the code and a future section cannot fall
         // into it by accident.
         static void ComposedWithTheMib() { }
-        static void MintedOnDemand() { }
+        static void FoldedIntoTheDefaultEnvironment() { }
         static void AlreadyFolded() { }
         static void AppliedWhereAssigned() { }
         static void BoundSeparately() { }
@@ -330,6 +330,8 @@ public static class FathomEnvironmentComposition
     /// </summary>
     internal static IReadOnlyList<FathomEnvironment> Walk(FathomConfiguration options, Composing context, Func<SnmpSettled, Composing, FathomTargetNode?> leaf)
     {
+        // A graph written without the container -- by hand, then composed -- folds its top-level targets here.
+        FathomConfiguration.Fold(options);
         List<FathomEnvironment> environments = [];
         foreach ((string key, FathomEnvironmentOptions environment) in options.Environments)
         {

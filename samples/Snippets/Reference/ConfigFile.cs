@@ -225,15 +225,14 @@ internal static class ConfigFile
         return configuration;
     }
 
-    [ConfigurationExample("config-file-channels")]
-    public static FathomConfiguration Channels()
+    [ConfigurationExample("config-file-targets")]
+    public static FathomConfiguration Targets()
     {
-        #region config-file-channels
+        #region config-file-targets
         FathomConfiguration configuration = new FathomConfiguration()
-            .Channel("lab-core-1", profile => profile
-                .WithAddress("127.0.0.1:18161")
+            .Target("lab-core-1", "127.0.0.1:18161", target => target
                 .WithCommunity("public")
-                .WithChannel(channel => channel.WithTimeout(TimeSpan.FromSeconds(1))));
+                .WithTimeout(TimeSpan.FromSeconds(1)));
         #endregion
         return configuration;
     }

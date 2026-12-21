@@ -139,11 +139,11 @@ public sealed class CascadeCandidateTests
         const int Targets = 2000;
         IConfiguration configuration = Configuration(Targets);
         FathomConfiguration graph = FathomConfiguration.Bind(configuration.GetSection("Fathom"));
-        _ = FathomConfiguration.Targets(graph).Count();                                        // warm both: JIT is not the cost being compared
+        _ = FathomConfiguration.Declared(graph).Count();                                        // warm both: JIT is not the cost being compared
         _ = Bound(configuration, 0);
 
         long incumbentAt = Stopwatch.GetTimestamp();
-        int settled = FathomConfiguration.Targets(graph).Count();
+        int settled = FathomConfiguration.Declared(graph).Count();
         TimeSpan incumbent = Stopwatch.GetElapsedTime(incumbentAt);
 
         long candidateAt = Stopwatch.GetTimestamp();

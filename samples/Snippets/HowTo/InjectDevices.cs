@@ -76,9 +76,9 @@ internal static class InjectDevices
     public static void Outside(IServiceCollection services)
     {
         #region inject-devices-outside
-        services.AddSnmpClient<AcmeFanMib.Client>("bench", target => target.Address = "10.9.0.5")   // [FromKeyedServices("bench")] AcmeFanMib.Client
+        services.AddSnmpClient<AcmeFanMib.Client>("bench", "10.9.0.5")     // [FromKeyedServices("bench")] AcmeFanMib.Client
             .AddDecorator(channel => channel.AsReadOnly());
-        services.AddSnmpChannel("uplink", target => target.Address = "10.0.0.254");                  // [FromKeyedServices("uplink")] ISnmpChannel
+        services.AddSnmpTarget("uplink", "10.0.0.254");                      // [FromKeyedServices("uplink")] ISnmpChannel
         #endregion
     }
 

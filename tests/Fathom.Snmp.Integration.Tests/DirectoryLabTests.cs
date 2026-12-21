@@ -128,11 +128,11 @@ public sealed class DirectoryLabTests(ITestOutputHelper output)
         Assert.Equal("globex-ro", bound.Environments["globex"].Community);
         Assert.Equal("rtr-ro", Assert.Single(bound.Environments["globex"].Targets).Value.Community);   // its own word beats the level's
 
-        SnmpTarget core = FathomConfiguration.Targets(bound).Single(target => target.Name == "core-01");
+        SnmpTarget core = FathomConfiguration.Declared(bound).Single(target => target.Name == "core-01");
         Assert.Equal("10.40.0.1", core.ResolvedEndPoint.Address.ToString());
         Assert.Equal("acme-ro", core.Community.Reveal());                                     // two levels up, through the tree
         Assert.Equal("core", core.Tag("role"));
         Assert.Equal("dc-a", core.Tag("site"));
-        output.WriteLine($"{FathomConfiguration.Targets(bound).Count()} devices, {bound.Environments.Count} environments");
+        output.WriteLine($"{FathomConfiguration.Declared(bound).Count()} devices, {bound.Environments.Count} environments");
     }
 }

@@ -48,7 +48,7 @@ foreach (FathomConfigurationSection section in FathomConfigurationSections.InOrd
         FathomConfigurationSection.Mibs => $"{options.Mibs?.Directories.Count ?? 0} director(ies), {options.Mibs?.Modules.Count ?? 0} module(s)",
         FathomConfigurationSection.Policies => $"{options.Policies.Count}: {string.Join(", ", options.Policies.Select(p => $"{p.Key} ({p.Value.Effect})"))}",
         FathomConfigurationSection.Environments => $"{options.Environments.Count}: {string.Join(", ", options.Environments.Select(e => $"{e.Key} ({e.Value.Scopes.Count} scope(s))"))}",
-        FathomConfigurationSection.Channels => $"{options.Channels.Count}: {string.Join(", ", options.Channels.Keys)}",
+        FathomConfigurationSection.Targets => $"{options.Targets.Count}: {string.Join(", ", options.Targets.Keys)}",
         FathomConfigurationSection.Receivers => $"{options.Receivers.Count}: {string.Join(", ", options.Receivers.Select(r => $"{r.Key} @ {r.Value.Bind}, buffer {r.Value.Buffer} {r.Value.WhenFull}"))}",
         FathomConfigurationSection.Agents => $"{options.Agents.Count}: {string.Join(", ", options.Agents.Select(a => $"{a.Key} @ {a.Value.Bind}"))}",
         FathomConfigurationSection.Watches => $"{options.Watches.Count}: {string.Join(", ", options.Watches.Select(w => $"{w.Key} (where {w.Value.Where ?? "every sample"}, {w.Value.Rules.Count} rule(s))"))}",
@@ -77,7 +77,7 @@ builder.Configuration.SetBasePath(AppContext.BaseDirectory).AddYamlFile(Path.Get
 // Secrets as files: a directory where each file is one key, the way Docker and Kubernetes mount secrets and
 // systemd's LoadCredential drops credentials -- here the operator community for vault-1, overriding the YAML.
 string secrets = Directory.CreateTempSubdirectory("fathom-secrets-").FullName;
-await File.WriteAllTextAsync(Path.Combine(secrets, "Fathom__Channels__lab-core-1__Community"), "public");   // the YAML holds a placeholder the device refuses
+await File.WriteAllTextAsync(Path.Combine(secrets, "Fathom__Targets__lab-core-1__Community"), "public");   // the YAML holds a placeholder the device refuses
 builder.Configuration.AddKeyPerFile(secrets, optional: false);
 builder.Services
     .AddFathom()                                                                        // the host's Fathom section, followed as the host reloads it
@@ -125,11 +125,11 @@ await using (FathomMonitor monitor = environment.Where(t => t.Name != "vault-1")
 foreach ((string leaf, DateTimeOffset at) in firstTick.OrderBy(p => p.Value))
     Print($"{leaf,-30} first tick at +{(at - started).TotalSeconds:0.00}s");
 
-Layer("8. The named channel profile, a keyed service — a way to reach a device, not a declaration that it is watched; its community came from a secret file");
+Layer("8. A device by its name, a keyed service — declared outside any environment, so no variable pulls it; its community came from a secret file");
 ISnmpChannel labCore1 = services.GetRequiredKeyedService<ISnmpChannel>("lab-core-1");
-SnmpVariableSet viaProfile = await labCore1.ReadAsync(["sysName"]);
-Print($"lab-core-1 -> {labCore1.Target.EndPoint}, timeout {labCore1.Target.Timeout.TotalSeconds}s, community {labCore1.Target.Community} (redacted on its own): sysName.0 = {viaProfile.Get<string>("sysName")}");
-Print($"the secret file overrode the YAML's placeholder: {services.GetRequiredService<IConfiguration>()["Fathom:Channels:lab-core-1:Community"] == "public"} (the read above answered only because it did)");
+SnmpVariableSet viaName = await labCore1.ReadAsync(["sysName"]);
+Print($"lab-core-1 -> {labCore1.Target.EndPoint}, timeout {labCore1.Target.Timeout.TotalSeconds}s, community {labCore1.Target.Community} (redacted on its own): sysName.0 = {viaName.Get<string>("sysName")}");
+Print($"the secret file overrode the YAML's placeholder: {services.GetRequiredService<IConfiguration>()["Fathom:Targets:lab-core-1:Community"] == "public"} (the read above answered only because it did)");
 
 Layer("9. The receiver the configuration declares, opened when the host started, resolved by its name");
 ISnmpNotificationReceiver traps = services.GetRequiredKeyedService<ISnmpNotificationReceiver>("traps");

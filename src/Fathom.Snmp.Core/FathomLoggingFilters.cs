@@ -23,8 +23,6 @@ internal sealed class FathomLoggingFilters(IOptionsMonitor<FathomConfiguration> 
         // The context's word covers every category; an environment's covers its subtree, by the path prefix.
         Add(filters, configuration.Logging, null);
         foreach ((string name, FathomEnvironmentOptions environment) in configuration.Environments) Scope(filters, environment, environment.Name ?? name);
-        foreach ((string name, SnmpChannelProfileOptions profile) in configuration.Channels)
-            Add(filters, profile.Logging, profile.Name ?? name, [FathomLogKind.Wire]);
     }
 
     private static void Scope(LoggerFilterOptions filters, IFathomScopeWords scope, string path)

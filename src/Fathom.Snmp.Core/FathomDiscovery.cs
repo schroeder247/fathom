@@ -197,7 +197,7 @@ public sealed class FathomDiscovery : IDisposable
         if (await ResolveAsync(service, CancellationToken.None).ConfigureAwait(false)) _changed?.Invoke();
     }
 
-    /// <summary>Every service the configuration names, at whatever depth -- and every host name a target or a profile is addressed by, which resolves the same way.</summary>
+    /// <summary>Every service the configuration names, at whatever depth -- and every host name a target is addressed by, which resolves the same way.</summary>
     /// <param name="configuration">The configuration.</param>
     public static IEnumerable<string> Services(FathomConfiguration configuration)
     {
@@ -208,9 +208,6 @@ public sealed class FathomDiscovery : IDisposable
             foreach ((string key, SnmpTargetOptions target) in level.Targets)
                 if (Host(target.AddressOr(key), target.Channel?.Port) is { } host) yield return host;
         }
-
-        foreach (SnmpChannelProfileOptions profile in configuration.Channels.Values)
-            if (Host(profile.Address, profile.Channel?.Port) is { } host) yield return host;
 
         static string? Host(string? address, int? port)
         {

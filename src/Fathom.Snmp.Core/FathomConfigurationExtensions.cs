@@ -53,7 +53,7 @@ public static class FathomConfigurationExtensions
     // ── a named section: add a row, or continue one ──────────────────────────────────────────────
 
     /// <summary>
-    /// A row of a named section, configured: an environment, a watch, a policy, a channel profile, a receiver,
+    /// A row of a named section, configured: an environment, a watch, a policy, a receiver,
     /// an agent. A second call with the same name continues that row — the <c>AddHttpClient</c> rule —
     /// because the name is the key and the dictionary is what says so.
     /// </summary>
@@ -148,9 +148,21 @@ public static class FathomConfigurationExtensions
         return Set(resilience, o => o.Strategies = o.Strategies is { } already ? builder => { already(builder); strategies(builder); } : strategies);
     }
 
-    /// <summary>A channel profile, by name: a way to reach a device, minted on demand, not polled.</summary>
-    public static FathomConfiguration Channel(this FathomConfiguration configuration, string name, Action<SnmpChannelProfileOptions> configure)
-        => Set(configuration, o => o.Channels.Add(name, configure));
+    /// <summary>
+    /// A device by name, without an environment — writes the top-level <c>Targets</c>, the shorthand for the
+    /// <see cref="FathomConfiguration.DefaultEnvironment"/>'s: <c>snmp.Target("bench", "10.0.0.5")</c>.
+    /// </summary>
+    /// <param name="configuration">The graph.</param>
+    /// <param name="name">What an operator calls it.</param>
+    /// <param name="address">Where it is: <c>host</c>, <c>host:port</c>, or <c>[::1]:161</c>.</param>
+    /// <param name="configure">Its own words, if it has any.</param>
+    public static FathomConfiguration Target(this FathomConfiguration configuration, string name, string address, Action<SnmpTargetOptions>? configure = null)
+        => Set(configuration, o =>
+        {
+            if (!o.Targets.TryGetValue(name, out SnmpTargetOptions? target)) o.Targets[name] = target = NewTarget(name, address, null);
+            else target.Address = string.Equals(address, name, StringComparison.OrdinalIgnoreCase) ? string.Empty : address ?? string.Empty;
+            configure?.Invoke(target);
+        });
 
     /// <summary>A notification receiver, by name.</summary>
     public static FathomConfiguration Receiver(this FathomConfiguration configuration, string name, Action<SnmpReceiverOptions> configure)
@@ -548,28 +560,10 @@ public static class FathomConfigurationExtensions
     public static FathomPolicyAddOptions Variable(this FathomPolicyAddOptions add, string @object, Action<SnmpVariableOptions>? configure = null)
         => Set(add, o => o.Variables.Add(NewVariable(@object, configure)));
 
-    // ── a channel block, a channel profile, a receiver, an agent, the logging ────────────────────
+    // ── a channel block, a receiver, an agent, the logging ────────────────────
 
     /// <summary>Which port, when the address does not carry one.</summary>
     public static SnmpChannelOptions WithPort(this SnmpChannelOptions channel, int port) => Set(channel, o => o.Port = port);
-
-    /// <summary>Where the profile's device is: <c>host</c>, <c>host:port</c>, or <c>[::1]:161</c>.</summary>
-    public static SnmpChannelProfileOptions WithAddress(this SnmpChannelProfileOptions profile, string address) => Set(profile, o => o.Address = address);
-
-    /// <summary>A conversation fact of this profile's channel.</summary>
-    public static SnmpChannelProfileOptions WithChannel(this SnmpChannelProfileOptions profile, Action<SnmpChannelOptions> configure) => Set(profile, o => configure(o.Channel ??= new SnmpChannelOptions()));
-
-    /// <summary>The community this profile's channel speaks.</summary>
-    public static SnmpChannelProfileOptions WithCommunity(this SnmpChannelProfileOptions profile, string community) => Set(profile, o => o.Community = community);
-
-    /// <summary>The protocol version this profile's channel speaks.</summary>
-    public static SnmpChannelProfileOptions WithVersion(this SnmpChannelProfileOptions profile, SnmpVersion version) => Set(profile, o => o.Version = version);
-
-    /// <summary>The USM user this profile's channel speaks as.</summary>
-    public static SnmpChannelProfileOptions WithUser(this SnmpChannelProfileOptions profile, string user) => Set(profile, o => o.User = user);
-
-    /// <summary>This profile's logging policy — its wire.</summary>
-    public static SnmpChannelProfileOptions WithLogging(this SnmpChannelProfileOptions profile, Action<FathomLoggingOptions> configure) => Set(profile, o => configure(o.Logging ??= new FathomLoggingOptions()));
 
     /// <summary>Where the receiver listens: <c>host</c>, <c>host:port</c>, or <c>[::]:162</c>.</summary>
     public static SnmpReceiverOptions WithBind(this SnmpReceiverOptions receiver, string bind) => Set(receiver, o => o.Bind = bind);
