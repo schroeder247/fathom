@@ -1,0 +1,56 @@
+-- A vendor module that states its own conformance: two object groups and the compliance that mandates both.
+-- Compiled by [assembly: MibModules] in MibCompilationTests.cs; the context's MIB is never given it (beta MIB-004/005).
+ACME-CONF-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, Integer32, enterprises
+        FROM SNMPv2-SMI
+    MODULE-COMPLIANCE, OBJECT-GROUP
+        FROM SNMPv2-CONF;
+
+acmeConfMIB MODULE-IDENTITY
+    LAST-UPDATED "202612210000Z"
+    ORGANIZATION "Acme Networks"
+    CONTACT-INFO "noc@example.invalid"
+    DESCRIPTION  "The conformance an Acme agent states."
+    ::= { enterprises 99999 11 }
+
+acmeConfObjects     OBJECT IDENTIFIER ::= { acmeConfMIB 1 }
+acmeConfConformance OBJECT IDENTIFIER ::= { acmeConfMIB 2 }
+acmeConfGroups      OBJECT IDENTIFIER ::= { acmeConfConformance 1 }
+acmeConfCompliances OBJECT IDENTIFIER ::= { acmeConfConformance 2 }
+
+acmeConfTemperature OBJECT-TYPE
+    SYNTAX      Integer32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "How warm the chassis is."
+    ::= { acmeConfObjects 1 }
+
+acmeConfSerial OBJECT-TYPE
+    SYNTAX      Integer32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The chassis serial number."
+    ::= { acmeConfObjects 2 }
+
+acmeConfChassisGroup OBJECT-GROUP
+    OBJECTS     { acmeConfTemperature }
+    STATUS      current
+    DESCRIPTION "The chassis."
+    ::= { acmeConfGroups 1 }
+
+acmeConfIdentityGroup OBJECT-GROUP
+    OBJECTS     { acmeConfSerial }
+    STATUS      current
+    DESCRIPTION "Who the chassis is."
+    ::= { acmeConfGroups 2 }
+
+acmeConfCompliance MODULE-COMPLIANCE
+    STATUS      current
+    DESCRIPTION "An Acme agent implements both groups."
+    MODULE
+        MANDATORY-GROUPS { acmeConfChassisGroup, acmeConfIdentityGroup }
+    ::= { acmeConfCompliances 1 }
+
+END

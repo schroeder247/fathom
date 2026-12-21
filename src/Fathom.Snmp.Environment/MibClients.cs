@@ -69,7 +69,7 @@ public static class MibClients
         ArgumentNullException.ThrowIfNull(node);
         if (node.Target.Implements<T>()) return true;
         while (node is FathomDecoratedTargetNode decorated) node = decorated.Undecorated;
-        return node is FathomTargetNode { Answered: { } answered } && MibConformances.Answers(answered, MibConformances.Of<T>(), SnmpMib.Default);
+        return node is FathomTargetNode { Answered: { } answered } && MibConformances.Answers(answered, MibConformances.Of<T>());
     }
 
     /// <summary>

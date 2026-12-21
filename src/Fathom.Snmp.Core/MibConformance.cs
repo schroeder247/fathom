@@ -33,7 +33,7 @@ public sealed class MibConformanceAttribute(
     string name,
     [SuppressMessage("Design", "CA1019:Define accessors for attribute arguments", Justification = "exposed parsed, as Oid")] string oid,
     string module,
-    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type client,
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] Type client,
     params string[] members) : Attribute
 {
     /// <summary>The group's or compliance's descriptor.</summary>
@@ -46,7 +46,7 @@ public sealed class MibConformanceAttribute(
     public string Module { get; } = module;
 
     /// <summary>The module's generated client.</summary>
-    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)]
     public Type Client { get; } = client;
 
     /// <summary>What it names: a group's objects, a compliance's mandatory groups.</summary>
@@ -81,17 +81,42 @@ public static class MibConformances
     public static bool Implements<T>(this SnmpTarget target) where T : class, IMibConformance
     {
         ArgumentNullException.ThrowIfNull(target);
-        return target.Identity is { } identity && identity.Conformance.Contains(Of<T>().Name);
+        if (target.Identity is not { } identity) return false;
+        MibConformanceAttribute stated = Of<T>();
+        if (identity.Conformance.Contains(stated.Name)) return true;
+
+        // What the device listed, read against the module that states T (beta MIB-004): a vendor's compliance in its
+        // sysORTable claims its groups although the context's MIB was never given the vendor's module.
+        SnmpMib own = Own(stated);
+        var claimed = System.Collections.Immutable.ImmutableSortedSet.CreateBuilder<string>(StringComparer.Ordinal);
+        foreach ((Oid id, _) in identity.Capabilities)
+            if (own.Find(id) is { } node) SnmpIdentification.Claimed(node, own, claimed);
+        return claimed.Contains(stated.Name);
     }
 
     // A group is answered for once any object it collects has been; a compliance once every object group it mandates
     // is. A notification group is sent, never read, so reads cannot answer for it and it does not hold a compliance back.
-    internal static bool Answers(SnmpAnsweredObjects answered, MibConformanceAttribute stated, SnmpMib mib)
+    // Judged by the module that states it, then the SDK's own corpus (beta MIB-005: a vendor compliance was looked up in
+    // SnmpMib.Default alone, found as nothing, and never learned), with what was answered unnamed named by that module.
+    internal static bool Answers(SnmpAnsweredObjects answered, MibConformanceAttribute stated)
     {
-        if (mib.Find(stated.Oid) is not { Kind: MibNodeKind.ModuleCompliance }) return stated.Members.Any(answered.Contains);
-        MibNode[] groups = [.. stated.Members.Select(mib.Find).OfType<MibNode>().Where(group => group.Kind is MibNodeKind.ObjectGroup)];
-        return groups.Length > 0 && groups.All(group => group.Members.Any(answered.Contains));
+        SnmpMib own = Own(stated);
+        MibNode? Find(string name) => own.Find(name) ?? SnmpMib.Default.Find(name);
+        HashSet<string> named = answered.Named(own);
+        bool Answered(string member) => answered.Contains(member) || named.Contains(member);
+
+        if (Find(stated.Name) is not { Kind: MibNodeKind.ModuleCompliance }) return stated.Members.Any(Answered);
+        MibNode[] groups = [.. stated.Members.Select(Find).OfType<MibNode>().Where(group => group.Kind is MibNodeKind.ObjectGroup)];
+        return groups.Length > 0 && groups.All(group => group.Members.Any(Answered));
     }
+
+    private static readonly ConcurrentDictionary<Type, SnmpMib> Modules = new();
+
+    // The module that states a conformance, as its own nodes: what its generated client says it reads.
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The client type is the attribute's, annotated to keep its public properties; Definition is one the emitter always writes.")]
+    private static SnmpMib Own(MibConformanceAttribute stated)
+        => Modules.GetOrAdd(stated.Client, static client =>
+            new SnmpMib(client.GetProperty("Definition", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as MibModuleReference ?? (IEnumerable<MibNode>)[]));
 }
 
 /// <summary>
@@ -107,14 +132,25 @@ internal sealed class SnmpAnsweredObjects
     /// <param name="name">The object's descriptor.</param>
     public bool Contains(string name) => _objects.ContainsKey(name);
 
+    // What answered and the node's MIB could not name as an object type -- a vendor module's objects, read before (or without) the context
+    // being given the module -- by the instance less its last arc: the object itself for a scalar, and one entry per column
+    // for a table with a single-arc index, rather than one per row.
+    private readonly ConcurrentDictionary<Oid, byte> _unnamed = new();
+
     /// <summary>Note a sample: a value for an object type the MIB defines is that object answered.</summary>
     /// <param name="sample">The sample, named.</param>
     public SnmpVariableSample Note(SnmpVariableSample sample)
     {
-        if (sample is { Failure: null, Definition: { Kind: MibNodeKind.Scalar or MibNodeKind.Column } definition } && !sample.Value.IsException)
-            _objects.TryAdd(definition.Name, 0);
+        if (sample.Failure is not null || sample.Value.IsException) return sample;
+        if (sample.Definition is { Kind: MibNodeKind.Scalar or MibNodeKind.Column } definition) _objects.TryAdd(definition.Name, 0);
+        else if (sample.Object.Oid.Length > 1) _unnamed.TryAdd(sample.Object.Oid[..^1], 0);   // named by nothing, or only by a node above it
         return sample;
     }
+
+    /// <summary>The objects answered unnamed that <paramref name="mib"/> names.</summary>
+    /// <param name="mib">A module's own nodes.</param>
+    public HashSet<string> Named(SnmpMib mib)
+        => [.. _unnamed.Keys.Select(mib.Find).OfType<MibNode>().Where(node => node.Kind is MibNodeKind.Scalar or MibNodeKind.Column).Select(node => node.Name)];
 
     /// <summary>Reads through <paramref name="source"/>, noted here; a channel stays a channel.</summary>
     /// <param name="source">What the node reads through, already naming by its MIB.</param>

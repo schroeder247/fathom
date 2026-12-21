@@ -230,7 +230,8 @@ if (core.TryAs(out IfMib.IIfGeneralInformationGroup? interfaces))               
 implements the interface. A device that has not been identified, and has not answered anything yet, implements
 nothing. The interface's
 `[MibConformance]` attribute carries the group's name, OID, module and members, which `MibConformances.Of<T>()`
-returns.
+returns. The interface is enough on its own: a vendor's group or compliance is judged by its own module's nodes, so
+the context's MIB does not have to be given the module first.
 
 A policy selects by the same names in text: `When: Implements("ifCompliance3")` picks the devices that claimed the
 compliance when they were identified, and `Implements("ifGeneralInformationGroup")` picks those that claimed the group

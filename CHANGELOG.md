@@ -510,7 +510,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   heading nothing could link to, a `ConvertTo-SnmpUsmKey` example that passed a string where a `SecureString` binds,
   and install pages that promised installers on the current alpha, which predates them. The release workflow pushed the
   container image as `ghcr.io/<owner>/fathom`; it is `fathom-snmp`, as every page says.
-
+- **A vendor column is the type its convention is** (beta MIB-002, MIB-003). A column typed by a convention that another
+  `.mib` file of the build defines (`FnIndex`, `ArubaAPStatus`), or that the module imports from SNMPv2-TC and no file
+  given defines (`RowStatus`, `StorageType`, `InetAddressType`), was a `string?` holding the number in the build, and
+  `RowStatus` was in the run-time compiler too; it is now the `int` or the enum, as the wire carries it. Compiled MIB
+  assemblies are compiled again (emitter version 6).
+- **`Implements<T>` and `TryAs<T>` work for a vendor module the context was never given** (beta MIB-004, MIB-005). A
+  vendor compliance in a device's `sysORTable` now claims its groups, a vendor group is learned from its objects'
+  answers, and a vendor compliance once every group it mandates has answered; each was always false unless the module
+  had been folded into the context's MIB by hand, and a vendor compliance was never learned at all. A generated module's
+  group and compliance nodes now carry their `Members`.
 - **A MIB with a definition the parser cannot read no longer imports as if it were whole** (beta SEC-012, MIB-009). An
   OID assignment not written `::= { parent n }` (`::= goodMib 1 }`) used to define nothing, in silence, or take the next
   object's OID; a brace never closed swallowed the object after it. Each is now a diagnostic at its line, naming the

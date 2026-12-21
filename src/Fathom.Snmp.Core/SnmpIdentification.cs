@@ -111,7 +111,7 @@ public static class SnmpIdentification
 
     // RFC 2580: what one sysORID claims. A group or a compliance is itself, a compliance also every group it mandates, an
     // agent's capabilities statement every group it includes, and a module's identity every group and compliance of it.
-    private static void Claimed(MibNode node, SnmpMib mib, ImmutableSortedSet<string>.Builder conformance)
+    internal static void Claimed(MibNode node, SnmpMib mib, ImmutableSortedSet<string>.Builder conformance)
     {
         switch (node.Kind)
         {

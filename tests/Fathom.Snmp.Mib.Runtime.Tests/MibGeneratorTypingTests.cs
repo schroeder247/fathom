@@ -1,0 +1,129 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+extern alias generator;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
+using Xunit;
+using MibSourceGenerator = generator::Fathom.Mib.Generator.MibSourceGenerator;
+
+namespace Fathom.Mib.Runtime.Tests;
+
+/// <summary>
+/// <b>A column is the type its convention is</b>, whichever compiler types it: a convention another file of the folder
+/// defines, and one the module imports from SNMPv2-TC that no file given defines, type the column as the wire carries it.
+/// </summary>
+[Collection(MibCaches.Collection)]
+public sealed class MibGeneratorTypingTests
+{
+    private const string Conventions = """
+        ACME-TYPED-TC DEFINITIONS ::= BEGIN
+        IMPORTS TEXTUAL-CONVENTION FROM SNMPv2-TC Integer32 FROM SNMPv2-SMI;
+        AcmeIndex ::= TEXTUAL-CONVENTION
+            STATUS      current
+            DESCRIPTION "An index."
+            SYNTAX      Integer32 (1..100)
+        AcmeState ::= TEXTUAL-CONVENTION
+            STATUS      current
+            DESCRIPTION "A state."
+            SYNTAX      INTEGER { up(1), down(2) }
+        END
+        """;
+
+    private const string Module = """
+        ACME-TYPED-MIB DEFINITIONS ::= BEGIN
+        IMPORTS OBJECT-TYPE, enterprises FROM SNMPv2-SMI
+                RowStatus FROM SNMPv2-TC
+                AcmeIndex, AcmeState FROM ACME-TYPED-TC;
+        acmeTyped OBJECT IDENTIFIER ::= { enterprises 9989 }
+        acmeTypedTable OBJECT-TYPE
+            SYNTAX      SEQUENCE OF AcmeTypedEntry
+            MAX-ACCESS  not-accessible
+            STATUS      current
+            DESCRIPTION "Rows."
+            ::= { acmeTyped 1 }
+        acmeTypedEntry OBJECT-TYPE
+            SYNTAX      AcmeTypedEntry
+            MAX-ACCESS  not-accessible
+            STATUS      current
+            DESCRIPTION "A row."
+            INDEX       { acmeTypedIndex }
+            ::= { acmeTypedTable 1 }
+        AcmeTypedEntry ::= SEQUENCE { acmeTypedIndex AcmeIndex, acmeTypedState AcmeState, acmeTypedStatus RowStatus }
+        acmeTypedIndex OBJECT-TYPE
+            SYNTAX      AcmeIndex
+            MAX-ACCESS  not-accessible
+            STATUS      current
+            DESCRIPTION "The index."
+            ::= { acmeTypedEntry 1 }
+        acmeTypedState OBJECT-TYPE
+            SYNTAX      AcmeState
+            MAX-ACCESS  read-create
+            STATUS      current
+            DESCRIPTION "The state."
+            ::= { acmeTypedEntry 2 }
+        acmeTypedStatus OBJECT-TYPE
+            SYNTAX      RowStatus
+            MAX-ACCESS  read-create
+            STATUS      current
+            DESCRIPTION "The row's status."
+            ::= { acmeTypedEntry 3 }
+        END
+        """;
+
+    /// <summary>
+    /// The build (beta MIB-002, MIB-003): a convention from the folder's other file and SNMPv2-TC's RowStatus type the
+    /// columns -- an int, and enums -- where every such column was a string.
+    /// </summary>
+    [Fact]
+    public void The_build_types_a_column_by_a_convention_another_file_or_snmpv2_tc_defines()
+    {
+        string generated = Generate(("mibs/ACME-TYPED-TC.mib", Conventions), ("mibs/ACME-TYPED-MIB.mib", Module));
+
+        Assert.Contains("MibColumn<AcmeTypedEntry, int> AcmeTypedIndex", generated, StringComparison.Ordinal);
+        Assert.DoesNotContain("MibColumn<AcmeTypedEntry, string> AcmeTypedState", generated, StringComparison.Ordinal);
+        Assert.DoesNotContain("MibColumn<AcmeTypedEntry, string> AcmeTypedStatus", generated, StringComparison.Ordinal);
+        Assert.Contains("RowStatus", generated[generated.IndexOf("AcmeTypedStatus {", StringComparison.Ordinal)..], StringComparison.Ordinal);
+    }
+
+    /// <summary>The run-time compiler (beta MIB-002): a RowStatus column is the RowStatus enum, not a string holding its number.</summary>
+    [Fact]
+    public void The_run_time_compile_types_a_row_status_column_as_its_enum()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-mib-typed-").FullName;
+        File.WriteAllText(Path.Combine(folder, "ACME-TYPED-TC.mib"), Conventions);
+        string source = Path.Combine(folder, "ACME-TYPED-MIB.mib");
+        File.WriteAllText(source, Module);
+
+        MibAssemblyManifest manifest = new MibAssemblyCompiler().Compile(source);
+        var options = new SnmpMibOptions();
+        options.Assemblies.Add(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source));
+        using MibTypes types = MibTypes.Compose(options);
+
+        Type row = types["ACME-TYPED-MIB"].Class.Assembly.GetExportedTypes().Single(type => type.Name == "AcmeTypedEntry");
+        Assert.Equal(["ACME-TYPED-MIB"], manifest.Modules);
+        Assert.True(IsEnum(row.GetProperty("AcmeTypedStatus")!.PropertyType), row.GetProperty("AcmeTypedStatus")!.PropertyType.Name);
+        Assert.True(IsEnum(row.GetProperty("AcmeTypedState")!.PropertyType), row.GetProperty("AcmeTypedState")!.PropertyType.Name);
+    }
+
+    private static bool IsEnum(Type type) => (Nullable.GetUnderlyingType(type) ?? type).IsEnum;
+
+    private static string Generate(params (string Path, string Text)[] files)
+    {
+        CSharpCompilation compilation = CSharpCompilation.Create("probe",
+            [CSharpSyntaxTree.ParseText("[assembly: Fathom.MibModules(Namespace = \"Vendor\")]", cancellationToken: TestContext.Current.CancellationToken)],
+            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location), MetadataReference.CreateFromFile(typeof(MibModulesAttribute).Assembly.Location)]);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new MibSourceGenerator().AsSourceGenerator()],
+            additionalTexts: [.. files.Select(file => (AdditionalText)new MibText(file.Path, file.Text))]);
+        GeneratorDriverRunResult run = driver.RunGenerators(compilation, TestContext.Current.CancellationToken).GetRunResult();
+        return string.Concat(run.GeneratedTrees.Select(tree => tree.ToString()));
+    }
+
+    private sealed class MibText(string path, string text) : AdditionalText
+    {
+        public override string Path => path;
+
+        public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(text);
+    }
+}

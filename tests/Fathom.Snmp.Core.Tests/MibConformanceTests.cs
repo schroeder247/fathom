@@ -387,6 +387,47 @@ public sealed class MibConformanceTests
         Assert.False(core.Implements<IfMib.IIfCompliance2>());                            // ifStackGroup2 and ifCounterDiscontinuityGroup have not
     }
 
+    /// <summary>
+    /// A vendor's compliance in the device's <c>sysORTable</c> claims its groups by the generated interface alone (beta
+    /// MIB-004): the context's MIB was never given the vendor's module, and the claim used to be lost with it.
+    /// </summary>
+    [Theory]
+    [InlineData("1.3.6.1.4.1.99999.11.2.2.1", true)]     // acmeConfCompliance, which mandates the group
+    [InlineData("1.3.6.1.4.1.99999.11.2.1.1", true)]     // acmeConfChassisGroup itself
+    [InlineData("1.3.6.1.4.1.99999.11", true)]           // the module's identity
+    [InlineData("1.3.6.1.4.1.99999.11.2.1.2", false)]    // acmeConfIdentityGroup: another group of the module
+    public void A_device_implements_a_vendor_group_its_identity_claims(string claimed, bool implements)
+    {
+        SnmpTarget target = new() { Name = "core-1", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161), Identity = Identify(Oid.Parse(claimed)) };
+
+        Assert.Equal(implements, target.Implements<Compiled.AcmeConfMib.IAcmeConfChassisGroup>());
+    }
+
+    /// <summary>
+    /// A device that lists nothing implements a vendor's groups once their objects have answered, and the vendor's
+    /// compliance once every group it mandates has (beta MIB-004, MIB-005), with no MIB given the module.
+    /// </summary>
+    [Fact]
+    public async Task A_device_that_lists_nothing_implements_a_vendor_compliance_once_its_groups_have_answered()
+    {
+        await using ISnmpListener agent = IdentityTests.Twin("core-1")
+            .With(SnmpVariableSet.From([
+                new Varbind(Oid.Parse("1.3.6.1.4.1.99999.11.1.1.0"), SnmpValue.Integer(41)),
+                new Varbind(Oid.Parse("1.3.6.1.4.1.99999.11.1.2.0"), SnmpValue.Integer(7)),
+            ], SnmpMib.Default)).Serve();
+        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        IFathomTargetNode core = context.Environments["lab"].Targets["core-1"];
+
+        await core.GetAsync(["1.3.6.1.4.1.99999.11.1.1.0"]).ToListAsync();
+
+        Assert.True(core.Implements<Compiled.AcmeConfMib.IAcmeConfChassisGroup>());
+        Assert.False(core.Implements<Compiled.AcmeConfMib.IAcmeConfCompliance>());              // acmeConfIdentityGroup has not answered
+
+        await core.GetAsync(["1.3.6.1.4.1.99999.11.1.2.0"]).ToListAsync();
+
+        Assert.True(core.Implements<Compiled.AcmeConfMib.IAcmeConfCompliance>());
+    }
+
     private static SnmpDeviceIdentity Identify(Oid claimed)
         => SnmpIdentification.Identity(
             new SnmpV2Mib.SystemGroup { SysObjectID = Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), SysDescr = "core-1" },
