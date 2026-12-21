@@ -20,9 +20,9 @@ public sealed class MibClientTests
     private static readonly Oid Fan = AcmeFanMib.AcmeFanEntry.Key(2, 5).Index;
 
     // A fan tray as a device serves it, with one object no compiled module defines.
-    private static ISnmpListener FanTray() => SnmpVariableSet.From(
+    private static ISnmpListener FanTray(string chassis = "chassis-7") => SnmpVariableSet.From(
     [
-        new Varbind(AcmeFanMib.AcmeFanChassis.Instance.ToOid(), SnmpValue.OctetString("chassis-7"u8.ToArray())),
+        new Varbind(AcmeFanMib.AcmeFanChassis.Instance.ToOid(), SnmpValue.OctetString(System.Text.Encoding.ASCII.GetBytes(chassis))),
         new Varbind(AcmeFanMib.AcmeFanSpeed.Oid.Concat(Fan), SnmpValue.Gauge32(4200)),
         new Varbind(AcmeFanMib.AcmeFanHealthy.Oid.Concat(Fan), SnmpValue.Integer(2)),
         new Varbind(Oid.Parse("1.3.6.1.4.1.99999.9.0"), SnmpValue.OctetString("rev-b"u8.ToArray())),
@@ -159,6 +159,56 @@ public sealed class MibClientTests
         Assert.Equal("chassis-7", await fan.GetAcmeFanChassisAsync());
         Assert.Equal("acmeFanSpeed.2.5", provider.GetRequiredService<SnmpMib>().Describe(AcmeFanMib.AcmeFanSpeed.Oid.Concat(Fan)));
         Assert.Null(provider.GetService<AcmeFanMib.Client>());                                       // a client names a device; its type alone names none
+    }
+
+    /// <summary>
+    /// <b>SNMP without the tree</b> — <c>AddHttpClient</c>'s place: <c>AddSnmp(…).AddClient&lt;T&gt;()</c> injects a client per
+    /// device the configuration declares, with no tree, plane or hosted service composed, and one client per name for the
+    /// container's life.
+    /// </summary>
+    [Fact]
+    public async Task AddSnmp_alone_injects_a_client_per_declared_device_without_a_tree()
+    {
+        await using ISnmpListener tray = FanTray();
+        var services = new ServiceCollection();
+
+        services.AddSnmp(snmp => snmp.Environment("lab", lab => lab.Scope("dallas", dallas => dallas.Target("fan-1", tray.EndPoint.ToString()))))
+            .AddClient<AcmeFanMib.Client>();
+        await using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        AcmeFanMib.Client fan = provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1");
+
+        Assert.Equal("chassis-7", await fan.GetAcmeFanChassisAsync());
+        Assert.Same(fan, provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1"));
+        Assert.Equal("fan-1", provider.GetRequiredKeyedService<ISnmpChannel>("fan-1").Target.Name);
+        Assert.Null(provider.GetService<FathomEnvironments>());
+        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService));
+        InvalidOperationException unknown = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-9"));
+        Assert.Contains("fan-9", unknown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An injected client is a view of what its name means <i>now</i>: the configuration moves the device, and the client
+    /// a consumer already holds reads the device where it went.
+    /// </summary>
+    [Fact]
+    public async Task A_keyed_client_follows_a_reload_that_moves_its_device()
+    {
+        await using ISnmpListener before = FanTray("chassis-7"), after = FanTray("chassis-9");
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Fathom:Environments:lab:Targets:fan-1:Address"] = before.EndPoint.ToString(),
+        }).Build();
+        var services = new ServiceCollection();
+
+        services.AddSnmp(configuration).AddClient<AcmeFanMib.Client>();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        AcmeFanMib.Client fan = provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1");
+        Assert.Equal("chassis-7", await fan.GetAcmeFanChassisAsync());
+
+        configuration["Fathom:Environments:lab:Targets:fan-1:Address"] = after.EndPoint.ToString();
+        configuration.Reload();
+
+        Assert.Equal("chassis-9", await fan.GetAcmeFanChassisAsync());
     }
 
     /// <summary>
