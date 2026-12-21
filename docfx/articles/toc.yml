@@ -194,6 +194,8 @@
       href: reference/analysis.md
     - name: The estate, from a directory
       href: reference/directory.md
+    - name: Dependency injection
+      href: reference/dependency-injection.md
     - name: Network requirements
       href: reference/network-requirements.md
     - name: Errors and exceptions
