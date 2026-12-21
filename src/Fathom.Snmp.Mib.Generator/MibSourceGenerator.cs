@@ -163,6 +163,11 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         IncrementalValuesProvider<ImmutableArray<SmiRawDefinition>> raw = context.AdditionalTextsProvider
             .Where(static file => file.Path.EndsWith(".mib", StringComparison.OrdinalIgnoreCase))
             .Select(static (file, cancellationToken) => ReadRaw(file, cancellationToken));
+        // The conventions each file defines, so a column typed by one another file defines is its type (beta MIB-003: FnIndex
+        // in FORTINET-CORE-MIB, used by FORTINET-FORTIGATE-MIB, made every such column a string).
+        IncrementalValuesProvider<ImmutableArray<(string Name, string Syntax)>> defined = context.AdditionalTextsProvider
+            .Where(static file => file.Path.EndsWith(".mib", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellationToken) => Conventions(file, cancellationToken));
         IncrementalValuesProvider<MibModuleEmitter.ModuleHook> moduleHooks = context.SyntaxProvider.ForAttributeWithMetadataName(
             "Fathom.MibModuleAttribute",
             static (node, _) => node is Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax,
@@ -179,9 +184,9 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             return (named ?? compilation.AssemblyName ?? string.Empty) + "\n" + (include ?? "*");
         });
 
-        context.RegisterSourceOutput(moduleHooks.Collect().Combine(raw.Collect()).Combine(compileAll), static (production, all3) =>
+        context.RegisterSourceOutput(moduleHooks.Collect().Combine(raw.Collect()).Combine(compileAll).Combine(defined.Collect()), static (production, all4) =>
         {
-            ((ImmutableArray<MibModuleEmitter.ModuleHook> declared, ImmutableArray<ImmutableArray<SmiRawDefinition>> parsed), string? asked) = all3;
+            (((ImmutableArray<MibModuleEmitter.ModuleHook> declared, ImmutableArray<ImmutableArray<SmiRawDefinition>> parsed), string? asked), ImmutableArray<ImmutableArray<(string Name, string Syntax)>> files) = all4;
             string? directory = asked?.Split('\n')[0];
             string include = asked?.Split('\n')[1] ?? "*";
 
@@ -207,7 +212,9 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             if (hooks.Count == 0) return;
 
             ImmutableArray<MibModuleEmitter.Entry> shipped = MibModuleEmitter.Shipped;
-            List<MibModuleEmitter.Entry> all = [.. MibModuleEmitter.Placed(parsed.SelectMany(static module => module), shipped), .. shipped];
+            var conventions = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach ((string name, string syntax) in files.SelectMany(static file => file)) conventions.TryAdd(name, syntax);
+            List<MibModuleEmitter.Entry> all = [.. MibModuleEmitter.Placed(parsed.SelectMany(static module => module), shipped, conventions), .. shipped];
             var corpus = new MibModuleEmitter.CorpusIndex(all);                // indexed once, not once per module
             foreach (MibModuleEmitter.ModuleHook hook in hooks)
             {
@@ -286,6 +293,12 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             diagnostic.Symbol is null ? diagnostic.Message : $"{diagnostic.Symbol}: {diagnostic.Message}",
             file.Path,
             diagnostic.Line is int line ? line - 1 : 0))];
+    }
+
+    private static ImmutableArray<(string Name, string Syntax)> Conventions(AdditionalText file, CancellationToken cancellationToken)
+    {
+        string text = file.GetText(cancellationToken)?.ToString() ?? string.Empty;
+        return [.. SmiParser.ParseModules(text, Source(file.Path)).SelectMany(static module => module.TextualConventions).Select(static convention => (convention.Name, convention.Syntax))];
     }
 
     private static ImmutableArray<SmiRawDefinition> ReadRaw(AdditionalText file, CancellationToken cancellationToken)
