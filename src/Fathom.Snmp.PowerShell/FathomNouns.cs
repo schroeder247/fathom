@@ -1089,7 +1089,7 @@ public abstract class FathomPolicyCmdlet : FathomConfigurationCmdlet
 
     /// <summary>Which devices: <c>Implements("LLDP-MIB")</c>, <c>Tag("role") == "core"</c>, <c>In("10.0.0.0/8")</c>.</summary>
     [Parameter]
-    [PredicateTransformation]
+    [PredicateTransformation(typeof(SnmpTarget))]
     public string? When { get; set; }
 
     /// <summary>Which samples put it in force, for a policy that reacts to what a device reports.</summary>

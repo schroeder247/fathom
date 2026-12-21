@@ -43,7 +43,7 @@ core-1 sysName.0 core-1
 core-2 sysName.0 core-2
 ```
 
-The scope pulls two objects every second; the watch takes only the names. The scriptblock is stored as the configuration's own text, `Object.Name == "sysName.0"`.
+The scope pulls two objects every second; the watch takes only the names. The scriptblock is stored as the configuration's own text, `string.Equals(Object.Name, "sysName.0", StringComparison.OrdinalIgnoreCase)`: -eq ignores case, as it does in the shell.
 
 ### EXAMPLE 2
 ```powershell
@@ -54,7 +54,7 @@ Add-FathomWatch -Name ports -Where { $_.Scope -eq 'dc-a' } -Sinks audit -Rules $
 
 ```Output
 Name  : ports
-Where : Scope == "dc-a"
+Where : string.Equals(Scope, "dc-a", StringComparison.OrdinalIgnoreCase)
 Sinks : {audit}
 
 

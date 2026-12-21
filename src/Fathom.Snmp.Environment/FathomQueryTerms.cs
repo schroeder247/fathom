@@ -72,7 +72,7 @@ public sealed class FathomQueryTerms
         FathomTier.Environment => _environments?.Contains(node) ?? true,
         // A sample's Scope is a path, and a node is one segment of it: a node is admitted when some path asked for passes
         // through it. Never tighter than that, so no node that could answer is left out.
-        FathomTier.Scope => _scopes?.Any(path => path.Split(FathomScopePath.Separator).Contains(node, StringComparer.Ordinal)) ?? true,
+        FathomTier.Scope => _scopes?.Any(path => path.Split(FathomScopePath.Separator).Contains(node, StringComparer.OrdinalIgnoreCase)) ?? true,
         FathomTier.Target => _targets?.Contains(node) ?? true,
         _ => true,   // a tier that stamps nothing constrains nothing
     };
@@ -128,7 +128,7 @@ public sealed class FathomQueryTerms
         BinaryExpression { NodeType: ExpressionType.OrElse } either
             => Or(Read(either.Left, sample), Read(either.Right, sample)),
         BinaryExpression { NodeType: ExpressionType.Equal } equal => Equality(equal, sample),
-        MethodCallExpression call => Matching(call, sample) ?? Membership(call, sample),
+        MethodCallExpression call => Matching(call, sample) ?? StaticEquality(call, sample) ?? Membership(call, sample),
         _ => Anything,
     };
 
@@ -139,6 +139,26 @@ public sealed class FathomQueryTerms
         if (Of(equal.Right, sample) is var side and not Facet.None && Value(equal.Left) is string value)
             return For(side, [value]);
         return Anything;
+    }
+
+    /// <summary>
+    /// <c>string.Equals(s.Target, "core-2", StringComparison.OrdinalIgnoreCase)</c> — the form a shell's <c>-eq</c> is written in,
+    /// since the shell ignores case. A tier's names are admitted ignoring case whatever was said, which is never tighter
+    /// than the predicate; an object name compared ignoring case is a pattern, since the corpus names it in one case.
+    /// </summary>
+    /// <returns><see langword="null"/> when this call is not that shape.</returns>
+    private static FathomQueryTerms? StaticEquality(MethodCallExpression call, ParameterExpression sample)
+    {
+        if (call is not { Object: null, Method.Name: nameof(string.Equals) } || call.Method.DeclaringType != typeof(string)
+            || call.Arguments is not [{ } first, { } second, ..]) return null;
+        (Facet facet, string? text) = Of(first, sample) is var left and not Facet.None ? (left, Value(second) as string)
+            : (Of(second, sample), Value(first) as string);
+        if (facet == Facet.None || text is null) return Anything;
+
+        StringComparison comparison = call.Arguments.Count > 2 && Value(call.Arguments[2]) is StringComparison said ? said : StringComparison.Ordinal;
+        return facet == Facet.Object && comparison != StringComparison.Ordinal
+            ? new FathomQueryTerms(null, null, null, null, name => string.Equals(name, text, comparison))
+            : For(facet, [text]);
     }
 
     /// <summary><c>names.Contains(s.Target)</c> — the set form, which is how a fleet query names five devices.</summary>
@@ -188,11 +208,13 @@ public sealed class FathomQueryTerms
         return matches is null ? null : new FathomQueryTerms(null, null, null, null, matches);
     }
 
+    // A tier's names are matched ignoring case: a predicate that tells case apart is still applied to every sample, and
+    // admitting a node it would refuse costs a read, where refusing one it would keep loses an answer.
     private static FathomQueryTerms For(Facet facet, ImmutableHashSet<string> names) => facet switch
     {
-        Facet.Environment => new(names, null, null, null),
-        Facet.Scope => new(null, names, null, null),
-        Facet.Target => new(null, null, names, null),
+        Facet.Environment => new(names.WithComparer(StringComparer.OrdinalIgnoreCase), null, null, null),
+        Facet.Scope => new(null, names.WithComparer(StringComparer.OrdinalIgnoreCase), null, null),
+        Facet.Target => new(null, null, names.WithComparer(StringComparer.OrdinalIgnoreCase), null),
         Facet.Object => new(null, null, null, names),
         _ => Anything,
     };
