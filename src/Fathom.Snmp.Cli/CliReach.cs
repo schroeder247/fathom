@@ -16,7 +16,8 @@ namespace Fathom.Cli;
 /// <param name="Verbose">The wire and the reads too: what was asked, what was answered, what was sent again.</param>
 /// <param name="Quiet">Nothing: stderr carries a failure's line and no more.</param>
 /// <param name="Colour">Whether the lines are coloured: stderr is a terminal, and <c>NO_COLOR</c> is not set.</param>
-internal readonly record struct CliLog(bool Verbose, bool Quiet, bool Colour);
+/// <param name="Error">The command's stderr, for what is said before the log is up (what <c>--mibs</c> import said); the process's when null.</param>
+internal readonly record struct CliLog(bool Verbose, bool Quiet, bool Colour, TextWriter? Error = null);
 
 /// <summary>
 /// <b>Where one command reads</b>: the context — the configuration's, or an empty one — the MIB it resolves names
@@ -136,7 +137,7 @@ internal sealed class CliReach : IAsyncDisposable
         services.AddSnmpMibCompiler();
         // The corpus is the context's own -- the embedded set and the configuration's Mibs: text -- and after it, as
         // code is folded after files, what fathom mib import compiled and then what --mibs names: the nearest last.
-        services.AddSnmpMib(corpus => Named(Imported(corpus), mibs));
+        services.AddSnmpMib(corpus => Named(Imported(corpus), mibs, log));
 
         Logging(services, log);
     }
@@ -184,37 +185,59 @@ internal sealed class CliReach : IAsyncDisposable
     // What fathom mib import compiled, in the machine's cache and then the user's, as names. Each entry is checked as
     // every compiled assembly is -- its signature, its hash, its MIB text unchanged -- and one that no longer holds is
     // left out, which fathom mib list says of it. The names are the module's own nodes, so nothing is parsed again.
+    // All of it at once (beta MIB-001): one compose over every entry and one fold into the corpus. An entry at a time
+    // re-folded the whole corpus per entry, some 170 ms each, so a cache of a hundred modules cost every command seconds.
     internal static SnmpMib Imported(SnmpMib corpus)
     {
-        foreach (MibAssemblyScope scope in (MibAssemblyScope[])[MibAssemblyScope.AllUsers, MibAssemblyScope.CurrentUser])
+        string[] entries = [.. ((MibAssemblyScope[])[MibAssemblyScope.AllUsers, MibAssemblyScope.CurrentUser]).SelectMany(MibAssemblyStore.Entries)];
+        if (entries.Length == 0) return corpus;
+        try
         {
-            foreach (string entry in MibAssemblyStore.Entries(scope))
-            {
-                var cached = new SnmpMibOptions();
-                cached.Assemblies.Add(entry);
-                try
-                {
-                    using MibTypes types = MibTypes.Compose(cached);
-                    corpus = corpus.With([.. types.Values.Where(module => module.Class.Assembly != typeof(MibTypes).Assembly).SelectMany(module => module.Module)]);
-                }
-                catch (IOException)
-                {
-                    // The caches are shared with every other fathom on the machine: an entry another one removed
-                    // between its being listed and its being read is an entry that is not there.
-                }
-            }
+            return corpus.With(Names(entries));
         }
+        catch (IOException)
+        {
+            // The caches are shared with every other fathom on the machine: an entry another one removed between its
+            // being listed and its being read is an entry that is not there. Then each is read alone, and that one left out.
+            var nodes = new List<MibNode>();
+            foreach (string entry in entries)
+            {
+                try { nodes.AddRange(Names([entry])); }
+                catch (IOException) { }
+            }
 
-        return corpus;
+            return corpus.With(nodes);
+        }
     }
 
-    private static SnmpMib Named(SnmpMib corpus, IReadOnlyList<string> paths)
+    // The names compiled modules define: their own nodes, so nothing is parsed again; the SDK's own modules are the corpus already.
+    private static MibNode[] Names(IEnumerable<string> entries)
     {
+        var cached = new SnmpMibOptions();
+        foreach (string entry in entries) cached.Assemblies.Add(entry);
+        using MibTypes types = MibTypes.Compose(cached);
+        return [.. types.Values.Where(module => module.Class.Assembly != typeof(MibTypes).Assembly).SelectMany(module => module.Module)];
+    }
+
+    /// <summary>
+    /// The corpus with what <c>--mibs</c> names folded on, and what the import said of it
+    /// (beta MIB-008): each diagnostic under --verbose, otherwise one line counting them, and nothing under --quiet.
+    /// It is said on <see cref="CliLog.Error"/>.
+    /// </summary>
+    internal static SnmpMib Named(SnmpMib corpus, IReadOnlyList<string> paths, CliLog log)
+    {
+        TextWriter error = log.Error ?? Console.Error;
         foreach (string path in paths)
         {
-            corpus = corpus.With(Directory.Exists(path)
-                ? MibDirectoryLoader.Load(path, corpus)
-                : SmiImporter.Import([(Path.GetFileName(path), File.ReadAllText(path))], corpus));
+            MibImportResult imported = Directory.Exists(path)
+                ? MibDirectoryLoader.LoadWithDiagnostics(path, corpus)
+                : SmiImporter.Import([(Path.GetFileName(path), File.ReadAllText(path))], corpus);
+            corpus = corpus.With(imported.Nodes);
+            if (log.Quiet || imported.Diagnostics.Count == 0) continue;
+            if (log.Verbose)
+                foreach (SmiDiagnostic diagnostic in imported.Diagnostics) error.WriteLine($"fathom: --mibs {path}: {diagnostic}");
+            else
+                error.WriteLine($"fathom: --mibs {path}: {imported.ErrorCount} error(s), {imported.WarningCount} warning(s) importing it; --verbose says each");
         }
 
         return corpus;
