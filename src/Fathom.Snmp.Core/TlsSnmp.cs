@@ -414,7 +414,10 @@ public sealed class TlsSnmpListener : ISnmpListener
     /// <param name="certificate">The agent's certificate, with its private key.</param>
     /// <param name="clients">Who may connect, and the security name each is.</param>
     /// <param name="logger">Where a refused connection or an undecodable message is said.</param>
-    public TlsSnmpListener(ISnmpAgent agent, IPEndPoint bind, X509Certificate2 certificate, SnmpTlsCertificateMap clients, ILogger? logger = null)
+    /// <param name="timeProvider">The clock a connection's admission deadline runs on: a client that has not finished its
+    /// handshake and sent a message within ten seconds is closed.</param>
+    public TlsSnmpListener(
+        ISnmpAgent agent, IPEndPoint bind, X509Certificate2 certificate, SnmpTlsCertificateMap clients, ILogger? logger = null, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(bind);
@@ -423,7 +426,7 @@ public sealed class TlsSnmpListener : ISnmpListener
         ILogger log = logger ?? NullLogger.Instance;
         var answerer = new SnmpTsmAnswerer(agent, "TLS", log);
         _connections = new SnmpStreamListener(
-            bind, "TLS", (network, _, token) => AdmitAsync(network, certificate, clients, Statistics, token), answerer.AnswerAsync, log, Statistics);
+            bind, "TLS", (network, _, token) => AdmitAsync(network, certificate, clients, Statistics, token), answerer.AnswerAsync, log, Statistics, timeProvider);
         EndPoint = _connections.EndPoint;
     }
 

@@ -161,6 +161,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Dtls | 1619 | Debug | `Log.Accepted` | `DTLS session with {Source} accepted as {SecurityName}` |
 | Fathom.Snmp.Dtls | 1620 | Warning | `Log.Refused` | `DTLS handshake from {Source} refused: {Reason}` |
 | Fathom.Snmp.Dtls | 1621 | Debug | `Log.Closed` | `DTLS session with {Source} closed: {Reason}` |
+| Fathom.Snmp.Core | 1622 | Warning | `Log.AcceptFailed` | `{Transport} listener could not accept a connection ({Error}: {Reason}); it backs off and goes on accepting` |
 
 ### 17xx: the directory
 
@@ -271,6 +272,8 @@ SDK logs is on this list or one of the two after it, and
   next request opens another.
 - **1615** a TLS client was refused in the handshake: no rule of the listener's certificate map names its certificate,
   or the handshake itself failed.
+- **1622** a TLS or TCP listener could not accept a connection (out of descriptors, or reset before it was taken): it
+  backs off for a moment and goes on accepting.
 - **1616** a message over TLS or DTLS could not be decoded as TSM: dropped, and the session reads on.
 - **1617** the agent failed handling a TLS or DTLS request: that request goes unanswered, and the session goes on.
 - **1310** a DTLS session to an agent failed, opening or later: everything waiting on it fails as unreachable, and

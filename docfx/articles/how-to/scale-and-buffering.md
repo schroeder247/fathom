@@ -24,13 +24,14 @@ await using var receiver = new UdpSnmpNotificationReceiver(
 
 | Policy | When the buffer is full |
 | --- | --- |
-| `FathomStreamPolicy.Unbounded` | it grows; memory is the bound |
+| `FathomStreamPolicy.Unbounded` | it grows; memory is the bound, so only for a reader you trust to keep up |
 | `FathomStreamPolicy.Wait(n)` | informs are still acknowledged; up to 1,024 more wait behind the buffer, then the socket loop waits, the kernel buffer absorbs, and the kernel drops |
 | `FathomStreamPolicy.DropOldest(n)` | the oldest waiting notification is discarded for the newest |
 | `FathomStreamPolicy.DropNewest(n)` | the arriving notification is discarded; what is waiting is kept |
 
-A receiver given no policy is `Unbounded`: it loses nothing unless you choose what it may lose. Give one that faces
-trap storms, or a reader that can stall, a bound. `IsLossy` says whether a policy can drop. In the configuration the same words are `Buffer:` and `WhenFull:`
+A receiver given no policy is `Wait(1024)`: it loses nothing in the process, and a full buffer leaves the kernel to
+drop, so a flood of forged traps cannot grow its memory. Choose a drop policy when the newest traps matter more than
+the oldest. `IsLossy` says whether a policy can drop. In the configuration the same words are `Buffer:` and `WhenFull:`
 under a receiver — see [Send and receive traps and informs](traps-and-informs.md#2-declare-the-receiver-in-the-configuration).
 
 ## 2. Count the loss

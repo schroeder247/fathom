@@ -4,6 +4,9 @@ using System.Buffers;
 using System.Net;
 using System.Net.Sockets;
 using Fathom.Snmp;
+using Fathom.Tests;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Fathom.Core.Tests;
@@ -88,5 +91,35 @@ public sealed class StreamPolicyTests
         Assert.True(FathomStreamPolicy.DropNewest(2).IsLossy);
         Assert.False(FathomStreamPolicy.Wait(2).IsLossy);
         Assert.False(FathomStreamPolicy.Unbounded.IsLossy);
+    }
+
+    /// <summary>
+    /// A trap needs no credentials and its source can be forged, so a receiver given no policy is bounded: spoofed
+    /// traps grew an unbounded default from 190 MB to 2.75 GB in twenty seconds (beta SEC-002). The default is
+    /// <c>Wait</c>, so it is still lossless in the process, and the kernel drops when it is full.
+    /// </summary>
+    [Fact]
+    public async Task A_receiver_given_no_policy_is_bounded_and_lossless()
+    {
+        await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
+
+        Assert.Equal(FathomStreamPolicy.Wait(UdpSnmpNotificationReceiver.DefaultBuffer), receiver.Policy);
+        Assert.False(receiver.Policy.IsLossy);
+    }
+
+    /// <summary>The same for a receiver the configuration declares with no <c>Buffer</c>: bounded, at the default.</summary>
+    [Fact]
+    public async Task A_configured_receiver_with_no_buffer_is_bounded()
+    {
+        IConfigurationRoot configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection([new("Fathom:Receivers:traps:Bind", "127.0.0.1:0")])
+            .Build();
+        ServiceProvider services = new ServiceCollection().AddFathom(configuration.GetSection("Fathom")).BuildValidated();
+        await using (services)
+        {
+            ISnmpNotificationReceiver receiver = services.GetRequiredService<ISnmpNotificationReceiverFactory>().Create("traps");
+
+            Assert.Equal(FathomStreamPolicy.Wait(UdpSnmpNotificationReceiver.DefaultBuffer), receiver.Policy);
+        }
     }
 }

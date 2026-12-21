@@ -39,7 +39,8 @@ public sealed class TlsSnmpNotificationReceiver : ISnmpNotificationReceiver
     /// <param name="bind">Where to listen; <see cref="SnmpTls.NotificationPort"/> is the IANA port.</param>
     /// <param name="certificate">This receiver's certificate, with its private key.</param>
     /// <param name="senders">Who may notify, by certificate.</param>
-    /// <param name="policy">How the buffer behaves; lossless by default.</param>
+    /// <param name="policy">How the buffer behaves; by default <see cref="FathomStreamPolicy.Wait(int)"/> of
+    /// <see cref="UdpSnmpNotificationReceiver.DefaultBuffer"/>: lossless, and a full buffer slows the senders' sessions.</param>
     /// <param name="timeProvider">The clock that stamps each arrival.</param>
     /// <param name="logger">Where a refused sender, an undecodable message and every dropped notification are said.</param>
     public TlsSnmpNotificationReceiver(
@@ -54,7 +55,7 @@ public sealed class TlsSnmpNotificationReceiver : ISnmpNotificationReceiver
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(senders);
         _notifications = new SnmpListenedNotifications(
-            application => new TlsSnmpListener(application, bind, certificate, senders, logger), policy, timeProvider, logger);
+            application => new TlsSnmpListener(application, bind, certificate, senders, logger, timeProvider), policy, timeProvider, logger);
     }
 
     /// <inheritdoc/>
@@ -62,6 +63,9 @@ public sealed class TlsSnmpNotificationReceiver : ISnmpNotificationReceiver
 
     /// <inheritdoc/>
     public long DroppedCount => _notifications.DroppedCount;
+
+    /// <inheritdoc/>
+    public FathomStreamPolicy Policy => _notifications.Policy;
 
     /// <inheritdoc/>
     public IAsyncEnumerator<SnmpNotification> GetAsyncEnumerator(CancellationToken cancellationToken = default)
@@ -92,7 +96,7 @@ internal sealed class SnmpListenedNotifications : ISnmpNotificationReceiver
     {
         ArgumentNullException.ThrowIfNull(listen);
         _logger = logger;
-        _policy = policy ??= FathomStreamPolicy.Unbounded;
+        _policy = policy ??= FathomStreamPolicy.Wait(UdpSnmpNotificationReceiver.DefaultBuffer);
         _buffer = policy.Capacity is { } capacity
             ? Channel.CreateBounded<SnmpNotification>(
                 new BoundedChannelOptions(capacity) { FullMode = policy.WhenFull, SingleReader = true },
@@ -109,6 +113,9 @@ internal sealed class SnmpListenedNotifications : ISnmpNotificationReceiver
 
     /// <inheritdoc/>
     public long DroppedCount => Interlocked.Read(ref _dropped);
+
+    /// <inheritdoc/>
+    public FathomStreamPolicy Policy => _policy;
 
     /// <inheritdoc/>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",

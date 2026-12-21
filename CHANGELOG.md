@@ -480,6 +480,18 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **An idle connection can no longer take down a TLS or TCP agent** (beta SEC-001). A connection now has ten seconds to
+  finish its handshake and send its first message, or it is closed (event 1618); at most 1,024 connections are served at
+  once, and past that the kernel's backlog waits; and an accept the operating system refuses (out of descriptors) is
+  logged (event 1622) and retried, where it ended the listener. Twenty thousand idle connections used to exhaust the
+  process's descriptors and abort it. `TlsSnmpListener` and `TcpSnmpListener` take a `timeProvider` for the deadline.
+- **A trap receiver's buffer is bounded by default** (beta SEC-002). A receiver given no policy, or a `Receivers:` entry
+  with no `Buffer`, is `FathomStreamPolicy.Wait(1024)`: lossless in the process, and the kernel drops when it is full.
+  It was `Unbounded`, so forged traps grew memory without limit. `Unbounded` is still there to ask for.
+  `ISnmpNotificationReceiver.Policy` says which policy a receiver runs.
+- **An unauthenticated v3 GETBULK is held to one MTU** (beta SEC-003). A noAuthNoPriv request's `msgMaxSize` is the
+  requester's word alone, so its answer is capped at 1,472 octets as a community's is; 109 octets in had come back as
+  65,448 at a forged source.
 - **A module read across a scope leaves out a target that could not be read, and asks it once.** A scope's
   `SnapshotAsync<TSnapshot>` bound a dark target from nothing: it was in the answer as an empty module, which reads like
   a device with nothing to say. And each table was walked across the whole scope, so the scope waited on the dark target
