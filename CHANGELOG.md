@@ -596,6 +596,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   organization or the e-mail. Each rule now reads its own field (RFC 6353 snmpTlstmCertToTSN) or yields no name.
 - **The trap receiver delivers notifications only.** A v1 or v2c GET, SET or Response sent to the trap port was handed to
   readers as a notification. It is dropped and logged (1502).
+- **A configured `Where` works in a native AOT binary** (beta PERF-001). A watch's or sink's `Where` and a policy's
+  `When` failed at start under native AOT ("Type 'Object.Name' not found", then "Operator '&&' incompatible"): trimming
+  had taken the members the grammar names and the operator signatures Dynamic LINQ reflects over. They are kept now, and
+  CI's AOT smoke test runs a configured watch.
+
 - **`Get-SnmpTarget | Get-SnmpValue` reads the targets** (beta DOCS-001). A piped target's unset words (`Retries`,
   `Timeout`) bound as null and failed validation, and with them given the read went to the target's address without the
   context's words. A row naming a device the context holds is now that device, with only the words said on the command
