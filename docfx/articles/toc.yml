@@ -200,5 +200,7 @@
       href: reference/diagnostics.md
     - name: RFC conformance
       href: reference/rfc-conformance.md
+    - name: Limits and known issues
+      href: reference/limits-and-known-issues.md
     - name: Glossary
       href: reference/glossary.md
