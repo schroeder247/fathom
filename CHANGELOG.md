@@ -506,6 +506,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   requester's word alone, so its answer is capped at 1,472 octets as a community's is; 109 octets in had come back as
   65,448 at a forged source.
 
+- **An unterminated DESCRIPTION no longer takes the next object's OID.** A quoted string still open when an OID
+  assignment is followed by the next definition is closed there and said as a warning naming the line it opened on;
+  before, the name silently resolved to the next object's OID and the next object was lost.
+
+- **`MODULE::name` says the module's own node when it reuses a standard descriptor.** PowerNet-MIB's
+  `experimental ::= { products 4 }` resolved to SNMPv2-SMI's `experimental`; `PowerNet-MIB::experimental` is now
+  1.3.6.1.4.1.318.1.4, as net-snmp has it, and the bare name still means the standard node.
+
 - **A walk cut short says so.** A reply that carries no variable bindings (from a v1, v2c or v3 agent) no longer ends a
   walk as if the subtree were done, or asks again for ever: the rows already read are yielded and the walk throws
   `SnmpProtocolException`, naming the agent and the last object reached.

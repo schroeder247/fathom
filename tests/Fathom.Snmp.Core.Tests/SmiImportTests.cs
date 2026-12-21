@@ -162,6 +162,74 @@ public class SmiImportTests
         Assert.Contains("noSuchAnchor", imported.Report(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A DESCRIPTION never closed (beta MIB-007) took the next object in with it: <c>bad1Scalar</c> resolved to
+    /// <c>bad1Other</c>'s OID and <c>bad1Other</c> was gone, with no diagnostic. The string is closed before the OID
+    /// assignment it runs into, both names keep their own OIDs, and a warning names the line the string opened on.
+    /// </summary>
+    [Fact]
+    public void An_unterminated_description_is_said_and_does_not_take_the_next_objects_oid()
+    {
+        MibImportResult imported = SmiImporter.Import(
+        [
+            ("BAD1-MIB", """
+            BAD1-MIB DEFINITIONS ::= BEGIN
+            IMPORTS enterprises, OBJECT-TYPE, Integer32 FROM SNMPv2-SMI;
+            bad1 OBJECT IDENTIFIER ::= { enterprises 99997 }
+            bad1Scalar OBJECT-TYPE
+                SYNTAX      Integer32
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "missing close quote
+                ::= { bad1 1 }
+            bad1Other OBJECT-TYPE
+                SYNTAX      Integer32
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "fine"
+                ::= { bad1 2 }
+            END
+            """),
+        ], SnmpMib.Default);
+
+        Assert.Equal("1.3.6.1.4.1.99997.1", imported.Single(node => node.Name == "bad1Scalar").Oid.ToString());
+        Assert.Equal("1.3.6.1.4.1.99997.2", imported.Single(node => node.Name == "bad1Other").Oid.ToString());
+        Assert.Equal("fine", imported.Single(node => node.Name == "bad1Other").Description);
+        SmiDiagnostic said = Assert.Single(imported.Diagnostics, d => d.Message.Contains("not closed", StringComparison.Ordinal));
+        Assert.Equal(SmiSeverity.Warning, said.Severity);
+        Assert.Contains("line 8", said.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A vendor module that reuses a well-known descriptor for its own node (beta MIB-011: APC's PowerNet-MIB says
+    /// <c>experimental OBJECT IDENTIFIER ::= { products 4 }</c>): the module-qualified name says the vendor's node,
+    /// as net-snmp's does, while the bare name keeps meaning the standard one.
+    /// </summary>
+    [Fact]
+    public void A_module_qualified_name_says_the_modules_own_node_when_it_reuses_a_standard_descriptor()
+    {
+        MibImportResult imported = SmiImporter.Import(
+        [
+            ("PowerNet-MIB", """
+            PowerNet-MIB DEFINITIONS ::= BEGIN
+            IMPORTS enterprises FROM RFC1155-SMI;
+            apc          OBJECT IDENTIFIER ::= { enterprises 318 }
+            products     OBJECT IDENTIFIER ::= { apc 1 }
+            experimental OBJECT IDENTIFIER ::= { products 4 }
+            apcExpThing  OBJECT IDENTIFIER ::= { experimental 1 }
+            END
+            """),
+        ], SnmpMib.Default);
+        SnmpMib mib = SnmpMib.Default.With(imported);
+
+        Assert.Equal("1.3.6.1.4.1.318.1.4", At(mib, "PowerNet-MIB::experimental"));
+        Assert.Equal("1.3.6.1.4.1.318.1.4.1", At(mib, "apcExpThing"));
+        Assert.Equal("1.3.6.1.3", At(mib, "experimental"));
+        Assert.Equal("1.3.6.1.3", At(mib, "SNMPv2-SMI::experimental"));
+
+        static string? At(SnmpMib mib, string name) => mib.TryResolve(name, out Oid oid) ? oid.ToString() : null;
+    }
+
     /// <summary>Several modules in one file, each named from its own header.</summary>
     [Fact]
     public void Several_modules_in_one_text_are_each_their_own_module()
