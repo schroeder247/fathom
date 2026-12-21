@@ -56,8 +56,7 @@ public static class MibChannelExtensions
     /// <param name="source">What the read runs on.</param>
     internal static SnmpMib NamesWith(this ISnmpQueryable source) => source switch
     {
-        IFathomEnvironment environment => environment.Mib,
-        FathomContainer container => container.NamingMib ?? SnmpMib.Default,
+        IMibNaming naming => naming.NamingMib ?? SnmpMib.Default,
         ISnmpChannel channel => Nearest(channel) ?? SnmpMib.Default,
         _ => SnmpMib.Default,
     };
@@ -216,4 +215,14 @@ public static class MibChannelExtensions
         private IAsyncEnumerable<SnmpVariableSample> NamedAsync(IAsyncEnumerable<SnmpVariableSample> samples)
             => samples.Select(sample => sample.Deserialized(mib));
     }
+}
+
+/// <summary>
+/// <b>A source that names with a MIB of its own</b> — a tier of the tree. What <see cref="MibChannelExtensions.NamesWith"/> asks a
+/// source that is not a channel, so a part can learn the MIB without knowing the tree that holds it.
+/// </summary>
+internal interface IMibNaming
+{
+    /// <summary>The MIB this source names with; <see langword="null"/> when it names with whatever is beneath it.</summary>
+    SnmpMib? NamingMib { get; }
 }
