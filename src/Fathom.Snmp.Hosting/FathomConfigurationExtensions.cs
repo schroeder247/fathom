@@ -199,6 +199,10 @@ public static class FathomConfigurationExtensions
     public static FathomConfiguration WithLogging(this FathomConfiguration configuration, Action<FathomLoggingOptions> configure)
         => Set(configuration, o => configure(o.Logging ??= new FathomLoggingOptions()));
 
+    /// <summary>What the context's metrics say beyond the defaults: whether they name each device.</summary>
+    public static FathomConfiguration WithTelemetry(this FathomConfiguration configuration, Action<FathomTelemetryOptions> configure)
+        => Set(configuration, o => configure(o.Telemetry ??= new FathomTelemetryOptions()));
+
     /// <summary>
     /// Ask every device what it is when the host starts, follow each <c>lldp://</c> seed <paramref name="hops"/>
     /// cables out, and ask again <paramref name="every"/> so often — writes <c>Identify</c>.

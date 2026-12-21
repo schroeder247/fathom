@@ -134,7 +134,7 @@ asserts on encoded bytes.
 ```csharp
 await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
 IMeterFactory meters = provider.GetRequiredService<IMeterFactory>();
-using var ticks = new MetricCollector<long>(meters, FathomMetrics.MeterName, "fathom.poll.ticks");
+using var polls = new MetricCollector<double>(meters, FathomEnvironmentMetrics.MeterName, FathomTelemetryNames.PollDuration);
 ```
 
 `tests/Fathom.Snmp.Core.Tests/MetricsTests.cs` is the whole pattern.

@@ -6,6 +6,21 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Telemetry from the tree and the host, one source and one meter per package.** `Fathom.Snmp.Environment` and
+  `Fathom.Snmp.Hosting` have their own, so `AddSource("Fathom.Snmp.*")` and `AddMeter("Fathom.Snmp.*")`
+  (`FathomTelemetryNames.All`) hear everything. New spans: `fathom.identify`, `fathom.explore`, `fathom.reconcile`,
+  `fathom.discovery`, `fathom.configuration.reload`, `fathom.mib.import`, the last four with a duration beside them. New
+  counters: `fathom.sink.samples` and `fathom.sink.failures`. A tree built without a host now reports too.
+  - `snmp.poll` is `fathom.poll`, and always a trace of its own: a poll started by a request, or by the reload that added
+    its target, used to put every later tick into that one trace.
+  - `fathom.poll.duration` includes the ticks that failed, tagged `error.type`; `fathom.poll.ticks` and `fathom.poll.failed`
+    are gone, being its counts. `error.type` is a word where there is one (`timeout`, `auth_failed`; `FathomErrorType`),
+    otherwise the exception's full type name.
+  - Poll metrics no longer name the device unless the new `Telemetry: { PerDevice: true }` asks; spans, logs and
+    `context.Status` always do.
+  - `FathomEnvironmentMetrics` takes over the tree's instruments from `FathomMetrics`; `fathom.targets` and
+    `fathom.plane.readers` are up-down counters.
+
 - **Docs for a reader who has never used SNMP.** *SNMP in five minutes* (agent and manager, OIDs and MIBs, scalars and
   tables, the operations, communities and USM, traps and informs) opens Get started; the glossary and *Coming from
   Net-SNMP* are site pages now, the first with SNMP's own words and the second with a PowerShell column, `snmpbulkget`,

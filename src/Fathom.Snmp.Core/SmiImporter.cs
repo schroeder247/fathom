@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics;
 using Microsoft.Extensions.FileSystemGlobbing;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
@@ -26,13 +27,40 @@ public static class SmiImporter
     /// <param name="baseProvider">An already-loaded corpus to resolve cross-module anchors against.</param>
     /// <param name="logger">An optional logger for import diagnostics; omit for no logging.</param>
     /// <param name="diagnostics">An optional sink for parse/resolve problems (the same ones the result carries); pass a list to inspect what was skipped or unresolved.</param>
-    // CA1031: one malformed module must not abort the corpus; the failure is a diagnostic AND a log line (2003).
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types",
-        Justification = "One malformed module must not abort a corpus import: the failure is reported to the diagnostics sink and logged (event 2003), and every other module still resolves.")]
     public static MibImportResult Import(IEnumerable<(string Source, string Text)> sources, SnmpMib? baseProvider = null, ILogger? logger = null, ICollection<SmiDiagnostic>? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
-        logger ??= NullLogger.Instance;
+        return Measured(() => Read(sources, baseProvider, logger ?? NullLogger.Instance, diagnostics));
+    }
+
+    // One import, whichever verb asked for it: its span, and its duration beside it.
+    internal static MibImportResult Measured(Func<(MibImportResult Imported, int Modules)> import)
+    {
+        using Activity? activity = FathomTracing.Source.StartActivity(FathomTelemetryNames.SpanMibImport);
+        long started = TimeProvider.System.GetTimestamp();
+        try
+        {
+            (MibImportResult imported, int modules) = import();
+            FathomMetrics.MibImportDuration.Record(TimeProvider.System.GetElapsedTime(started).TotalSeconds);
+            if (activity is { IsAllDataRequested: true })
+                activity.SetTag(FathomTelemetryNames.TagMibModules, modules)
+                    .SetTag(FathomTelemetryNames.TagMibObjects, imported.Count)
+                    .SetTag(FathomTelemetryNames.TagMibErrors, imported.ErrorCount);
+            return imported;
+        }
+        catch (Exception failure)
+        {
+            FathomMetrics.MibImportDuration.Record(TimeProvider.System.GetElapsedTime(started).TotalSeconds, new KeyValuePair<string, object?>(FathomTelemetryNames.TagErrorType, FathomErrorType.Of(failure)));
+            activity.Fail(failure);
+            throw;
+        }
+    }
+
+    // CA1031: one malformed module must not abort the corpus; the failure is a diagnostic AND a log line (2003).
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types",
+        Justification = "One malformed module must not abort a corpus import: the failure is reported to the diagnostics sink and logged (event 2003), and every other module still resolves.")]
+    internal static (MibImportResult Imported, int Modules) Read(IEnumerable<(string Source, string Text)> sources, SnmpMib? baseProvider, ILogger logger, ICollection<SmiDiagnostic>? diagnostics)
+    {
         var collected = new List<SmiDiagnostic>();
         var raws = new List<SmiRawDefinition>();
         var conventions = new Dictionary<string, SmiTextualConvention>(StringComparer.Ordinal);
@@ -60,7 +88,7 @@ public static class SmiImporter
         IReadOnlyList<MibNode> nodes = Resolve(raws, baseProvider, logger, collected, conventions);
         logger.ModulesImported(moduleCount, nodes.Count);
         if (diagnostics is not null) foreach (SmiDiagnostic d in collected) diagnostics.Add(d);
-        return new MibImportResult(nodes, collected);
+        return (new MibImportResult(nodes, collected), moduleCount);
     }
 
     /// <summary>Resolve already-parsed definitions to OIDs.</summary>
@@ -335,7 +363,11 @@ public static class MibDirectoryLoader
         // was asked for as a directory, so every documented glob was refused as missing).
         if (!Directory.Exists(Split(directory).Root))
             throw new DirectoryNotFoundException($"Mibs:Directories: '{directory}' names no directory ('{Path.GetFullPath(Split(directory).Root)}' does not exist)");
-        logger ??= NullLogger.Instance;
+        return SmiImporter.Measured(() => Read(directory, baseProvider, logger ?? NullLogger.Instance));
+    }
+
+    private static (MibImportResult Imported, int Modules) Read(string directory, SnmpMib? baseProvider, ILogger logger)
+    {
         logger.DirectoryLoading(directory);
 
         var diagnostics = new List<SmiDiagnostic>();
@@ -356,7 +388,7 @@ public static class MibDirectoryLoader
         }
 
         // The import appends its own diagnostics to the list that already holds the unreadable files.
-        MibImportResult imported = SmiImporter.Import(sources, baseProvider, logger, diagnostics);
-        return imported with { Diagnostics = diagnostics };
+        (MibImportResult imported, int modules) = SmiImporter.Read(sources, baseProvider, logger, diagnostics);
+        return (imported with { Diagnostics = diagnostics }, modules);
     }
 }

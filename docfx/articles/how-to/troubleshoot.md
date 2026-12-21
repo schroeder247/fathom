@@ -179,8 +179,8 @@ Output:
 5/6 answering, 1 broken, last failure: SnmpUnreachableException: '10.0.0.6:161' did not answer within 3s (3 attempts of 1s)
 ```
 
-The health check named `fathom` reports the same as Degraded when any target is silent, and the meter's
-`fathom.poll.failed` counts failures by node and error type — see
+The health check named `fathom` reports the same as Degraded when any target is silent, and
+`fathom.poll.duration` tags the ticks that failed with `error.type` — see
 [Run as a service](run-as-a-service.md#5-health).
 
 ## 8. Notifications that do not arrive

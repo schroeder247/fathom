@@ -41,6 +41,9 @@ public sealed partial class FathomConfiguration
     /// <summary>The logging policy for everything the context does; a level beneath says otherwise for its subtree.</summary>
     public FathomLoggingOptions? Logging { get; set; }
 
+    /// <inheritdoc cref="FathomTelemetryOptions"/>
+    public FathomTelemetryOptions? Telemetry { get; set; }
+
     // ── the sections ───────────────────────────────────────────────────────────────────────────────
     //
     // Written by hand, and that is a constraint rather than a choice: Roslyn source generators all run
@@ -787,6 +790,19 @@ public sealed class FathomLoggingOptions
 
     /// <summary>A level per provider alias (<c>Console</c>, <c>Debug</c>, <c>EventSource</c>, or whatever the host registered) for everything under this node — where it goes.</summary>
     public IDictionary<string, Microsoft.Extensions.Logging.LogLevel> Providers { get; } = new Dictionary<string, Microsoft.Extensions.Logging.LogLevel>(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// What the context's metrics say beyond the defaults. Where they go is the host's: it adds the exporter, and subscribes
+/// to the SDK's meters and sources (<see cref="FathomTelemetryNames.All"/>).
+/// </summary>
+public sealed class FathomTelemetryOptions
+{
+    /// <summary>
+    /// Whether metrics name each device. Off by default: a series per device is more than a large estate's exporter
+    /// keeps, and spans, log events and the context's status name the device either way.
+    /// </summary>
+    public bool PerDevice { get; set; }
 }
 
 /// <summary>One rule of the data plane: a predicate over a sample, a level, a message.</summary>

@@ -4,29 +4,44 @@ namespace Fathom;
 
 /// <summary>
 /// <b>Every name the SDK's telemetry uses</b>, so a view, an alert or a dashboard written in code names them rather
-/// than retyping them: the instruments of the meter <see cref="FathomMetrics.MeterName"/>, the spans of the source
-/// <see cref="FathomTracing.SourceName"/>, and the tags on both. A conformance test holds what the meter creates to
-/// these.
+/// than retyping them: the instruments and spans of <c>Fathom.Snmp.Core</c>, <c>Fathom.Snmp.Hosting</c> and
+/// <c>Fathom.Snmp.Environment</c>, each package's meter and source being named after it, and the tags on both. A
+/// conformance test holds what the meters create to these.
 /// </summary>
 /// <remarks>
-/// A tag is the same name on a metric and a span: <see cref="TagNode"/> is <c>fathom.node</c> on a poll's counters and
+/// A tag is the same name on a metric and a span: <see cref="TagNode"/> is <c>fathom.node</c> on a poll's duration and
 /// on its span alike. Fathom's own tags carry its namespace, as OpenTelemetry's naming guidance asks of a library's
 /// attributes, so a backend that also holds another library's <c>target</c> keeps them apart; the semantic conventions'
 /// own (<see cref="TagErrorType"/>, <see cref="TagServerAddress"/>, <see cref="TagServerPort"/>) are theirs.
 /// </remarks>
 public static class FathomTelemetryNames
 {
+    /// <summary>Every source and every meter of the SDK, as an exporter's wildcard: <c>AddSource(FathomTelemetryNames.All)</c>, <c>AddMeter(FathomTelemetryNames.All)</c>.</summary>
+    public const string All = "Fathom.Snmp.*";
+
     /// <summary>PDUs sent to a target, by target and operation (a counter).</summary>
     public const string Reads = "fathom.reads";
 
-    /// <summary>Poll ticks taken, by node (a counter).</summary>
-    public const string PollTicks = "fathom.poll.ticks";
-
-    /// <summary>Poll ticks that failed, by node and error type (a counter).</summary>
-    public const string PollFailed = "fathom.poll.failed";
-
-    /// <summary>How long a poll tick's read took, by node, in seconds (a histogram).</summary>
+    /// <summary>How long a poll tick's read took, in seconds, by error type when it failed (a histogram): its count is the ticks taken.</summary>
     public const string PollDuration = "fathom.poll.duration";
+
+    /// <summary>How long composing the tree again took, in seconds, by error type when it was refused (a histogram).</summary>
+    public const string ReconcileDuration = "fathom.reconcile.duration";
+
+    /// <summary>Samples handed to a sink, by sink (a counter).</summary>
+    public const string SinkSamples = "fathom.sink.samples";
+
+    /// <summary>Sinks that ended in failure, by sink and error type (a counter).</summary>
+    public const string SinkFailures = "fathom.sink.failures";
+
+    /// <summary>How long resolving a discovered name took, in seconds, by error type when it failed (a histogram).</summary>
+    public const string DiscoveryDuration = "fathom.discovery.duration";
+
+    /// <summary>How long taking a changed configuration took, in seconds, by error type when it was refused (a histogram).</summary>
+    public const string ConfigurationReloadDuration = "fathom.configuration.reload.duration";
+
+    /// <summary>How long reading and resolving a set of MIB modules took, in seconds (a histogram).</summary>
+    public const string MibImportDuration = "fathom.mib.import.duration";
 
     /// <summary>Datagrams sent again because a target did not answer, by target (a counter).</summary>
     public const string ExchangeRetransmits = "fathom.exchange.retransmits";
@@ -43,26 +58,65 @@ public static class FathomTelemetryNames
     /// <summary>snmpEngineBoots as an engine last persisted it, by agent.</summary>
     public const string UsmEngineBoots = "fathom.usm.engine_boots";
 
-    /// <summary>Readers attached to the data plane (a gauge).</summary>
+    /// <summary>Readers attached to the data plane (an up-down counter).</summary>
     public const string PlaneReaders = "fathom.plane.readers";
 
     /// <summary>Samples the data plane's readers dropped because they fell behind (a counter).</summary>
     public const string PlaneDropped = "fathom.plane.dropped";
 
-    /// <summary>Targets the environment holds (a gauge).</summary>
+    /// <summary>Targets the environment holds (an up-down counter).</summary>
     public const string Targets = "fathom.targets";
 
-    /// <summary>A poll tick's span.</summary>
-    public const string SpanPoll = "snmp.poll";
+    /// <summary>A poll tick: a trace of its own, whatever was running when the poll was started.</summary>
+    public const string SpanPoll = "fathom.poll";
+
+    /// <summary>Asking every device what it is.</summary>
+    public const string SpanIdentify = "fathom.identify";
+
+    /// <summary>Following the neighbour sources out from their seeds.</summary>
+    public const string SpanExplore = "fathom.explore";
+
+    /// <summary>Composing the tree again, from a changed configuration or something learned.</summary>
+    public const string SpanReconcile = "fathom.reconcile";
+
+    /// <summary>Resolving one discovered name.</summary>
+    public const string SpanDiscovery = "fathom.discovery";
+
+    /// <summary>Taking, or refusing, a changed configuration.</summary>
+    public const string SpanConfigurationReload = "fathom.configuration.reload";
+
+    /// <summary>Reading and resolving a set of MIB modules.</summary>
+    public const string SpanMibImport = "fathom.mib.import";
 
     /// <summary>One datagram's exchange, beneath its tick (a client span).</summary>
     public const string SpanExchange = "snmp.exchange";
 
-    /// <summary>The node that polled.</summary>
+    /// <summary>The node that polled: always on its span, and on the metric when the configuration's <c>Telemetry:PerDevice</c> asks for it.</summary>
     public const string TagNode = "fathom.node";
 
     /// <summary>The tick's number, on its span.</summary>
     public const string TagTick = "fathom.tick";
+
+    /// <summary>The sink a sample was handed to, by its name in the configuration.</summary>
+    public const string TagSink = "fathom.sink";
+
+    /// <summary>The name discovery resolved, on its span.</summary>
+    public const string TagService = "fathom.service";
+
+    /// <summary>How many devices the tree asked, or holds, on a span.</summary>
+    public const string TagTargets = "fathom.targets";
+
+    /// <summary>How many devices said what they are, on an identification's span.</summary>
+    public const string TagIdentified = "fathom.identified";
+
+    /// <summary>How many modules an import read, on its span.</summary>
+    public const string TagMibModules = "fathom.mib.modules";
+
+    /// <summary>How many objects an import resolved, on its span.</summary>
+    public const string TagMibObjects = "fathom.mib.objects";
+
+    /// <summary>How many errors an import reported, on its span: a module skipped is a diagnostic, not a failed import.</summary>
+    public const string TagMibErrors = "fathom.mib.errors";
 
     /// <summary>The target a PDU went to.</summary>
     public const string TagTarget = "fathom.target";
@@ -79,7 +133,7 @@ public static class FathomTelemetryNames
     /// <summary>The request id an exchange carried, on its span.</summary>
     public const string TagRequestId = "snmp.request_id";
 
-    /// <summary>The failure's type (the semantic conventions' <c>error.type</c>).</summary>
+    /// <summary>What the failure is called (the semantic conventions' <c>error.type</c>): <see cref="FathomErrorType.Of"/>.</summary>
     public const string TagErrorType = "error.type";
 
     /// <summary>The agent's address (the semantic conventions' <c>server.address</c>).</summary>
