@@ -132,8 +132,8 @@ holds that.
 | `Fathom.Snmp.Asn` | BER, with `System.Formats.Asn1` as the tests' oracle |
 | `Fathom.Snmp.Wire` | the messages, PDUs, values, targets, USM, TSM and the codecs: what the RFCs say, no shape |
 | `Fathom.Snmp.Core` | the SNMP parts: `SnmpEngine`, the wire's substrate (UDP, TCP, TLS), channels and decorators, the corpus and the standard modules as types (`Fathom.Mibs`), module clients, agents, notifications |
-| `Fathom.Snmp.Hosting` | `AddSnmp`: the configuration graph and its one settling walk, the channel factory, keyed channels and clients, hosted agents and receivers |
-| `Fathom.Snmp.Environment` | `AddFathom` and `FathomContext`: the tree, monitors, the data plane, watches, policies, sinks, discovery, telemetry |
+| `Fathom.Snmp.Hosting` | `AddSnmp`: the configuration graph and its one settling walk, the channel factory, keyed channels and clients, discovery, hosted agents and receivers |
+| `Fathom.Snmp.Environment` | `AddFathom` and `FathomContext`: the tree, monitors, the data plane, watches, policies, sinks, telemetry |
 | `Fathom.Snmp.Configuration` | every source a configuration is read from: `AddYamlFile`, `AddFathomConfiguration` |
 | `Fathom.Snmp.Configuration.Generator` | the source generator that folds every options section into the graph |
 | `Fathom.Snmp.Mib.Generator` | the source generator that fills a `[MibModule("X")]` class from a `.mib` file |

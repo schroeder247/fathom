@@ -181,8 +181,10 @@ any engine is involved, and that key is what authenticates: it works against eve
 passphrase that may have been reused elsewhere. Store it in `fathomAuthKey` and `fathomPrivKey` and leave the
 passphrase attributes empty.
 
+<!-- not run: the key shown is abbreviated -->
 ```powershell
-ConvertTo-SnmpUsmKey -Passphrase 'a long passphrase' -Auth HmacSha256 -Priv Aes128
+$passphrase = Read-Host -AsSecureString 'Passphrase'
+ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256 -Priv Aes128
 
 Auth        AuthKey                                   Priv    PrivKey
 ----        -------                                   ----    -------

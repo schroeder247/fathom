@@ -12,7 +12,7 @@ The troubleshooting guide lives on the documentation site, symptom first:
 - [Errors and exceptions](https://schroeder247.github.io/fathom/articles/reference/errors.html) — what throws, what to catch, and what is a
   value rather than an exception.
 - [Diagnostics and log events](https://schroeder247.github.io/fathom/articles/reference/diagnostics.html) — every log event with its stable
-  ID, and the five that mean something is quietly degraded.
+  ID, and the ones that mean something is quietly degraded.
 
 The wiki's [FAQ](https://github.com/schroeder247/fathom/wiki/FAQ) has the quick answers. Still stuck? Open an issue with the Fathom version, the SNMP version and security level, the exception type
 and message, and — if you can — a `fathom get` / `snmpget` comparison against the same object. A packet
