@@ -121,7 +121,14 @@ public sealed class SnmpTlsTargetMap : IReadOnlyDictionary<string, SnmpTlsTarget
             ? [_certificates.FirstOrDefault(certificate => Hashes(certificate, wanted))
                 ?? throw new InvalidOperationException($"no certificate this map holds has the fingerprint snmpTlstmParamsClientFingerprint names for target '{target.Name}'")]
             : _certificates;
-        string host = target.EndPoint is DnsEndPoint named ? named.Host : string.Empty;
+        // The name the certificate is held to: the host the target was named by, or its address, which the platform
+        // matches against the certificate's iPAddress names (RFC 6125 §6; an empty name matched nothing).
+        string host = target.EndPoint switch
+        {
+            DnsEndPoint named => named.Host,
+            IPEndPoint literal => literal.Address.ToString(),
+            _ => string.Empty,
+        };
         return new SslClientAuthenticationOptions
         {
             TargetHost = host,
@@ -155,7 +162,7 @@ public sealed class SnmpTlsTargetMap : IReadOnlyDictionary<string, SnmpTlsTarget
         if (string.IsNullOrEmpty(tls.ServerIdentity)) return errors is SslPolicyErrors.None;
         if (tls.ServerIdentity == "*") return true;
         IEnumerable<string> dns = certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>().SelectMany(san => san.EnumerateDnsNames());
-        return dns.Append(certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false))
+        return dns.Append(SnmpTlsNames.CommonName(certificate))
             .Any(name => string.Equals(name, tls.ServerIdentity, StringComparison.OrdinalIgnoreCase));
     }
 

@@ -150,6 +150,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1604 | Debug | `ListenerLog.RequestAnswered` | `{Operation} from {Source}: {Count} varbind(s), request-id {RequestId}; answered {Status}` |
 | Fathom.Snmp.Core | 1605 | Debug | `ListenerLog.RequestDeclined` | `{Operation} from {Source} (request-id {RequestId}) was declined and not answered, as a request in a community the agent does not accept is` |
 | Fathom.Snmp.Core | 1606 | Error | `ListenerLog.AgentNotBound` | `Agent '{Agent}', written into the running configuration, could not be bound: {Reason}` |
+| Fathom.Snmp.Core | 1607 | Warning | `ListenerLog.CommunitiesClosed` | `Agent '{Agent}' serves v3 and names no community, so it answers no v1 or v2c request. Set Fathom:Agents:{Agent}:Community (or Communities) to answer a community as well` |
 | Fathom.Snmp.Core | 1610 | Information | `SocketSetLog.Bound` | `listening on {EndPoint}: {Sockets} socket(s), one per address` |
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
 | Fathom.Snmp.Core | 1612 | Warning | `SocketSetLog.BindFailed` | `{EndPoint} could not be bound and is left out; the other addresses still serve` |
@@ -328,6 +329,8 @@ SDK logs is on this list or one of the two after it, and
   shows unless you poll usmStats. The notification is not delivered; the request reaches no agent.
 - **1602** an agent has USM users but no engine identity, so it serves v1 and v2c only; the event names the key to
   set to serve v3.
+- **1607** an agent serves v3 and names no community, so it answers no v1 or v2c request; the event names the key
+  to set to answer a community as well.
 - **1611** the host's addresses changed: a listener followed it.
 - **1801** an AgentX master listens where other hosts can reach it: AgentX authenticates no one, so anything that
   connects may register subtrees and answer for them.

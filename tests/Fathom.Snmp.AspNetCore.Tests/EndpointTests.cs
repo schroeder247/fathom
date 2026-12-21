@@ -207,12 +207,14 @@ public sealed class EndpointTests
     }
 
     /// <summary>
-    /// <b>Secure by default (M13).</b> Without <c>AllowAnonymous</c>, the routes that send SNMP or write the
-    /// configuration require ASP.NET Core authorization: no user is 401 and nothing is sent, a user the policy
-    /// refuses is 403, a user it admits is served. The reads of held state stay open.
+    /// <b>Secure by default (M13).</b> Without <c>AllowAnonymous</c>, every route requires ASP.NET Core
+    /// authorization: no user is 401 and nothing is sent, a user the policy refuses is 403, a user it admits is
+    /// served. The reads of held state are covered too: they are the estate's inventory, its redacted configuration
+    /// and a live stream of its data, and a named policy that left them to anyone was not the policy an operator
+    /// believed they had set.
     /// </summary>
     [Fact]
-    public async Task The_routes_that_cause_traffic_require_authorization_unless_the_plan_allows_anonymous()
+    public async Task Every_route_requires_authorization_unless_the_plan_allows_anonymous()
     {
         await using ISnmpListener agent = Device();
         (WebApplication app, HttpClient client, _) = await HostAsync(agent, snmp => snmp.WithApi(api => api.AuthorizationPolicy = "snmp-operators"), secured: true);
@@ -222,7 +224,11 @@ public sealed class EndpointTests
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync(new Uri("/snmp/explore", UriKind.Relative), content: null)).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(new Uri("/snmp/targets/core-1/get?objects=sysName.0", UriKind.Relative))).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(new Uri("/snmp/targets/core-1/table/ifTable", UriKind.Relative))).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri("/snmp/targets/core-1", UriKind.Relative))).StatusCode);
+            foreach (string held in (string[])["/snmp/configuration", "/snmp/environments", "/snmp/environments/lab/targets", "/snmp/targets", "/snmp/targets/core-1", "/snmp/plane/status", "/snmp/plane"])
+                Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(new Uri(held, UriKind.Relative))).StatusCode);
+
+            using var reader = new HttpRequestMessage(HttpMethod.Get, "/snmp/targets/core-1") { Headers = { { "X-User", "ops" }, { "X-Role", "operator" } } };
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(reader)).StatusCode);
 
             using var stranger = new HttpRequestMessage(HttpMethod.Post, "/snmp/identify") { Headers = { { "X-User", "guest" } } };
             Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(stranger)).StatusCode);

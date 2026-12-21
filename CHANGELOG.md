@@ -493,6 +493,17 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **Certificates are held to the name, not only the issuer.** The DTLS client judged the agent's chain and never its
+  name, so without a pin any certificate the host trusted was accepted for any agent; it is now held to the host name
+  or address the target was reached by, as the TLS transport's is (an address target now presents its address, where
+  it presented an empty name). LDAP's `CaCertificateFile` checked only that the server's certificate chained to the
+  named CA; it must now also be the server's.
+- **A certificate-to-securityName rule reads the field it names.** `SanRfc822Name` and `SanAny` took the subject's
+  `emailAddress` when the subjectAltName had no rfc822Name, and `CommonName` fell back to the organizational unit, the
+  organization or the e-mail. Each rule now reads its own field (RFC 6353 snmpTlstmCertToTSN) or yields no name.
+- **The trap receiver delivers notifications only.** A v1 or v2c GET, SET or Response sent to the trap port was handed to
+  readers as a notification. It is dropped and logged (1502).
+
 - **An idle connection can no longer take down a TLS or TCP agent** (beta SEC-001). A connection now has ten seconds to
   finish its handshake and send its first message, or it is closed (event 1618); at most 1,024 connections are served at
   once, and past that the kernel's backlog waits; and an accept the operating system refuses (out of descriptors) is
@@ -994,6 +1005,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **An agent that serves v3 and names no community answers no community.** A hosted agent with USM users and an engine
+  identity, and no `Community`, `Communities` or write community, answered every v1 and v2c community: what a user was
+  declared to protect could be read by asking in v2c. It now answers no v1 or v2c request and says so once (event
+  1607, naming the key). Name a community to answer one; an agent that serves no v3, a simulator, is unchanged.
+- **Every `MapFathom` route requires authorization.** `GET /configuration`, the tree routes and the `/plane` stream were
+  served to anyone even when `Api: { AuthorizationPolicy }` was set; only the routes that send SNMP or write carried the
+  policy. The policy (or the host's default) is now on the whole group. `Api: { AllowAnonymous: true }` still serves
+  everything to anyone.
 
 - **A module client is a view, not a channel.** `AcmeFanMib.Client` holds its channel (`fans.Channel`) and reads
   through it, but is no longer an `ISnmpChannel` and is not disposable: drop `await using` on clients and dispose the

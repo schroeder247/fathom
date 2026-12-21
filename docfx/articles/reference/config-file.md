@@ -823,7 +823,7 @@ neither is refused when it binds, naming both ways.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Bind` | string, required | `host`, `host:port`, `[::]:161`; 161 by default; an unspecified address is one socket per address, and a reply leaves from the address it was asked on |
-| `Community` | string, `[Secret]` | who may read it; anyone when unset |
+| `Community` | string, `[Secret]` | who may read it; anyone when unset, unless the agent serves v3 (users and an engine identity): then no v1 or v2c request is answered until a community is named here or in `Communities` (event 1607) |
 | `WriteCommunity` | string, `[Secret]` | who may write it, and read it (net-snmp's `rwcommunity`); no community writes when unset, and the read `Community` never does. Like `Community`, it is the word for a request from no listed network: it never writes from a network `Communities` restricts |
 | `WriteCommunities` | map CIDR → community, `[Secret]` | a write community per source network (`rwcommunity ops-rw 10.0.0.0/8`); a request from a network `Communities` or this map lists — the longest prefix across both — writes only with that network's entry here |
 | `WriteUsers` | list of user names | the USM users whose SET it applies (net-snmp's `rwuser`); every other user it serves reads and is refused a write |
@@ -1009,20 +1009,20 @@ plane and the data plane at `Path`.
 | `Path` | string | where the routes are; `/snmp` by default |
 | `Writable` | bool | whether `PUT /configuration/{key}` writes the configuration; off by default |
 | `Plane` | bool | whether `GET /plane` streams the data plane and `GET /plane/status` reports it; on by default |
-| `AuthorizationPolicy` | string | the ASP.NET Core authorization policy the routes that send SNMP or write require; the host's default policy when unset |
-| `AllowAnonymous` | bool | serve those routes to anyone, without authorization (a loopback lab); off by default |
+| `AuthorizationPolicy` | string | the ASP.NET Core authorization policy every route requires; the host's default policy when unset |
+| `AllowAnonymous` | bool | serve every route to anyone, without authorization (a loopback lab); off by default |
 
 | Route | What it is |
 | --- | --- |
 | `GET /configuration`, `PUT /configuration/{key}` | the configuration, read; written when `Writable` and the host has a context: one `FathomContext.From` built, or a host composed with `builder.AddFathom()` |
 | `GET /environments`, `GET /environments/{env}/targets`, `GET /targets`, `GET /targets/{name}` | the tree; never a credential |
-| `GET /targets/{name}/get?objects=a,b`, `GET /targets/{name}/table/{table}` | a read through the tree; authorized; an unknown object is `400`, an unknown table `404`, as problem details naming it |
-| `POST /identify`, `POST /explore?hops=n` | the root asks its devices what they are, follows the cables; authorized |
+| `GET /targets/{name}/get?objects=a,b`, `GET /targets/{name}/table/{table}` | a read through the tree; an unknown object is `400`, an unknown table `404`, as problem details naming it |
+| `POST /identify`, `POST /explore?hops=n` | the root asks its devices what they are, follows the cables |
 | `GET /plane?where=…`, `GET /plane/status` | the data plane as server-sent events, filtered in its own grammar |
 
-The routes marked *authorized* (and `PUT /configuration`) require authorization unless `AllowAnonymous`, and a
-host without `AddAuthorization` cannot mount them: `MapFathom()` refuses at startup. It returns the route
-group, so `app.MapFathom().RequireAuthorization(...)` covers the rest: [Serve the context over HTTP](../how-to/serve-over-http.md).
+Every route requires authorization unless `AllowAnonymous`, the reads of the configuration, the tree and the plane
+included, and a host without `AddAuthorization` cannot mount them: `MapFathom()` refuses at startup. It returns the
+route group, so the host's own conventions compose on it: [Serve the context over HTTP](../how-to/serve-over-http.md).
 
 ## Sections other parts of Fathom read
 
