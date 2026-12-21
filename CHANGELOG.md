@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`AddSnmp()`: the devices without the tree.** `services.AddSnmp(configuration).AddClient<AcmeFanMib.Client>()` injects
+  `[FromKeyedServices("fan-1")] AcmeFanMib.Client` and `ISnmpChannel` for every target the configuration declares, with no
+  tree, plane or hosted service composed (`AddHttpClient`'s place). `AddFathom()` is now `AddSnmp()` plus the tree, and
+  still lends the tree's own channel to a keyed client. `ConfigureChannelDefaults` on the builder wraps every channel.
+  Overloads take a configuration section or a chain, as `AddFathom` does.
 - **One SNMP engine per process (`SnmpEngine`).** The sockets, this entity's one engine ID (RFC 3411), the v3 engine cache
   and each target's resilience pipeline now have one owner, and every channel is a cheap view minted from it
   (`engine.CreateChannel(target)` picks the v1/v2c or v3 channel). A target's breaker is shared by every channel to it and
@@ -989,6 +994,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **A keyed channel or module client is one view per name.** `[FromKeyedServices(name)] ISnmpChannel` and a keyed module
+  client are now container singletons that follow the live configuration on every call (a reload that moves the device
+  is followed by the instance you hold), not a transient minted per resolution. They own nothing; disposing one is
+  harmless. `AddSnmpClient<T>()` no longer composes the tree; call `AddFathom` when you want it.
 - **Resilience words left `SnmpTarget`.** `Breaker`, `Deadline`, `InFlight`, `Rate` and `Resilience` are Fathom's words, not
   SNMP's, so they now travel beside the target as `FathomTargetResilience` (`Breaker`, `Deadline`, `InFlight`, `Rate`,
   `Pipelines`); `SnmpTarget` keeps what RFC 3413 says of a target (address, version, credentials, timeout, retries).
