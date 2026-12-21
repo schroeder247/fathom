@@ -3,10 +3,30 @@
 Install a release in the way your platform installs software, or build Fathom from a checkout and reference the
 projects. Fathom is not on nuget.org or the PowerShell Gallery yet.
 
+## Requirements
+
+| | Needs |
+| --- | --- |
+| To run the SDK | .NET 10 (the LTS) or .NET 11; Windows, macOS or Linux, x64 or arm64. No .NET Framework |
+| To build from source | the .NET 11 SDK, with the .NET 10 runtime beside it |
+| PowerShell module | PowerShell 7.6 or later |
+| The `fathom` command line | nothing: it is self-contained |
+
+## Pick your path
+
+| You want to | Do this |
+| --- | --- |
+| try it now, with no hardware | [build from source](#build-from-source), then a quickstart: the lab serves two switches on your own machine |
+| use the command line and the cmdlets | [install from a release](#install-from-a-release), from the next alpha on |
+| reference the SDK from your own project | [reference the projects](#reference-the-projects) from a checkout today; the installers' package source from the next alpha on |
+
+New to SNMP? Read [SNMP in five minutes](snmp-primer.md) first.
+
 ## Install from a release
 
-Every [release](https://github.com/schroeder247/fathom/releases) carries Fathom in each form a platform installs
-software, with a `SHA256SUMS.txt` over all of them. Every form installs the same three parts:
+From the next alpha on, every [release](https://github.com/schroeder247/fathom/releases) carries Fathom in each form a platform installs
+software, with a `SHA256SUMS.txt` over all of them; the current alpha, `0.1.0-alpha.6`, predates the installers, and until the next one
+[building from source](#build-from-source) is the way in. Every form installs the same three parts:
 
 - the `fathom` command line, which is self-contained, so no .NET is needed to run it: a folder holding `fathom` and the
   .NET it runs on, which each installer puts on your PATH;
@@ -52,6 +72,7 @@ removes it with a bundle.
 command line, installs the PowerShell module by default, and leaves out the SDK packages unless you tick them. A newer
 MSI upgrades an older one, and Settings > Apps removes it. Silently, with every feature:
 
+<!-- not run: installs software -->
 ```powershell
 msiexec /i fathom-snmp-<version>-win-x64.msi /qn ADDLOCAL=ALL
 ```
@@ -65,6 +86,7 @@ own module folder, and puts `fathom` on your PATH. `-AllUsers`, run elevated, in
 `-Prefix` under a folder of your own. Each install records what it placed, so `-Uninstall` removes exactly that,
 whatever switches it was installed with:
 
+<!-- not run: installs software -->
 ```powershell
 Expand-Archive -Path fathom-snmp-<version>-win-x64-bundle.zip -DestinationPath .
 ./fathom-snmp-<version>-win-x64/install.ps1 -WithSdk
@@ -146,6 +168,7 @@ The parts the installers are made from are in the release too, for an install by
   run `fathom` from;
 - the SDK packages, in the `nuget` folder.
 
+<!-- not run: installs software -->
 ```powershell
 # The PowerShell module (PowerShell 7.6+): unzip it into the first folder on your module path.
 $modules = ($env:PSModulePath -split [System.IO.Path]::PathSeparator)[0]
@@ -198,14 +221,16 @@ In your own project, add a `ProjectReference` to the layer you need. Each pulls 
 
 ```xml
 <ItemGroup>
-  <ProjectReference Include="../fathom/src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj" />
+  <ProjectReference Include="../fathom/src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
 </ItemGroup>
 ```
 
 | Project | Take it when you want |
 | --- | --- |
 | `Fathom.Snmp.Wire` | the wire alone: `Oid`, `SnmpValue`, `Varbind`, `Pdu`, the codec, USM, `SnmpTarget` |
-| `Fathom.Snmp.Core` | the SDK: the MIB, channels, the environment and its tree, the configuration and `AddFathom()`, the data plane, agents, receivers, discovery, resilience, metrics and health — **most applications want this one** |
+| `Fathom.Snmp.Core` | the SNMP parts, no container needed: one `SnmpEngine` per process, channels and their decorators, the MIB and typed module clients, resilience, agents, notification senders and receivers |
+| `Fathom.Snmp.Hosting` | devices in an application: `AddSnmp()`, the configuration, discovery, and every declared device as a keyed channel and module client |
+| `Fathom.Snmp.Environment` | the environment and its tree: `AddFathom()` and `FathomContext`, polls, the data plane, watches, sinks, metrics and health — **most applications want this one** |
 | `Fathom.Snmp.Configuration` | `fathom.yaml` in your own host: `AddYamlFile` and `AddYamlStream`, as `AddJsonFile` and `AddJsonStream` are — any JSON document reads the same as YAML |
 | `Fathom.Snmp.Templates` | a Zabbix or Prometheus template exported from a variable set or a poll plan |
 | `Fathom.Snmp.Store` | a durable store of samples on EF Core (bring your own provider): `FathomSampleStore`, the `store` sink |
@@ -215,7 +240,7 @@ In your own project, add a `ProjectReference` to the layer you need. Each pulls 
 | `Fathom.Snmp.PowerShell` | the cmdlets |
 | `Fathom.Snmp.Cli` | the `fathom` command line |
 
-`Fathom.Snmp.Core` is where `sysName` and `ifTable` start working. Then follow the [C# quickstart](quickstart.md).
+`Fathom.Snmp.Environment` is the one the quickstart and the tutorial use; [the layers](../concepts/layers.md) says when a lower one is enough. The [C# quickstart](quickstart.md#0-a-project) creates the project and adds the reference in two commands. Then follow the [C# quickstart](quickstart.md).
 
 The SDK reads any configuration the host reads (`appsettings.json`, environment variables, the command
 line, a `KeyPerFile` secrets directory). Microsoft ships no YAML provider, so `Fathom.Snmp.Configuration` is one:
@@ -226,6 +251,7 @@ line, a `KeyPerFile` secrets directory). Microsoft ships no YAML provider, so `F
 The build produces a binary module next to the assembly. Import it by path until it is on the PowerShell
 Gallery:
 
+<!-- not run: needs a build of the repository -->
 ```powershell
 Import-Module ./fathom/src/Fathom.Snmp.PowerShell/bin/Debug/net10.0/Fathom.Snmp.psd1
 Get-Command -Module Fathom.Snmp

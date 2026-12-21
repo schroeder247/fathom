@@ -77,15 +77,17 @@ await using ISnmpListener device = SnmpVariableSet.From(
 
 | If you are… | Start at |
 | --- | --- |
+| new to SNMP | [SNMP in five minutes](articles/get-started/snmp-primer.md) |
 | new here | [Overview](articles/overview.md), then [Install](articles/get-started/install.md) and a quickstart |
+| coming from Net-SNMP | [Coming from Net-SNMP](articles/how-to/coming-from-net-snmp.md) |
 | in **C#** | [Quickstart: C#](articles/get-started/quickstart.md) → [Tutorial: build a monitored environment](articles/tutorial/index.md) |
 | at a **PowerShell** prompt | [Quickstart: PowerShell](articles/get-started/quickstart-powershell.md) → [Fathom for PowerShell](articles/powershell/index.md) |
 | in a **shell** | [Quickstart: the CLI](articles/get-started/quickstart-cli.md) |
 | running it as a service | [Run as a service](articles/how-to/run-as-a-service.md) · [Scale an estate](articles/how-to/scale-an-environment.md) |
 | here for one task | [How-to guides](articles/how-to/compose-a-request.md) · [Cookbook](articles/cookbook.md) |
 | after the ideas | [Concepts: the model](articles/concepts/model.md) |
-| looking something up | [The fluent surface](articles/reference/fluent-surface.md) · [Cmdlet reference](powershell/Fathom.md) · [API reference](api/index.md) |
-| after a quick answer, or the project itself | the [wiki](https://github.com/schroeder247/fathom/wiki): [FAQ](https://github.com/schroeder247/fathom/wiki/FAQ) · [Glossary](https://github.com/schroeder247/fathom/wiki/Glossary) · [Coming from Net-SNMP](https://github.com/schroeder247/fathom/wiki/Coming-from-Net-SNMP) · [Releases](https://github.com/schroeder247/fathom/wiki/Releases) · [Roadmap](https://github.com/schroeder247/fathom/wiki/Roadmap) |
+| looking something up | [Glossary](articles/reference/glossary.md) · [The fluent surface](articles/reference/fluent-surface.md) · [Cmdlet reference](powershell/Fathom.md) · [API reference](api/index.md) |
+| after a quick answer, or the project itself | the [wiki](https://github.com/schroeder247/fathom/wiki): [FAQ](https://github.com/schroeder247/fathom/wiki/FAQ) · [Releases](https://github.com/schroeder247/fathom/wiki/Releases) · [Roadmap](https://github.com/schroeder247/fathom/wiki/Roadmap) |
 
 ## Every example here runs
 

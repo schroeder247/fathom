@@ -20,7 +20,7 @@ shows how, and starts the lab every example runs against.
 
 ## The path
 
-Fourteen numbered steps, each building on the one before, none needing hardware: step 0 starts the lab —
+Numbered steps, each building on the one before, none needing hardware: step 0 starts the lab —
 two switches served on your own machine — and every later step reads, writes, probes or configures it.
 
 | Step | You will | Cmdlets |
@@ -63,7 +63,7 @@ and a section with no cmdlet of its own is written by its key path (`$ctx['Loggi
 
 The **context** (`FathomContext`) is a runspace's root: its **configuration** — the one configuration model,
 written as a hashtable, a file or the keys of `Set-FathomContext` — realised as **environments** of scopes
-and targets, with the plane its `Watches` section declares and the MIB names resolve against. A runspace
+and targets, with the plane its `Variables` feed, the watches that subscribe to it, and the MIB names resolve against. A runspace
 has exactly one; the runspace is the session. Nothing a cmdlet does happens outside it.
 
 ## License and warranty

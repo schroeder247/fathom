@@ -136,6 +136,9 @@ public sealed class QueryPlanTests
     [InlineData("Object.Name.StartsWith(\"sys\")")]
     [InlineData("Scope == \"hq\" && Object.Name.EndsWith(\"Name\")")]
     [InlineData("Object.Name == \"sysDescr\" || Object.Name.StartsWith(\"sysNam\")")]
+    [InlineData("string.Equals(Target, \"EDGE-1\", StringComparison.OrdinalIgnoreCase) && Object.Name == \"sysName\"")]
+    [InlineData("string.Equals(Scope, \"HQ\", StringComparison.OrdinalIgnoreCase) && string.Equals(Object.Name, \"SYSDESCR\", StringComparison.OrdinalIgnoreCase)")]
+    [InlineData("string.Equals(Target, \"EDGE-1\") && Object.Name == \"sysName\"")]
     public async Task Pruning_can_make_a_query_cheaper_and_can_never_change_its_answer(string predicate)
     {
         await using Estate pruned = Build();
@@ -580,6 +583,20 @@ public sealed class QueryPlanTests
         // a tier the predicate says nothing about, and a tier that stamps nothing, both admit everything
         Assert.True(terms.Admits("anything", FathomTier.Environment));
         Assert.True(terms.Admits("anything", FathomTier.None));
+    }
+
+    /// <summary>
+    /// The shell's <c>-eq</c> is written <c>string.Equals(Target, "CORE-1", StringComparison.OrdinalIgnoreCase)</c> (beta PS-001),
+    /// and it prunes as <c>==</c> does, ignoring case, so a watch written in capitals still asks only the device it names.
+    /// </summary>
+    [Fact]
+    public void A_name_compared_ignoring_case_prunes_ignoring_case()
+    {
+        FathomQueryTerms terms = FathomQueryTerms.Read(s => string.Equals(s.Target, "CORE-1", StringComparison.OrdinalIgnoreCase));
+
+        Assert.True(terms.Admits("core-1", FathomTier.Target));
+        Assert.False(terms.Admits("edge-1", FathomTier.Target));
+        Assert.True(terms.Admits("hq", FathomTier.Scope));
     }
 
     /// <summary>A value read off a static member is a value like any other, not a reason to give up.</summary>

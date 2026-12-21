@@ -6,6 +6,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Docs for a reader who has never used SNMP.** *SNMP in five minutes* (agent and manager, OIDs and MIBs, scalars and
+  tables, the operations, communities and USM, traps and informs) opens Get started; the glossary and *Coming from
+  Net-SNMP* are site pages now, the first with SNMP's own words and the second with a PowerShell column, `snmpbulkget`,
+  and where `snmp.conf` and `MIBDIRS` went (the wiki keeps a pointer to each). The README and Install state the
+  requirements up front, the overview says when to choose Fathom and which path to take, the C# quickstart starts from
+  `dotnet new console`, and the configuration reference opens with a one-device file and a site file, both checked
+  with `fathom config validate`. `DocsSiteTests` holds the site's links, anchors, navigation, headings, code blocks
+  and retired words.
+
 - **`AddSnmp()`: the devices without the tree.** `services.AddSnmp(configuration).AddClient<AcmeFanMib.Client>()` injects
   `[FromKeyedServices("fan-1")] AcmeFanMib.Client` and `ISnmpChannel` for every target the configuration declares, with no
   tree, plane or polling composed (`AddHttpClient`'s place); with a host, the agents and receivers the configuration
@@ -504,6 +513,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **The trap receiver delivers notifications only.** A v1 or v2c GET, SET or Response sent to the trap port was handed to
   readers as a notification. It is dropped and logged (1502).
 
+- **The docs name the package a first program needs.** Install, the C# quickstart and "Inject devices" pointed at
+  `Fathom.Snmp.Core` (or a `Fathom` package that never existed) for `FathomContext` and `AddFathom()`, which have lived in
+  `Fathom.Snmp.Environment` since the layers were split; the install table now has the Hosting and Environment rows.
+  Also corrected: four different cmdlet counts, a watch described as what is collected (the `Variables` are; a watch
+  subscribes), two snapshot cmdlets missing from the module page, a broken cookbook anchor, a second `## Targets`
+  heading nothing could link to, a `ConvertTo-SnmpUsmKey` example that passed a string where a `SecureString` binds,
+  and install pages that promised installers on the current alpha, which predates them. The release workflow pushed the
+  container image as `ghcr.io/<owner>/fathom`; it is `fathom-snmp`, as every page says.
+
 - **An idle connection can no longer take down a TLS or TCP agent** (beta SEC-001). A connection now has ten seconds to
   finish its handshake and send its first message, or it is closed (event 1618); at most 1,024 connections are served at
   once, and past that the kernel's backlog waits; and an accept the operating system refuses (out of descriptors) is
@@ -516,6 +534,23 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **An unauthenticated v3 GETBULK is held to one MTU** (beta SEC-003). A noAuthNoPriv request's `msgMaxSize` is the
   requester's word alone, so its answer is capped at 1,472 octets as a community's is; 109 octets in had come back as
   65,448 at a forged source.
+
+- **A scriptblock predicate compares text as the shell does.** `{ $_.Target -eq 'CORE-2' }`, `-ieq`, `-like 'IFOPER*'`
+  and `-in` ignore case, as `Where-Object` does, and `-ceq`, `-cne`, `-clike` and `-cin` tell case apart; before, every
+  form was case-sensitive and a watch written in capitals never fired. Text is stored as
+  `string.Equals(Target, "CORE-2", StringComparison.OrdinalIgnoreCase)`, which a query still prunes by.
+
+- **`Compare-SnmpValue` compares several devices device by device.** A side holding more than one target was folded
+  into one instant, so one device's value stood for another's and false drift was reported; each target is now
+  compared with itself, and the rows carry a `Target` column.
+
+- **An unterminated DESCRIPTION no longer takes the next object's OID.** A quoted string still open when an OID
+  assignment is followed by the next definition is closed there and said as a warning naming the line it opened on;
+  before, the name silently resolved to the next object's OID and the next object was lost.
+
+- **`MODULE::name` says the module's own node when it reuses a standard descriptor.** PowerNet-MIB's
+  `experimental ::= { products 4 }` resolved to SNMPv2-SMI's `experimental`; `PowerNet-MIB::experimental` is now
+  1.3.6.1.4.1.318.1.4, as net-snmp has it, and the bare name still means the standard node.
 
 - **A walk cut short says so.** A reply that carries no variable bindings (from a v1, v2c or v3 agent) no longer ends a
   walk as if the subtree were done, or asks again for ever: the rows already read are yielded and the walk throws

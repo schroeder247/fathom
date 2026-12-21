@@ -6,8 +6,62 @@ configuration binder from any provider — JSON ships with the runtime, YAML is 
 (`AddYamlFile`, read as JSON is read: any JSON document is a valid `fathom.yaml`), environment variables, key-per-file
 secrets and the command line come free. XML is not supported: its reader turns the attribute that marks a one-item
 list into a `Name` key, which the binder refuses. This page is the complete schema: every key, its type, its default,
-and what it means. The source is `src/Fathom.Snmp.Core/FathomConfiguration.cs`; a key not on this page is a
+and what it means. The source is `FathomConfiguration` in `Fathom.Snmp.Hosting`; a key not on this page is a
 key the binder refuses (`ErrorOnUnknownConfiguration` is on, so a typo is a startup failure that names itself).
+
+## A file to start from
+
+The smallest file names one device. `fathom get core-1 sysName --config fathom.yaml`, `Set-FathomContext` and
+`AddYamlFile("fathom.yaml")` all read it the same way:
+
+```yaml
+Fathom:
+  Targets:
+    core-1:
+      Address: 10.0.0.1
+      Community: public
+```
+
+A file for a site says each setting once, at the level it is true for, and everything beneath inherits it. This one
+is three switches; five hundred are the same file with more rows under `Targets`:
+
+```yaml
+Fathom:
+  Environments:
+    campus:
+      Community: public              # said once: every target beneath inherits it
+      Timeout: 2s
+      Retries: 1
+      Variables:                     # what to pull from every target beneath, and how often
+        - Name: system
+          Objects: [ sysName, sysUpTime ]
+          Interval: 5m
+        - Name: ports
+          Objects: [ ifOperStatus, ifHCInOctets, ifHCOutOctets ]
+          Interval: 1m
+          Stagger: 30s               # spread the polls so 500 switches are not asked in the same second
+      Scopes:
+        building-a:
+          Targets:
+            a-sw-01: { Address: 10.10.0.1 }
+            a-sw-02: { Address: 10.10.0.2 }
+        building-b:
+          Timeout: 5s                # a slower link: overrides the campus word for this building only
+          Targets:
+            b-sw-01: { Address: 10.20.0.1 }
+  Watches:                           # a watch polls nothing: it subscribes to what the variables pull
+    ports-down:
+      Where: 'Object.Name.StartsWith("ifOperStatus")'
+      Sinks: [ audit ]
+      Rules:
+        - { When: 'Value == 2', Level: Warning, Message: "a port went down" }
+  Sinks:
+    audit: { Kind: log, Settings: { Level: Warning } }
+```
+
+Check a file before anything runs it: `fathom config validate --config fathom.yaml` exits `0`, or `2` naming the key
+that is wrong; `fathom config show` prints what is in force and which source said it. The rest of this page is every
+key those two files may hold, section by section in the order of the table under [The root](#the-root-fathom).
 
 ## One graph, two faces
 
@@ -40,13 +94,22 @@ completes and validates as you type, instead of at startup.
 { "$schema": "./fathom.schema.json", "Fathom": { "Environments": { "lab": { } } } }
 ```
 
+In YAML, the first line of the file names the schema for editors that run the YAML language server (VS Code's YAML
+extension among them):
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/schroeder247/fathom/main/docs/fathom.schema.json
+Fathom:
+  Environments: { lab: { } }
+```
+
 Startup still refuses an unknown key (`ErrorOnUnknownConfiguration`); the schema only moves the moment you
 find out from the first run to the keystroke.
 
 ## The root: `Fathom`
 
 The root is the context — the access point. Beneath it, three sections answer three different questions
-(`Environments` the tree, `Watches` the ask, `Policies` enforcement) and the rest belong to the process.
+(`Environments` the tree and what it pulls, `Watches` the subscriptions, `Policies` enforcement) and the rest belong to the process.
 A file with no `Fathom:` at its root is refused, naming the file and what its root does hold — it is not read
 as an empty context.
 
@@ -62,7 +125,7 @@ as an empty context.
 | `Targets` | map | empty | devices without an environment: the `default` environment's targets, below |
 | `Receivers` | map | empty | where traps and informs arrive |
 | `Agents` | map | empty | agents this process serves |
-| `Watches` | map | empty | named watches: what is collected, and how often |
+| `Watches` | map | empty | named watches: a subscription over what the `Variables` collect (`Where`, `Sinks`, `Rules`); a watch polls nothing |
 | `Identify` | section | none | when the tree asks its devices what they are, below |
 | `Sinks` | map | empty | named sinks: where the data goes, below |
 | `Api` | section | none | the context over HTTP, below |
@@ -773,7 +836,7 @@ same), and a word said in both is refused at start, naming both keys.
 | `InFlight` | int ≥ 1 | outstanding at once |
 | `Rate` | number > 0 | a second |
 
-## `Targets`
+## `Targets` at the root
 
 Devices without an environment: the shorthand for `Environments: { default: { Targets: … } }`, for an application that
 only talks to a few devices or an estate small enough to need no tree. Each row is a target, with every key a target

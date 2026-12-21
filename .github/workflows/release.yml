@@ -128,7 +128,7 @@ jobs:
         shell: pwsh
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          $image = "ghcr.io/$($env:GITHUB_REPOSITORY_OWNER.ToLowerInvariant())/fathom"
+          $image = "ghcr.io/$($env:GITHUB_REPOSITORY_OWNER.ToLowerInvariant())/fathom-snmp"
           $tags = @("${image}:$version") + ($version -match '-' ? @() : @("${image}:latest"))
           ./tools/package-container.ps1 -Release artifacts/release -Version $version -Tag $tags -Platform linux/amd64, linux/arm64 -Push
 

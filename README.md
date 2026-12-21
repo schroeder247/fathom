@@ -21,11 +21,24 @@ engine, so every example runs on loopback with no hardware.
 > without warranty; **use it at your own risk.** Try it against a lab agent first: a write changes a device's live
 > configuration.
 
+## Requirements
+
+| | Needs |
+| --- | --- |
+| To run the SDK | .NET 10 (the LTS) or .NET 11; Windows, macOS or Linux, x64 or arm64. No .NET Framework |
+| To build from source | the .NET 11 SDK, with the .NET 10 runtime beside it |
+| PowerShell module | PowerShell 7.6 or later |
+| The `fathom` command line | nothing: it is self-contained |
+
+Fathom is an alpha and is not on nuget.org or the PowerShell Gallery yet: today you build it from this repository.
+New to SNMP? [SNMP in five minutes](https://schroeder247.github.io/fathom/articles/get-started/snmp-primer.html) has the words.
+
 ## Quickstart
 
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
 
-Start the repository's lab, two switches served on loopback (needs the .NET 11 SDK):
+Clone the repository and start its lab, two switches served on loopback. The lab holds its terminal, so run everything
+after it in a second one:
 
 ```bash
 dotnet run --project samples/Lab
@@ -50,7 +63,9 @@ Fathom:
               Address: 127.0.0.1:1162
 ```
 
-**C#**, from the file (`using Fathom;` and `using Microsoft.Extensions.Configuration;`):
+**C#**, from the file, in a project that references `Fathom.Snmp.Environment` and `Fathom.Snmp.Configuration`
+(`using Fathom;` and `using Microsoft.Extensions.Configuration;`; the
+[C# quickstart](https://schroeder247.github.io/fathom/articles/get-started/quickstart.html) creates one from nothing):
 
 <!-- snippet: readme-from-the-file -->
 ```csharp
@@ -106,7 +121,7 @@ The [docs](https://schroeder247.github.io/fathom/) take it from here: a quicksta
 
 ## Install
 
-Every [release](https://github.com/schroeder247/fathom/releases) ships an MSI (Windows), a `.pkg` (macOS), deb, rpm
+From the next alpha on, every [release](https://github.com/schroeder247/fathom/releases) ships an MSI (Windows), a `.pkg` (macOS), deb, rpm
 and Arch packages (Linux), a bundle with an install script, a .NET tool, and Homebrew, Scoop and winget manifests.
 Each installs the `fathom` command, the PowerShell module and, if you ask, the SDK's NuGet packages as a local source.
 Fathom is not on nuget.org or the PowerShell Gallery yet.
