@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -163,6 +164,48 @@ public sealed class YamlConfigurationTests
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// A flow mapping never closed (beta CFG-006, PS-005) came out as "Operation is not valid due to the current state of the
+    /// object", with no line: it says where the file ended inside it.
+    /// </summary>
+    [Fact]
+    public void An_unclosed_brace_says_the_line_it_was_left_open_at()
+    {
+        FormatException refused = Assert.Throws<FormatException>(() => new ConfigurationBuilder()
+            .AddYamlStream(Utf8("Fathom:\n  Environments:\n    lab:\n      Targets:\n        a: { Address: 10.0.0.1\n"))
+            .Build());
+
+        Assert.Matches(@"^Could not parse the YAML at line [56], column \d+: ", refused.Message);
+    }
+
+    /// <summary>
+    /// Nine lines of anchors, each naming the one before ten times, read as a hundred million keys: memory without bound
+    /// (beta SEC-006). The file is refused as soon as its aliases have repeated past the budget, naming why.
+    /// </summary>
+    [Fact]
+    public void Aliases_that_repeat_past_the_budget_are_refused_rather_than_expanded()
+    {
+        var text = new StringBuilder("a0: &a0 [\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\"]\n");
+        for (int level = 1; level < 9; level++)
+            text.Append(CultureInfo.InvariantCulture, $"a{level}: &a{level} [{string.Join(",", Enumerable.Repeat($"*a{level - 1}", 10))}]\n");
+        text.Append("Fathom:\n  Environments:\n    lab:\n      Tags: *a8\n");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        FormatException refused = Assert.Throws<FormatException>(() => new ConfigurationBuilder().AddYamlStream(Utf8(text.ToString())).Build());
+
+        Assert.Contains("aliases repeat nodes", refused.Message, StringComparison.Ordinal);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"took {clock.Elapsed}");
+    }
+
+    /// <summary>Anchors that share a list, as a file shares a set of objects between levels, are read as written.</summary>
+    [Fact]
+    public void An_anchor_shared_a_few_times_is_read_as_written()
+    {
+        List<string> read = Read(builder => builder.AddYamlStream(Utf8("objects: &o [ sysName, sysUpTime ]\nFathom:\n  a: *o\n  b: *o\n")));
+
+        Assert.Contains("Fathom:b:1=sysUpTime", read);
     }
 
     // The map a builder reads, as its own enumeration reports it, or the type of what it refused.

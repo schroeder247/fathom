@@ -137,23 +137,64 @@ public sealed class ConfigurationSchemaTests
         Type type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
         var parts = new List<string>();
 
-        if (type == typeof(string)) parts.Add("\"type\": \"string\"");
-        else if (type == typeof(bool)) parts.Add("\"type\": \"boolean\"");
-        else if (type == typeof(int) || type == typeof(long) || type == typeof(uint)) parts.Add("\"type\": \"integer\"");
-        else if (type == typeof(double)) parts.Add("\"type\": \"number\"");
-        else if (type == typeof(TimeSpan)) parts.Add("\"type\": \"string\", \"pattern\": \"^(0|\\\\d+(\\\\.\\\\d+)?(ms|s|m|h|d)|(\\\\d+\\\\.)?\\\\d{1,2}:\\\\d{2}(:\\\\d{2}(\\\\.\\\\d+)?)?)$\"");   // a unit (500ms, 5s, 2m, 1h, 1d), a time span, or zero: never a bare number
-        else if (type.IsEnum) parts.Add($"\"enum\": [{string.Join(", ", Enum.GetNames(type).Select(name => $"\"{name}\""))}]");
-        else if (Dictionary(type) is { } valued) parts.Add($"\"type\": \"object\", \"additionalProperties\": {{ \"$ref\": \"#/$defs/{valued.Name}\" }}");
-        else if (Element(type) is { } element) parts.Add(element == typeof(string)
-            ? "\"type\": \"array\", \"items\": { \"type\": \"string\" }"
-            : $"\"type\": \"array\", \"items\": {{ \"$ref\": \"#/$defs/{element.Name}\" }}");
-        else parts.Add($"\"$ref\": \"#/$defs/{type.Name}\"");
+        if (Dictionary(type) is { } valued) parts.Add($"\"type\": \"object\", \"additionalProperties\": {{ {Value(valued)} }}");
+        else if (Element(type) is { } element) parts.Add($"\"type\": \"array\", \"items\": {{ {Value(element)} }}");
+        else parts.Add(Value(type));
 
         if (property.GetCustomAttribute<RangeAttribute>() is { Minimum: { } low and not string, Maximum: { } high and not string })
             parts.Add($"\"minimum\": {Number(low)}, \"maximum\": {Number(high)}");
         if (property.GetCustomAttribute<RequiredAttribute>() is not null) parts.Add("\"x-required\": true");
 
         return string.Join(", ", parts);
+    }
+
+    // What one value of a type is: a leaf by the JSON type it binds from, an options type by its definition. A dictionary's
+    // values and a list's items are values too: a map of text to text is { "type": "string" }, never a $ref to a String no
+    // $defs holds (beta CFG-002: every validator stopped at the first Tags with a PointerToNowhere).
+    private static string Value(Type type)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if (type == typeof(string)) return "\"type\": \"string\"";
+        if (type == typeof(bool)) return "\"type\": \"boolean\"";
+        if (type == typeof(int) || type == typeof(long) || type == typeof(uint)) return "\"type\": \"integer\"";
+        if (type == typeof(double)) return "\"type\": \"number\"";
+        if (type == typeof(TimeSpan)) return "\"type\": \"string\", \"pattern\": \"^(0|\\\\d+(\\\\.\\\\d+)?(ms|s|m|h|d)|(\\\\d+\\\\.)?\\\\d{1,2}:\\\\d{2}(:\\\\d{2}(\\\\.\\\\d+)?)?)$\"";   // a unit (500ms, 5s, 2m, 1h, 1d), a time span, or zero: never a bare number
+        if (type.IsEnum) return $"\"enum\": [{string.Join(", ", Enum.GetNames(type).Select(name => $"\"{name}\""))}]";
+        return $"\"$ref\": \"#/$defs/{type.Name}\"";
+    }
+
+    /// <summary>
+    /// Every <c>$ref</c> the schema holds names a definition it holds: a dangling one stops every validator that resolves
+    /// references, so no file with Tags or Logging Kinds validated (beta CFG-002).
+    /// </summary>
+    [Fact]
+    public void Every_reference_in_the_schema_resolves()
+    {
+        using JsonDocument schema = JsonDocument.Parse(Render());
+        JsonElement defs = schema.RootElement.GetProperty("$defs");
+        var dangling = new List<string>();
+        Visit(schema.RootElement);
+        Assert.Empty(dangling);
+
+        void Visit(JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    foreach (JsonProperty property in element.EnumerateObject())
+                    {
+                        if (property.Name == "$ref" && property.Value.GetString() is { } target
+                            && !(target.StartsWith("#/$defs/", StringComparison.Ordinal) && defs.TryGetProperty(target["#/$defs/".Length..], out _)))
+                            dangling.Add(target);
+                        Visit(property.Value);
+                    }
+
+                    break;
+                case JsonValueKind.Array:
+                    foreach (JsonElement item in element.EnumerateArray()) Visit(item);
+                    break;
+            }
+        }
     }
 
     // What a file can say: data, never code. Polly's options carry delegates (ShouldHandle, OnRetry) and handles

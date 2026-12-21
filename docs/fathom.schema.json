@@ -75,7 +75,7 @@
         "Community": { "type": "string" },
         "Networks": { "type": "array", "items": { "type": "string" } },
         "Service": { "type": "string", "x-required": true },
-        "Tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "Tags": { "type": "object", "additionalProperties": { "type": "string" } },
         "User": { "type": "string" },
         "Version": { "enum": ["V1", "V2c", "V3"] }
       }
@@ -122,16 +122,16 @@
       "additionalProperties": false,
       "properties": {
         "Buffer": { "enum": ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"] },
-        "Kinds": { "type": "object", "additionalProperties": { "$ref": "#/$defs/LogLevel" } },
+        "Kinds": { "type": "object", "additionalProperties": { "enum": ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"] } },
         "Level": { "enum": ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"] },
-        "Providers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/LogLevel" } }
+        "Providers": { "type": "object", "additionalProperties": { "enum": ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"] } }
       }
     },
     "FathomPolicyAddOptions": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "Tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "Tags": { "type": "object", "additionalProperties": { "type": "string" } },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } }
       }
     },
@@ -217,7 +217,7 @@
       "additionalProperties": false,
       "properties": {
         "Kind": { "type": "string", "x-required": true },
-        "Settings": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "Settings": { "type": "object", "additionalProperties": { "type": "string" } },
         "Where": { "type": "string" }
       }
     },
@@ -255,7 +255,7 @@
       "additionalProperties": false,
       "properties": {
         "Bind": { "type": "string", "x-required": true },
-        "Communities": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "Communities": { "type": "object", "additionalProperties": { "type": "string" } },
         "Community": { "type": "string" },
         "Concurrency": { "type": "integer", "minimum": 1, "maximum": 4096 },
         "EngineId": { "type": "string" },
@@ -263,7 +263,7 @@
         "Enterprise": { "type": "integer" },
         "SecurityLevel": { "enum": ["NoAuthNoPriv", "AuthNoPriv", "AuthPriv"] },
         "Serves": { "type": "string" },
-        "WriteCommunities": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "WriteCommunities": { "type": "object", "additionalProperties": { "type": "string" } },
         "WriteCommunity": { "type": "string" },
         "WriteUsers": { "type": "array", "items": { "type": "string" } }
       }
@@ -354,7 +354,7 @@
         "Resilience": { "type": "array", "items": { "type": "string" } },
         "Retries": { "type": "integer", "minimum": 0, "maximum": 16 },
         "Stagger": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
-        "Tags": { "type": "object", "additionalProperties": { "$ref": "#/$defs/String" } },
+        "Tags": { "type": "object", "additionalProperties": { "type": "string" } },
         "Timeout": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "User": { "type": "string" },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
