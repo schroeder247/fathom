@@ -5,6 +5,20 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Fathom;
 
 /// <summary>
+/// <b>SNMP, being composed</b> — what <c>AddSnmp</c> returns, so the verbs that shape every client attach to it:
+/// <c>services.AddSnmp().AddClient&lt;AcmeFanMib.Client&gt;().ConfigureChannelDefaults(c =&gt; c.AsReadOnly())</c>.
+/// </summary>
+/// <remarks>
+/// <c>IHttpClientBuilder</c>'s shape without a name, because the name is the device's and comes with the key a client is
+/// injected by; every verb is an extension writing the one options graph.
+/// </remarks>
+public interface ISnmpBuilder
+{
+    /// <summary>The collection SNMP is registered in.</summary>
+    IServiceCollection Services { get; }
+}
+
+/// <summary>
 /// <b>One named agent, being composed.</b> What <c>AddSnmpAgent</c> returns, so the verbs that shape that agent
 /// — <c>AddVacm</c>, <c>RequireCommunity</c>, <c>AddDecorator</c> — attach to <i>it</i> and never to whichever
 /// agent happened to be registered last.
@@ -48,6 +62,8 @@ public interface ISnmpNotificationReceiverBuilder
     IServiceCollection Services { get; }
 }
 
+internal sealed record SnmpBuilder(IServiceCollection Services) : ISnmpBuilder;
+
 internal sealed record SnmpAgentBuilder(string Name, IServiceCollection Services) : ISnmpAgentBuilder;
 
 internal sealed record SnmpChannelBuilder(string Name, IServiceCollection Services) : ISnmpChannelBuilder;
@@ -88,6 +104,50 @@ internal sealed class FathomRegisteredNames
                 $"an {kind} named '{name}' is already registered with something else to serve; a name means one {kind}. "
                 + $"Configure the existing one through the builder AddSnmpAgent returned, or choose another name.");
         _registered[key] = what;
+    }
+}
+
+/// <summary>The verbs that shape SNMP as a whole: the module clients it injects, and what wraps every channel.</summary>
+public static class SnmpBuilderExtensions
+{
+    /// <summary>
+    /// <b>A module's client, injected by a device's name</b>: <c>[FromKeyedServices("fan-1")] AcmeFanMib.Client</c> is the
+    /// client of the device <c>fan-1</c> means — a target the configuration declares (the tree's, when there is one) or a
+    /// channel profile. The container's MIB learns the module, so a configuration and the shell name its objects too.
+    /// </summary>
+    /// <remarks>
+    /// One client per name for the container's life, over the keyed channel of that name: a view that owns nothing and
+    /// follows a reload, as a typed <c>HttpClient</c> is a cheap face over the handler the factory keeps. A name that means
+    /// two devices, or none, is refused at resolution.
+    /// </remarks>
+    /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
+    /// <param name="builder">SNMP.</param>
+    public static ISnmpBuilder AddClient<TClient>(this ISnmpBuilder builder)
+        where TClient : class, ISnmpChannel, IMibClient<TClient>
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        IServiceCollection services = builder.Services;
+        // The module joins the container's MIB once, however often its client is registered: a fold of the corpus is
+        // the cost, and the merge law makes a second fold of the same module the first.
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(MibClientRegistration<TClient>))) return builder;
+        services.AddSingleton<MibClientRegistration<TClient>>();
+        services.AddSnmpMib(mib => mib.With(TClient.Definition));
+        services.AddKeyedSingleton(KeyedService.AnyKey, static (provider, key) => TClient.Create(provider.GetRequiredKeyedService<ISnmpChannel>(key)));
+        return builder;
+    }
+
+    /// <summary>
+    /// Wrap every channel SNMP mints in <paramref name="decorate"/> — <c>ConfigureHttpClientDefaults</c>'s place. Applied
+    /// first-registered-outermost, so registration reads top-down along the request's path.
+    /// </summary>
+    /// <param name="builder">SNMP.</param>
+    /// <param name="decorate">What to wrap each channel in: <c>c =&gt; c.AsReadOnly()</c>.</param>
+    public static ISnmpBuilder ConfigureChannelDefaults(this ISnmpBuilder builder, Func<ISnmpChannel, ISnmpChannel> decorate)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(decorate);
+        builder.Services.Configure<FathomConfiguration>(options => options.ChannelDecorators.Add(decorate));
+        return builder;
     }
 }
 

@@ -165,8 +165,10 @@ public sealed class BuilderTests
         services.AddSnmpChannel("plain", profile => profile.Address = "127.0.0.1:16101");
         await using ServiceProvider provider = services.BuildValidated();
 
-        ISnmpChannel uplink = provider.GetRequiredKeyedService<ISnmpChannel>("uplink");
-        ISnmpChannel plain = provider.GetRequiredKeyedService<ISnmpChannel>("plain");
+        // The keyed channel is a view that follows the name; what the factory mints beneath it is what the profile decorates.
+        ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
+        await using ISnmpChannel uplink = factory.Create("uplink");
+        await using ISnmpChannel plain = factory.Create("plain");
 
         Assert.IsType<Marked>(uplink);
         Assert.IsNotType<Marked>(plain);
