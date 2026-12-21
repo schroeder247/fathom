@@ -64,7 +64,7 @@ Give write access to a named group, on the subtree that needs it, at `AuthPriv`.
 
 If the host maps `MapFathom()`:
 
-- it refuses to start without `AddAuthorization`, and the routes that send SNMP require an authorized caller;
+- it refuses to start without `AddAuthorization`, and its routes require an authorized caller;
   `Api: AllowAnonymous` exists for a lab and should not be set anywhere else;
 - writing the configuration over HTTP is off unless enabled (`405`), so leave `Writable` unset unless you need it;
 - terminate TLS in front of it as you would any internal API.
