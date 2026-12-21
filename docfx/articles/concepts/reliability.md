@@ -9,7 +9,7 @@ itself. This page says what lives where, what a restart loses, and what running 
 
 | State | Lives in | After a restart |
 | --- | --- | --- |
-| The configuration | the file, the directory or the host's configuration | read again; the process starts from what it says |
+| The configuration | the file, or the host's configuration | read again; the process starts from what it says |
 | What each target last answered (`Current`) | memory | empty until the first poll answers |
 | Samples already taken | memory, unless a `store` sink keeps them | gone, except what the store flushed |
 | The phase of each poll within its interval | computed from each target's place in its scope | the same spread as before, so load does not bunch up |
