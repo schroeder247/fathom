@@ -93,7 +93,10 @@ public static class FathomPredicates
             return (Expression<Func<SnmpVariableSample, bool>>)DynamicExpressionParser.ParseLambda<SnmpVariableSample, bool>(
                 Config, createParameterCtor: false, predicate);
         }
-        catch (ParseException failed)
+        // Dynamic LINQ says a parse error as its own exception and a comparison of two types that have none -- an SnmpValue
+        // with text, Value == "down" -- as the expression library's InvalidOperationException; both are the text's fault,
+        // so both are refused as it, and every caller names the key that held it (beta CFG-012).
+        catch (Exception failed) when (failed is ParseException or InvalidOperationException)
         {
             throw new ArgumentException($"'{predicate}' is not a predicate over a sample: {failed.Message}", nameof(predicate), failed);
         }

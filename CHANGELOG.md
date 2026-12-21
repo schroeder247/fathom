@@ -530,6 +530,26 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   requester's word alone, so its answer is capped at 1,472 octets as a community's is; 109 octets in had come back as
   65,448 at a forged source.
 
+- **A configuration that does not parse says why and where.** The CLI, the module and `FathomConfigurationFile.Read`
+  printed only "Failed to load configuration from file"; they now say the parser's reason with its line and column
+  (an unclosed `{` or `[`, a tab used to indent, a key said twice), and a followed file saved broken says the same
+  rather than that it is "now empty".
+
+- **YAML aliases cannot expand without bound.** A file whose anchors repeat one another ("billion laughs": 519 bytes
+  that read as a hundred million keys) is refused in milliseconds, naming why; anchors that share a list are read as
+  before.
+
+- **A stray key is refused by its path, every one at once.** `Fathom:Environments:lab:Scopes:nyc:Variables:0:Objcets:
+  'Objcets' is not a word of a variable; did you mean 'Objects'?`, and a word that belongs to another level says where
+  it is said (`'Watches' is said at Fathom:Watches, not here`), where the binder named only a .NET type.
+
+- **The JSON schema's references all resolve.** `Tags`, `Settings`, `Communities` and the logging levels referred to
+  definitions the schema did not hold, so every validator stopped at the first file with tags; they are now inline.
+
+- **A rule or predicate comparing types that do not compare is refused at its key.** `Value == "down"` in a watch's
+  rule said only the expression library's words; it is now refused as `Fathom:Watches:ports:Rules:0:When`, and a USM
+  user nobody declares names the level that said it and the target by its name.
+
 - **A scriptblock predicate compares text as the shell does.** `{ $_.Target -eq 'CORE-2' }`, `-ieq`, `-like 'IFOPER*'`
   and `-in` ignore case, as `Where-Object` does, and `-ceq`, `-cne`, `-clike` and `-cin` tell case apart; before, every
   form was case-sensitive and a watch written in capitals never fired. Text is stored as
