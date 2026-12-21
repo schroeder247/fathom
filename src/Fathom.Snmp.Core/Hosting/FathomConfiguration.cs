@@ -317,6 +317,9 @@ public sealed class FathomScopeOptions : FathomLevelOptions, IFathomScopeWords, 
 /// </summary>
 public sealed class FathomDiscoverOptions
 {
+    /// <summary>The scheme a <see cref="Service"/> uses to name a seed device whose LLDP neighbours become targets: <c>lldp://core-1</c>, or <c>lldp://*</c> for every device already in the scope.</summary>
+    public const string NeighborScheme = "lldp://";
+
     /// <summary>The service to resolve: <c>snmp://switches</c>, <c>switches</c>, or a hostname.</summary>
     [Required(AllowEmptyStrings = false, ErrorMessage = "Discover needs a Service")]
     public string Service { get; set; } = string.Empty;
@@ -570,6 +573,10 @@ public sealed class SnmpSecurityOptions
 {
     /// <summary>The users, by name.</summary>
     public IList<SnmpUserOptions> Users { get; } = [];
+
+    /// <summary>The users this section declares, by name, each localized once: the credentials themselves, as a target names them.</summary>
+    /// <exception cref="ArgumentException">Two users share a name.</exception>
+    public IReadOnlyDictionary<string, UsmUser> ToUsers() => FathomSettlement.Users(this);
 }
 
 /// <summary>One USM user: who to authenticate as, and with what.</summary>

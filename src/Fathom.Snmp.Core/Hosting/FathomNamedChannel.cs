@@ -31,8 +31,8 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit
     private readonly string _name;
     private readonly IServiceProvider _provider;
     private readonly IOptionsMonitor<FathomConfiguration> _options;
-    // Whether the container composes a tree: asked once; the tree itself is resolved per call, the container's to close.
-    private readonly bool _tree;
+    // The tree's side of a name, when the container composes one; it resolves the tree per call, the container's to close.
+    private readonly IFathomChannelLender? _lender;
     private readonly Lock _minting = new();
 
     // What the factory minted for the graph it was minted under. A reload writes a new graph, so a new graph is a new mint;
@@ -45,7 +45,7 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit
         _name = name;
         _provider = provider;
         _options = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
-        _tree = provider.GetService<IServiceProviderIsService>()?.IsService(typeof(FathomEnvironments)) ?? false;
+        _lender = provider.GetService<IFathomChannelLender>();
     }
 
     /// <summary>The view of the name <paramref name="key"/> is, checked once now so an unknown name fails at resolution.</summary>
@@ -107,8 +107,7 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit
         get
         {
             FathomConfiguration graph = _options.CurrentValue;
-            if (_tree && _provider.GetRequiredService<FathomEnvironments>().Targets.TryGetValue(_name, out IFathomTargetNode? node))
-                return MibClients.Lend(node);
+            if (_lender?.Lend(_name) is { } lent) return lent;
 
             lock (_minting)
             {
@@ -120,4 +119,16 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit
             }
         }
     }
+}
+
+/// <summary>
+/// <b>The tree's side of a name</b>: a target node's own channel, lent, when the container composes a tree and the tree
+/// holds the name. The layer above registers it (<c>AddFathom</c>), so a keyed channel finds the tree's node first and the
+/// tree's breaker and the injected channel's are one breaker; without a tree there is none, and the factory mints.
+/// </summary>
+internal interface IFathomChannelLender
+{
+    /// <summary>The node's channel under <paramref name="name"/>, lent so disposing it closes nothing; <see langword="null"/> when the tree has no such target.</summary>
+    /// <param name="name">The target's name.</param>
+    ISnmpChannel? Lend(string name);
 }

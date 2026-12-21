@@ -2,7 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 namespace Fathom;
 
-/// <summary>What one entry of a device's <see cref="IFathomTargetNode.InForce"/> is.</summary>
+/// <summary>What one entry of a device's <c>InForce</c> is.</summary>
 public enum FathomInForceKind
 {
     /// <summary>A variable: objects the device pulls.</summary>

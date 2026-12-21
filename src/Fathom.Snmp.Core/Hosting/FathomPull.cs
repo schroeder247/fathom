@@ -7,7 +7,7 @@ namespace Fathom;
 /// <summary>
 /// <b>A variable as a device polls it</b>: what it is called, the objects it names, resolved, and its own cadence when
 /// it says one. A device's pulls are settled when it is composed (each object once, at the nearest variable's cadence)
-/// and answer <see cref="FathomPollPlan.Declared"/>.
+/// and answer <c>FathomPollPlan.Declared</c>.
 /// </summary>
 /// <param name="Name">The variable's name: its <see cref="SnmpVariableOptions.Name"/>, or its first object's.</param>
 /// <param name="Objects">What to read on each tick.</param>

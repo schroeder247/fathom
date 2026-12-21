@@ -417,8 +417,8 @@ internal sealed class CliReach : IAsyncDisposable
 
     // The credentials themselves, deliberately -- what the module reads too: the options monitor withholds them.
     private UsmUser? Declared(string name)
-        => FathomEnvironmentComposition.Users(Context.Services.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Security)
-            .TryGetValue(name, out UsmUser? user) ? user : null;
+        => Context.Services.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Security?.ToUsers()
+            .GetValueOrDefault(name);
 
     private async ValueTask<string> PassphraseAsync(string variable, string what, CancellationToken cancellationToken)
     {

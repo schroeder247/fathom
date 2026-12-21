@@ -8,23 +8,16 @@ using Microsoft.Extensions.Options;
 namespace Fathom;
 
 /// <summary>
-/// <b>What the configuration declares runs with the host.</b> Registered by <c>AddFathom</c> as the one hosted
-/// service the SDK has: when the host starts, the tree is composed, the data plane the <c>watches</c> section
-/// declares begins observing, every agent the <c>agents</c> section declares is bound and every receiver the
-/// <c>receivers</c> section declares is opened — without anyone resolving them first. When the host stops,
-/// the plane ends its polls gracefully, within the host's shutdown timeout. Polling is autonomous: it
-/// begins with the host, never with the first consumer.
+/// <b>What the configuration declares runs with the host: the tree's half.</b> Registered by <c>AddFathom</c>, after
+/// the devices' half (<see cref="SnmpHostedConfiguration"/>) has resolved discovery and bound the agents and receivers:
+/// when the host starts, the tree is composed, the data plane the <c>watches</c> section declares begins observing,
+/// the sinks the watches name are fed and identification runs on its cadence — without anyone resolving them first.
+/// When the host stops, the plane ends its polls gracefully, within the host's shutdown timeout. Polling is
+/// autonomous: it begins with the host, never with the first consumer.
 /// </summary>
-/// <remarks>
-/// The agents and receivers are the factories' to dispose, with the container; stopping the host stops the
-/// polls, which is the work in flight, and leaves the sockets to the container's disposal a moment later.
-/// </remarks>
 internal sealed class FathomHostedConfiguration(
     IOptionsMonitor<FathomConfiguration> options,
     FathomEnvironments root,
-    ISnmpAgentHostFactory agents,
-    ISnmpNotificationReceiverFactory receivers,
-    FathomDiscovery discovery,
     IServiceProvider plane) : IHostedService, IAsyncDisposable
 {
     private FathomDataPlane? _plane;
@@ -40,26 +33,17 @@ internal sealed class FathomHostedConfiguration(
     private readonly System.Threading.Lock _feedingGate = new();
 
     /// <inheritdoc/>
-    public async Task StartAsync(CancellationToken cancellationToken)
+    public Task StartAsync(CancellationToken cancellationToken)
     {
         FathomConfiguration configuration = options.CurrentValue;
         // A `watch` section written into a running configuration starts polling then, not when a consumer first
         // asks for the plane: the plane is autonomous, and this is the one place that knows the host is up.
         _following = options.OnChange(next => { if (_plane is null && Pulls(next)) _plane = plane.GetRequiredService<FathomDataPlane>(); });
-        // The configuration's MIB assemblies are checked, compiled when a compiler is registered and stale, and loaded
-        // with the host, so a started host's modules are types and a compile's cost is paid at start, not at a first read.
-        _ = plane.GetService<MibTypesSource>()?.Current;
-        // Discovered targets are resolved before the tree is asked for, so a started host has them.
-        await discovery.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        // Discovered targets were resolved by the devices' half, which started first, so a started host has them.
         _ = root;                                                                        // composed by being asked for
         root.Reconcile(configuration);                                                        // with what discovery found, if it was asked for first
         // The plane is the one thing resolved late: it refuses to exist for a configuration that watches nothing.
         if (Pulls(configuration)) _plane = plane.GetRequiredService<FathomDataPlane>();
-
-        foreach (string name in configuration.Agents.Keys) agents.Create(name);
-        // An agent written into the running configuration serves then; one changed is bound again, one removed is closed.
-        if (agents is SnmpAgentHostFactory following) _following = Chain(_following, options.OnChange(following.Follow));
-        foreach (string name in configuration.Receivers.Keys) receivers.Create(name);
 
         // The sinks the configuration's watches name are fed from the plane, from now; a changed configuration feeds them again.
         Feed(configuration, starting: true);
@@ -70,6 +54,7 @@ internal sealed class FathomHostedConfiguration(
         // into the running configuration starts it then; a changed one restarts it on its new cadence, a removed one stops it.
         Identify(configuration.Identify);
         _following = Chain(_following, options.OnChange(next => Identify(next.Identify)));
+        return Task.CompletedTask;
     }
 
     // The identification the configuration asks for, now: the pass running for the same words is left running.
@@ -218,7 +203,7 @@ internal sealed class FathomHostedConfiguration(
     }
 
     /// <summary>Whether the configuration polls anything at all: one variable naming one object is a plane.</summary>
-    internal static bool Pulls(FathomConfiguration configuration) => FathomEnvironmentComposition.Pulls(configuration);
+    internal static bool Pulls(FathomConfiguration configuration) => FathomSettlement.Pulls(configuration);
 
     /// <inheritdoc/>
     public async Task StopAsync(CancellationToken cancellationToken)

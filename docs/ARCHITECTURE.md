@@ -49,6 +49,12 @@ Dependencies point one way: `Core -> Wire -> Asn`. Nothing points back.
 
 ## Fathom.Snmp.Core — the tree
 
+Three layers in one project, each a folder, fenced by `DesignConformanceTests.Each_layer_names_nothing_declared_above_it`:
+`Parts/` holds the SNMP parts (channels, engine, MIBs, agent and notification applications, resilience); `Hosting/` is
+what a process that talks to devices stands on (the options graph and its one settling walk, the channel factory, keyed
+channels and clients, `AddSnmp`); the rest is the environment (the tree, the plane, watches, sinks, `AddFathom`). A file
+names nothing declared in a layer above its own.
+
 ### The shape
 
 | File | What it is |
@@ -80,7 +86,7 @@ Dependencies point one way: `Core -> Wire -> Asn`. Nothing points back.
 | `SnmpVariableSampleBatch.cs` | target × oid × one window: `Start`/`End`, `Targets`, `Latest`, `For(target)` → `SnmpVariableSet` (so `Diff` compares windows), `Subtree`. |
 | `FathomConfigurationExtensions.cs` | The configuration, written in C#: a property-based root (`Environments`, `Watches`, `Policies`, …), `Add(name, configure)` on a section, nouns that descend (`Scope`, `Target`, `Variable`), verbs that are their keys prefixed `With` (`WithInterval`, `WithTimeout`, `WithCommunity`…), `Assign`/`Exempt`/`Watch` for assignments, `Where` for a condition. |
 | `FathomContext.cs` | **The absolute root: the access point.** `From(options | section | dictionary)`: the configuration realised in a container of its own — `Environments` (the tree), `Environment(name)`, `Plane`, `Channels`, `Receivers`, `Agents`, `Senders`, `Mib`, `ToDictionary()`. |
-| `FathomLogPolicy.cs` | `FathomLogKind` (the category grammar `Fathom.{Kind}.{path}`), `FathomLogRule` (a predicate, a level, a message; `Parse` from text), `FathomLogTap` (rules as a sink), `FathomPredicates` (text to predicate, once, for the plane and the rules). |
+| `Hosting/FathomLogKind.cs`, `Hosting/FathomPredicates.cs`, `FathomLogTap.cs` | `FathomLogKind` (the category grammar `Fathom.{Kind}.{path}`), `FathomLogRule` (a predicate, a level, a message; `Parse` from text) and `FathomPredicates` (text to predicate, once, for the plane, the policies and the rules); `FathomLogTap` (rules as a sink). |
 | `FathomLoggingFilters.cs` | The configuration's `Logging` blocks as `LoggerFilterRule`s on the categories under each node's path — `IConfigureOptions<LoggerFilterOptions>`, registered by `AddFathom`. |
 | `SnmpTwin.cs` | **A sink that answers as a device would.** `IFathomSampleSink` + `ISnmpChannel`: the latest sample per object; `GetAsync`/`WalkAsync`/`SetAsync` over that state; `From(set)` seeds a captured device. The proxy, the simulator and an in-tree replay are three feeds of it. |
 | `SnmpServedTwins.cs` | A stream served: one twin per target, bound on first mention, fed while the stream runs; `EndPoints[name]`. What `Serve` on a stream or the plane returns. |
@@ -102,7 +108,7 @@ Dependencies point one way: `Core -> Wire -> Asn`. Nothing points back.
 | `MibIndex.cs` | The TSV corpus reader — the fast path. 7036 standard nodes ship embedded. |
 | `SmiParser.cs`, `SmiImporter.cs`, `MibImportResult.cs` | Real `.mib` parsing, so a vendor module is a file you drop next to the deployment. Anchors resolve against the corpus. The parser is compiled into the generator as well, so the same module reads the same way at build time. |
 | `SnmpNaming.cs` | `WithNames` — resolving a bare string on the way down, so `env.GetAsync("sysDescr.0")` is not an empty OID. |
-| `MibServiceCollectionExtensions.cs` | `AddSnmpMib`, `AddMibDirectory`, `AddMibModuleFile`, `AddMibModule` — each writing the one graph. |
+| `Hosting/MibServiceCollectionExtensions.cs` | `AddSnmpMib`, `AddMibDirectory`, `AddMibModuleFile`, `AddMibModule` — each writing the one graph. |
 | `SnmpTable.cs` | `SnmpRow`, `SnmpTable`, `IMibRowBound<TRow>`, `TableAsync` / `TableAsync<TRow>` — a walk shaped into rows by the MIB. |
 | `V3SnmpChannel.cs`, `V3Notifications.cs` | SNMPv3: engine discovery, authentication, privacy, resync, and the USM engine cache. |
 
@@ -111,12 +117,14 @@ Dependencies point one way: `Core -> Wire -> Asn`. Nothing points back.
 | File | What it is |
 |---|---|
 | `OptionsSection.cs` | `[OptionsSection(key, cardinality, Order)]` — **the one declaration** a configurable component makes. |
-| `FathomConfiguration.cs` | The graph: the root's sections, plus `FathomEnvironmentOptions`, `SnmpMibOptions`, `FathomScopeOptions`, `SnmpTargetOptions`, `SnmpChannelOptions`, `SnmpVariableOptions`, `SnmpChannelProfileOptions`, `FathomWatchOptions` (policies in `FathomPolicy.cs`, sinks in `FathomSinkOptions.cs`). |
-| `FathomEnvironmentComposition.cs` | Graph → tree. Switches over the generated section enum with **no discard arm**, so a new section is `CS8509` until an arm names what composes it. |
-| `FathomConfiguration.Binding.cs` | `Bind` / `Build` / `Targets`, and the pivot: `ToDictionary`, `ToJson`, `ToConfiguration(IDictionary)`, `Bind(IDictionary)`. **No key is written here** — section names are property names, bound by the framework's source-generated binder. |
-| `FathomOptionsValidation.cs` | The recursive graph validator. Written, not generated: scopes nest, and `[OptionsValidator]` refuses a circular type reference. Reports the path — `Fathom:Environments:lab:Scopes:dc-a:Scopes:rack-3:Targets`. |
-| `ServiceCollectionExtensions.cs` | `AddFathom`, `AddSnmpAgent`, `AddSnmpNotificationSender`, `AddSnmpChannelDecorator`. |
-| `SnmpChannelFactory.cs` | `ISnmpChannelFactory` — several of everything in one container, minted per call over the one shared exchange. |
+| `Hosting/FathomConfiguration.cs` | The graph: the root's sections, plus `FathomEnvironmentOptions`, `SnmpMibOptions`, `FathomScopeOptions`, `SnmpTargetOptions`, `SnmpChannelOptions`, `SnmpVariableOptions`, `FathomWatchOptions` (policies in `FathomPolicy.cs`, sinks in `FathomSinkOptions.cs`). |
+| `Hosting/FathomSettlement.cs` | **The one walk.** Every row settled — reach cascaded, policies applied, identity checked, pulls decided — and handed to whatever the caller makes of it: the factory's declared target, a listing, the validator, the tree. Builds no node. |
+| `FathomEnvironmentComposition.cs` | Graph → tree, over the settlement's walk. Switches over the generated section enum with **no discard arm**, so a new section is `CS8509` until an arm names what composes it. |
+| `Hosting/FathomConfiguration.Binding.cs`, `FathomConfiguration.Build.cs` | `Bind` / `Declared` / `Settled`, `Build` (the tree, so it sits above), and the pivot: `ToDictionary`, `ToJson`, `ToConfiguration(IDictionary)`, `Bind(IDictionary)`. **No key is written here** — section names are property names, bound by the framework's source-generated binder. |
+| `Hosting/FathomOptionsValidation.cs` | The recursive graph validator. Written, not generated: scopes nest, and `[OptionsValidator]` refuses a circular type reference. Reports the path — `Fathom:Environments:lab:Scopes:dc-a:Scopes:rack-3:Targets`. |
+| `Hosting/SnmpServiceCollectionExtensions.cs` | `AddSnmp` and the `AddSnmp*` verbs (`AddSnmpTarget`, `AddSnmpClient`, `AddSnmpAgent`, `AddSnmpNotificationReceiver`, `AddSnmpNotificationSender`, `AddSnmpChannelDecorator`): the devices, without the tree. |
+| `FathomServiceCollectionExtensions.cs` | `AddFathom`: `AddSnmp` plus the tree, the plane, the sinks, the health check and the tree's hosted half. |
+| `Hosting/SnmpChannelFactory.cs` | `ISnmpChannelFactory` — several of everything in one container, minted per call over the one shared exchange. |
 | `SnmpChannelDecorators.cs` | `SnmpChannelDecorator` (the `DelegatingHandler` shape), `AsReadOnly`, `WithinSubtree`, `SnmpRefusedException`. |
 | `FathomLogging.cs` | One decorator, applied at any depth — the payoff of uniform containment. Source-generated `LoggerMessage`; never drains the stream it counts. |
 

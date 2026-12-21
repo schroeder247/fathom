@@ -287,7 +287,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
         if (Version is { } version) target = target with { Version = version };
         if (User is { Length: > 0 } user)
         {
-            IReadOnlyDictionary<string, UsmUser> users = FathomEnvironmentComposition.Users(Session.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<FathomConfiguration>>().CurrentValue.Security);   // the credentials themselves, deliberately: Options withholds them
+            IReadOnlyDictionary<string, UsmUser> users = Session.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<FathomConfiguration>>().CurrentValue.Security?.ToUsers() ?? new Dictionary<string, UsmUser>();   // the credentials themselves, deliberately: Options withholds them
             if (!users.TryGetValue(user, out UsmUser? known))
                 throw new PSArgumentException(
                     $"'{user}' is not a user the context declares; declare it with Add-SnmpUser (known: {(users.Count == 0 ? "none" : string.Join(", ", users.Keys))})");

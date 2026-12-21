@@ -8,7 +8,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 - **`AddSnmp()`: the devices without the tree.** `services.AddSnmp(configuration).AddClient<AcmeFanMib.Client>()` injects
   `[FromKeyedServices("fan-1")] AcmeFanMib.Client` and `ISnmpChannel` for every target the configuration declares, with no
-  tree, plane or hosted service composed (`AddHttpClient`'s place). `AddFathom()` is now `AddSnmp()` plus the tree, and
+  tree, plane or polling composed (`AddHttpClient`'s place); with a host, the agents and receivers the configuration
+  declares bind and open when it starts. `AddFathom()` is now `AddSnmp()` plus the tree, and
   still lends the tree's own channel to a keyed client. `ConfigureChannelDefaults` on the builder wraps every channel.
   Overloads take a configuration section or a chain, as `AddFathom` does.
 - **One SNMP engine per process (`SnmpEngine`).** The sockets, this entity's one engine ID (RFC 3411), the v3 engine cache
@@ -994,6 +995,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **The `AddSnmp*` verbs add SNMP, not the tree.** `AddSnmpAgent`, `AddSnmpNotificationReceiver`,
+  `AddSnmpNotificationSender` and `AddSnmpChannelDecorator` now call `AddSnmp()` as `AddSnmpTarget` and `AddSnmpClient`
+  do; call `AddFathom()` as well for the tree and the plane. `SnmpSecurityOptions.ToUsers()` replaces
+  `FathomEnvironmentComposition.Users`; `FathomEnvironmentComposition.ToBreaker` and `Pulls` are gone; `NeighborScheme`
+  moved from `FathomEnvironments` to `FathomDiscoverOptions`.
 - **Channel profiles are gone; every device is a target.** `Channels:`, `SnmpChannelProfileOptions`, `AddSnmpChannel`,
   `ISnmpChannelBuilder` and the root `Channel(name, …)` verb are removed. A device outside your environments is a
   top-level target: `Targets: { bench: { Address: 10.9.0.5 } }` in a file, `snmp.Target("bench", "10.9.0.5")` in code,

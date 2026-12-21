@@ -14,7 +14,7 @@ namespace Fathom;
 /// <remarks>
 /// Written once, because it was written three times and the three disagreed about where a scope's timeout
 /// reached. A word left <see langword="null"/> at every level is settled to its default where the target is
-/// built (<see cref="FathomEnvironmentComposition.ToTarget"/>), and nowhere before, so a level that says nothing
+/// built (<see cref="FathomSettlement.ToTarget"/>), and nowhere before, so a level that says nothing
 /// costs nothing and overrides nothing.
 /// </remarks>
 internal sealed record SnmpReach(
@@ -39,7 +39,7 @@ internal sealed record SnmpReach(
     /// <c>environment lab</c>, <c>scope lab/dc-a</c>, <c>target row</c>. Carried through <see cref="Over"/> beside the
     /// words themselves, so the cascade that settles a word is the one that remembers where it came from, and an
     /// operator asking why a device has a timeout reads the answer composition already reached
-    /// (<see cref="FathomContext.GetEffectiveSettings"/>). A word no level said has no entry: its origin is the default.
+    /// (<c>FathomContext.GetEffectiveSettings</c>). A word no level said has no entry: its origin is the default.
     /// </summary>
     public ImmutableDictionary<string, string> Origins { get; init; } = ImmutableDictionary<string, string>.Empty;
 

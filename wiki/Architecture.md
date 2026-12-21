@@ -77,8 +77,8 @@ sinks they name; they poll nothing. `Policies` is enforcement: a condition and a
 root and assigned in the path; `FathomPolicies.Compile` settles each once when the configuration is read,
 `FathomPolicies.InForce` orders the ones in force at a node root first, and `FathomPolicies.Apply` runs them over
 the device the tree just settled, so the nearest assignment speaks last. One walk
-(`FathomEnvironmentComposition.Walk`) settles every device for the tree and for a listing alike, which is why the
-two cannot disagree.
+(`FathomSettlement.Walk`, in the hosting layer) settles every device for the tree, the channel factory and a listing
+alike, which is why they cannot disagree; the tree hands it what to make of each level.
 
 ## The context is the root
 
