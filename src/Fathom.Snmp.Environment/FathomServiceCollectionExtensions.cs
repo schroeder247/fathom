@@ -163,6 +163,9 @@ public static class FathomServiceCollectionExtensions
             root.Following(discovery.OnChange(() => root.Reconcile(options.CurrentValue)));
             // -- and the corpus: a module written into a watched directory re-composes the tree over the new names.
             root.Following(ChangeToken.OnChange(corpus.GetReloadToken, () => root.Reconcile(options.CurrentValue)));
+            // A change the options refuse never reaches the tree, and the options say nothing of it: said here (beta DEV-003).
+            foreach (IOptionsChangeTokenSource<FathomConfiguration> source in provider.GetServices<IOptionsChangeTokenSource<FathomConfiguration>>())
+                root.Following(Refusals(source, provider.GetRequiredService<IOptionsFactory<FathomConfiguration>>(), loggers));
             provider.GetService<FathomMetrics>()?.Targets(() => root.Targets.Count);
             return root;
         });
@@ -237,5 +240,28 @@ public static class FathomServiceCollectionExtensions
         services.TryAddKeyedTransient<FathomEnvironment>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<FathomEnvironments>()[SnmpServiceCollectionExtensions.Named(key)]);
 
         return services;
+    }
+
+    // A host's configuration followed for what the options would refuse: each change is bound and validated as the
+    // options will be, and a refusal is event 1027 naming the key, as the context's own layer says it; the tree keeps the
+    // last good configuration, as the options do. One file edit raises its token twice, so a reason is said once until
+    // the configuration changes to another (or validates again: 1028).
+    private static IDisposable Refusals(IOptionsChangeTokenSource<FathomConfiguration> source, IOptionsFactory<FathomConfiguration> made, ILoggerFactory? loggers)
+    {
+        ILogger log = loggers?.CreateLogger("Fathom.Configuration") ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        string? said = null;
+        return ChangeToken.OnChange(source.GetChangeToken, () =>
+        {
+            try
+            {
+                _ = made.Create(Options.DefaultName);
+                if (Interlocked.Exchange(ref said, null) is not null) FathomLog.ConfigurationChangeTaken(log);
+            }
+            catch (Exception refused) when (refused is OptionsValidationException or InvalidOperationException or FormatException or ArgumentException)
+            {
+                if (!string.Equals(Interlocked.Exchange(ref said, refused.Message), refused.Message, StringComparison.Ordinal))
+                    FathomLog.ConfigurationChangeRefused(log, refused.Message);
+            }
+        });
     }
 }

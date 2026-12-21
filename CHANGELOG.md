@@ -510,6 +510,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   heading nothing could link to, a `ConvertTo-SnmpUsmKey` example that passed a string where a `SecureString` binds,
   and install pages that promised installers on the current alpha, which predates them. The release workflow pushed the
   container image as `ghcr.io/<owner>/fathom`; it is `fathom-snmp`, as every page says.
+- **Disposing a context ends every stream it handed out** (beta DEV-001, DEV-002). A reader of a monitor from
+  `Environments.Observe(plan)` now finishes when the context that owns it is disposed, instead of waiting forever; reading
+  a monitor already disposed throws `ObjectDisposedException` at once instead of hanging.
+- **`builder.Services.AddFathom()` says a refused reload** (beta DEV-003). A host composed through the service collection
+  (the worker template's door) now logs 1027 when a changed configuration does not bind or validate, once per reason,
+  and 1028 when a later change is taken again, as `IHostApplicationBuilder.AddFathom()` already did.
+
 - **A vendor column is the type its convention is** (beta MIB-002, MIB-003). A column typed by a convention that another
   `.mib` file of the build defines (`FnIndex`, `ArubaAPStatus`), or that the module imports from SNMPv2-TC and no file
   given defines (`RowStatus`, `StorageType`, `InetAddressType`), was a `string?` holding the number in the build, and
