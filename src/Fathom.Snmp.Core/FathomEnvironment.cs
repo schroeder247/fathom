@@ -102,9 +102,6 @@ public sealed class FathomEnvironments : FathomScope
     private IAsyncDisposable? _owned;
     private IDisposable? _following;
 
-    /// <summary>The scheme a <c>Discover</c> uses to name a seed device whose LLDP neighbours become targets: <c>lldp://core-1</c>, or <c>lldp://*</c> for every device already in the scope.</summary>
-    public const string NeighborScheme = "lldp://";
-
     /// <summary>
     /// What each Discover answers right now, as the tree composes with it: what an exploration learned for a neighbour
     /// source, else the resolver's answer for a service. The effective view settles discovered targets with it.
@@ -210,7 +207,7 @@ public sealed class FathomEnvironments : FathomScope
             {
                 string service = discover.Service;
                 if (!TryGetValue(environment, out FathomEnvironment? scope)) continue;
-                string seed = service[NeighborScheme.Length..];
+                string seed = service[FathomDiscoverOptions.NeighborScheme.Length..];
                 FathomTargetNode[] seeds = seed is "*"
                     ? scope.TargetNodes
                     : [.. scope.TargetNodes.Where(node => string.Equals(node.Target.Name, seed, StringComparison.OrdinalIgnoreCase))];
@@ -319,7 +316,7 @@ public sealed class FathomEnvironments : FathomScope
         ArgumentNullException.ThrowIfNull(configuration);
         foreach ((string key, FathomEnvironmentOptions environment) in configuration.Environments)
             foreach (IFathomScopeWords level in Descend(environment))
-                if (level.Discover is { Service: { } service } discover && service.StartsWith(NeighborScheme, StringComparison.OrdinalIgnoreCase))
+                if (level.Discover is { Service: { } service } discover && service.StartsWith(FathomDiscoverOptions.NeighborScheme, StringComparison.OrdinalIgnoreCase))
                     yield return (environment.Name ?? key, discover);
 
         static IEnumerable<IFathomScopeWords> Descend(IFathomScopeWords level)

@@ -32,9 +32,9 @@ internal sealed class SnmpChannelFactory(
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        IReadOnlyList<(string Path, FathomEnvironmentComposition.SnmpSettled Settled)> all =
-            FathomEnvironmentComposition.Settled(options.CurrentValue, mib ?? SnmpMib.Default);
-        (string Path, FathomEnvironmentComposition.SnmpSettled Settled)[] named =
+        IReadOnlyList<(string Path, FathomSettlement.SnmpSettled Settled)> all =
+            FathomSettlement.Settled(options.CurrentValue, mib ?? SnmpMib.Default);
+        (string Path, FathomSettlement.SnmpSettled Settled)[] named =
             [.. all.Where(one => string.Equals(one.Settled.Shaped.Target.Name, name, StringComparison.OrdinalIgnoreCase))];
         if (named.Length > 1)
             throw new InvalidOperationException($"'{name}' names {named.Length} targets, at {string.Join(", ", named.Select(one => one.Path))}; a name means one device, so rename one of them");
@@ -43,7 +43,7 @@ internal sealed class SnmpChannelFactory(
                 ? $"no target named '{name}': the configuration declares none"
                 : $"no target named '{name}'; the configuration declares {string.Join(", ", all.Select(one => one.Path))}");
 
-        FathomEnvironmentComposition.SnmpSettled settled = named[0].Settled;
+        FathomSettlement.SnmpSettled settled = named[0].Settled;
         SnmpTarget target = settled.Shaped.Target;
         return Create(target, $"{settled.Parent}.{target.Name}", settled.Shaped.Resilience);
     }

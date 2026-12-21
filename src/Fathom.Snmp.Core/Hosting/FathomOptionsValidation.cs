@@ -91,7 +91,7 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         // effect with no payload are all configuration faults, and a fault is worth exactly as much as the place it
         // names. Compiling is the only way to know, and it is what composition would do a moment later.
         if (options.Policies.Count > 0)
-            try { _ = FathomPolicies.Compile(options, FathomEnvironmentComposition.Users(options.Security)); }
+            try { _ = FathomPolicies.Compile(options, FathomSettlement.Users(options.Security)); }
             catch (Exception failure) when (failure is InvalidOperationException or ArgumentException)
             {
                 problems.Add(failure.Message);
@@ -102,7 +102,7 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
             {
                 // The rule is UsmUser's own (RFC 3414 §3.1: no priv without auth, no auth without a passphrase);
                 // this only says where in the configuration the user that breaks it is.
-                try { _ = FathomEnvironmentComposition.Users(new SnmpSecurityOptions { Users = { security.Users[i] } }); }
+                try { _ = FathomSettlement.Users(new SnmpSecurityOptions { Users = { security.Users[i] } }); }
                 catch (ArgumentException failure) { problems.Add($"Fathom:Security:Users:{i}: {failure.Message}"); }
             }
 
@@ -229,7 +229,7 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         // the first pass -- a configuration whose reach nobody can predict should not start. Asking for every
         // address there is stays available, as something a configuration asks for out loud.
         if (level.Discover is { Service: { Length: > 0 } neighbours } discovery
-            && neighbours.StartsWith(FathomEnvironments.NeighborScheme, StringComparison.OrdinalIgnoreCase)
+            && neighbours.StartsWith(FathomDiscoverOptions.NeighborScheme, StringComparison.OrdinalIgnoreCase)
             && discovery.Networks.Count == 0)
             problems.Add($"{here}:Discover:Networks: a neighbour source ('{neighbours}') must name the networks it may discover into, in CIDR notation; '0.0.0.0/0' and '::/0' together ask for every address there is, and '0.0.0.0/0' alone leaves out a neighbour that advertises only IPv6");
         Breaker(here, level.Breaker, level.Deadline, level.Timeout, problems);

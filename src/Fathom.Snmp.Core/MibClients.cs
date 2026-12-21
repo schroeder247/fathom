@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Diagnostics.CodeAnalysis;
 using Fathom.Snmp;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Fathom;
 
@@ -112,4 +113,13 @@ public static class MibClients
         conformance = (T)Activator.CreateInstance(MibConformances.Of<T>().Client, Lend(node))!;
         return true;
     }
+}
+
+/// <summary>The tree lending a target node's own channel to the keyed channel of the node's name.</summary>
+/// <param name="provider">The container, which composes the tree on first use and closes it.</param>
+internal sealed class FathomTreeLender(IServiceProvider provider) : IFathomChannelLender
+{
+    /// <inheritdoc/>
+    public ISnmpChannel? Lend(string name)
+        => provider.GetRequiredService<FathomEnvironments>().Targets.TryGetValue(name, out IFathomTargetNode? node) ? MibClients.Lend(node) : null;
 }

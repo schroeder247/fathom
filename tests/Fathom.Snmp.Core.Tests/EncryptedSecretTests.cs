@@ -49,7 +49,7 @@ public class EncryptedSecretTests
     [Fact]
     public void The_refusal_names_a_composition_verb_this_assembly_actually_offers()
     {
-        System.Reflection.MethodInfo[] verbs = [.. typeof(FathomServiceCollectionExtensions).GetMethods()];
+        System.Reflection.MethodInfo[] verbs = [.. typeof(SnmpServiceCollectionExtensions).GetMethods()];
 
         Assert.Contains(verbs, m => m.Name is "AddFathomSecretProtection" or "Encrypt");
     }

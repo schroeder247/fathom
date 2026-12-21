@@ -95,35 +95,43 @@ public sealed partial class DesignConformanceTests
     [GeneratedRegex(@"\b(?:DateTime|DateTimeOffset)\.(?:UtcNow|Now|Today)\b|\bStopwatch\.(?:GetTimestamp|GetElapsedTime|StartNew)\b|\bnew\s+Stopwatch\b|\bEnvironment\.TickCount(?:64)?\b")]
     private static partial Regex ClockRead();
 
-    // The layer fence. src/Fathom.Snmp.Core/Parts holds the SNMP parts -- channels, codecs, sockets, MIBs, the agent
-    // and notification applications, the resilience pieces -- and the rest of the folder is what composes them: the
-    // options graph, the container doors, the tree. A part that names a type declared above it ties SNMP to Fathom's
-    // own composition, so the package split cannot happen without untangling it again; this keeps the line drawn.
-    // A cref counts (it will not resolve once the layers are separate assemblies); a comment or a <c> does not.
-    [Fact]
-    public void The_snmp_parts_name_nothing_declared_above_them()
+    // The layer fences. src/Fathom.Snmp.Core/Parts holds the SNMP parts -- channels, codecs, sockets, MIBs, the agent
+    // and notification applications, the resilience pieces. Hosting, above them, is what a process that talks to devices
+    // stands on: the options graph and its one settling walk, the channel factory, keyed channels and clients, AddSnmp.
+    // The rest of the folder is the environment: the tree, the plane, watches and sinks, AddFathom. A file that names a
+    // type declared only in a layer above its own ties that layer to what composes it, so the package split cannot happen
+    // without untangling it again; this keeps each line drawn. A cref counts (it will not resolve once the layers are
+    // separate assemblies); a comment or a <c> does not.
+    [Theory]
+    [InlineData("Parts", "FathomConfiguration")]
+    [InlineData("Hosting", "FathomEnvironments")]
+    public void Each_layer_names_nothing_declared_above_it(string layer, string declaredAbove)
     {
+        string[] layers = ["Parts", "Hosting"];
         string core = Path.Combine(Repository.Root, "src", "Fathom.Snmp.Core");
-        string parts = Path.Combine(core, "Parts") + Path.DirectorySeparatorChar;
         string separator = Path.DirectorySeparatorChar.ToString();
         string[] files = [.. Directory.EnumerateFiles(core, "*.cs", SearchOption.AllDirectories)
             .Where(file => !file.Contains($"{separator}obj{separator}", StringComparison.Ordinal) && !file.Contains($"{separator}bin{separator}", StringComparison.Ordinal))];
+        // A file's layer is the first folder beneath the project, when it names one; anything else is the top.
+        int LayerOf(string file) => Array.IndexOf(layers, Path.GetRelativePath(core, file).Split(Path.DirectorySeparatorChar)[0]) is var at and >= 0 ? at : layers.Length;
+        int level = Array.IndexOf(layers, layer);
+
         ILookup<bool, string> declared = files
-            .SelectMany(file => TopLevelDeclaration().Matches(File.ReadAllText(file)).Select(match => (below: file.StartsWith(parts, StringComparison.Ordinal), name: match.Groups["name"].Value)))
-            .ToLookup(declaration => declaration.below, declaration => declaration.name);
+            .SelectMany(file => TopLevelDeclaration().Matches(File.ReadAllText(file)).Select(match => (atOrBelow: LayerOf(file) <= level, name: match.Groups["name"].Value)))
+            .ToLookup(declaration => declaration.atOrBelow, declaration => declaration.name);
         HashSet<string> above = [.. declared[false].Except(declared[true], StringComparer.Ordinal)];
-        Assert.NotEmpty(declared[true]);
-        Assert.Contains("FathomConfiguration", above);
+        Assert.Contains(files, file => LayerOf(file) == level);
+        Assert.Contains(declaredAbove, above);
 
         List<string> offenders = [.. files
-            .Where(file => file.StartsWith(parts, StringComparison.Ordinal))
+            .Where(file => LayerOf(file) == level)
             .SelectMany(file => File.ReadLines(file).Select((line, index) => (file, line: index + 1, code: line.TrimStart().StartsWith("///", StringComparison.Ordinal)
                 ? string.Join(' ', Cref().Matches(line).Select(match => match.Groups[1].Value))
                 : StringLiteral().Replace(line, "\"\"").Split("//", 2)[0])))
             .SelectMany(site => Identifier().Matches(site.code).Select(match => match.Value).Where(above.Contains).Distinct()
                 .Select(name => $"{Path.GetRelativePath(Repository.Root, site.file).Replace('\\', '/')}:{site.line}: {name}"))];
 
-        Assert.True(offenders.Count == 0, "a part names a type declared above it (move the type down, or the member up):\n  " + string.Join("\n  ", offenders));
+        Assert.True(offenders.Count == 0, $"a file in {layer} names a type declared above it (move the type down, or the member up):\n  " + string.Join("\n  ", offenders));
     }
 
     [GeneratedRegex(@"^(?:\[[^\]\n]*\]\s*)*(?:(?:public|internal|sealed|static|abstract|partial|readonly|ref|file|unsafe)\s+)*(?:class|struct|interface|enum|record(?:\s+struct|\s+class)?|delegate\s+[\w<>\[\],.? ]+?)\s+(?<name>\w+)", RegexOptions.Multiline)]
