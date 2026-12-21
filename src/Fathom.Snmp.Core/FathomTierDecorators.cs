@@ -105,6 +105,9 @@ internal sealed class FathomDecoratedTargetNode(IFathomTargetNode inner, Func<IF
     public SnmpTarget Target => inner.Target;
 
     /// <inheritdoc/>
+    public FathomTargetResilience Resilience => inner.Resilience;
+
+    /// <inheritdoc/>
     public SnmpVariableScopeCollection Variables
         => new(inner.Variables.Select(branch => new SnmpDecoratedVariableScope(branch, Decoration)), inner.Variables.Mib);
 

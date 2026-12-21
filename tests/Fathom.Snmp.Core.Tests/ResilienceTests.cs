@@ -37,13 +37,13 @@ public sealed class ResilienceTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private static SnmpTarget Target(int retries = 2, FathomBreaker? breaker = null, TimeSpan? deadline = null)
-        => new() { Name = "core-1", EndPoint = Device, Retries = retries, Breaker = breaker, Deadline = deadline };
+    private static (SnmpTarget Target, FathomTargetResilience Words) Target(int retries = 2, FathomBreaker? breaker = null, TimeSpan? deadline = null)
+        => (new() { Name = "core-1", EndPoint = Device, Retries = retries }, new(breaker, deadline));
 
-    private static ResilientSnmpExchange Resilient(ISnmpExchange inner, SnmpTarget target, FakeTimeProvider? clock = null)
+    private static ResilientSnmpExchange Resilient(ISnmpExchange inner, (SnmpTarget Target, FathomTargetResilience Words) target, FakeTimeProvider? clock = null)
     {
-        var circuit = target.Breaker is null ? null : new Polly.CircuitBreaker.CircuitBreakerStateProvider();
-        return new(inner, FathomResilience.For(new Polly.ResiliencePipelineBuilder { TimeProvider = clock ?? TimeProvider.System }, target, circuit: circuit), circuit);
+        var circuit = target.Words.Breaker is null ? null : new Polly.CircuitBreaker.CircuitBreakerStateProvider();
+        return new(inner, FathomResilience.For(new Polly.ResiliencePipelineBuilder { TimeProvider = clock ?? TimeProvider.System }, target.Target, target.Words, circuit: circuit), circuit);
     }
 
     [Fact]
@@ -200,12 +200,12 @@ public sealed class ResilienceTests
                 .Target("core-1", "10.0.0.1")
                 .Target("core-2", "10.0.0.2", t => t.WithChannel(c => c.Retries = 0))));
 
-        SnmpTarget[] targets = [.. FathomConfiguration.Targets(configuration)];
+        (SnmpTarget Target, FathomTargetResilience Resilience)[] targets = [.. FathomConfiguration.Settled(configuration)];
 
-        Assert.Equal(1, targets[0].Retries);                                               // the scope's word, nearer than the environment's
-        Assert.Equal(0, targets[1].Retries);                                               // its own
-        Assert.All(targets, target => Assert.Equal(TimeSpan.FromSeconds(9), target.Deadline));
-        Assert.All(targets, target => Assert.Equal(0.25, target.Breaker!.FailureRatio));
+        Assert.Equal(1, targets[0].Target.Retries);                                        // the scope's word, nearer than the environment's
+        Assert.Equal(0, targets[1].Target.Retries);                                        // its own
+        Assert.All(targets, target => Assert.Equal(TimeSpan.FromSeconds(9), target.Resilience.Deadline));
+        Assert.All(targets, target => Assert.Equal(0.25, target.Resilience.Breaker!.FailureRatio));
     }
 
     [Fact]

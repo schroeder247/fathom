@@ -773,9 +773,9 @@ configuration.Watches.Add("counters", w => w                                    
 await using FathomContext fluent = FathomContext.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(configuration, snmp)));
 await fluent.StartAsync();                                                               // the tree, the plane, the receiver
 
-foreach (SnmpTarget target in fluent.Environments.Targets.Select(node => node.Target))                               // the words, where they landed
-    Print($"{target.Name,-7} timeout={target.Timeout.TotalSeconds}s retries={target.Retries} deadline={target.Deadline?.TotalSeconds}s inFlight={target.InFlight} rate={target.Rate} breaker={target.Breaker?.FailureRatio} community={target.Community}");
-Print($"vault   -> {fluent.Channels.Create("vault").Target.Deadline?.TotalSeconds}s deadline, community {fluent.Channels.Create("vault").Target.Community}");
+foreach ((SnmpTarget target, FathomTargetResilience words) in fluent.Environments.Targets.Select(node => (node.Target, node.Resilience)))   // the words, where they landed
+    Print($"{target.Name,-7} timeout={target.Timeout.TotalSeconds}s retries={target.Retries} deadline={words.Deadline?.TotalSeconds}s inFlight={words.InFlight} rate={words.Rate} breaker={words.Breaker?.FailureRatio} community={target.Community}");
+Print($"vault   -> community {fluent.Channels.Create("vault").Target.Community}, minted on demand");
 
 IFathomTargetNode coreOne = fluent.Environments.Targets["core-1"];                                  // the branches dc-a gave it, each with its own word
 foreach (ISnmpVariableScope branch in coreOne.Variables)
@@ -796,7 +796,7 @@ Output:
    core-1  timeout=1s retries=1 deadline=4s inFlight=4 rate=50 breaker=0.5 community=***
    core-2  timeout=0.75s retries=1 deadline=4s inFlight=1 rate=5 breaker=0.5 community=***
    edge-1  timeout=0.5s retries=0 deadline=4s inFlight=2 rate=50 breaker=0.5 community=***
-   vault   -> 2s deadline, community ***
+   vault   -> community ***, minted on demand
    core-1 branch system   every 1s
    core-1 branch ifTable  every 3s
    status  FathomPollStatus { Polls = 3, Answering = 3, Broken = 0, Ticks = 6, Failures = 0, LastTickAt = 11/30/2026 16:04:14 +00:00, LastDuration = 00:00:00.0016462, LastFailureAt = , LastFailure =  }

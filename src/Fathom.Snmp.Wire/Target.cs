@@ -101,23 +101,6 @@ public sealed record SnmpTarget
 
     private readonly int _maxRepetitions = 25;
 
-    /// <summary>The circuit breaker guarding this target, or <see langword="null"/> for none.</summary>
-    public FathomBreaker? Breaker { get; init; }
-
-    /// <summary>
-    /// The named resilience pipelines in force at this target (the configuration's <c>Resilience</c> section), in the
-    /// order they wrap the exchange, outermost first. Empty when none is assigned: the target's own words shape it.
-    /// </summary>
-    public ImmutableList<string> Resilience { get; init; } = [];
-
-    /// <summary>The most a whole exchange may take, retransmits included, or <see langword="null"/> for no bound.</summary>
-    public TimeSpan? Deadline { get; init; }
-
-    /// <summary>The most exchanges this target may have outstanding at once; unbounded when <see langword="null"/>. Others wait their turn.</summary>
-    public int? InFlight { get; init; }
-
-    /// <summary>The most exchanges a second this target may be asked; unbounded when <see langword="null"/>. Others wait their turn.</summary>
-    public double? Rate { get; init; }
     /// <summary>The USM user, required when <see cref="Version"/> is <see cref="SnmpVersion.V3"/>.</summary>
     public UsmUser? User { get; init; }
 
@@ -222,11 +205,6 @@ public sealed record SnmpTarget
            && Timeout == other.Timeout
            && Retries == other.Retries
            && MaxRepetitions == other.MaxRepetitions
-           && Equals(Breaker, other.Breaker)
-           && Resilience.SequenceEqual(other.Resilience, StringComparer.OrdinalIgnoreCase)
-           && Deadline == other.Deadline
-           && InFlight == other.InFlight
-           && Rate == other.Rate
            && Equals(User, other.User)
            && Equals(Identity, other.Identity)
            && Tags.Count == other.Tags.Count && Tags.All(pair => other.Tags.TryGetValue(pair.Key, out string? value) && string.Equals(pair.Value, value, StringComparison.Ordinal));
@@ -235,8 +213,7 @@ public sealed record SnmpTarget
     public override int GetHashCode()
         => HashCode.Combine(
             HashCode.Combine(Name, EndPoint, Resolved, Version, Community, Timeout, Retries, User),
-            HashCode.Combine(Breaker, Resilience.Aggregate(0, static (all, name) => HashCode.Combine(all, StringComparer.OrdinalIgnoreCase.GetHashCode(name)))),
-            Deadline, InFlight, Rate, MaxRepetitions,
+            MaxRepetitions,
             // Order-independent, because a dictionary has none: two targets tagged the same in different
             // orders are equal, so they must hash alike or a dictionary keyed by target loses one of them.
             Tags.Aggregate(0, static (all, pair) => all ^ HashCode.Combine(StringComparer.Ordinal.GetHashCode(pair.Key), StringComparer.Ordinal.GetHashCode(pair.Value))), Identity?.GetHashCode() ?? 0);
@@ -255,11 +232,6 @@ public sealed record SnmpTarget
             .Append(", Timeout = ").Append(Timeout)
             .Append(", Retries = ").Append(Retries)
             .Append(", MaxRepetitions = ").Append(MaxRepetitions)
-            .Append(", Breaker = ").Append(Breaker?.ToString() ?? "null")
-            .Append(", Resilience = [").AppendJoin(", ", Resilience).Append(']')
-            .Append(", Deadline = ").Append(Deadline?.ToString() ?? "null")
-            .Append(", InFlight = ").Append(InFlight?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null")
-            .Append(", Rate = ").Append(Rate?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null")
             .Append(", User = ").Append(User?.ToString() ?? "null")
             // Ordered here and nowhere else: the set has no order, so printing it in whatever order it
             // happens to iterate would make one target's ToString differ from an identical target's.
@@ -560,17 +532,6 @@ internal sealed class UsmUserKeys(UsmUser user, byte[] authKu, byte[] privKu)
         };
     }
 }
-
-/// <summary>
-/// The circuit breaker a target's words describe: what share of exchanges may fail, over what window holding
-/// at least how many, before the target is left alone for how long. A value record, so two targets shaped
-/// alike compare alike.
-/// </summary>
-/// <param name="FailureRatio">The share of failed exchanges that opens the circuit, between 0 and 1.</param>
-/// <param name="MinimumThroughput">How many exchanges the window must hold before the ratio counts.</param>
-/// <param name="SamplingDuration">The window the ratio is measured over.</param>
-/// <param name="BreakDuration">How long the circuit stays open before one exchange probes again.</param>
-public sealed record FathomBreaker(double FailureRatio, int MinimumThroughput, TimeSpan SamplingDuration, TimeSpan BreakDuration);
 
 /// <summary>
 /// <b>What a device said it is.</b> RFC 3418's <c>system</c> group names the product (<c>sysObjectID</c>)

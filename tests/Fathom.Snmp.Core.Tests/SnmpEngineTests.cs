@@ -34,8 +34,9 @@ public sealed class SnmpEngineTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private static SnmpTarget Target(FathomBreaker? breaker = null, int retries = 0)
-        => new() { Name = "core-1", EndPoint = Device, Retries = retries, Breaker = breaker };
+    private static SnmpTarget Target(int retries = 0) => new() { Name = "core-1", EndPoint = Device, Retries = retries };
+
+    private static readonly FathomTargetResilience Breaking = new(Breaker);
 
     private static async Task FailAsync(ISnmpChannel channel)
         => await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.GetAsync(SysUpTime).ToListAsync());
@@ -44,16 +45,16 @@ public sealed class SnmpEngineTests
     public async Task Every_channel_to_a_target_shares_its_breaker()
     {
         var wire = new Silent();
-        using var engine = new SnmpEngine(wire, time: new FakeTimeProvider());
+        await using var engine = new SnmpEngine(wire, time: new FakeTimeProvider());
 
-        await using ISnmpChannel first = engine.CreateChannel(Target(Breaker));
+        await using ISnmpChannel first = engine.CreateChannel(Target(), Breaking);
         await FailAsync(first);
         await FailAsync(first);
         Assert.Equal(FathomCircuit.Open, Circuit(first));
 
         // A channel minted afterwards -- another caller, or the target recomposed on a reload -- reads the same breaker,
         // so it leaves the silent device alone instead of starting the count again.
-        await using ISnmpChannel second = engine.CreateChannel(Target(Breaker));
+        await using ISnmpChannel second = engine.CreateChannel(Target(), Breaking);
         Assert.Equal(FathomCircuit.Open, Circuit(second));
         SnmpUnreachableException refused = await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await second.GetAsync(SysUpTime).ToListAsync());
         Assert.Equal(SnmpUnreachableReason.CircuitOpen, refused.Reason);
@@ -63,9 +64,9 @@ public sealed class SnmpEngineTests
     [Fact]
     public async Task A_target_keeps_its_pipeline_until_its_resilience_words_change()
     {
-        using var engine = new SnmpEngine(new Silent(), time: new FakeTimeProvider());
-        SnmpTarget target = Target(Breaker);
-        await using ISnmpChannel opened = engine.CreateChannel(target);
+        await using var engine = new SnmpEngine(new Silent(), time: new FakeTimeProvider());
+        SnmpTarget target = Target();
+        await using ISnmpChannel opened = engine.CreateChannel(target, Breaking);
         await FailAsync(opened);
         await FailAsync(opened);
 
@@ -75,20 +76,21 @@ public sealed class SnmpEngineTests
             Tags = target.Tags.Add("site", "hq"),
             Identity = new SnmpDeviceIdentity(Oid.Parse("1.3.6.1.4.1.99999.1"), "router", null, 99999, null, [], []),
         };
-        Assert.Equal(FathomCircuit.Open, Circuit(engine.CreateChannel(identified)));
+        Assert.Equal(FathomCircuit.Open, Circuit(engine.CreateChannel(identified, Breaking)));
 
         // New words, or another target, are another pipeline, built from them.
-        Assert.Equal(FathomCircuit.Closed, Circuit(engine.CreateChannel(target with { Retries = 1 })));
-        Assert.Equal(FathomCircuit.Closed, Circuit(engine.CreateChannel(target with { Name = "core-2" })));
+        Assert.Equal(FathomCircuit.Closed, Circuit(engine.CreateChannel(target with { Retries = 1 }, Breaking)));
+        Assert.Equal(FathomCircuit.Closed, Circuit(engine.CreateChannel(target, Breaking with { Deadline = TimeSpan.FromSeconds(9) })));
+        Assert.Equal(FathomCircuit.Closed, Circuit(engine.CreateChannel(target with { Name = "core-2" }, Breaking)));
         Assert.Equal(FathomCircuit.None, Circuit(engine.CreateChannel(Target())));          // no words, no pipeline
     }
 
     private static FathomCircuit Circuit(ISnmpChannel channel) => ((IFathomCircuit)channel).Circuit;
 
     [Fact]
-    public void The_dispatcher_picks_the_channel_by_version()
+    public async Task The_dispatcher_picks_the_channel_by_version()
     {
-        using var engine = new SnmpEngine(new Silent());
+        await using var engine = new SnmpEngine(new Silent());
 
         Assert.IsType<SnmpChannel>(engine.CreateChannel(Target() with { Version = SnmpVersion.V1 }));
         Assert.IsType<SnmpChannel>(engine.CreateChannel(Target() with { Version = SnmpVersion.V2c }));
@@ -96,13 +98,13 @@ public sealed class SnmpEngineTests
     }
 
     [Fact]
-    public void An_engine_has_one_identity_minted_once_or_the_one_it_was_given()
+    public async Task An_engine_has_one_identity_minted_once_or_the_one_it_was_given()
     {
-        using var minted = new SnmpEngine(new Silent());
+        await using var minted = new SnmpEngine(new Silent());
         Assert.Same(minted.Identity, minted.Identity);
 
         SnmpEngineIdentity durable = SnmpEngineIdentity.Create(99999);
-        using var given = new SnmpEngine(new Silent(), identity: durable);
+        await using var given = new SnmpEngine(new Silent(), identity: durable);
         Assert.Same(durable, given.Identity);
     }
 

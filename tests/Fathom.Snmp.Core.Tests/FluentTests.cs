@@ -47,25 +47,28 @@ public sealed class FluentTests
         FathomEnvironments root = context.Environments;
 
         SnmpTarget coreOne = root.Targets["core-1"].Target;                                         // says nothing: the environment's words
+        FathomTargetResilience coreOneWords = root.Targets["core-1"].Resilience;
         Assert.Equal(TimeSpan.FromSeconds(1), coreOne.Timeout);
         Assert.Equal(1, coreOne.Retries);
-        Assert.Equal(TimeSpan.FromSeconds(4), coreOne.Deadline);
-        Assert.Equal(4, coreOne.InFlight);
-        Assert.Equal(50, coreOne.Rate);
-        Assert.Equal(0.5, coreOne.Breaker!.FailureRatio);
-        Assert.Equal(4, coreOne.Breaker.MinimumThroughput);
+        Assert.Equal(TimeSpan.FromSeconds(4), coreOneWords.Deadline);
+        Assert.Equal(4, coreOneWords.InFlight);
+        Assert.Equal(50, coreOneWords.Rate);
+        Assert.Equal(0.5, coreOneWords.Breaker!.FailureRatio);
+        Assert.Equal(4, coreOneWords.Breaker.MinimumThroughput);
+        Assert.Equal(FathomCircuit.Closed, ((FathomTargetNode)root.Targets["core-1"]).Circuit);       // and they reached its channel: the tree's wire has the breaker
 
         SnmpTarget coreTwo = root.Targets["core-2"].Target;                                         // its own channel words win
-        Assert.Equal(1, coreTwo.InFlight);
-        Assert.Equal(5, coreTwo.Rate);
-        Assert.Equal(TimeSpan.FromSeconds(2), coreTwo.Deadline);
+        FathomTargetResilience coreTwoWords = root.Targets["core-2"].Resilience;
+        Assert.Equal(1, coreTwoWords.InFlight);
+        Assert.Equal(5, coreTwoWords.Rate);
+        Assert.Equal(TimeSpan.FromSeconds(2), coreTwoWords.Deadline);
         Assert.Equal(TimeSpan.FromSeconds(1), coreTwo.Timeout);                             // what it left unsaid is still the environment's
         Assert.Equal("private", coreTwo.Community.Reveal());
 
         SnmpTarget edge = root.Targets["edge-1"].Target;                                            // dc-b's words, over the environment's
         Assert.Equal(0, edge.Retries);
         Assert.Equal(TimeSpan.FromMilliseconds(500), edge.Timeout);
-        Assert.Equal(0.9, edge.Breaker!.FailureRatio);
+        Assert.Equal(0.9, root.Targets["edge-1"].Resilience.Breaker!.FailureRatio);
         Assert.Equal(SnmpVersion.V3, edge.Version);
         Assert.Equal("ops", edge.User!.UserName);
         Assert.Equal(AuthProtocol.HmacSha1, edge.User.Auth);
@@ -114,8 +117,6 @@ public sealed class FluentTests
 
         SnmpTarget vault = context.Channels.Create("vault").Target;
         Assert.Equal("vault-ro", vault.Community.Reveal());
-        Assert.Equal(TimeSpan.FromSeconds(2), vault.Deadline);
-        Assert.Equal(1, vault.Rate);
         Assert.DoesNotContain(context.Environments.Targets, target => target.Name == "vault");
         Assert.Equal(context.Channels.Create("vault").Target, context.Services.GetRequiredKeyedService<ISnmpChannel>("vault").Target);   // the keyed service is the same profile
     }

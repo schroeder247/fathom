@@ -101,6 +101,7 @@ public sealed partial class FathomContext
 
         Microsoft.Extensions.Compliance.Redaction.Redactor? redactor = Redactor;
         Snmp.SnmpTarget settledTarget = settled.Shaped.Target;
+        FathomTargetResilience words = settled.Shaped.Resilience;
         IReadOnlyDictionary<string, string> reach = settled.Reach.Origins;
         IReadOnlyDictionary<string, string> enforced = settled.Shaped.SetBy;
         // A discovered target's row is its Discover block: what the row says, the discovery said.
@@ -127,13 +128,13 @@ public sealed partial class FathomContext
             new(nameof(Snmp.SnmpTarget.Timeout), Text(settledTarget.Timeout), Origin(nameof(Snmp.SnmpTarget.Timeout))),
             new(nameof(Snmp.SnmpTarget.Retries), Text(settledTarget.Retries), Origin(nameof(Snmp.SnmpTarget.Retries))),
             new(nameof(Snmp.SnmpTarget.MaxRepetitions), Text(settledTarget.MaxRepetitions), Origin(nameof(Snmp.SnmpTarget.MaxRepetitions))),
-            new(nameof(Snmp.SnmpTarget.Deadline), Text(settledTarget.Deadline), Origin(nameof(Snmp.SnmpTarget.Deadline))),
-            new(nameof(Snmp.SnmpTarget.InFlight), Text(settledTarget.InFlight), Origin(nameof(Snmp.SnmpTarget.InFlight))),
-            new(nameof(Snmp.SnmpTarget.Rate), Text(settledTarget.Rate), Origin(nameof(Snmp.SnmpTarget.Rate))),
-            new(nameof(Snmp.SnmpTarget.Breaker), settledTarget.Breaker is { } breaker
+            new(nameof(FathomTargetResilience.Deadline), Text(words.Deadline), Origin(nameof(FathomTargetResilience.Deadline))),
+            new(nameof(FathomTargetResilience.InFlight), Text(words.InFlight), Origin(nameof(FathomTargetResilience.InFlight))),
+            new(nameof(FathomTargetResilience.Rate), Text(words.Rate), Origin(nameof(FathomTargetResilience.Rate))),
+            new(nameof(FathomTargetResilience.Breaker), words.Breaker is { } breaker
                 ? $"{Text(breaker.FailureRatio)} of at least {breaker.MinimumThroughput} in {Text(breaker.SamplingDuration)}, open {Text(breaker.BreakDuration)}"
-                : null, Origin(nameof(Snmp.SnmpTarget.Breaker))),
-            new(nameof(Snmp.SnmpTarget.Resilience), settledTarget.Resilience.IsEmpty ? null : string.Join(", ", settledTarget.Resilience), Origin(nameof(Snmp.SnmpTarget.Resilience))),
+                : null, Origin(nameof(FathomTargetResilience.Breaker))),
+            new("Resilience", words.Pipelines.IsEmpty ? null : string.Join(", ", words.Pipelines), Origin("Resilience")),
         ];
 
         // The cadence: the policy's when one enforces it, else the nearest level that says it -- the default for a

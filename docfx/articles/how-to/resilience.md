@@ -11,7 +11,7 @@ pipeline. Nothing is wrapped by hand.
 The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `factory`, plus
 `using System.Net;`.
 
-- **Minimum:** an `SnmpTarget` with its words set — §1 needs no environment.
+- **Minimum:** an `SnmpTarget` and its `FathomTargetResilience` words — §1 needs no environment.
 - **Fits into:** the words at the environment, a scope, a target's `Channel` and a channel profile, in code
   or in a configuration (§2).
 
@@ -25,17 +25,20 @@ var target = new SnmpTarget
     EndPoint = IPEndPoint.Parse("10.0.0.1:161"),
     Timeout = TimeSpan.FromSeconds(2),                  // one attempt
     Retries = 1,                                        // RFC 3413 §3: the same bytes, the same request id, again
-    Breaker = new FathomBreaker(FailureRatio: 0.5, MinimumThroughput: 10, SamplingDuration: TimeSpan.FromSeconds(30), BreakDuration: TimeSpan.FromSeconds(30)),
-    Deadline = TimeSpan.FromSeconds(5),                 // the whole exchange, retransmits included
-    InFlight = 2,                                       // outstanding exchanges to this device at once
-    Rate = 20,                                          // exchanges a second; the rest wait their turn
 };
+var words = new FathomTargetResilience(
+    Breaker: new FathomBreaker(FailureRatio: 0.5, MinimumThroughput: 10, SamplingDuration: TimeSpan.FromSeconds(30), BreakDuration: TimeSpan.FromSeconds(30)),
+    Deadline: TimeSpan.FromSeconds(5),                  // the whole exchange, retransmits included
+    InFlight: 2,                                        // outstanding exchanges to this device at once
+    Rate: 20);                                          // exchanges a second; the rest wait their turn
 
-await using ISnmpChannel channel = factory.Create(target);
+await using ISnmpChannel channel = factory.Create(target, resilience: words);
 ```
 
-The factory sees the words and wraps the exchange in a pipeline built from them (`FathomResilience.For`), one
-per channel, with the container's logging and meter. A target with none of them gets the bare exchange.
+The timeout and retransmit count are SNMP's own (RFC 3413's `snmpTargetAddrTimeout` and `snmpTargetAddrRetryCount`), so
+they sit on the target; the rest are Fathom's, so they travel beside it. The engine wraps the exchange in a pipeline
+built from both (`FathomResilience.For`), one per target's words, shared by every channel to it, with the container's
+logging and meter. A target with none of them gets the bare exchange.
 
 ## 2. The words cascade
 

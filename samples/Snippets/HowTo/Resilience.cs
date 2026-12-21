@@ -6,7 +6,7 @@ using Fathom.Snmp;
 
 namespace Snippets.HowTo;
 
-// docfx/articles/how-to/resilience.md: the five words a target carries, cascading, applied at the exchange.
+// docfx/articles/how-to/resilience.md: the words that say how hard to try a target, cascading, applied at the exchange.
 internal static class Resilience
 {
     public static async Task WordsOnOneTargetAsync(ISnmpChannelFactory factory)
@@ -18,13 +18,14 @@ internal static class Resilience
             EndPoint = IPEndPoint.Parse("10.0.0.1:161"),
             Timeout = TimeSpan.FromSeconds(2),                  // one attempt
             Retries = 1,                                        // RFC 3413 §3: the same bytes, the same request id, again
-            Breaker = new FathomBreaker(FailureRatio: 0.5, MinimumThroughput: 10, SamplingDuration: TimeSpan.FromSeconds(30), BreakDuration: TimeSpan.FromSeconds(30)),
-            Deadline = TimeSpan.FromSeconds(5),                 // the whole exchange, retransmits included
-            InFlight = 2,                                       // outstanding exchanges to this device at once
-            Rate = 20,                                          // exchanges a second; the rest wait their turn
         };
+        var words = new FathomTargetResilience(
+            Breaker: new FathomBreaker(FailureRatio: 0.5, MinimumThroughput: 10, SamplingDuration: TimeSpan.FromSeconds(30), BreakDuration: TimeSpan.FromSeconds(30)),
+            Deadline: TimeSpan.FromSeconds(5),                  // the whole exchange, retransmits included
+            InFlight: 2,                                        // outstanding exchanges to this device at once
+            Rate: 20);                                          // exchanges a second; the rest wait their turn
 
-        await using ISnmpChannel channel = factory.Create(target);
+        await using ISnmpChannel channel = factory.Create(target, resilience: words);
         #endregion
     }
 

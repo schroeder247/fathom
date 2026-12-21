@@ -332,6 +332,9 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
     /// <summary>Which target this node speaks for.</summary>
     public SnmpTarget Target { get; }
 
+    /// <inheritdoc/>
+    public FathomTargetResilience Resilience { get; init; } = FathomTargetResilience.None;
+
     /// <summary>The breaker's state on this target's wire right now; <see cref="FathomCircuit.None"/> without a breaker word.</summary>
     public FathomCircuit Circuit => (_channel as IFathomCircuit)?.Circuit ?? FathomCircuit.None;
 

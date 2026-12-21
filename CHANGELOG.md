@@ -989,6 +989,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **Resilience words left `SnmpTarget`.** `Breaker`, `Deadline`, `InFlight`, `Rate` and `Resilience` are Fathom's words, not
+  SNMP's, so they now travel beside the target as `FathomTargetResilience` (`Breaker`, `Deadline`, `InFlight`, `Rate`,
+  `Pipelines`); `SnmpTarget` keeps what RFC 3413 says of a target (address, version, credentials, timeout, retries).
+  `FathomBreaker` moved from the Wire assembly to Core. A target node says its words as `node.Resilience`;
+  `FathomConfiguration.Settled(...)` gives each settled target beside its words; `ISnmpChannelFactory.Create`,
+  `SnmpEngine.CreateChannel`, `FathomResilience.For/Wanted/Named` and `FathomRateLimits.AcquireAsync` take them. The
+  configuration keys are unchanged. A channel profile's words no longer show on `channel.Target`.
+
 - **A sample's `Scope` is its path.** `SnmpVariableSample.Scope` is the scope path from the environment down
   (`dc-a/rack-3`), not the innermost scope's name alone, so racks of one name under two sites are told apart; a
   predicate tests a whole path with `Scope == "hq/rack-1"` or a subtree with `InScope("hq")`.

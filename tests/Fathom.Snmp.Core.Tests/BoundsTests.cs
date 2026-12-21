@@ -41,8 +41,8 @@ public sealed class BoundsTests
     public async Task A_targets_in_flight_word_bounds_what_is_outstanding_and_queues_the_rest()
     {
         var wire = new Counting();
-        var target = new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Loopback, 161), Retries = 0, InFlight = 2 };
-        var exchange = new ResilientSnmpExchange(wire, FathomResilience.For(new Polly.ResiliencePipelineBuilder(), target));
+        var target = new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Loopback, 161), Retries = 0 };
+        var exchange = new ResilientSnmpExchange(wire, FathomResilience.For(new Polly.ResiliencePipelineBuilder(), target, new FathomTargetResilience(InFlight: 2)));
 
         await Task.WhenAll(Enumerable.Range(0, 12).Select(i => exchange.ExchangeAsync(new byte[] { 1 }, i, target.ResolvedEndPoint, TimeSpan.FromSeconds(1)).AsTask()));
 
@@ -59,10 +59,10 @@ public sealed class BoundsTests
         FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab.WithInFlight(4)
             .Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1").Target("core-2", "10.0.0.2", t => t.WithChannel(c => c.InFlight = 1))));
 
-        SnmpTarget[] targets = [.. FathomConfiguration.Targets(configuration)];
+        FathomTargetResilience[] words = [.. FathomConfiguration.Settled(configuration).Select(settled => settled.Resilience)];
 
-        Assert.Equal(4, targets[0].InFlight);
-        Assert.Equal(1, targets[1].InFlight);
+        Assert.Equal(4, words[0].InFlight);
+        Assert.Equal(1, words[1].InFlight);
     }
 
     [Fact]

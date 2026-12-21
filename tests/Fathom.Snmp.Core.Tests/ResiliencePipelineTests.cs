@@ -94,9 +94,9 @@ public sealed class ResiliencePipelineTests
     public async Task A_named_retry_takes_the_place_of_the_retries_word()
     {
         var wire = new Silent();
-        SnmpTarget target = new() { Name = "core-1", EndPoint = Device, Retries = 4, Resilience = ["once"] };
+        SnmpTarget target = new() { Name = "core-1", EndPoint = Device, Retries = 4 };
         FathomResilienceOptions once = new() { Retry = new RetryStrategyOptions { MaxRetryAttempts = 1, Delay = TimeSpan.Zero } };
-        ResiliencePipeline pipeline = FathomResilience.For(new ResiliencePipelineBuilder(), target, named: [once]);
+        ResiliencePipeline pipeline = FathomResilience.For(new ResiliencePipelineBuilder(), target, new FathomTargetResilience { Pipelines = ["once"] }, named: [once]);
         ResilientSnmpExchange exchange = new(wire, pipeline, null);
 
         await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await exchange.ExchangeAsync(new byte[] { 1 }, 7, Device, TimeSpan.FromSeconds(1)));
@@ -112,8 +112,8 @@ public sealed class ResiliencePipelineTests
         FathomResilienceOptions twice = new FathomResilienceOptions()
             .Strategies(b => b.AddRetry(new() { MaxRetryAttempts = 1, Delay = TimeSpan.Zero }))
             .Strategies(b => b.AddRetry(new() { MaxRetryAttempts = 1, Delay = TimeSpan.Zero }));
-        SnmpTarget target = new() { Name = "core-1", EndPoint = Device, Retries = 0, Resilience = ["twice"] };
-        ResilientSnmpExchange exchange = new(wire, FathomResilience.For(new ResiliencePipelineBuilder(), target, named: [twice]), null);
+        SnmpTarget target = new() { Name = "core-1", EndPoint = Device, Retries = 0 };
+        ResilientSnmpExchange exchange = new(wire, FathomResilience.For(new ResiliencePipelineBuilder(), target, new FathomTargetResilience { Pipelines = ["twice"] }, named: [twice]), null);
 
         await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await exchange.ExchangeAsync(new byte[] { 1 }, 7, Device, TimeSpan.FromSeconds(1)));
 

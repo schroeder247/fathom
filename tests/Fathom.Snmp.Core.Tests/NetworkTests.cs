@@ -113,9 +113,9 @@ public sealed class NetworkTests
     public async Task A_targets_rate_spaces_the_exchanges_to_it()
     {
         var wire = new Instant();
-        var target = new SnmpTarget { Name = "paced", EndPoint = new IPEndPoint(IPAddress.Loopback, 161), Retries = 0, Rate = 5 };
+        var target = new SnmpTarget { Name = "paced", EndPoint = new IPEndPoint(IPAddress.Loopback, 161), Retries = 0 };
         using var limits = new FathomRateLimits();
-        var exchange = new ResilientSnmpExchange(wire, FathomResilience.For(new Polly.ResiliencePipelineBuilder(), target, limits: limits));
+        var exchange = new ResilientSnmpExchange(wire, FathomResilience.For(new Polly.ResiliencePipelineBuilder(), target, new FathomTargetResilience(Rate: 5), limits: limits));
 
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         await Task.WhenAll(Enumerable.Range(0, 10).Select(i => exchange.ExchangeAsync(new byte[] { 1 }, i, target.ResolvedEndPoint, TimeSpan.FromSeconds(1)).AsTask()));
@@ -131,9 +131,9 @@ public sealed class NetworkTests
         FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab.WithRate(20)
             .Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1").Target("core-2", "10.0.0.2", t => t.WithChannel(c => c.Rate = 2))));
 
-        SnmpTarget[] targets = [.. FathomConfiguration.Targets(configuration)];
+        FathomTargetResilience[] words = [.. FathomConfiguration.Settled(configuration).Select(settled => settled.Resilience)];
 
-        Assert.Equal(20, targets[0].Rate);
-        Assert.Equal(2, targets[1].Rate);
+        Assert.Equal(20, words[0].Rate);
+        Assert.Equal(2, words[1].Rate);
     }
 }
