@@ -378,6 +378,9 @@ So every learning path (the quickstarts, the tutorial, the concept and how-to or
    served lab device that an example needs is framed as lab-only scaffolding, not as the first thing to learn.
    The one bottom-up path is the second tutorial, `parts/` (2026-12-21, the layered-SDK proposal): it sits after the
    first in `toc.yml`, the C# quickstart links both, and it is for the developer who builds on the layers directly.
+   The how-to groups run in the order a deployment grows (2026-12-21, the enterprise docs review): *Everyday tasks*,
+   *Build applications*, *Operate* (run, deploy, monitor, harden, troubleshoot, scale, resilience: the operator's
+   pages in one place), *Serving agents*, then *Advanced and extending*.
 3. **Components alone, when you get there.** `concepts/components.md` still shows each component at its smallest
    with nothing above it, then what it composes into, with one small left-to-right mermaid diagram per step (boxes
    are components, arrows the verb that composes them, ≤ 8 nodes), and each how-to page states the smallest
