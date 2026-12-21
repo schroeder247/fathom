@@ -545,6 +545,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   heading nothing could link to, a `ConvertTo-SnmpUsmKey` example that passed a string where a `SecureString` binds,
   and install pages that promised installers on the current alpha, which predates them. The release workflow pushed the
   container image as `ghcr.io/<owner>/fathom`; it is `fathom-snmp`, as every page says.
+- **A pinned certificate must still be in date** (beta SEC-004). A client certificate that the map pins by fingerprint
+  was admitted over TLS and DTLS after it expired; it is now refused like any other and counted as
+  `snmpTlstmSessionInvalidClientCertificates`. `SnmpTls.Expect` and a `SnmpTlsTarget` server pin refuse an agent whose
+  certificate is expired or not yet valid too. Pinning replaces the trust anchor, not the validity period (RFC 6353 §5.3).
+
 - **Disposing a context ends every stream it handed out** (beta DEV-001, DEV-002). A reader of a monitor from
   `Environments.Observe(plan)` now finishes when the context that owns it is disposed, instead of waiting forever; reading
   a monitor already disposed throws `ObjectDisposedException` at once instead of hanging.
