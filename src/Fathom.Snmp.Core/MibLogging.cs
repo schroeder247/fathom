@@ -14,8 +14,8 @@ internal static partial class MibLog
     [LoggerMessage(EventId = 2000, Level = LogLevel.Debug, Message = "Imported {ModuleCount} MIB module(s): {NodeCount} object(s) resolved")]
     public static partial void ModulesImported(this ILogger logger, int moduleCount, int nodeCount);
 
-    [LoggerMessage(EventId = 2001, Level = LogLevel.Warning, Message = "MIB object '{Name}' from module {Module} could not be resolved to an OID (unresolved anchor '{Anchor}')")]
-    public static partial void DefinitionUnresolved(this ILogger logger, string name, string module, string anchor);
+    [LoggerMessage(EventId = 2001, Level = LogLevel.Warning, Message = "MIB object '{Name}' from module {Module} could not be resolved to an OID (unresolved anchor '{Anchor}'; {Count} definition(s) beneath it skipped)")]
+    public static partial void DefinitionUnresolved(this ILogger logger, string name, string module, string anchor, int count);
 
     [LoggerMessage(EventId = 2002, Level = LogLevel.Information, Message = "Loading MIB modules from directory {Directory}")]
     public static partial void DirectoryLoading(this ILogger logger, string directory);

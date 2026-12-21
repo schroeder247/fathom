@@ -95,11 +95,20 @@ public enum SmiSeverity
 /// <param name="Symbol">The offending object/definition name, when known.</param>
 public sealed record SmiDiagnostic(SmiSeverity Severity, string Module, string Message, string? Symbol = null)
 {
+    /// <summary>
+    /// The line of the source text the problem is at, counted from 1, when the parser found it in the text (a clause it
+    /// could not read, a string never closed); null for what resolution found (an anchor or a type no module defines).
+    /// </summary>
+    public int? Line { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
-        => Symbol is null
-            ? $"{Severity}: {Module}: {Message}"
-            : $"{Severity}: {Module}: {Symbol}: {Message}";
+    {
+        string at = Line is int line ? $"{Module} line {line}" : Module;
+        return Symbol is null
+            ? $"{Severity}: {at}: {Message}"
+            : $"{Severity}: {at}: {Symbol}: {Message}";
+    }
 }
 
 /// <summary>

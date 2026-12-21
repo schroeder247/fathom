@@ -147,6 +147,52 @@ public sealed class ProbeAndDescribeTests : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// What <c>--mibs</c> import said is no longer thrown away (beta MIB-008): one line counting it, each diagnostic under
+    /// --verbose, nothing under --quiet -- and the command still answers with what did import.
+    /// </summary>
+    [Fact]
+    public async Task What_a_mibs_import_said_is_counted_and_said_under_verbose()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-mibs-said-").FullName;
+        try
+        {
+            string file = Path.Combine(folder, "ACME-HALF-MIB.txt");
+            await File.WriteAllTextAsync(file, """
+                ACME-HALF-MIB DEFINITIONS ::= BEGIN
+                IMPORTS enterprises, OBJECT-TYPE, Integer32 FROM SNMPv2-SMI
+                        vendorRoot FROM ACME-ROOT-MIB;
+                acmeHalf OBJECT IDENTIFIER ::= { enterprises 99994 }
+                acmeHalfKept OBJECT-TYPE
+                    SYNTAX      Integer32
+                    MAX-ACCESS  read-only
+                    STATUS      current
+                    DESCRIPTION "Imports."
+                    ::= { acmeHalf 1 }
+                acmeHalfLost OBJECT-TYPE
+                    SYNTAX      Integer32
+                    MAX-ACCESS  read-only
+                    STATUS      current
+                    DESCRIPTION "Hangs under a root nothing here defines."
+                    ::= { vendorRoot 1 }
+                END
+                """, TestContext.Current.CancellationToken);
+
+            (int code, _, string error) = await Cli.RunAsync("resolve", "acmeHalfKept", "--mibs", file);
+            (_, _, string verbose) = await Cli.RunAsync("resolve", "acmeHalfKept", "--mibs", file, "--verbose");
+            (_, _, string quiet) = await Cli.RunAsync("resolve", "acmeHalfKept", "--mibs", file, "--quiet");
+
+            Assert.True(code == 0, error);
+            Assert.Contains("0 error(s), 1 warning(s)", error, StringComparison.Ordinal);
+            Assert.Contains("anchor 'vendorRoot' is not defined", verbose, StringComparison.Ordinal);
+            Assert.DoesNotContain("warning", quiet, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task Mibs_that_do_not_exist_is_a_usage_error()
     {

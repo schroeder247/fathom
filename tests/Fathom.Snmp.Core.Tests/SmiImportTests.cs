@@ -197,7 +197,8 @@ public class SmiImportTests
         Assert.Equal("fine", imported.Single(node => node.Name == "bad1Other").Description);
         SmiDiagnostic said = Assert.Single(imported.Diagnostics, d => d.Message.Contains("not closed", StringComparison.Ordinal));
         Assert.Equal(SmiSeverity.Warning, said.Severity);
-        Assert.Contains("line 8", said.Message, StringComparison.Ordinal);
+        Assert.Equal(8, said.Line);                                                    // where the string opened
+        Assert.Contains("line 9", said.Message, StringComparison.Ordinal);            // and where it was closed
     }
 
     /// <summary>
@@ -425,5 +426,133 @@ public class SmiImportTests
         }
 
         static string Messages(Exception e) => e.InnerException is null ? e.Message : e.Message + " " + Messages(e.InnerException);
+    }
+
+    /// <summary>
+    /// A definition whose assignment is not <c>::= { parent n }</c> (beta SEC-012: <c>::= goodMib 1 }</c>) is said at its
+    /// line, naming it and quoting what stands there -- never dropped unseen -- and the definition after it still parses.
+    /// </summary>
+    [Fact]
+    public void A_definition_whose_assignment_cannot_be_read_is_said_at_its_line_and_the_next_still_parses()
+    {
+        var said = new List<SmiDiagnostic>();
+        IReadOnlyList<SmiParsedModule> parsed = SmiParser.ParseModules("""
+            BAD-MIB DEFINITIONS ::= BEGIN
+            IMPORTS enterprises, OBJECT-TYPE, Integer32 FROM SNMPv2-SMI;
+            goodMib OBJECT IDENTIFIER ::= { enterprises 99996 }
+            badObj OBJECT-TYPE
+                SYNTAX      Integer32
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "the brace before goodMib is missing"
+                ::= goodMib 1 }
+            nextObj OBJECT-TYPE
+                SYNTAX      Integer32
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "fine"
+                ::= { goodMib 2 }
+            END
+            """, "BAD-MIB", said);
+
+        SmiRawDefinition next = Assert.Single(parsed.Single().Definitions, d => d.Name == "nextObj");
+        Assert.Equal([2u], next.SubIds);                                                // not badObj's, and not lost with it
+        Assert.DoesNotContain(parsed.Single().Definitions, d => d.Name == "badObj");
+        SmiDiagnostic skipped = Assert.Single(said);
+        Assert.Equal("badObj", skipped.Symbol);
+        Assert.Equal(9, skipped.Line);
+        Assert.Contains("'::= goodMib 1 }'", skipped.Message, StringComparison.Ordinal);
+        Assert.Contains("BAD-MIB line 9: badObj:", skipped.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A brace never closed (beta MIB-009: <c>::= { bad2 1</c>) quotes one line of the clause, not the objects after it,
+    /// and the object after it -- which the open brace used to swallow -- still parses.
+    /// </summary>
+    [Fact]
+    public void A_brace_never_closed_quotes_one_line_and_does_not_swallow_the_next_object()
+    {
+        var said = new List<SmiDiagnostic>();
+        IReadOnlyList<SmiParsedModule> parsed = SmiParser.ParseModules("""
+            BAD2-MIB DEFINITIONS ::= BEGIN
+            IMPORTS enterprises, OBJECT-TYPE, Integer32 FROM SNMPv2-SMI;
+            bad2 OBJECT IDENTIFIER ::= { enterprises 99995 }
+            bad2Scalar OBJECT-TYPE
+                SYNTAX      Integer32
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "no closing brace"
+                ::= { bad2 1
+            bad2Under OBJECT-TYPE
+                SYNTAX      Integer32
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "fine"
+                ::= { bad2 2 }
+            END
+            """, "BAD2-MIB", said);
+
+        Assert.Contains(parsed.Single().Definitions, d => d.Name == "bad2Under");
+        SmiDiagnostic skipped = Assert.Single(said);
+        Assert.Equal("bad2Scalar", skipped.Symbol);
+        Assert.Equal(9, skipped.Line);
+        Assert.DoesNotContain("\n", skipped.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("bad2Under", skipped.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A module whose root is missing loses every node beneath it; that is said once, at the anchor nothing defines,
+    /// with how many hang beneath it (beta MIB-009: HP-SN-AGENT-MIB said 201 warnings, one per descendant).
+    /// </summary>
+    [Fact]
+    public void A_missing_anchor_is_said_once_with_the_definitions_beneath_it()
+    {
+        MibImportResult imported = SmiImporter.Import([("ORPHANS-MIB", """
+            ORPHANS-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, Integer32 FROM SNMPv2-SMI
+                    vendorRoot FROM VENDOR-ROOT-MIB;
+            chassis OBJECT IDENTIFIER ::= { vendorRoot 1 }
+            chassisGen OBJECT IDENTIFIER ::= { chassis 1 }
+            chassisTemp OBJECT-TYPE
+                SYNTAX      Integer32
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "beneath a root nothing here defines"
+                ::= { chassisGen 1 }
+            chassisFans OBJECT-TYPE
+                SYNTAX      Integer32
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "beneath it too"
+                ::= { chassisGen 2 }
+            END
+            """)], SnmpMib.Default);
+
+        SmiDiagnostic said = Assert.Single(imported.Diagnostics);
+        Assert.Equal("vendorRoot", said.Symbol);
+        Assert.Contains("the 4 definitions beneath it", said.Message, StringComparison.Ordinal);
+        Assert.Contains("chassisTemp", said.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A module of macros only (SNMPv2-CONF, RFC-1212) says the macros it defines: it is grammar, not a broken module.</summary>
+    [Fact]
+    public void A_module_of_macros_only_says_its_macros()
+    {
+        var said = new List<SmiDiagnostic>();
+        SmiParsedModule parsed = SmiParser.ParseModules("""
+            ACME-CONF DEFINITIONS ::= BEGIN
+            IMPORTS ObjectName FROM SNMPv2-SMI;
+            ACME-GROUP MACRO ::=
+            BEGIN
+                TYPE NOTATION ::= "OBJECTS" "{" Objects "}" "STATUS" Status
+                VALUE NOTATION ::= value(VALUE OBJECT IDENTIFIER)
+                Status ::= "current" | "deprecated"
+            END
+            END
+            """, "ACME-CONF", said).Single();
+
+        Assert.Empty(parsed.Definitions);
+        Assert.Equal(["ACME-GROUP"], parsed.Macros);
+        Assert.Empty(said);
     }
 }

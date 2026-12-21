@@ -722,11 +722,24 @@ ACME-FAN-MIB	current-user	~/.local/share/fathom-snmp/mibs/b1f6f186f2458356/Fatho
 ACME-SMI	current-user	~/.local/share/fathom-snmp/mibs/124be738b65682ca/Fathom.Mibs.ACME-SMI.dll
 ```
 
-and on stderr, for the TC module, which defines no objects of its own:
+and on stderr, for the TC module, which defines no objects of its own (SNMPv2-CONF and RFC-1212, which define
+macros, are said the same way):
 
 ```text
-fathom: ACME-TC.mib: textual conventions only, nothing to compile; the modules that import it use them
+fathom: ACME-TC.mib: textual conventions or macros only, nothing to compile; the modules that import it use them
 ```
+
+A definition the parser cannot read, such as an OID assignment written `::= acmeFan 1 }` or a brace never closed, means
+that file does not compile. It is said at its line and naming the object, and the command exits `1`:
+
+```text
+fathom: ACME-FAN-MIB.mib: ACME-FAN-MIB.mib does not compile: line 17: acmeFanSpeed: the OBJECT-TYPE's OID assignment '::= acmeFan 1 }' is not '::= { parent n }'; the definition was skipped
+```
+
+What compiles but deserves a look is a `warning:` line on stderr at the file and line: a quoted string closed where
+the author forgot to, or a module it imports that no file beside it defines, whose types and INDEX objects are then
+lost. `--quiet` keeps warnings back. `--mibs` on any other command says how many errors and warnings its import made,
+and `--verbose` says each one.
 
 `--scope all-users` writes the machine's cache instead, which needs elevation. `mib list` shows what the caches hold
 and whether each entry still holds (`current`, `stale` when its MIB text changed, `refused` when it does not

@@ -44,9 +44,15 @@ public static partial class SmiParser
     private static partial Regex ImportFrom();
     // Not a macro's own definition (SNMPv2-SMI's `OBJECT-IDENTITY MACRO ::= BEGIN … END`): the END closing the
     // macro before it, followed by the macro's name, read as an object named END that swallowed zeroDotZero (M9).
-    [GeneratedRegex(@"(?<name>[A-Za-z][\w-]*)\s+(?<macro>OBJECT-TYPE|MODULE-IDENTITY|OBJECT-IDENTITY|OBJECT-GROUP|NOTIFICATION-TYPE|NOTIFICATION-GROUP|MODULE-COMPLIANCE|AGENT-CAPABILITIES)\b(?!\s+MACRO\b)(?<body>.*?)::=\s*\{(?<oid>[^}]*)\}", RegexOptions.Singleline)]
+    [GeneratedRegex(@"(?<name>[A-Za-z][\w-]*)\s+(?<macro>OBJECT-TYPE|MODULE-IDENTITY|OBJECT-IDENTITY|OBJECT-GROUP|NOTIFICATION-TYPE|NOTIFICATION-GROUP|MODULE-COMPLIANCE|AGENT-CAPABILITIES)\b(?!\s+MACRO\b)(?<body>(?:[^:]|:(?!:=))*?)::=\s*\{(?<oid>(?:[^}:]|:(?!:=))*)\}", RegexOptions.Singleline)]
     private static partial Regex MacroObject();
-    [GeneratedRegex(@"(?<name>[A-Za-z][\w-]*)\s+OBJECT\s+IDENTIFIER\s*::=\s*\{(?<oid>[^}]*)\}", RegexOptions.Singleline)]
+    // Where a definition begins (beta SEC-012): every header the module writes, so one whose assignment MacroObject,
+    // PlainOid or TrapType could not read -- `::= goodMib 1 }`, a brace never closed -- is said, never dropped unseen.
+    [GeneratedRegex(@"(?<![\w-])(?<name>[A-Za-z][\w-]*)\s+(?<macro>OBJECT-TYPE|MODULE-IDENTITY|OBJECT-IDENTITY|OBJECT-GROUP|NOTIFICATION-TYPE|NOTIFICATION-GROUP|MODULE-COMPLIANCE|AGENT-CAPABILITIES|TRAP-TYPE|OBJECT\s+IDENTIFIER(?=\s*::=))\b(?!\s+MACRO\b)")]
+    private static partial Regex DefinitionHeader();
+    [GeneratedRegex(@"(?<name>[A-Z][\w-]*)\s+MACRO\s*::=\s*BEGIN\b")]
+    private static partial Regex MacroName();
+    [GeneratedRegex(@"(?<name>[A-Za-z][\w-]*)\s+OBJECT\s+IDENTIFIER\s*::=\s*\{(?<oid>(?:[^}:]|:(?!:=))*)\}", RegexOptions.Singleline)]
     private static partial Regex PlainOid();
     [GeneratedRegex(@"\bSYNTAX\s+(?<syntax>.+?)\s+(?:MAX-ACCESS|ACCESS|UNITS|STATUS|INDEX|AUGMENTS|::=)\b", RegexOptions.Singleline)]
     private static partial Regex SyntaxClause();
@@ -94,19 +100,20 @@ public static partial class SmiParser
         // Comments and strings go first: an END inside a DESCRIPTION must not close a module.
         string stripped = StripComments(text, source, diagnostics);
         string clean = BlankStrings(stripped);
+        int[] breaks = Breaks(clean);   // comments became spaces and strings stay, so every newline is still where the text has it
         var modules = new List<SmiParsedModule>();
 
         MatchCollection headers = ModuleHeader().Matches(clean);
         if (headers.Count == 0)
         {
-            SmiParsedModule fragment = ParseBody(source, clean, stripped, diagnostics);   // a fragment: no header, so the source names it
+            SmiParsedModule fragment = ParseBody(source, clean, stripped, 0, breaks, diagnostics);   // a fragment: no header, so the source names it
             // A text with no header and nothing a fragment could hold is not a MIB at all -- an import of
             // nothing would otherwise be accepted in silence. Said as an error, at its first line of content.
             if (fragment.Definitions.Count == 0 && fragment.TextualConventions.Count == 0 && clean.AsSpan().TrimStart().Length > 0)
             {
-                int line = clean[..(clean.Length - clean.AsSpan().TrimStart().Length)].Count(c => c == '\n') + 1;
                 diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Error, source,
-                    $"line {line}: not a MIB module: no '<Name> DEFINITIONS ::= BEGIN' header and no definition"));
+                    "not a MIB module: no '<Name> DEFINITIONS ::= BEGIN' header and no definition")
+                { Line = LineOf(breaks, clean.Length - clean.AsSpan().TrimStart().Length) });
             }
             modules.Add(fragment);
             return modules;
@@ -146,7 +153,7 @@ public static partial class SmiParser
                 body = clean[bodyStart..end];
                 cursor = end + endLength;
             }
-            modules.Add(ParseBody(name, body, stripped[bodyStart..(bodyStart + body.Length)], diagnostics));
+            modules.Add(ParseBody(name, body, stripped[bodyStart..(bodyStart + body.Length)], bodyStart, breaks, diagnostics));
         }
         ReportStrayEnd(clean, cursor, clean.Length, source, diagnostics);
         return modules;
@@ -199,7 +206,7 @@ public static partial class SmiParser
         }
     }
 
-    private static SmiParsedModule ParseBody(string moduleName, string body, string raw, ICollection<SmiDiagnostic>? diagnostics)
+    private static SmiParsedModule ParseBody(string moduleName, string body, string raw, int start, int[] breaks, ICollection<SmiDiagnostic>? diagnostics)
     {
         var imports = new List<string>();
         Match importsClause = ImportsClause().Match(body);
@@ -249,13 +256,16 @@ public static partial class SmiParser
         // The row types this module declares (`AcmeEntry ::= SEQUENCE { ... }`): an OBJECT-TYPE whose SYNTAX names
         // one is a row, whatever the type is called -- not only one named *Entry.
         HashSet<string> sequences = [.. SequenceType().Matches(clean).Select(match => match.Groups["name"].Value)];
+        var read = new HashSet<int>();   // where each definition a pattern read begins: a header at none of them was not read
         foreach (Match m in MacroObject().Matches(clean))
         {
             string name = m.Groups["name"].Value;
+            read.Add(m.Index);
             if (!TryParseBrace(m.Groups["oid"].Value, out string anchor, out List<uint> subs))
             {
                 diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, moduleName,
-                    $"could not parse the OID clause '{{{m.Groups["oid"].Value.Trim()}}}' of {m.Groups["macro"].Value}", name));
+                    $"could not parse the OID clause '{{{Quote(m.Groups["oid"].Value)}}}' of {m.Groups["macro"].Value}; the definition was skipped", name)
+                { Line = LineOf(breaks, start + m.Groups["oid"].Index) });
                 continue;
             }
             string macro = m.Groups["macro"].Value;
@@ -297,10 +307,12 @@ public static partial class SmiParser
         foreach (Match m in PlainOid().Matches(clean))
         {
             string name = m.Groups["name"].Value;
+            read.Add(m.Index);
             if (!TryParseBrace(m.Groups["oid"].Value, out string anchor, out List<uint> subs))
             {
                 diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, moduleName,
-                    $"could not parse the OID clause '{{{m.Groups["oid"].Value.Trim()}}}' of OBJECT IDENTIFIER", name));
+                    $"could not parse the OID clause '{{{Quote(m.Groups["oid"].Value)}}}' of OBJECT IDENTIFIER; the definition was skipped", name)
+                { Line = LineOf(breaks, start + m.Groups["oid"].Index) });
                 continue;
             }
             defs.Add(new SmiRawDefinition(name, moduleName, anchor, subs, MibNodeKind.Node, null, SmiAccess.NotAccessible, null));
@@ -312,10 +324,12 @@ public static partial class SmiParser
         foreach (Match trap in TrapType().Matches(clean))
         {
             string name = trap.Groups["name"].Value;
+            read.Add(trap.Index);
             Match enterprise = TrapEnterprise().Match(trap.Groups["body"].Value);
             if (!enterprise.Success || !uint.TryParse(trap.Groups["number"].Value, System.Globalization.CultureInfo.InvariantCulture, out uint specific))
             {
-                diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, moduleName, "a TRAP-TYPE with no ENTERPRISE or no trap number names no notification (RFC 1215)", name));
+                diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, moduleName, "a TRAP-TYPE with no ENTERPRISE or no trap number names no notification (RFC 1215)", name)
+                { Line = LineOf(breaks, start + trap.Index) });
                 continue;
             }
 
@@ -326,7 +340,53 @@ public static partial class SmiParser
                 Description: description.Success ? WhiteSpace().Replace(description.Groups["text"].Value, " ").Trim() : null));
         }
 
-        return new SmiParsedModule(moduleName, imports, defs, conventions);
+        // A header no pattern read (beta SEC-012): its assignment is not `::= { parent n }` -- written `::= parent n }`,
+        // or a brace never closed -- so the definition is lost. Said at its line, quoting what stands there, never silent.
+        if (diagnostics is not null)
+        {
+            foreach (Match header in DefinitionHeader().Matches(clean))
+            {
+                if (read.Contains(header.Index) || macros.Any(range => header.Index >= range.Start.Value && header.Index < range.End.Value)) continue;
+                string macro = WhiteSpace().Replace(header.Groups["macro"].Value, " ");
+                Match next = DefinitionHeader().Match(clean, header.Index + header.Length);
+                int end = next.Success ? next.Index : clean.Length;
+                int assigned = clean.IndexOf("::=", header.Index + header.Length, end - header.Index - header.Length, StringComparison.Ordinal);
+                diagnostics.Add(new SmiDiagnostic(SmiSeverity.Warning, moduleName,
+                    assigned < 0
+                        ? $"the {macro} has no OID assignment ('::= {{ parent n }}'); the definition was skipped"
+                        : $"the {macro}'s OID assignment '{Quote(clean[assigned..end])}' is not '::= {{ parent n }}'; the definition was skipped",
+                    header.Groups["name"].Value)
+                { Line = LineOf(breaks, start + (assigned < 0 ? header.Index : assigned)) });
+            }
+        }
+
+        return new SmiParsedModule(moduleName, imports, defs, conventions)
+        {
+            Macros = [.. MacroName().Matches(clean).Select(match => match.Groups["name"].Value).Distinct(StringComparer.Ordinal)],
+        };
+    }
+
+    // The offset of every newline, so a diagnostic says the line an offset is on without counting from the top each time.
+    private static int[] Breaks(string text)
+    {
+        var breaks = new List<int>();
+        for (int at = 0; at < text.Length; at++) if (text[at] == '\n') breaks.Add(at);
+        return [.. breaks];
+    }
+
+    // The line, from 1, that an offset is on: one more than the newlines before it.
+    private static int LineOf(int[] breaks, int offset)
+    {
+        int found = Array.BinarySearch(breaks, offset);
+        return (found >= 0 ? found : ~found) + 1;
+    }
+
+    // A clause quoted in a diagnostic: its first line (beta MIB-009) -- a brace never closed otherwise quotes the next objects whole.
+    private static string Quote(string clause)
+    {
+        string trimmed = clause.Trim();
+        int newline = trimmed.IndexOf('\n', StringComparison.Ordinal);
+        return newline < 0 ? trimmed : string.Concat(trimmed.AsSpan(0, newline).TrimEnd(), " ...");
     }
 
     private static (MibNodeKind Kind, string? Syntax, string? TypeName) Classify(string macro, string body, HashSet<string> sequences)
@@ -426,7 +486,8 @@ public static partial class SmiParser
                 {
                     // Closed where the author meant it to be, at the end of the line before the assignment, and said.
                     diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, source,
-                        $"line {opened}: a quoted string is not closed before the OID assignment at line {line}; it was closed there"));
+                        $"a quoted string is not closed before the OID assignment at line {line}; it was closed there")
+                    { Line = opened });
                     sb.Append('"');
                     inString = false;
                 }
@@ -490,7 +551,7 @@ public static partial class SmiParser
     private static partial Regex MacroDefinition();
 
     // An SMIv1 trap (RFC 1215 §2), and its ENTERPRISE clause; the TRAP-TYPE macro's own definition is not one.
-    [GeneratedRegex(@"(?<name>[a-z][\w-]*)\s+TRAP-TYPE\b(?!\s+MACRO)(?<body>.*?)::=\s*(?<number>\d+)", RegexOptions.Singleline)]
+    [GeneratedRegex(@"(?<name>[a-z][\w-]*)\s+TRAP-TYPE\b(?!\s+MACRO)(?<body>(?:[^:]|:(?!:=))*?)::=\s*(?<number>\d+)", RegexOptions.Singleline)]
     private static partial Regex TrapType();
     [GeneratedRegex(@"\bENTERPRISE\s+(?<enterprise>[A-Za-z][\w-]*)")]
     private static partial Regex TrapEnterprise();
@@ -672,4 +733,11 @@ public sealed record SmiParsedModule(
     string Name,
     IReadOnlyList<string> Imports,
     IReadOnlyList<SmiRawDefinition> Definitions,
-    IReadOnlyList<SmiTextualConvention> TextualConventions);
+    IReadOnlyList<SmiTextualConvention> TextualConventions)
+{
+    /// <summary>
+    /// The macros the module defines (<c>OBJECT-GROUP MACRO ::= BEGIN … END</c>): the grammar SNMPv2-CONF, RFC-1212 and
+    /// RFC-1215 hold in place of objects. A module of macros only defines nothing to compile, and is not broken for it.
+    /// </summary>
+    public IReadOnlyList<string> Macros { get; init; } = [];
+}

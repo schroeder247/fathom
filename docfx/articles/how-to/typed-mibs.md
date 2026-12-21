@@ -212,7 +212,8 @@ services.AddSnmpMib(mib => mib.With(MibDirectoryLoader.Load("/etc/fathom/mibs", 
 Without a container, `SmiImporter.Import` and `MibDirectoryLoader.LoadWithDiagnostics` return a
 `MibImportResult`: the resolved nodes, and `Diagnostics` with `ErrorCount`, `WarningCount` and `HasErrors`.
 Import does not throw by default, because a real vendor corpus produces a handful of warnings and still
-works; `ThrowOnProblems()` is the strict form for CI.
+works; `ThrowOnProblems()` is the strict form for CI. A problem the parser found in the text carries the `Line` it
+is on. A missing anchor is said once, with how many definitions beneath it were left out, rather than once for each.
 
 <!-- snippet: typed-mibs-import-diagnostics -->
 ```csharp

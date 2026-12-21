@@ -394,6 +394,61 @@ public sealed class MibAssemblyCompilerTests
     }
 
     /// <summary>
+    /// A definition the text does not let the parser read (beta SEC-012: <c>::= acmeSystem 1 }</c>) is a MIB that does not
+    /// compile, refused at its line and naming it -- not an assembly quietly without it.
+    /// </summary>
+    [Fact]
+    public void A_definition_the_parser_cannot_read_fails_the_compile_at_its_line()
+    {
+        string source = Write(AcmeMib.Replace("ACME-MIB DEFINITIONS", "ACME-UNREAD-MIB DEFINITIONS", StringComparison.Ordinal)
+            .Replace("::= { acmeSystem 1 }", "::= acmeSystem 1 }", StringComparison.Ordinal));
+
+        MibCompileException refused = Assert.Throws<MibCompileException>(() => new MibAssemblyCompiler().Compile(source));
+
+        Assert.Contains("does not compile", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("line 23: acmeSerial: ", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A module of macros only (beta MIB-012: SNMPv2-CONF, RFC-1212) compiles to nothing, as one of conventions only does.</summary>
+    [Fact]
+    public void A_module_of_macros_only_compiles_to_nothing()
+    {
+        string source = Write("""
+            ACME-MACROS DEFINITIONS ::= BEGIN
+            IMPORTS ObjectName FROM SNMPv2-SMI;
+            ACME-GROUP MACRO ::=
+            BEGIN
+                TYPE NOTATION ::= "OBJECTS" "{" Objects "}"
+                VALUE NOTATION ::= value(VALUE OBJECT IDENTIFIER)
+            END
+            END
+            """);
+
+        MibAssemblyManifest manifest = new MibAssemblyCompiler().Compile(source);
+
+        Assert.Empty(manifest.Modules);
+    }
+
+    /// <summary>
+    /// A module it imports that no file defines, though nothing hangs under it, is said as a warning (beta MIB-008): the
+    /// types and INDEX objects it would have lent are lost, and that used to be silent.
+    /// </summary>
+    [Fact]
+    public void A_module_imported_from_nowhere_is_a_warning_of_the_compile()
+    {
+        string source = Write(AcmeMib.Replace("ACME-MIB DEFINITIONS", "ACME-LENDER-MIB DEFINITIONS", StringComparison.Ordinal)
+            .Replace("FROM SNMPv2-TC;", "FROM SNMPv2-TC\n    AcmeLent FROM ACME-ABSENT-MIB;", StringComparison.Ordinal));
+        var said = new List<SmiDiagnostic>();
+
+        MibAssemblyManifest manifest = new MibAssemblyCompiler().Compile(source, diagnostics: said);
+
+        Assert.Equal(["ACME-LENDER-MIB"], manifest.Modules);
+        SmiDiagnostic missing = Assert.Single(said);
+        Assert.Equal(SmiSeverity.Warning, missing.Severity);
+        Assert.Contains("ACME-ABSENT-MIB", missing.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// <b>MIB text is data.</b> A descriptor, a module name and a UNITS clause carrying C# — quotes, a statement,
     /// a unicode escape, a newline — come out as literals: the assembly compiles, holds no member the text named,
     /// and references nothing the audit refuses. The worst a hostile module may do is fail to compile.

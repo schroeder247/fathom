@@ -64,7 +64,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         helpLinkUri: HelpLink);
 
     /// <summary>What the parser said about one file, as a value the pipeline can compare.</summary>
-    private readonly record struct FileDiagnostic(SmiSeverity Severity, string Module, string Message, string Path);
+    private readonly record struct FileDiagnostic(SmiSeverity Severity, string Module, string Message, string Path, int Line);
 
     /// <summary>
     /// One parsed assignment, reduced to what emission needs. Every member is a string, an enum or a
@@ -132,7 +132,8 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             foreach (FileDiagnostic diagnostic in diagnostics)
                 production.ReportDiagnostic(Diagnostic.Create(
                     diagnostic.Severity is SmiSeverity.Error ? ModuleUnreadable : DefinitionSkipped,
-                    Location.Create(diagnostic.Path, default, default),
+                    // At the line the parser found it on, so the IDE opens the MIB there; the top of the file when it has none.
+                    Location.Create(diagnostic.Path, default, new LinePositionSpan(new LinePosition(diagnostic.Line, 0), new LinePosition(diagnostic.Line, 0))),
                     diagnostic.Module,
                     diagnostic.Message));
         });
@@ -283,7 +284,8 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             diagnostic.Severity,
             diagnostic.Module,
             diagnostic.Symbol is null ? diagnostic.Message : $"{diagnostic.Symbol}: {diagnostic.Message}",
-            file.Path))];
+            file.Path,
+            diagnostic.Line is int line ? line - 1 : 0))];
     }
 
     private static ImmutableArray<SmiRawDefinition> ReadRaw(AdditionalText file, CancellationToken cancellationToken)

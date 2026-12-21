@@ -42,10 +42,12 @@ internal sealed partial class CliApp
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                MibAssemblyManifest manifest = compiler.Compile(file, scope, search: directory ? files : null, cancellationToken: cancellationToken);
+                var said = new List<SmiDiagnostic>();
+                MibAssemblyManifest manifest = compiler.Compile(file, scope, search: directory ? files : null, diagnostics: said, cancellationToken: cancellationToken);
+                await WarnAsync(parse, file, said).ConfigureAwait(false);
                 if (manifest.Modules.Count == 0)
                 {
-                    await NoteAsync(parse, $"{Path.GetFileName(file)}: textual conventions only, nothing to compile; the modules that import it use them").ConfigureAwait(false);
+                    await NoteAsync(parse, $"{Path.GetFileName(file)}: textual conventions or macros only, nothing to compile; the modules that import it use them").ConfigureAwait(false);
                     continue;
                 }
 
@@ -60,6 +62,17 @@ internal sealed partial class CliApp
         }
 
         return failed == 0 ? CliExit.Done : CliExit.Failed;
+    }
+
+    // What a compile said and still compiled (beta MIB-008), on stderr, at the file and line: quiet keeps it back, as it
+    // does every note. What did not compile is not here -- it is the refusal, said whatever --quiet says.
+    private async Task WarnAsync(ParseResult parse, string file, IEnumerable<SmiDiagnostic> said)
+    {
+        if (parse.GetValue(_syntax.Quiet)) return;
+        foreach (SmiDiagnostic diagnostic in said)
+            await _error.WriteLineAsync(
+                $"fathom: {Path.GetFileName(file)}{(diagnostic.Line is int line ? $" line {line}" : "")}: warning: "
+                + (diagnostic.Symbol is null ? diagnostic.Message : $"{diagnostic.Symbol}: {diagnostic.Message}")).ConfigureAwait(false);
     }
 
     /// <summary>One cache entry, checked: what <c>list</c>, <c>verify</c> and <c>remove</c> work from.</summary>
@@ -199,7 +212,9 @@ internal sealed partial class CliApp
         try { key.ImportFromPem(await File.ReadAllTextAsync(keyPath, cancellationToken).ConfigureAwait(false)); }
         catch (ArgumentException bad) { throw new FormatException($"{keyPath} is not a PEM private key, as fathom mib key writes: {bad.Message}", bad); }
 
-        MibAssemblyManifest manifest = MibAssemblyCompiler.Build(source, output, key, cancellationToken: cancellationToken);
+        var said = new List<SmiDiagnostic>();
+        MibAssemblyManifest manifest = MibAssemblyCompiler.Build(source, output, key, diagnostics: said, cancellationToken: cancellationToken);
+        await WarnAsync(parse, source, said).ConfigureAwait(false);
         await _out.WriteLineAsync($"{string.Join(", ", manifest.Modules)}\t{Path.Combine(Path.GetFullPath(output), manifest.Assembly)}").ConfigureAwait(false);
         await NoteAsync(parse, $"name {Path.GetFullPath(output)} in Mibs:Assemblies, and trust the key's public half in Mibs:TrustedKeys").ConfigureAwait(false);
         return CliExit.Done;

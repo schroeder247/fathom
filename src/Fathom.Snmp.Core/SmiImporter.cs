@@ -132,18 +132,11 @@ public static class SmiImporter
             }
         }
 
+        Unresolved(definitions, resolved, logger, diagnostics);
         var nodes = new Dictionary<(string Module, string Name), MibNode>();
-        var reportedUnresolved = new HashSet<string>(StringComparer.Ordinal);   // one diagnostic per name, however many duplicates
         foreach (SmiRawDefinition d in definitions)
         {
-            if (!resolved.TryGetValue((d.Module, d.Name), out var mine))
-            {
-                if (logger.IsEnabled(LogLevel.Warning)) logger.DefinitionUnresolved(d.Name, d.Module, d.Anchor);
-                if (diagnostics is not null && reportedUnresolved.Add(d.Name))
-                    diagnostics.Add(new SmiDiagnostic(SmiSeverity.Warning, d.Module,
-                        $"unresolved OID: anchor '{d.Anchor}' is not defined in this import or the base corpus", d.Name));
-                continue;
-            }
+            if (!resolved.TryGetValue((d.Module, d.Name), out var mine)) continue;   // said once, at the anchor it hangs from, by Unresolved
             // Each module's definition of a name is its own node, at the OID its own anchor gave it; within one
             // module the first definition wins, so a duplicate never pairs another's metadata with this OID.
             Oid oid = mine.Oid;
@@ -183,6 +176,40 @@ public static class SmiImporter
             });
         }
         return nodes.Values.ToList();
+    }
+
+    // Every definition that never resolved, said once per missing anchor (beta MIB-009): a module whose root is missing
+    // loses every node beneath it, and one line per descendant (201 for HP-SN-AGENT-MIB) buried the one cause. Each lost
+    // definition is followed up its own chain of lost anchors to the anchor nothing defines; that anchor is said, with
+    // how many definitions hang beneath it and the first few of them.
+    private static void Unresolved(IReadOnlyList<SmiRawDefinition> definitions, Dictionary<(string Module, string Name), (Oid Oid, MibNodeKind Kind)> resolved, ILogger logger, ICollection<SmiDiagnostic>? diagnostics)
+    {
+        var lost = new Dictionary<(string Module, string Name), SmiRawDefinition>();
+        foreach (SmiRawDefinition d in definitions)
+            if (!resolved.ContainsKey((d.Module, d.Name))) lost.TryAdd((d.Module, d.Name), d);
+        if (lost.Count == 0) return;
+
+        var beneath = new Dictionary<(string Module, string Anchor), List<string>>();
+        foreach (SmiRawDefinition d in lost.Values)
+        {
+            SmiRawDefinition root = d;
+            var seen = new HashSet<(string, string)> { (d.Module, d.Name) };
+            while (lost.TryGetValue((root.Module, root.Anchor), out SmiRawDefinition? up) && seen.Add((up.Module, up.Name))) root = up;
+            (string Module, string Anchor) cause = (root.Module, root.Anchor);
+            if (!beneath.TryGetValue(cause, out List<string>? names)) beneath[cause] = names = [];
+            if (!names.Contains(d.Name, StringComparer.Ordinal)) names.Add(d.Name);
+        }
+
+        foreach (((string module, string anchor), List<string> names) in beneath)
+        {
+            if (logger.IsEnabled(LogLevel.Warning)) logger.DefinitionUnresolved(names[0], module, anchor, names.Count);
+            diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, module,
+                names.Count == 1
+                    ? $"unresolved OID: anchor '{anchor}' is not defined in this import or the base corpus; import the module that defines it"
+                    : $"unresolved OID: anchor '{anchor}' is not defined in this import or the base corpus, so the {names.Count} definitions "
+                      + $"beneath it were skipped ({string.Join(", ", names.Take(5))}{(names.Count > 5 ? ", ..." : "")}); import the module that defines it",
+                names.Count == 1 ? names[0] : anchor));
+        }
     }
 
     /// <summary>
